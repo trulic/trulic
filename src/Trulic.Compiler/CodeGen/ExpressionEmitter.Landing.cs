@@ -10,8 +10,11 @@ namespace Trulic.Compiler.CodeGen;
 internal sealed partial class ExpressionEmitSession
 {
     private ChannelSet? _callerChannels;
+
     private bool _callerIsUnion;
+
     private int _lambdaDepth;
+
     private string? _emittingModuleName;
 
     internal VariantDomainIndex? EmittingDomains => _emittingDomains;
@@ -45,67 +48,6 @@ internal sealed partial class ExpressionEmitSession
         _callerIsUnion = isUnion;
     }
 
-    private AstNode? _handlingSubject;
-
-    private string EmitMatchSubject(MatchExpr match)
-    {
-        if (match.Handling is null)
-        {
-            var subject = Emit(match.Subject);
-            if (match.EmissionSubjectAliasHops > 0)
-                return UnwrapAlias(subject, match.EmissionSubjectAliasHops);
-            return (match.EmissionSubjectType as BoundType ?? PatternSubjectTypeOf(match.Subject)) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } }
-                ? $"((long)({subject}))" : subject;
-        }
-        var outer = _handlingSubject;
-        _handlingSubject = match.Subject;
-        try
-        {
-            return Emit(match.Subject);
-        }
-        finally
-        {
-            _handlingSubject = outer;
-        }
-    }
-
-    /// <summary>The alias <paramref name="call"/> builds and the type its one argument fills, from the alias
-    /// construction the core IR lowers it to.</summary>
-    private BoundAliasCall? AliasCallOf(CallExpr call)
-    {
-        if (!_session.HasCore || _typeAnalysis is not { } analysis
-            || _session.Nodes.AliasCreateOf(call) is not { Alias: var alias }
-            || analysis.ModuleNamed(alias.Module)?.Declarations.OfType<TypeAliasDecl>()
-                .FirstOrDefault(declared => declared.Name == alias.Alias) is not { } declaration
-            || analysis.BindTypeIn(TypeRef.Simple(alias.Alias, call.Target.Location), alias.Module) is not { } aliasType
-            || analysis.BindTypeIn(declaration.BaseType, alias.Module) is not { } parameter)
-            return null;
-        return new BoundAliasCall(aliasType, analysis.Relocate(parameter, call.Target.Location), aliasType);
-    }
-
-    private string EmitAliasCall(CallExpr call, BoundType aliasType, string argument)
-    {
-        if (ReferenceEquals(call, _handlingSubject))
-        {
-            _handlingSubject = null;
-            return $"{Common.SpellBoundType(aliasType, BoundTypeNamespace)}.Create({argument})";
-        }
-        return $"({LandAt(aliasType, argument)})";
-    }
-
-    private string EmitLambdaExpr(LambdaExpr lambda)
-    {
-        _lambdaDepth++;
-        try
-        {
-            return $"({LambdaParameter(lambda)}) => {Emit(lambda.Body)}";
-        }
-        finally
-        {
-            _lambdaDepth--;
-        }
-    }
-
     internal string LandAt(BoundType landing, string converted)
     {
         var alias = Common.SpellBoundType(landing, BoundTypeNamespace);
@@ -122,14 +64,6 @@ internal sealed partial class ExpressionEmitSession
             : $"{EmittedTypeNames.Landing}.Land<{value}, {alias}>({converted}, static ({value} __v) => ({alias})__v, "
                 + $"static (object __k) => __k is {string.Join(" or ", accepted)})";
     }
-
-    private string? UnclosedAliasRejectionValue(AstNode error) =>
-        error is ConstructExpr || _emittingScope is not { } scope
-            ? null
-            : _typeAnalysis is { } analysis
-                ? OwnedValue(analysis.ClauseFreeReject(error).OwnedRejection)
-                : OwnedValue(RejectionHeads.OwnedRejectionAt(
-                    error, new RejectionHeadSite(BareFunctions: new HashSet<string>(StringComparer.Ordinal)), scope));
 
     private string? OwnedValue(RejectionKind? kind) =>
         kind is null ? null : $"{OwnerTypeName(kind.Group, null)}.{CSharpSpelling.EscapeCSharpIdentifier(kind.Variant.Name)}";

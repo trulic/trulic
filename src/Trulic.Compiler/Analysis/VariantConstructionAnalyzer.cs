@@ -262,11 +262,8 @@ public static class VariantConstructionAnalyzer
     /// <para>
     /// Its readers: this analyzer's named and positional rules,
     /// <see cref="FieldNameAnalyzer"/>'s path rule, <see cref="Repairs"/>, and
-    /// the emitter's construction
-    /// (<c>ExpressionEmitter.TypedVariantFactory</c>); the emitter's call target
-    /// of a hidden owner reads the same symbol
-    /// (<c>ExpressionEmitter.HiddenOwnerVariantTarget</c>), and so does the
-    /// undefined-reference rule for a bare call target
+    /// the typed IR, which the emitters write from; the undefined-reference
+    /// rule for a bare call target reads the same symbol
     /// (<c>UndefinedReferenceAnalyzer.CheckCallTarget</c>).
     /// <c>Binding.Typer.PayloadCase</c> derives the case while it builds the
     /// table, which no reader of the table can do.
@@ -275,25 +272,11 @@ public static class VariantConstructionAnalyzer
     /// Readers that still resolve a payload's case by its spelling, each with
     /// the reason it stays:
     /// <list type="bullet">
-    ///   <item><see cref="VariantCallResolver"/>: the emitter's yes-or-no
-    ///   fallback where the table records no symbol; it names no case.</item>
-    ///   <item><c>ExpressionEmitter.ResolveVariantFactory</c> for calls and
-    ///   patterns: a call's target is spelled from the binder where the owner
-    ///   is hidden, and qualified, bare and positional patterns beside a
-    ///   visible namesake build; no trigger was found.</item>
     ///   <item><c>NumericNarrowingAnalyzer.VariantPayloadSlots</c>: the
     ///   owner-name index poisons a name two declarations share, so it
     ///   declines; the typing pass judges the value at the binder's slot.</item>
     ///   <item><c>TypeChecker.ForeignVariantValues</c>: the slot rule reads the
     ///   owner by its last name (finding F6, a change of its own).</item>
-    ///   <item><c>ManifestEmitter.ResolveVariantFieldType</c>: an <c>emits</c>
-    ///   expectation's payload, read by the visible owner name; no trigger was
-    ///   found.</item>
-    ///   <item><c>ExpressionEmitter.EmitConstruct</c>'s bare-name registry of
-    ///   every module's shapes: it decides shape against case only where the
-    ///   table resolves neither a shape nor a case, as in a tree the typing
-    ///   pass did not type (R-S1). Where the table names the case, a shape of
-    ///   that name in a module this one does not see no longer takes it.</item>
     /// </list>
     /// </para>
     /// </summary>
@@ -730,124 +713,6 @@ public static class VariantConstructionAnalyzer
                 if (node is BindingPattern { Case: CallExpr call } binder)
                     binders[call] = binder;
         return binders;
-    }
-
-    // -------------------------------------------------------------------------
-    // Variant index + resolution
-    // -------------------------------------------------------------------------
-
-    internal readonly record struct VariantRef(UnionVariant Variant, string Owner);
-
-    internal sealed class VariantIndex
-    {
-        public Dictionary<string, VariantRef> ByQualified { get; } = new(System.StringComparer.Ordinal);
-        public Dictionary<string, List<VariantRef>> ByName { get; } = new(System.StringComparer.Ordinal);
-    }
-
-    /// <summary>
-    /// Whether a call target is a VARIANT CONSTRUCTION rather than a real call,
-    /// answered by <see cref="Resolve(AstNode, VariantIndex, HashSet{string})"/>
-    /// — qualified <c>Union.Variant(…)</c> resolves by owner;
-    /// a bare <c>Name(…)</c> only when a single visible variant carries the name
-    /// AND no function or type shares it, because such a name binds the
-    /// function. Codegen asks this instead of re-deriving the question from a
-    /// bare-name registry: a callee whose name merely COLLIDES with a variant is
-    /// a real call, and treating it as a construction dropped the capability
-    /// arguments a <c>contextual</c> callee requires (CS7036, #655).
-    /// </summary>
-    public sealed class VariantCallResolver
-    {
-        private readonly VariantIndex _index;
-        private readonly HashSet<string> _shadowing;
-
-        internal VariantCallResolver(VariantIndex index, HashSet<string> shadowing)
-        {
-            _index = index;
-            _shadowing = shadowing;
-        }
-
-        public bool IsVariantConstruction(AstNode? target) =>
-            target is not null && Resolve(target, _index, _shadowing) is not null;
-    }
-
-    /// <summary>The call resolver for <paramref name="owner"/>'s emission scope —
-    /// <paramref name="scope"/> is the module itself and the modules it imports,
-    /// the same list the variant-domain index is built from.</summary>
-    public static VariantCallResolver BuildCallResolver(ModuleDecl? owner, IReadOnlyList<ModuleDecl> scope) =>
-        new(BuildVariantIndex(scope, owner), BuildShadowingNames(scope));
-
-    private static VariantIndex BuildVariantIndex(IReadOnlyList<ModuleDecl> scope, ModuleDecl? owner)
-    {
-        var index = new VariantIndex();
-        void Add(string owner, UnionVariant v)
-        {
-            var key = $"{owner}.{v.Name}";
-            if (!index.ByQualified.ContainsKey(key)) // first owner wins
-                index.ByQualified[key] = new VariantRef(v, owner);
-            if (!index.ByName.TryGetValue(v.Name, out var list))
-                index.ByName[v.Name] = list = new List<VariantRef>();
-            list.Add(new VariantRef(v, owner));
-        }
-        // Index the module first, then imports — ADR-0013 covers every visible
-        // variant. A same-named union in an import does not shadow the local one
-        // (first owner wins on a qualified-name collision; both contribute to the
-        // bare-name ambiguity guard). Domains come from the variant-domain
-        // owner (#613), so an error's EFFECTIVE variants (with the extern
-        // faults) are validated like declared ones.
-        foreach (var domain in VariantDomains.BuildIndex(scope, owner).Visible)
-            foreach (var v in domain.EffectiveVariants)
-                Add(domain.Name, v);
-        return index;
-    }
-
-    /// <summary>Whether the typing pass resolves a call target to a variant;
-    /// null where it records no symbol for it.</summary>
-    internal static bool? NamesAVariant(AstNode target, ModuleAnalysis analysis) =>
-        analysis.Typed.SymbolOf(target) is { } symbol ? symbol is Binding.Symbol.Variant : null;
-
-    private static VariantRef? Resolve(
-        AstNode target, VariantIndex index, HashSet<string> shadowing)
-    {
-        switch (target)
-        {
-            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
-                var key = $"{q.Parts[^2]}.{q.Parts[^1]}";
-                return index.ByQualified.TryGetValue(key, out var qref) ? qref : null;
-
-            case IdentifierExpr id when index.ByName.TryGetValue(id.Name, out var list):
-                // A bare variant name resolves only when unambiguous: a single
-                // declared variant carries the name AND no function or type
-                // shares it (which would make the call a real invocation). An
-                // ambiguous name is left to the type checker rather than guessed.
-                return list.Count == 1 && !shadowing.Contains(id.Name) ? list[0] : (VariantRef?)null;
-
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>Names a bare <c>Name(args)</c> could bind to instead of a
-    /// variant: every function and every declared type across the module and its
-    /// imports.</summary>
-    private static HashSet<string> BuildShadowingNames(IReadOnlyList<ModuleDecl> scope)
-    {
-        var names = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var m in scope)
-            foreach (var decl in m.Declarations)
-            {
-                switch (decl)
-                {
-                    case FunctionDecl f: names.Add(f.Name); break;
-                    case ShapeDecl s: names.Add(s.Name); break;
-                    case EntityDecl e: names.Add(e.Name); break;
-                    case UnionDecl u: names.Add(u.Name); break;
-                    case EnumDecl en: names.Add(en.Name); break;
-                    case ErrorDecl er: names.Add(er.Name); break;
-                    case TypeAliasDecl a: names.Add(a.Name); break;
-                    case TraitDecl t: names.Add(t.Name); break;
-                }
-            }
-        return names;
     }
 
     // -------------------------------------------------------------------------

@@ -1,74 +1,31 @@
-using System;
 using System.Collections.Generic;
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static partial class ExpressionEmitter
+/// <summary>The decisions about written expressions that the verification engine shares with the C# writer.</summary>
+public static class ExpressionEmitter
 {
-    public readonly record struct VariantFactory(string OwnerName, string VariantName, IReadOnlyList<FieldDecl> Fields);
-
-    internal sealed record SpelledConversion(
-        AstNode Node, BoundType Source, BoundType Target,
-        Conversion? Conversion, bool FromTable, ModuleAnalysis Analysis)
+    /// <summary>The leaves of a guard's <c>&amp;&amp;</c> and <c>||</c> spine, in written order: each a branch outcome
+    /// the writer records.</summary>
+    internal static List<AstNode> GuardLeaves(AstNode guard)
     {
-        public bool ComparesAsWritten { get; init; }
+        var leaves = new List<AstNode>();
+        Collect(guard, leaves);
+        return leaves;
+
+        static void Collect(AstNode node, List<AstNode> leaves)
+        {
+            if (node is BinaryExpr { Operator: "&&" or "||" } binary)
+            {
+                Collect(binary.Left, leaves);
+                Collect(binary.Right, leaves);
+                return;
+            }
+            leaves.Add(node);
+        }
     }
-
-    public static string Emit(AstNode node) =>
-        CodeGenSession.ForExpression(node).Expressions.Emit(node);
-
-    public static string EmitCoerced(AstNode expr, TypeRef? targetType, bool typeUntypedNone = false) =>
-        CodeGenSession.ForExpression(expr).Expressions.EmitCoerced(expr, targetType, typeUntypedNone);
-
-    public static string EmitAliasLift(string expr, TypeRef? declaredType) =>
-        new CodeGenSession().Expressions.EmitAliasLift(expr, declaredType);
-
-    public static string EmitAliasHopsDown(string expr, TypeRef? declaredType) =>
-        new CodeGenSession().Expressions.EmitAliasHopsDown(expr, declaredType);
-
-    public static string EmitBindingRecord(string csharpName, string csharpType, string sourceName, bool pii, string indent) =>
-        new CodeGenSession().Expressions.EmitBindingRecord(csharpName, csharpType, sourceName, pii, indent);
-
-    public static string ResetLineMapping(string indent) => string.Empty;
-
-    public static IReadOnlyDictionary<string, IReadOnlyList<ParamDecl>> BuildCalleeParams(
-        IEnumerable<FunctionDecl> scope) =>
-        ExpressionEmitSession.BuildCalleeParams(scope);
-
-    public static IReadOnlyDictionary<(string Qualifier, string Type), string> BuildHiddenTypesByQualifier(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? moduleLookup) =>
-        ExpressionEmitSession.BuildHiddenTypesByQualifier(module, moduleLookup);
-
-    internal static List<AstNode> GuardLeaves(AstNode guard) =>
-        ExpressionEmitSession.GuardLeaves(guard);
-
-    internal static string EntryBodyName(string function) =>
-        ExpressionEmitSession.EntryBodyName(function);
-
-    internal static string RuntimeEntryWalk(string value, string indent) =>
-        ExpressionEmitSession.RuntimeEntryWalk(value, indent);
-
-    internal static IReadOnlyCollection<string> LoweredMethodNames =>
-        ExpressionEmitSession.LoweredMethodNames;
-
-    internal static IReadOnlyCollection<string> CollectionContractMethodNames =>
-        ExpressionEmitSession.CollectionContractMethodNames;
-
-    internal static HashSet<string> LoweredBeforeTheirSignature =>
-        ExpressionEmitSession.LoweredBeforeTheirSignature;
-
-    internal static bool ReceiverStaysBare(AstNode receiver) =>
-        ExpressionEmitSession.ReceiverStaysBare(receiver);
 
     internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
         ExpressionEmitSession.TypeUnionValuePattern(union, casePattern);
-
-    internal static void MarkComparedAsWritten(List<SpelledConversion> spelled, int before) =>
-        ExpressionEmitSession.MarkComparedAsWritten(spelled, before);
-
-    internal static bool IsRowRuleGap(SpelledConversion entry) =>
-        ExpressionEmitSession.IsRowRuleGap(entry);
 }

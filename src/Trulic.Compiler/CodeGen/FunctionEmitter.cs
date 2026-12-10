@@ -24,7 +24,7 @@ public static class FunctionEmitter
         var session = module is null ? CodeGenSession.ForDeclarations(null, [decl], moduleName) : CodeGenSession.ForModule(module);
         if (module is not null && session.Core?.Source is { } hir)
         {
-            session.Expressions.SetTypes(hir.Analysis, hir);
+            session.Expressions.SetTypes(hir.Analysis);
             session.Common.SetTypeAnalysis(hir.Analysis);
         }
         return Emit(decl, rejectingFunctions, inferredEmits, context, moduleName, sourceFile, calleeCapabilities, docCrefs,
@@ -81,14 +81,12 @@ public static class FunctionEmitter
             {
                 session.Expressions.SetRejectsSourceName(ExternContracts.GetEffectiveRejects(decl)?.Name);
                 session.Expressions.SetCallerChannels(ChannelsOf(session, decl), isUnion: false);
-                session.Expressions.SetOwnEmits(inferredEmits);
                 session.Expressions.SetIntentsBagInScope(true);
                 try { EmitExternWrapperBody(session, writer, decl, CoreFunctionOf(session, decl), implName, implReturnType, context, moduleName, rejectingFunctions); }
                 finally
                 {
                     session.Expressions.SetRejectsSourceName(null);
                     session.Expressions.SetCallerChannels(null, isUnion: false);
-                    session.Expressions.SetOwnEmits(null);
                     session.Expressions.SetIntentsBagInScope(false);
                 }
             }
@@ -101,10 +99,6 @@ public static class FunctionEmitter
             : $"{decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})"))
         {
             session.Branches.BeginFunction();
-            session.Expressions.SetCapabilityContext(
-                calleeCapabilities,
-                decl.Kind == FunctionKind.Contextual ? decl.Capabilities : null);
-            session.Expressions.SetOwnEmits(inferredEmits);
             session.Expressions.SetIntentsBagInScope(emitsType is not null);
             try
             {
@@ -114,8 +108,6 @@ public static class FunctionEmitter
             finally
             {
                 session.Branches.EndFunction(TargetFqn(decl, moduleName));
-                session.Expressions.SetCapabilityContext(null, null);
-                session.Expressions.SetOwnEmits(null);
                 session.Expressions.SetIntentsBagInScope(false);
             }
         }
@@ -335,7 +327,6 @@ public static class FunctionEmitter
         session.Expressions.SetSourceFile(sourceFile);
 
         var successType = ExternContracts.GetSuccessType(decl);
-        session.Expressions.SetSuccessReturnType(successType);
         session.Expressions.SetRejectsSourceName(decl.Rejects?.Name);
 
         try
@@ -375,7 +366,6 @@ public static class FunctionEmitter
             session.Expressions.SetBranchTrackingEnabled(false);
             session.Expressions.SetBindingTrackingEnabled(false);
             session.Expressions.SetSourceFile(null);
-            session.Expressions.SetSuccessReturnType(null);
             session.Expressions.SetRejectsSourceName(null);
         }
     }

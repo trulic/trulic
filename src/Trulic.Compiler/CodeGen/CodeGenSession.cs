@@ -22,7 +22,7 @@ internal sealed class CodeGenSession
     }
 
     /// <summary>A session for an emitter called on its own: it lowers <paramref name="module"/>, read in
-    /// <paramref name="modules"/> or alone, to the core IR, and names its locals from it.</summary>
+    /// <paramref name="modules"/> or alone, to the core IR.</summary>
     internal static CodeGenSession ForModule(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
     {
         var session = new CodeGenSession();
@@ -42,28 +42,12 @@ internal sealed class CodeGenSession
         return session;
     }
 
-    /// <summary>A session for an expression emitted on its own: when a node of it needs the core IR, the expression is
-    /// lowered as the value a function of its own returns.</summary>
-    internal static CodeGenSession ForExpression(AstNode expression)
-    {
-        var session = new CodeGenSession();
-        session._pendingCore = () =>
-        {
-            var function = new FunctionDecl(
-                FunctionKind.Pure, "__Expression", [], TypeRef.Simple("Unit"), null, [], [], [],
-                new Block([], expression, expression.Location), null, [], expression.Location);
-            return CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(
-                new ModuleDecl(string.Empty, [], [function], null, expression.Location), []));
-        };
-        return session;
-    }
-
     /// <summary>The core IR of the declaration <paramref name="name"/> of the module being emitted.</summary>
     internal T CoreDeclaration<T>(string name) where T : CoreIr.CoreDecl =>
         Core?.DeclarationsOf<T>().FirstOrDefault(declaration => string.Equals(declaration.Name, name, StringComparison.Ordinal))
         ?? throw new InvalidOperationException($"'{name}' has no core IR in the module being emitted");
 
-    /// <summary>Lowers <paramref name="module"/> to the core IR when the session has none yet, and names its locals.</summary>
+    /// <summary>Lowers <paramref name="module"/> to the core IR when the session has none yet.</summary>
     internal void Lower(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
     {
         if (Core is not null)
@@ -71,44 +55,13 @@ internal sealed class CodeGenSession
         UseCore(CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(module, modules ?? [module])));
     }
 
-    /// <summary>Emits from <paramref name="core"/>, naming each local as <see cref="CoreLocalNames"/> does.</summary>
-    internal void UseCore(CoreIr.CoreModule core, CoreLocalNames? names = null)
-    {
-        Core = core;
-        Expressions.SetLocalNames(names ?? CoreLocalNames.Of(core));
-    }
+    /// <summary>Emits from <paramref name="core"/>.</summary>
+    internal void UseCore(CoreIr.CoreModule core) => Core = core;
 
     public BranchTableSession Branches { get; }
 
-    private CoreIr.CoreModule? _core;
-    private CoreNodes? _coreNodes;
-
     /// <summary>The core IR of the module being emitted.</summary>
-    public CoreIr.CoreModule? Core
-    {
-        get => _core;
-        set
-        {
-            _core = value;
-            _coreNodes = null;
-        }
-    }
-
-    private Func<CoreIr.CoreModule>? _pendingCore;
-
-    /// <summary>The nodes of <see cref="Core"/> an expression emitter pairs with the syntax it writes.</summary>
-    internal CoreNodes Nodes
-    {
-        get
-        {
-            if (Core is null && _pendingCore is { } lower)
-                UseCore(lower());
-            return _coreNodes ??= CoreNodes.Of(Core ?? throw new InvalidOperationException("the session emits no module's core IR"));
-        }
-    }
-
-    /// <summary>Whether the session emits a module's core IR, lowered already or on first read.</summary>
-    internal bool HasCore => Core is not null || _pendingCore is not null;
+    public CoreIr.CoreModule? Core { get; set; }
 
     public bool IsProductionEmit { get; set; }
 
@@ -119,83 +72,6 @@ internal sealed class CodeGenSession
     public ExpressionEmitSession Expressions { get; }
 
     public TransitionEmitSession Transitions { get; }
-}
-
-/// <summary>The decisions, record updates and alias constructions of one module's core IR, keyed by the span of the
-/// <c>match</c>, <c>table</c>, <c>with</c> or call each lowers. A node written once and lowered in more than one place, such as
-/// an arrow a decorating block repeats, lowers alike in each, so the first one stands for it.</summary>
-internal sealed class CoreNodes
-{
-    private readonly Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision> _decisions;
-    private readonly Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate> _updates;
-    private readonly Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreAliasCreate> _aliasCreates;
-
-    private CoreNodes(
-        Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision> decisions,
-        Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate> updates,
-        Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreAliasCreate> aliasCreates)
-    {
-        _decisions = decisions;
-        _updates = updates;
-        _aliasCreates = aliasCreates;
-    }
-
-    public static CoreNodes Of(CoreIr.CoreModule module)
-    {
-        var decisions = new Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision>();
-        var updates = new Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate>();
-        var aliasCreates = new Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreAliasCreate>();
-        foreach (var node in CoreIr.CoreWalk.DescendantsAndSelf(module))
-        {
-            switch (node)
-            {
-                case CoreIr.CoreDecision decision when !decisions.ContainsKey(KeyOf(decision.Origin)):
-                    decisions[KeyOf(decision.Origin)] = decision;
-                    break;
-                case CoreIr.CoreRecordUpdate update when !updates.ContainsKey(KeyOf(update.Origin)):
-                    updates[KeyOf(update.Origin)] = update;
-                    break;
-                case CoreIr.CoreAliasCreate create when !aliasCreates.ContainsKey(KeyOf(create.Origin)):
-                    aliasCreates[KeyOf(create.Origin)] = create;
-                    break;
-            }
-        }
-        return new CoreNodes(decisions, updates, aliasCreates);
-    }
-
-    /// <summary>The decision the <c>match</c> or <c>table</c> <paramref name="written"/> lowers to.</summary>
-    public CoreIr.CoreDecision DecisionOf(AstNode written)
-    {
-        var kind = written switch
-        {
-            MatchExpr => CoreIr.CoreDecisionKind.Match,
-            TableExpr => CoreIr.CoreDecisionKind.Table,
-            _ => throw new ArgumentException($"a {written.GetType().Name} lowers to no decision", nameof(written)),
-        };
-        return _decisions.TryGetValue((written.Location, written.End), out var decision) && decision.Kind == kind
-            ? decision
-            : throw Missing(written);
-    }
-
-    /// <summary>The record update the <c>with</c> <paramref name="written"/> lowers to.</summary>
-    public CoreIr.CoreRecordUpdate UpdateOf(WithExpr written) =>
-        _updates.TryGetValue((written.Location, written.End), out var update) ? update : throw Missing(written);
-
-    /// <summary>The names the arm or row <paramref name="index"/> of the <c>match</c> or <c>table</c>
-    /// <paramref name="written"/> binds, from the branch its decision lowers it to.</summary>
-    public IEnumerable<string> BinderNamesOf(AstNode written, int index) =>
-        DecisionOf(written).Branches.FirstOrDefault(branch => branch.SourceIndex == index) is { } branch
-            ? branch.Bindings.Select(binding => binding.Local.SourceName)
-            : throw Missing(written);
-
-    /// <summary>The alias construction the call <paramref name="written"/> lowers to, or null when it builds no alias.</summary>
-    public CoreIr.CoreAliasCreate? AliasCreateOf(CallExpr written) =>
-        _aliasCreates.TryGetValue((written.Location, written.End), out var create) ? create : null;
-
-    private static (SourceLocation, SourceLocation?) KeyOf(CoreIr.CoreOrigin origin) => (origin.Location, origin.End);
-
-    private static InvalidOperationException Missing(AstNode written) =>
-        new($"the {written.GetType().Name} at {written.Location} has no core IR in the module being emitted");
 }
 
 internal sealed class CommonEmitContext
@@ -481,13 +357,27 @@ internal sealed class CommonEmitContext
                             .Where(a => a is not null)
                             .Cast<FieldAssignment>()
                         : t.Args;
-                var args = string.Join(", ",
-                    ordered.Select(a => _session is not null
-                        ? _session.Expressions.Emit(a.Value)
-                        : ExpressionEmitter.Emit(a.Value)));
+                var args = string.Join(", ", ordered.Select(a => TagArgument(a.Value)));
                 parts.Add($"[{target}: {attrName}({args})]");
             }
         }
         return string.Join(" ", parts) + " ";
+    }
+
+    /// <summary>A tag's argument, a constant of a <c>String</c>, <c>Integer</c> or <c>Boolean</c> field, written from the
+    /// core IR of the module that applies the tag; outside one, only a literal is written.</summary>
+    private string TagArgument(AstNode value)
+    {
+        if (_session?.Core is { Source: var module } && module.Expression(value) is { } bound)
+            return _session.Expressions.Value(CoreIr.CoreLowerer.LowerValue(module, bound));
+        return value switch
+        {
+            LiteralExpr { Kind: LiteralKind.String } text => $"\"{CSharpSpelling.EscapeStringLiteral(text.RawValue)}\"",
+            LiteralExpr { Kind: LiteralKind.Boolean } truth => truth.RawValue.ToLowerInvariant(),
+            LiteralExpr { Kind: LiteralKind.Integer } number => number.RawValue,
+            UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } negated } => "-" + negated.RawValue,
+            _ => throw new InvalidOperationException(
+                $"the tag argument at {value.Location} is written outside the core IR of the module that applies it"),
+        };
     }
 }

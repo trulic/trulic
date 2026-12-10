@@ -278,17 +278,4 @@ internal sealed partial class ExpressionEmitSession
     }
 
     internal static string EntryBodyName(string function) => function + "__Body";
-
-    private string EntryCallTarget(CallExpr call, string target, string? calleeName)
-    {
-        if (calleeName is null
-            || call.Target is not (IdentifierExpr or QualifiedIdentifierExpr)
-            || IsVariantConstruction(call.Target)
-            || _calleeParams is null
-            || !_calleeParams.TryGetValue(calleeName, out var parameters)
-            || !target.EndsWith(calleeName, StringComparison.Ordinal)
-            || EntryCheckedParams(parameters).Count == 0)
-            return target;
-        return target[..^calleeName.Length] + EntryBodyName(calleeName);
-    }
 }

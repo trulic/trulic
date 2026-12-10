@@ -1840,7 +1840,7 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
-    public void PredicateFields_RetainTheirTypeBeforeAndAfterTheRewriteAndRooting()
+    public void PredicateFields_RetainTheirTypeBeforeAndAfterTheRewrite()
     {
         var original = TrulicParser.Parse("""
             module Test.FieldScope
@@ -1861,75 +1861,6 @@ public class UndefinedReferenceAnalyzerTests
                 candidateRoot, candidateAnalysis, node => node is CallExpr));
             Assert.Equal("Marked", site.Types["V"].Name);
         }
-        var rewritten = UfcsRewriter.RewriteModule(original, allModules: [original]);
-        var analysis = ModuleAnalysis.Build(rewritten, [rewritten]);
-        var root = Assert.Single(
-            Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(rewritten),
-            candidate => candidate.PredicateSubject is not null);
-        var fields = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.FieldTypes(
-            root.PredicateSubject, analysis);
-        var bindings = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.Collect(
-            root.Node, fields, analysis);
-        var rooted = ManifestEmitter.RootSubjectMembers(
-            root.Node,
-            new ManifestEmitter.PredicateRewrite("__value", new HashSet<string>(), "Functions", bindings, static (_, _) => []));
-        var subject = root.PredicateSubject!;
-        var rootedRoot = new Trulic.Compiler.Analysis.Binding.ExpressionRoot(
-            rooted,
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["__value"] = subject.Name },
-            new Dictionary<string, TypeRef>(StringComparer.Ordinal) { ["__value"] = subject });
-        var rootedCall = Assert.IsType<CallExpr>(rooted);
-        var rootedTarget = Assert.IsType<MemberAccessExpr>(rootedCall.Target);
-        var rootedSite = Assert.Single(Trulic.Compiler.Analysis.Binding.BoundSites.Collect(
-            rootedRoot, analysis, node => ReferenceEquals(node, rootedTarget)));
-        var receiver = Trulic.Compiler.Analysis.Binding.ExpressionTypes.Synthesize(
-            rootedTarget.Object, rootedSite.Scope, rootedSite.Types, rootedSite.BoundTypes, analysis, rootedSite.Binders)!;
-        Assert.Equal("Marked", receiver.Type.Name);
-        Assert.Equal(2, analysis.ResolveBaseType(receiver)!.AliasHops);
-    }
-
-    [Fact]
-    public void RootedPredicateFields_RetainClosedGenericArguments()
-    {
-        var module = TrulicParser.Parse("""
-            module Test.GenericFieldScope
-            type Day: Date
-            type MarkedDay: Day
-            shape Box<T> { Value: T }
-            pure Make(): Box<MarkedDay>
-              verify "field" { () is { !(Value.Year != 2026) } }
-            { return Box<MarkedDay> { Value: Date("2026-01-01") }; }
-            """);
-        var rewritten = UfcsRewriter.RewriteModule(module, allModules: [module]);
-        var analysis = ModuleAnalysis.Build(rewritten, [rewritten]);
-        var root = Assert.Single(
-            Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(rewritten),
-            candidate => candidate.PredicateSubject is not null);
-        var fields = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.FieldTypes(
-            root.PredicateSubject, analysis);
-        var bindings = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.Collect(
-            root.Node, fields, analysis);
-        var rooted = ManifestEmitter.RootSubjectMembers(
-            root.Node,
-            new ManifestEmitter.PredicateRewrite("__value", new HashSet<string>(), "Functions", bindings, static (_, _) => []));
-        var subject = root.PredicateSubject!;
-        var rootedRoot = new Trulic.Compiler.Analysis.Binding.ExpressionRoot(
-            rooted,
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["__value"] = subject.Name },
-            new Dictionary<string, TypeRef>(StringComparer.Ordinal) { ["__value"] = subject });
-        var site = Assert.Single(Trulic.Compiler.Analysis.Binding.BoundSites.Collect(
-            rootedRoot, analysis, node => node is MemberAccessExpr { MemberName: "Year" }));
-        var rootedAccess = Assert.IsType<MemberAccessExpr>(site.Node);
-        var receiver = Trulic.Compiler.Analysis.Binding.ExpressionTypes.Synthesize(
-            rootedAccess.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)!;
-        Assert.Equal("MarkedDay", receiver.Type.Name);
-        Assert.Equal("Date", analysis.ResolveBaseType(receiver)!.Base.Type.Name);
-        Assert.Single(TemporalMembers.Collect(rootedRoot, analysis));
-
-        var path = new QualifiedIdentifierExpr(
-            ["__value", "Value", "Year"], root.Node.Location) { End = root.Node.End };
-        var pathRoot = rootedRoot with { Node = path };
-        Assert.Single(TemporalMembers.Collect(pathRoot, analysis));
     }
 
     [Fact]

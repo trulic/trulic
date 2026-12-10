@@ -108,7 +108,7 @@ internal sealed partial class ExpressionEmitSession
             CoreRejectionKind kind => $"{ReceiverValue(kind.Rejection)}.Kind",
             CoreNarrowed narrowed => Value(narrowed.Value),
             CorePayload payload => PayloadValue(payload),
-            CoreIt => throw new InvalidOperationException("a verify row's subject is written by the manifest emitter"),
+            CoreIt it => ItValue(it),
             CoreUnresolved unresolved => throw new InvalidOperationException(
                 $"the core IR at {unresolved.Origin.Location} has no form to write: {unresolved.Reason}"),
             _ => throw new InvalidOperationException($"a {value.GetType().Name} is no value the C# writer writes"),
@@ -125,7 +125,7 @@ internal sealed partial class ExpressionEmitSession
 
     private bool IsHoisted(CoreExpr value) => _coreHoisted?.ContainsKey(value) == true;
 
-    private static bool StaysBare(CoreExpr value) => value is CoreLocalRef or CoreSelf or CoreCapabilityRef or CoreSymbolRef
+    private static bool StaysBare(CoreExpr value) => value is CoreLocalRef or CoreSelf or CoreIt or CoreCapabilityRef or CoreSymbolRef
         or CoreMember or CoreIndex or CoreCall or CoreIndirectCall or CoreRecord or CoreRecordUpdate
         or CoreListLiteral or CoreSome or CoreNone or CoreCaseConstruct or CoreLiteral { Kind: not LiteralKind.Decimal }
         or CoreConversion { Conversion: BoundConversionKind.ToBase } or CoreOptionValue or CoreResultValue;
@@ -189,7 +189,7 @@ internal sealed partial class ExpressionEmitSession
             case (CoreSymbolKind.Function, BoundDeclarationSymbol function):
                 return FunctionTarget(function.Module, function.Name);
             case (CoreSymbolKind.Example, BoundExampleSymbol example):
-                return $"{OwnerSpelling(example.Owner)}.{CSharpSpelling.EscapeCSharpIdentifier(example.Name)}";
+                return $"{ExampleOwnerSpelling(example.Owner)}.{CSharpSpelling.EscapeCSharpIdentifier(example.Name)}";
             case (CoreSymbolKind.Member, BoundMemberSymbol member) when member.ExampleOwner is { } exampleOwner:
                 return $"{OwnerSpelling(exampleOwner)}.{CSharpSpelling.EscapeCSharpIdentifier(member.Name)}";
             case (CoreSymbolKind.Member, BoundMemberSymbol member) when member.Owner is { } owner:
@@ -231,6 +231,13 @@ internal sealed partial class ExpressionEmitSession
             ? Common.ResolveEmissionTypeName(declared.ModuleName, DeclaredName(resolved, declared.Name))
             : Common.ResolveType(resolved);
     }
+
+    /// <summary>The class that holds the examples of <paramref name="owner"/>: a generic record's examples live on the
+    /// record's name without its type arguments.</summary>
+    private string ExampleOwnerSpelling(BoundType? owner) =>
+        BaseOf(owner) is { TypeArguments.Count: > 0, Identity: BoundTypeIdentity.Declared declared }
+            ? Common.ResolveEmissionTypeName(declared.ModuleName, declared.Name)
+            : OwnerSpelling(owner);
 
     private string DeclaredName(BoundType type, string name) =>
         _typeAnalysis?.DeclarationOf(type)?.Declaration is TraitDecl ? EmittedTypeNames.ForTrait(name) : name;
@@ -574,6 +581,8 @@ internal sealed partial class ExpressionEmitSession
     {
         if (call.Target is not { } target)
             throw new InvalidOperationException($"the call of `{call.Name}` names no function");
+        if (_row is not null)
+            return RowCallValue(call, target);
         var function = FunctionDeclOf(target);
         var arguments = call.Arguments.Select(Value).ToList();
         if (call.Callee is { Capabilities.Length: > 0 } callee)

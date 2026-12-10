@@ -166,7 +166,12 @@ internal sealed record CoreExpectation(
 /// <summary>One item of an <c>is { … }</c> expectation: the field at <see cref="Path"/> equals <see cref="Value"/>, or
 /// <see cref="Predicate"/> holds.</summary>
 internal sealed record CoreExpectationItem(
-    CoreOrigin Origin, ImmutableArray<string> Path, CoreExpr? Value, CoreExpr? Predicate) : CoreNode(Origin);
+    CoreOrigin Origin, ImmutableArray<string> Path, CoreExpr? Value, CoreExpr? Predicate) : CoreNode(Origin)
+{
+    /// <summary>The read of <see cref="Path"/> on the row's subject, each part a field or a built-in member, when the
+    /// item states a field.</summary>
+    public CoreExpr? Read { get; init; }
+}
 
 /// <summary>A <c>forall</c> block: its binders, the <c>where</c> filter, and rows that hold for every binding.
 /// <see cref="Locals"/> are the binders and every local its rows declare.</summary>

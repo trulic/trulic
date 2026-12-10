@@ -1,0 +1,296 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime.Internal.Verification;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Values the emitters write from the core IR outside a body: an expected value an alias's check refuses fails its
+/// row with the value as written, in an <c>is { … }</c> field and beside an <c>emits</c> list alike; a tag's arguments
+/// reach its attribute; and a text written at a slot that aliases <c>Date</c> enters the alias.
+/// </summary>
+public class ManifestCoreRowE2ETests
+{
+    [Fact]
+    public void AnExpectedValueTheAliasRefuses_FailsTheRow_InAFieldAndBesideEvents()
+    {
+        const string source = """
+            module Probe.Refused
+
+            error RadiusError {
+              NotPositive
+            }
+
+            type Radius: Integer
+              check value > 0 rejects RadiusError.NotPositive
+
+            shape Box {
+              R: Radius
+            }
+
+            union Ev {
+              Pinged(N: Integer)
+            }
+
+            pure Make(): Box
+              verify "field" {
+                () is { R: 1 }
+                () is { R: -1 }
+              }
+            {
+              return Box { R: 1 };
+            }
+
+            pure Ping(): Radius
+              verify "events" {
+                () == 2 emits [Ev.Pinged { N: 2 }]
+                () == -2 emits [Ev.Pinged { N: 2 }]
+              }
+            {
+              emit Ev.Pinged { N: 2 };
+              return 2;
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
+
+        Assert.Equal(
+            [VerifyOutcome.Pass, VerifyOutcome.Fail, VerifyOutcome.Pass, VerifyOutcome.Fail],
+            rows.Select(row => row.Outcome));
+        Assert.Equal("mismatch at R", rows[1].Context.Actual);
+        Assert.Equal("-2", rows[3].Context.Expected);
+    }
+
+    /// <summary>
+    /// Only a check refusing the expected record makes the row compare with the value as written. A value inside the
+    /// record that throws for another reason, such as an overflowing call, leaves the row unverified, whether the row
+    /// expects the record or expects its absence.
+    /// </summary>
+    [Fact]
+    public void AnExpectedRecordWhoseFieldThrows_LeavesTheRowUnverified_WhileARefusedOneFailsOrPasses()
+    {
+        const string source = """
+            module Probe.Thrown
+
+            error RadiusError {
+              NotPositive
+            }
+
+            type Radius: Integer
+              check value > 0 rejects RadiusError.NotPositive
+
+            shape Box {
+              R: Radius
+              N: Integer
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "inc" { (1) == 2 }
+            {
+              return n + 1;
+            }
+
+            pure HelperRefuses(v: Integer): Integer
+              verify "ok" { (1) == 0 }
+            {
+              return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n);
+            }
+
+            pure Make(): Box
+              verify "records" {
+                () == Box { R: 1, N: Inc(9223372036854775807) }
+                () is not Box { R: 1, N: Inc(9223372036854775807) }
+                () == Box { R: 1, N: HelperRefuses(-1) }
+                () is not Box { R: 1, N: HelperRefuses(-1) }
+                () == Box { R: -1, N: 0 }
+                () is not Box { R: -1, N: 0 }
+                () == Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
+                () is not Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
+                () == Box { R: 1, N: if (true) { 0 } else { Inc(9223372036854775807) } }
+                () == Box { R: 1, N: 0 }
+              }
+            {
+              return Box { R: 1, N: 0 };
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source)
+            .Where(row => row.Name.StartsWith("Make_", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(
+            [
+                VerifyOutcome.Unverified, VerifyOutcome.Unverified,
+                VerifyOutcome.Unverified, VerifyOutcome.Unverified,
+                VerifyOutcome.Fail, VerifyOutcome.Pass,
+                VerifyOutcome.Fail, VerifyOutcome.Pass,
+                VerifyOutcome.Pass, VerifyOutcome.Pass,
+            ],
+            rows.Select(row => row.Outcome));
+        Assert.All(rows.Take(2), row => Assert.Contains("overflow", row.Context.Message, StringComparison.OrdinalIgnoreCase));
+        Assert.All(rows.Skip(2).Take(2), row => Assert.Contains("Radius", row.Context.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A check refuses the expected value only where the row builds it: a record's own check and a check nested under
+    /// the alias the expected value enters refuse it, so <c>==</c> fails and <c>is not</c> passes. A call the value
+    /// reads, the checks of its arguments included, is no part of the construction: its refusal leaves the row
+    /// unverified, also when a <c>match</c> that otherwise builds a checked value selects it, with or without a binding.
+    /// </summary>
+    [Fact]
+    public void OnlyTheExpectedConstructionRefuses_NotTheCallsItReads()
+    {
+        const string source = """
+            module Probe.Frames
+
+            error ProbeError {
+              NotPositive
+              Negative
+            }
+
+            type Radius: Integer
+              check value > 0 rejects ProbeError.NotPositive
+
+            shape Box {
+              R: Radius
+              N: Integer
+            }
+
+            shape Checked {
+              N: Integer
+              check N > 0 rejects ProbeError.NotPositive
+            }
+
+            shape Outer {
+              C: Checked
+            }
+
+            type Wrapped: Box
+              check value.N >= 0 rejects ProbeError.Negative
+
+            pure Read(r: Radius): Integer
+              verify "read" { (1) == 1 }
+            {
+              return r;
+            }
+
+            pure HelperRefuses(v: Integer): Integer
+              verify "ok" { (1) == 0 }
+            {
+              return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n);
+            }
+
+            pure MakeChecked(): Checked
+              verify "record check" {
+                () == Checked { N: -1 }
+                () is not Checked { N: -1 }
+              }
+            {
+              return Checked { N: 1 };
+            }
+
+            pure MakeWrapped(): Wrapped
+              verify "nested under an alias" {
+                () == Box { R: -1, N: 0 }
+                () is not Box { R: -1, N: 0 }
+              }
+            {
+              return Box { R: 1, N: 0 };
+            }
+
+            pure MakeBox(): Box
+              verify "calls" {
+                () == Box { R: 1, N: Read(-1) }
+                () is not Box { R: 1, N: Read(-1) }
+                () is not Box { R: match 1 { 1 => HelperRefuses(-1), _ => -1 }, N: 0 }
+                () is not Box { R: match Some(-1) { Some(n) => HelperRefuses(n), None => -1 }, N: 0 }
+              }
+            {
+              return Box { R: 1, N: 0 };
+            }
+
+            pure MakeOuter(): Outer
+              verify "nested update" {
+                () == MakeOuter() with { C.N: -1 }
+                () is not MakeOuter() with { C.N: -1 }
+                () is not MakeOuter() with { C.N: Read(-1) }
+              }
+            {
+              return Outer { C: Checked { N: 1 } };
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source)
+            .Where(row => row.Name.StartsWith("Make", StringComparison.Ordinal))
+            .Select(row => $"{row.Name}: {row.Outcome}");
+
+        Assert.Equal(
+            [
+                "MakeChecked_record_check_Case1: Fail",
+                "MakeChecked_record_check_Case2: Pass",
+                "MakeWrapped_nested_under_an_alias_Case1: Fail",
+                "MakeWrapped_nested_under_an_alias_Case2: Pass",
+                "MakeBox_calls_Case1: Unverified",
+                "MakeBox_calls_Case2: Unverified",
+                "MakeBox_calls_Case3: Unverified",
+                "MakeBox_calls_Case4: Unverified",
+                "MakeOuter_nested_update_Case1: Fail",
+                "MakeOuter_nested_update_Case2: Pass",
+                "MakeOuter_nested_update_Case3: Unverified",
+            ],
+            rows);
+    }
+
+    /// <summary>
+    /// A tag's arguments are written from the module's core IR into the attribute, in the order the tag declares its
+    /// fields: a text with a quote, a negative number and a truth value each reach the host as written.
+    /// </summary>
+    [Fact]
+    public void ATagsArguments_ReachTheAttributeInDeclarationOrder()
+    {
+        var assembly = TimeTextJsonBoundaryGridTests.Compile("""
+            module Probe.Tags
+
+            tag Owner {
+              Team: String
+              Tier: Integer
+              Audited: Boolean
+            }
+
+            shape Ledger {
+              @Owner(Tier: -2, Team: "Pay\"ments", Audited: true)
+              Amount: Integer
+            }
+            """);
+
+        var attribute = assembly.GetType("Probe.Tags.Ledger")!.GetProperty("Amount")!.GetCustomAttributes(false)
+            .Single(candidate => candidate.GetType().Name == "OwnerAttribute");
+        string Read(string property) => Convert.ToString(
+            attribute.GetType().GetProperty(property)!.GetValue(attribute), System.Globalization.CultureInfo.InvariantCulture)!;
+        Assert.Equal(["Pay\"ments", "-2", "True"], [Read("Team"), Read("Tier"), Read("Audited")]);
+    }
+
+    [Fact]
+    public void ATextAtASlotThatAliasesDate_EntersTheAlias()
+    {
+        const string source = """
+            module Probe.Born
+
+            type Birthday: Date
+            type Born: Birthday
+
+            pure BirthYear(b: Born): Integer
+              verify "year" {
+                ("2000-03-04") == 2000
+                ("2001-03-04") == 2000
+              }
+            {
+              return b.Year;
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
+
+        Assert.Equal([VerifyOutcome.Pass, VerifyOutcome.Fail], rows.Select(row => row.Outcome));
+    }
+}

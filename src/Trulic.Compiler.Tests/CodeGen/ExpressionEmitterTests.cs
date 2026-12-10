@@ -34,51 +34,6 @@ public class ExpressionEmitterTests
         Assert.Contains("flag switch", code, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("value.slice(0, 1)", "value.slice(0, 1)")]
-    [InlineData("value.Last", "value.Last")]
-    public void TypedIntrinsicWithoutAReceiverFact_RemainsVerbatim(string source, string expected)
-    {
-        Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(source)));
-    }
-
-    /// <summary>
-    /// A member name the emitter writes as written is escaped when it is a C#
-    /// keyword, so the generated file always parses (#830). An intrinsic name
-    /// outside a call target never reaches that lowering: analysis lowers or
-    /// refuses it first, so the emitter fails loudly (#1036 U2).
-    /// </summary>
-    [Fact]
-    public void AVerbatimMemberThatIsACSharpKeyword_IsEscaped()
-    {
-        Assert.Equal("value.@in(zone)", ExpressionEmitter.Emit(TrulicParser.ParseExpression("value.in(zone)")));
-        var loud = Assert.Throws<UnlowerableMemberException>(
-            () => ExpressionEmitter.Emit(TrulicParser.ParseExpression("value.in")));
-        Assert.Equal(
-            "Intrinsic member 'in' reached the verbatim member lowering; every intrinsic lowers through its owner or is refused in analysis (#1036).",
-            loud.Message);
-        Assert.Equal(
-            "value.@event",
-            ExpressionEmitter.Emit(new QualifiedIdentifierExpr(["value", "event"], new SourceLocation(1, 1))));
-    }
-
-    /// <summary>
-    /// Every segment of a qualified path is a member access, whatever the
-    /// path's root (#823, #809). A zero-argument intrinsic lowers at any
-    /// position, as it does on a value.
-    /// </summary>
-    [Theory]
-    [InlineData(new[] { "Zone", "Utc", "Text", "Length" },
-        "global::Trulic.Runtime.Internal.TrulicString.Length(global::Trulic.Runtime.Internal.TrulicText.Of(global::Trulic.Runtime.Zone.Utc))")]
-    [InlineData(new[] { "Subject", "Sample", "Label", "Length" },
-        "global::Trulic.Runtime.Internal.TrulicString.Length(Subject.Sample.Label)")]
-    [InlineData(new[] { "Subject", "Sample", "Label", "Reverse" },
-        "global::Trulic.Runtime.Internal.TrulicSequence.Reverse(Subject.Sample.Label)")]
-    public void EverySegmentOfAPath_LowersAsAMemberAccess(string[] parts, string expected)
-    {
-        Assert.Equal(expected, ExpressionEmitter.Emit(new QualifiedIdentifierExpr(parts, new SourceLocation(1, 1))));
-    }
-
     private static string EmitFunction(string body)
     {
         var source = $$"""
@@ -914,32 +869,21 @@ public class ExpressionEmitterTests
         new IfStatement(new IdentifierExpr("c", Loc), new Block(Array.Empty<AstNode>(), null, Loc), null, Loc),
     };
 
-    // -----------------------------------------------------------------------
-    // Untargeted list literals: an all-integer-literal list pins Trulic's
-    // Integer width (`TrulicList.Of<long>(…)`) — `TrulicList.Of(1, 2)` infers
-    // int and a chained row value then mismatches every long element position
-    // (CS1503). The classification sees through numeric negation (the same
-    // shapes ManifestEmitter.LiteralCastType coerces for scalars); any other
-    // element mix declines and keeps today's inference.
-    // -----------------------------------------------------------------------
-
+    /// <summary>
+    /// An all-integer list literal pins Trulic's Integer width (`TrulicList.Of&lt;long&gt;(…)`): `TrulicList.Of(1, 2)`
+    /// infers int, and a chained row value then mismatches every long element position (CS1503).
+    /// </summary>
     [Theory]
     [InlineData("[1, 2]", "global::Trulic.Runtime.TrulicList.Of<long>(1, 2)")]
     [InlineData("[-1, 2]", "global::Trulic.Runtime.TrulicList.Of<long>(checked(-(1)), 2)")]
     public void IntegerListLiteral_PinsLongElementWidth(string literal, string expected)
     {
-        Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(literal)));
-    }
+        var code = string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse($$"""
+            module Test.Expr
+            pure Fn(): List<Integer> { return {{literal}}; }
+            """)).Select(o => o.SourceText));
 
-    [Theory]
-    [InlineData("[1.5, 2.5]", "global::Trulic.Runtime.TrulicList.Of(global::Trulic.Runtime.Rational.ParseExact(\"1.5\"), global::Trulic.Runtime.Rational.ParseExact(\"2.5\"))")]
-    [InlineData("[1, 2.5]", "global::Trulic.Runtime.TrulicList.Of(1, global::Trulic.Runtime.Rational.ParseExact(\"2.5\"))")]
-    [InlineData("[\"a\"]", "global::Trulic.Runtime.TrulicList.Of(\"a\")")]
-    [InlineData("[x, 2]", "global::Trulic.Runtime.TrulicList.Of(x, 2)")]
-    [InlineData("[]", "global::Trulic.Runtime.TrulicList.Of()")]
-    public void NonIntegerListLiteral_KeepsTodaysInference(string literal, string expected)
-    {
-        Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(literal)));
+        Assert.Contains(expected, code, StringComparison.Ordinal);
     }
 
     // -----------------------------------------------------------------------
@@ -1005,37 +949,11 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void FoldIntegerLiteralSeed_UntargetedPosition_Declines()
-    {
-        // Plain Emit has no declared accumulator type to pin to, so an
-        // untargeted seed keeps today's emit.
-        var emitted = ExpressionEmitter.Emit(
-            TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"));
-
-        Assert.Equal("global::Trulic.Runtime.Internal.TrulicSequence.Elements(items).Aggregate(0, (acc, x) => checked(acc + x))", emitted);
-    }
-
-    [Fact]
-    public void FoldIntegerLiteralSeed_UnresolvableTargetName_Declines()
-    {
-        // EmitCoerced cannot resolve a constrained alias to its base scalar
-        // (no alias chains at this altitude) — decline, keep today's emit.
-        var emitted = ExpressionEmitter.EmitCoerced(
-            TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"),
-            TypeRef.Simple("Money"));
-
-        Assert.Equal("global::Trulic.Runtime.Internal.TrulicSequence.Elements(items).Aggregate(0, (acc, x) => checked(acc + x))", emitted);
-    }
-
-    [Fact]
     public void CanEmit_False_ForExprStatementWrappingNonExpression()
     {
         // ExprStatement is transparent: emittable only when its inner node is.
         var wrapped = new ExprStatement(new Block(Array.Empty<AstNode>(), null, Loc), Loc);
         Assert.False(BodyFlow.CanEmit(wrapped));
-        // Emit unwraps it and throws naming the real offender (the Block).
-        var ex = Assert.Throws<InvalidOperationException>(() => ExpressionEmitter.Emit(wrapped));
-        Assert.Contains("Block", ex.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -1052,25 +970,5 @@ public class ExpressionEmitterTests
     {
         Assert.False(BodyFlow.CanEmit(node),
             $"CanEmit should be false for {node.GetType().Name}");
-    }
-
-    [Theory]
-    [MemberData(nameof(ExpressionEmittableNodes))]
-    public void Emit_DoesNotThrow_WhenCanEmitIsTrue(AstNode node)
-    {
-        // The codegen guard and the analyzer must agree: anything CanEmit
-        // green-lights must actually lower without throwing.
-        var ex = Record.Exception(() => ExpressionEmitter.Emit(node));
-        Assert.Null(ex);
-    }
-
-    [Theory]
-    [MemberData(nameof(NonExpressionEmittableNodes))]
-    public void Emit_Throws_WhenCanEmitIsFalse(AstNode node)
-    {
-        // Fail closed: a non-expression-emittable node must throw, not render
-        // an `/* unsupported */` comment that compiles to garbage.
-        var ex = Assert.Throws<InvalidOperationException>(() => ExpressionEmitter.Emit(node));
-        Assert.Contains(node.GetType().Name, ex.Message, StringComparison.Ordinal);
     }
 }
