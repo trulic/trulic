@@ -33,8 +33,15 @@ public static class ParserEmitter
         public static Registry Build(
             ModuleDecl module,
             IReadOnlyList<ModuleDecl> modules,
-            TrulicProjectConfig? config = null) =>
-            Build(module, modules, config, new CodeGenSession());
+            TrulicProjectConfig? config = null)
+        {
+            var session = new CodeGenSession
+            {
+                Core = CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(module, modules)),
+            };
+            session.Expressions.SetLocalNames(CoreLocalNames.Of(session.Core));
+            return Build(module, modules, config, session);
+        }
 
         internal static Registry Build(
             ModuleDecl module,

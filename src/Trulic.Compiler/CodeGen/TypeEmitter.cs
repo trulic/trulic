@@ -26,6 +26,7 @@ public static class TypeEmitter
         {
             var module = new ModuleDecl(string.Empty, [], [decl], null, decl.Location);
             session.Core = CoreLowerer.Lower(HirBinder.Bind(module, [module]));
+            session.Expressions.SetLocalNames(CoreLocalNames.Of(session.Core));
         }
         return Emit(decl, parserRegistry, docCrefs, chainConversionTypes, rejectionIdentity, boxValue, session);
     }
