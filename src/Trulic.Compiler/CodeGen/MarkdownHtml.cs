@@ -8,7 +8,8 @@ internal static class MarkdownHtml
     internal sealed record Options(
         Func<string, string?> LinkTarget,
         Func<string, string?>? Declaration = null,
-        string AnchorPrefix = "");
+        string AnchorPrefix = "",
+        Func<string, string?>? Badge = null);
 
     private static readonly Regex Heading = new(@"^(#{1,6})\s+(.*?)\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex ListItem = new(@"^( *)([-*+]|\d+[.)])\s+(.*)$", RegexOptions.CultureInvariant);
@@ -354,6 +355,14 @@ internal static class MarkdownHtml
                     close = FindDelimiter(text, close + 1, c.ToString());
                 if (close > i + 1 && !char.IsWhiteSpace(text[close - 1]))
                 {
+                    // The emitters write a claim result as `_[label]_`.
+                    if (c == '_' && text[i + 1] == '[' && text[close - 1] == ']'
+                        && options.Badge?.Invoke(text.Substring(i + 2, close - i - 3)) is { } badge)
+                    {
+                        sb.Append(badge);
+                        i = close + 1;
+                        continue;
+                    }
                     sb.Append("<em>").Append(Inline(text.Substring(i + 1, close - i - 1), options, tableCell)).Append("</em>");
                     i = close + 1;
                     continue;

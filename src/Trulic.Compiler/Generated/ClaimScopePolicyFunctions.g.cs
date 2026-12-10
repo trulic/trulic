@@ -9,7 +9,9 @@ namespace Trulic.Compiler.Docs.ClaimScopePolicy;
 /// <remarks>
 /// <para><strong>Rationale:</strong></para>
 /// <para>A page states the evidence the recorded claim result supports.
-/// The bindings and where condition state the scope beside the result.</para>
+/// The bindings and where condition state the scope beside the result.
+/// The HTML page gives each recorded result one badge class, so a sampled
+/// claim never takes the colour of a proven one.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class ClaimScopePolicyFunctions
@@ -17,7 +19,7 @@ public static class ClaimScopePolicyFunctions
     public static string Describe(string result)
     {
         #line default
-        #line 22 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
+        #line 24 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
         string @__trulic_match_subject0 = result;
         {
             if (@__trulic_match_subject0 is "verified")
@@ -30,6 +32,59 @@ public static class ClaimScopePolicyFunctions
         {
             if (@__trulic_match_subject0 is "sampled")
                 return "random samples checked; not a proof";
+        }
+        {
+            if (true)
+                return "";
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
+    }
+
+    public static string BadgeClass(string result)
+    {
+        #line default
+        #line 50 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
+        string @__trulic_match_subject1 = result;
+        {
+            if (@__trulic_match_subject1 is "verified")
+                return "verified";
+        }
+        {
+            if (@__trulic_match_subject1 is "proven")
+                return "proven";
+        }
+        {
+            if (@__trulic_match_subject1 is "sampled")
+                return "sampled";
+        }
+        {
+            if (@__trulic_match_subject1 is "refused")
+                return "refused";
+        }
+        {
+            if (@__trulic_match_subject1 is "unverified")
+                return "unverified";
+        }
+        {
+            if (@__trulic_match_subject1 is "failed")
+                return "failed";
+        }
+        {
+            if (@__trulic_match_subject1 is "not run")
+                return "not-run";
+        }
+        {
+            if (@__trulic_match_subject1 is "no result")
+                return "no-result";
+        }
+        {
+            if (@__trulic_match_subject1 is "skipped: rows failed")
+                return "skipped";
+        }
+        {
+            if (@__trulic_match_subject1 is "no claims")
+                return "no-claims";
         }
         {
             if (true)

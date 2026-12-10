@@ -136,20 +136,23 @@ internal static class DocsOutput
             var html = formats.Renders(DocsConfig.Html);
             if (markdown || html)
             {
+                // The HTML page reads a recorded result by its mark; the Markdown files carry none.
+                var badgeMark = html ? DocumentationHtmlEmitter.NewBadgeMark() : "";
+                string Unmarked(string page) => badgeMark.Length == 0 ? page : page.Replace(badgeMark, "");
                 var modulePages = new List<HtmlDocPage>();
                 foreach (var module in docs.Modules)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var page = DocumentationMarkdownEmitter.Emit(docs, module);
+                    var page = DocumentationMarkdownEmitter.Emit(docs, module, badgeMark);
                     if (markdown)
-                        WriteArtifact(module.Name + ".md", page);
+                        WriteArtifact(module.Name + ".md", Unmarked(page));
                     modulePages.Add(new HtmlDocPage("m-" + module.Name, module.Name, page, module.Name));
                 }
 
                 var requirements = DocumentationMarkdownEmitter.EmitRequirements(docs);
                 var governance = DocumentationMarkdownEmitter.EmitTagGovernance(docs);
                 var index = DocumentationMarkdownEmitter.EmitIndex(
-                    docs, hasRequirements: requirements is not null, hasGovernance: governance is not null);
+                    docs, hasRequirements: requirements is not null, hasGovernance: governance is not null, badgeMark);
 
                 if (markdown)
                 {
@@ -157,7 +160,7 @@ internal static class DocsOutput
                         WriteArtifact("REQUIREMENTS.md", requirements);
                     if (governance is not null)
                         WriteArtifact("GOVERNANCE.md", governance);
-                    WriteArtifact("README.md", index);
+                    WriteArtifact("README.md", Unmarked(index));
                 }
 
                 if (html)
@@ -167,7 +170,7 @@ internal static class DocsOutput
                         pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
                     if (governance is not null)
                         pages.Add(new HtmlDocPage("governance", "Tag governance", governance, null));
-                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(docs, pages, MermaidScript.Text));
+                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(docs, pages, MermaidScript.Text, badgeMark));
                 }
             }
 

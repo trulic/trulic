@@ -45,7 +45,7 @@
 
 **Verified behaviors:**
 
-- **keys** _[verified]_ — listed examples checked
+- **keys** — Author prose (_[proven]_) is no badge. _[verified]_ — listed examples checked
   - `(key: [redacted], label: "[redacted]")` == true
 
 **Evidence:** no decision · CC 1

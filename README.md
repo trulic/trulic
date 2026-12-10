@@ -1,6 +1,9 @@
 # Trulic
 
-<img src="logo.png" alt="Trulic logo" width="96" align="left" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+  <img src="logo.svg" alt="Trulic logo" width="96" align="left">
+</picture>
 
 Trulic (from Truth + Logic) is a small language for the rules at the core of a business application: what is valid, which state transitions are allowed, and how decisions follow from inputs. You write `.trulic` modules. The toolchain compiles them to C# through a .NET source generator, runs the verifications written beside each function, and renders documentation from the same model. The host application keeps I/O, persistence, and orchestration.
 
@@ -353,13 +356,20 @@ Measurement: mixed GitHub/Linux and local/Windows reports at source
 
 ## Branding
 
-| Color Name      | Hex Code | Usage                                                                                                                                                                  |
-| --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Luminous Purple | #7C3AED  | The primary structural color. Applied to the emblem's canopy, core syntax keywords (shape, pure, verify), active UI states, and primary hyperlinks.                    |
-| Vibrant Emerald | #10B981  | The semantic color of truth. Applied exclusively to passing verifications, valid state transitions, successful terminal output, and type names in syntax highlighting. |
-| Purple Tint     | #F5F3FF  | Used for foundational surfaces. Applied as a background wash to group related logic blocks, highlight active IDE lines, and separate documentation sections.           |
-| Deep Slate      | #0F172A  | The framing color. Applied to primary narrative typography, dark-mode code backgrounds, IDE window bounds, and structural layout borders.                              |
-| Explicit Rose   | #E11D48  | The semantic color of rejection. Applied exclusively to compiler errors, unmet verification obligations, rejected domain transitions, and invalid inputs.              |
+The mark is a gate: a purple lintel that rests on two green pillars, as a claim rests on its evidence. Each colour has one job.
+
+| Colour | Hex | Job |
+| ------ | --- | --- |
+| Purple | `#7223B5` | Structure: the lintel of the mark, keywords, links, and the active state. |
+| Green  | `#07A76E` | Truth: the pillars of the mark, and evidence that held (`proven`, `verified`). |
+| Ink    | `#1B1627` | Text, surfaces, and borders. A grey with a purple tint. |
+| Sky    | `#026295` | A `sampled` claim: evidence, not proof. |
+| Amber  | `#765601` | Trust: a `refused` claim and an `extern`. |
+| Orange | `#924200` | An `unverified` claim. |
+| Rose   | `#AC003F` | Rejection: a `failed` claim, an error, and an unmet obligation. |
+| Teal   | `#01696E` | Types and capabilities in code. |
+
+[The brand guide](docs/brand/README.md) holds the full ramps, the dark-mode values, the variants of the mark, and the badge of each claim result.
 
 ## License
 

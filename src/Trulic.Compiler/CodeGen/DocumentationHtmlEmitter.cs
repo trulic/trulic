@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Docs.ClaimScopePolicy;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -14,7 +15,12 @@ public static class DocumentationHtmlEmitter
         + "missing: matches functions with an unmet obligation; missing:Variant names one. "
         + "Several terms must all match.";
 
-    public static string Emit(DocSystem docs, IReadOnlyList<HtmlDocPage> pages, string mermaidScript)
+    /// <summary>A mark for <see cref="DocumentationMarkdownEmitter.Emit"/> that no author can write ahead of the build.</summary>
+    public static string NewBadgeMark() => Guid.NewGuid().ToString("N");
+
+    /// <param name="badgeMark">The mark the pages carry in each recorded result. Only a marked
+    /// <c>_[result]_</c> becomes a badge; the same text in an author's prose stays emphasis.</param>
+    public static string Emit(DocSystem docs, IReadOnlyList<HtmlDocPage> pages, string mermaidScript, string badgeMark = "")
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
         if (pages is null) throw new ArgumentNullException(nameof(pages));
@@ -58,6 +64,7 @@ public static class DocumentationHtmlEmitter
         Line("</head>");
         Line("<body>");
         Line("<nav id=\"sidebar\">");
+        Line("<div class=\"brand\">" + Mark + "<span>Documentation</span></div>");
         Line("<div class=\"filter\">");
         Line("<input id=\"filter\" type=\"search\" placeholder=\"Filter\" aria-label=\"Filter declarations\" autocomplete=\"off\">");
         Line($"<span class=\"help\" tabindex=\"0\" title=\"{MarkdownHtml.Attribute(FilterHelp)}\">?</span>");
@@ -65,7 +72,7 @@ public static class DocumentationHtmlEmitter
         Line("</div>");
         Line("<ul>");
         foreach (var page in pages)
-            Line($"<li><a href=\"#{MarkdownHtml.Attribute(page.Id)}\">{MarkdownHtml.Text(page.Title)}</a></li>");
+            Line($"<li><a href=\"#{MarkdownHtml.Attribute(page.Id)}\">{Dot(modules, page)}{MarkdownHtml.Text(page.Title)}</a></li>");
         foreach (var (id, title) in AggregateSections)
             Line($"<li><a href=\"#{id}\">{title}</a></li>");
         Line("</ul>");
@@ -78,9 +85,12 @@ public static class DocumentationHtmlEmitter
             var options = new MarkdownHtml.Options(
                 LinkTarget,
                 module is null ? null : raw => DeclarationAttributes(module, raw, tags, requirements, usedIds),
-                page.Id);
+                page.Id,
+                badgeMark.Length == 0 ? null : text => Badge(text, badgeMark));
             Line($"<section id=\"{MarkdownHtml.Attribute(page.Id)}\" class=\"{(module is null ? "page" : "page module")}\">");
-            sb.Append(MarkdownHtml.Render(page.Markdown, options));
+            var rendered = MarkdownHtml.Render(page.Markdown, options);
+            // A mark in a place the renderer reads no emphasis must not reach the page: it differs in each build.
+            sb.Append(badgeMark.Length == 0 ? rendered : rendered.Replace(badgeMark, ""));
             Line("</section>");
         }
 
@@ -100,6 +110,45 @@ public static class DocumentationHtmlEmitter
         Line("</html>");
         return sb.ToString();
     }
+
+    // The gate mark of logo.svg; the page's colour scheme sets its two fills.
+    private const string Mark =
+        "<svg class=\"mark\" viewBox=\"0 0 100 100\" aria-hidden=\"true\">"
+        + "<path class=\"lintel\" d=\"M4 15h92L85 29H15zM19 41h62v10H19z\"/>"
+        + "<path class=\"pillar\" d=\"M33 29h13v56H33zM54 29h13v56H54z\"/></svg>";
+
+    private static readonly System.Text.RegularExpressions.Regex SampledLabel =
+        new(@"^sampled\(\d+\)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The badge class of a claim result or module badge as the Markdown page writes it, or null for other text.</summary>
+    internal static string? BadgeClass(string label)
+    {
+        var badge = ClaimScopePolicyFunctions.BadgeClass(SampledLabel.IsMatch(label) ? "sampled" : label);
+        return badge.Length == 0 ? null : badge;
+    }
+
+    private static string? Badge(string text, string mark)
+    {
+        if (!text.StartsWith(mark, StringComparison.Ordinal))
+            return null;
+        var label = text.Substring(mark.Length);
+        return BadgeClass(label) is { } css
+            ? $"<span class=\"badge {css}\">{MarkdownHtml.Text(label)}</span>"
+            : $"<em>[{MarkdownHtml.Text(label)}]</em>";
+    }
+
+    private static string Dot(IReadOnlyList<DocModule> modules, HtmlDocPage page)
+    {
+        if (page.Module is null || modules.FirstOrDefault(m => m.Name == page.Module)?.Badge is not { } badge)
+            return "";
+        var label = DocumentationMarkdownEmitter.BadgeText(badge);
+        return BadgeClass(label) is { } css
+            ? $"<span class=\"status {css}\" role=\"img\" aria-label=\"{MarkdownHtml.Attribute(label)}\" title=\"{MarkdownHtml.Attribute(label)}\"></span>"
+            : "";
+    }
+
+    private static string TrustChip(TrustKind kind) =>
+        $"<span class=\"chip {DocJson.NameOf(kind).ToLowerInvariant()}\">{kind.Label()}</span>";
 
     private static readonly (string Id, string Title)[] AggregateSections =
     [
@@ -262,7 +311,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, entry) in rows)
-                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{entry.Kind.Label()}</td><td>{DeclarationLink(module, SideOf(module, entry), entry.Declaration)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{TrustChip(entry.Kind)}</td><td>{DeclarationLink(module, SideOf(module, entry), entry.Declaration)}</td>"
                     + $"<td><code>{MarkdownHtml.Text(entry.Subject)}</code></td><td>{Reason(entry.Reason)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -356,27 +405,92 @@ public static class DocumentationHtmlEmitter
 
     private static readonly string Styles =
         """
-        :root { --fg: #1d1d1f; --muted: #5f6368; --bg: #ffffff; --panel: #f6f7f9; --line: #d9dce1; --link: #0b57d0; --code: #eef0f3; --unmet: #fff3e0; }
-        @media (prefers-color-scheme: dark) { :root { --fg: #e6e6e6; --muted: #a0a4a8; --bg: #16181c; --panel: #1e2126; --line: #33373d; --link: #8ab4f8; --code: #262a30; --unmet: #3a2e1c; } }
+        :root {
+          color-scheme: light dark;
+          --bg: #ffffff; --panel: #fafafd; --wash: #f8f5fe; --line: #e6e5ee; --fg: #1b1627; --muted: #5c586a; --link: #7223b5; --code: #f4f2f8;
+          --lintel: #7223b5; --pillar: #07a76e; --on-solid: #ffffff;
+          --ok: #006e47; --ok-bg: #eefaf3; --ok-line: #b9eace;
+          --info: #026295; --info-bg: #f0f8ff; --info-line: #bde2fe;
+          --trust: #765601; --trust-bg: #fcf6eb; --trust-line: #f0daaf; --trust-mid: #b58700;
+          --risk: #924200; --risk-bg: #fef5f0; --risk-line: #fed2b9;
+          --bad: #ac003f; --bad-bg: #fff4f5; --bad-mid: #f3436c;
+          --cap: #01696e; --cap-bg: #eef9fa; --cap-line: #bae6e8;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --bg: #100d1b; --panel: #1b1627; --wash: #221630; --line: #2a2539; --fg: #f4f2f8; --muted: #a5a2b1; --link: #d3b5fe; --code: #2a2539;
+            --lintel: #c08ffe; --pillar: #4dc58d; --on-solid: #100d1b;
+            --ok: #8adab0; --ok-bg: #002716; --ok-line: #015636;
+            --info: #91cdfb; --info-bg: #002238; --info-line: #024c75;
+            --trust: #e3c17c; --trust-bg: #2a1d00; --trust-line: #5c4300; --trust-mid: #d2a339;
+            --risk: #ffb185; --risk-bg: #371300; --risk-line: #733200;
+            --bad: #feabb5; --bad-bg: #420012; --bad-mid: #fe7b90;
+            --cap: #8cd4d8; --cap-bg: #002527; --cap-line: #005256;
+          }
+        }
         * { box-sizing: border-box; }
         body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: flex; }
+        :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
         #sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; width: 280px; flex: none; padding: 16px; background: var(--panel); border-right: 1px solid var(--line); }
+        .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-weight: 700; letter-spacing: -0.02em; }
+        .mark { width: 26px; height: 26px; flex: none; }
+        .mark .lintel { fill: var(--lintel); }
+        .mark .pillar { fill: var(--pillar); }
         #sidebar ul { list-style: none; margin: 12px 0 0; padding: 0; }
-        #sidebar li { margin: 2px 0; overflow-wrap: anywhere; }
+        #sidebar li { margin: 1px 0; overflow-wrap: anywhere; }
+        #sidebar li a { display: flex; align-items: baseline; gap: 8px; padding: 3px 8px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 14px; }
+        #sidebar li a:hover { background: var(--wash); color: var(--link); }
         .filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         .filter input[type=search] { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+        .filter input[type=checkbox] { accent-color: var(--link); }
         .filter label { font-size: 13px; color: var(--muted); }
         .help { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); cursor: help; color: var(--muted); }
         main { flex: 1; min-width: 0; padding: 24px 32px; max-width: 1100px; }
         section.page { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 24px; }
-        a { color: var(--link); }
+        h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; margin: 8px 0 16px; }
+        h2 { font-size: 18px; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+        h3 { font-size: 16px; margin: 12px 0 8px; overflow-wrap: anywhere; }
+        a { color: var(--link); text-underline-offset: 2px; }
         code { background: var(--code); padding: 1px 4px; border-radius: 4px; font-size: 90%; }
         pre { background: var(--code); padding: 12px; border-radius: 6px; overflow-x: auto; }
         pre.mermaid { background: transparent; }
         table { border-collapse: collapse; margin: 8px 0 16px; display: block; overflow-x: auto; }
         th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
-        tr.unmet td { background: var(--unmet); }
-        blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); color: var(--muted); }
+        th { background: var(--panel); font-size: 13px; }
+        tr.unmet td { background: var(--bad-bg); }
+        tr.unmet td:first-child { box-shadow: inset 3px 0 0 var(--bad-mid); }
+        blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); border-left: 3px solid var(--link); border-radius: 0 6px 6px 0; }
+        .decl { border: 1px solid var(--line); border-radius: 10px; padding: 2px 16px 4px; margin: 12px 0; }
+        .decl[data-trust] { border-left: 3px solid var(--trust-mid); }
+        .decl[data-missing] { border-left: 3px solid var(--bad-mid); }
+        .badge { display: inline-block; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+        .badge::before { display: inline-block; min-width: 10px; margin-right: 5px; text-align: center; font-weight: 700; }
+        .badge.proven { background: var(--ok); border-color: var(--ok); color: var(--on-solid); }
+        .badge.verified { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+        .badge.sampled { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
+        .badge.refused { background: var(--trust-bg); border-color: var(--trust-line); color: var(--trust); }
+        .badge.unverified { background: var(--risk-bg); border-color: var(--risk-line); color: var(--risk); }
+        .badge.failed { background: var(--bad); border-color: var(--bad); color: var(--on-solid); }
+        .badge.not-run { background: transparent; border-style: dashed; }
+        .badge.skipped { background: transparent; border-color: transparent; }
+        .status { flex: none; width: 12px; text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+        .status.verified { color: var(--ok); }
+        .status.refused { color: var(--trust); }
+        .status.unverified { color: var(--risk); }
+        .status.failed { color: var(--bad); }
+        :is(.badge, .status).proven::before { content: "\2200"; content: "\2200" / ""; }
+        :is(.badge, .status).verified::before { content: "\2713"; content: "\2713" / ""; }
+        :is(.badge, .status).sampled::before { content: "\2248"; content: "\2248" / ""; }
+        :is(.badge, .status).refused::before { content: "\2298"; content: "\2298" / ""; }
+        :is(.badge, .status).unverified::before { content: "?"; content: "?" / ""; }
+        :is(.badge, .status).failed::before { content: "\2715"; content: "\2715" / ""; }
+        :is(.badge, .status).not-run::before { content: "\25CB"; content: "\25CB" / ""; }
+        :is(.badge, .status).no-result::before { content: "\2026"; content: "\2026" / ""; }
+        :is(.badge, .status).no-claims::before { content: "\2013"; content: "\2013" / ""; }
+        :is(.badge, .status).skipped::before { content: "\00BB"; content: "\00BB" / ""; }
+        .chip { display: inline-block; padding: 0 8px; border: 1px solid var(--trust-line); border-radius: 999px; background: var(--trust-bg); color: var(--trust); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+        .chip.sampled, .chip.sampledequivalence { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
+        .chip.contextualdefault { background: var(--cap-bg); border-color: var(--cap-line); color: var(--cap); }
         .hidden { display: none !important; }
         @media (max-width: 760px) { body { display: block; } #sidebar { position: static; width: auto; height: auto; } main { padding: 16px; } }
 
@@ -384,7 +498,14 @@ public static class DocumentationHtmlEmitter
 
     private static readonly string Script =
         """
-        mermaid.initialize({ startOnLoad: true, securityLevel: "strict" });
+        mermaid.initialize({
+          startOnLoad: true,
+          securityLevel: "strict",
+          theme: "base",
+          themeVariables: window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? { darkMode: true, background: "#100d1b", primaryColor: "#221630", primaryBorderColor: "#ab63f9", primaryTextColor: "#f4f2f8", lineColor: "#a5a2b1", edgeLabelBackground: "#100d1b" }
+            : { background: "#ffffff", primaryColor: "#f8f5fe", primaryBorderColor: "#9040dc", primaryTextColor: "#1b1627", lineColor: "#7b7889", edgeLabelBackground: "#ffffff" }
+        });
         (function () {
           var input = document.getElementById("filter");
           var trustOnly = document.getElementById("trust-only");

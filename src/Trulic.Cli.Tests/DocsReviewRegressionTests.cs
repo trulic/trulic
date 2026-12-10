@@ -95,6 +95,6 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Equal(2, md.Split('\n').Count(l => l == "  - `-1` rejects Fault.Negative"));
         var html = File.ReadAllText(Path.Combine(output, "index.html"));
         var claim = html.Split('\n').Single(l => l.Contains("<strong>result</strong>", StringComparison.Ordinal));
-        Assert.Equal("result [proven] — " + scope + " — forall (n)", XElement.Parse(claim + "</li>", LoadOptions.PreserveWhitespace).Value);
+        Assert.Equal("result proven — " + scope + " — forall (n)", XElement.Parse(claim + "</li>", LoadOptions.PreserveWhitespace).Value);
     }
 }
