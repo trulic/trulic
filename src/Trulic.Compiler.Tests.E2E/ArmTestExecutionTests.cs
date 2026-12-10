@@ -405,4 +405,99 @@ public sealed class ArmTestExecutionTests
             ],
             rows);
     }
+
+    [Fact]
+    public void ScalarAliasFieldPattern_WithWholeValueBinder_CompilesAndRuns()
+    {
+        const string source = """
+            module Test.ScalarAliasBinder
+
+            type Birthday: Date
+            type Born: Birthday
+
+            pure BirthYear(b: Birthday): Integer
+              verify "match" {
+                ("2000-01-02") == 2000
+                ("1999-01-02") == 0
+              }
+            {
+              return match b {
+                Date d { Year: 2000 } => d.Year
+                _ => 0
+              };
+            }
+
+            pure BornYear(b: Born): Integer
+              verify "nested" {
+                ("2000-03-04") == 2000
+                ("2001-03-04") == 0
+              }
+            {
+              return match b {
+                Date d { Year: 2000 } => d.Year
+                _ => 0
+              };
+            }
+
+            pure TableYear(b: Birthday): Integer
+              verify "table" {
+                ("2000-05-06") == 2000
+                ("2002-05-06") == 0
+              }
+            {
+              return table (b) {
+                (Date d { Year: 2000 }) => d.Year
+                (_) => 0
+              };
+            }
+            """;
+
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true, fullNames: true);
+        Assert.Equal(
+            [
+                "BirthYear_match_Case1: Pass",
+                "BirthYear_match_Case2: Pass",
+                "BornYear_nested_Case1: Pass",
+                "BornYear_nested_Case2: Pass",
+                "TableYear_table_Case1: Pass",
+                "TableYear_table_Case2: Pass",
+            ],
+            rows);
+    }
+
+    [Fact]
+    public void RootedVerifyPredicates_ResolveAliasedMemberChainsAndListAliasLength()
+    {
+        const string source = """
+            module Test.RootedMemberPredicates
+
+            shape Address {
+              Zip: String
+            }
+
+            type HomeAddress: Address
+            type Codes: List<String>
+
+            shape Person {
+              Home: HomeAddress
+              Extras: List<HomeAddress>
+              Tags: Codes
+            }
+
+            pure Make(zip: String): Person
+              verify "predicates" {
+                ("12345") is { Home.Zip == "12345" && Extras[0].Zip == "12345" && Tags.Length == 2 }
+              }
+            {
+              return Person {
+                Home: Address { Zip: zip },
+                Extras: [Address { Zip: zip }],
+                Tags: ["a", "b"],
+              };
+            }
+            """;
+
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true, fullNames: true);
+        Assert.Equal(["Make_predicates: Pass"], rows);
+    }
 }

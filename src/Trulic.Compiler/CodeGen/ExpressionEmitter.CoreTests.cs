@@ -202,6 +202,8 @@ internal sealed partial class ExpressionEmitSession
                     return _narrowed.TryGetValue((narrowed.Value, NarrowingKey(narrowed.Type)), out var held)
                         ? held with { Type = narrowed.Type ?? held.Type }
                         : throw new InvalidOperationException($"the value at {narrowed.Origin.Location} is read before its type is tested");
+                case CoreConversion { Conversion: Hir.BoundConversionKind.ToBase } conversion:
+                    return emitter.UnwrapAliasesTo(Read(conversion.Operand), conversion.Type);
                 case CoreOptionValue option:
                     return new Held($"{Into(Read(option.Option)).Code}.Value", option.Type);
                 case CoreResultValue result:
@@ -236,6 +238,16 @@ internal sealed partial class ExpressionEmitSession
         value.Type is { } type && _typeAnalysis?.ResolveBaseType(type) is { AliasHops: > 0 } resolved
             ? new Held(UnwrapAlias(value.Code, resolved.AliasHops), resolved.Base)
             : value;
+
+    private Held UnwrapAliasesTo(Held value, BoundType? target)
+    {
+        if (value.Type is null || target is null || _typeAnalysis?.ResolveBaseType(value.Type) is not { AliasHops: > 0 } resolved)
+            return value with { Type = target ?? value.Type };
+        for (var i = 0; i < resolved.AliasPath.Count; i++)
+            if (ModuleAnalysis.SameType(resolved.AliasPath[i], target))
+                return i == 0 ? value : new Held(UnwrapAlias(value.Code, i), target);
+        return BelowAliases(value);
+    }
 
     /// <summary>The member <paramref name="member"/> of <paramref name="receiver"/>: the value an alias holds, a member
     /// of a built-in scalar, or a field of a record.</summary>

@@ -1336,6 +1336,82 @@ public sealed class CoreLowererTests
         Assert.Equal("land-elements(xs#0 -> Positive, RejectsToCaller)", CoreText.Of(landing));
     }
 
+    [Fact]
+    public void ImportedPublicAliasBesidePrivateFunction_LowersAsCoreAliasCreate()
+    {
+        var def = TrulicParser.Parse("""
+            module Core.MarkerDef
+
+            error MarkerError {
+              Blank
+            }
+
+            private pure Marker(raw: String): Integer
+              verify "len" {
+                ("ab") == 2
+              }
+            {
+              return raw.Length;
+            }
+
+            type Marker: String
+              check value.Length > 0 rejects MarkerError.Blank
+
+            pure UseLocal(raw: String): Integer
+              verify "local" {
+                ("ab") == 2
+              }
+            {
+              return Marker(raw);
+            }
+            """);
+
+        var consumer = TrulicParser.Parse("""
+            module Core.MarkerUse
+            import Core.MarkerDef
+
+            pure Build(raw: String): Boolean
+              verify "ok" {
+                ("x") == true
+              }
+              verify "blank" {
+                ("") == false
+              }
+            {
+              return match Marker(raw) {
+                Ok(_) => true
+                Blank => false
+              };
+            }
+            pure PassThrough(raw: String): Marker rejects MarkerError
+              verify "ok" {
+                ("x") == "x"
+              }
+              verify "blank" {
+                ("") rejects MarkerError.Blank
+              }
+            {
+              return raw;
+            }
+            """);
+
+        var defCore = CoreLowerer.Lower(HirBinder.Bind(def, [def, consumer]));
+        var useCore = CoreLowerer.Lower(HirBinder.Bind(consumer, [def, consumer]));
+
+        var localFn = Declaration<CoreFunction>(defCore, "UseLocal");
+        Assert.IsType<CoreCall>(Returned(localFn));
+
+        var buildFn = Declaration<CoreFunction>(useCore, "Build");
+        var decision = Assert.IsType<CoreDecision>(Returned(buildFn));
+        var aliasCreate = Assert.IsType<CoreAliasCreate>(decision.Scrutinees[0].Value);
+        Assert.Equal(CoreCheckFailure.Handled, aliasCreate.Failure);
+
+        var passThrough = Declaration<CoreFunction>(useCore, "PassThrough");
+        var landing = Assert.IsType<CoreLanding>(Returned(passThrough));
+        Assert.Equal(CoreCheckFailure.RejectsToCaller, landing.Failure);
+        Assert.Equal("MarkerError.Blank", Assert.Single(landing.Aliases.Single().AcceptedKinds));
+    }
+
     private static CoreStateMachine? StateMachineOf(CoreDecl declaration) => declaration switch
     {
         CoreRecordDecl record => record.Transitions,

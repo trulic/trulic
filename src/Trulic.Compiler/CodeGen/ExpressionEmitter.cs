@@ -1286,9 +1286,28 @@ internal sealed partial class ExpressionEmitSession
     {
         IdentifierExpr { Name: var name } when segment == 0 && _rootedHeads?.TryGetValue(name, out var head) == true => head,
         QualifiedIdentifierExpr path when RootedPrefixType(path, segment == 0 ? path.Parts.Count : segment) is { } rooted => rooted,
+        MemberAccessExpr member when segment == 0 && RootedMemberType(member) is { } rooted => rooted,
+        MemberAccessExpr member when segment == 1 && RootedMemberType(member.Object) is { } rooted => rooted,
         _ when segment == 0 => _hir?.TypeAt(value),
         QualifiedIdentifierExpr path => _hir?.PathPrefixTypeOf(path, segment),
         MemberAccessExpr member when segment == 1 => _hir?.TypeAt(member.Object),
+        _ => null,
+    };
+
+    /// <summary>The type of a member or index chain headed by a value a lowering roots.</summary>
+    private Analysis.BoundType? RootedMemberType(AstNode node) => node switch
+    {
+        IdentifierExpr { Name: var name } when _rootedHeads?.TryGetValue(name, out var head) == true => head,
+        QualifiedIdentifierExpr path => RootedPrefixType(path, path.Parts.Count),
+        MemberAccessExpr member when RootedMemberType(member.Object) is { } owner =>
+            _typeAnalysis?.MemberTypeOf(owner, member.MemberName),
+        IndexExpr index when RootedMemberType(index.Collection) is { } collection =>
+            _typeAnalysis?.ResolveBaseType(collection)?.Base switch
+            {
+                { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var elem] } => elem,
+                { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [_, var val] } => val,
+                _ => null,
+            },
         _ => null,
     };
 

@@ -13,7 +13,7 @@ internal sealed partial class CoreLowerer
     private CoreLandingAlias LandingAlias(BoundLandingAlias alias)
     {
         if (_scope.Channels is not { } channels || _scope.LambdaDepth > 0
-            || DeclarationNamed(alias.Module, alias.Alias) is not TypeAliasDecl declared
+            || TypeAliasIn(alias.Module, alias.Alias) is not { } declared
             || ModuleOf(alias.Module) is not { } module)
             return new CoreLandingAlias(alias.Module, alias.Alias, []);
         return new CoreLandingAlias(
@@ -23,7 +23,7 @@ internal sealed partial class CoreLowerer
 
     private CoreCheckFailure FailureOf(ImmutableArray<CoreLandingAlias> aliases) =>
         aliases.Any(alias => alias.AcceptedKinds.Length > 0) ? CoreCheckFailure.RejectsToCaller
-        : aliases.Any(alias => DeclarationNamed(alias.Module, alias.Alias) is TypeAliasDecl { Checks.Count: > 0 })
+        : aliases.Any(alias => TypeAliasIn(alias.Module, alias.Alias) is { Checks.Count: > 0 })
             ? CoreCheckFailure.Throws
             : CoreCheckFailure.None;
 
