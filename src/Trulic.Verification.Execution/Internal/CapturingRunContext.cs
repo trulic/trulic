@@ -79,6 +79,8 @@ internal sealed class CapturingRunContext
 
     internal static ThrownValidation? ExtractThrownValidation(Exception? exception)
     {
+        if (exception is Trulic.Runtime.Internal.Verification.ComputedRefusalException computed)
+            exception = computed.InnerException;
         if (exception is Trulic.Runtime.LandingRejectionException landing)
             exception = landing.InnerException;
         switch (exception)

@@ -76,4 +76,22 @@ public class VerificationResultContractTests
         Assert.NotNull(diagnostic);
         Assert.Contains("Z3 refused to prove it: non-linear arithmetic refused; it held on 200 sampled case(s)", diagnostic!.Message, System.StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ExtractThrownValidation_UnwrapsComputedRefusalException()
+    {
+        var aliasEx = new Trulic.Runtime.AliasValidationException(
+            new Trulic.Runtime.ValidationError("Radius", "must be positive"),
+            "ProbeError.NotPositive",
+            "positive");
+        var direct = Trulic.Verification.Internal.CapturingRunContext.ExtractThrownValidation(
+            new ComputedRefusalException(aliasEx));
+        var nested = Trulic.Verification.Internal.CapturingRunContext.ExtractThrownValidation(
+            new ComputedRefusalException(new Trulic.Runtime.LandingRejectionException("NotPositive", aliasEx)));
+
+        Assert.NotNull(direct);
+        Assert.Equal("ProbeError.NotPositive", direct!.RejectionKind);
+        Assert.Equal("positive", direct.CheckLabel);
+        Assert.Equal(direct, nested);
+    }
 }

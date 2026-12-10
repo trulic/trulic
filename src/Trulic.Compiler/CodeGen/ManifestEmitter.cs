@@ -428,7 +428,7 @@ internal sealed class ManifestEmitSession
     private Expectation ExpectationOf(CoreExpr value, AstNode? written, BoundType? target, string local)
     {
         if (Expressions.AliasLift(value) is { } lift
-            && !(value is CoreLanding { Operand: CoreConversion below } && BuildRefuses(below.Operand)))
+            && !(written is not null && value is CoreLanding { Operand: CoreConversion below } && BuildRefuses(below.Operand)))
         {
             return new Expectation(
                 lift.Raw, Expressions.TypeName(lift.Below), Expressions.TypeName(value.Type), lift.Lift($"{local}Raw"));
@@ -473,6 +473,8 @@ internal sealed class ManifestEmitSession
         CoreAliasCreate create => create.Failure == CoreCheckFailure.Throws || BuildRefuses(create.Argument),
         CoreRecord record => record.Recheck.Failure == CoreCheckFailure.Throws || record.Fields.Any(field => BuildRefuses(field.Value)),
         CoreRecordUpdate update => update.Recheck.Failure == CoreCheckFailure.Throws || update.Updates.Any(field => BuildRefuses(field.Value)),
+        CoreListUpdate listUpdate => BuildRefuses(listUpdate.List) || BuildRefuses(listUpdate.Value),
+        CoreMapUpdate mapUpdate => BuildRefuses(mapUpdate.Map) || BuildRefuses(mapUpdate.Value),
         CoreCaseConstruct construct => construct.Payload.Any(field => BuildRefuses(field.Value)),
         CoreListLiteral list => list.Elements.Any(BuildRefuses),
         CoreMapLiteral map => map.Entries.Any(entry => BuildRefuses(entry.Key) || BuildRefuses(entry.Value)),
@@ -480,7 +482,7 @@ internal sealed class ManifestEmitSession
         CoreConversion conversion => BuildRefuses(conversion.Operand),
         CoreConditional conditional => BuildRefuses(conditional.Then) || BuildRefuses(conditional.Else),
         CoreDecision decision => decision.Branches.Any(branch => BuildRefuses(branch.Body)),
-        CoreBlock { Statements.Length: 0, Result: { } result } => BuildRefuses(result),
+        CoreBlock { Result: { } result } block when block.Statements.All(s => s is CoreLet) => BuildRefuses(result),
         _ => false,
     };
 
@@ -509,8 +511,7 @@ internal sealed class ManifestEmitSession
                 return;
             case CoreRecordUpdate update:
                 Compute(update.Receiver);
-                foreach (var field in update.Updates.Where(field => ExpressionEmitSession.UpdateScope.IsLeaf(field.Value, field)))
-                    MarkComputations(field.Value, computed);
+                MarkRecordUpdateFields(update, []);
                 return;
             case CoreCaseConstruct construct:
                 foreach (var field in construct.Payload)
@@ -560,6 +561,66 @@ internal sealed class ManifestEmitSession
                 return;
             computed.Add((value, $"{Vc}.Computed(() => {Value(value)})"));
         }
+
+        void MarkRecordUpdateFields(CoreRecordUpdate recordUpdate, Dictionary<CoreLocal, CoreExpr> temporaries)
+        {
+            foreach (var field in recordUpdate.Updates)
+            {
+                if (ExpressionEmitSession.UpdateScope.IsLeaf(field.Value, field))
+                    MarkComputations(field.Value, computed);
+                else
+                    MarkRebuilt(field.Value, temporaries);
+            }
+        }
+
+        void MarkRebuilt(CoreExpr rebuilt, Dictionary<CoreLocal, CoreExpr> temporaries)
+        {
+            switch (rebuilt)
+            {
+                case CoreLanding landing:
+                    MarkRebuilt(landing.Operand, temporaries);
+                    return;
+                case CoreConversion { Conversion: Hir.BoundConversionKind.ToAlias } conversion:
+                    MarkRebuilt(conversion.Operand, temporaries);
+                    return;
+                case CoreBlock { Result: { } result } block when block.Statements.All(s => s is CoreLet):
+                    foreach (var let in block.Statements.OfType<CoreLet>())
+                        temporaries[let.Local] = let.Value;
+                    MarkRebuilt(result, temporaries);
+                    return;
+                case CoreRecordUpdate nested:
+                    MarkRecordUpdateFields(nested, temporaries);
+                    return;
+                case CoreListUpdate or CoreMapUpdate:
+                    var links = new List<CoreExpr>();
+                    var current = rebuilt;
+                    while (current is CoreListUpdate or CoreMapUpdate)
+                    {
+                        links.Insert(0, current);
+                        current = current is CoreListUpdate list ? list.List : ((CoreMapUpdate)current).Map;
+                    }
+                    foreach (var link in links)
+                    {
+                        var (index, itemValue) = link switch
+                        {
+                            CoreListUpdate list => (list.Index, list.Value),
+                            CoreMapUpdate map => (map.Key, map.Value),
+                            _ => throw new InvalidOperationException(),
+                        };
+                        Compute(Held(index, temporaries));
+                        if (ExpressionEmitSession.UpdateScope.IsLeaf(itemValue, link))
+                            MarkComputations(itemValue, computed);
+                        else
+                            MarkRebuilt(itemValue, temporaries);
+                    }
+                    return;
+            }
+        }
+
+        static CoreExpr Held(CoreExpr core, Dictionary<CoreLocal, CoreExpr> temporaries) =>
+            core is CoreLocalRef { Local: var local } && temporaries.TryGetValue(local, out var held)
+                ? Held(held, temporaries)
+                : core;
     }
 
     /// <summary>Writes the local <paramref name="local"/> of an expectation, and returns the name of the flag that

@@ -161,6 +161,10 @@ public class ManifestCoreRowE2ETests
               check N > 0 rejects ProbeError.NotPositive
             }
 
+            shape Outer {
+              C: Checked
+            }
+
             type Wrapped: Box
               check value.N >= 0 rejects ProbeError.Negative
 
@@ -204,6 +208,16 @@ public class ManifestCoreRowE2ETests
             {
               return Box { R: 1, N: 0 };
             }
+
+            pure MakeOuter(): Outer
+              verify "nested update" {
+                () == MakeOuter() with { C.N: -1 }
+                () is not MakeOuter() with { C.N: -1 }
+                () is not MakeOuter() with { C.N: Read(-1) }
+              }
+            {
+              return Outer { C: Checked { N: 1 } };
+            }
             """;
 
         var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source)
@@ -220,6 +234,9 @@ public class ManifestCoreRowE2ETests
                 "MakeBox_calls_Case2: Unverified",
                 "MakeBox_calls_Case3: Unverified",
                 "MakeBox_calls_Case4: Unverified",
+                "MakeOuter_nested_update_Case1: Fail",
+                "MakeOuter_nested_update_Case2: Pass",
+                "MakeOuter_nested_update_Case3: Unverified",
             ],
             rows);
     }

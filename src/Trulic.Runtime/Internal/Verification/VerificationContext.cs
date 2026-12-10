@@ -5,6 +5,18 @@ using System.ComponentModel;
 namespace Trulic.Runtime.Internal.Verification;
 
 /// <summary>
+/// Wraps a check refusal thrown while computing an input to an expected value
+/// (such as a helper call) so the expectation's refusal frame does not catch it
+/// while verification still preserves the underlying validation failure.
+/// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class ComputedRefusalException : Exception
+{
+    public ComputedRefusalException(Exception inner)
+        : base((inner ?? throw new ArgumentNullException(nameof(inner))).Message, inner) { }
+}
+
+/// <summary>
 /// AsyncLocal-backed ambient context used by branch instrumentation in
 /// emitted Trulic function bodies (#42). Emitted code reads
 /// <see cref="Current"/> at every branch site and calls
@@ -139,7 +151,7 @@ public static class VerificationContext
         }
         catch (Exception refusal) when (refusal is AliasValidationException or RecordValidationException or LandingRejectionException)
         {
-            throw new InvalidOperationException(refusal.Message, refusal);
+            throw new ComputedRefusalException(refusal);
         }
     }
 
