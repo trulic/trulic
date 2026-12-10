@@ -910,6 +910,10 @@ internal sealed partial class HirTyping
 
     private ISet<AstNode> _present = new HashSet<AstNode>(ByReference.Instance);
 
+    private Dictionary<SourceLocation, (int PartCount, List<int> Segments)>? _guardedPaths;
+
+    private readonly Dictionary<AstNode, BoundType> _guardedPrefixes = new(ByReference.Instance);
+
     private readonly HashSet<AstNode> _keepsOption = new(ByReference.Instance);
 
     private readonly HashSet<AstNode> _wantsPayload = new(ByReference.Instance);
@@ -938,6 +942,7 @@ internal sealed partial class HirTyping
         {
             _unannotated = unannotated,
             _present = OptionPresence.PresentReads(module, analysis.BuiltOver),
+            _guardedPaths = GuardedPaths.FindCandidates(module, analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module]),
         };
         typer.TypeTransitionPatterns();
         var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
@@ -2647,6 +2652,10 @@ internal sealed partial class HirTyping
                         _expectedAt.Remove(node);
                     }
                     type ??= Synthesize(node, expected);
+                    if (type is null && node is QualifiedIdentifierExpr guardedPath
+                        && typer.ReadsThroughAGuard(guardedPath)
+                        && _typed.SymbolOf(guardedPath) is Symbol.Member guardedMember)
+                        type = SymbolType(guardedMember, node);
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type, env);
                 }
@@ -4739,6 +4748,9 @@ internal sealed partial class HirTyping
                     if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
                     {
                         _typed.RecordSymbol(target, symbol);
+                        // The receiver of a dotted call stays the option it is written as; its read takes the value.
+                        if (target is QualifiedIdentifierExpr guarded && typer._guardedPrefixes.TryGetValue(guarded, out var written))
+                            _typed.RecordPathPrefix(guarded.Location, guarded.Parts.Count - 1, written);
                         if (target is QualifiedIdentifierExpr path && symbol is Symbol.Member)
                         {
                             PathPrefixes(path, env);
@@ -6180,7 +6192,7 @@ internal sealed partial class HirTyping
             case QualifiedIdentifierExpr path:
                 return Spelled(path, OwnerQualifiedVariant(path, expected)
                     ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
-                    ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site));
+                    ?? ColorColorStatic(path.Parts, site) ?? GuardedRead(path, ResolvePath(path.Parts, env, site), env, site));
             default:
                 return null;
         }
@@ -6202,7 +6214,8 @@ internal sealed partial class HirTyping
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
             QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
-                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site)),
+                ?? ColorColorStatic(path.Parts, site)
+                ?? CaseReceiver(path, GuardedRead(path, ResolvePath(path.Parts, env, site), env, site), env, site)),
                 ValueHead(path.Parts, env, site) ? null : expected)
                 ?? HiddenQualifiedFunction(path.Parts),
             _ => null,
@@ -6357,6 +6370,63 @@ internal sealed partial class HirTyping
             return null;
         }
         return null;
+    }
+
+    /// <summary>The function a call such as <c>Color.Red.Describe()</c> applies to the case its dotted name names
+    /// before the last part, read as a member of that case's owner; <paramref name="read"/> otherwise.</summary>
+    private Symbol? CaseReceiver(
+        QualifiedIdentifierExpr path, Symbol? read, ImmutableDictionary<string, Symbol> env, BoundSite? site)
+    {
+        if (read is not Symbol.Member { Owner: null, ExampleOwner: null } member
+            || path.Parts.Count < 3
+            || ResolvePath([.. path.Parts.Take(path.Parts.Count - 1)], env, site) is not Symbol.Variant { Owner: var owner }
+            || _analysis.ResolveBaseType(owner)?.Base is not { } taken
+            || FunctionSymbol(path.Parts[^1]) is not { } declaration
+            || NamesAHiddenFunction(declaration)
+            || FunctionNamed(declaration.Module, declaration.Name) is not { Params.Count: > 0 } function
+            || _analysis.BindTypeIn(function.Params[0].Type, declaration.Module) is not { } first
+            || _analysis.ResolveBaseType(first)?.Base is not { } slot
+            || !ModuleAnalysis.SameType(slot, taken))
+            return read;
+        return member with { Owner = owner };
+    }
+
+    private bool ReadsThroughAGuard(QualifiedIdentifierExpr path) =>
+        _guardedPaths is not null
+        && _guardedPaths.TryGetValue(path.Location, out var guarded)
+        && guarded.PartCount == path.Parts.Count;
+
+    /// <summary>The member <paramref name="read"/> a dotted value path reads, through the value an option prefix holds
+    /// where a presence test proves that prefix holds one, as in <c>N == None || N.Length &gt; 0</c>.</summary>
+    private Symbol? GuardedRead(
+        QualifiedIdentifierExpr path, Symbol? read, ImmutableDictionary<string, Symbol> env, BoundSite? site)
+    {
+        if (read is not Symbol.Member { Owner: not null, ExampleOwner: null } member
+            || _guardedPaths is null
+            || !_guardedPaths.TryGetValue(path.Location, out var guarded)
+            || guarded.PartCount != path.Parts.Count
+            || !ValueHead(path.Parts, env, site))
+            return read;
+        var head = path.Parts[0];
+        var owner = (site is { } at
+                ? Reader.Synthesize(new IdentifierExpr(head, new SourceLocation(0, 0)), at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
+                : null)
+            ?? (env.TryGetValue(head, out var bound) ? BindingType(bound)
+                : site is { } here && here.Types.TryGetValue(head, out var declared) ? _analysis.BindType(declared)
+                : null);
+        for (var i = 1; i < path.Parts.Count && owner is not null; i++)
+        {
+            if (guarded.Segments.Contains(i)
+                && _analysis.ResolveBaseType(owner) is
+                    { AliasHops: 0, Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } })
+                owner = payload;
+            if (i < path.Parts.Count - 1)
+                owner = _analysis.MemberTypeOf(owner, path.Parts[i]);
+        }
+        if (owner is null)
+            return read;
+        _guardedPrefixes[path] = member.Owner;
+        return member with { Owner = owner };
     }
 
     private Symbol? ResolvePath(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env, BoundSite? site)

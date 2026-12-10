@@ -549,6 +549,54 @@ public sealed class HirBinderTests
     /// own typing.</summary>
     private static BoundModule BindParsed(string source) => HirBinder.Bind([TrulicParser.Parse(source)]).Single();
 
+    /// <summary>A call written on its receiver types as the function it applies, where the rewrite to <c>F(x)</c> used
+    /// to type it: a parameter whose type the caller spells another way, an option a presence test proves inside a
+    /// declaration check, and an enum member named by a dotted name.</summary>
+    [Theory]
+    [InlineData("""
+        module Scope.Caller
+        import Scope.Library { Check, Make }
+        type Count: Decimal
+        pure Rule(x: Integer): Integer { return Make(x).Check(); }
+        """, "Make(x).Check()", "Integer")]
+    [InlineData("""
+        module Scope.Caller
+        error E { Bad }
+        shape Named {
+          N: Option<String>
+          check N == None || N.Length > 0 rejects E.Bad
+        }
+        """, "N.Length", "Integer")]
+    [InlineData("""
+        module Scope.Caller
+        enum Color {
+          Red
+          Blue
+        }
+        pure Describe(c: Color): String { return "x"; }
+        pure Rule(): String { return Color.Red.Describe(); }
+        """, "Color.Red.Describe()", "String")]
+    public void AReadTheRewriteUsedToType_IsTypedAsWritten(string source, string read, string type)
+    {
+        var library = TrulicParser.Parse("""
+            module Scope.Library
+            type Count: Integer
+            pure Make(n: Integer): Count { return n; }
+            pure Check(pin: Count): Integer { return 1; }
+            """);
+        var caller = TrulicParser.Parse(source);
+        var bound = HirBinder.Bind([library, caller])[1];
+        var analysis = bound.Analysis;
+        var node = ExpressionRootEnumerator.Enumerate(caller)
+            .SelectMany(root => Nodes(root.Node))
+            .Single(candidate => TrulicExpressionFormatter.Format(candidate) == read);
+
+        Assert.Equal(type, bound.TypeOf(node)?.Type.Format());
+        Assert.Empty(analysis.Facts.DiagnosticsBeside([], analysis));
+
+        static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
+    }
+
     [Fact]
     public void DecoratingClauses_AreTypedAsWritten_WithoutAnAnalysisRun()
     {

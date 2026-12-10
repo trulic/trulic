@@ -1330,7 +1330,7 @@ internal sealed class ModuleAnalysis
         if (IntrinsicMemberCalls.IsReserved(target.MemberName)
             || !_callParameterSlots.TryGetValue(target.MemberName, out var slots)
             || slots.Count != explicitArgumentCount + 1
-            || slots[0] is not { } receiverSlot
+            || (slots[0] ?? DeclaredReceiverSlot(target.MemberName, slots.Count)) is not { } receiverSlot
             || BindType(receiverSlot.Type) is not { } declaredReceiver
             || !SameType(receiver, declaredReceiver)
             || !_callReturnTypes.TryGetValue(target.MemberName, out var result)
@@ -1341,6 +1341,11 @@ internal sealed class ModuleAnalysis
 
         return Relocate(boundResult, location);
     }
+
+    /// <summary>The receiver parameter of the one function <paramref name="name"/> names, as declared: a type the
+    /// caller spells another way still binds in the declaring module.</summary>
+    private ParamDecl? DeclaredReceiverSlot(string name, int arity) =>
+        _declaredCallParameters.TryGetValue(name, out var declared) && declared.Count == arity ? declared[0] : null;
 
     public string? CallReturnTypeName(AstNode target) =>
         CallReturnTypeRef(target) is { TypeArgs.Count: 0 } type ? type.Name : null;
