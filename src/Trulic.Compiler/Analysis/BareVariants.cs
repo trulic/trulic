@@ -45,7 +45,7 @@ internal static class BareVariants
     private static VariantDomain? Union(
         AstNode value, string name, ModuleAnalysis analysis, VariantDomains.InjectionScope injection)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         var owner = value switch
         {
             IdentifierExpr id => (typed.SymbolOf(id) as Symbol.Variant)?.Owner,

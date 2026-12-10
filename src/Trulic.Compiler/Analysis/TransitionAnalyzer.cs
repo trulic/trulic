@@ -7,6 +7,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -255,7 +256,7 @@ public static class TransitionAnalyzer
     {
         foreach (var payload in TransitionRejections.RejectionPayloads(transitions))
         {
-            if (TransitionRejections.ReadsAValue(payload, analysis.Typed))
+            if (TransitionRejections.ReadsAValue(payload, analysis.Facts))
                 continue;
             IReadOnlyList<string>? parts = payload switch
             {
@@ -1056,11 +1057,11 @@ public static class TransitionAnalyzer
         List<Diagnostic> diagnostics,
         ModuleAnalysis analysis)
     {
-        foreach (var site in BoundSites.Collect(
+        foreach (var site in HirReader.After.Collect(
                      root, analysis, candidate => candidate is WithExpr))
         {
             var update = (WithExpr)site.Node;
-            var baseType = ExpressionTypes.Read(
+            var baseType = HirReader.After.Read(
                 update.Base, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (baseType is null) continue;
             foreach (var assignment in update.Assignments)
@@ -1173,7 +1174,7 @@ public static class TransitionAnalyzer
             .ToDictionary(r => (AstNode)r.Node, RejectionSites.ReferenceComparer<AstNode>.Instance);
         foreach (var root in roots)
         {
-            var sites = Binding.BoundSites.Collect(root, analysis, static n => n is MatchExpr);
+            var sites = HirReader.After.Collect(root, analysis, static n => n is MatchExpr);
             if (sites.Count == 0)
             {
                 continue;
@@ -1203,7 +1204,7 @@ public static class TransitionAnalyzer
             : new AliasContext(analysis.ModuleLookup, module.Name, analysis.VariantInjectionScope());
 
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-            foreach (var site in Binding.BoundSites.Collect(
+            foreach (var site in HirReader.After.Collect(
                          root, analysis, static n => n is TableExpr))
                 CheckTableCells((TableExpr)site.Node, site, symbols, analysis, diagnostics, context);
         return diagnostics;
@@ -1232,7 +1233,7 @@ public static class TransitionAnalyzer
             columns[col] = (
                 DomainAtBinderSite(input, null, symbols, analysis, site, context),
                 DescribeSubject(
-                    Binding.ExpressionTypes.PeelValueAccess(input, site.Scope, analysis)));
+                    HirReader.After.PeelValueAccess(input, site.Scope, analysis)));
         }
 
         for (var row = 0; row < table.Rows.Count; row++)
@@ -1292,7 +1293,7 @@ public static class TransitionAnalyzer
         var arms = MatchArmSubsumption.GuardCoverArms(match, analysis).ToList();
         var candidate = arms.Any(arm => arm.Guard is not null)
             || arms.All(arm => arm.Guard is null
-                && ExpressionTypes.CaseOf(arm.Pattern) is LiteralExpr
+                && HirReader.CaseOf(arm.Pattern) is LiteralExpr
                     { Kind: LiteralKind.Integer or LiteralKind.Decimal });
         return candidate
            && root.InitialGuards.Count == 0
@@ -1360,7 +1361,7 @@ public static class TransitionAnalyzer
 
     private static bool RefusesAHead(AstNode pattern, ModuleAnalysis? analysis) =>
         analysis is not null
-        && (pattern is ConstructExpr construct && analysis.Typed.HoleAt(construct.Type) is not null
+        && (pattern is ConstructExpr construct && analysis.Facts.HoleAt(construct.Type) is not null
             || AstWalk.Children(pattern).Any(child => RefusesAHead(child, analysis)));
 
     private static void CheckHandlingMatch(
@@ -1410,7 +1411,7 @@ public static class TransitionAnalyzer
                      ? MatchArmSubsumption.LiveArms(match)
                      : MatchArmSubsumption.LiveArms(match, analysis))
         {
-            if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
+            if (HirReader.IsWildcard(arm.Pattern)) continue;
             ReportLiteralPatternTyping(
                 arm.Pattern,
                 RejectionSites.IsValueArm(handling, arm.Pattern, analysis) ? value : kinds,
@@ -1636,15 +1637,15 @@ public static class TransitionAnalyzer
         Binding.BoundSite site,
         ModuleAnalysis analysis)
     {
-        var current = Binding.ExpressionTypes.PeelValueAccess(subject, site.Scope, analysis);
+        var current = HirReader.After.PeelValueAccess(subject, site.Scope, analysis);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         while (current is IdentifierExpr id
                && seen.Add(id.Name)
                && site.BindingInitializers.TryGetValue(id.Name, out var initializer))
         {
-            current = Binding.ExpressionTypes.PeelValueAccess(initializer, site.Scope, analysis);
+            current = HirReader.After.PeelValueAccess(initializer, site.Scope, analysis);
         }
-        return Binding.ExpressionTypes.OwnsBoundResult(current, site.Scope);
+        return HirReader.OwnsBoundResult(current, site.Scope);
     }
 
     private static MatchArmSubsumption.PayloadResolver PayloadDomains(
@@ -1888,7 +1889,7 @@ public static class TransitionAnalyzer
             : $"a guard (`_ when … {GuardOperator(terminal)} …`), or a wildcard (`_`).";
 
     private static string GuardOperator(string terminal) =>
-        Binding.ExpressionTypes.Orders(terminal) ? "<" : "==";
+        HirReader.Orders(terminal) ? "<" : "==";
 
     private static (string Terminal, MatchPatternPolicy.ScalarClass? Class) ScalarTerminal(
         SubjectDomain? domain)
@@ -1940,7 +1941,7 @@ public static class TransitionAnalyzer
     {
         var positions = new List<Binding.PatternPosition>();
         PatternPositions.Collect(
-            pattern, analysis?.Typed.PatternSlotOf(pattern), describes, analysis, IsLiteralLeaf, positions);
+            pattern, analysis?.Facts.PatternSlotOf(pattern), describes, analysis, IsLiteralLeaf, positions);
 
         foreach (var position in positions)
             sites.Add((
@@ -2145,8 +2146,8 @@ public static class TransitionAnalyzer
         Binding.BoundSite site,
         AliasContext context)
     {
-        var node = Binding.ExpressionTypes.PeelValueAccess(subject, site.Scope, analysis);
-        var bound = Binding.ExpressionTypes.Read(
+        var node = HirReader.After.PeelValueAccess(subject, site.Scope, analysis);
+        var bound = HirReader.After.Read(
             node, site.Scope, site.Types, site.BoundTypes, analysis);
         if (bound is not null)
             return DomainOfBoundType(bound, analysis, symbols, context);
@@ -2525,8 +2526,8 @@ public static class TransitionAnalyzer
         ModuleAnalysis analysis,
         IReadOnlyDictionary<string, string> binderScope)
     {
-        var node = Binding.ExpressionTypes.PeelValueAccess(subject, binderScope, analysis);
-        return Binding.ExpressionTypes.TypeNameOf(node, binderScope, analysis);
+        var node = HirReader.After.PeelValueAccess(subject, binderScope, analysis);
+        return HirReader.After.TypeNameOf(node, binderScope, analysis);
     }
 
     private static string? ResolveSubjectTypeName(
@@ -2588,10 +2589,10 @@ public static class TransitionAnalyzer
     }
 
     private static bool IsWildcard(AstNode pattern) =>
-        Binding.ExpressionTypes.IsWildcard(pattern);
+        HirReader.IsWildcard(pattern);
 
     private static bool CoversEveryValue(AstNode pattern) =>
-        IsWildcard(pattern) || Binding.ExpressionTypes.TopBinder(pattern) is not null;
+        IsWildcard(pattern) || HirReader.TopBinder(pattern) is not null;
 
     private static bool IsComparisonPattern(AstNode pattern) =>
         ComparisonPatterns.IsLeadingOperatorPattern(pattern);
@@ -2611,11 +2612,11 @@ public static class TransitionAnalyzer
         {
             var pattern when IsWildcard(pattern) => $"arm {closingIndex + 1} is a wildcard (_) that matches all values",
             // A lowercase name at the top binds the whole value (#1241, D16).
-            var pattern when Binding.ExpressionTypes.TopBinder(pattern) is { } binder =>
+            var pattern when HirReader.TopBinder(pattern) is { } binder =>
                 $"arm {closingIndex + 1} binds '{binder.Name}', which matches all values",
             var pattern when match.SubjectIsScalar && analysis is not null
                              && ScalarMemberPatterns.MatchesEveryValue(
-                                 Binding.ExpressionTypes.CaseOf(pattern), analysis.Typed) =>
+                                 HirReader.CaseOf(pattern), analysis.Facts) =>
                 $"arm {closingIndex + 1} binds every field it reads, which matches all values",
             _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
                 { Kind: MatchArmSubsumption.CoverageKind.Integer } =>

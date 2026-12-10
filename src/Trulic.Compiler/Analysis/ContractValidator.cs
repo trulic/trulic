@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -143,7 +144,7 @@ public sealed class ContractValidator
     {
         var emptyNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var emptyTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        var actual = Binding.ExpressionTypes.Read(
+        var actual = HirReader.After.Read(
             value, emptyNames, emptyTypes, boundTypes: null, analysis);
         var required = analysis.BindType(alias.BaseType);
         if (actual is null || required is null || analysis.ValueFitsSlot(actual, required)
@@ -177,7 +178,7 @@ public sealed class ContractValidator
         var readsAValue = false;
         foreach (var payload in TransitionRejections.FactPayloads(group).SelectMany(ResultFlow.Leaves))
         {
-            if (!TransitionRejections.ReadsAValue(payload, analysis.Typed))
+            if (!TransitionRejections.ReadsAValue(payload, analysis.Facts))
             {
                 if (DescribeRejectionUse(payload, payload.Location) is { } use)
                     uses.Add(use);
@@ -202,7 +203,7 @@ public sealed class ContractValidator
         if (readsAValue)
             return;
         var used = new HashSet<string>(uses.Select(use => use.Variant), StringComparer.Ordinal);
-        var at = TransitionRejections.FactChannelPayload(group, analysis.Typed)?.Location ?? group.Location;
+        var at = TransitionRejections.FactChannelPayload(group, analysis.Facts)?.Location ?? group.Location;
         foreach (var declared in error.EffectiveVariants.Select(variant => variant.Name).Where(variant => !used.Contains(variant)))
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DeadContractMember,
@@ -313,7 +314,7 @@ public sealed class ContractValidator
         void AddHead(AstNode head, SourceLocation location)
         {
             if (Binding.ResultFlow.Branches(head)
-                && (analysis.Typed.TypeOf(head) is null || RejectionHeads.UncarriedValueType(head, func, channels, analysis) is not null))
+                && (analysis.Facts.TypeOf(head) is null || RejectionHeads.UncarriedValueType(head, func, channels, analysis) is not null))
                 return;
             foreach (var leaf in Binding.ResultFlow.LiveLeaves(head, analysis))
             {
@@ -524,7 +525,7 @@ public sealed class ContractValidator
         var heads = RejectionSites.HeadsOf(func).ToList();
         var branchResults = new List<AstNode>();
         foreach (var head in heads)
-            if (ResultFlow.Branches(head) && analysis.Typed.TypeOf(head) is not null
+            if (ResultFlow.Branches(head) && analysis.Facts.TypeOf(head) is not null
                 && RejectionHeads.UncarriedValueType(head, func, channels, analysis) is null)
                 branchResults.AddRange(ResultFlow.LiveLeaves(head, analysis));
         var valueKinds = heads.Where(head => !ResultFlow.Branches(head)).Concat(branchResults)
@@ -566,7 +567,7 @@ public sealed class ContractValidator
         {
             if (skippedCalls?.Contains(site.Call) == true)
                 continue;
-            if (analysis.Typed.SymbolOf(site.Call.Target) is not Binding.Symbol.Declaration declaration
+            if (analysis.Facts.SymbolOf(site.Call.Target) is not Binding.Symbol.Declaration declaration
                 || analysis.ModuleNamed(declaration.Module) is not { } calleeModule
                 || calleeModule.Declarations.OfType<FunctionDecl>()
                     .FirstOrDefault(f => string.Equals(f.Name, declaration.Name, StringComparison.Ordinal)) is not { } callee

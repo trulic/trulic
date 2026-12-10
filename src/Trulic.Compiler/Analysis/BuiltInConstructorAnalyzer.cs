@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -39,7 +40,7 @@ public static class BuiltInConstructorAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var sites = BoundSites.Collect(root, analysis, node => IsSite(owner.Name, node));
+        var sites = HirReader.After.Collect(root, analysis, node => IsSite(owner.Name, node));
         if (sites.Count == 0) return;
 
         var boundAt = new Dictionary<AstNode, bool>(ByReference.Instance);

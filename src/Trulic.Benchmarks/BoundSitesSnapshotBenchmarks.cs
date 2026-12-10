@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Benchmarks;
 
@@ -37,10 +38,10 @@ public class BoundSitesSnapshotBenchmarks
     }
 
     [Benchmark]
-    public object Collect_EmptyLets64Sites() => BoundSites.Collect(_empty, _emptyAnalysis, static node => node is IdentifierExpr);
+    public object Collect_EmptyLets64Sites() => HirReader.After.Collect(_empty, _emptyAnalysis, static node => node is IdentifierExpr);
 
     [Benchmark]
-    public object Collect_TypedLets33Sites() => BoundSites.Collect(_typed, _typedAnalysis, static node => node is IdentifierExpr);
+    public object Collect_TypedLets33Sites() => HirReader.After.Collect(_typed, _typedAnalysis, static node => node is IdentifierExpr);
 
     private static void AssertSites(IReadOnlyList<BoundSite> sites, CodeRoot root, LetStatement[] declarations)
     {

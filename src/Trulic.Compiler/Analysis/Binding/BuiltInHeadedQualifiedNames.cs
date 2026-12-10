@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -11,7 +12,7 @@ internal static class BuiltInHeadedQualifiedNames
         var sites = new HashSet<ValueHeadedQualifiedNames.Site>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            var bound = BoundSites.Collect(root, analysis, static node =>
+            var bound = HirReader.After.Collect(root, analysis, static node =>
                 node is QualifiedIdentifierExpr or CallExpr or MatchExpr);
             if (bound.Count == 0) continue;
 

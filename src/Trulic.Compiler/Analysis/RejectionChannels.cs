@@ -406,7 +406,7 @@ internal static class RejectionHeads
             if (analysis.ClauseFreeReject(head).Judged is
                 { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } kind })
                 entries.Add(new ChannelEntry(TypeRef.Simple(kind.Spelling), kind.Group, kind.Variant, ChannelProblem.None, []));
-            else if (analysis.Typed.TypeOf(head) is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
+            else if (analysis.Facts.TypeOf(head) is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
                 entries.Add(new ChannelEntry(TypeRef.Simple(error.Name), error, null, ChannelProblem.None, []));
         }
         return new ChannelSet(entries);
@@ -417,13 +417,13 @@ internal static class RejectionHeads
             isFunction, target.Kind == RejectionTargetKind.ForeignOwner, target.Domain?.IsAliasRejection == true);
 
     internal static bool ReadsValue(AstNode head, ModuleAnalysis analysis) =>
-        TransitionRejections.ReadsAValue(head, analysis.Typed)
-        || analysis.Typed.SymbolOf(head) is Binding.Symbol.Example or Binding.Symbol.Member { ExampleOwner: not null }
-        || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
+        TransitionRejections.ReadsAValue(head, analysis.Facts)
+        || analysis.Facts.SymbolOf(head) is Binding.Symbol.Example or Binding.Symbol.Member { ExampleOwner: not null }
+        || head is CallExpr call && analysis.Facts.SymbolOf(call.Target) is Binding.Symbol.Declaration;
 
     internal static bool HasBoundValueSource(AstNode head, ModuleAnalysis analysis) =>
         ReadsValue(head, analysis)
-        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null);
+        && (head is not CallExpr call || analysis.Facts.SymbolOf(call.Target) is not null);
 
     internal static bool RefusesParameterCheckHead(AstNode head, FunctionDecl function) =>
         head is IdentifierExpr identifier && function.Params.Any(parameter => parameter.Name == identifier.Name);
@@ -446,7 +446,7 @@ internal static class RejectionHeads
                     || kind.Group.IsAliasRejection && leaf is ConstructExpr or CallExpr { Arguments.Count: > 0 })
                     return false;
             }
-            else if (analysis.Typed.TypeOf(leaf) is null || UncarriedValueType(leaf, function, channels, analysis) is not null)
+            else if (analysis.Facts.TypeOf(leaf) is null || UncarriedValueType(leaf, function, channels, analysis) is not null)
                 return false;
         }
         return hasResult;
@@ -488,7 +488,7 @@ internal static class RejectionHeads
                 || !ReadsValue(value, analysis)
                     && (RejectionForms.Resolve(value) is not null || RejectionForms.IsMalformedApplication(value)))
                 return null;
-            if (analysis.Typed.TypeOf(value) is not { } type)
+            if (analysis.Facts.TypeOf(value) is not { } type)
                 return value switch
                 {
                     ListExpr { Elements.Count: 0 } => "List",
@@ -515,7 +515,7 @@ internal static class RejectionHeads
 
     internal static IReadOnlyList<RejectionKind> ComputedValueKinds(AstNode head, ModuleAnalysis analysis)
     {
-        if (analysis.Typed.TypeOf(head) is not { } type)
+        if (analysis.Facts.TypeOf(head) is not { } type)
             return [];
         var kinds = ErrorKinds(type, analysis, out var error);
         return error?.DeclaringModule is { } module && module != VariantDomains.BuiltInModule ? kinds : [];

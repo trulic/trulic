@@ -302,12 +302,12 @@ public static class VariantConstructionAnalyzer
             Named(construct) is { } found && UnionCases.TypeOf(found.Variant) is not null ? found : null;
 
         private PayloadCase? Named(ConstructExpr construct) =>
-            _analysis.Typed.TypeOf(construct.Type) is { } owner
+            _analysis.Facts.TypeOf(construct.Type) is { } owner
                 ? CaseOf(owner, RejectionForms.LastSegment(construct.Type.Name))
                 : null;
 
         public PayloadCase? Of(CallExpr call) =>
-            _analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Variant variant
+            _analysis.Facts.SymbolOf(call.Target) is Binding.Symbol.Variant variant
                 ? CaseOf(variant.Owner, variant.Name)
                 : null;
 
@@ -566,15 +566,15 @@ public static class VariantConstructionAnalyzer
         && string.Equals(named.Union.DeclaringModule, found.Union.DeclaringModule, StringComparison.Ordinal)
         && string.Equals(named.Owner, found.Owner, StringComparison.Ordinal)
         && string.Equals(named.Variant.Name, found.Variant.Name, StringComparison.Ordinal)
-        && SameInstance(found, analysis.Typed.TypeOf(call), retyped.Typed.TypeOf(brace));
+        && SameInstance(found, analysis.Facts.TypeOf(call), retyped.Facts.TypeOf(brace));
 
     /// <summary>The second half of <see cref="Holds"/>: no typing error inside
     /// the literal that the call did not have.</summary>
     private static bool AddsNoError(ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found)
     {
         var before = found.Union.TypeParameters.Count > 0 ? new List<(string, string)>()
-            : analysis.Typed.Diagnostics.Where(d => Within(d.Location, call)).Select(d => (d.Code, d.Message)).ToList();
-        return retyped.Typed.Diagnostics.Where(d => Within(d.Location, call))
+            : analysis.Facts.Diagnostics.Where(d => Within(d.Location, call)).Select(d => (d.Code, d.Message)).ToList();
+        return retyped.Facts.Diagnostics.Where(d => Within(d.Location, call))
             .GroupBy(d => (d.Code, d.Message)).All(after => after.Count() <= before.Count(key => key == after.Key));
     }
 

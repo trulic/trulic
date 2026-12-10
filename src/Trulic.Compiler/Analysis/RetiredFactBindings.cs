@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -17,7 +18,7 @@ public static class RetiredFactBindings
     {
         if (fact.HeadPattern is not CallExpr { Arguments.Count: 1 } call
             || call.Arguments[0] is not IdentifierExpr binder
-            || !ExpressionTypes.IsBinder(binder)
+            || !HirReader.IsBinder(binder)
             || TransitionPatterns.StateName(call) is not { } caseName
             || unionNamed(group.Union.Name) is not { } union)
             return null;
@@ -44,10 +45,10 @@ public static class RetiredFactBindings
         if (reads.Count == 0)
             return false;
         var asWritten = positional();
-        if (!reads.Any(read => asWritten.Typed.MisfitSlotAt(read) is not null))
+        if (!reads.Any(read => asWritten.Facts.MisfitSlotAt(read) is not null))
             return false;
         var asWhole = whole();
-        return reads.All(read => asWhole.Typed.MisfitSlotAt(read) is null);
+        return reads.All(read => asWhole.Facts.MisfitSlotAt(read) is null);
     }
 
     private static List<AstNode> ReadChains(AstNode root, string name, Func<ModuleAnalysis> analysisOf)
@@ -82,7 +83,7 @@ public static class RetiredFactBindings
         if (found.Count == 0)
             return [];
         var noScope = new Dictionary<string, string>(StringComparer.Ordinal);
-        var sites = BoundSites.Collect(root, noScope, analysisOf(), Array.Empty<PathGuard>(), Names);
+        var sites = HirReader.After.Collect(root, noScope, analysisOf(), Array.Empty<PathGuard>(), Names);
         return found
             .Where(read => !sites.Any(site => ReferenceEquals(site.Node, read.Read) && site.Binders.Contains(name)))
             .SelectMany(read => read.Chain)
@@ -123,7 +124,7 @@ public static class RetiredFactBindings
         if (reads.Count == 0)
             return false;
         var noScope = new Dictionary<string, string>(StringComparer.Ordinal);
-        var sites = BoundSites.Collect(root, noScope, analysisOf(), Array.Empty<PathGuard>(), Reads);
+        var sites = HirReader.After.Collect(root, noScope, analysisOf(), Array.Empty<PathGuard>(), Reads);
         return reads.Any(read => !sites.Any(site => ReferenceEquals(site.Node, read) && site.Binders.Contains(name)));
     }
 

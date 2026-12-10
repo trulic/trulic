@@ -26,7 +26,7 @@ internal static class InferredTypes
 
     public static IEnumerable<LetStatement> RedundantAnnotations(ModuleDecl module, ModuleAnalysis analysis)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         var holes = typed.Diagnostics.Count();
         foreach (var let in Lets(module))
         {

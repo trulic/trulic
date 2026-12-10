@@ -8,6 +8,7 @@ using Trulic.Compiler.Analysis.IntegerRangePolicy;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -148,7 +149,7 @@ public static class IntegerRangeAnalyzer
         {
             var rootKey = (root.Node.Location, root.Node.End);
             var isCheck = checks.TryGetValue(rootKey, out var label);
-            foreach (var site in BoundSites.CollectEvaluated(
+            foreach (var site in HirReader.After.CollectEvaluated(
                          root, analysis,
                          static node => node is BinaryExpr binary && IsComparison(binary.Operator)))
             {
@@ -159,7 +160,7 @@ public static class IntegerRangeAnalyzer
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            var literals = BoundSites.CollectEvaluated(root, analysis,
+            var literals = HirReader.After.CollectEvaluated(root, analysis,
                 static node => node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte }
                     or UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte } }).ToArray();
             var signedOperands = new HashSet<SourceLocation>(literals.Select(site => site.Node).OfType<UnaryExpr>()
@@ -167,8 +168,8 @@ public static class IntegerRangeAnalyzer
             foreach (var site in literals)
             {
                 if (site.Node is LiteralExpr && signedOperands.Contains(site.Node.Location)
-                    || analysis.Typed.SlotAt(site.Node) is not null
-                    || analysis.Typed.TypeOf(site.Node) is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } } own
+                    || analysis.Facts.SlotAt(site.Node) is not null
+                    || analysis.Facts.TypeOf(site.Node) is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } } own
                     || diagnostics.Any(diagnostic => diagnostic.Code == DiagnosticCodes.IntegerCheckOutOfRange
                         && diagnostic.Location == site.Node.Location))
                     continue;
@@ -221,8 +222,8 @@ public static class IntegerRangeAnalyzer
         AstNode node, BoundSite site, ModuleAnalysis analysis, out Operand operand)
     {
         operand = default;
-        var value = ExpressionTypes.PeelValueAccess(node, site.Scope, analysis);
-        var bound = ExpressionTypes.Read(
+        var value = HirReader.After.PeelValueAccess(node, site.Scope, analysis);
+        var bound = HirReader.After.Read(
             value, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (bound is null
             || analysis.ResolveBaseType(bound)?.Base.Identity

@@ -303,7 +303,7 @@ internal static class TransitionFacts
                     foreach (var check in arrow.Checks)
                     {
                         if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } bare
-                            || TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Typed))
+                            || TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Facts))
                             continue;
                         yield return new Diagnostic(
                             DiagnosticCodes.ProjectionRejectionWithoutContract,

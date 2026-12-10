@@ -87,10 +87,10 @@ internal static class LandingConstantJudge
             switch (node)
             {
                 case ConstructExpr { OptionAliasWrap: false } construct
-                    when CheckedRecord.Of(analysis.Typed.TypeOf(construct), analysis) is { } built:
+                    when CheckedRecord.Of(analysis.Facts.TypeOf(construct), analysis) is { } built:
                     JudgeFields(construct, construct.Assignments, built, $"`{Excerpt(construct)}`");
                     break;
-                case WithExpr with when CheckedRecord.Of(analysis.Typed.TypeOf(with.Base), analysis) is { } copied:
+                case WithExpr with when CheckedRecord.Of(analysis.Facts.TypeOf(with.Base), analysis) is { } copied:
                     JudgeFields(with, with.Assignments.OfType<FieldAssignment>().ToList(), copied, $"`{Excerpt(with)}`");
                     break;
             }

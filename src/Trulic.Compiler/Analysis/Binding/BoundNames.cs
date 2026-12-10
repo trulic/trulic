@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -30,7 +31,7 @@ internal static class BoundNames
         {
             foreach (var bound in root.Scope.Keys)
                 names.Add(bound);
-            foreach (var bound in BoundSites.BindersUnder(root.Node, root.Scope, analysis))
+            foreach (var bound in HirReader.After.BindersUnder(root.Node, root.Scope, analysis))
                 names.Add(bound);
         }
 

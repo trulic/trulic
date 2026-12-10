@@ -228,7 +228,7 @@ public sealed class SemanticAnalyzer
             rewrittenModules[moduleIndex] = rewrittenMod;
             var rewrittenAnalysis = baseAnalysis.WithRewrittenSingleFunction(
                 rewrittenMod, rewrittenModules, rewrittenFn, paramsPermuted: false);
-            _ = rewrittenAnalysis.Typed;
+            _ = rewrittenAnalysis.Facts;
 
             return new BaselineRewrittenEntry(rewrittenFn, rewrittenAnalysis, codeGenSensitive);
         }
@@ -652,7 +652,7 @@ public sealed class SemanticAnalyzer
             if (d.Code == DiagnosticCodes.ForallParameterNotBound) refusedHeads.Add(d.Location);
             else if (d.Code == DiagnosticCodes.UndeclaredMember) reportedMembers.Add(d.Location);
         }
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         AddDiagnostics(MemberSurfaceAnalyzer.Analyze(
             onlyRewrittenMod, skelTable, skelRewrittenModules, analysis, refusedHeads,
             receiver => typed.SymbolOf(receiver) is Symbol.ArmBinder binder && typed.FollowsARefusedPattern(binder.Binder)
@@ -682,7 +682,7 @@ public sealed class SemanticAnalyzer
             if (d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.DeadContractMember)
                 sourceErrors.Add(d);
 
-        var typingErrors = analysis.Typed.DiagnosticsBeside(sourceErrors, analysis).ToList();
+        var typingErrors = analysis.Facts.DiagnosticsBeside(sourceErrors, analysis).ToList();
         var replacedJoins = new List<AstNode>();
         if (deferredRejectionErrors.Count > 0)
         {
@@ -724,7 +724,7 @@ public sealed class SemanticAnalyzer
             var fullRewrittenModules = (ModuleDecl[])context.BaselineModules.Clone();
             fullRewrittenModules[changedModuleIndex] = fullRewrittenMod;
             var overlayTyped = BoundFacts.CreateOverlay(
-                fullRewrittenMod, analysis.Typed, baseEntry.RewrittenAnalysis.Typed, primaryOnlyNodes);
+                fullRewrittenMod, analysis.Facts, baseEntry.RewrittenAnalysis.Facts, primaryOnlyNodes);
             var fullAnalysis = baseAnalysis.WithRewrittenSingleFunction(
                 fullRewrittenMod, fullRewrittenModules, fullFn, paramsPermuted: false, prebuiltTyped: overlayTyped);
 
@@ -803,7 +803,7 @@ public sealed class SemanticAnalyzer
             or QualifiedIdentifierExpr;
 
     private static bool IsSimpleTableCellPattern(AstNode pattern) =>
-        IsSimpleLiteralOrUnitPattern(pattern) || ExpressionTypes.IsWildcard(pattern);
+        IsSimpleLiteralOrUnitPattern(pattern) || HirReader.IsWildcard(pattern);
 
     private static bool IsConcreteJoinAnchor(AstNode body) =>
         body is not LiteralExpr { Kind: LiteralKind.None }
@@ -1006,8 +1006,8 @@ public sealed class SemanticAnalyzer
         }
         for (var c = 0; c < inputNames.Length; c++)
         {
-            if (!ExpressionTypes.IsWildcard(baseLast.Patterns[c])
-                || !ExpressionTypes.IsWildcard(varLast.Patterns[c]))
+            if (!HirReader.IsWildcard(baseLast.Patterns[c])
+                || !HirReader.IsWildcard(varLast.Patterns[c]))
             {
                 return false;
             }
@@ -1706,7 +1706,7 @@ public sealed class SemanticAnalyzer
                 .Where(d => d.ModuleName == module.Name
                     && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
                 .Select(d => d.Diagnostic.Location));
-            var typed = analyses.For(module).Typed;
+            var typed = analyses.For(module).Facts;
             var reportedMembers = new HashSet<SourceLocation>(moduleDiagnostics
                 .Where(d => d.ModuleName == module.Name && d.Diagnostic.Code == DiagnosticCodes.UndeclaredMember)
                 .Select(d => d.Diagnostic.Location));
@@ -1769,7 +1769,7 @@ public sealed class SemanticAnalyzer
                 .Where(error => error.ModuleName == module.Name)
                 .Select(error => error.Diagnostic)).ToList();
             var analysis = analyses.For(module);
-            typingErrors.AddRange(analysis.Typed.DiagnosticsBeside(reported, analysis)
+            typingErrors.AddRange(analysis.Facts.DiagnosticsBeside(reported, analysis)
                 .Select(hole => (module.Name, hole.Diagnostic, hole.BranchJoin)));
         }
 

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -205,7 +206,7 @@ internal static class GuardFlow
                     var isGuard = ReferenceEquals(child, arm.Guard);
                     if (!isGuard && !ReferenceEquals(child, arm.Body)) continue;
 
-                    var inside = DropShadowed(facts, ExpressionTypes.ArmBoundNames(match, arm));
+                    var inside = DropShadowed(facts, HirReader.ArmBoundNames(match, arm));
                     return isGuard || arm.Guard is null
                         ? inside
                         : Concat(inside, FactsOf(arm.Guard));
@@ -219,7 +220,7 @@ internal static class GuardFlow
                     if (!ReferenceEquals(child, row.Result)) continue;
                     var bound = new List<string>();
                     foreach (var pattern in row.Patterns)
-                        bound.AddRange(ExpressionTypes.ArmBoundNames(pattern));
+                        bound.AddRange(HirReader.ArmBoundNames(pattern));
                     return DropShadowed(facts, bound);
                 }
                 return facts; // an input column

@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -1277,10 +1278,10 @@ internal sealed class UfcsRewriter
                     arms = arms
                         .Select(arm => arm.Pattern is BindingPattern { Case: ConstructExpr caseCtor } binding
                                        && _moduleAnalysis?.IsRecord(subjectResolution!.Base) == true
-                                       && _moduleAnalysis.Typed.ScalarPatternOf(caseCtor) is null
+                                       && _moduleAnalysis.Facts.ScalarPatternOf(caseCtor) is null
                             ? arm with { Pattern = binding with { Case = ThroughAliasValue(caseCtor, subjectResolution!) } }
                             : HoldsTheWholeValue(arm.Pattern, subjectResolution)
-                              || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
+                              || HirReader.IsWildcard(arm.Pattern)
                                 ? arm
                                 : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
                         .ToList();
@@ -1294,7 +1295,7 @@ internal sealed class UfcsRewriter
                 var aggregateAliasHops = _codeGenPath && handling is null && !bindsAlias
                     && emittedSubjectResolution is { AliasHops: > 0, Base: var aggregate }
                     && _moduleAnalysis?.IsRecord(aggregate) == true
-                    && arms.Any(arm => ExpressionTypes.CaseOf(arm.Pattern) is ConstructExpr)
+                    && arms.Any(arm => HirReader.CaseOf(arm.Pattern) is ConstructExpr)
                         ? emittedSubjectResolution.AliasHops : 0;
                 if (subject is CallExpr && emittedSubjectType is
                     {
@@ -1414,10 +1415,10 @@ internal sealed class UfcsRewriter
                                             return i < boundAliases.Count && boundAliases[i] is { } alias
                                                 ? rewritten is BindingPattern { Case: ConstructExpr caseCtor } binding
                                                   && _moduleAnalysis?.IsRecord(alias.Base) == true
-                                                  && _moduleAnalysis.Typed.ScalarPatternOf(caseCtor) is null
+                                                  && _moduleAnalysis.Facts.ScalarPatternOf(caseCtor) is null
                                                     ? binding with { Case = ThroughAliasValue(caseCtor, alias) }
                                                     : !HoldsTheWholeValue(p, alias)
-                                                      && !Binding.ExpressionTypes.IsWildcard(p)
+                                                      && !HirReader.IsWildcard(p)
                                                         ? ThroughAliasValue(rewritten, alias)
                                                         : rewritten
                                                 : rewritten;
@@ -1553,9 +1554,9 @@ internal sealed class UfcsRewriter
         var none = (-1, (IReadOnlyList<TypeRef>)Array.Empty<TypeRef>());
 
         if (_moduleAnalysis is null
-            || ExpressionTypes.ResolveMemberPath(
+            || HirReader.After.ResolveMemberPath(
                     call.Target,
-                    scope.ToDictionary(pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis!), StringComparer.Ordinal),
+                    scope.ToDictionary(pair => pair.Key, pair => HirReader.ScopeName(pair.Value, _moduleAnalysis!), StringComparer.Ordinal),
                     scope,
                     _moduleAnalysis) is not { } member)
             return none;
@@ -1645,8 +1646,8 @@ internal sealed class UfcsRewriter
     {
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
-        if (!ExpressionTypes.OwnsBoundResult(expr, namedScope, _moduleAnalysis)) return default;
+            pair => pair.Key, pair => HirReader.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
+        if (!HirReader.OwnsBoundResult(expr, namedScope, _moduleAnalysis)) return default;
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
 
@@ -1695,12 +1696,12 @@ internal sealed class UfcsRewriter
     {
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
+            pair => pair.Key, pair => HirReader.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         var boundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
         foreach (var pair in scope)
             if (_moduleAnalysis.BindType(pair.Value) is { } bound)
                 boundTypes[pair.Key] = bound;
-        var resolvedType = ExpressionTypes.Read(
+        var resolvedType = HirReader.After.Read(
             expr, namedScope, scope, boundTypes, _moduleAnalysis);
         return new OwnedTypeResolution(resolvedType is not null, resolvedType);
     }
@@ -1844,7 +1845,7 @@ internal sealed class UfcsRewriter
             return aliasForm;
         }
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
+            pair => pair.Key, pair => HirReader.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         if (TemporalRejectionSites.RejectingMember(call, namedScope, _moduleAnalysis) is not { } member
             || RejectionSites.HandlingFormOf(member, call.Location) is not { } conversion)
             return null;
@@ -2247,7 +2248,7 @@ internal sealed class UfcsRewriter
     {
         if (_moduleAnalysis is not { } analysis)
             return ctor;
-        var scalarMeaning = analysis.Typed.ScalarPatternOf(ctor);
+        var scalarMeaning = analysis.Facts.ScalarPatternOf(ctor);
         var scalar = scalarMeaning?.Scalar.Type.Name;
         if (ctor is { Bare: true, Type.Name.Length: 0 } && scalar is not null)
             ctor = ctor with { Type = ctor.Type with { Name = scalar } };
@@ -2298,7 +2299,7 @@ internal sealed class UfcsRewriter
     }
 
     private static bool IsCaseName(AstNode node) =>
-        node is IdentifierExpr { Name: not "_" } id && !Binding.ExpressionTypes.IsValueName(id.Name);
+        node is IdentifierExpr { Name: not "_" } id && !HirReader.IsValueName(id.Name);
 
     private AstNode QualifySubPattern(AstNode subPattern, TypeRef? fieldType)
     {
@@ -2306,7 +2307,7 @@ internal sealed class UfcsRewriter
             return subPattern;
         return (subPattern is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
                    or BindingPattern || IsCaseName(subPattern))
-               && (_moduleAnalysis.Typed.PatternSlotOf(subPattern) ?? _moduleAnalysis.BindType(fieldType)) is { } bound
+               && (_moduleAnalysis.Facts.PatternSlotOf(subPattern) ?? _moduleAnalysis.BindType(fieldType)) is { } bound
             ? QualifySubPattern(subPattern, bound)
             : subPattern;
     }
@@ -2321,7 +2322,7 @@ internal sealed class UfcsRewriter
             return ReferenceEquals(matched, binding.Case) ? binding : binding with { Case = matched };
         }
         if (subPattern is ConstructExpr scalarPattern
-            && _moduleAnalysis.Typed.ScalarPatternOf(scalarPattern) is not null)
+            && _moduleAnalysis.Facts.ScalarPatternOf(scalarPattern) is not null)
             return QualifyAggregatePattern(scalarPattern, fieldType);
         var qualified = subPattern switch
         {
@@ -2483,7 +2484,7 @@ internal sealed class UfcsRewriter
             return bindingScope;
         }
         var bindsAnything = false;
-        foreach (var _ in Binding.ExpressionTypes.ArmBoundNames(pattern))
+        foreach (var _ in HirReader.ArmBoundNames(pattern))
         {
             bindsAnything = true;
             break;
@@ -2503,7 +2504,7 @@ internal sealed class UfcsRewriter
 
         void BindNested(AstNode subPattern, TypeRef? fieldType)
         {
-            foreach (var nested in Binding.ExpressionTypes.ArmBoundNames(subPattern))
+            foreach (var nested in HirReader.ArmBoundNames(subPattern))
                 Bind(nested, BinderType(subPattern, fieldType, nested));
         }
 
@@ -2590,17 +2591,17 @@ internal sealed class UfcsRewriter
     }
 
     private bool HoldsTheWholeValue(AstNode pattern, ResolvedBoundType? subject = null) =>
-        Binding.ExpressionTypes.TopBinder(pattern) is not null
+        HirReader.TopBinder(pattern) is not null
         || pattern is BindingPattern { Case: ConstructExpr }
            && (subject is null || _moduleAnalysis?.IsRecord(subject.Base) == true)
         || pattern is BindingPattern { Case: var @case }
-           && _moduleAnalysis?.Typed.ScalarPatternOf(@case) is not null;
+           && _moduleAnalysis?.Facts.ScalarPatternOf(@case) is not null;
 
     private AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject, AstNode? source = null)
     {
         source ??= pattern;
         if (_moduleAnalysis is { } analysis
-            && analysis.Typed.ScalarPatternOf(source) is not null)
+            && analysis.Facts.ScalarPatternOf(source) is not null)
             return pattern;
         var overOption = subject.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         var wrapped = pattern;

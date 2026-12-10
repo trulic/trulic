@@ -111,7 +111,7 @@ public static class LetMatchRejectionRewriter
         var matchScopes = new Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>(
             RejectionSites.ReferenceComparer<MatchExpr>.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            foreach (var site in BoundSites.Collect(root, analysis, n => n is MatchExpr))
+            foreach (var site in HirReader.After.Collect(root, analysis, n => n is MatchExpr))
                 if (site.Node is MatchExpr match && !matchScopes.ContainsKey(match))
                     matchScopes[match] = site.Scope;
 
@@ -123,7 +123,7 @@ public static class LetMatchRejectionRewriter
             if (func.Body is null) continue;
             var uses = new Dictionary<LetStatement, int>(
                 RejectionSites.ReferenceComparer<LetStatement>.Instance);
-            CountLetReads(func.Body, analysis.Typed, uses);
+            CountLetReads(func.Body, analysis.Facts, uses);
 
             CollectBlockEdits(func.Body, source, lex, lineStarts, uses, matchScopes,
                 flaggedArmLocations, symbols, functions, conversions, analysis, edits, ref applied);
@@ -188,7 +188,7 @@ public static class LetMatchRejectionRewriter
                     continue;
                 if (RejectionSites.HandlingOf(match) is not null)
                     continue;
-                if (!ReferenceEquals(analysis.Typed.LetReadBy(subjectId), letStmt))
+                if (!ReferenceEquals(analysis.Facts.LetReadBy(subjectId), letStmt))
                     continue;
                 if (!matchScopes.TryGetValue(match, out var scope))
                     continue;
@@ -199,7 +199,7 @@ public static class LetMatchRejectionRewriter
                 if (!match.Arms.Any(arm =>
                         origin.MatchesPattern(arm.Pattern, analysis)
                         && (flaggedArmLocations.Contains(arm.Pattern.Location)
-                            || flaggedArmLocations.Contains(ExpressionTypes.CaseOf(arm.Pattern).Location))))
+                            || flaggedArmLocations.Contains(HirReader.CaseOf(arm.Pattern).Location))))
                     continue;
 
                 if (!TryPlanEdit(source, lex, lineStarts, letStmt, subjectId,

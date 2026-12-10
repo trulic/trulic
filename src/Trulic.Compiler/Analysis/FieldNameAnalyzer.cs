@@ -40,7 +40,7 @@ internal static class FieldNameAnalyzer
 
     private static IEnumerable<FieldList> Lists(ModuleDecl module, SymbolTable table, ModuleAnalysis analysis)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         var cases = VariantConstructionAnalyzer.PayloadCases.For(analysis);
         var visited = new HashSet<AstNode>(ByReference.Instance);
         var patterns = new HashSet<AstNode>(ByReference.Instance);
@@ -332,7 +332,7 @@ internal static class FieldNameAnalyzer
                 if (reads && type is not null && WholeCases(type, analysis) is { } cases)
                 {
                     // An alias over one reads its base through `Value` (§3.3.1).
-                    if (Binding.ExpressionTypes.AliasValue(type, segment.Name, analysis) is not { } held)
+                    if (HirReader.AliasValue(type, segment.Name, analysis) is not { } held)
                         return NoCaseMember(name, i, type, cases);
                     type = segment.Index is null ? held : ItemOf(held, analysis);
                     continue;

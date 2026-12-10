@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -245,7 +246,7 @@ public static class IntrinsicReceivers
         var callTargets = new HashSet<BytesMembers.Site>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
                     callTargets.Add(new BytesMembers.Site(call.Target.Location, call.Target.End));
@@ -351,16 +352,16 @@ public static class IntrinsicReceivers
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis)
     {
-        var bound = ExpressionTypes.Read(receiver, scope, types, null, analysis);
+        var bound = HirReader.After.Read(receiver, scope, types, null, analysis);
         if (bound is not null
-            && ExpressionTypes.ScopeName(bound).Length == 0
+            && HirReader.ScopeName(bound).Length == 0
             && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }
             && Judged.Contains(unnamed))
         {
             return new Receiver(unnamed, MapEntry.SpellAggregate(bound));
         }
-        var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis)
-            ?? (bound is null ? null : ExpressionTypes.NameHere(bound, receiver, analysis));
+        var declared = HirReader.After.TypeNameOf(receiver, scope, analysis)
+            ?? (bound is null ? null : HirReader.NameHere(bound, receiver, analysis));
         if (declared is null) return null;
         var name = BaseName(declared, analysis);
         return name is not null

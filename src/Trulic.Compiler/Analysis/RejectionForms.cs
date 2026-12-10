@@ -208,7 +208,7 @@ internal static class RejectionForms
     }
 
     internal static (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check, ModuleAnalysis analysis) =>
-        TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Typed)
+        TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Facts)
             ? null
             : Resolve(check.RejectsExpr) switch
             {

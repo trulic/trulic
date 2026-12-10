@@ -2,6 +2,7 @@ using System;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -47,10 +48,10 @@ public static class TaintAnalyzer
         var ctx = new TaintContext(module, symbols, allModuleTables, allModules, analysis, owner);
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))
-        foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
+        foreach (var site in HirReader.After.Collect(root, analysis, node => node is WithExpr))
         {
             var update = (WithExpr)site.Node;
-            var target = ExpressionTypes.Read(
+            var target = HirReader.After.Read(
                 update.Base, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (target?.Identity is BoundTypeIdentity.Declared declared)
                 ctx.UpdateTargets[(update.Location, update.End)] = (declared.ModuleName, declared.Name);
@@ -703,7 +704,7 @@ public static class TaintAnalyzer
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
                     subject.Type ?? ctx.Bind(handling.Success));
-            else if (ExpressionTypes.CaseOf(arm.Pattern) is not IdentifierExpr)
+            else if (HirReader.CaseOf(arm.Pattern) is not IdentifierExpr)
             {
                 // A kind followed by a name binds the rejection whole (D16).
                 if (arm.Pattern is BindingPattern { Name: var kindValue })
@@ -712,7 +713,7 @@ public static class TaintAnalyzer
                         new HashSet<string>(),
                         ctx.Bind(handling.Errors));
                 BindVariantPattern(
-                    ExpressionTypes.CaseOf(arm.Pattern), subject.RejectionTags ?? new HashSet<string>(),
+                    HirReader.CaseOf(arm.Pattern), subject.RejectionTags ?? new HashSet<string>(),
                     ctx.Bind(handling.Errors), ctx, scope, ctx.Analysis?.ErrorDomainOf(handling));
             }
             return scope;
@@ -776,7 +777,7 @@ public static class TaintAnalyzer
                 return ResolveSubjectType(with.Base, func, ctx, locals);
 
             case CallExpr or ConstructExpr when ctx.Analysis is { } analysis:
-                return ExpressionTypes.Read(
+                return HirReader.After.Read(
                     subject, NoNames, NoTypes, null, analysis,
                     LeadingName(subject) is { } lead
                     && (locals.IsBound(lead) || func.Params.Any(p => p.Name == lead))
@@ -812,7 +813,7 @@ public static class TaintAnalyzer
             : ResolveSubjectType(let.Value, func, ctx, locals);
 
     private static BoundType? BinderType(AstNode binder, BoundType? fallback, TaintContext ctx) =>
-        ctx.Analysis?.Typed.TypeOf(binder) ?? fallback;
+        ctx.Analysis?.Facts.TypeOf(binder) ?? fallback;
 
     private static void BindArmPattern(
         AstNode pattern,
@@ -832,7 +833,7 @@ public static class TaintAnalyzer
                 BindArmPattern(binding.Case, subjectTags, subjectDirect, subjectType, ctx, scope);
                 break;
 
-            case IdentifierExpr id when ExpressionTypes.IsBinder(id):
+            case IdentifierExpr id when HirReader.IsBinder(id):
                 scope.Bind(id.Name,
                     new HashSet<string>(subjectTags),
                     new HashSet<string>(subjectDirect),
@@ -878,7 +879,7 @@ public static class TaintAnalyzer
         var declaringModule = domain?.DeclaringModule;
         if (errors is null
             && pattern is ConstructExpr { Type: var head }
-            && ctx.Analysis?.Typed.TypeOf(head) is { } read
+            && ctx.Analysis?.Facts.TypeOf(head) is { } read
             && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: ShapeDecl or EntityDecl } record)
         {
             fields = record.Declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)record.Declaration).Fields;

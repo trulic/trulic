@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -26,7 +27,7 @@ internal static class OptionPresence
             var factsAt = new Dictionary<AstNode, IReadOnlyList<AstNode>>(ByIdentity.Instance);
             GuardFlow.Walk(root.Node, entry, new FactsAtValueReads(factsAt));
             if (factsAt.Count == 0) continue;
-            foreach (var site in BoundSites.Collect(root, analysis, factsAt.ContainsKey))
+            foreach (var site in HirReader.After.Collect(root, analysis, factsAt.ContainsKey))
             {
                 if (MemberSpellings.ReadsAfterASpellingReport(
                         site.Node, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, site, analysis)))
@@ -65,7 +66,7 @@ internal static class OptionPresence
     }
 
     private static string? Wrapper(AstNode receiver, BoundSite site, ModuleAnalysis analysis) =>
-        ExpressionTypes.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } type
+        HirReader.After.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } type
         && analysis.ResolveBaseType(type) is
             { AliasHops: 0, Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "Result" } builtIn }
             ? builtIn.Name

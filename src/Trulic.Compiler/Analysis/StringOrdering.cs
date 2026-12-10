@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -13,7 +14,7 @@ public static class StringOrdering
         var shapes = new Dictionary<TemporalMembers.Site, string>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
                 var binary = (BinaryExpr)site.Node;
                 if (!LowersToText(binary.Left, site.Scope, analysis)
@@ -32,19 +33,19 @@ public static class StringOrdering
         AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (operand is LiteralExpr { Kind: LiteralKind.String }) return true;
-        if (ExpressionTypes.TypeNameOf(operand, scope, analysis) == "String") return true;
+        if (HirReader.After.TypeNameOf(operand, scope, analysis) == "String") return true;
 
         var hops = 0;
         var node = operand;
         while (node is MemberAccessExpr { MemberName: "Value" } unwrap)
         {
-            var objectType = ExpressionTypes.TypeNameOf(unwrap.Object, scope, analysis);
+            var objectType = HirReader.After.TypeNameOf(unwrap.Object, scope, analysis);
             if (objectType is not null && !analysis.IsAliasName(objectType)) break;
             node = unwrap.Object;
             hops++;
         }
         if (hops == 0) return false;
-        return ExpressionTypes.TypeNameOf(node, scope, analysis) is { } declared
+        return HirReader.After.TypeNameOf(node, scope, analysis) is { } declared
             && analysis.IsAliasName(declared)
             && analysis.BaseTypeName(declared, hops) == "String";
     }

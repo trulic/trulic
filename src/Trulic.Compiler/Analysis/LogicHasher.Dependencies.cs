@@ -50,7 +50,7 @@ public static partial class LogicHasher
     {
         if (value is AstNode node)
         {
-            AddType(analysis.Typed.TypeOf(node));
+            AddType(analysis.Facts.TypeOf(node));
             if (node is TypeRef type) AddType(analysis.BindType(type));
             if (node is FunctionDecl function)
                 foreach (var group in RejectionChannels.Of(function, analysis.RejectionDomains).Groups) AddDomain(group);
@@ -66,7 +66,7 @@ public static partial class LogicHasher
                 AddDomain(RejectionForms.WrittenOwner(form, RejectionScope.For(analysis.Module, analysis.BuiltOver)));
 
             if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr or ConstructExpr)
-                switch (analysis.Typed.SymbolOf(node))
+                switch (analysis.Facts.SymbolOf(node))
                 {
                     case Symbol.Declaration declaration: references.Add(declaration.Module + "." + declaration.Name); break;
                     case Symbol.Variant variant: AddType(variant.Owner); break;

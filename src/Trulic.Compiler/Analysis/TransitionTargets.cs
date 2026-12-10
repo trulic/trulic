@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis;
 internal static class TransitionTargets
 {
     public static Func<AstNode, string?> EnteredBy(ModuleAnalysis analysis) =>
-        target => CaseOf(analysis.Typed.ConversionAt(target));
+        target => CaseOf(analysis.Facts.ConversionAt(target));
 
     public static bool ConstructsState(CallExpr call, Func<string, bool> namesAState, HashSet<string> moduleQualifiers) =>
         call.Target switch
@@ -22,7 +22,7 @@ internal static class TransitionTargets
 
     public static Func<AstNode, bool> CallsBy(ModuleAnalysis analysis) =>
         target => target is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
-            && analysis.Typed.SymbolOf(call.Target) is Symbol.Declaration;
+            && analysis.Facts.SymbolOf(call.Target) is Symbol.Declaration;
 
     public static Func<AstNode, string?> EnteredByAny(
         Func<AstNode, string?> own, IReadOnlyList<Func<AstNode, string?>> all) =>

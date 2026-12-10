@@ -1,4 +1,5 @@
 using Trulic.Lsp.Refactoring;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Lsp.Tests.Refactoring;
 
@@ -1068,7 +1069,7 @@ public class RenameEngineTests
         Assert.DoesNotContain(outcome.Edits, e => e.Line == 14);
     }
 
-    // The binder owns which names a pattern binds (BoundSites.BindersUnder):
+    // The binder owns which names a pattern binds (HirReader.After.BindersUnder):
     // under a union-qualified arm head and in a named-record sub-pattern a
     // PascalCase name is a case as surely as in `Done(ProductId)` (D16).
     [Theory]

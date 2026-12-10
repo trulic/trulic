@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
@@ -46,7 +47,7 @@ internal static class MutationVariantGenerator
                     AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
                 var sites = WrittenSites(
-                    BoundSites.CollectMemberOperations(root, ctx.Analysis, node => IsCandidate(ctx, node)), root.Node);
+                    HirReader.After.CollectMemberOperations(root, ctx.Analysis, node => IsCandidate(ctx, node)), root.Node);
                 if (sites.Count == 0)
                 {
                     AddCheckOperandDrops(ctx, checkOperandDropSites, root.TargetFqn);
@@ -310,7 +311,7 @@ internal static class MutationVariantGenerator
             && IntrinsicCallSignatures.IsCollatedSort(operation.Member.MemberName, operation.Arguments.Count)
             && site.Node is CallExpr call
             && call.Arguments[0] is LambdaExpr selector
-            && ExpressionTypes.CollectionLambdaResult(selector, element, site, ctx.Analysis) is { } selectorResult
+            && HirReader.After.CollectionLambdaResult(selector, element, site, ctx.Analysis) is { } selectorResult
             && ctx.Analysis.ResolveBaseType(selectorResult)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" }
             && call.Arguments[1] is IdentifierExpr { Name: "Collation" }
             && operation.ArgumentTypes[1] is { } capability
@@ -475,8 +476,8 @@ internal static class MutationVariantGenerator
 
         if (op == MutationOp.ArithmeticSwap)
         {
-            var leftBase = ExpressionTypes.BaseTypeOf(bin.Left, scope, ctx.Analysis);
-            var rightBase = ExpressionTypes.BaseTypeOf(bin.Right, scope, ctx.Analysis);
+            var leftBase = HirReader.After.BaseTypeOf(bin.Left, scope, ctx.Analysis);
+            var rightBase = HirReader.After.BaseTypeOf(bin.Right, scope, ctx.Analysis);
             if (!SwapKeepsTheType(bin.Operator, replacement, leftBase, rightBase))
             {
                 if (MutationOperatorSeam.TypeKeepingFallback(op.Value, bin.Operator) is not { } fallback
@@ -509,9 +510,9 @@ internal static class MutationVariantGenerator
                 && string.Equals(before.Result, after.Result, StringComparison.Ordinal);
         }
 
-        var original = ExpressionTypes.ClassifyScalarArithmetic(op, left, right).Result;
+        var original = HirReader.ClassifyScalarArithmetic(op, left, right).Result;
         return original is not null
-            && original == ExpressionTypes.ClassifyScalarArithmetic(replacement, left, right).Result;
+            && original == HirReader.ClassifyScalarArithmetic(replacement, left, right).Result;
     }
 
     // ---- Decision-table cell flips --------------------------------------------
@@ -528,7 +529,7 @@ internal static class MutationVariantGenerator
     private static void AddMatchArmResultSteps(
         Context ctx, MatchExpr match, BoundSite site, string targetFqn)
     {
-        foreach (var branch in BoundSites.BranchResults(
+        foreach (var branch in HirReader.After.BranchResults(
             match, site.Scope, site.Types, ctx.Analysis))
         {
             var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
@@ -673,7 +674,7 @@ internal static class MutationVariantGenerator
         }
         else
         {
-            if (ctx.Analysis.Typed.SymbolOf(call.Target) is not Symbol.Declaration declared) return;
+            if (ctx.Analysis.Facts.SymbolOf(call.Target) is not Symbol.Declaration declared) return;
             resolved = FunctionNamed(ctx, declared.Module, declared.Name);
         }
         if (resolved is not var (calleeModule, callee)) return;
@@ -753,7 +754,7 @@ internal static class MutationVariantGenerator
 
     private static bool Shadows(ModuleAnalysis analysis, Block body, string first, string second)
     {
-        var binders = BoundSites.BindersUnder(
+        var binders = HirReader.After.BindersUnder(
             body, new Dictionary<string, string>(StringComparer.Ordinal), analysis);
         return binders.Contains(first) || binders.Contains(second);
     }
@@ -794,7 +795,7 @@ internal static class MutationVariantGenerator
     private static bool Commutes(ModuleAnalysis analysis, BinaryExpr binary) => binary.Operator switch
     {
         "==" or "!=" => CallsNothing(binary),
-        "+" or "*" => analysis.Typed.TypeOf(binary)?.Type.Format() is "Integer" or "Decimal" or "Rational" && CallsNothing(binary),
+        "+" or "*" => analysis.Facts.TypeOf(binary)?.Type.Format() is "Integer" or "Decimal" or "Rational" && CallsNothing(binary),
         _ => false,
     };
 
@@ -805,7 +806,7 @@ internal static class MutationVariantGenerator
         ModuleAnalysis analysis, AstNode node, string first, string second, List<IdentifierExpr> reads)
     {
         if (node is IdentifierExpr id
-            && analysis.Typed.SymbolOf(id) is Symbol.Parameter { Name: var name }
+            && analysis.Facts.SymbolOf(id) is Symbol.Parameter { Name: var name }
             && (string.Equals(name, first, StringComparison.Ordinal) || string.Equals(name, second, StringComparison.Ordinal)))
         {
             reads.Add(id);
@@ -878,7 +879,7 @@ internal static class MutationVariantGenerator
                 variantName = q.Parts[q.Parts.Count - 1];
                 shape = ReferenceShape.ValueOnly;
                 break;
-            case IdentifierExpr id when !ExpressionTypes.IsWildcard(id):
+            case IdentifierExpr id when !HirReader.IsWildcard(id):
                 head = id.Name;
                 ownerName = null;
                 variantName = id.Name;
@@ -1152,7 +1153,7 @@ internal static class MutationVariantGenerator
     {
         var variantName = target switch
         {
-            IdentifierExpr id when !ExpressionTypes.IsWildcard(id) => id.Name,
+            IdentifierExpr id when !HirReader.IsWildcard(id) => id.Name,
             QualifiedIdentifierExpr q when q.Parts.Count == 2
                 && string.Equals(q.Parts[0], domain.Name, StringComparison.Ordinal) => q.Parts[1],
             _ => null,

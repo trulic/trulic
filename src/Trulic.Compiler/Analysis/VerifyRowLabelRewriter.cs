@@ -44,7 +44,7 @@ public static class VerifyRowLabelRewriter
             results.Add(Apply(
                 sources[i],
                 analyzedModule,
-                analysis.Analyses.For(analyzedModule).Typed,
+                analysis.Analyses.For(analyzedModule).Facts,
                 diagnostics[i]));
         }
         return results;

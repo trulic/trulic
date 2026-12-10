@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Syntax.Parsing;
 
@@ -702,7 +703,7 @@ public sealed partial class Parser
 
     internal static bool StringContinuesAsCondition(Token afterString) =>
         afterString.Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.Minus
-        || (SpellsItself(afterString) && ExpressionTypes.StringTakesOperator(afterString.Value));
+        || (SpellsItself(afterString) && HirReader.StringTakesOperator(afterString.Value));
 
     private static bool SpellsItself(Token token)
     {

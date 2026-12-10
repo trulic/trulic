@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -79,7 +80,7 @@ internal static class IntrinsicOperations
 
     private static void Record(ExpressionRoot root, ModuleAnalysis analysis, Dictionary<Site, Found> found)
     {
-        foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+        foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
         {
             var attempt = Resolve(site, analysis);
             if (attempt is not { IsKnown: true }) continue;
@@ -110,12 +111,12 @@ internal static class IntrinsicOperations
             CallExpr call => (call.Target, call.Arguments, true),
             _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
         };
-        var member = ExpressionTypes.ResolveMemberPath(target, site.Scope, site.Types, analysis);
+        var member = HirReader.After.ResolveMemberPath(target, site.Scope, site.Types, analysis);
         if (member is null) return null;
         var named = IntrinsicCallSignatures.Named(member.MemberName);
         var collection = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
         if (named.Count == 0 && collection is null) return null;
-        var receiver = ExpressionTypes.Read(
+        var receiver = HirReader.After.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (receiver is not null && analysis.DeclaresMember(receiver, member.MemberName)) return null;
         var signature = named.FirstOrDefault(candidate => candidate.Arity == arguments.Count);
@@ -128,12 +129,12 @@ internal static class IntrinsicOperations
         var slots = signature is null
             ? Array.Empty<BoundType?>()
             : IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver, analysis);
-        var argumentTypes = arguments.Select(argument => ExpressionTypes.Read(
+        var argumentTypes = arguments.Select(argument => HirReader.After.Read(
             argument, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)).ToList();
         var conversions = slots.Select((slot, i) =>
             slot is null || i >= argumentTypes.Count || argumentTypes[i] is not { } value ? null
             : ConversionLattice.Spelling(
-                  analysis.Typed.ConversionChecked(arguments[i], value, slot)
+                  analysis.Facts.ConversionChecked(arguments[i], value, slot)
                   ?? ConversionLattice.Between(value, slot, analysis), value, slot, analysis)
               ?? (IntrinsicCallSignatures.ConstantSpellsSlot(arguments[i], slot, analysis)
                   ? ConversionLattice.Spelling(Conversion.None.Instance, slot, slot, analysis)

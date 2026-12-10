@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -33,7 +34,7 @@ public static class IntentInferrer
     internal static string QualifiedName(VariantDomain union) => $"{union.DeclaringModule}.{union.Name}";
 
     internal static VariantDomain? EmittedUnion(AstNode value, ModuleAnalysis analysis) =>
-        analysis.Typed.TypeOf(value) is { } type
+        analysis.Facts.TypeOf(value) is { } type
         && analysis.ResolveBaseType(type)?.Base is { } union
         && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())
             is { IsError: false, IsAliasRejection: false, DeclaringModule: not null } domain
@@ -345,7 +346,7 @@ public static class IntentInferrer
         var bound = new HashSet<string>(StringComparer.Ordinal);
         if (func.Body is not null)
         {
-            bound.UnionWith(BoundSites.BindersUnder(
+            bound.UnionWith(HirReader.After.BindersUnder(
                 func.Body,
                 new Dictionary<string, string>(StringComparer.Ordinal),
                 analysis));

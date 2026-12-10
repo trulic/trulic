@@ -5,6 +5,7 @@ using System.Text;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -154,11 +155,11 @@ public static class ValueNameCase
                 add("lambda parameter", lambda.Parameter, lambda.Location);
                 break;
             case MatchExpr match:
-                foreach (var binder in match.Arms.SelectMany(arm => ExpressionTypes.ArmBindingIdentifiers(arm.Pattern)))
+                foreach (var binder in match.Arms.SelectMany(arm => HirReader.ArmBindingIdentifiers(arm.Pattern)))
                     add("arm binding", binder.Name, binder.Location);
                 break;
             case TableExpr table:
-                foreach (var binder in table.Rows.SelectMany(row => row.Patterns).SelectMany(ExpressionTypes.ArmBindingIdentifiers))
+                foreach (var binder in table.Rows.SelectMany(row => row.Patterns).SelectMany(HirReader.ArmBindingIdentifiers))
                     add("arm binding", binder.Name, binder.Location);
                 break;
             // A case followed by a name outside an arm.

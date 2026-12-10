@@ -26,7 +26,7 @@ public class TyperTests
     private static (BoundFacts Typed, ModuleDecl Module) Table(AnalysisResult result, string moduleName)
     {
         var module = result.Analyses!.Modules.Single(m => m.Name == moduleName);
-        return (result.Analyses.For(module).Typed, module);
+        return (result.Analyses.For(module).Facts, module);
     }
 
     private static IEnumerable<AstNode> Nodes(ModuleDecl module)
@@ -289,7 +289,7 @@ public class TyperTests
         {
             var analysis = ModuleAnalysis.Build(module, [module]);
             var tables = new BoundFacts[8];
-            System.Threading.Tasks.Parallel.For(0, tables.Length, i => tables[i] = analysis.Typed);
+            System.Threading.Tasks.Parallel.For(0, tables.Length, i => tables[i] = analysis.Facts);
             Assert.All(tables, table => Assert.Same(tables[0], table));
         }
     }
@@ -614,7 +614,7 @@ public class TyperTests
               return safe + 1;
             }
             """);
-        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var typed = ModuleAnalysis.Build(module, [module]).Facts;
         var bump = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Bump");
         var call = ((LetStatement)bump.Body!.Statements[0]).Value;
 
@@ -639,7 +639,7 @@ public class TyperTests
               return {{comparison}};
             }
             """);
-        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var typed = ModuleAnalysis.Build(module, [module]).Facts;
         var body = module.Declarations.OfType<FunctionDecl>().Single().Body!;
         var equality = (BinaryExpr)((ReturnStatement)body.Statements[0]).Value!;
 
@@ -673,7 +673,7 @@ public class TyperTests
               }
             }
             """);
-        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var typed = ModuleAnalysis.Build(module, [module]).Facts;
         var fact = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Handles.Single().Facts.Single();
         var value = fact.Arrows.Single().WithUpdates.Single().Value;
 

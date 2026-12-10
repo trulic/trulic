@@ -4504,7 +4504,7 @@ public class TransitionAnalyzerTests
         var light = module.Declarations.OfType<UnionDecl>().Single();
         var row = light.Transitions!.VerifyBlocks.Single().Assertions.Single();
 
-        var slots = ModuleAnalysis.Build(module, [module]).Typed.RowSlotsOf(row);
+        var slots = ModuleAnalysis.Build(module, [module]).Facts.RowSlotsOf(row);
         Assert.Equal(
             [("Light", "Light"), ("x", "Decimal"), ("y", "Integer")],
             slots.Select(slot => (slot.Name, slot.Declared!.Name)));

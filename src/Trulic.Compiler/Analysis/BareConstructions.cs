@@ -25,7 +25,7 @@ internal static class BareConstructions
     }
 
     internal static string? TypeOf(ConstructExpr construct, ModuleDecl module, ModuleAnalysis analysis) =>
-        analysis.Typed.TypeOf(construct) is { } type
+        analysis.Facts.TypeOf(construct) is { } type
         && analysis.DeclarationOf(type) is { } declaration
         && declaration.Declaration switch { ShapeDecl shape => shape.Name, EntityDecl entity => entity.Name, _ => null } is { } name
             ? Spelling(module, declaration.Module.Name, name)

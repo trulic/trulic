@@ -579,7 +579,7 @@ internal static class SurfaceRulesAnalyzer
         foreach (var emit in IntentInferrer.EmitStatementsOf(module))
         {
             var value = emit.Event;
-            if (analysis.Typed.TypeOf(value) is not { } type || IntentInferrer.EmittedUnion(value, analysis) is not null)
+            if (analysis.Facts.TypeOf(value) is not { } type || IntentInferrer.EmittedUnion(value, analysis) is not null)
                 continue;
             var msg = ErrorOf(type, analysis) is { } err
                 ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{err}`: an error is rejected, never emitted"
@@ -592,7 +592,7 @@ internal static class SurfaceRulesAnalyzer
                      .SelectMany(fn => fn.VerifyBlocks.SelectMany(b => b.Assertions).Concat(fn.ForallBlocks.SelectMany(b => b.Assertions)))
                      .SelectMany(a => a.Expected.EmitsValues ?? []))
         {
-            if (analysis.Typed.TypeOf(value) is not { } type) continue;
+            if (analysis.Facts.TypeOf(value) is not { } type) continue;
             var spelled = $"{Spelled(value)} in an `emits` list";
             string? msg;
             if (ErrorOf(type, analysis) is { } err)
@@ -609,7 +609,7 @@ internal static class SurfaceRulesAnalyzer
             else if (value is CallExpr { Target: var called } && analysis.CallCallee(called) is not null)
                 msg = null;
             else
-                msg = EventCaseNameOf(value, analysis.Typed) is { } cn && union.PayloadOf(cn) is not null
+                msg = EventCaseNameOf(value, analysis.Facts) is { } cn && union.PayloadOf(cn) is not null
                     ? null : $"{spelled} names no case: write the event as a case through its union";
             if (msg is not null)
                 yield return new Diagnostic(DiagnosticCodes.NotAnEvent, msg, DiagnosticSeverity.Error, value.Location);
@@ -677,7 +677,7 @@ internal static class SurfaceRulesAnalyzer
 
         static IEnumerable<Diagnostic> CheckPattern(AstNode top, RejectionHandling? handling, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
         {
-            foreach (var (binder, slot, isTop) in Binders(top, analysis.Typed.PatternSlotOf(top), analysis, isTop: true))
+            foreach (var (binder, slot, isTop) in Binders(top, analysis.Facts.PatternSlotOf(top), analysis, isTop: true))
             {
                 if (isTop && handling is not null && KindSpelled(binder.Name, handling) is { } kind)
                 {
@@ -702,9 +702,9 @@ internal static class SurfaceRulesAnalyzer
         {
             switch (pattern)
             {
-                case BindingPattern binding when ExpressionTypes.TopBinder(binding) is { } name:
+                case BindingPattern binding when HirReader.TopBinder(binding) is { } name:
                     yield return (name, slot, isTop); yield break;
-                case IdentifierExpr id when ExpressionTypes.IsBinder(id):
+                case IdentifierExpr id when HirReader.IsBinder(id):
                     yield return (id, slot, isTop); yield break;
                 case UnaryExpr or BinaryExpr:
                     yield break;

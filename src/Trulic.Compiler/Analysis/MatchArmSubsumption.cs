@@ -46,7 +46,7 @@ internal static class MatchArmSubsumption
     public static GuardCoverSubject? GuardCoverSubjectOf(
         MatchExpr match, BoundSite site, ModuleAnalysis analysis)
     {
-        if (ExpressionTypes.PeelValueAccess(match.Subject, site.Scope, analysis) is not IdentifierExpr subject)
+        if (HirReader.After.PeelValueAccess(match.Subject, site.Scope, analysis) is not IdentifierExpr subject)
             return null;
         if (!site.Scope.TryGetValue(subject.Name, out var declaredTypeName)) return null;
         var typeName = analysis.BaseTypeName(declaredTypeName);
@@ -173,7 +173,7 @@ internal static class MatchArmSubsumption
         Dictionary<string, GuardSort> bindings)
     {
         if (pattern is IdentifierExpr { Name: "_" }) return true;
-        if (ExpressionTypes.TopBinder(pattern) is { } top)
+        if (HirReader.TopBinder(pattern) is { } top)
         {
             if (numericSubject) bindings[top.Name] = GuardSort.Number;
             return true;
@@ -241,7 +241,7 @@ internal static class MatchArmSubsumption
             SortOf(b.Left, names, analysis) == GuardSort.Boolean && SortOf(b.Right, names, analysis) == GuardSort.Boolean
                 ? GuardSort.Boolean : GuardSort.None,
         BinaryExpr { Operator: "+" or "-" or "*" } arithmetic
-            when ExpressionTypes.BuiltInBaseName(analysis.Typed.RecordedTypeOf(arithmetic), analysis) == "Rational"
+            when HirReader.BuiltInBaseName(analysis.Facts.RecordedTypeOf(arithmetic), analysis) == "Rational"
                 && SortOf(arithmetic.Left, names, analysis) == GuardSort.Number
                 && SortOf(arithmetic.Right, names, analysis) == GuardSort.Number => GuardSort.Number,
         BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } b =>
@@ -256,7 +256,7 @@ internal static class MatchArmSubsumption
 
     public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
         MatchExpr match, ModuleAnalysis analysis) =>
-        !ReadsAScalarMeaning(match, analysis.Typed)
+        !ReadsAScalarMeaning(match, analysis.Facts)
             ? LiveArms(match)
             : TypedLiveArmRows.GetValue(match, static _ => new())
                 .GetValue(analysis, _ => LiveArmsUnder(
@@ -340,7 +340,7 @@ internal static class MatchArmSubsumption
     public static int ClosingArmIndex(MatchExpr match) => ClosingArmIndexResult(match).Value;
 
     public static int ClosingArmIndexFor(MatchExpr match, ModuleAnalysis? analysis) =>
-        analysis is null || !ReadsAScalarMeaning(match, analysis.Typed)
+        analysis is null || !ReadsAScalarMeaning(match, analysis.Facts)
         ? ClosingArmIndex(match)
         : TypedClosingIndices.GetValue(match, static _ => new())
             .GetValue(analysis, _ => new StrongBox<int>(
@@ -377,7 +377,7 @@ internal static class MatchArmSubsumption
         table.InputVars
             .Select((input, i) => ColumnDomain(table.ColumnCoverageDomains is { } recorded
                 ? recorded[i] as CoverageDomain
-                : analysis?.Typed.TypeOf(input) is { } type
+                : analysis?.Facts.TypeOf(input) is { } type
                     ? TransitionAnalyzer.CoverageDomainOf(type, analysis)
                     : null))
             .ToList();
@@ -540,7 +540,7 @@ internal static class MatchArmSubsumption
             if (arm.Guard is not null)
                 continue;
 
-            if (ExpressionTypes.IsWildcard(arm.Pattern) || !handled && ExpressionTypes.TopBinder(arm.Pattern) is not null)
+            if (HirReader.IsWildcard(arm.Pattern) || !handled && HirReader.TopBinder(arm.Pattern) is not null)
             {
                 immediateCloser = i;
                 break;
@@ -593,9 +593,9 @@ internal static class MatchArmSubsumption
         {
             yield return (match.Arms[i], i);
             if (match.Arms[i].Guard is null
-                && (ExpressionTypes.IsWildcard(match.Arms[i].Pattern)
+                && (HirReader.IsWildcard(match.Arms[i].Pattern)
                     || RejectionSites.HandlingOf(match) is null
-                       && (ExpressionTypes.TopBinder(match.Arms[i].Pattern) is not null
+                       && (HirReader.TopBinder(match.Arms[i].Pattern) is not null
                            || match.SubjectIsScalar
                               && IsTotalScalarMemberPattern(
                                   match.Arms[i].Pattern,
@@ -608,7 +608,7 @@ internal static class MatchArmSubsumption
     public static string? VariantName(AstNode pattern) => pattern switch
     {
         // A lowercase name binds and names no variant (#1241, D16).
-        IdentifierExpr id when id.Name != "_" && !ExpressionTypes.IsValueName(id.Name) => id.Name,
+        IdentifierExpr id when id.Name != "_" && !HirReader.IsValueName(id.Name) => id.Name,
         BindingPattern binding => VariantName(binding.Case),
         TypeCasePattern typeCase => UnionCases.NameOf(typeCase.Type),
         QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
@@ -620,7 +620,7 @@ internal static class MatchArmSubsumption
 
     public static bool IsTotalVariantPattern(AstNode pattern) => pattern switch
     {
-        IdentifierExpr id => id.Name != "_" && !ExpressionTypes.IsValueName(id.Name),
+        IdentifierExpr id => id.Name != "_" && !HirReader.IsValueName(id.Name),
         BindingPattern binding => IsTotalVariantPattern(binding.Case),
         TypeCasePattern => true,
         QualifiedIdentifierExpr => true,
@@ -630,7 +630,7 @@ internal static class MatchArmSubsumption
     };
 
     private static bool IsBindingSubPattern(AstNode node) =>
-        node is IdentifierExpr id && (id.Name == "_" || ExpressionTypes.IsValueName(id.Name));
+        node is IdentifierExpr id && (id.Name == "_" || HirReader.IsValueName(id.Name));
 
     internal enum CoverageGap
     {
@@ -796,7 +796,7 @@ internal static class MatchArmSubsumption
     private static AstNode? SubPatternAt(
         AstNode pattern, IReadOnlyList<CoverageField> fields, int index)
     {
-        switch (ExpressionTypes.CaseOf(pattern))
+        switch (HirReader.CaseOf(pattern))
         {
             case CallExpr call:
                 return index < call.Arguments.Count ? call.Arguments[index] : null;
@@ -890,7 +890,7 @@ internal static class MatchArmSubsumption
     {
         if (written is null) return true;
         var pattern = UnwrapPattern(written);
-        return ExpressionTypes.IsWildcard(pattern)
+        return HirReader.IsWildcard(pattern)
             || IsBindingSubPattern(pattern)
             || (domain.Kind is CoverageKind.Open or CoverageKind.Boolean
                     or CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational
@@ -901,8 +901,8 @@ internal static class MatchArmSubsumption
         AstNode pattern, CoverageDomain? domain, ModuleAnalysis? analysis,
         BoundFacts? typed = null)
     {
-        var @case = ExpressionTypes.CaseOf(pattern);
-        var table = typed ?? analysis?.Typed;
+        var @case = HirReader.CaseOf(pattern);
+        var table = typed ?? analysis?.Facts;
         return table?.ScalarPatternOf(@case) is { Scalar.Type.Name: var recorded }
             && (domain?.Scalar is not { } scalar
                 || string.Equals(recorded, scalar, System.StringComparison.Ordinal))
@@ -1269,7 +1269,7 @@ internal static class MatchArmSubsumption
     private static decimal CanonicalNumericZero(decimal value) => value == 0m ? 0m : value;
 
     private static AstNode UnwrapPattern(AstNode pattern) =>
-        pattern is BindingPattern binding ? UnwrapPattern(binding.Case) : ExpressionTypes.CaseOf(pattern);
+        pattern is BindingPattern binding ? UnwrapPattern(binding.Case) : HirReader.CaseOf(pattern);
 
     public static bool ClosedByUnguardedArms(
         MatchExpr match,
@@ -1295,8 +1295,8 @@ internal static class MatchArmSubsumption
             if (arm.Guard is not null)
                 continue;
 
-            if (ExpressionTypes.IsWildcard(arm.Pattern)
-                || RejectionSites.HandlingOf(match) is null && ExpressionTypes.TopBinder(arm.Pattern) is not null)
+            if (HirReader.IsWildcard(arm.Pattern)
+                || RejectionSites.HandlingOf(match) is null && HirReader.TopBinder(arm.Pattern) is not null)
                 return true;
 
             if (RejectionSites.HandlingOf(match) is null
@@ -1308,7 +1308,7 @@ internal static class MatchArmSubsumption
                 (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(caseName?.Invoke(variant) ?? variant);
 
             // The SAME owner each payload field asks, one level up.
-            evidence.Add(ExpressionTypes.CaseOf(arm.Pattern));
+            evidence.Add(HirReader.CaseOf(arm.Pattern));
         }
 
         if (subjectDomain is not null
@@ -1341,7 +1341,7 @@ internal static class MatchArmSubsumption
     {
         foreach (var arm in match.Arms)
             if (arm.Guard is null)
-                yield return ExpressionTypes.CaseOf(arm.Pattern);
+                yield return HirReader.CaseOf(arm.Pattern);
     }
 
     private static bool ClosesOptionLayers(IEnumerable<AstNode> patterns, bool top)
@@ -1350,9 +1350,9 @@ internal static class MatchArmSubsumption
         var payloads = new List<AstNode>();
         foreach (var written in patterns)
         {
-            var pattern = ExpressionTypes.CaseOf(written);
+            var pattern = HirReader.CaseOf(written);
             while (!top && pattern is ConstructExpr { OptionAliasWrap: true, Assignments: [{ Path: ["Value"] } wrapped] })
-                pattern = ExpressionTypes.CaseOf(wrapped.Value);
+                pattern = HirReader.CaseOf(wrapped.Value);
             switch (pattern)
             {
                 case IdentifierExpr payload when !top && IsBindingSubPattern(payload):

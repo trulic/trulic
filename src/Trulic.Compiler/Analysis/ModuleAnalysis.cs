@@ -105,9 +105,6 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    /// <summary>The facts of this module, for the analysis passes that do not read the typed HIR yet.</summary>
-    internal BoundFacts Typed => Facts;
-
     internal BoundFacts TypedWithout(LetStatement let)
     {
         _ = Facts;
@@ -1988,7 +1985,7 @@ internal sealed class ModuleAnalysis
                     : MemberTypeOf(receiver, parts[member]))
                 ?? (intrinsic && !(rejection && member == caseIndex + 1) ? IntrinsicOn(receiver, parts[member]) : null)
                 ?? (intrinsic && rejection && member == caseIndex + 1
-                    ? Binding.ExpressionTypes.Read(
+                    ? HirReader.After.Read(
                         new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
                         new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
                     : null);
@@ -2025,7 +2022,7 @@ internal sealed class ModuleAnalysis
     private BoundType? IntrinsicOn(BoundType receiver, string member)
     {
         const string name = "__receiver";
-        return Binding.ExpressionTypes.Read(
+        return HirReader.After.Read(
             new MemberAccessExpr(new IdentifierExpr(name, new SourceLocation(0, 0)), member, new SourceLocation(0, 0)),
             new Dictionary<string, string>(), new Dictionary<string, TypeRef>(),
             new Dictionary<string, BoundType> { [name] = receiver }, this, new HashSet<string>(StringComparer.Ordinal) { name });

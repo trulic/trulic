@@ -270,13 +270,13 @@ public static class IfRejectPreconditionAnalyzer
             return true;
         var (callee, _) = GuardCallee(call, analysis);
         return callee is not null && (ExternContracts.GetEffectiveRejects(callee) is not null
-            || analysis.Typed.SymbolOf(call.Target) is not Symbol.Declaration
+            || analysis.Facts.SymbolOf(call.Target) is not Symbol.Declaration
                 && analysis.CallEmits(new IdentifierExpr(callee.Name, call.Location)));
     }
 
     private static (FunctionDecl? Function, string? Owner) GuardCallee(CallExpr call, ModuleAnalysis analysis)
     {
-        if (analysis.Typed.SymbolOf(call.Target) is Symbol.Declaration declaration)
+        if (analysis.Facts.SymbolOf(call.Target) is Symbol.Declaration declaration)
             return (analysis.ModuleNamed(declaration.Module)?.Declarations.OfType<FunctionDecl>()
                 .FirstOrDefault(function => function.Name == declaration.Name), declaration.Module);
 
@@ -284,7 +284,7 @@ public static class IfRejectPreconditionAnalyzer
         {
             MemberAccessExpr member => member.MemberName,
             QualifiedIdentifierExpr { Parts.Count: > 1 } path
-                when analysis.Typed.SymbolOf(path) is Symbol.Member => path.Parts[^1],
+                when analysis.Facts.SymbolOf(path) is Symbol.Member => path.Parts[^1],
             _ => null,
         };
         if (receiverName is null || IntrinsicMemberCalls.IsReserved(receiverName) || !analysis.TakesAReceiver(receiverName))

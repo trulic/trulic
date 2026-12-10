@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -342,11 +343,11 @@ internal static class RejectionSites
     }
 
     public static IdentifierExpr? ValueBinding(RejectionHandling? handling, AstNode pattern) =>
-        handling is not null && Binding.ExpressionTypes.TopBinder(pattern) is { } binder ? binder : null;
+        handling is not null && HirReader.TopBinder(pattern) is { } binder ? binder : null;
 
     public static bool IsValueArm(RejectionHandling handling, AstNode pattern, ModuleAnalysis? analysis) =>
-        Binding.ExpressionTypes.CaseOf(pattern) is var matched
-        && (Binding.ExpressionTypes.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
+        HirReader.CaseOf(pattern) is var matched
+        && (HirReader.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
         && !(MatchArmSubsumption.VariantName(matched) is { } kind
              && (Binding.WrittenOwners.PatternUnionOwner(matched, analysis) is null
                  ? handling.Kinds.Contains(kind)

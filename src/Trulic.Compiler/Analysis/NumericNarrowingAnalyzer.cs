@@ -160,7 +160,7 @@ public static class NumericNarrowingAnalyzer
                 continue;
             if (root.PayloadOnly) ctx.NotCalls.Add(root.Node);
             if (root is { Expectation: true, Node: FieldAssignment field }
-                && analysis.Typed.SlotAt(field.Value) is { } fieldSlot)
+                && analysis.Facts.SlotAt(field.Value) is { } fieldSlot)
                 TargetExpectedLists(field.Value, fieldSlot.Type, ctx);
             WalkValueSites(root.Node, ctx with { Scope = root.Scope, Lowered = lowered.Contains(root.Node) });
             WalkPatternSites(root.Node, root.Scope, ctx);
@@ -207,7 +207,7 @@ public static class NumericNarrowingAnalyzer
         if (!held)
         {
             var scopes = Scopes.At(value, ctx);
-            if (Binding.ExpressionTypes.Read(
+            if (HirReader.After.Read(
                     Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, analysis, scopes.Binders) is { } whole
                 && !(analysis.BindType(slot) is { } bound && ModuleAnalysis.SameType(whole, bound)))
             {
@@ -279,7 +279,7 @@ public static class NumericNarrowingAnalyzer
         {
             case ConstructExpr construct
                 when (analysis.ConstructFields(construct.Type)
-                      ?? (analysis.Typed.TypeOf(construct) is { } owner
+                      ?? (analysis.Facts.TypeOf(construct) is { } owner
                           ? analysis.VariantDomainOf(owner, analysis.VariantInjectionScope())
                               ?.PayloadOf(construct.Type.Name.Split('.')[^1])
                           : null)) is { } fields:
@@ -295,7 +295,7 @@ public static class NumericNarrowingAnalyzer
                 }
                 break;
             case CallExpr { Target: var target } call
-                when analysis.Typed.SymbolOf(target) is Binding.Symbol.Variant variant
+                when analysis.Facts.SymbolOf(target) is Binding.Symbol.Variant variant
                 && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
                     is { } payload
                 && payload.Count == call.Arguments.Count:
@@ -325,7 +325,7 @@ public static class NumericNarrowingAnalyzer
         Syntax.TrulicExpressionFormatter.Format(target);
 
     private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, Context ctx) =>
-        ctx.Analysis?.Typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null) ?? [];
+        ctx.Analysis?.Facts.RowSlotsOf(assertion).Where(slot => slot.Declared is not null) ?? [];
 
     private static void CheckAssertionInputs(
         IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
@@ -445,7 +445,7 @@ public static class NumericNarrowingAnalyzer
             ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, _ => true))
+            foreach (var site in HirReader.After.Collect(root, analysis, _ => true))
             {
                 scopes[site.Node] = site.Scope;
                 types[site.Node] = site.Types;
@@ -544,9 +544,9 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is { } analysis)
         {
             var node = Unwrap(value);
-            if (analysis.Typed.JoinAt(node)?.RefusedSiblings == true) return;
-            var slot = analysis.Typed.MisfitSlotAt(node) ?? analysis.Typed.SlotAt(node) ?? analysis.BindType(requiredType);
-            if (slot is not null && analysis.Typed.TypeOf(node) is { } actual
+            if (analysis.Facts.JoinAt(node)?.RefusedSiblings == true) return;
+            var slot = analysis.Facts.MisfitSlotAt(node) ?? analysis.Facts.SlotAt(node) ?? analysis.BindType(requiredType);
+            if (slot is not null && analysis.Facts.TypeOf(node) is { } actual
                 && ConversionLattice.Siblings(actual, slot, analysis) is not null)
                 return;
         }
@@ -833,7 +833,7 @@ public static class NumericNarrowingAnalyzer
         // Plain literals belong to IntegerRangeAnalyzer.
         if (operation.Operator is not ("+" or "-" or "*") && !WholeNumberConstants.IsArithmetic(constant))
             return;
-        if (Binding.ExpressionTypes.Read(
+        if (HirReader.After.Read(
                 Unwrap(other), ctx.ScopeAt(other), ctx.TypesAt(other), ctx.BoundTypesAt(other),
                 analysis, ctx.BindersAt(other)) is not { } otherType
             || analysis.ResolveBaseType(otherType)?.Base.Identity is not
@@ -977,7 +977,7 @@ public static class NumericNarrowingAnalyzer
             List<(TypeRef Declared, bool MeansTheSame)?>? slots = call.Target switch
             {
                 IdentifierExpr head
-                    when analysis.Typed.SymbolOf(head) is Binding.Symbol.Variant variant
+                    when analysis.Facts.SymbolOf(head) is Binding.Symbol.Variant variant
                     && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
                         is { } payload
                     && payload.Count == call.Arguments.Count =>
@@ -1056,7 +1056,7 @@ public static class NumericNarrowingAnalyzer
         if (node is LetStatement { TypeAnnotation: null } inferredLet)
             ReportIfInferredLetConstantOutsideRange(inferredLet, ctx);
         if (node is LetStatement { TypeAnnotation: null } pinnedLet
-            && ctx.Analysis?.Typed.PinOf(pinnedLet) is { } pin
+            && ctx.Analysis?.Facts.PinOf(pinnedLet) is { } pin
             && ctx.CheckedLets.Add(pinnedLet))
         {
             CheckValue(pinnedLet.Value, pin.Type, ctx, "the use that types it");
@@ -1065,10 +1065,10 @@ public static class NumericNarrowingAnalyzer
             && !ResultFlow.Leaves(stepSeed).All(IsNone)
             && steppedFold.Arguments[^1] is LambdaExpr { Body: LambdaExpr { Body: var step } }
             && ctx.Analysis is { } foldAnalysis
-            && (EffectiveAccumulator(steppedFold, ctx) ?? foldAnalysis.Typed.TypeOf(steppedFold)) is { } accumulator)
+            && (EffectiveAccumulator(steppedFold, ctx) ?? foldAnalysis.Facts.TypeOf(steppedFold)) is { } accumulator)
         {
             foreach (var result in ResultFlow.Leaves(step))
-                if (foldAnalysis.Typed.TypeOf(result) is { } stepType
+                if (foldAnalysis.Facts.TypeOf(result) is { } stepType
                     && Binding.ConversionLattice.IsStoredContainer(stepType, foldAnalysis))
                     CheckValue(result, accumulator.Type, ctx);
         }
@@ -1093,7 +1093,7 @@ public static class NumericNarrowingAnalyzer
                 break;
             case WithExpr with
                 when ctx.Analysis is { } withAnalysis
-                     && Binding.ExpressionTypes.TypeNameOf(with.Base, ctx.ScopeAt(with), withAnalysis) is { } baseName
+                     && HirReader.After.TypeNameOf(with.Base, ctx.ScopeAt(with), withAnalysis) is { } baseName
                      && FieldsOf(baseName, ctx) is { } withFields:
             {
                 foreach (var assignment in with.Assignments.OfType<FieldAssignment>())
@@ -1104,7 +1104,7 @@ public static class NumericNarrowingAnalyzer
                              && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field)
                     {
                         if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(ctx.Symbols.ResolveType(baseName)?.Declaration),
-                                withAnalysis.Typed.TypeOf(with.Base), ctx) is { } instantiated)
+                                withAnalysis.Facts.TypeOf(with.Base), ctx) is { } instantiated)
                             CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{baseName}'");
                         else
                             CheckDeclaredSlot(assignment.Value, field.Type,
@@ -1133,7 +1133,7 @@ public static class NumericNarrowingAnalyzer
                 var errorCase = false;
                 var literalsOnly = false;
                 if (declFields is null && ctx.Analysis is { } analysis
-                    && analysis.Typed.TypeOf(construct) is { } built
+                    && analysis.Facts.TypeOf(construct) is { } built
                     && analysis.DeclarationOf(built)?.Declaration is (UnionDecl or ErrorDecl) and var builtDeclaration
                     && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
                 {
@@ -1151,7 +1151,7 @@ public static class NumericNarrowingAnalyzer
                         typeName.Split('.')[0],
                     _ => typeName,
                 };
-                var caseParams = ctx.Analysis?.Typed.TypeOf(construct) is { } instance
+                var caseParams = ctx.Analysis?.Facts.TypeOf(construct) is { } instance
                     ? CaseTypeParams(instance, ctx.Analysis)
                     : [];
                 if (declFields is not null)
@@ -1168,7 +1168,7 @@ public static class NumericNarrowingAnalyzer
                         if (literalsOnly)
                             continue;
                         if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(constructDeclaration?.Declaration),
-                                ctx.Analysis?.Typed.TypeOf(construct), ctx) is { } instantiated)
+                                ctx.Analysis?.Facts.TypeOf(construct), ctx) is { } instantiated)
                         {
                             CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{fieldOwner}'");
                             continue;
@@ -1196,7 +1196,7 @@ public static class NumericNarrowingAnalyzer
             }
 
             case CallExpr { Target: ItExpr } application
-                when ctx.Analysis?.Typed.SymbolOf(application.Target) is Binding.Symbol.Declaration subject
+                when ctx.Analysis?.Facts.SymbolOf(application.Target) is Binding.Symbol.Declaration subject
                      && ctx.Analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
             {
                 for (var i = 0; i < application.Arguments.Count; i++)
@@ -1254,10 +1254,10 @@ public static class NumericNarrowingAnalyzer
     private static void CheckStoredContainerAtBoundSlot(AstNode value, Context ctx)
     {
         if (ctx.Analysis is { } analysis
-            && analysis.Typed.MisfitSlotAt(value) is { } slot
+            && analysis.Facts.MisfitSlotAt(value) is { } slot
             && analysis.ResolveBaseType(slot)?.Base.Identity is
                 BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Option" } container
-            && analysis.Typed.TypeOf(value) is { } type
+            && analysis.Facts.TypeOf(value) is { } type
             && analysis.ResolveBaseType(type)?.Base.Identity == container)
             CheckValue(value, slot.Type, ctx);
     }
@@ -1365,9 +1365,9 @@ public static class NumericNarrowingAnalyzer
 
     private static bool TypedByAUse(AstNode value, Context ctx) =>
         ctx.Analysis is { } analysis
-        && (analysis.Typed.UsedAtTwoTypes(value)
-            || analysis.Typed.IsPinnedValue(value)
-            || ctx.InferredLetLeaves.TryGetValue(value, out var initializer) && analysis.Typed.IsPinnedValue(initializer));
+        && (analysis.Facts.UsedAtTwoTypes(value)
+            || analysis.Facts.IsPinnedValue(value)
+            || ctx.InferredLetLeaves.TryGetValue(value, out var initializer) && analysis.Facts.IsPinnedValue(initializer));
 
     private static void RecordIfUntypedNone(AstNode value, bool seed, Context ctx)
     {
@@ -1399,7 +1399,7 @@ public static class NumericNarrowingAnalyzer
             return;
         IEnumerable<AstNode> roots = node switch
         {
-            LetStatement { TypeAnnotation: null, Value: var value } let when analysis.Typed.PinOf(let) is null => [value],
+            LetStatement { TypeAnnotation: null, Value: var value } let when analysis.Facts.PinOf(let) is null => [value],
             IfExpr conditional => [conditional.Condition],
             IfStatement conditional => [conditional.Condition],
             BinaryExpr { Operator: "==" or "!=" } equality
@@ -1411,9 +1411,9 @@ public static class NumericNarrowingAnalyzer
         };
         foreach (var root in roots)
         {
-            foreach (var disagreement in analysis.Typed.DisagreementsBelow(root))
+            foreach (var disagreement in analysis.Facts.DisagreementsBelow(root))
             {
-                if (analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true) continue;
+                if (analysis.Facts.JoinAt(disagreement.Branch)?.RefusedSiblings == true) continue;
                 if (ctx.DisagreeingBranches.Add(disagreement.Branch))
                     ctx.Diagnostics.Add(Diagnose(disagreement, node is IfExpr or IfStatement));
             }
@@ -1463,7 +1463,7 @@ public static class NumericNarrowingAnalyzer
 
     private static bool TypesAsNothing(AstNode operand, Context ctx) =>
         ctx.Analysis is { } analysis
-        && Binding.ExpressionTypes.Read(
+        && HirReader.After.Read(
             Unwrap(operand), ctx.ScopeAt(operand), ctx.TypesAt(operand), ctx.BoundTypesAt(operand),
             analysis, ctx.BindersAt(operand)) is null;
 
@@ -1471,8 +1471,8 @@ public static class NumericNarrowingAnalyzer
     {
         if (ctx.Analysis is not { } analysis)
             return false;
-        var joined = HirTyping.JoinTypes(ResultFlow.Leaves(initializer), analysis.Typed.TypeOf, analysis.Typed, analysis);
-        return joined is null || analysis.Typed.IsReadMerge(initializer)
+        var joined = HirTyping.JoinTypes(ResultFlow.Leaves(initializer), analysis.Facts.TypeOf, analysis.Facts, analysis);
+        return joined is null || analysis.Facts.IsReadMerge(initializer)
             ? Lists(null) || joined is not null && Lists(joined)
             : Lists(joined);
 
@@ -1485,7 +1485,7 @@ public static class NumericNarrowingAnalyzer
                     continue;
                 if ((view is not null && view.TryGetValue(Unwrap(leaf), out var join)
                         ? join
-                        : Binding.ExpressionTypes.Read(
+                        : HirReader.After.Read(
                             Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf))) is not { } type)
                 {
                     return false;
@@ -1500,16 +1500,16 @@ public static class NumericNarrowingAnalyzer
     private static void ReportUntargetedListConflict(ListExpr list, Context ctx)
     {
         if (ctx.Analysis is not { } analysis) return;
-        if (analysis.Typed.JoinAt(list)?.RefusedSiblings == true) return;
-        var composition = ExpressionTypes.ComposeList(
+        if (analysis.Facts.JoinAt(list)?.RefusedSiblings == true) return;
+        var composition = HirReader.After.ComposeList(
             list,
             ctx.ScopeAt(list),
             ctx.TypesAt(list),
             ctx.BoundTypesAt(list),
             analysis,
             ctx.BindersAt(list),
-            analysis.Typed.HasNoSlot(list)
-                ? HirTyping.JoinTypes(list.Elements, analysis.Typed.TypeOf, analysis.Typed, analysis)
+            analysis.Facts.HasNoSlot(list)
+                ? HirTyping.JoinTypes(list.Elements, analysis.Facts.TypeOf, analysis.Facts, analysis)
                 : null);
         if (composition.Kind != HirReader.ListCompositionKind.Conflict)
             return;
@@ -1548,7 +1548,7 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is null)
             return;
 
-        foreach (var site in BoundSites.Collect(
+        foreach (var site in HirReader.After.Collect(
                      root, rootScope, ctx.Analysis, [], static n => n is MatchExpr or TableExpr))
         {
             switch (site.Node)
@@ -1558,7 +1558,7 @@ public static class NumericNarrowingAnalyzer
                     foreach (var arm in match.Arms)
                     {
                         if (handling is not null
-                            && !ExpressionTypes.IsWildcard(arm.Pattern)
+                            && !HirReader.IsWildcard(arm.Pattern)
                             && !RejectionSites.IsValueArm(handling, arm.Pattern, ctx.Analysis))
                         {
                             if (ctx.ModuleLookup is { } lookup
@@ -1607,7 +1607,7 @@ public static class NumericNarrowingAnalyzer
         var positions = new List<PatternPosition>();
         PatternPositions.Collect(
             pattern,
-            analysis.Typed.PatternSlotOf(pattern),
+            analysis.Facts.PatternSlotOf(pattern),
             describes: null,
             analysis,
             node => ClassifyExpr(node, ctx) is "Integer" or "Decimal" or "Rational"
@@ -1639,7 +1639,7 @@ public static class NumericNarrowingAnalyzer
         var scope = ctx.TypeScope;
 
         var variant = qualified.Parts[^1];
-        if (analysis.Typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var union, Name: var caseName }
+        if (analysis.Facts.SymbolOf(call.Target) is Symbol.Variant { Owner: var union, Name: var caseName }
             && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is { } caseType)
             return call.Arguments.Count == 1 ? [(caseType, scope.MemberTypeMeansTheSame(owner, caseType.Name))] : null;
         var payloads = new List<(TypeRef, bool)?>(call.Arguments.Count);
@@ -1669,7 +1669,7 @@ public static class NumericNarrowingAnalyzer
     {
         if (!NamesAny(field.Type, typeParams) || ctx.Analysis is not { } analysis)
             return null;
-        if ((analysis.Typed.MisfitSlotAt(value) ?? analysis.Typed.SlotAt(value)) is { } slot
+        if ((analysis.Facts.MisfitSlotAt(value) ?? analysis.Facts.SlotAt(value)) is { } slot
             && !NamesAny(slot.Type, typeParams))
             return slot.Type;
         if (instance is null || instance.TypeArguments.Count != typeParams.Count)
@@ -1688,12 +1688,12 @@ public static class NumericNarrowingAnalyzer
     private static void CheckPayloadLiterals(AstNode value, Context ctx)
     {
         if (ctx.Surface == Surface.Executable && ctx.Lowered && ctx.Analysis is { } analysis
-            && analysis.Typed.SlotAt(value) is { } slot)
+            && analysis.Facts.SlotAt(value) is { } slot)
             IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value), ctx.AfterTyping);
     }
 
     private static IReadOnlyList<string> CaseTypeParams(CallExpr construction, Context ctx) =>
-        ctx.Analysis is { } analysis && analysis.Typed.SymbolOf(construction.Target) is Symbol.Variant { Owner: var union }
+        ctx.Analysis is { } analysis && analysis.Facts.SymbolOf(construction.Target) is Symbol.Variant { Owner: var union }
             ? CaseTypeParams(union, analysis)
             : [];
 
@@ -1853,7 +1853,7 @@ public static class NumericNarrowingAnalyzer
         var baseOf = BaseOfParts(Scopes.At(value, ctx), ctx);
         if (!ConversionLattice.IsNumeric(slotName)
             && !Binding.ResultFlow.Branches(Unwrap(value))
-            && Binding.ExpressionTypes.HoldsDivisionOrRounding(value))
+            && HirReader.HoldsDivisionOrRounding(value))
         {
             if (TableBase(value, Scopes.At(value, ctx), ctx) is { } given
                 && ConversionLattice.Governs(given, slotName) && !ConversionLattice.Accepts(given, slotName))
@@ -1897,7 +1897,7 @@ public static class NumericNarrowingAnalyzer
         }
         if (analysis.BindType(requiredType) is not { } slotType
             || TraitConformance.TraitOf(slotType, analysis) is not { } trait
-            || Binding.ExpressionTypes.Read(
+            || HirReader.After.Read(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is not { } valueType
             || TraitConformance.UndeclaredBy(valueType, trait, analysis) is not { } declaration)
@@ -1924,12 +1924,12 @@ public static class NumericNarrowingAnalyzer
         var analysis = ctx.Analysis!;
         if (analysis.BindType(requiredType) is not { } slotType)
             return false;
-        if (Binding.ExpressionTypes.Read(
+        if (HirReader.After.Read(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is { } valueType)
             return ReportIfKindsClash(value, valueType, slotType, requiredType.Format(), source, ctx);
         var refused = false;
-        foreach (var result in analysis.Typed.ResultsAt(Unwrap(value), slotType, analysis))
+        foreach (var result in analysis.Facts.ResultsAt(Unwrap(value), slotType, analysis))
         {
             if (!ReferenceEquals(result.Node, Unwrap(value))
                 && result.Type is { } resultType)
@@ -1992,14 +1992,14 @@ public static class NumericNarrowingAnalyzer
     {
         if (ctx.Analysis is not { } analysis
             || EffectiveAccumulator(fold, ctx) is not { } accumulator
-            || Binding.ExpressionTypes.FoldStep(
+            || HirReader.After.FoldStep(
                 fold, accumulator, ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold),
                 analysis, ctx.BindersAt(fold))
                 is not var (_, step))
         {
             return null;
         }
-        foreach (var site in BoundSites.CollectUnder(
+        foreach (var site in HirReader.After.CollectUnder(
                      step.Body, step.Scope, step.Types, step.BoundTypes, analysis, static _ => true))
         {
             ctx.Scopes[site.Node] = site.Scope;
@@ -2046,10 +2046,10 @@ public static class NumericNarrowingAnalyzer
         && ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var slotBase }
         && ConversionLattice.Governs(slotBase, slotBase)
         && !(Unwrap(value) is ListExpr && slotBase == "Bytes")
-            ? Binding.ExpressionTypes.Read(
+            ? HirReader.After.Read(
                   value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
                   ctx.BindersAt(value)) is { } bound
-                ? Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis) is { } aggregate
+                ? HirReader.AggregateName(bound, ctx.Analysis) is { } aggregate
                     ? AliasNameOf(bound, value, ctx) ?? aggregate
                     : null
                 : ListBuilders.Builds(Unwrap(value)) ? "List" : null
@@ -2057,7 +2057,7 @@ public static class NumericNarrowingAnalyzer
 
     private static string? AliasNameOf(BoundType bound, AstNode value, Context ctx) =>
         bound.Identity is BoundTypeIdentity.Declared
-        && Binding.ExpressionTypes.NameHere(bound, value, ctx.Analysis!) is { } name
+        && HirReader.NameHere(bound, value, ctx.Analysis!) is { } name
         && ctx.Analysis!.IsAliasName(name)
             ? name
             : null;
@@ -2067,7 +2067,7 @@ public static class NumericNarrowingAnalyzer
     {
         var scopes = Scopes.At(value, ctx);
         if (ctx.Analysis!.BindType(requiredType) is not { } slotType
-            || Binding.ExpressionTypes.Read(
+            || HirReader.After.Read(
                 Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
             is not { } valueType)
         {
@@ -2231,7 +2231,7 @@ public static class NumericNarrowingAnalyzer
                 value.Location));
             return;
         }
-        if (Binding.ExpressionTypes.Read(
+        if (HirReader.After.Read(
                 Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
             is not { } valueType)
             return;
@@ -2340,22 +2340,22 @@ public static class NumericNarrowingAnalyzer
     private static Func<AstNode, string?> BaseOfParts(Scopes outer, Context ctx) => part =>
     {
         var scopes = ctx.Scopes.ContainsKey(part) ? Scopes.At(part, ctx) : outer;
-        return Binding.ExpressionTypes.BoundBuiltInBase(
+        return HirReader.After.BoundBuiltInBase(
             part, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
     };
 
     private static string? TableBase(AstNode node, Scopes scopes, Context ctx) =>
-        Binding.ExpressionTypes.BoundBuiltInBase(
+        HirReader.After.BoundBuiltInBase(
             node, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
 
     private static string? ValueType(AstNode value, Scopes scopes, Context ctx) =>
         Unwrap(value) is BinaryExpr { Operator: "+" or "-" or "*" } or UnaryExpr { Operator: "-" }
             ? ArithmeticType(Unwrap(value), scopes, ctx)
-            : Binding.ExpressionTypes.TypeNameOf(value, scopes.Scope, ctx.Analysis!)
+            : HirReader.After.TypeNameOf(value, scopes.Scope, ctx.Analysis!)
               ?? IntrinsicResultType(value, scopes, ctx);
 
     private static string? ArithmeticType(AstNode node, Scopes scopes, Context ctx) =>
-        Binding.ExpressionTypes.BoundBuiltInBase(node, scopes.Scope, scopes.Types,
+        HirReader.After.BoundBuiltInBase(node, scopes.Scope, scopes.Types,
             scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
 
     private static string? IntrinsicResultType(AstNode value, Scopes scopes, Context ctx)
@@ -2372,7 +2372,7 @@ public static class NumericNarrowingAnalyzer
         var typed = Unwrap(value) is CallExpr { Arguments.Count: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
             ? target
             : Unwrap(value);
-        return Binding.ExpressionTypes.Read(
+        return HirReader.After.Read(
                 typed, scopes.Scope, scopes.Types, scopes.BoundTypes,
                 ctx.Analysis!, scopes.Binders)?.Identity
             is BoundTypeIdentity.BuiltIn builtIn
@@ -2408,7 +2408,7 @@ public static class NumericNarrowingAnalyzer
             if (WholeNumberConstants.Fold(leaf) is not null)
                 return "Integer";
             // Division and rounding retain the shared table's Rational type.
-            if (Binding.ExpressionTypes.HoldsDivisionOrRounding(leaf))
+            if (HirReader.HoldsDivisionOrRounding(leaf))
             {
                 return TableBase(leaf, Scopes.At(leaf, ctx), ctx);
             }
@@ -2450,7 +2450,7 @@ public static class NumericNarrowingAnalyzer
     private const string ForallHelp = ExecutableHelp;
 
     private static string? ClassifyExpr(AstNode node, Context ctx) =>
-        Binding.ExpressionTypes.BoundBuiltInBase(node, ctx.ScopeAt(node),
+        HirReader.After.BoundBuiltInBase(node, ctx.ScopeAt(node),
             ctx.TypesAt(node), ctx.BoundTypesAt(node), ctx.Analysis!, ctx.BindersAt(node));
 
     private static bool ContainsPlainDivision(AstNode node) => node switch

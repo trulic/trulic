@@ -43,7 +43,7 @@ internal static class TemporalRejectionSites
     internal static IEnumerable<(CallExpr Call, SiteDecision Decision)> InRoot(
         ExpressionRoot root, ModuleAnalysis analysis)
     {
-        foreach (var site in BoundSites.Collect(root, analysis, IsMemberCall))
+        foreach (var site in HirReader.After.Collect(root, analysis, IsMemberCall))
         {
             var call = (CallExpr)site.Node;
             if (Decide(call, site.Scope, analysis) is { } decision)
@@ -64,12 +64,12 @@ internal static class TemporalRejectionSites
     {
         if (!IsMemberCall(call)) return null;
         if (TemporalMembers.CalledMember(call, scope, analysis) is not { } target) return null;
-        var receiver = ExpressionTypes.BaseTypeOf(target.Object, scope, analysis);
+        var receiver = HirReader.After.BaseTypeOf(target.Object, scope, analysis);
         if (TemporalMembers.Of(receiver, target.MemberName) is not { Rejects: not null } member)
             return null;
         if (member.Arity != call.Arguments.Count) return null;
         return analysis.MemberDeclaredTypeName(receiver!, target.MemberName) is null
-            ? new SiteDecision(member, NarrowingConstructor(member, call.Arguments[0], typed ?? analysis.Typed))
+            ? new SiteDecision(member, NarrowingConstructor(member, call.Arguments[0], typed ?? analysis.Facts))
             : null;
     }
 
@@ -87,7 +87,7 @@ internal static class TemporalRejectionSites
 
     internal static string Explain(CallExpr call, TemporalMembers.Member member, ModuleAnalysis analysis)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         var argument = InitializerOf(call.Arguments[0], typed);
         if (NarrowingConstructor(member, argument, typed) is { } constructor)
             return $"`{constructor}` rules out every kind of `{member.Rejects}` at this call.";

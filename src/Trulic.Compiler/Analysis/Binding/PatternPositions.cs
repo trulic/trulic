@@ -51,7 +51,7 @@ internal static class PatternPositions
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
                     var argument = call.Arguments[i];
-                    var held = head is null ? null : analysis!.Typed.PatternSlotOf(argument);
+                    var held = head is null ? null : analysis!.Facts.PatternSlotOf(argument);
                     below.Add(new PatternPosition(argument, held, held is null ? null : $"{head}({i + 1})")
                     {
                         Field = fields is not null && i < fields.Count ? fields[i] : null,
@@ -62,7 +62,7 @@ internal static class PatternPositions
 
             case SomeExpr some:
             {
-                var held = analysis is null || slot is null ? null : analysis.Typed.PatternSlotOf(some.Value);
+                var held = analysis is null || slot is null ? null : analysis.Facts.PatternSlotOf(some.Value);
                 return [new PatternPosition(some.Value, held, held is null ? null : "Some(…)")];
             }
 
@@ -77,7 +77,7 @@ internal static class PatternPositions
                 {
                     if (assignment.Path.Count != 1)
                         continue;
-                    var held = head is null ? null : analysis!.Typed.PatternSlotOf(assignment.Value);
+                    var held = head is null ? null : analysis!.Facts.PatternSlotOf(assignment.Value);
                     below.Add(new PatternPosition(assignment.Value, held, held is null ? null : $"{head}.{assignment.Path[0]}")
                     {
                         Field = fields?.FirstOrDefault(field => string.Equals(field.Name, assignment.Path[0], StringComparison.Ordinal)),
@@ -114,7 +114,7 @@ internal static class PatternPositions
             || analysis.VariantDomainOf(slot, analysis.VariantInjectionScope()) is not { } union
             || !union.Declares(variant))
             return null;
-        if (target is not null && analysis.Typed.SymbolOf(target) is { } and not Symbol.Variant)
+        if (target is not null && analysis.Facts.SymbolOf(target) is { } and not Symbol.Variant)
             return null;
         return WrittenOwners.PatternUnionOwner(pattern, analysis) is null
                || analysis.PatternQualifierNames(pattern, union.Name, union.DeclaringModule)

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -143,7 +144,7 @@ public static class TemporalMembers
         ModuleAnalysis analysis,
         Dictionary<Site, Member> shapes)
     {
-        foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+        foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             Record(site, analysis, shapes);
     }
 
@@ -156,7 +157,7 @@ public static class TemporalMembers
         call.Target switch
         {
             MemberAccessExpr member => member,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => ExpressionTypes.ResolveMemberPath(
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => HirReader.After.ResolveMemberPath(
                 path, scope,
                 scope is TypedScope typed ? typed.Types : new Dictionary<string, TypeRef>(StringComparer.Ordinal),
                 analysis),
@@ -173,7 +174,7 @@ public static class TemporalMembers
         {
             case CallExpr call when CalledMember(call, scope, analysis) is { } target:
             {
-                var receiver = ExpressionTypes.BaseTypeOf(target.Object, scope, analysis);
+                var receiver = HirReader.After.BaseTypeOf(target.Object, scope, analysis);
                 if (Of(receiver, target.MemberName) is not { } member) return;
                 if (member.Arity != call.Arguments.Count) return;
                 if (Declares(receiver, target.MemberName, analysis)) return;
@@ -182,7 +183,7 @@ public static class TemporalMembers
             }
             case MemberAccessExpr access:
             {
-                var receiver = ExpressionTypes.BaseTypeOf(access.Object, scope, analysis);
+                var receiver = HirReader.After.BaseTypeOf(access.Object, scope, analysis);
                 if (Of(receiver, access.MemberName) is not { Arity: 0 } member) return;
                 if (Declares(receiver, access.MemberName, analysis)) return;
                 shapes[new Site(access.Location, access.End, 0)] = member;
@@ -195,7 +196,7 @@ public static class TemporalMembers
                     AstNode receiver = i == 1
                         ? new IdentifierExpr(path.Parts[0], path.Location)
                         : new QualifiedIdentifierExpr([.. path.Parts.Take(i)], path.Location);
-                    var type = ExpressionTypes.Read(
+                    var type = HirReader.After.Read(
                         receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
                     if (type is null) continue;
                     var resolved = analysis.ResolveBaseType(type);

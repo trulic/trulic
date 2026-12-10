@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming.TypeMappingPolicy;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -141,21 +142,21 @@ internal static class OperatorAnalyzer
     {
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsOperatorCandidate))
+            foreach (var site in HirReader.After.Collect(root, analysis, IsOperatorCandidate))
             {
                 switch (site.Node)
                 {
                     case BinaryExpr binary:
                     {
                         var op = binary.Operator;
-                        var (left, right) = ExpressionTypes.ArithmeticOperands(binary, site, analysis);
+                        var (left, right) = HirReader.After.ArithmeticOperands(binary, site, analysis);
                         if (op == "+")
                             CheckImplicitRendering(binary, left, right, diagnostics);
                         CheckTemporalPair(binary, left, right, diagnostics);
                         CheckScalarPair(op, left, right, binary.Location, diagnostics);
-                        if (ExpressionTypes.IsOrderingOperator(op)
+                        if (HirReader.IsOrderingOperator(op)
                             && RelationRefusal(binary,
-                                node => ExpressionTypes.Read(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
+                                node => HirReader.After.Read(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
                                 analysis) is { } refusal)
                         {
                             diagnostics.Add(refusal);
@@ -222,13 +223,13 @@ internal static class OperatorAnalyzer
     {
         foreach (var assertion in assertions)
         {
-            if (!ExpressionTypes.IsOrderingOperator(assertion.Expected.ComparisonOp)) continue;
+            if (!HirReader.IsOrderingOperator(assertion.Expected.ComparisonOp)) continue;
             if (assertion.Expected.EqualityValue is null) continue;
             var comparison = ClaimRowComparison.Lower(assertion);
-            var (left, right) = ExpressionTypes.OperandBaseTypes(comparison, scope, analysis);
+            var (left, right) = HirReader.After.OperandBaseTypes(comparison, scope, analysis);
             CheckTemporalPair(comparison, left, right, diagnostics);
             CheckScalarPair(comparison.Operator, left, right, comparison.Location, diagnostics);
-            if (RelationRefusal(comparison, node => ExpressionTypes.Read(node, scope, types, null, analysis), analysis) is { } refusal)
+            if (RelationRefusal(comparison, node => HirReader.After.Read(node, scope, types, null, analysis), analysis) is { } refusal)
                 diagnostics.Add(refusal);
         }
     }
@@ -238,7 +239,7 @@ internal static class OperatorAnalyzer
     {
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, static n => n is BinaryExpr { Operator: "==" or "!=" }))
+            foreach (var site in HirReader.After.Collect(root, analysis, static n => n is BinaryExpr { Operator: "==" or "!=" }))
             {
                 if (site.Node is not BinaryExpr b) continue;
                 var trait = TypedTrait(b.Left, analysis) ?? TypedTrait(b.Right, analysis);
@@ -284,27 +285,27 @@ internal static class OperatorAnalyzer
         "reference equality. Compare the implementing declaration (the shape or entity) instead";
 
     private static string? TypedTrait(AstNode operand, ModuleAnalysis analysis) =>
-        analysis.Typed.TypeOf(operand) is { } type
+        analysis.Facts.TypeOf(operand) is { } type
         && analysis.ResolvedDeclarationOf(type)?.Declaration is TraitDecl trait ? trait.Name : null;
 
     // Scalar arithmetic
     private static void CheckScalarPair(string op, string? left, string? right, SourceLocation location, List<Diagnostic> diagnostics)
     {
-        if (ExpressionTypes.ClassifyScalarArithmetic(op, left, right) is { Governed: true, Result: null })
+        if (HirReader.ClassifyScalarArithmetic(op, left, right) is { Governed: true, Result: null })
             diagnostics.Add(RefuseScalar(TypeProse.Operation(op, left!, right!), ScalarRemedy(op, left!, right!), location));
-        if (!ExpressionTypes.IsOrderingOperator(op) || (left is not null && right is not null)) return;
+        if (!HirReader.IsOrderingOperator(op) || (left is not null && right is not null)) return;
         var known = left ?? right;
-        if (known is not null && ExpressionTypes.ClassifyScalarArithmetic(op, known, known) is { Governed: true, Result: null })
+        if (known is not null && HirReader.ClassifyScalarArithmetic(op, known, known) is { Governed: true, Result: null })
             diagnostics.Add(RefuseScalar($"`{op}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", ScalarRemedy(op, known, known), location));
     }
 
     private static void CheckScalarNegation(UnaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        var operand = ExpressionTypes.ArithmeticOperand(node.Operand, site, analysis);
-        if (!ExpressionTypes.IsGovernedNonNumeric(operand)) return;
+        var operand = HirReader.After.ArithmeticOperand(node.Operand, site, analysis);
+        if (!HirReader.IsGovernedNonNumeric(operand)) return;
         diagnostics.Add(RefuseScalar(
             TypeProse.Negation(operand!),
-            ExpressionTypes.IsAggregateName(operand)
+            HirReader.IsAggregateName(operand)
                 ? $"`-` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
                 : $"{TypeProse.DescribeCapitalised(operand!)} is not a quantity, so it has no sign to flip",
             node.Location));
@@ -312,14 +313,14 @@ internal static class OperatorAnalyzer
 
     private static void CheckScalarRounded(RoundedExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        var operand = ExpressionTypes.ArithmeticOperand(node.Operand, site, analysis);
-        if (ExpressionTypes.IsGovernedNonNumeric(operand)
+        var operand = HirReader.After.ArithmeticOperand(node.Operand, site, analysis);
+        if (HirReader.IsGovernedNonNumeric(operand)
             || (operand is not null && !ConversionLattice.IsNumeric(operand) && !Rounding.IsWholeNumberBase(operand)
                 && !TemporalArithmetic.IsTemporalBase(operand)))
         {
             diagnostics.Add(RefuseScalar(
                 $"`{Rounding.Suffix(node)}` over {TypeProse.Describe(operand!)}",
-                ExpressionTypes.IsAggregateName(operand)
+                HirReader.IsAggregateName(operand)
                     ? $"`rounded` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
                     : $"{TypeProse.DescribeCapitalised(operand!)} is not a quantity, so it has no value to round",
                 node.Location));
@@ -331,8 +332,8 @@ internal static class OperatorAnalyzer
 
     private static string ScalarRemedy(string op, string left, string right)
     {
-        if (ExpressionTypes.IsAggregateName(left) || ExpressionTypes.IsAggregateName(right))
-            return $"`{op}` takes scalar operands, and {MapEntry.SpellName(ExpressionTypes.IsAggregateName(left) ? left : right)} is not one";
+        if (HirReader.IsAggregateName(left) || HirReader.IsAggregateName(right))
+            return $"`{op}` takes scalar operands, and {MapEntry.SpellName(HirReader.IsAggregateName(left) ? left : right)} is not one";
         var leftNumber = ConversionLattice.IsNumeric(left);
         var rightNumber = ConversionLattice.IsNumeric(right);
         if (left == "String" && right == "String")
@@ -360,7 +361,7 @@ internal static class OperatorAnalyzer
         var fit = TemporalArithmetic.Classify(node.Operator, left, right);
         if (!fit.IsTemporal || fit.Result is not null)
         {
-            if (!ExpressionTypes.IsOrderingOperator(node.Operator) || (left is not null && right is not null)) return;
+            if (!HirReader.IsOrderingOperator(node.Operator) || (left is not null && right is not null)) return;
             var known = left ?? right;
             if (known is not null && TemporalArithmetic.Classify(node.Operator, known, known) is { IsTemporal: true, Result: null })
                 diagnostics.Add(RefuseTemporal($"`{node.Operator}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", TemporalRemedy(node.Operator, known, known), node.Location));
@@ -371,7 +372,7 @@ internal static class OperatorAnalyzer
 
     private static void CheckTemporalNegation(UnaryExpr node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        var operand = ExpressionTypes.BaseTypeOf(node.Operand, scope, analysis);
+        var operand = HirReader.After.BaseTypeOf(node.Operand, scope, analysis);
         if (!TemporalArithmetic.IsTemporalBase(operand)) return;
         var remedy = operand switch
         {
@@ -385,7 +386,7 @@ internal static class OperatorAnalyzer
 
     private static void CheckTemporalRounded(RoundedExpr node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        var operand = ExpressionTypes.BaseTypeOf(node.Operand, scope, analysis);
+        var operand = HirReader.After.BaseTypeOf(node.Operand, scope, analysis);
         if (!TemporalArithmetic.IsTemporalBase(operand)) return;
         diagnostics.Add(RefuseTemporal($"`{Rounding.Suffix(node)}` over a `{operand}`", $"a `{operand}` is not a number, so it has no decimal places to round", node.Location));
     }
@@ -491,7 +492,7 @@ internal static class OperatorAnalyzer
             foreach (var nested in SelfAndArguments(type))
                 Check(nested);
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-            foreach (var site in BoundSites.Collect(root, analysis, static node => node is ConstructExpr))
+            foreach (var site in HirReader.After.Collect(root, analysis, static node => node is ConstructExpr))
                 foreach (var nested in SelfAndArguments(((ConstructExpr)site.Node).Type))
                     Check(nested);
 
@@ -510,13 +511,13 @@ internal static class OperatorAnalyzer
     private static void CheckSorts(ModuleDecl module, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-        foreach (var site in BoundSites.CollectMemberOperations(root, analysis, static node => node is CallExpr))
+        foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, static node => node is CallExpr))
         {
             var attempt = IntrinsicOperations.Resolve(site, analysis);
             if (attempt?.Member.MemberName is not ("sort" or "min" or "max") || attempt.Arguments.Count != 1
                 || attempt.Arguments[0] is not LambdaExpr selector
                 || attempt.ResolvedCollectionReceiver?.Element is not { } element
-                || ExpressionTypes.CollectionLambdaResult(selector, element, site, analysis) is not { } key)
+                || HirReader.After.CollectionLambdaResult(selector, element, site, analysis) is not { } key)
                 continue;
             var result = Orderability.Of(key, analysis);
             if (result.IsOrderable) continue;
@@ -533,7 +534,7 @@ internal static class OperatorAnalyzer
 
     private static bool IsScalar(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
-        && !ExpressionTypes.IsAggregateBuiltIn(type, analysis)
+        && !HirReader.IsAggregateBuiltIn(type, analysis)
         && builtIn.Name != "ExternFault";
 
     private static Diagnostic SpanDiag(string code, string message, AstNode node) =>

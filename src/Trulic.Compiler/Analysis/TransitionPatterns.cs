@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -22,7 +23,7 @@ internal static class TransitionPatterns
     public static AstNode? FirstTest(AstNode pattern)
     {
         static AstNode? Leaf(AstNode leaf) =>
-            leaf is IdentifierExpr { Name: "_" } || ExpressionTypes.IsBinder(leaf) ? null : leaf;
+            leaf is IdentifierExpr { Name: "_" } || HirReader.IsBinder(leaf) ? null : leaf;
         return pattern switch
         {
             BindingPattern binding => FirstTest(binding.Case),
@@ -36,7 +37,7 @@ internal static class TransitionPatterns
     }
 
     public static IReadOnlyList<IdentifierExpr> Binders(AstNode? pattern) =>
-        pattern is null ? [] : [.. ExpressionTypes.ArmBindingIdentifiers(pattern)];
+        pattern is null ? [] : [.. HirReader.ArmBindingIdentifiers(pattern)];
 
     public static bool Binds(AstNode? pattern) => Binders(pattern).Count > 0;
 
@@ -94,7 +95,7 @@ internal static class TransitionPatterns
                 : null);
         void Bind(AstNode value, TypeRef? type)
         {
-            if (value is IdentifierExpr id && ExpressionTypes.IsBinder(id))
+            if (value is IdentifierExpr id && HirReader.IsBinder(id))
                 scope.Add((id.Name, type?.Name, type));
         }
         switch (pattern)
@@ -110,7 +111,7 @@ internal static class TransitionPatterns
                 }
                 break;
             case CallExpr call when typeCase is not null:
-                if (call.Arguments is [IdentifierExpr only] && ExpressionTypes.IsBinder(only))
+                if (call.Arguments is [IdentifierExpr only] && HirReader.IsBinder(only))
                     scope.Add((only.Name, typeCase.Name, typeCase));
                 else
                     foreach (var argument in call.Arguments)
@@ -147,7 +148,7 @@ internal static class TransitionPatterns
             ?? (typeCase is not null && fieldsOf is not null ? fieldsOf(typeCase.Name) : null);
         void Bind(AstNode value, string? field)
         {
-            if (value is IdentifierExpr id && ExpressionTypes.IsBinder(id))
+            if (value is IdentifierExpr id && HirReader.IsBinder(id))
                 paths.Add((id.Name, field is null ? null : $"{root}.{field}"));
         }
         switch (pattern)
@@ -157,7 +158,7 @@ internal static class TransitionPatterns
                 paths.Add((binding.Name.Name, root));
                 break;
             case CallExpr call when typeCase is not null:
-                if (call.Arguments is [IdentifierExpr only] && ExpressionTypes.IsBinder(only))
+                if (call.Arguments is [IdentifierExpr only] && HirReader.IsBinder(only))
                     paths.Add((only.Name, root));
                 else
                     foreach (var argument in call.Arguments)

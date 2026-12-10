@@ -33,7 +33,7 @@ internal static class MemberCallAnalyzer
         var diagnostics = new List<Diagnostic>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsTemporalMemberCall))
+            foreach (var site in HirReader.After.Collect(root, analysis, IsTemporalMemberCall))
             {
                 var call = (CallExpr)site.Node;
                 if (TemporalMembers.CalledMember(call, site.Scope, analysis) is not { } target) continue;
@@ -97,7 +97,7 @@ internal static class MemberCallAnalyzer
     {
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            var sites = BoundSites.CollectMemberOperations(root, analysis, IsFilterCall);
+            var sites = HirReader.After.CollectMemberOperations(root, analysis, IsFilterCall);
             var filters = new HashSet<AstNode>(
                 sites.Where(site => IntrinsicOperations.Resolve(site, analysis) is
                     { Called: true, CollectionContract.Name: "filter", ResolvedCollectionReceiver: not null })
@@ -144,7 +144,7 @@ internal static class MemberCallAnalyzer
     {
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         {
-            var binders = BoundSites.CollectEvaluated(root, analysis, static node => node is CallExpr)
+            var binders = HirReader.After.CollectEvaluated(root, analysis, static node => node is CallExpr)
                 .ToDictionary(site => (site.Node.Location, site.Node.End), site => site.Binders);
             WalkCalls(root.Node, analysis, binders, diagnostics, root.PayloadOnly);
         }
@@ -228,7 +228,7 @@ internal static class MemberCallAnalyzer
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var name = target.MemberName;
-        var subject = ExpressionTypes.DescribeInput(target.Object);
+        var subject = HirReader.DescribeInput(target.Object);
         var remedy = name switch
         {
             "in" => "A `Date`, a `Time` and a `LocalDateTime` carry no zone already, so they need no projection.",
@@ -244,7 +244,7 @@ internal static class MemberCallAnalyzer
                 DiagnosticSeverity.Error, call.Location));
             return;
         }
-        var receiver = ExpressionTypes.BaseOrAggregateName(target.Object, scope, analysis);
+        var receiver = HirReader.After.BaseOrAggregateName(target.Object, scope, analysis);
         if (receiver is null) return;
         if (TemporalMembers.Of(receiver, name) is not { } member)
         {
@@ -259,11 +259,11 @@ internal static class MemberCallAnalyzer
             return;
         }
         if (member.Argument is null || call.Arguments.Count == 0) return;
-        var given = ExpressionTypes.BaseOrAggregateName(call.Arguments[0], scope, analysis);
+        var given = HirReader.After.BaseOrAggregateName(call.Arguments[0], scope, analysis);
         if (given is null || given == member.Argument) return;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TemporalMemberArgument,
-            $"`.{name}` takes {TypeProse.Describe(member.Argument)}, and `{ExpressionTypes.DescribeInput(call.Arguments[0])}` is {TypeProse.Describe(given)}.",
+            $"`.{name}` takes {TypeProse.Describe(member.Argument)}, and `{HirReader.DescribeInput(call.Arguments[0])}` is {TypeProse.Describe(given)}.",
             DiagnosticSeverity.Error, call.Location));
     }
 

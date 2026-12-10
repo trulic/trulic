@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Tests.Formatting;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -445,7 +446,7 @@ public class DivisionGuardAnalyzerTests
     /// another rule, so they pin this rule rather than an end-to-end fault.
     /// </para>
     /// <para>
-    /// The four are the binder kinds <c>BoundSites.Visit</c> threads today,
+    /// The four are the binder kinds <c>HirReader.After.Visit</c> threads today,
     /// and they are WRITTEN HERE rather than derived from it: a fifth kind
     /// added to that walk gets no row here and this stays green. That is the
     /// sub-cube this drops.

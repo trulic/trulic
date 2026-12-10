@@ -89,7 +89,7 @@ internal sealed class SubjectMemberBindings
         ModuleAnalysis analysis,
         Func<AstNode, bool>? namesACase)
     {
-        var sites = BoundSites.Collect(
+        var sites = HirReader.After.Collect(
             root,
             new Dictionary<string, string>(StringComparer.Ordinal),
             analysis,
