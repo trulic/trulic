@@ -19,6 +19,7 @@ internal sealed class BoundModule
     private readonly Lazy<BoundScopes> _scopes;
     private readonly Lazy<ImmutableArray<Diagnostic>> _diagnostics;
     private readonly Lazy<Dictionary<(SourceLocation, SourceLocation?), BoundType>> _typesBySpan;
+    private readonly Lazy<Dictionary<(Type, SourceLocation, SourceLocation?, int), BoundType>> _typesBySite;
     private readonly Lazy<Dictionary<(SourceLocation, SourceLocation?), BoundList>> _listsBySpan;
 
     internal BoundModule(
@@ -42,6 +43,7 @@ internal sealed class BoundModule
         _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)]);
         _scopes = new(() => BoundScopes.Of(analysis));
         _typesBySpan = new(() => TypesBySpan(bySyntax));
+        _typesBySite = new(() => TypesBySite(bySyntax));
         _listsBySpan = new(() => bySyntax.Values.OfType<BoundList>()
             .GroupBy(list => (list.Location, list.End))
             .ToDictionary(group => group.Key, group => group.First()));
@@ -89,8 +91,22 @@ internal sealed class BoundModule
     public BoundType? TypeOf(AstNode syntax) => TypeOf(Node(syntax));
 
     /// <summary>The type of the value written at <paramref name="syntax"/>'s span, before any conversion to its slot.
-    /// It answers a node another tree writes at the same span, such as a node a rewrite or a lowering rebuilds.</summary>
-    public BoundType? TypeAt(AstNode syntax) => TypeAt(syntax.Location, syntax.End);
+    /// It answers a node another tree writes at the same span, such as a node a rewrite or a lowering rebuilds: a node
+    /// of the same kind first, so values a rewrite writes at one place keep their own types.</summary>
+    public BoundType? TypeAt(AstNode syntax) =>
+        _typesBySite.Value.TryGetValue(SiteOf(syntax), out var type) ? type : TypeAt(syntax.Location, syntax.End);
+
+    private static (Type, SourceLocation, SourceLocation?, int) SiteOf(AstNode syntax) =>
+        (syntax.GetType(), syntax.Location, syntax.End, DottedDepth(syntax));
+
+    /// <summary>How many names a dotted read chains, so <c>b.Value</c> and <c>b.Value.Value</c> written at one place
+    /// stay apart.</summary>
+    private static int DottedDepth(AstNode syntax) => syntax switch
+    {
+        QualifiedIdentifierExpr path => path.Parts.Count,
+        MemberAccessExpr member => 1 + Math.Max(1, DottedDepth(member.Object)),
+        _ => 0,
+    };
 
     /// <summary>The type of the value written at <paramref name="location"/> to <paramref name="end"/>, before any
     /// conversion to its slot; the innermost value of a span when more than one has it.</summary>
@@ -98,10 +114,11 @@ internal sealed class BoundModule
         _typesBySpan.Value.TryGetValue((location, end), out var type) ? type : null;
 
     /// <summary>The type of the value the first <paramref name="parts"/> parts of the dotted name
-    /// <paramref name="path"/> name, such as the record <c>order</c> names in <c>order.Total</c>.</summary>
+    /// <paramref name="path"/> name, such as the record <c>order</c> names in <c>order.Total</c>. The head is the name
+    /// in scope, so two names written at one place, as a rewrite writes them, keep their own types.</summary>
     public BoundType? PathPrefixTypeOf(QualifiedIdentifierExpr path, int parts) =>
-        Analysis.Typed.PathPrefixTypeOf(path.Location, parts)
-        ?? (parts == 1 && ScopeAt(path) is { } scope ? NamedType(scope, path.Parts[0]) : null);
+        (parts == 1 && ScopeAt(path) is { } scope ? NamedType(scope, path.Parts[0]) : null)
+        ?? Analysis.Typed.PathPrefixTypeOf(path.Location, parts);
 
     private BoundType? NamedType(BoundScope scope, string name) =>
         scope.BoundTypes.TryGetValue(name, out var bound) ? bound
@@ -124,6 +141,15 @@ internal sealed class BoundModule
         return ConversionLattice.MixedNumericListElement(elements) is { } widened
             ? Analysis.BuiltInType(widened, list.Location)
             : null;
+    }
+
+    private static Dictionary<(Type, SourceLocation, SourceLocation?, int), BoundType> TypesBySite(Dictionary<AstNode, BoundNode> bySyntax)
+    {
+        var types = new Dictionary<(Type, SourceLocation, SourceLocation?, int), BoundType>();
+        foreach (var node in bySyntax.Values)
+            if (TypeOf(node) is { } type && node is BoundExpr or BoundPattern && !types.ContainsKey(SiteOf(node.Syntax)))
+                types[SiteOf(node.Syntax)] = type;
+        return types;
     }
 
     private static Dictionary<(SourceLocation, SourceLocation?), BoundType> TypesBySpan(Dictionary<AstNode, BoundNode> bySyntax)
