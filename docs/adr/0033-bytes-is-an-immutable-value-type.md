@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-09-04
+amended: 2026-12-10
 supersedes: 0020
 ---
 

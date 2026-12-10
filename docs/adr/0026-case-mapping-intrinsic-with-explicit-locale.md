@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-08-14
-amended: 2026-11-05
+amended: 2026-12-10
 ---
 
 # Case mapping is an intrinsic with an explicit locale, not a stdlib extern

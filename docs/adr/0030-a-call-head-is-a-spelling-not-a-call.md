@@ -1,9 +1,13 @@
 ---
 status: accepted
 date: 2026-08-20
+amended: 2026-12-10
 ---
 
 # A call head is a spelling, not a call
+
+> **Amendment 2026-12-10 ([ADR-0048](0048-typed-hir-lowered-core-ir-and-runtime-internal-quarantine.md)).**
+> The UFCS rewrite (`UfcsRewriter`) and `VariantCallResolver` are deleted; every consumer reads written syntax and asks the Typed IR (`BoundModule.ReceiverFunctionCall`, `BoundFacts.RowSlotsOf`) or lowered Core IR.
 
 Trulic has no dedicated construction syntax. A head followed by parentheses
 parses to one AST node — `CallExpr` — no matter which construct the author

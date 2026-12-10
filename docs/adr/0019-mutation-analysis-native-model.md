@@ -1,7 +1,7 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037; editor-only mutation projection superseded in part by ADR-0046)
 date: 2026-08-05
-amended: 2026-12-01
+amended: 2026-12-10
 ---
 
 # Mutation analysis measures distinguishing power natively
