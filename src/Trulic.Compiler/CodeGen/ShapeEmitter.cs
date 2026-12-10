@@ -1,11 +1,15 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static class ShapeEmitter
+/// <summary>Writes a shape or an entity as a C# record on an <see cref="IndentedCodeWriter"/>. Its checks and its
+/// examples come from the record's <see cref="CoreRecordDecl"/>; field types, values and attributes from the
+/// syntax each core node lowers.</summary>
+internal static class ShapeEmitter
 {
     internal static IEnumerable<string> EmittedMemberNames(ShapeDecl decl) =>
         RecordMemberNames(ReservedMemberNames.ShapeReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
@@ -23,10 +27,6 @@ public static class ShapeEmitter
                 .Where(field => !(field.Type.TypeArgs.Count == 0
                     && string.Equals(field.Type.Name, field.Name, StringComparison.Ordinal)))
                 .Select(field => field.Name));
-
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null, Func<AstNode, string?>? rejectionIdentity = null) =>
-        Emit(decl, traits, tagDecls, parserRegistry, docCrefs, context, genericParameterNames, nestedMembers, rejectionIdentity,
-            parserRegistry?.Session ?? new CodeGenSession());
 
     internal static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits, IReadOnlyDictionary<string, TagDecl>? tagDecls, ParserEmitter.Registry? parserRegistry, IReadOnlyDictionary<string, string>? docCrefs, EmitContext? context, IReadOnlyDictionary<string, string>? genericParameterNames, string? nestedMembers, Func<AstNode, string?>? rejectionIdentity, CodeGenSession session)
     {
@@ -65,7 +65,7 @@ public static class ShapeEmitter
                 ? new HashSet<string>(StringComparer.Ordinal)
                 : new HashSet<string>(traits.Select(t => t.Name), StringComparer.Ordinal),
             tagDecls ?? new Dictionary<string, TagDecl>());
-        var sb = new StringBuilder();
+        var writer = new IndentedCodeWriter();
         genericParameterNames ??= decl is ShapeDecl sDecl
             ? GenericParameterEmission.For(sDecl, parserRegistry is not null)
             : GenericParameterEmission.For((EntityDecl)decl, parserRegistry is not null);
@@ -89,146 +89,171 @@ public static class ShapeEmitter
             baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         var baseClause = baseTypes.Count > 0 ? $" : {string.Join(", ", baseTypes)}" : "";
 
-        sb.Append(CommonEmitter.EmitDocComment(doc, crefs: docCrefs));
-        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"{visibility.CSharpAccessibility()} sealed record {name}{typeParamStr}(");
-        sb.AppendLine($"    {paramList}){baseClause}");
-        sb.AppendLine("{");
-
-        var fieldNames = fields.Select(f => f.Name).ToList();
         var members = fields
             .Select(f => (Name: f.Name, Type: session.Common.ResolveType(f.Type, context, SubstituteTypeParameter)))
             .ToList();
+        var owner = CheckOwnerEmitter.OfRecord(session, name, checks, members);
+        var coreExamples = ExamplesOf(session, name, examples);
 
-        if (!isEntity)
+        writer.WriteRendered(CommonEmitter.EmitDocComment(doc, crefs: docCrefs));
+        writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine($"{visibility.CSharpAccessibility()} sealed record {name}{typeParamStr}(");
+        using (writer.Indent())
+            writer.WriteRenderedLine($"{paramList}){baseClause}");
+        using (writer.Block())
         {
-            CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes);
-            CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", members, derived: false);
-            CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
-            EmitComparison(sb, name + typeParamStr, members);
-            EmitAliasedTraitFields(session, sb, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
-        }
-        else
-        {
-            EmitAliasedTraitFields(session, sb, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
-            if (identityFields!.Count > 0)
+            var fieldNames = fields.Select(f => f.Name).ToList();
+            if (!isEntity)
             {
-                CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes);
-                var idMembers = identityFields
-                    .Select(id => (id, session.Common.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
-                    .ToList();
-                CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", idMembers, derived: false);
-                CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
+                WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
+                WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", members, derived: false));
+                WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
+                WriteComparison(writer, name + typeParamStr, members);
+                WriteAliasedTraitFields(session, writer, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
+            }
+            else
+            {
+                WriteAliasedTraitFields(session, writer, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
+                if (identityFields!.Count > 0)
+                {
+                    WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
+                    var idMembers = identityFields
+                        .Select(id => (id, session.Common.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
+                        .ToList();
+                    WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", idMembers, derived: false));
+                    WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
+                }
+            }
+
+            WriteGuard(session, writer, owner, name + typeParamStr, typeParams, rejectionIdentity);
+            if (session.Expressions.EmittingModuleName is { } module)
+                WriteRendered(writer, sb => session.Expressions.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, checks.Count > 0));
+
+            if (typeParams.Count == 0)
+                foreach (var (core, example) in coreExamples)
+                    WriteExample(session, writer, name, core, example, fields, docCrefs);
+
+            if (parserRegistry is not null)
+            {
+                var parsers = decl is ShapeDecl sd
+                    ? ParserEmitter.EmitMembers(sd, parserRegistry, genericParameterNames)
+                    : ParserEmitter.EmitMembers((EntityDecl)decl, parserRegistry, genericParameterNames);
+                if (parsers is not null)
+                {
+                    writer.WriteLine();
+                    writer.WriteRendered(parsers);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(nestedMembers))
+            {
+                writer.WriteLine();
+                writer.WriteRendered(nestedMembers!);
             }
         }
-
-        EmitGuard(session, sb, name, name + typeParamStr, typeParams, members, checks, rejectionIdentity);
-        if (session.Expressions.EmittingModuleName is { } module)
-            session.Expressions.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, checks.Count > 0);
-
-        if (typeParams.Count == 0)
-            foreach (var example in examples)
-                EmitExample(session, sb, name, example, fields, docCrefs);
-
-        if (parserRegistry is not null)
-        {
-            var parsers = decl is ShapeDecl sd
-                ? ParserEmitter.EmitMembers(sd, parserRegistry, genericParameterNames)
-                : ParserEmitter.EmitMembers((EntityDecl)decl, parserRegistry, genericParameterNames);
-            if (parsers is not null)
-            {
-                sb.AppendLine();
-                sb.Append(parsers);
-            }
-        }
-
-        if (!string.IsNullOrEmpty(nestedMembers))
-        {
-            sb.AppendLine();
-            sb.Append(nestedMembers);
-        }
-
-        sb.AppendLine("}");
-        EmitExampleCompanion(session, sb, name, visibility, typeParams, examples, fields, context, docCrefs);
-        EmitRejectionCompanion(session, sb, name, visibility, typeParams, checks, examples.Count > 0);
-        sb.Append(converters.Classes);
-        return sb.ToString();
+        WriteExampleCompanion(session, writer, name, visibility, typeParams, coreExamples, fields, context, docCrefs);
+        WriteRejectionCompanion(session, writer, name, visibility, typeParams, checks, examples.Count > 0);
+        writer.WriteRendered(converters.Classes);
+        return writer.ToString();
     }
 
-    internal static void EmitExampleCompanion(
+    /// <summary>The examples of the record <paramref name="name"/> from its core IR, each paired with the block it
+    /// lowers.</summary>
+    private static List<(CoreExample Core, ExampleBlock Written)> ExamplesOf(
+        CodeGenSession session, string name, IReadOnlyList<ExampleBlock> examples)
+    {
+        var core = session.Core?.DeclarationsOf<CoreRecordDecl>()
+                .FirstOrDefault(record => string.Equals(record.Name, name, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"'{name}' has no core IR in the module being emitted");
+        if (core.Examples.Length != examples.Count)
+            throw new InvalidOperationException($"'{name}' declares {examples.Count} examples and lowers {core.Examples.Length}");
+        return [.. core.Examples.Select((example, i) =>
+            example.Origin.Location == examples[i].Location && example.Fields.Length == examples[i].Assignments.Count
+                ? (example, examples[i])
+                : throw new InvalidOperationException($"the example '{examples[i].Name}' at {examples[i].Location} lowers to '{example.Name}'"))];
+    }
+
+    private static void WriteRendered(IndentedCodeWriter writer, Action<StringBuilder> render)
+    {
+        var sb = new StringBuilder();
+        render(sb);
+        writer.WriteRendered(sb.ToString());
+    }
+
+    private static void WriteExampleCompanion(
         CodeGenSession session,
-        StringBuilder sb,
+        IndentedCodeWriter writer,
         string name,
         Visibility visibility,
         IReadOnlyList<string> typeParams,
-        IReadOnlyList<ExampleBlock> examples,
+        List<(CoreExample Core, ExampleBlock Written)> examples,
         IReadOnlyList<FieldDecl> fields,
         EmitContext context,
-        IReadOnlyDictionary<string, string>? crefs = null)
+        IReadOnlyDictionary<string, string>? crefs)
     {
         if (typeParams.Count == 0 || examples.Count == 0)
             return;
 
-        sb.AppendLine();
-        sb.AppendLine($"/// <summary>The examples of the generic <c>{name}</c>.</summary>");
-        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"{visibility.CSharpAccessibility()} static partial class {name}");
-        sb.AppendLine("{");
-        foreach (var example in examples)
+        writer.WriteLine();
+        writer.WriteLine($"/// <summary>The examples of the generic <c>{name}</c>.</summary>");
+        writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine($"{visibility.CSharpAccessibility()} static partial class {name}");
+        using (writer.Block())
         {
-            if (example.Type is not { } spelled || spelled.TypeArgs.Count != typeParams.Count)
-                continue;
-            var arguments = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-            for (var i = 0; i < typeParams.Count; i++)
-                arguments[typeParams[i]] = spelled.TypeArgs[i];
-            var substituted = fields
-                .Select(f => f with { Type = Substitute(f.Type, arguments) })
-                .ToList();
-            EmitExample(session, sb, session.Common.ResolveType(spelled, context), example, substituted, crefs);
+            foreach (var (core, example) in examples)
+            {
+                if (example.Type is not { } spelled || spelled.TypeArgs.Count != typeParams.Count)
+                    continue;
+                var arguments = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+                for (var i = 0; i < typeParams.Count; i++)
+                    arguments[typeParams[i]] = spelled.TypeArgs[i];
+                var substituted = fields
+                    .Select(f => f with { Type = Substitute(f.Type, arguments) })
+                    .ToList();
+                WriteExample(session, writer, session.Common.ResolveType(spelled, context), core, example, substituted, crefs);
+            }
         }
-        sb.AppendLine("}");
     }
 
-    internal static void EmitRejectionCompanion(
+    private static void WriteRejectionCompanion(
         CodeGenSession session,
-        StringBuilder sb, string name, Visibility visibility, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks,
+        IndentedCodeWriter writer, string name, Visibility visibility, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks,
         bool hasExamples)
     {
         if (typeParams.Count == 0 || checks.Count == 0)
             return;
-        var members = new StringBuilder();
-        TypeEmitter.EmitInlineRejections(members, name, checks);
-        members.Append(RecordGuardEmitter.CreateErrorOf(session, name, checks, generic: true).Members);
-        if (members.Length == 0)
+        var members = new IndentedCodeWriter(level: 1);
+        TypeEmitter.WriteInlineRejections(members, name, checks);
+        members.WriteRendered(RecordGuardEmitter.CreateErrorOf(session, name, checks, generic: true).Members);
+        if (members.ToString().Length == 0)
             return;
 
-        sb.AppendLine();
-        sb.AppendLine($"/// <summary>The rejections the checks of the generic <c>{name}</c> name.</summary>");
+        writer.WriteLine();
+        writer.WriteLine($"/// <summary>The rejections the checks of the generic <c>{name}</c> name.</summary>");
         if (!hasExamples)
-            sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"{visibility.CSharpAccessibility()} static partial class {name}");
-        sb.AppendLine("{");
-        sb.Append(members);
-        sb.AppendLine("}");
+            writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine($"{visibility.CSharpAccessibility()} static partial class {name}");
+        using (writer.Block())
+            writer.WriteRendered(members.ToString());
     }
 
-    internal static void EmitGuard(
+    private static void WriteGuard(
         CodeGenSession session,
-        StringBuilder sb, string name, string type, IReadOnlyList<string> typeParams,
-        IReadOnlyList<(string Name, string Type)> fields, IReadOnlyList<CheckClause> checks,
+        IndentedCodeWriter writer, CheckOwnerEmitter owner, string type, IReadOnlyList<string> typeParams,
         Func<AstNode, string?>? rejectionIdentity)
     {
-        if (checks.Count == 0)
+        if (owner.Checks.Count == 0)
             return;
+        var checks = owner.Checks.Select(check => check.Written).ToList();
         var generic = typeParams.Count > 0;
-        var (createError, createMembers) = RecordGuardEmitter.CreateErrorOf(session, name, checks, generic);
+        var (createError, createMembers) = RecordGuardEmitter.CreateErrorOf(session, owner.Name, checks, generic);
         if (!generic)
         {
-            sb.AppendLine();
-            TypeEmitter.EmitInlineRejections(sb, name, checks);
-            sb.Append(createMembers);
+            writer.WriteLine();
+            TypeEmitter.WriteInlineRejections(writer, owner.Name, checks);
+            writer.WriteRendered(createMembers);
         }
-        RecordGuardEmitter.Emit(session, sb, name, type, fields, checks, createError, null, rejectionIdentity);
+        RecordGuardEmitter.Write(session, writer, owner, type, createError, rejectionIdentity);
     }
 
     private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> arguments) =>
@@ -236,29 +261,29 @@ public static class ShapeEmitter
             ? argument
             : type with { TypeArgs = type.TypeArgs.Select(a => Substitute(a, arguments)).ToList() };
 
-    private static void EmitComparison(
-        StringBuilder sb, string typeName, List<(string Name, string Type)> fields)
+    private static void WriteComparison(
+        IndentedCodeWriter writer, string typeName, List<(string Name, string Type)> fields)
     {
-        sb.AppendLine();
-        sb.AppendLine($"    int {EmittedFrameworkTypeNames.IComparable}<{typeName}>.CompareTo({typeName}? other)");
-        sb.AppendLine("    {");
-        sb.AppendLine("        if (other is null) return 1;");
-        for (var i = 0; i < fields.Count; i++)
+        writer.WriteLine();
+        using (writer.Block($"int {EmittedFrameworkTypeNames.IComparable}<{typeName}>.CompareTo({typeName}? other)"))
         {
-            var field = fields[i];
-            var local = $"comparison{i}";
-            sb.AppendLine(
-                $"        int {local} = "
-                + $"{CSharpSpelling.OrderingCall(field.Type, $"this.{field.Name}", $"other.{field.Name}")};");
-            sb.AppendLine($"        if ({local} != 0) return {local};");
+            writer.WriteLine("if (other is null) return 1;");
+            for (var i = 0; i < fields.Count; i++)
+            {
+                var field = fields[i];
+                var local = $"comparison{i}";
+                writer.WriteLine(
+                    $"int {local} = "
+                    + $"{CSharpSpelling.OrderingCall(field.Type, $"this.{field.Name}", $"other.{field.Name}")};");
+                writer.WriteLine($"if ({local} != 0) return {local};");
+            }
+            writer.WriteLine("return 0;");
         }
-        sb.AppendLine("        return 0;");
-        sb.AppendLine("    }");
     }
 
-    private static void EmitAliasedTraitFields(
+    private static void WriteAliasedTraitFields(
         CodeGenSession session,
-        StringBuilder sb, IReadOnlyList<ImplementBlock> implementBlocks, IReadOnlyList<TypeRef> traitImpls,
+        IndentedCodeWriter writer, IReadOnlyList<ImplementBlock> implementBlocks, IReadOnlyList<TypeRef> traitImpls,
         IReadOnlyList<TraitDecl>? traits, EmitContext context, Func<string, string?> substituteTypeParameter)
     {
         if (traits is null || implementBlocks.Count == 0)
@@ -285,36 +310,44 @@ public static class ShapeEmitter
                 var traitName = traitType is null
                     ? EmittedTypeNames.ForTrait(impl.TraitName)
                     : session.Common.ResolveType(traitType, context);
-                sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
+                writer.WriteLine($"{csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }
     }
 
-    internal static void EmitExample(CodeGenSession session, StringBuilder sb, string shapeName, ExampleBlock example,
-        IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string>? crefs = null)
+    /// <summary>Writes the cached member of an example: each field its core IR names takes the value of the assignment
+    /// it lowers.</summary>
+    private static void WriteExample(CodeGenSession session, IndentedCodeWriter writer, string shapeName, CoreExample core,
+        ExampleBlock example, IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string>? crefs)
     {
         var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc.Text);
         var summary = exampleDoc.Length == 0
-            ? $"Example: {example.Name}"
-            : $"Example: {example.Name} - {exampleDoc}";
-        sb.Append(CommonEmitter.EmitDocComment(new DocComment(summary, example.Location), "    ", crefs));
-        var cache = ExampleCacheField(example.Name);
-        sb.AppendLine($"    public static {shapeName} {example.Name} => {cache} ??= new(");
+            ? $"Example: {core.Name}"
+            : $"Example: {core.Name} - {exampleDoc}";
+        writer.WriteRendered(CommonEmitter.EmitDocComment(new DocComment(summary, example.Location), writer.CurrentIndent, crefs));
+        var cache = ExampleCacheField(core.Name);
+        writer.WriteLine($"public static {shapeName} {core.Name} => {cache} ??= new(");
 
-        var assignments = example.Assignments.Select(a =>
+        var assignments = core.Fields.Select((field, i) =>
         {
-            var path = string.Join(".", a.Path);
-            var fieldType = a.Path.Count == 1
-                ? fields.FirstOrDefault(f => f.Name == a.Path[0])?.Type
+            var written = example.Assignments[i];
+            var path = string.Join(".", written.Path);
+            if (!string.Equals(field.Field, path, StringComparison.Ordinal))
+                throw new InvalidOperationException($"the field '{path}' of the example '{core.Name}' lowers to '{field.Field}'");
+            var fieldType = written.Path.Count == 1
+                ? fields.FirstOrDefault(f => f.Name == written.Path[0])?.Type
                 : null;
-            return $"        {path}: {session.Expressions.EmitCoerced(a.Value, fieldType)}";
+            return $"{field.Field}: {session.Expressions.EmitCoerced(written.Value, fieldType)}";
         });
-        sb.AppendLine(string.Join(",\n", assignments));
-        sb.AppendLine("    );");
-        sb.AppendLine($"    private static {shapeName}? {cache};");
-        sb.AppendLine();
+        if (core.Fields.Length == 0)
+            writer.WriteLine();
+        else
+            using (writer.Indent())
+                writer.WriteRenderedLine(string.Join(",\n" + writer.CurrentIndent, assignments));
+        writer.WriteLine(");");
+        writer.WriteLine($"private static {shapeName}? {cache};");
+        writer.WriteLine();
     }
 
     internal static string ExampleCacheField(string exampleName) => $"__example_{exampleName}";
-
 }

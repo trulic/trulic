@@ -1,10 +1,13 @@
-using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
+/// <summary>Writes a type alias as a C# record struct on an <see cref="IndentedCodeWriter"/>. Its checks come from the
+/// alias's <see cref="CoreTypeAlias"/> through a <see cref="CheckOwnerEmitter"/>.</summary>
 public static class TypeEmitter
 {
     internal static IEnumerable<string> EmittedMemberNames(TypeAliasDecl decl) =>
@@ -16,9 +19,17 @@ public static class TypeEmitter
         IReadOnlyDictionary<string, string>? docCrefs = null,
         IReadOnlyList<string>? chainConversionTypes = null,
         Func<AstNode, string?>? rejectionIdentity = null,
-        bool boxValue = false) =>
-        Emit(decl, parserRegistry, docCrefs, chainConversionTypes, rejectionIdentity, boxValue,
-            parserRegistry?.Session ?? new CodeGenSession());
+        bool boxValue = false)
+    {
+        var session = parserRegistry?.Session ?? new CodeGenSession();
+        if (session.Core is null)
+        {
+            var module = new ModuleDecl(string.Empty, [], [decl], null, decl.Location);
+            session.Core = CoreLowerer.Lower(HirBinder.Bind(module, [module]));
+            session.Expressions.SetLocalNames(CoreLocalNames.Of(session.Core));
+        }
+        return Emit(decl, parserRegistry, docCrefs, chainConversionTypes, rejectionIdentity, boxValue, session);
+    }
 
     internal static string Emit(
         TypeAliasDecl decl,
@@ -29,87 +40,85 @@ public static class TypeEmitter
         bool boxValue,
         CodeGenSession session)
     {
-        var sb = new StringBuilder();
+        var writer = new IndentedCodeWriter();
         var baseType = session.Common.ResolveType(decl.BaseType);
         var name = decl.Name;
+        var owner = CheckOwnerEmitter.OfAlias(session, decl, baseType);
 
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
-        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteRendered(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
+        writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         var converter = parsers is not null ? WireFormWriter.AliasConverter(decl, parserRegistry) : null;
         if (converter is { } wireForm)
-            sb.AppendLine(wireForm.Attribute);
+            writer.WriteLine(wireForm.Attribute);
         var recheck = session.Expressions.EmitAliasRecheck(decl);
         var stringHops = session.Expressions.StringAliasHops(decl.BaseType);
-        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
+        writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
             + (recheck.Length > 0 ? $", {ExpressionEmitSession.RecheckedInterface}" : "")
             + (stringHops is not null ? $", {EmittedTypeNames.IStringAlias}" : ""));
-        sb.AppendLine("{");
-        CheckOwnerEmitter.Emit(session, sb, name, [("value", baseType)], decl.Checks);
-        EmitValueMember(sb, decl, name, baseType, boxValue);
-        if (stringHops is { } hops)
+        using (writer.Block())
         {
-            sb.AppendLine($"    string {EmittedTypeNames.IStringAlias}.Text => this.Value{string.Concat(Enumerable.Repeat(".Value", hops))};");
-            sb.AppendLine();
-        }
-        sb.Append(recheck);
-
-        var createError = EmitRejectionTypes(session, sb, decl);
-        EmitCreateMethod(session, sb, decl, name, baseType, createError);
-        EmitCheckedMethod(session, sb, decl, name, baseType, rejectionIdentity);
-
-        // Validate method
-        EmitValidateMethod(session, sb, decl, name, baseType);
-
-        sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
-        sb.AppendLine($"    public static implicit operator {name}({baseType} value) => {FactoryOf(decl)}(value);");
-
-        if (chainConversionTypes is not null)
-        {
-            var seen = new HashSet<string>(StringComparer.Ordinal) { baseType, name };
-            foreach (var chainType in chainConversionTypes)
+            owner.WriteMembers(writer);
+            WriteValueMember(writer, decl, name, baseType, boxValue);
+            if (stringHops is { } hops)
             {
-                if (!seen.Add(chainType))
-                    continue;
-                sb.AppendLine(
-                    $"    public static implicit operator {name}({chainType} value) => "
-                    + $"({name})({baseType})value;");
-                sb.AppendLine(
-                    $"    public static implicit operator {chainType}({name} self) => "
-                    + $"({chainType})self.Value;");
+                writer.WriteLine($"string {EmittedTypeNames.IStringAlias}.Text => this.Value{string.Concat(Enumerable.Repeat(".Value", hops))};");
+                writer.WriteLine();
+            }
+            writer.WriteRendered(recheck);
+
+            var createError = WriteRejectionTypes(session, writer, owner);
+            WriteCreateMethod(session, writer, decl, owner, baseType, createError);
+            WriteCheckedMethod(session, writer, decl, owner, baseType, rejectionIdentity);
+            WriteValidateMethod(writer, decl, owner, baseType);
+
+            writer.WriteLine($"public static implicit operator {baseType}({name} self) => self.Value;");
+            writer.WriteLine($"public static implicit operator {name}({baseType} value) => {FactoryOf(decl)}(value);");
+
+            if (chainConversionTypes is not null)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal) { baseType, name };
+                foreach (var chainType in chainConversionTypes)
+                {
+                    if (!seen.Add(chainType))
+                        continue;
+                    writer.WriteLine(
+                        $"public static implicit operator {name}({chainType} value) => "
+                        + $"({name})({baseType})value;");
+                    writer.WriteLine(
+                        $"public static implicit operator {chainType}({name} self) => "
+                        + $"({chainType})self.Value;");
+                }
+            }
+            writer.WriteLine();
+
+            writer.WriteLine($"public bool Equals({name} other) => {EmittedTypeNames.TrulicEquality}.AreEqual<{baseType}>(this.Value, other.Value);");
+            writer.WriteLine();
+            writer.WriteLine($"public override int GetHashCode() => {EmittedTypeNames.TrulicEquality}.HashOf<{baseType}>(this.Value);");
+            writer.WriteLine();
+
+            writer.WriteLine($"public int CompareTo({name} other) => ");
+            using (writer.Indent())
+                writer.WriteLine($"{CSharpSpelling.OrderingCall(baseType, "Value", "other.Value")};");
+            writer.WriteLine();
+
+            writer.WriteLine($"public static bool operator >({name} left, {name} right) => left.CompareTo(right) > 0;");
+            writer.WriteLine($"public static bool operator <({name} left, {name} right) => left.CompareTo(right) < 0;");
+            writer.WriteLine($"public static bool operator >=({name} left, {name} right) => left.CompareTo(right) >= 0;");
+            writer.WriteLine($"public static bool operator <=({name} left, {name} right) => left.CompareTo(right) <= 0;");
+            writer.WriteLine();
+
+            writer.WriteLine($"public override string ToString() => {EmittedTypeNames.TrulicRender}.Describe(this.Value) ?? \"\";");
+
+            if (parsers is not null)
+            {
+                writer.WriteLine();
+                writer.WriteRendered(parsers);
             }
         }
-        sb.AppendLine();
-
-        sb.AppendLine($"    public bool Equals({name} other) => {EmittedTypeNames.TrulicEquality}.AreEqual<{baseType}>(this.Value, other.Value);");
-        sb.AppendLine();
-        sb.AppendLine($"    public override int GetHashCode() => {EmittedTypeNames.TrulicEquality}.HashOf<{baseType}>(this.Value);");
-        sb.AppendLine();
-
-        sb.AppendLine($"    public int CompareTo({name} other) => ");
-        sb.AppendLine($"        {CSharpSpelling.OrderingCall(baseType, "Value", "other.Value")};");
-        sb.AppendLine();
-
-        // Comparison operators
-        sb.AppendLine($"    public static bool operator >({name} left, {name} right) => left.CompareTo(right) > 0;");
-        sb.AppendLine($"    public static bool operator <({name} left, {name} right) => left.CompareTo(right) < 0;");
-        sb.AppendLine($"    public static bool operator >=({name} left, {name} right) => left.CompareTo(right) >= 0;");
-        sb.AppendLine($"    public static bool operator <=({name} left, {name} right) => left.CompareTo(right) <= 0;");
-        sb.AppendLine();
-
-        sb.AppendLine($"    public override string ToString() => {EmittedTypeNames.TrulicRender}.Describe(this.Value) ?? \"\";");
-
-        // Accumulating boundary parsers (#269/#270)
-        if (parsers is not null)
-        {
-            sb.AppendLine();
-            sb.Append(parsers);
-        }
-
-        sb.AppendLine("}");
         if (converter is { } form)
-            sb.Append(form.Class);
-        return sb.ToString();
+            writer.WriteRendered(form.Class);
+        return writer.ToString();
     }
 
     private static string FactoryOf(TypeAliasDecl decl) =>
@@ -129,19 +138,22 @@ public static class TypeEmitter
               + $".{CSharpSpelling.EscapeCSharpIdentifier(form.Variant)}"
             : session.Expressions.OwnedAliasRejectionWithMessage(check.RejectsExpr) ?? session.Expressions.Emit(check.RejectsExpr);
 
-    private static string? EmitRejectionTypes(CodeGenSession session, StringBuilder sb, TypeAliasDecl decl)
+    private static string? WriteRejectionTypes(CodeGenSession session, IndentedCodeWriter writer, CheckOwnerEmitter owner)
     {
-        if (decl.Checks.Count == 0)
+        if (owner.Checks.Count == 0)
             return null;
 
-        EmitInlineRejections(sb, decl.Name, decl.Checks);
-        return EmitCreateRejection(session, sb, decl.Name, decl.Checks);
+        var checks = owner.Checks.Select(check => check.Written).ToList();
+        WriteInlineRejections(writer, owner.Name, checks);
+        return WriteCreateRejection(session, writer, owner.Name, checks);
     }
 
     internal static string AsCreateError(string createError, string value) =>
         createError.EndsWith("CreateRejection", StringComparison.Ordinal) ? $"({createError}){value}" : value;
 
-    internal static string EmitCreateRejection(CodeGenSession session, StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
+    /// <summary>Writes the union of the rejections <paramref name="checks"/> name when they name more than one owner,
+    /// and returns the error type <c>Create</c> returns.</summary>
+    internal static string WriteCreateRejection(CodeGenSession session, IndentedCodeWriter writer, string owner, IReadOnlyList<CheckClause> checks)
     {
         var ownKey = session.Expressions.WrittenOwnerTypeName(new RejectionForm(string.Empty, owner, null, null));
         var (named, unnamed) = AliasRejectionKinds.CreateRejectionOwners(ownKey, checks,
@@ -162,15 +174,16 @@ public static class TypeEmitter
                 ? o with { Type = $"{session.Expressions.QualifiedInEmittingModule(owner)}.{ReservedMemberNames.InlineRejectionType}" }
                 : o).ToList();
 
-        sb.Append(RejectionUnionEmitter.Emit(
+        writer.WriteRendered(RejectionUnionEmitter.Emit(
             ReservedMemberNames.CreateRejectionName, owners,
-            $"The rejections {owner}'s checks name, of more than one owner.", "    ",
+            $"The rejections {owner}'s checks name, of more than one owner.", writer.CurrentIndent,
             qualifiedName: $"{session.Expressions.QualifiedInEmittingModule(owner)}.{ReservedMemberNames.CreateRejectionName}"));
-        sb.AppendLine();
+        writer.WriteLine();
         return ReservedMemberNames.CreateRejectionName;
     }
 
-    internal static void EmitInlineRejections(StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
+    /// <summary>Writes the rejection records the checks name inline, such as <c>rejects TooLong</c>.</summary>
+    internal static void WriteInlineRejections(IndentedCodeWriter writer, string owner, IReadOnlyList<CheckClause> checks)
     {
         if (ReservedMemberNames.InlineRejectionsOf(owner, checks) is not { } inline)
             return;
@@ -181,128 +194,137 @@ public static class TypeEmitter
                 && !messages.ContainsKey(form.Variant))
                 messages[form.Variant] = AliasRejectionKinds.MessageOf(check);
 
-        sb.AppendLine($"    /// <summary>The rejections {owner}'s checks name.</summary>");
-        sb.AppendLine($"    public abstract record {ReservedMemberNames.InlineRejectionType} : {EmittedFrameworkTypeNames.IComparable}<{ReservedMemberNames.InlineRejectionType}>");
-        sb.AppendLine("    {");
-        sb.AppendLine($"        private protected {ReservedMemberNames.InlineRejectionType}() {{ }}");
-        sb.AppendLine();
-        sb.AppendLine("        /// <summary>The message the check states, or null.</summary>");
-        sb.AppendLine($"        public abstract string? {ReservedMemberNames.MessageMember} {{ get; }}");
-        sb.AppendLine();
-        sb.AppendLine($"        int {EmittedFrameworkTypeNames.IComparable}<{ReservedMemberNames.InlineRejectionType}>.CompareTo({ReservedMemberNames.InlineRejectionType}? other) =>");
-        sb.AppendLine("            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;");
-        sb.AppendLine();
-        sb.AppendLine($"        private static long RankOf({ReservedMemberNames.InlineRejectionType} rejection) => rejection switch");
-        sb.AppendLine("        {");
-        for (var i = 0; i < inline.EffectiveVariants.Count; i++)
-            sb.AppendLine($"            {ReservedMemberNames.InlineVariantsHolder}.{inline.EffectiveVariants[i].Name} => {i},");
-        sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
-        sb.AppendLine("        };");
-        sb.AppendLine("    }");
-        sb.AppendLine();
-        sb.AppendLine("    /// <summary>One record per rejection the checks name.</summary>");
-        sb.AppendLine($"    public static class {ReservedMemberNames.InlineVariantsHolder}");
-        sb.AppendLine("    {");
-        foreach (var variant in inline.EffectiveVariants)
+        var rejection = ReservedMemberNames.InlineRejectionType;
+        writer.WriteLine($"/// <summary>The rejections {owner}'s checks name.</summary>");
+        using (writer.Block($"public abstract record {rejection} : {EmittedFrameworkTypeNames.IComparable}<{rejection}>"))
         {
-            var message = messages[variant.Name] is { } text
-                ? $"\"{CSharpSpelling.EscapeStringLiteral(text)}\""
-                : "null";
-            sb.AppendLine($"        public sealed record {variant.Name}() : {ReservedMemberNames.InlineRejectionType}");
-            sb.AppendLine("        {");
-            sb.AppendLine($"            public override string? {ReservedMemberNames.MessageMember} => {message};");
-            sb.AppendLine($"            public override string ToString() => \"{variant.Name}\";");
-            sb.AppendLine("        }");
+            writer.WriteLine($"private protected {rejection}() {{ }}");
+            writer.WriteLine();
+            writer.WriteLine("/// <summary>The message the check states, or null.</summary>");
+            writer.WriteLine($"public abstract string? {ReservedMemberNames.MessageMember} {{ get; }}");
+            writer.WriteLine();
+            writer.WriteLine($"int {EmittedFrameworkTypeNames.IComparable}<{rejection}>.CompareTo({rejection}? other) =>");
+            using (writer.Indent())
+                writer.WriteLine("other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;");
+            writer.WriteLine();
+            using (writer.Block($"private static long RankOf({rejection} rejection) => rejection switch", closingSuffix: ";"))
+            {
+                for (var i = 0; i < inline.EffectiveVariants.Count; i++)
+                    writer.WriteLine($"{ReservedMemberNames.InlineVariantsHolder}.{inline.EffectiveVariants[i].Name} => {i},");
+                writer.WriteLine($"_ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
+            }
         }
-        sb.AppendLine("    }");
-        sb.AppendLine();
+        writer.WriteLine();
+        writer.WriteLine("/// <summary>One record per rejection the checks name.</summary>");
+        using (writer.Block($"public static class {ReservedMemberNames.InlineVariantsHolder}"))
+        {
+            foreach (var variant in inline.EffectiveVariants)
+            {
+                var message = messages[variant.Name] is { } text
+                    ? $"\"{CSharpSpelling.EscapeStringLiteral(text)}\""
+                    : "null";
+                using (writer.Block($"public sealed record {variant.Name}() : {rejection}"))
+                {
+                    writer.WriteLine($"public override string? {ReservedMemberNames.MessageMember} => {message};");
+                    writer.WriteLine($"public override string ToString() => \"{variant.Name}\";");
+                }
+            }
+        }
+        writer.WriteLine();
         foreach (var variant in inline.EffectiveVariants)
-            sb.AppendLine($"    public static readonly {ReservedMemberNames.InlineRejectionType} {variant.Name} = new {ReservedMemberNames.InlineVariantsHolder}.{variant.Name}();");
-        sb.AppendLine();
+            writer.WriteLine($"public static readonly {rejection} {variant.Name} = new {ReservedMemberNames.InlineVariantsHolder}.{variant.Name}();");
+        writer.WriteLine();
     }
 
-    private static void EmitCreateMethod(
+    /// <summary>Normalizes the parameter <c>value</c> as the struct stores it, so the checks see that value.</summary>
+    private static void WriteValueNormalization(IndentedCodeWriter writer, TypeAliasDecl decl) =>
+        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(
+            [new ParamDecl("value", decl.BaseType, [], decl.Location)], writer.CurrentIndent));
+
+    private static void WriteCreateMethod(
         CodeGenSession session,
-        StringBuilder sb,
+        IndentedCodeWriter writer,
         TypeAliasDecl decl,
-        string name,
+        CheckOwnerEmitter owner,
         string baseType,
         string? createError)
     {
-        // The checks see the value the struct stores, as in Validate.
-        var normalization = CommonEmitter.EmitInstantParameterNormalization(
-            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        ");
+        var name = decl.Name;
         if (createError is null)
         {
-            sb.AppendLine($"    public static {name} Create({baseType} value)");
-            sb.AppendLine("    {");
-            sb.Append(normalization);
-            sb.AppendLine($"        return new {name}(value, __checked: true);");
-            sb.AppendLine("    }");
-            sb.AppendLine();
+            using (writer.Block($"public static {name} Create({baseType} value)"))
+            {
+                WriteValueNormalization(writer, decl);
+                writer.WriteLine($"return new {name}(value, __checked: true);");
+            }
+            writer.WriteLine();
             return;
         }
 
         var result = $"{EmittedTypeNames.Result}<{name}, {createError}>";
-        sb.AppendLine($"    /// <summary>The value as a {name}, or the rejection of the first check it fails.</summary>");
-        sb.AppendLine($"    public static {result} Create({baseType} value)");
-        sb.AppendLine("    {");
-        sb.Append(normalization);
-        for (var clause = 0; clause < decl.Checks.Count; clause++)
+        writer.WriteLine($"/// <summary>The value as a {name}, or the rejection of the first check it fails.</summary>");
+        using (writer.Block($"public static {result} Create({baseType} value)"))
         {
-            var check = decl.Checks[clause];
-            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(session, check, clause, [("value", baseType)])}))");
-            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {createError}>({AsCreateError(createError, RejectionValueOf(session, check, name))});");
+            WriteValueNormalization(writer, decl);
+            foreach (var check in owner.Checks)
+            {
+                writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
+                using (writer.Indent())
+                    writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Error<{name}, {createError}>({AsCreateError(createError, RejectionValueOf(session, check.Written, name))});");
+            }
+            writer.WriteLine($"return {EmittedTypeNames.Result}.Ok<{name}, {createError}>(new {name}(value, __checked: true));");
         }
-        sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {createError}>(new {name}(value, __checked: true));");
-        sb.AppendLine("    }");
-        sb.AppendLine();
+        writer.WriteLine();
     }
 
-    private static void EmitCheckedMethod(
+    private static void WriteCheckedMethod(
         CodeGenSession session,
-        StringBuilder sb,
+        IndentedCodeWriter writer,
         TypeAliasDecl decl,
-        string name,
+        CheckOwnerEmitter owner,
         string baseType,
         Func<AstNode, string?>? rejectionIdentity)
     {
-        if (decl.Checks.Count == 0)
+        if (owner.Checks.Count == 0)
             return;
-        sb.AppendLine($"    private static {name} Checked({baseType} value) => new(__Check(value), __checked: true);");
-        sb.AppendLine();
-        sb.AppendLine($"    private static {baseType} __Check({baseType} value)");
-        sb.AppendLine("    {");
-        sb.Append(CommonEmitter.EmitInstantParameterNormalization(
-            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        "));
-        for (var clause = 0; clause < decl.Checks.Count; clause++)
+        var name = decl.Name;
+        writer.WriteLine($"private static {name} Checked({baseType} value) => new(__Check(value), __checked: true);");
+        writer.WriteLine();
+        using (writer.Block($"private static {baseType} __Check({baseType} value)"))
         {
-            var check = decl.Checks[clause];
-            var condition = CheckOwnerEmitter.Condition(session, check, clause, [("value", baseType)]);
-            var failure = CheckFailureDescriptor.Of(
-                check, name, decl.BaseType, allowInference: true, rejectionIdentity);
-            var message = failure.Message is null
-                ? "null"
-                : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Message)}\"";
-            var label = failure.Label is null
-                ? "null"
-                : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Label)}\"";
-            var said = failure.Message is null
-                ? string.Empty
-                : ": " + CSharpSpelling.EscapeStringLiteral(failure.Message).Replace("{", "{{").Replace("}", "}}");
-            sb.AppendLine($"        if (!({condition}))");
-            sb.AppendLine($"            throw new {EmittedTypeNames.AliasValidationException}(");
-            sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"value\", \"{CSharpSpelling.EscapeStringLiteral(failure.Code)}\", {message}),");
-            sb.AppendLine($"                \"{CSharpSpelling.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
-            sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}{said}\",");
-            sb.AppendLine($"                rejection: {(RejectionForms.Resolve(check.RejectsExpr) is null ? "null" : RejectionValueOf(session, check, name))});");
+            WriteValueNormalization(writer, decl);
+            foreach (var check in owner.Checks)
+            {
+                var failure = CheckFailureDescriptor.Of(
+                    check.Written, name, decl.BaseType, allowInference: true, rejectionIdentity);
+                var message = failure.Message is null
+                    ? "null"
+                    : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Message)}\"";
+                var label = failure.Label is null
+                    ? "null"
+                    : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Label)}\"";
+                var said = failure.Message is null
+                    ? string.Empty
+                    : ": " + CSharpSpelling.EscapeStringLiteral(failure.Message).Replace("{", "{{").Replace("}", "}}");
+                writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
+                using (writer.Indent())
+                {
+                    writer.WriteLine($"throw new {EmittedTypeNames.AliasValidationException}(");
+                    using (writer.Indent())
+                    {
+                        writer.WriteLine($"new {EmittedTypeNames.ValidationError}(\"value\", \"{CSharpSpelling.EscapeStringLiteral(failure.Code)}\", {message}),");
+                        writer.WriteLine($"\"{CSharpSpelling.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
+                        writer.WriteLine($"$\"Value '{{value}}' is not a valid {name}{said}\",");
+                        writer.WriteRenderedLine($"rejection: {(RejectionForms.Resolve(check.Written.RejectsExpr) is null ? "null" : RejectionValueOf(session, check.Written, name))});");
+                    }
+                }
+            }
+            writer.WriteLine("return value;");
         }
-        sb.AppendLine("        return value;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
+        writer.WriteLine();
     }
 
-    private static void EmitValueMember(StringBuilder sb, TypeAliasDecl decl, string name, string baseType, bool boxValue)
+    private static void WriteValueMember(IndentedCodeWriter writer, TypeAliasDecl decl, string name, string baseType, bool boxValue)
     {
         var normalized = CommonEmitter.NormalizeInstantExpr(decl.BaseType, "value") ?? "value";
         var checkedValue = decl.Checks.Count == 0
@@ -312,56 +334,51 @@ public static class TypeEmitter
         if (boxValue)
         {
             var box = $"{EmittedFrameworkTypeNames.StrongBox}<{baseType}>";
-            sb.AppendLine($"    private readonly {box}? __boxed;");
-            sb.AppendLine();
-            sb.AppendLine($"    private {baseType} __value => __boxed is null ? default! : __boxed.Value;");
-            sb.AppendLine();
-            sb.AppendLine($"    public {name}({baseType} Value)");
-            sb.AppendLine("    {");
-            sb.AppendLine("        __boxed = null;");
-            sb.AppendLine("        this.Value = Value;");
-            sb.AppendLine("    }");
-            sb.AppendLine();
-            sb.AppendLine($"    private {name}({baseType} value, bool __checked) => __boxed = new {box}({normalized});");
-            sb.AppendLine();
-            sb.AppendLine($"    public {baseType} Value {{ get => __value; init => __boxed = new {box}({checkedValue}); }}");
-            sb.AppendLine();
-            sb.AppendLine($"    public void Deconstruct(out {baseType} Value) => Value = __value;");
-            sb.AppendLine();
+            writer.WriteLine($"private readonly {box}? __boxed;");
+            writer.WriteLine();
+            writer.WriteLine($"private {baseType} __value => __boxed is null ? default! : __boxed.Value;");
+            writer.WriteLine();
+            using (writer.Block($"public {name}({baseType} Value)"))
+            {
+                writer.WriteLine("__boxed = null;");
+                writer.WriteLine("this.Value = Value;");
+            }
+            writer.WriteLine();
+            writer.WriteLine($"private {name}({baseType} value, bool __checked) => __boxed = new {box}({normalized});");
+            writer.WriteLine();
+            writer.WriteLine($"public {baseType} Value {{ get => __value; init => __boxed = new {box}({checkedValue}); }}");
+            writer.WriteLine();
+            writer.WriteLine($"public void Deconstruct(out {baseType} Value) => Value = __value;");
+            writer.WriteLine();
             return;
         }
 
-        sb.AppendLine($"    private readonly {baseType} __value;");
-        sb.AppendLine();
-        sb.AppendLine($"    public {name}({baseType} Value)");
-        sb.AppendLine("    {");
-        sb.AppendLine("        __value = default!;");
-        sb.AppendLine("        this.Value = Value;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
-        sb.AppendLine($"    private {name}({baseType} value, bool __checked) => __value = {normalized};");
-        sb.AppendLine();
-        sb.AppendLine($"    public {baseType} Value {{ get => __value; init => __value = {checkedValue}; }}");
-        sb.AppendLine();
-        sb.AppendLine($"    public void Deconstruct(out {baseType} Value) => Value = __value;");
-        sb.AppendLine();
+        writer.WriteLine($"private readonly {baseType} __value;");
+        writer.WriteLine();
+        using (writer.Block($"public {name}({baseType} Value)"))
+        {
+            writer.WriteLine("__value = default!;");
+            writer.WriteLine("this.Value = Value;");
+        }
+        writer.WriteLine();
+        writer.WriteLine($"private {name}({baseType} value, bool __checked) => __value = {normalized};");
+        writer.WriteLine();
+        writer.WriteLine($"public {baseType} Value {{ get => __value; init => __value = {checkedValue}; }}");
+        writer.WriteLine();
+        writer.WriteLine($"public void Deconstruct(out {baseType} Value) => Value = __value;");
+        writer.WriteLine();
     }
 
-    private static void EmitValidateMethod(CodeGenSession session, StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
+    private static void WriteValidateMethod(IndentedCodeWriter writer, TypeAliasDecl decl, CheckOwnerEmitter owner, string baseType)
     {
-        sb.AppendLine($"    [{EmittedTypeNames.TrulicAliasValidatorAttribute}]");
-        sb.AppendLine($"    public static bool Validate({baseType} value)");
-        sb.AppendLine("    {");
-        sb.Append(CommonEmitter.EmitInstantParameterNormalization(
-            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        "));
-        for (var clause = 0; clause < decl.Checks.Count; clause++)
+        writer.WriteLine($"[{EmittedTypeNames.TrulicAliasValidatorAttribute}]");
+        using (writer.Block($"public static bool Validate({baseType} value)"))
         {
-            var check = decl.Checks[clause];
-            var condition = CheckOwnerEmitter.Condition(session, check, clause, [("value", baseType)]);
-            sb.AppendLine($"        if (!({condition})) return false;");
+            WriteValueNormalization(writer, decl);
+            foreach (var check in owner.Checks)
+                writer.WriteRenderedLine($"if (!({owner.Condition(check)})) return false;");
+            writer.WriteLine("return true;");
         }
-        sb.AppendLine("        return true;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
+        writer.WriteLine();
     }
 }

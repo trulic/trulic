@@ -344,6 +344,40 @@ public class ParserEmitterTests
         Assert.Equal(Scalars.Length - 1 + expectedConverters.Length - 1, Occurrences(every, ", \"InvalidFormat\", null, "));
     }
 
+    [Fact]
+    public void StandaloneRegistryBuild_EmitsParsersAndReusesRegistryAcrossAliasesAndRecords()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.StandaloneRegistry
+
+            type First: Integer
+            type Second: Integer
+              check value > 0 rejects "must be positive"
+
+            shape Box {
+              Amount: Integer
+              check Amount >= 0 rejects "non-negative"
+            }
+
+            entity Item {
+              Id: Uuid
+              Name: String
+            }
+            """);
+
+        var registry = ParserEmitter.Registry.Build(module, [module]);
+        var aliases = module.Declarations.OfType<Trulic.Compiler.Ast.TypeAliasDecl>().ToList();
+        var shape = module.Declarations.OfType<Trulic.Compiler.Ast.ShapeDecl>().Single();
+        var entity = module.Declarations.OfType<Trulic.Compiler.Ast.EntityDecl>().Single();
+
+        Assert.Contains("ParseAt(", ParserEmitter.EmitMembers(aliases[0], registry), StringComparison.Ordinal);
+        Assert.Contains("ParseAt(", ParserEmitter.EmitMembers(aliases[1], registry), StringComparison.Ordinal);
+        Assert.Contains("ParseAt(", ParserEmitter.EmitMembers(shape, registry), StringComparison.Ordinal);
+        Assert.Contains("ParseAt(", ParserEmitter.EmitMembers(entity, registry), StringComparison.Ordinal);
+        Assert.Contains("readonly record struct First", TypeEmitter.Emit(aliases[0], registry), StringComparison.Ordinal);
+        Assert.Contains("readonly record struct Second", TypeEmitter.Emit(aliases[1], registry), StringComparison.Ordinal);
+    }
+
     private static int Occurrences(string text, string needle)
     {
         var count = 0;

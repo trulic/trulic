@@ -155,7 +155,10 @@ internal sealed partial class CoreLowerer
                 BoundCapabilitySymbol capability => new CoreCapabilityRef(origin, null, capability.Name),
                 _ => LocalOf(path.Head, path.Parts[0]) is { } local
                     ? new CoreLocalRef(origin, local.Type, local)
-                    : new CoreUnresolved(origin, null, $"`{path.Parts[0]}` names no local in scope", []),
+                    // A record's check reads its fields as parameters of the check.
+                    : path.Head is BoundParameterSymbol && _scope.Self is { } owner
+                        ? new CoreMember(origin, null, owner(origin), path.Parts[0])
+                        : new CoreUnresolved(origin, null, $"`{path.Parts[0]}` names no local in scope", []),
             };
             var current = head;
             for (var i = 1; i < path.Parts.Length; i++)

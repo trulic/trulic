@@ -550,6 +550,39 @@ public sealed class CoreLowererTests
         Assert.Empty(disc.Locals);
     }
 
+    /// <summary>A check reads a field through a dotted path, and a receiver call written as one dotted name takes the
+    /// value every part but the last names as its receiver, however many parts it has.</summary>
+    [Fact]
+    public void RecordChecks_ReadFieldsThroughDottedPathsAndDottedReceiverCalls()
+    {
+        const string source = """
+            module Core.DottedChecks
+
+            error Bad {
+              Odd
+            }
+
+            shape Box {
+              Value: Integer
+            }
+
+            shape Outer {
+              Name: String
+              Count: Integer
+              Inner: Box
+              check Name.Length > 0 rejects Bad.Odd
+              check Count.mod(2) == 0 rejects Bad.Odd
+              check Name.Length.mod(2) == 0 rejects Bad.Odd
+              check Inner.Value.mod(3) == 0 rejects Bad.Odd
+            }
+            """;
+        var outer = Declaration<CoreShape>(Lower(source), "Outer");
+
+        Assert.Equal(
+            ["(self.Name.Length > 0)", "(!mod(self.Count, 2) == 0)", "(!mod(self.Name.Length, 2) == 0)", "(!mod(self.Inner.Value, 3) == 0)"],
+            outer.Checks.Select(check => CoreText.Of(check.Condition)));
+    }
+
     /// <summary>The flag comes from the lowered form alone and agrees with the landing catches the emitter writes for
     /// the same module.</summary>
     [Fact]

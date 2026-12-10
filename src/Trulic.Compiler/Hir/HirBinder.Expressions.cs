@@ -205,21 +205,29 @@ internal sealed partial class HirBinder
         return new BoundCall(call, type, callee, arguments, target, receiver, receiverType);
     }
 
-    /// <summary>The receiver of a receiver call written as one dotted name, such as <c>Text.Len()</c> over a field:
-    /// the value its head names, as a node of its own spanning that head. Null when the head is not a value.</summary>
-    private BoundReference? DottedReceiver(QualifiedIdentifierExpr dotted, BoundType receiverType)
+    /// <summary>The receiver of a receiver call written as one dotted name, such as <c>Text.Len()</c> or
+    /// <c>Text.Length.mod(2)</c> over a field: the value every part but the last names, as a node of its own spanning
+    /// those parts. Null when the head is not a value.</summary>
+    private BoundExpr? DottedReceiver(QualifiedIdentifierExpr dotted, BoundType receiverType)
     {
-        if (dotted.Parts.Count != 2)
+        var count = dotted.Parts.Count - 1;
+        if (count < 1)
             return null;
         var head = PathHeadOf(dotted);
         if (head is not (BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
             or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol))
             return null;
-        var span = dotted.PartSpan(0) ?? new NameSpan(
-            dotted.Location, new SourceLocation(dotted.Location.Line, dotted.Location.Column + dotted.Parts[0].Length));
-        var written = new IdentifierExpr(dotted.Parts[0], span.Start) { End = span.End };
-        var type = _typed.PathPrefixTypeOf(dotted.Location, 1) ?? receiverType;
-        return Register(Reference(written, type, dotted.Parts[0], head, writtenWithSelf: false));
+        var end = dotted.PartSpan(count - 1)?.End ?? new SourceLocation(
+            dotted.Location.Line, dotted.Location.Column + string.Join(".", dotted.Parts.Take(count)).Length);
+        var start = dotted.PartSpan(0)?.Start ?? dotted.Location;
+        var type = _typed.PathPrefixTypeOf(dotted.Location, count) ?? receiverType;
+        if (count == 1)
+        {
+            var written = new IdentifierExpr(dotted.Parts[0], start) { End = end };
+            return Register(Reference(written, type, dotted.Parts[0], head, writtenWithSelf: false));
+        }
+        var prefix = new QualifiedIdentifierExpr([.. dotted.Parts.Take(count)], start) { End = end };
+        return Register(new BoundPath(prefix, type, [.. prefix.Parts], head, Symbol: null));
     }
 
     private BoundMatch BindMatch(MatchExpr match, BoundType? type)

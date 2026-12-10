@@ -33,8 +33,15 @@ public static class ParserEmitter
         public static Registry Build(
             ModuleDecl module,
             IReadOnlyList<ModuleDecl> modules,
-            TrulicProjectConfig? config = null) =>
-            Build(module, modules, config, new CodeGenSession());
+            TrulicProjectConfig? config = null)
+        {
+            var session = new CodeGenSession
+            {
+                Core = CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(module, modules)),
+            };
+            session.Expressions.SetLocalNames(CoreLocalNames.Of(session.Core));
+            return Build(module, modules, config, session);
+        }
 
         internal static Registry Build(
             ModuleDecl module,
@@ -130,11 +137,11 @@ public static class ParserEmitter
         EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
             onFail: code => $"errors.Add(new {EmittedTypeNames.ParseError}(path, {code})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
 
-        for (var index = 0; index < decl.Checks.Count; index++)
+        var owner = CheckOwnerEmitter.OfAlias(registry.Session, decl, registry.Session.Common.ResolveType(decl.BaseType));
+        foreach (var check in owner.Checks)
         {
-            var check = decl.Checks[index];
-            var condition = CheckOwnerEmitter.Condition(registry.Session, check, index, [("value", registry.Session.Common.ResolveType(decl.BaseType))]);
-            var failure = CheckFailureDescriptor.Of(check, name, decl.BaseType, allowInference: true);
+            var condition = owner.Condition(check);
+            var failure = CheckFailureDescriptor.Of(check.Written, name, decl.BaseType, allowInference: true);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
@@ -156,11 +163,9 @@ public static class ParserEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
         string Render(TypeRef type) => registry.Render(type, SubstituteTypeParameter);
-        var fieldNames = new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal);
         var fieldTypes = fields.ToDictionary(f => f.Name, f => f.Type, StringComparer.Ordinal);
-        var (singleFieldChecks, crossFieldChecks) = ClassifyChecks(checks, fieldNames);
-        var checkIndices = checks.Select((check, index) => (check, index)).ToDictionary(pair => pair.check, pair => pair.index);
-        var checkParameters = fields.Select(field => (field.Name, Render(field.Type))).ToArray();
+        var owner = CheckOwnerEmitter.OfRecord(registry.Session, name, checks, [.. fields.Select(field => (field.Name, Render(field.Type)))]);
+        var (singleFieldChecks, crossFieldChecks) = ClassifyChecks(owner.Checks);
 
         var tpDecl = GenericParameterEmission.TypeParameterList(typeParams, genericParameterNames);
         var resultType = $"{name}{tpDecl}";
@@ -185,7 +190,7 @@ public static class ParserEmitter
             if (field.Type.TypeArgs.Count == 1 && registry.IsBuiltIn(field.Type, "Option"))
                 consumedFlags.Add(field.Name);
         foreach (var check in crossFieldChecks)
-            consumedFlags.UnionWith(ReferencedFields(check.Condition, fieldNames));
+            consumedFlags.UnionWith(check.Reads);
 
         foreach (var field in fields)
         {
@@ -193,8 +198,8 @@ public static class ParserEmitter
             if (singleFieldChecks.TryGetValue(field.Name, out var fchecks))
                 foreach (var check in fchecks)
                 {
-                    var condition = CheckOwnerEmitter.Condition(registry.Session, check, checkIndices[check], checkParameters);
-                    var failure = CheckFailureDescriptor.Of(check, null, fieldTypes[field.Name], allowInference: true);
+                    var condition = owner.Condition(check);
+                    var failure = CheckFailureDescriptor.Of(check.Written, null, fieldTypes[field.Name], allowInference: true);
                     var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
                     sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", field.Name)}, {Quote(failure.Code)}{message}));");
                 }
@@ -202,10 +207,9 @@ public static class ParserEmitter
 
         foreach (var check in crossFieldChecks)
         {
-            var refs = ReferencedFields(check.Condition, fieldNames);
-            var gate = refs.Count == 0 ? "true" : string.Join(" && ", refs.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
-            var condition = CheckOwnerEmitter.Condition(registry.Session, check, checkIndices[check], checkParameters);
-            var failure = CheckFailureDescriptor.Of(check, null, null, allowInference: false);
+            var gate = check.Reads.Count == 0 ? "true" : string.Join(" && ", check.Reads.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
+            var condition = owner.Condition(check);
+            var failure = CheckFailureDescriptor.Of(check.Written, null, null, allowInference: false);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
@@ -753,18 +757,18 @@ public static class ParserEmitter
         """;
     }
 
-    private static (Dictionary<string, List<CheckClause>> Single, List<CheckClause> Cross) ClassifyChecks(
-        IReadOnlyList<CheckClause> checks, HashSet<string> fieldNames)
+    /// <summary>The checks that read one field, by that field, and the checks that read none or several.</summary>
+    private static (Dictionary<string, List<OwnedCheck>> Single, List<OwnedCheck> Cross) ClassifyChecks(
+        IReadOnlyList<OwnedCheck> checks)
     {
-        var single = new Dictionary<string, List<CheckClause>>(StringComparer.Ordinal);
-        var cross = new List<CheckClause>();
+        var single = new Dictionary<string, List<OwnedCheck>>(StringComparer.Ordinal);
+        var cross = new List<OwnedCheck>();
         foreach (var check in checks)
         {
-            var refs = ReferencedFields(check.Condition, fieldNames);
-            if (refs.Count == 1)
+            if (check.Reads.Count == 1)
             {
-                var f = refs.First();
-                if (!single.TryGetValue(f, out var list)) single[f] = list = new List<CheckClause>();
+                var f = check.Reads.First();
+                if (!single.TryGetValue(f, out var list)) single[f] = list = new List<OwnedCheck>();
                 list.Add(check);
             }
             else
@@ -773,11 +777,6 @@ public static class ParserEmitter
             }
         }
         return (single, cross);
-    }
-
-    private static HashSet<string> ReferencedFields(AstNode node, HashSet<string> fieldNames)
-    {
-        return CheckOwnerEmitter.References(node, fieldNames);
     }
 
     private static void EmitScalarCoercion(

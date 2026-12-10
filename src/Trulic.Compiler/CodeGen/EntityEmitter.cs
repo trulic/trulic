@@ -3,24 +3,12 @@ using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static class EntityEmitter
+/// <summary>Writes an entity as a C# record through <see cref="ShapeEmitter.EmitRecord"/>, with equality over its
+/// identity fields.</summary>
+internal static class EntityEmitter
 {
     internal static IEnumerable<string> EmittedMemberNames(EntityDecl decl) =>
         ShapeEmitter.RecordMemberNames(ReservedMemberNames.EntityReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
-
-    public static string Emit(
-        EntityDecl decl,
-        IReadOnlyList<string> identityFields,
-        IReadOnlyList<TraitDecl>? traits = null,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null,
-        ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null,
-        EmitContext? context = null,
-        IReadOnlyDictionary<string, string>? genericParameterNames = null,
-        string? nestedMembers = null,
-        Func<AstNode, string?>? rejectionIdentity = null) =>
-        Emit(decl, identityFields, traits, tagDecls, parserRegistry, docCrefs, context, genericParameterNames,
-            nestedMembers, rejectionIdentity, parserRegistry?.Session ?? new CodeGenSession());
 
     internal static string Emit(
         EntityDecl decl,
