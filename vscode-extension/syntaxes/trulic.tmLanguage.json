@@ -1814,7 +1814,7 @@
           "match": "\\b(entity)\\b"
         },
         {
-          "comment": "A MEMBER position. The parser accepts a few keyword lexemes after a dot (`.map`, `.exists`, and `.in` since ADR-0029), and the civil components are member names that read like types (`local.Date.DayOfWeek`). Matched before the keyword and primitive-type rules, so a member colours as a member in both highlighters.",
+          "comment": "A MEMBER position. The parser accepts `.forall` after a dot, and the civil components are member names that read like types (`local.Date.DayOfWeek`). Matched before the keyword and primitive-type rules, so a member colours as a member in both highlighters.",
           "match": "(\\.)\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)",
           "captures": {
             "1": {
@@ -1840,7 +1840,7 @@
         },
         {
           "name": "keyword.control.trulic",
-          "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|exists|foreach|in|with|emit|emits|where)\\b"
+          "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|with|emit|emits|where)\\b"
         },
         {
           "comment": "Exact grid quantization: `a / b rounded <Mode> to <places>` or `... by <increment>`",
@@ -1878,10 +1878,6 @@
         {
           "name": "variable.language.subject.trulic",
           "match": "\\b(it)\\b"
-        },
-        {
-          "name": "keyword.operator.logical.trulic",
-          "match": "\\b(and|or)\\b"
         },
         {
           "name": "storage.modifier.trulic",
@@ -2003,7 +1999,7 @@
           ]
         },
         {
-          "comment": "A MEMBER position. The parser accepts a few keyword lexemes after a dot (`.map`, `.exists`, and `.in` since ADR-0029), and the civil components are member names that read like types (`local.Date.DayOfWeek`). Matched before the keyword and primitive-type rules, so a member colours as a member in both highlighters.",
+          "comment": "A MEMBER position. The parser accepts `.forall` after a dot, and the civil components are member names that read like types (`local.Date.DayOfWeek`). Matched before the keyword and primitive-type rules, so a member colours as a member in both highlighters.",
           "match": "(\\.)\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)",
           "captures": {
             "1": {

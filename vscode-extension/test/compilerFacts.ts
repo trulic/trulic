@@ -123,7 +123,7 @@ export function parseFileHeaderKinds(source: string): Set<string> {
 
 /** Every lexeme in `Token.Keywords`. */
 export function lexerKeywords(): Set<string> {
-  return atLeast("lexer keywords", parseLexerKeywords(readFileSync(TOKEN_CS, "utf-8")), 70);
+  return atLeast("lexer keywords", parseLexerKeywords(readFileSync(TOKEN_CS, "utf-8")), 65);
 }
 
 /** The keyword lexemes the file-header scan finds, in the parser's own source. */

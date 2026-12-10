@@ -1892,6 +1892,24 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void ReleasedKeywords_CompileAsOrdinaryIdentifiers()
+    {
+        // #917: `foreach`, `in`, `and`, `or`, `exists` are ordinary identifiers.
+        // `foreach` and `in` are also C# keywords, so emission must escape them.
+        AssertEmittedCodeCompiles("""
+            module Test.ReleasedKeywords
+            pure Combine(foreach: Integer, in: Integer, and: Integer, or: Integer, exists: Integer): Integer
+              verify "sums all five identifiers" {
+                (1, 2, 3, 4, 5) == 15
+              }
+            {
+              let total = foreach + in + and + or + exists;
+              return total;
+            }
+            """);
+    }
+
+    [Fact]
     public void ExtensionMethod_DualCallable_Compiles()
     {
         // Verify that the generated code can be called both as a static method

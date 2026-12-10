@@ -252,9 +252,9 @@ describe("grammar coverage (drift regression)", () => {
 
   // The same lexemes OUTSIDE a member position keep their own colour, so the
   // rule above narrows nothing it should not.
-  it("keeps 'in' a keyword outside a member position", () => {
-    const tokens = tokenize("forall x in xs { x > 0 }").flat();
-    const keyword = tokens.find((t) => t.text.trim() === "in");
+  it("keeps 'forall' a keyword outside a member position", () => {
+    const tokens = tokenize('verify "p" forall (x) { (x) == x }').flat();
+    const keyword = tokens.find((t) => t.text.trim() === "forall");
     expect(keyword!.scopes).toContain("keyword.control.trulic");
   });
 
@@ -276,15 +276,17 @@ describe("grammar coverage (drift regression)", () => {
     expect(hexTexts).toContain("0xDEADBEEF");
   });
 
-  it("highlights word logical operators 'and' / 'or'", () => {
-    const lines = tokenize("let c = a and b or d");
-    const ops = lines
-      .flat()
-      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.operator.logical")))
-      .map((t) => t.text.trim());
-    expect(ops).toContain("and");
-    expect(ops).toContain("or");
-  });
+  it.each(["foreach", "in", "and", "or", "exists"])(
+    "does not highlight released word '%s' as a keyword (#917)",
+    (word) => {
+      const lines = tokenize(`let ${word} = ${word}`);
+      const scopes = lines
+        .flat()
+        .filter((t) => t.text.trim() === word)
+        .flatMap((t) => t.scopes);
+      expect(scopes.some((s) => s.startsWith("keyword."))).toBe(false);
+    },
+  );
 
   it.each([
     "shape Broken {\n Value: Integer\n",

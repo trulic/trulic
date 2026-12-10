@@ -755,8 +755,7 @@ one canonical spelling. Type and value constructors are PascalCase (`Option`,
 `Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
 (`true`, `false`). An off-casing such as `option` or `True` is an ordinary
 identifier, not a reserved word. Case-based classification means a script
-without case (Hangul, CJK) yields identifiers, not type names. `foreach` is a
-reserved word, so a value cannot take the name.
+without case (Hangul, CJK) yields identifiers, not type names.
 
 **Names the host type holds.** A declaration emits as a C# type, and on the
 host a member may not share its type's name (CS0542), while a member the type

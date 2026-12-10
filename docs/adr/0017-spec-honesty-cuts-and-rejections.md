@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-09-02
+amended: 2026-12-10
 ---
 
 # Spec honesty: cut-by-default, the Planned appendix, and deliberate rejections
@@ -61,14 +61,17 @@ policy for futures.
   construct under the `deferred` label (amended 2026-09-02; the original
   policy was a "Planned constructs" appendix in the reference). The reference
   documents what ships and says nothing about a deferred construct; a reader
-  who wants the futures reads the tracker. A reserved keyword is documented
-  as a fact of the lexer, pinned by a lexer test, not as a promise.
+  who wants the futures reads the tracker. A word is reserved only when the
+  parser consumes it (#917), pinned by a test over `Token.Keywords`.
 
 ## Dispositions
 
 **Deferred (formerly the appendix; each now a tracked issue):**
-- `foreach` / `exists` — `fold`/`reduce` are the supported forms; an honest
-  `foreach` also drags in a rebinding/mutability decision, so it waits (#917).
+- `foreach` / `exists` — decided in #917 (2026-10-22): no loop statement
+  joins the language, and `foreach`, `in`, `and`, `or`, and `exists` are
+  released as ordinary identifiers (aggregates, `fold`, and `filter(...).head()`
+  / `any` cover the three loop jobs; a word is reserved only when the parser
+  consumes it).
 - Map literals and in-source map construction — maps are **boundary-supplied**
   for now (host constructs; domain reads/transforms via the real intrinsic
   set). One post-launch "map story" issue covers literals + constructors +

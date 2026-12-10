@@ -32,7 +32,7 @@ public static class CompletionProvider
     [
         "let", "return", "reject", "emit", "if", "else", "match",
         "table", "with", "check", "rejects", "because",
-        "in", "when", "where", "and", "or", "not", "is", "as",
+        "when", "where", "not", "is", "as",
         "rounded", "to", "by", "tagged", "it",
         "Some", "None", "true", "false",
         "forall"

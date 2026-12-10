@@ -536,7 +536,7 @@ describe("P5 — number literals the lexer accepts", () => {
 });
 
 describe("P6 — words the language does not have", () => {
-  it.each(["from", "context", "traceId", "moment"])(
+  it.each(["from", "context", "traceId", "moment", "foreach", "in", "and", "or", "exists"])(
     "gives the ordinary name %s no language scope",
     (word) => {
       const all = tokens(`pure F(${word}: String): String\n{ return ${word}; }`);
