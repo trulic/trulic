@@ -22,6 +22,7 @@ public static class FunctionEmitter
     {
         var module = new ModuleDecl(moduleName ?? string.Empty, [], [decl], null, decl.Location);
         var session = new CodeGenSession { Core = CoreLowerer.Lower(HirBinder.Bind(module, [module])) };
+        session.Expressions.SetLocalNames(CoreLocalNames.Of(session.Core));
         return Emit(decl, rejectingFunctions, inferredEmits, context, moduleName, sourceFile, calleeCapabilities, docCrefs,
             session);
     }
@@ -102,7 +103,7 @@ public static class FunctionEmitter
             session.Expressions.SetIntentsBagInScope(emitsType is not null);
             try
             {
-                EmitFunctionBody(session, new CoreEmitContext(session.Core!, writer, context).ForBody(core.Locals), decl, core,
+                EmitFunctionBody(session, CoreLocalNames.ForFunction(new CoreEmitContext(session.Core!, writer, context), core), decl, core,
                     rejectingFunctions, emitsType, context, sourceFile, returnType, TargetFqn(decl, moduleName));
             }
             finally
@@ -290,9 +291,8 @@ public static class FunctionEmitter
                 using (writer.Block())
                 {
                     writer.WriteLine($"{EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}> __intents = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}>();");
-                    var counter = 0;
-                    writer.WriteRendered(session.Expressions.EmitStatement(new RejectStatement(check.RejectsExpr, check.Location),
-                        writer.CurrentIndent, successType, resolvedErrorType, rejectingFunctions, ref counter, mapSource: false));
+                    session.Expressions.WriteCheckRejection(
+                        writer, check.RejectsExpr, new ExpressionEmitSession.StatementFrame(successType, resolvedErrorType, rejectingFunctions));
                 }
             }
             Returns("__result", $"{implName}({args})");
@@ -458,7 +458,7 @@ public static class FunctionEmitter
             ? $"{EmittedTypeNames.DomainOutcome}<{resultReturnType}>"
             : resultReturnType;
         session.Expressions.SetStatementLineRecording(false);
-        var guardCounter = 0;
+        var guardFrame = new ExpressionEmitSession.StatementFrame(guardReturnType, resultErrorType, rejectingFunctions);
         Framed(guardReturnType, leaves: true).WriteLandingCatch(core.ChecksNeedLandingCatch, _ =>
         {
             for (var clause = 0; clause < decl.Checks.Count; clause++)
@@ -478,8 +478,7 @@ public static class FunctionEmitter
                     session.Expressions.SetReturnExit(exitOpen);
                     try
                     {
-                        writer.WriteRendered(session.Expressions.EmitStatement(new RejectStatement(check.RejectsExpr, check.Location),
-                            writer.CurrentIndent, guardReturnType, resultErrorType, rejectingFunctions, ref guardCounter, mapSource: false));
+                        session.Expressions.WriteCheckRejection(writer, check.RejectsExpr, guardFrame);
                     }
                     finally { session.Expressions.SetReturnExit(null); }
                 }
@@ -488,7 +487,10 @@ public static class FunctionEmitter
                 writer.WriteLine($"__stage = {decl.Checks.Count};");
         });
         session.Expressions.SetStatementLineRecording(recordsCall);
-        var bodyNeedsCatch = core.Body?.NeedsLandingCatch == true;
+        var coreBody = core.Body ?? throw new InvalidOperationException($"function '{decl.Name}' has no core IR body");
+        var bodyFrame = new ExpressionEmitSession.StatementFrame(
+            resultReturnType, resultErrorType, rejectingFunctions, firstTemp: guardFrame.Temps);
+        void WriteBody(CoreEmitContext framed) => session.Expressions.WriteBlock(framed, coreBody.Block, decl.Body!, bodyFrame);
 
         if (emitsType is not null)
         {
@@ -500,9 +502,7 @@ public static class FunctionEmitter
             using (writer.Block($"{innerReturnType} __Inner()"))
             {
                 // The body's returns leave `__Inner`, not the function.
-                Framed(resultReturnType, leaves: false).WriteLandingCatch(bodyNeedsCatch, _ =>
-                    writer.WriteRendered(session.Expressions.EmitBlock(
-                        decl.Body!, writer.CurrentIndent, resultReturnType, resultErrorType, rejectingFunctions, firstTemp: guardCounter)));
+                Framed(resultReturnType, leaves: false).WriteLandingCatch(coreBody.NeedsLandingCatch, WriteBody);
             }
             writer.WriteLine();
             writer.WriteRendered(session.Expressions.ResetLineMapping(writer.CurrentIndent));
@@ -528,9 +528,7 @@ public static class FunctionEmitter
             session.Expressions.SetReturnExit(exitOpen);
             try
             {
-                Framed(resultReturnType, leaves: true).WriteLandingCatch(bodyNeedsCatch, _ =>
-                    writer.WriteRendered(session.Expressions.EmitBlock(
-                        decl.Body!, writer.CurrentIndent, resultReturnType, resultErrorType, rejectingFunctions, firstTemp: guardCounter)));
+                Framed(resultReturnType, leaves: true).WriteLandingCatch(coreBody.NeedsLandingCatch, WriteBody);
             }
             finally
             {

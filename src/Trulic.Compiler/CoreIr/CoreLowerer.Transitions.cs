@@ -80,20 +80,21 @@ internal sealed partial class CoreLowerer
         var parameters = entry.Parameters
             .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter.Syntax))
             .ToImmutableArray();
-        var arms = LowerArms(entry, kind, state, shape);
+        var written = (TransitionEntry)entry.Syntax;
+        var arms = LowerArms(entry, kind, state, shape, (arrow, source) => TransitionChains.ArmShadowed(written, arrow, source));
         var otherwise = entry.OtherwiseRejects is null ? null : LowerExpr(entry.OtherwiseRejects);
         return new CoreOperation(
             CoreOrigin.Of(entry), entry.Name, kind, state, parameters, transitions.CapabilitiesInForce, null, arms, otherwise,
-            otherwise is null ? [] : [.. TransitionChains.OpenSources((TransitionEntry)entry.Syntax)], _scope.Locals);
+            otherwise is null ? [] : [.. TransitionChains.OpenSources(written)], _scope.Locals);
     }
 
     private const string TransitionSurfaceState = Lowering.TransitionSurface.StateParameterName;
 
     private ImmutableArray<CoreTransitionArm> LowerArms(
-        BoundTransitionEntry entry, CoreOperationKind kind, CoreLocal? state, MachineShape shape)
+        BoundTransitionEntry entry, CoreOperationKind kind, CoreLocal? state, MachineShape shape,
+        Func<TransitionArrow, string, bool> shadowed)
     {
         var arms = ImmutableArray.CreateBuilder<CoreTransitionArm>();
-        var written = (TransitionEntry)entry.Syntax;
         for (var index = 0; index < entry.Arrows.Length; index++)
         {
             var arrow = entry.Arrows[index];
@@ -106,7 +107,8 @@ internal sealed partial class CoreLowerer
             }
             if (arrow.FromAny)
             {
-                arms.Add(LowerArm(entry, arrow, index, TransitionChains.Any, new CoreTrue(origin), [], state, shape, shadowed: false));
+                arms.Add(LowerArm(entry, arrow, index, TransitionChains.Any, new CoreTrue(origin), [], state, shape,
+                    shadowed((TransitionArrow)arrow.Syntax, TransitionChains.Any)));
                 continue;
             }
             if (!arrow.SourcePatterns.IsEmpty)
@@ -117,7 +119,7 @@ internal sealed partial class CoreLowerer
                     var (test, bindings) = Test(arrow.SourcePatterns[i], stateValue);
                     var source = i < arrow.Sources.Length ? arrow.Sources[i] : null;
                     arms.Add(LowerArm(entry, arrow, index, source, test, bindings, state, shape,
-                        source is not null && TransitionChains.ArmShadowed(written, (TransitionArrow)arrow.Syntax, source)));
+                        source is not null && shadowed((TransitionArrow)arrow.Syntax, source)));
                 }
                 continue;
             }
@@ -127,7 +129,7 @@ internal sealed partial class CoreLowerer
                     ? new CoreEnumTest(origin, stateValue, shape.StateType, source)
                     : new CoreCaseTest(origin, stateValue, shape.StateType, source);
                 arms.Add(LowerArm(entry, arrow, index, source, test, [], state, shape,
-                    TransitionChains.ArmShadowed(written, (TransitionArrow)arrow.Syntax, source)));
+                    shadowed((TransitionArrow)arrow.Syntax, source)));
             }
         }
         return arms.ToImmutable();
@@ -265,7 +267,9 @@ internal sealed partial class CoreLowerer
         var parameters = fact.Parameters
             .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter.Syntax))
             .ToImmutableArray();
-        var arms = LowerArms(fact, CoreOperationKind.Fact, state, shape);
+        // A fact's arms share one switch with every member of its case, so an earlier member's arrow can take a state first.
+        var arms = LowerArms(fact, CoreOperationKind.Fact, state, shape, (arrow, source) => TransitionChains.FactArmShadowed(
+            (HandlesGroup)group.Syntax, fact.Name, arrow, source == TransitionChains.Any ? null : source));
         var otherwise = fact.OtherwiseRejects is null ? null : LowerExpr(fact.OtherwiseRejects);
         var operation = new CoreOperation(
             origin, fact.Name, CoreOperationKind.Fact, state, parameters, transitions.CapabilitiesInForce, null, arms, otherwise,

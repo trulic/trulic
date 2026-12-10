@@ -23,25 +23,6 @@ public static partial class ExpressionEmitter
     public static string EmitCoerced(AstNode expr, TypeRef? targetType, bool typeUntypedNone = false) =>
         new CodeGenSession().Expressions.EmitCoerced(expr, targetType, typeUntypedNone);
 
-    public static string EmitBlock(Block block, string indent = "        ",
-        string? resultReturnType = null, string? resultErrorType = null,
-        IReadOnlyDictionary<string, string>? rejectingFunctions = null) =>
-        new CodeGenSession().Expressions.EmitBlock(block, indent, resultReturnType, resultErrorType, rejectingFunctions);
-
-    public static string EmitStatement(AstNode node, string indent = "        ",
-        string? resultReturnType = null, string? resultErrorType = null,
-        IReadOnlyDictionary<string, string>? rejectingFunctions = null)
-    {
-        var tempCounter = 0;
-        return new CodeGenSession().Expressions.EmitStatement(
-            node, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
-    }
-
-    public static string EmitStatement(AstNode node, string indent,
-        string? resultReturnType, string? resultErrorType,
-        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter) =>
-        new CodeGenSession().Expressions.EmitStatement(node, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
-
     public static string EmitAliasLift(string expr, TypeRef? declaredType) =>
         new CodeGenSession().Expressions.EmitAliasLift(expr, declaredType);
 

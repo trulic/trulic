@@ -60,7 +60,8 @@ internal sealed record CoreDelegation(CoreOrigin Origin, CoreLocal Moved, CoreTr
 
 /// <summary>One arm of an operation: an arrow from one source. <see cref="Source"/> tests the state;
 /// <see cref="NextState"/> is the whole value the operation returns, built explicitly from the state, the target and
-/// the updates. <see cref="Shadowed"/> holds when an earlier arrow already takes every state this arm takes.</summary>
+/// the updates. <see cref="Shadowed"/> holds when an earlier arrow already takes every state this arm takes; for a fact,
+/// that arrow may belong to an earlier member of the fact's case.</summary>
 internal sealed record CoreTransitionArm(
     CoreOrigin Origin,
     int ArrowIndex,
