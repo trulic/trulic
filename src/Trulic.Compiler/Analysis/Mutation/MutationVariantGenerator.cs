@@ -18,7 +18,7 @@ internal static class MutationVariantGenerator
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
         var ctx = new Context(
             module,
             allModules,

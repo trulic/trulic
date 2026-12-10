@@ -298,7 +298,7 @@ public sealed class SemanticAnalyzer
         if (InlineRejectionClash.Spans(expandedModules).Count > 0)
             return Disabled();
 
-        var baselineCalleeEmits = UfcsRewriter.BuildCalleeEmits(expandedModules);
+        var baselineCalleeEmits = ModuleVisibility.BuildCalleeEmits(expandedModules);
         var emittingModules = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var kv in baselineCalleeEmits)
         {
@@ -349,7 +349,7 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(expandedModules);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(expandedModules);
         var callGraph = CallGraph.Build(expandedModules);
         var baselineArray = new ModuleDecl[expandedModules.Count];
         for (var i = 0; i < expandedModules.Count; i++)
@@ -1433,8 +1433,8 @@ public sealed class SemanticAnalyzer
 
         moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(modules));
 
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
-        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
+        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
         var rewrittenArray = new ModuleDecl[modules.Count];
         void RewriteOne(int i)
         {

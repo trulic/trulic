@@ -9,7 +9,7 @@ namespace Trulic.Compiler.CodeGen;
 public static class CSharpEmitter
 {
     public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
-        => UfcsRewriter.BuildModuleLookup(modules);
+        => ModuleVisibility.BuildModuleLookup(modules);
 
     public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ModuleDecl> modules)
         => IntentInferrer.InferEventUnionNames(modules);
@@ -165,7 +165,7 @@ public static class CSharpEmitter
             Analysis.ScalarLiteralOperands.EmitMaps(module, emissionAnalysis);
         var emissionExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, emissionAnalysis);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
-            module, lookupForNamespaces ?? Analysis.UfcsRewriter.BuildModuleLookup([module]));
+            module, lookupForNamespaces ?? Analysis.ModuleVisibility.BuildModuleLookup([module]));
         var memberNames = EmittedMemberNames(module, allModules);
         var prepared = new PreparedModule
         {
@@ -268,7 +268,7 @@ public static class CSharpEmitter
         session.Common.SetTypeAnalysis(
             emissionAnalysis, boundTypeNamespaces,
             memberNames: prepared.MemberNames);
-        var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
+        var visibleDeclaredTypes = ModuleVisibility.VisibleDeclarations(
                 rewritten, allModules, lookupForNamespaces)
             .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
             .GroupBy(entry => entry.Decl switch
@@ -282,7 +282,7 @@ public static class CSharpEmitter
                 group => group.Key,
                 group => session.Common.ResolveTypeName(group.Key),
                 StringComparer.Ordinal);
-        foreach (var aliasName in UfcsRewriter.VisibleDeclarations(
+        foreach (var aliasName in ModuleVisibility.VisibleDeclarations(
                      rewritten, allModules, lookupForNamespaces)
                  .Where(entry => entry.Decl is TypeAliasDecl)
                  .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
@@ -308,7 +308,7 @@ public static class CSharpEmitter
             ImportQualifiers.BuildImportedTypesByQualifier(rewritten, lookupForNamespaces),
             ExpressionEmitSession.BuildHiddenTypesByQualifier(rewritten, lookupForNamespaces));
         session.Expressions.SetCalleeScope(
-            UfcsRewriter.VisibleDeclarations(rewritten, allModules, lookupForNamespaces),
+            ModuleVisibility.VisibleDeclarations(rewritten, allModules, lookupForNamespaces),
             rewritten, allModules, lookupForNamespaces);
 
         var ns = EmitNamespaceResolver.Resolve(rewritten, config);
@@ -328,7 +328,7 @@ public static class CSharpEmitter
         session.Common.SetTagTypeNames(tagTypeNames);
 
         var calleeCapabilities =
-            UfcsRewriter.VisibleCalleeCapabilities(rewritten, allModules, lookupForNamespaces);
+            ModuleVisibility.VisibleCalleeCapabilities(rewritten, allModules, lookupForNamespaces);
         IReadOnlyDictionary<string, string> effectiveRejecting;
         if (rejectingFunctions is not null)
         {
@@ -400,7 +400,7 @@ public static class CSharpEmitter
         session.Common.SetTypeAnalysis(
             emissionAnalysis, boundTypeNamespaces,
             memberNames: prepared.MemberNames);
-        var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
+        var visibleDeclaredTypes = ModuleVisibility.VisibleDeclarations(
                 module, allModules, lookupForNamespaces)
             .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
             .GroupBy(entry => entry.Decl switch
@@ -414,7 +414,7 @@ public static class CSharpEmitter
                 group => group.Key,
                 group => session.Common.ResolveTypeName(group.Key),
                 StringComparer.Ordinal);
-        foreach (var aliasName in UfcsRewriter.VisibleDeclarations(
+        foreach (var aliasName in ModuleVisibility.VisibleDeclarations(
                      module, allModules, lookupForNamespaces)
                  .Where(entry => entry.Decl is TypeAliasDecl)
                  .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
@@ -441,7 +441,7 @@ public static class CSharpEmitter
             ImportQualifiers.BuildImportedTypesByQualifier(module, lookupForNamespaces),
             ExpressionEmitSession.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
         session.Expressions.SetCalleeScope(
-            UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces),
+            ModuleVisibility.VisibleDeclarations(module, allModules, lookupForNamespaces),
             module, allModules, lookupForNamespaces);
 
         var ns = EmitNamespaceResolver.Resolve(module, config);
@@ -519,7 +519,7 @@ public static class CSharpEmitter
             ?? IntentInferrer.InferEventUnionNames(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
 
         var calleeCapabilities =
-            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
+            ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
 
         void WriteTransitionsClass(IndentedCodeWriter writer, Visibility visibility, string typeName, string transitionsBody)
         {

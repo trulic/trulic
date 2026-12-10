@@ -23,8 +23,8 @@ public static class UndefinedReferenceAnalyzer
         Analyze(module, symbols, allModules,
             RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
                 module, symbols, allModules: allModules,
-                moduleLookup: UfcsRewriter.BuildModuleLookup(allModules),
-                calleeEmits: UfcsRewriter.BuildCalleeEmits(allModules))));
+                moduleLookup: ModuleVisibility.BuildModuleLookup(allModules),
+                calleeEmits: ModuleVisibility.BuildCalleeEmits(allModules))));
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
@@ -40,7 +40,7 @@ public static class UndefinedReferenceAnalyzer
         var diagnostics = new List<Diagnostic>();
 
         var context = new Context(
-            module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
+            module, symbols, ModuleVisibility.BuildModuleLookup(allModules), diagnostics,
             precomputedEmitContext ?? Naming.EmitContext.Build(allModules))
         {
             HandlingForms = handlingForms,

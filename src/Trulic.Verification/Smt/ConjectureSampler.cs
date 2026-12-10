@@ -56,7 +56,7 @@ public sealed partial class ConjectureSampler
         => Sample(
             conjecture, enclosingFunction, module, ModuleAnalysis.Build(module), seed, caseCount,
             RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
-                module, calleeEmits: UfcsRewriter.BuildCalleeEmits([module]))));
+                module, calleeEmits: ModuleVisibility.BuildCalleeEmits([module]))));
 
     internal static Result Sample(
         ForallBlock conjecture,

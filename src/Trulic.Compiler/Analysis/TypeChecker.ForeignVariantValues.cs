@@ -1040,7 +1040,7 @@ public sealed partial class TypeChecker
         _originScopes[origin] = placeholder;
 
         _allModuleLookup ??= _allModules is not null
-            ? UfcsRewriter.BuildModuleLookup(_allModules)
+            ? ModuleVisibility.BuildModuleLookup(_allModules)
             : null;
         var domains = _activeAnalysis?.DomainsOfModule(origin.Name)
             ?? VariantDomains.BuildIndex(origin, _allModules, _allModuleLookup);

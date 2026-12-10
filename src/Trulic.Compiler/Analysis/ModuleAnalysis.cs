@@ -879,7 +879,7 @@ internal sealed class ModuleAnalysis
             callReturnTypes.Kept ?? noReturnTypes,
             callSignatures.Slots,
             callSignatures.Capabilities,
-            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, byName),
+            ModuleVisibility.VisibleCalleeCapabilities(module, allModules, byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName),
             BuildAliasCalls(module, byName))

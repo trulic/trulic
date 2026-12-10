@@ -836,7 +836,7 @@ internal sealed partial class ExpressionEmitSession
             _emittingDomains,
             Analysis.ImportBindings.For(
                 emittingModule,
-                moduleLookup ?? (allModules is not null ? Analysis.UfcsRewriter.BuildModuleLookup(allModules) : null)));
+                moduleLookup ?? (allModules is not null ? Analysis.ModuleVisibility.BuildModuleLookup(allModules) : null)));
         _emittingModuleName = emittingModule.Name;
         _visibleEmits = emits;
     }

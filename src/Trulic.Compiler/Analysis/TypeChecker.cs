@@ -2060,7 +2060,7 @@ public sealed partial class TypeChecker
         if (_domainsByModule.TryGetValue(moduleName, out var cached))
             return cached;
 
-        _moduleLookup ??= UfcsRewriter.BuildModuleLookup(_allModules);
+        _moduleLookup ??= ModuleVisibility.BuildModuleLookup(_allModules);
         if (!_moduleLookup.TryGetValue(moduleName, out var owner))
             return null;
 

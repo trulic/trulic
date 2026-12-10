@@ -127,7 +127,7 @@ public static class ProofConjectureDispatcher
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
-        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
 
         ulong ClaimKey(string moduleName, string fnName, AstNode block) =>
             ProofClaimKeys.For(moduleName, fnName, block, targetHashes);

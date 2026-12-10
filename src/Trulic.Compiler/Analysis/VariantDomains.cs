@@ -773,7 +773,7 @@ internal static class VariantDomains
         bool honorSelectiveImports = true)
     {
         var lookup = moduleLookup
-            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
+            ?? (allModules is not null ? ModuleVisibility.BuildModuleLookup(allModules) : null);
         var visibleModules = allModules
             ?? (lookup is not null ? lookup.Values.ToList() : (IReadOnlyList<ModuleDecl>)[module]);
         var scope = InjectionScope.Build(visibleModules);

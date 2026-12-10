@@ -47,17 +47,6 @@ internal sealed class UfcsRewriter
     private HashSet<string>? _transitionFieldRefs;
     private FunctionDecl? _subjectFunction;
 
-    public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
-    {
-        var lookup = new Dictionary<string, ModuleDecl>(modules.Count, StringComparer.Ordinal);
-        foreach (var m in modules)
-        {
-            if (!lookup.ContainsKey(m.Name))
-                lookup[m.Name] = m;
-        }
-        return lookup;
-    }
-
     internal static (IReadOnlyList<ModuleDecl> Scope, IReadOnlyDictionary<string, ModuleDecl> Lookup)
         BuildSubstitutedScope(IReadOnlyList<ModuleDecl> modules, int index, ModuleDecl replacement)
     {
@@ -71,24 +60,6 @@ internal sealed class UfcsRewriter
                 lookup[m.Name] = m;
         }
         return (scope, lookup);
-    }
-
-    public static IReadOnlyDictionary<(string Module, string Function), bool> BuildCalleeEmits(
-        IReadOnlyList<ModuleDecl> modules)
-    {
-        var emits = new Dictionary<(string Module, string Function), bool>();
-        var lookup = BuildModuleLookup(modules);
-        foreach (var scoped in modules)
-        {
-            var emitting = IntentInferrer.InferEmits(scoped, modules, lookup);
-            foreach (var declared in scoped.Declarations.OfType<FunctionDecl>())
-            {
-                var key = (scoped.Name, declared.Name);
-                if (!emits.ContainsKey(key))
-                    emits[key] = emitting.ContainsKey(declared.Name);
-            }
-        }
-        return emits;
     }
 
     public static ModuleDecl RewriteModule(
@@ -297,7 +268,7 @@ internal sealed class UfcsRewriter
         }
         else if (moduleLookup is not null || allModules is not null)
         {
-            foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
+            foreach (var (decl, owner) in ModuleVisibility.VisibleDeclarations(module, allModules, moduleLookup))
             {
                 if (ReferenceEquals(owner, module))
                     continue;
@@ -313,7 +284,7 @@ internal sealed class UfcsRewriter
         _calleeOwners = functionOwners;
 
         var typeFieldsByName = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
-        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
+        foreach (var (decl, _) in ModuleVisibility.VisibleDeclarations(module, allModules, moduleLookup))
         {
             var (fieldOwner, fields) = decl switch
             {
@@ -333,12 +304,12 @@ internal sealed class UfcsRewriter
         _visibleModuleQualifiers = ModuleQualifiers(module);
 
         var scopeLookup = moduleLookup
-            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+            ?? (allModules is not null ? ModuleVisibility.BuildModuleLookup(allModules) : null);
 
         _importBindings = precomputedAnalysis?.ImportBindings ?? ImportBindings.For(module, scopeLookup);
 
         _calleeEmits = calleeEmits
-            ?? BuildCalleeEmits(allModules ?? moduleLookup?.Values.ToList() ?? (IReadOnlyList<ModuleDecl>)[module]);
+            ?? ModuleVisibility.BuildCalleeEmits(allModules ?? moduleLookup?.Values.ToList() ?? (IReadOnlyList<ModuleDecl>)[module]);
 
         if (_csharpEmissionPath)
         {
@@ -352,7 +323,7 @@ internal sealed class UfcsRewriter
         }
 
         _codeGenPath = symbols is null;
-        var everyModule = scopeLookup ?? BuildModuleLookup([module]);
+        var everyModule = scopeLookup ?? ModuleVisibility.BuildModuleLookup([module]);
         _handlingScope = everyModule;
 
         _aliasBaseByName = BuildVisibleAliasIndex(module, allModules, moduleLookup);
@@ -2693,7 +2664,7 @@ internal sealed class UfcsRewriter
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
         var lookup = moduleLookup
-            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+            ?? (allModules is not null ? ModuleVisibility.BuildModuleLookup(allModules) : null);
 
         var scopes = new Dictionary<string, AliasScope>(StringComparer.Ordinal);
         AliasScope ScopeOf(ModuleDecl m)
@@ -2718,7 +2689,7 @@ internal sealed class UfcsRewriter
             if (aggregates.TryGetValue(m.Name, out var cached))
                 return cached;
             var built = new Dictionary<string, (IReadOnlyList<FieldDecl>, IReadOnlyList<string>, ModuleDecl)>(StringComparer.Ordinal);
-            foreach (var (d, o) in VisibleDeclarations(m, allModules, moduleLookup))
+            foreach (var (d, o) in ModuleVisibility.VisibleDeclarations(m, allModules, moduleLookup))
             {
                 var (name, fields, typeParams) = d switch
                 {
@@ -2784,7 +2755,7 @@ internal sealed class UfcsRewriter
             }
         }
 
-        foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
+        foreach (var (decl, owner) in ModuleVisibility.VisibleDeclarations(module, allModules, moduleLookup))
         {
             switch (decl)
             {
@@ -2924,7 +2895,7 @@ internal sealed class UfcsRewriter
             }
         }
 
-        foreach (var (decl, owner) in VisibleDeclarations(module, allModules: null, lookup))
+        foreach (var (decl, owner) in ModuleVisibility.VisibleDeclarations(module, allModules: null, lookup))
             if (decl is TypeAliasDecl a)
                 Add(a, owner);
 
@@ -2939,52 +2910,6 @@ internal sealed class UfcsRewriter
         return qualifiers;
     }
 
-    internal static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
-    {
-        foreach (var decl in module.Declarations)
-            yield return (decl, module);
-
-        var lookup = moduleLookup
-            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
-        if (lookup is null)
-            yield break;
-
-        foreach (var import in module.Imports)
-        {
-            if (!lookup.TryGetValue(import.ModulePath, out var imported)
-                || ReferenceEquals(imported, module))
-                continue;
-            var filter = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
-            foreach (var decl in imported.Declarations)
-                if ((filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
-                    && VisibilityRules.IsImportable(decl))
-                    yield return (decl, imported);
-        }
-    }
-
-    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> VisibleCalleeCapabilities(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
-    {
-        var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
-        {
-            if (decl is FunctionDecl { Kind: FunctionKind.Contextual } contextual
-                && contextual.Capabilities.Count > 0
-                && !capabilities.ContainsKey(contextual.Name))
-            {
-                capabilities[contextual.Name] = contextual.Capabilities;
-            }
-        }
-        return capabilities;
-    }
-
     internal static IReadOnlyCollection<string> VisibleReceiverCallees(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
@@ -2992,21 +2917,11 @@ internal sealed class UfcsRewriter
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var callees = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
+        foreach (var (decl, _) in ModuleVisibility.VisibleDeclarations(module, allModules, moduleLookup))
             if (decl is FunctionDecl function && seen.Add(function.Name) && LowersUfcsCallee(function))
                 callees.Add(function.Name);
         return callees;
     }
-
-    private static string? DeclaredName(AstNode decl) => decl switch
-    {
-        ShapeDecl s => s.Name,
-        EntityDecl e => e.Name,
-        TraitDecl t => t.Name,
-        TypeAliasDecl a => a.Name,
-        FunctionDecl f => f.Name,
-        _ => null,
-    };
 
     private static TypeRef BooleanType(SourceLocation location) =>
         TypeRef.Simple("Boolean", location);

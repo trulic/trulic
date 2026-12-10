@@ -125,13 +125,13 @@ internal sealed class ManifestEmitSession
         Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
         var ownedInCSharp =
             Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
-                module, Analysis.UfcsRewriter.BuildModuleLookup([module, .. emissionImports]));
+                module, Analysis.ModuleVisibility.BuildModuleLookup([module, .. emissionImports]));
         Expressions.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         Common.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var declaredTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (decl, _) in
-                 UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup))
+                 ModuleVisibility.VisibleDeclarations(module, rewriteScope, importLookup))
         {
             var declaredName = decl switch
             {
@@ -163,7 +163,7 @@ internal sealed class ManifestEmitSession
                     .Select(entry => entry.Key),
                 StringComparer.Ordinal));
         Expressions.SetCalleeParams(ExpressionEmitSession.BuildCalleeParams(
-            UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup)
+            ModuleVisibility.VisibleDeclarations(module, rewriteScope, importLookup)
                 .Select(v => v.Decl)
                 .OfType<FunctionDecl>()));
         var variantIndex = Expressions.SetVariantScope(

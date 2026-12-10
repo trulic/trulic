@@ -624,8 +624,8 @@ public static partial class LogicHasher
             }
 
             _canIncremental = true;
-            _baselineLookup = UfcsRewriter.BuildModuleLookup(_baseline);
-            _baselineCalleeEmits = UfcsRewriter.BuildCalleeEmits(_baseline);
+            _baselineLookup = ModuleVisibility.BuildModuleLookup(_baseline);
+            _baselineCalleeEmits = ModuleVisibility.BuildCalleeEmits(_baseline);
             _moduleReachesEmit = new bool[_baseline.Length];
             var emitQueue = new Queue<int>();
             foreach (var kv in _baselineCalleeEmits)
@@ -1457,8 +1457,8 @@ public static partial class LogicHasher
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
-        var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
+        var logicCalleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
         return modules
             .Select(m => PreRewriteCache.GetOrAddDefaultRewrite(
                 m, modules, moduleLookup,

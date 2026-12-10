@@ -76,8 +76,8 @@ public static class ModuleVcGenerator
             }
             else
             {
-                moduleLookup ??= UfcsRewriter.BuildModuleLookup(modules);
-                calleeEmits ??= UfcsRewriter.BuildCalleeEmits(modules);
+                moduleLookup ??= ModuleVisibility.BuildModuleLookup(modules);
+                calleeEmits ??= ModuleVisibility.BuildCalleeEmits(modules);
                 module = UfcsRewriter.RewriteModule(
                     modules[i], allModules: modules, moduleLookup: moduleLookup, calleeEmits: calleeEmits);
                 analysis = ModuleAnalysis.Build(module, modules);
