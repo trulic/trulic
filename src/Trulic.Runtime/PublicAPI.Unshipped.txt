@@ -110,6 +110,7 @@ static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(int
 static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(int branchId, int outcomeId) -> bool
 static Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value) -> bool
 static Trulic.Runtime.Internal.Verification.VerificationContext.Disposing<TResource, T>(TResource resource, System.Func<TResource, T>! use) -> T
+static Trulic.Runtime.Internal.Verification.VerificationContext.Computed<T>(System.Func<T>! value) -> T
 static Trulic.Runtime.Internal.Verification.VerificationContext.IsActive.get -> bool
 static Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(Trulic.Runtime.Internal.Verification.IVerificationRunContext? context) -> void
 static Trulic.Runtime.Internal.Verification.VerificationContext.WithBinding<T>(int bindingId, string! name, T value) -> T

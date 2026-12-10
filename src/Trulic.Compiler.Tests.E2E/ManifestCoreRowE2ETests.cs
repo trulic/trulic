@@ -132,6 +132,99 @@ public class ManifestCoreRowE2ETests
     }
 
     /// <summary>
+    /// A check refuses the expected value only where the row builds it: a record's own check and a check nested under
+    /// the alias the expected value enters refuse it, so <c>==</c> fails and <c>is not</c> passes. A call the value
+    /// reads, the checks of its arguments included, is no part of the construction: its refusal leaves the row
+    /// unverified, also when a <c>match</c> that otherwise builds a checked value selects it, with or without a binding.
+    /// </summary>
+    [Fact]
+    public void OnlyTheExpectedConstructionRefuses_NotTheCallsItReads()
+    {
+        const string source = """
+            module Probe.Frames
+
+            error ProbeError {
+              NotPositive
+              Negative
+            }
+
+            type Radius: Integer
+              check value > 0 rejects ProbeError.NotPositive
+
+            shape Box {
+              R: Radius
+              N: Integer
+            }
+
+            shape Checked {
+              N: Integer
+              check N > 0 rejects ProbeError.NotPositive
+            }
+
+            type Wrapped: Box
+              check value.N >= 0 rejects ProbeError.Negative
+
+            pure Read(r: Radius): Integer
+              verify "read" { (1) == 1 }
+            {
+              return r;
+            }
+
+            pure HelperRefuses(v: Integer): Integer
+              verify "ok" { (1) == 0 }
+            {
+              return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n);
+            }
+
+            pure MakeChecked(): Checked
+              verify "record check" {
+                () == Checked { N: -1 }
+                () is not Checked { N: -1 }
+              }
+            {
+              return Checked { N: 1 };
+            }
+
+            pure MakeWrapped(): Wrapped
+              verify "nested under an alias" {
+                () == Box { R: -1, N: 0 }
+                () is not Box { R: -1, N: 0 }
+              }
+            {
+              return Box { R: 1, N: 0 };
+            }
+
+            pure MakeBox(): Box
+              verify "calls" {
+                () == Box { R: 1, N: Read(-1) }
+                () is not Box { R: 1, N: Read(-1) }
+                () is not Box { R: match 1 { 1 => HelperRefuses(-1), _ => -1 }, N: 0 }
+                () is not Box { R: match Some(-1) { Some(n) => HelperRefuses(n), None => -1 }, N: 0 }
+              }
+            {
+              return Box { R: 1, N: 0 };
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source)
+            .Where(row => row.Name.StartsWith("Make", StringComparison.Ordinal))
+            .Select(row => $"{row.Name}: {row.Outcome}");
+
+        Assert.Equal(
+            [
+                "MakeChecked_record_check_Case1: Fail",
+                "MakeChecked_record_check_Case2: Pass",
+                "MakeWrapped_nested_under_an_alias_Case1: Fail",
+                "MakeWrapped_nested_under_an_alias_Case2: Pass",
+                "MakeBox_calls_Case1: Unverified",
+                "MakeBox_calls_Case2: Unverified",
+                "MakeBox_calls_Case3: Unverified",
+                "MakeBox_calls_Case4: Unverified",
+            ],
+            rows);
+    }
+
+    /// <summary>
     /// A tag's arguments are written from the module's core IR into the attribute, in the order the tag declares its
     /// fields: a text with a quote, a negative number and a truth value each reach the host as written.
     /// </summary>

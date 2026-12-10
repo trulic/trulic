@@ -126,6 +126,24 @@ public static class VerificationContext
     }
 
     /// <summary>
+    /// Computes a value a verify row's expected value reads, such as a call,
+    /// rather than builds. A check that refuses inside it fails the run instead
+    /// of refusing the expected value, so the row reports it as unverified.
+    /// </summary>
+    public static T Computed<T>(Func<T> value)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        try
+        {
+            return value();
+        }
+        catch (Exception refusal) when (refusal is AliasValidationException or RecordValidationException or LandingRejectionException)
+        {
+            throw new InvalidOperationException(refusal.Message, refusal);
+        }
+    }
+
+    /// <summary>
     /// Records a branch visit (when a verification is in flight) and returns
     /// <c>true</c>. Used by emitted code for expression positions whose value
     /// is the target-typed <c>default</c> literal (a Trulic <c>None</c> arm

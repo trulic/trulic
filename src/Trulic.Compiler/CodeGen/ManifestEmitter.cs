@@ -420,30 +420,28 @@ internal sealed class ManifestEmitSession
     /// <see cref="AliasType"/> by <see cref="Lift"/> when the value enters an alias whose checks may refuse it, or
     /// converted to <see cref="ComparisonType"/> when it is compared there.</summary>
     private readonly record struct Expectation(
-        string Raw, string RawType, string? AliasType, string? Lift = null, BoundType? ComparisonType = null,
-        IReadOnlyList<(string Type, string Name, string Expression)>? Inputs = null)
+        string Raw, string RawType, string? AliasType, string? Lift = null, BoundType? ComparisonType = null)
     {
         public bool Lifts => AliasType is not null;
     }
 
     private Expectation ExpectationOf(CoreExpr value, AstNode? written, BoundType? target, string local)
     {
-        if (Expressions.AliasLift(value) is { } lift)
+        if (Expressions.AliasLift(value) is { } lift
+            && !(value is CoreLanding { Operand: CoreConversion below } && BuildRefuses(below.Operand)))
         {
             return new Expectation(
                 lift.Raw, Expressions.TypeName(lift.Below), Expressions.TypeName(value.Type), lift.Lift($"{local}Raw"));
         }
-        if (written is not null && RefusableBuild(value))
+        if (written is not null && BuildRefuses(value))
         {
-            var inputs = new List<(string Type, string Name, string Expression)>();
-            var held = new List<(CoreExpr Node, string Name)>();
-            StageInputs(value, guard: null, $"{local}Input", inputs, held);
-            string lifted;
-            using (Expressions.Holding(held))
-                lifted = Value(value);
+            var computed = new List<(CoreExpr Node, string Name)>();
+            MarkComputations(value, computed);
+            string built;
+            using (Expressions.Holding(computed))
+                built = Value(value);
             return new Expectation(
-                $"\"{Escape(TrulicExpressionFormatter.Format(written))}\"", "string", Expressions.TypeName(value.Type), lifted,
-                Inputs: inputs);
+                $"\"{Escape(TrulicExpressionFormatter.Format(written))}\"", "string", Expressions.TypeName(value.Type), built);
         }
         // A conversion into numbers narrower than the value holds keeps the value as it is; the comparison reads it.
         var own = value;
@@ -466,83 +464,101 @@ internal sealed class ManifestEmitSession
         return new Expectation(Value(value), Expressions.TypeName(value.Type ?? target), null);
     }
 
-    /// <summary>Whether <paramref name="value"/> contains a check of an alias or a record that throws on refusal.</summary>
-    private static bool ContainsThrowingRefusal(CoreExpr value) =>
-        CoreWalk.DescendantsAndSelf(value).Any(node => node switch
-        {
-            CoreLanding landing => landing.Failure == CoreCheckFailure.Throws,
-            CoreAliasCreate create => create.Failure == CoreCheckFailure.Throws,
-            _ => false,
-        });
+    /// <summary>Whether a check that throws on refusal runs where the row builds <paramref name="value"/>: an alias it
+    /// enters, a record it constructs or updates, in a part of the construction or in a branch that gives one. A value
+    /// the construction reads, such as a call and the checks of its arguments, is no part of it.</summary>
+    private static bool BuildRefuses(CoreExpr value) => value switch
+    {
+        CoreLanding landing => landing.Failure == CoreCheckFailure.Throws || BuildRefuses(landing.Operand),
+        CoreAliasCreate create => create.Failure == CoreCheckFailure.Throws || BuildRefuses(create.Argument),
+        CoreRecord record => record.Recheck.Failure == CoreCheckFailure.Throws || record.Fields.Any(field => BuildRefuses(field.Value)),
+        CoreRecordUpdate update => update.Recheck.Failure == CoreCheckFailure.Throws || update.Updates.Any(field => BuildRefuses(field.Value)),
+        CoreCaseConstruct construct => construct.Payload.Any(field => BuildRefuses(field.Value)),
+        CoreListLiteral list => list.Elements.Any(BuildRefuses),
+        CoreMapLiteral map => map.Entries.Any(entry => BuildRefuses(entry.Key) || BuildRefuses(entry.Value)),
+        CoreSome some => BuildRefuses(some.Value),
+        CoreConversion conversion => BuildRefuses(conversion.Operand),
+        CoreConditional conditional => BuildRefuses(conditional.Then) || BuildRefuses(conditional.Else),
+        CoreDecision decision => decision.Branches.Any(branch => BuildRefuses(branch.Body)),
+        CoreBlock { Statements.Length: 0, Result: { } result } => BuildRefuses(result),
+        _ => false,
+    };
 
-    /// <summary>Whether building <paramref name="value"/> runs a check of an alias or a record that can refuse it.</summary>
-    private static bool RefusableBuild(CoreExpr value) =>
-        value is CoreRecord or CoreCaseConstruct or CoreListLiteral or CoreMapLiteral or CoreSome or CoreConversion or CoreLanding
-        && ContainsThrowingRefusal(value);
-
-    /// <summary>Stages each value <paramref name="node"/> builds its construction from into a local of
-    /// <paramref name="inputs"/>, written before the refusal frame, so only a check of the construction can refuse it: a
-    /// value that throws for another reason leaves the row unverified. A value under a branch is staged only when
-    /// <paramref name="guard"/> takes the branch.</summary>
-    private void StageInputs(
-        CoreExpr node, string? guard, string prefix, List<(string Type, string Name, string Expression)> inputs,
-        List<(CoreExpr Node, string Name)> held)
+    /// <summary>Holds each value the construction of <paramref name="node"/> reads rather than builds, such as a call, a
+    /// condition or a scrutinee, as that value computed apart: a check that refuses inside it fails the run instead of
+    /// refusing the expected value. Each is written where it stands, so a branch the construction does not take
+    /// computes nothing and a pattern's bindings stay in scope.</summary>
+    private void MarkComputations(CoreExpr node, List<(CoreExpr Node, string Name)> computed)
     {
         switch (node)
         {
-            case CoreLiteral or CoreNone or CoreSymbolRef or CoreLambda:
+            case CoreLiteral or CoreNone or CoreSymbolRef or CoreLambda or CoreLocalRef or CoreIt or CoreCapabilityRef or CoreSelf:
+                return;
+            case CoreLanding landing:
+                MarkComputations(landing.Operand, computed);
+                return;
+            case CoreAliasCreate create:
+                MarkComputations(create.Argument, computed);
+                return;
+            case CoreConversion conversion:
+                MarkComputations(conversion.Operand, computed);
                 return;
             case CoreRecord record:
                 foreach (var field in record.Fields)
-                    StageInputs(field.Value, guard, prefix, inputs, held);
+                    MarkComputations(field.Value, computed);
+                return;
+            case CoreRecordUpdate update:
+                Compute(update.Receiver);
+                foreach (var field in update.Updates.Where(field => ExpressionEmitSession.UpdateScope.IsLeaf(field.Value, field)))
+                    MarkComputations(field.Value, computed);
                 return;
             case CoreCaseConstruct construct:
                 foreach (var field in construct.Payload)
-                    StageInputs(field.Value, guard, prefix, inputs, held);
+                    MarkComputations(field.Value, computed);
                 return;
             case CoreListLiteral list:
                 foreach (var element in list.Elements)
-                    StageInputs(element, guard, prefix, inputs, held);
+                    MarkComputations(element, computed);
                 return;
             case CoreMapLiteral map:
                 foreach (var entry in map.Entries)
                 {
-                    StageInputs(entry.Key, guard, prefix, inputs, held);
-                    StageInputs(entry.Value, guard, prefix, inputs, held);
+                    MarkComputations(entry.Key, computed);
+                    MarkComputations(entry.Value, computed);
                 }
                 return;
             case CoreSome some:
-                StageInputs(some.Value, guard, prefix, inputs, held);
+                MarkComputations(some.Value, computed);
                 return;
-            case CoreConversion conversion:
-                StageInputs(conversion.Operand, guard, prefix, inputs, held);
+            case CoreConditional conditional:
+                Compute(conditional.Condition);
+                MarkComputations(conditional.Then, computed);
+                MarkComputations(conditional.Else, computed);
                 return;
-            case CoreLanding landing:
-                StageInputs(landing.Operand, guard, prefix, inputs, held);
+            case CoreDecision decision:
+                foreach (var scrutinee in decision.Scrutinees)
+                    Compute(scrutinee.Value);
+                foreach (var branch in decision.Branches)
+                {
+                    if (branch.Guard is { } guard)
+                        Compute(guard);
+                    MarkComputations(branch.Body, computed);
+                }
                 return;
-            case CoreAliasCreate create:
-                StageInputs(create.Argument, guard, prefix, inputs, held);
-                return;
-            case CoreConditional conditional when Stage(conditional.Condition) is { } condition:
-                StageInputs(conditional.Then, guard is null ? condition : $"({guard} && {condition})", prefix, inputs, held);
-                StageInputs(conditional.Else, guard is null ? $"!{condition}" : $"({guard} && !{condition})", prefix, inputs, held);
+            case CoreBlock { Statements.Length: 0, Result: { } result }:
+                MarkComputations(result, computed);
                 return;
             default:
-                if (!ContainsThrowingRefusal(node))
-                    Stage(node);
+                Compute(node);
                 return;
         }
 
-        string? Stage(CoreExpr value)
+        void Compute(CoreExpr value)
         {
-            var type = Expressions.TypeName(value.Type);
-            if (guard is not null && type == ExpressionEmitSession.UntypedFragment)
-                return null;
-            var name = $"{prefix}{inputs.Count}";
-            var written = Value(value);
-            inputs.Add((type, name, guard is null ? written : $"({guard} ? {written} : default!)"));
-            held.Add((value, name));
-            return name;
+            if (value is CoreLiteral or CoreNone or CoreSymbolRef or CoreLambda or CoreLocalRef or CoreIt or CoreCapabilityRef or CoreSelf
+                or CoreUnary { Operand: CoreLiteral })
+                return;
+            computed.Add((value, $"{Vc}.Computed(() => {Value(value)})"));
         }
     }
 
@@ -555,8 +571,6 @@ internal sealed class ManifestEmitSession
             Line($"{expectation.RawType} {local} = {expectation.Raw};");
             return null;
         }
-        foreach (var (type, name, value) in expectation.Inputs ?? [])
-            Line($"{type} {name} = {value};");
         Line($"{expectation.RawType} {local}Raw = {expectation.Raw};");
         Line($"{expectation.AliasType} {local} = default!;");
         Line($"bool {local}Refused = false;");
