@@ -92,7 +92,7 @@ internal sealed partial class ExpressionEmitSession
             CoreCaseConstruct construct => CaseValue(construct),
             CoreRecord record => RecordValue(record),
             CoreRecordUpdate update => UpdateValue(update),
-            CoreListUpdate update => $"{ReceiverValue(update.List)}.SetAt({Value(update.Index)}, {Value(update.Value)})",
+            CoreListUpdate update => $"{ReceiverValue(update.List)}.SetItem({Value(update.Index)}, {Value(update.Value)})",
             CoreMapUpdate update => $"{ReceiverValue(update.Map)}.Set({Value(update.Key)}, {Value(update.Value)})",
             CoreListLiteral list => ListValue(list),
             CoreMapLiteral map => MapValue(map),

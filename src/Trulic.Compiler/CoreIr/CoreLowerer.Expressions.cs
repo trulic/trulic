@@ -215,12 +215,15 @@ internal sealed partial class CoreLowerer
                 var @case = LowerSymbol(origin, null, prefix.Case.Name, new BoundVariantSymbol(prefix.Case.Owner, prefix.Case.Name), named);
                 return new CoreMember(origin, path.Type, @case, member);
             }
-            // A field of an example, such as `Subject.Sample.Items`, reads the example, then each field after it.
+            // A field of an example, such as `Subject.Sample.Items` or `D.Subject.Sample.Items` through an import's
+            // alias, reads the example its root names, then each field after the root.
             if (path.Symbol is BoundMemberSymbol { ExampleOwner: { } exampleOwner })
             {
+                var root = _analysis.ExampleRoot(path.Parts)?.Length ?? 2;
+                var example = path.Parts[root - 1];
                 CoreExpr current = new CoreSymbolRef(
-                    origin, exampleOwner, CoreSymbolKind.Example, path.Parts[1], new BoundExampleSymbol(exampleOwner, path.Parts[1]));
-                for (var i = 2; i < path.Parts.Length; i++)
+                    origin, exampleOwner, CoreSymbolKind.Example, example, new BoundExampleSymbol(exampleOwner, example));
+                for (var i = root; i < path.Parts.Length; i++)
                 {
                     var last = i == path.Parts.Length - 1;
                     var declared = current.Type is { } holder ? _module.MemberTypeOf(holder, path.Parts[i]) : null;

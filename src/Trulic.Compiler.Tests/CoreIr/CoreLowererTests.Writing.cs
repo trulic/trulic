@@ -211,9 +211,11 @@ public sealed partial class CoreLowererTests
     }
 
     /// <summary>A call through an import's alias names the module that declares the function, also where a type of that
-    /// module shares the function's name.</summary>
-    [Fact]
-    public void CallThroughAnImportAlias_NamesTheDeclaringModule()
+    /// module shares the function's name, and where a module the caller does not import is named as the alias is.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CallThroughAnImportAlias_NamesTheDeclaringModule(bool unrelatedModuleNamedAsTheAlias)
     {
         var right = """
             module Links.Right
@@ -226,11 +228,44 @@ public sealed partial class CoreLowererTests
             import Links.Right as R { Item, Leaf }
             pure Run(n: Integer): Integer verify "two" { (1) == 2 } { return R.Item(R.Leaf(n)); }
             """;
-        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(right), TrulicParser.Parse(use)]);
+        var unrelated = """
+            module R
+            pure Other(n: Integer): Integer verify "one" { (1) == 1 } { return n; }
+            """;
+        string[] sources = unrelatedModuleNamedAsTheAlias ? [unrelated, right, use] : [right, use];
+        var result = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
         Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
         var run = CoreLowerer.Lower(result.Hir.Single(module => module.Name == "Links.Use")).DeclarationsOf<CoreFunction>().Single();
         var calls = CoreWalk.DescendantsAndSelf(run.Body!).OfType<CoreCall>().Select(call => $"{call.Target?.Module}.{call.Name}");
         Assert.Equal(["Links.Right.Item", "Links.Right.Leaf"], calls);
+    }
+
+    /// <summary>A field of an example named through an import's alias reads the example the qualified root names, then
+    /// each field after it.</summary>
+    [Fact]
+    public void ImportQualifiedExampleFieldPath_ReadsTheExample_ThenItsField()
+    {
+        var data = """
+            module Links.Data
+            shape Subject {
+              Items: List<Integer>
+              example Sample { Items: [1, 2] }
+            }
+            """;
+        var use = """
+            module Links.Reader
+            import Links.Data as D { Subject }
+            pure LastSample(): Option<Integer> verify "last" { () == Some(2) } { return D.Subject.Sample.Items.Last; }
+            """;
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(data), TrulicParser.Parse(use)]);
+        Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        var read = CoreLowerer.Lower(result.Hir.Single(module => module.Name == "Links.Reader")).DeclarationsOf<CoreFunction>().Single();
+        var last = Assert.IsType<CoreIntrinsicCall>(Returned(read));
+        Assert.Equal("Last", last.Name);
+        var items = Assert.IsType<CoreMember>(Assert.Single(last.Arguments));
+        Assert.Equal("Items", items.Member);
+        var example = Assert.IsType<CoreSymbolRef>(items.Object);
+        Assert.Equal((CoreSymbolKind.Example, "Sample"), (example.Kind, example.Name));
     }
 
     /// <summary>A function called on an enum member takes the member as its receiver.</summary>

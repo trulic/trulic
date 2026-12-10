@@ -39,9 +39,14 @@ internal sealed partial class ExpressionEmitSession
         public static UpdateScope ForCore(Func<CoreExpr, BoundType?, string> write) =>
             new((_, _, _) => throw new InvalidOperationException("a core update scope writes no syntax"))
             {
-                _coreLeaf = (value, container, slot) => value.Origin == container.Origin && Rebuilds(value) ? null : write(value, slot),
+                _coreLeaf = (value, container, slot) => SetsAsIs(value, container) ? write(value, slot) : null,
                 _coreIndex = write,
             };
+
+        /// <summary>Whether a core update sets <paramref name="value"/> as it is: it has an origin of its own, or no form an
+        /// update rebuilds.</summary>
+        private static bool SetsAsIs(CoreExpr value, CoreNode container) =>
+            value.Origin != container.Origin || !Rebuilds(value);
 
         /// <summary>Whether <paramref name="value"/> has the form of a value an update rebuilds: a record, a list item or a
         /// map entry it updates in place, under the alias layers it re-enters.</summary>
@@ -59,6 +64,11 @@ internal sealed partial class ExpressionEmitSession
             _coreLeaf is { } leaf ? leaf(value, container, slot)
             : TryValue(value, out var written) ? Value(written.Owner, written.Value, slot)
             : null;
+
+        /// <summary>Whether the update sets <paramref name="value"/> as it is, rather than rebuilding it, without
+        /// writing it: writing a value records its branch sites.</summary>
+        public bool IsLeaf(CoreExpr value, CoreNode container) =>
+            _coreLeaf is not null ? SetsAsIs(value, container) : TryValue(value, out _);
 
         /// <summary>The C# index or key <paramref name="core"/>, through <paramref name="syntax"/> when the scope writes
         /// syntax.</summary>
@@ -247,8 +257,7 @@ internal sealed partial class ExpressionEmitSession
                 CoreMapUpdate map => (map.Key, map.Value),
                 _ => throw Unpaired(link),
             };
-            var set = scope.Leaf(value, link, null);
-            var leaf = set is not null;
+            var leaf = scope.IsLeaf(value, link);
             switch (link, collection)
             {
                 case (CoreMapUpdate, { TypeArguments: [var keyType, var entryType] }):
@@ -284,7 +293,7 @@ internal sealed partial class ExpressionEmitSession
                     var position = EmitUpdateIndex(index, scope, key: null);
                     if (leaf)
                     {
-                        updated += $".SetItem({position}, {set})";
+                        updated += $".SetItem({position}, {scope.Leaf(value, link, null)})";
                         break;
                     }
                     var parameter = $"__{field.ToLowerInvariant()}";

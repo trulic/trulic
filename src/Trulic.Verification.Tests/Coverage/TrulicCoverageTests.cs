@@ -660,6 +660,41 @@ public class TrulicCoverageTests : IDisposable
     }
 
     /// <summary>
+    /// A branching value an update sets at an item of a list, or at an entry
+    /// of a map, is one branch site: rows that take both its outcomes leave
+    /// no outcome untaken.
+    /// </summary>
+    [Theory]
+    [InlineData("Items[0]", "List<Integer>", "[{0}]")]
+    [InlineData("ByKey[\"a\"]", "Map<String, Integer>", "Map<String, Integer> {{ \"a\": {0} }}")]
+    public void BranchingValueAnUpdateSets_IsOneSite_WhoseOutcomesRowsTake(string target, string type, string holding)
+    {
+        string Holding(int value) => string.Format(System.Globalization.CultureInfo.InvariantCulture, holding, value);
+        var field = target.Substring(0, target.IndexOf('['));
+        var source = $$"""
+            module Test.UpdateBranch
+
+            shape Holder {
+              {{field}}: {{type}}
+            }
+
+            pure Set(h: Holder, flag: Boolean): Holder
+              verify "one" { (Holder { {{field}}: {{Holding(0)}} }, true) == Holder { {{field}}: {{Holding(1)}} } }
+              verify "two" { (Holder { {{field}}: {{Holding(0)}} }, false) == Holder { {{field}}: {{Holding(2)}} } }
+            {
+              return h with { {{target}}: if (flag) { 1 } else { 2 } };
+            }
+            """;
+        var run = RunSource("UpdateBranch.trulic", source);
+
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}"));
+        var site = Assert.Single(run.BranchTables["Test.UpdateBranch.Set"]);
+        Assert.Equal(Compiler.Lowering.BranchSiteKind.If, site.Kind);
+        Assert.Equal([1, 0], site.Outcomes.Select(outcome => outcome.OutcomeId));
+    }
+
+    /// <summary>
     /// The if chain's lift reads the same exits: an arm the emitter drops
     /// after a Boolean pair cannot make the `return 99` Z3 proves dead a live,
     /// uncovered line. With or without it, that line is dead and every other

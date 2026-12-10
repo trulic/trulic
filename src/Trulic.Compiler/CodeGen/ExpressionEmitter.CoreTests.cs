@@ -362,7 +362,8 @@ internal sealed partial class ExpressionEmitSession
     {
         if (CorePatternLiteral(expected) is { } literal)
             return EqualsCondition(value, literal);
-        return $"global::System.Object.Equals({value.Code}, {Value(expected)})";
+        return ComputedCondition(value, "==", expected)
+            ?? $"global::System.Object.Equals({value.Code}, {Value(expected)})";
     }
 
     /// <summary>The test that <paramref name="value"/> compares by <paramref name="op"/> with the pattern value
@@ -371,10 +372,16 @@ internal sealed partial class ExpressionEmitSession
     {
         if (CorePatternLiteral(operand) is { } literal)
             return CompareCondition(value, op, literal);
-        if (PatternNumericType(value.Type) is not null && Stripped(operand) is CoreBinary)
-            return $"((global::Trulic.Runtime.Rational)({value.Code})) {op} ((global::Trulic.Runtime.Rational)({Value(operand)}))";
-        return $"{value.Code} {op} {Value(operand)}";
+        return ComputedCondition(value, op, operand) ?? $"{value.Code} {op} {Value(operand)}";
     }
+
+    /// <summary>A number tested against a number a pattern computes: both compare exactly as a <c>Rational</c>, the
+    /// tested number read below its alias layers and the computed one before any conversion to the tested type. Null
+    /// when either is no number.</summary>
+    private string? ComputedCondition(Held value, string op, CoreExpr operand) =>
+        PatternNumericType(value.Type) is not null && Stripped(operand) is CoreBinary computed
+            ? $"((global::Trulic.Runtime.Rational)({ScalarRead(value.Type, value.Code)})) {op} ((global::Trulic.Runtime.Rational)({Value(computed)}))"
+            : null;
 
     /// <summary>The literal, negated or not, a pattern value is below its conversions, or null.</summary>
     private static Ast.AstNode? CorePatternLiteral(CoreExpr lowered) => lowered switch

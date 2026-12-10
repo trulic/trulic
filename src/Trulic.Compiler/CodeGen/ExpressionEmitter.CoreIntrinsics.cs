@@ -225,11 +225,12 @@ internal sealed partial class ExpressionEmitSession
             return landing.Type is { } slot && BuildsTheSlot(landing.Operand, slot)
                 ? Value(landing.Operand)
                 : ContentsValue(Value(landing.Operand), landing.Operand.Type, landing.Type);
-        if (landing.Operand is CoreConversion { Conversion: BoundConversionKind.ToAlias toAlias } conversion
-            && landing.Type is { } alias && _typeAnalysis?.ResolveBaseType(alias) is { } resolved)
+        if (landing.Operand is CoreConversion conversion
+            && landing.Type is { } alias && _typeAnalysis?.ResolveBaseType(alias) is { } resolved
+            && BelowAliasEntry(conversion.Operand, conversion.Operand.Type, conversion.Conversion, alias) is { } entry)
         {
-            var value = ToAliasValue(conversion.Operand, 0, alias);
-            var start = Math.Min(toAlias.Hops, resolved.AliasPath.Count - 1) - 1;
+            var value = entry.Value;
+            var start = Math.Min(entry.Hops, resolved.AliasPath.Count - 1) - 1;
             for (var i = start; i >= 0; i--)
                 value = landing.Failure == CoreCheckFailure.RejectsToCaller
                     ? LandAt(resolved.AliasPath[i], value)
@@ -238,6 +239,33 @@ internal sealed partial class ExpressionEmitSession
         }
         return Value(landing.Operand);
     }
+
+    /// <summary>The value a conversion that ends by entering <paramref name="alias"/> gives below the alias layers it
+    /// enters, and how many layers that is: a number widened or an alias unwrapped first is converted up to those
+    /// layers. Null when the conversion enters no alias.</summary>
+    private (string Value, int Hops)? BelowAliasEntry(CoreExpr operand, BoundType? from, BoundConversionKind kind, BoundType alias)
+    {
+        switch (kind)
+        {
+            case BoundConversionKind.ToAlias toAlias:
+                return (ToAliasValue(operand, 0, alias), toAlias.Hops);
+            case BoundConversionKind.Path { Then: BoundConversionKind.ToAlias toAlias } path:
+                return (Converted(operand, from, path.First, AliasPathAt(alias, toAlias.Hops)), toAlias.Hops);
+            case BoundConversionKind.Path { Then: BoundConversionKind.Path then } path when StepTarget(from, path.First, operand) is { } step:
+                return BelowAliasEntry(new CoreConversion(operand.Origin, step, operand, path.First), step, then, alias);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The type a value of <paramref name="from"/> has after the single step <paramref name="kind"/>, where
+    /// the step names it.</summary>
+    private BoundType? StepTarget(BoundType? from, BoundConversionKind kind, CoreExpr at) => kind switch
+    {
+        BoundConversionKind.ToBase toBase => AliasPathAt(from, toBase.Hops),
+        BoundConversionKind.Widen widen => BuiltIn(widen.To, at),
+        _ => null,
+    };
 
     /// <summary>A built-in operation: a member of a built-in type, an operation of a collection, a temporal
     /// operation, or a built-in constructor.</summary>

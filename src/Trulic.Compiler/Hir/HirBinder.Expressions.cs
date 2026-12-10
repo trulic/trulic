@@ -216,14 +216,18 @@ internal sealed partial class HirBinder
     }
 
     /// <summary><paramref name="symbol"/>, a declaration named through the qualifier an import gives its module, such as
-    /// <c>R.Item</c>, as a declaration of the module the import names.</summary>
+    /// <c>R.Item</c>, as a declaration of the module the import names. The calling module's own imports decide what the
+    /// qualifier names, whatever other module shares its spelling; an import of a module the analysis was not given
+    /// names it where no module of that spelling is known.</summary>
     private BoundSymbol? Imported(BoundSymbol? symbol)
     {
-        if (symbol is not BoundDeclarationSymbol declaration || _analysis.ModuleNamed(declaration.Module) is not null
-            || declaration.Module == _analysis.Module.Name)
+        if (symbol is not BoundDeclarationSymbol declaration || declaration.Module == _analysis.Module.Name)
             return symbol;
-        var import = _analysis.Module.Imports.FirstOrDefault(candidate => ImportBindings.QualifiersOf(candidate).Contains(declaration.Module));
-        return import is null ? symbol : declaration with { Module = import.ModulePath };
+        var named = _analysis.ImportBindings.ModuleOf(declaration.Module)
+            ?? (_analysis.ModuleNamed(declaration.Module) is null
+                ? _analysis.Module.Imports.FirstOrDefault(import => ImportBindings.QualifiersOf(import).Contains(declaration.Module))?.ModulePath
+                : null);
+        return named is null || named == declaration.Module ? symbol : declaration with { Module = named };
     }
 
     /// <summary>A call of a visible function on a case or an enum member written as one dotted name, such as
