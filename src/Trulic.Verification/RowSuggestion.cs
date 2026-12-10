@@ -37,7 +37,7 @@ public static class RowSuggestion
         var losses = new Dictionary<string, string>(StringComparer.Ordinal);
         if (untaken.Count == 0) return new RowBatch(rows);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
-        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
         for (var i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -879,7 +879,7 @@ internal sealed class ModuleAnalysis
             callReturnTypes.Kept ?? noReturnTypes,
             callSignatures.Slots,
             callSignatures.Capabilities,
-            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, byName),
+            ModuleVisibility.VisibleCalleeCapabilities(module, allModules, byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName),
             BuildAliasCalls(module, byName))
@@ -1829,9 +1829,9 @@ internal sealed class ModuleAnalysis
         && DeclarationOf(resolved.Base)?.Declaration is ShapeDecl or EntityDecl;
 
     public BoundType? BindPatternQualifier(AstNode pattern) =>
-        Binding.ExpressionTypes.PatternUnionOwner(pattern, this) is not { } owner
+        Binding.WrittenOwners.PatternUnionOwner(pattern, this) is not { } owner
             ? null
-            : BindQualifier(Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this), TypeRef.Simple(owner, pattern.Location));
+            : BindQualifier(Binding.WrittenOwners.PatternOwnerPrefix(pattern, this), TypeRef.Simple(owner, pattern.Location));
 
     private BoundType? BindQualifier(string? prefix, TypeRef owner)
     {
@@ -1871,9 +1871,9 @@ internal sealed class ModuleAnalysis
 
     internal string? ModuleAliasRemedy(AstNode spelled, string unionName, string variant)
     {
-        if (Binding.ExpressionTypes.PatternOwnerPrefix(spelled, this) is not { } prefix
+        if (Binding.WrittenOwners.PatternOwnerPrefix(spelled, this) is not { } prefix
             || !string.Equals(prefix, unionName, StringComparison.Ordinal)
-            || Binding.ExpressionTypes.PatternUnionOwner(spelled, this) is not { } owner)
+            || Binding.WrittenOwners.PatternUnionOwner(spelled, this) is not { } owner)
             return null;
         _importBindings ??= ImportBindings.For(_module, _moduleLookup);
         return _importBindings.ModuleOf(prefix) is { } module
@@ -2050,9 +2050,9 @@ internal sealed class ModuleAnalysis
     {
         if (BindPatternQualifier(pattern) is not { } qualifier)
         {
-            return Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this) is null
+            return Binding.WrittenOwners.PatternOwnerPrefix(pattern, this) is null
                    && string.Equals(
-                       Binding.ExpressionTypes.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal);
+                       Binding.WrittenOwners.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal);
         }
         var resolved = ResolveBaseType(qualifier);
         var aliasChain = resolved is not null ? resolved.AliasPath : [qualifier];
@@ -2081,9 +2081,9 @@ internal sealed class ModuleAnalysis
         if (PatternQualifierNames(pattern, unionName, declaringModule))
             return true;
         if (declaringModule is null
-            || Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this) is not { } prefix
+            || Binding.WrittenOwners.PatternOwnerPrefix(pattern, this) is not { } prefix
             || !string.Equals(
-                Binding.ExpressionTypes.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal))
+                Binding.WrittenOwners.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal))
             return false;
         if (string.Equals(prefix, _module.Name, StringComparison.Ordinal))
             return string.Equals(declaringModule, _module.Name, StringComparison.Ordinal);

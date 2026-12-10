@@ -115,7 +115,7 @@ public static partial class DocSystemBuilder
 
         public HashSet<string> RedactingFunctions { get; } = RedactingReturns(modules, DocRedaction.CollectRedactingTagNames(modules));
 
-        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = UfcsRewriter.BuildModuleLookup(modules);
+        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = ModuleVisibility.BuildModuleLookup(modules);
 
         private readonly Dictionary<AstNode, BoundModule> _hirOf = HirByModule(modules, hir);
 

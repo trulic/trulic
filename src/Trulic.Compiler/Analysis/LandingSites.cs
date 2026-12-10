@@ -40,7 +40,7 @@ internal static class LandingSites
             return Checked(ContainerAliasLandings(builderType, builderSlot, analysis), analysis);
         if (typed.SlotAt(node) is null
             && StoredContainerAt(node, analysis) is ({ } source, { } target)
-            && (Binding.ExpressionTypes.IsStoredContainer(source, analysis) || RebuiltInstance(source, target, analysis))
+            && (Binding.ConversionLattice.IsStoredContainer(source, analysis) || RebuiltInstance(source, target, analysis))
             && Binding.ConversionLattice.StoredLands(source, target, analysis))
             return Checked(ContainerAliasLandings(source, target, analysis), analysis);
         if (!typed.HasConversionEntry(node)

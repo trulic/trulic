@@ -462,7 +462,7 @@ public static class TransitionAnalyzer
             if (!allVariants.Contains(variantName))
                 return;
 
-            var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target, analysis);
+            var qualifier = Binding.WrittenOwners.PatternUnionOwner(target, analysis);
             if (qualifier is null)
                 return;
             var owner = DeclaredDomain(qualifier, symbols);

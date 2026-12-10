@@ -19,7 +19,7 @@ public static class BuiltInConstructorAnalyzer
         if (module is null) return [];
 
         var modules = allModules ?? [module];
-        var lookup = precomputedAnalysis?.ModuleLookup ?? UfcsRewriter.BuildModuleLookup(modules);
+        var lookup = precomputedAnalysis?.ModuleLookup ?? ModuleVisibility.BuildModuleLookup(modules);
 
         var declared = VariantDomains.BuiltInNamesOwnedInCSharp(module, lookup);
         var owners = BuiltInConstructors.All.Where(o => !declared.Contains(o.Name)).ToList();

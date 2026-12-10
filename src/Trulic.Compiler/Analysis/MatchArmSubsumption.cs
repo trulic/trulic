@@ -191,7 +191,7 @@ internal static class MatchArmSubsumption
                 (IReadOnlyList<AstNode>)construct.Assignments),
             _ => (pattern, (IReadOnlyList<AstNode>)System.Array.Empty<AstNode>()),
         };
-        var variantName = ExpressionTypes.PatternUnionOwner(pattern, analysis) is null
+        var variantName = WrittenOwners.PatternUnionOwner(pattern, analysis) is null
             ? head is IdentifierExpr { Name: var bare } && !bare.Contains('.') ? bare : null
             : analysis.PatternQualifierNames(pattern, unionName, unionModule)
                 ? head switch

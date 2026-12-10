@@ -18,7 +18,7 @@ internal static class MutationVariantGenerator
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
         var ctx = new Context(
             module,
             allModules,
@@ -874,7 +874,7 @@ internal static class MutationVariantGenerator
         {
             case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
                 head = q.Parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(q, ctx.Analysis);
+                ownerName = WrittenOwners.PatternUnionOwner(q, ctx.Analysis);
                 variantName = q.Parts[q.Parts.Count - 1];
                 shape = ReferenceShape.ValueOnly;
                 break;
@@ -892,7 +892,7 @@ internal static class MutationVariantGenerator
                 break;
             case CallExpr { Target: QualifiedIdentifierExpr qt } call when qt.Parts.Count >= 2:
                 head = qt.Parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(call, ctx.Analysis);
+                ownerName = WrittenOwners.PatternUnionOwner(call, ctx.Analysis);
                 variantName = qt.Parts[qt.Parts.Count - 1];
                 shape = ReferenceShape.Positional;
                 break;
@@ -901,7 +901,7 @@ internal static class MutationVariantGenerator
                 var parts = ctor.Type.Name.Split('.');
                 if (parts.Length < 2) return null; // a bare construction names a shape, not a variant
                 head = parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(ctor, ctx.Analysis);
+                ownerName = WrittenOwners.PatternUnionOwner(ctor, ctx.Analysis);
                 variantName = parts[parts.Length - 1];
                 shape = ReferenceShape.Named;
                 break;
@@ -910,7 +910,7 @@ internal static class MutationVariantGenerator
                 return null;
         }
 
-        if (ExpressionTypes.PatternOwnerPrefix(node, ctx.Analysis) is not null) return null;
+        if (WrittenOwners.PatternOwnerPrefix(node, ctx.Analysis) is not null) return null;
 
         if (scope.ContainsKey(head)) return null;
         if (ctx.BoundNames.Contains(head)) return null;

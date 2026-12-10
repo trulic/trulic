@@ -63,7 +63,7 @@ internal readonly record struct RejectionScope(
     {
         var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
         scope.AddRange(importedModules);
-        var lookup = UfcsRewriter.BuildModuleLookup(scope);
+        var lookup = ModuleVisibility.BuildModuleLookup(scope);
         return new RejectionScope(
             VariantDomains.BuildIndex(module, scope, lookup),
             ImportBindings.For(module, lookup));

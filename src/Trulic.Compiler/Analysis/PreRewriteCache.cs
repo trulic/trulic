@@ -31,7 +31,7 @@ internal static class PreRewriteCache
         SymbolTable? existingTable = null)
     {
         var lookup = moduleLookup
-            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
+            ?? (allModules is not null ? ModuleVisibility.BuildModuleLookup(allModules) : null);
         var scope = NormalizeScope(module, allModules, lookup);
 
         if (TryGet(ResolutionsByModule, module, scope, static e => e.Scope, out var cached))
@@ -54,7 +54,7 @@ internal static class PreRewriteCache
         int onlyDeclarationIndex = -1)
     {
         var lookup = moduleLookup
-            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
+            ?? (allModules is not null ? ModuleVisibility.BuildModuleLookup(allModules) : null);
         var scope = NormalizeScope(module, allModules, lookup);
         return ComputeResolutions(
             module, scope, lookup, calleeEmits, existingTable, baseModuleAnalysis, replacedFunction, paramsPermuted,

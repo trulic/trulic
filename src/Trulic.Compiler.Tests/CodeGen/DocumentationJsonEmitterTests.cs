@@ -545,7 +545,7 @@ public class DocumentationJsonEmitterTests
         var owner = ModuleAnalysis.Build(use, modules);
         Assert.Equal(new BoundTypeIdentity.Declared("Links.Right", "Item"), owner.BindType(type)?.Identity);
         Assert.Equal(alias ? "String" : "Item", owner.BaseTypeName(type));
-        if (alias) Assert.Equal(["String:Links.Right"], VariantDomains.AliasBaseChain("Item", use, UfcsRewriter.BuildModuleLookup(modules))
+        if (alias) Assert.Equal(["String:Links.Right"], VariantDomains.AliasBaseChain("Item", use, ModuleVisibility.BuildModuleLookup(modules))
             .Select(hop => hop.Base.Format() + ":" + hop.Scope.Name));
         if (variant)
         {
@@ -594,7 +594,7 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var type = modules[2].Declarations.OfType<ShapeDecl>().Single().Fields.Single().Type;
         var owner = ModuleAnalysis.Build(modules[2], modules);
-        Assert.True(VariantDomains.ResolveTypeOwnership(modules[2], "Item", UfcsRewriter.BuildModuleLookup(modules)).IsContested);
+        Assert.True(VariantDomains.ResolveTypeOwnership(modules[2], "Item", ModuleVisibility.BuildModuleLookup(modules)).IsContested);
         Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(type)?.Identity);
         Assert.Null(owner.VisibleTypeIdentity(type));
         var model = DocSystemBuilder.Build(modules).System;
@@ -602,7 +602,7 @@ public class DocumentationJsonEmitterTests
         Assert.All(model.Modules[2].DeclarationLinks.Single().Types.Single().Parts, part => Assert.Null(part.Target));
         Assert.Null(owner.MemberBaseTypeName("Item", "V"));
         Assert.Null(owner.MemberDeclaredTypeRef("Item", "V"));
-        var scope = new Trulic.Compiler.Analysis.Binding.MemberTypeScope(UfcsRewriter.BuildModuleLookup(modules), "Links.Use");
+        var scope = new Trulic.Compiler.Analysis.Binding.MemberTypeScope(ModuleVisibility.BuildModuleLookup(modules), "Links.Use");
         Assert.True(scope.MemberTypeMeansTheSame("Item", "String"));
         Assert.False(scope.MemberTypeMeansTheSame("Missing", "String"));
         Assert.True(scope.MemberTypeMeansTheSame("Integer", "String"));
@@ -740,7 +740,7 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[2], modules);
-        Assert.Equal(["Integer"], VariantDomains.AliasBaseChain("Item", modules[2], UfcsRewriter.BuildModuleLookup(modules)).Select(hop => hop.Base.Name));
+        Assert.Equal(["Integer"], VariantDomains.AliasBaseChain("Item", modules[2], ModuleVisibility.BuildModuleLookup(modules)).Select(hop => hop.Base.Name));
         Assert.True(owner.IsAliasName("Item"));
         Assert.True(owner.AliasChainContains("Item", "Integer"));
         Assert.Empty(owner.CollectInheritedChecks("Item"));

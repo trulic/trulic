@@ -46,7 +46,7 @@ public static class TransitionOwnership
 
     public static IReadOnlyDictionary<string, IReadOnlyList<Governor>> Governors(IReadOnlyList<ModuleDecl> modules)
     {
-        var lookup = UfcsRewriter.BuildModuleLookup(modules);
+        var lookup = ModuleVisibility.BuildModuleLookup(modules);
         var byUnion = new Dictionary<string, List<Governor>>(StringComparer.Ordinal);
         foreach (var module in modules)
         {

@@ -471,11 +471,11 @@ public class ManifestEmitterTests
 
         Assert.Contains("__value.Current", code);
         // The bound pattern variable is used as-is in the arm body. #586: the
-        // positional pattern lowers to a property pattern over the variant's
-        // declared payload field — the emitted `Variants.Cancelled` record has
-        // no `Deconstruct`, so `Cancelled(reason)` was not compilable C#.
+        // positional pattern reads the variant's declared payload field — the
+        // emitted `Variants.Cancelled` record has no `Deconstruct`, so
+        // `Cancelled(reason)` was not compilable C#.
         Assert.Contains("Status.Variants.Cancelled", code);
-        Assert.Contains("Reason: string", code);
+        Assert.Contains(".Reason is var reason", code);
         Assert.Contains(
             "global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(reason, \"x\")",
             code);

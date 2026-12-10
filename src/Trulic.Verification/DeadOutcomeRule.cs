@@ -50,8 +50,8 @@ public static class DeadOutcomeRule
         modules = TransitionDecoration.Expand(modules);
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
-        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
+        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
         var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, TransitionOutcomeFunctions.Projection? Transition)>();
         for (var i = 0; i < modules.Count; i++)
         {

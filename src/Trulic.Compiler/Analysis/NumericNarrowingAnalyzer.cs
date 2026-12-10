@@ -265,7 +265,7 @@ public static class NumericNarrowingAnalyzer
     private static bool LandsAtTheAlias(BoundType value, TypeRef slot, ModuleAnalysis analysis) =>
         analysis.BindType(slot) is { } bound
         && analysis.ResolveBaseType(bound) is { AliasHops: > 0, Base: var target }
-        && Binding.ExpressionTypes.IsStoredContainer(value, analysis)
+        && Binding.ConversionLattice.IsStoredContainer(value, analysis)
         && ConversionLattice.HasNumericComparisonValue(value, analysis)
         && ConversionLattice.ComparisonJoin(value, target, analysis) is { } common
         && ConversionLattice.StoredLands(common, target, analysis);
@@ -1068,7 +1068,7 @@ public static class NumericNarrowingAnalyzer
         {
             foreach (var result in ResultFlow.Leaves(step))
                 if (foldAnalysis.Typed.TypeOf(result) is { } stepType
-                    && Binding.ExpressionTypes.IsStoredContainer(stepType, foldAnalysis))
+                    && Binding.ConversionLattice.IsStoredContainer(stepType, foldAnalysis))
                     CheckValue(result, accumulator.Type, ctx);
         }
         if (node is CallExpr untargetedMap && !ctx.TargetedElementCallbacks.Contains(untargetedMap)
@@ -1491,7 +1491,7 @@ public static class NumericNarrowingAnalyzer
                 }
                 typed.Add(type);
             }
-            return Binding.ExpressionTypes.CommonType(typed, analysis) is { } common
+            return Binding.ConversionLattice.CommonType(typed, analysis) is { } common
                 && analysis.ResolveBaseType(common)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" } };
         }
     }
@@ -1632,7 +1632,7 @@ public static class NumericNarrowingAnalyzer
             return null;
         if (call.Target is not QualifiedIdentifierExpr qualified || qualified.Parts.Count < 2)
             return null;
-        if (ExpressionTypes.PatternOwnerSpelling(call.Target, analysis) is not { } owner)
+        if (WrittenOwners.PatternOwnerSpelling(call.Target, analysis) is not { } owner)
             return null;
 
         var scope = ctx.TypeScope;

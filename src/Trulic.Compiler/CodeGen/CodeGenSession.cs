@@ -107,6 +107,9 @@ internal sealed class CodeGenSession
         }
     }
 
+    /// <summary>Whether the session emits a module's core IR, lowered already or on first read.</summary>
+    internal bool HasCore => Core is not null || _pendingCore is not null;
+
     public bool IsProductionEmit { get; set; }
 
     public bool KeepAllCheckParameters { get; set; }
@@ -118,25 +121,30 @@ internal sealed class CodeGenSession
     public TransitionEmitSession Transitions { get; }
 }
 
-/// <summary>The decisions and record updates of one module's core IR, keyed by the span of the <c>match</c>,
-/// <c>table</c> or <c>with</c> each lowers. A node written once and lowered in more than one place, such as
+/// <summary>The decisions, record updates and alias constructions of one module's core IR, keyed by the span of the
+/// <c>match</c>, <c>table</c>, <c>with</c> or call each lowers. A node written once and lowered in more than one place, such as
 /// an arrow a decorating block repeats, lowers alike in each, so the first one stands for it.</summary>
 internal sealed class CoreNodes
 {
     private readonly Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision> _decisions;
     private readonly Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate> _updates;
+    private readonly Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreAliasCreate> _aliasCreates;
 
     private CoreNodes(
-        Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision> decisions, Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate> updates)
+        Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision> decisions,
+        Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate> updates,
+        Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreAliasCreate> aliasCreates)
     {
         _decisions = decisions;
         _updates = updates;
+        _aliasCreates = aliasCreates;
     }
 
     public static CoreNodes Of(CoreIr.CoreModule module)
     {
         var decisions = new Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision>();
         var updates = new Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate>();
+        var aliasCreates = new Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreAliasCreate>();
         foreach (var node in CoreIr.CoreWalk.DescendantsAndSelf(module))
         {
             switch (node)
@@ -147,9 +155,12 @@ internal sealed class CoreNodes
                 case CoreIr.CoreRecordUpdate update when !updates.ContainsKey(KeyOf(update.Origin)):
                     updates[KeyOf(update.Origin)] = update;
                     break;
+                case CoreIr.CoreAliasCreate create when !aliasCreates.ContainsKey(KeyOf(create.Origin)):
+                    aliasCreates[KeyOf(create.Origin)] = create;
+                    break;
             }
         }
-        return new CoreNodes(decisions, updates);
+        return new CoreNodes(decisions, updates, aliasCreates);
     }
 
     /// <summary>The decision the <c>match</c> or <c>table</c> <paramref name="written"/> lowers to.</summary>
@@ -169,6 +180,17 @@ internal sealed class CoreNodes
     /// <summary>The record update the <c>with</c> <paramref name="written"/> lowers to.</summary>
     public CoreIr.CoreRecordUpdate UpdateOf(WithExpr written) =>
         _updates.TryGetValue((written.Location, written.End), out var update) ? update : throw Missing(written);
+
+    /// <summary>The names the arm or row <paramref name="index"/> of the <c>match</c> or <c>table</c>
+    /// <paramref name="written"/> binds, from the branch its decision lowers it to.</summary>
+    public IEnumerable<string> BinderNamesOf(AstNode written, int index) =>
+        DecisionOf(written).Branches.FirstOrDefault(branch => branch.SourceIndex == index) is { } branch
+            ? branch.Bindings.Select(binding => binding.Local.SourceName)
+            : throw Missing(written);
+
+    /// <summary>The alias construction the call <paramref name="written"/> lowers to, or null when it builds no alias.</summary>
+    public CoreIr.CoreAliasCreate? AliasCreateOf(CallExpr written) =>
+        _aliasCreates.TryGetValue((written.Location, written.End), out var create) ? create : null;
 
     private static (SourceLocation, SourceLocation?) KeyOf(CoreIr.CoreOrigin origin) => (origin.Location, origin.End);
 

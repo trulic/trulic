@@ -134,7 +134,7 @@ internal sealed partial class CoreLowerer
             new CoreSymbolRef(origin, type, CoreSymbolKind.EnumMember, name, symbol),
         BoundVariantSymbol variant => new CoreCaseConstruct(origin, type ?? variant.Owner, variant.Owner, variant.Name, []),
         BoundDeclarationSymbol declaration => new CoreSymbolRef(
-            origin, type, DeclarationNamed(declaration.Module, declaration.Name) is FunctionDecl ? CoreSymbolKind.Function : CoreSymbolKind.TypeName,
+            origin, type, VisibleFunction(declaration.Module, declaration.Name) ? CoreSymbolKind.Function : CoreSymbolKind.TypeName,
             name, symbol),
         BoundExampleSymbol => new CoreSymbolRef(origin, type, CoreSymbolKind.Example, name, symbol),
         BoundMemberSymbol => new CoreSymbolRef(origin, type, CoreSymbolKind.Member, name, symbol),
@@ -311,24 +311,26 @@ internal sealed partial class CoreLowerer
         }
     }
 
+    /// <summary>The alias <paramref name="declaration"/> names. A visible function of its module that shares the name
+    /// owns the spelling, so the name then names no alias.</summary>
     private TypeAliasDecl? AliasNamed(BoundDeclarationSymbol declaration) =>
-        DeclarationNamed(declaration.Module, declaration.Name) as TypeAliasDecl;
+        VisibleFunction(declaration.Module, declaration.Name)
+            ? null
+            : TypeAliasIn(declaration.Module, declaration.Name) is { } alias
+              && (declaration.Module == _analysis.Module.Name || alias.Visibility.IsImportable())
+                ? alias
+                : null;
 
-    private AstNode? DeclarationNamed(string module, string name) =>
+    private TypeAliasDecl? TypeAliasIn(string module, string name) =>
         (_analysis.ModuleNamed(module) ?? (module == _analysis.Module.Name ? _analysis.Module : null))?.Declarations
-            .FirstOrDefault(declaration => DeclaredName(declaration) == name);
+            .OfType<TypeAliasDecl>()
+            .FirstOrDefault(alias => alias.Name == name);
 
-    private static string? DeclaredName(AstNode declaration) => declaration switch
-    {
-        TypeAliasDecl alias => alias.Name,
-        ShapeDecl shape => shape.Name,
-        EntityDecl entity => entity.Name,
-        UnionDecl union => union.Name,
-        ErrorDecl error => error.Name,
-        EnumDecl @enum => @enum.Name,
-        FunctionDecl function => function.Name,
-        _ => null,
-    };
+    private bool VisibleFunction(string module, string name) =>
+        (_analysis.ModuleNamed(module) ?? (module == _analysis.Module.Name ? _analysis.Module : null))?.Declarations
+            .Any(declaration => declaration is FunctionDecl function
+                && function.Name == name
+                && (module == _analysis.Module.Name || function.Visibility.IsImportable())) == true;
 
     /// <summary>The declared fields of a case of a union or an error, or null when the case is not found.</summary>
     private IReadOnlyList<FieldDecl>? VariantFields(BoundType? owner, string @case) =>

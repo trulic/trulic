@@ -370,7 +370,7 @@ internal sealed class EquivalenceChecker(
 
     internal static ModuleDecl[] ImportClosureOf(ModuleDecl root, IReadOnlyList<ModuleDecl> allModules)
     {
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
         var closureNames = new HashSet<string>(StringComparer.Ordinal) { root.Name };
         var queue = new Queue<ModuleDecl>();
         queue.Enqueue(root);
@@ -391,7 +391,7 @@ internal sealed class EquivalenceChecker(
 
     private static ModuleDecl[] LowerClosure(ModuleDecl root, ModuleDecl[] scope)
     {
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(scope);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(scope);
         var closureNames = new HashSet<string>(StringComparer.Ordinal) { root.Name };
         var queue = new Queue<ModuleDecl>();
         queue.Enqueue(root);
@@ -408,7 +408,7 @@ internal sealed class EquivalenceChecker(
             }
         }
         var closureModules = scope.Where(m => closureNames.Contains(m.Name)).ToList();
-        var calleeEmits = UfcsRewriter.BuildCalleeEmits(closureModules);
+        var calleeEmits = ModuleVisibility.BuildCalleeEmits(closureModules);
         var lowered = new ModuleDecl[scope.Length];
         for (var i = 0; i < scope.Length; i++)
         {

@@ -544,7 +544,7 @@ public sealed partial class TypeChecker
             return;
         }
 
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(construct, analysis);
+        var ownerName = WrittenOwners.PatternOwnerSpelling(construct, analysis);
         var variantName = MatchArmSubsumption.VariantName(construct);
         if (ownerName is null || variantName is null)
             return;
@@ -623,7 +623,7 @@ public sealed partial class TypeChecker
             return;
         }
 
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(call, analysis);
+        var ownerName = WrittenOwners.PatternOwnerSpelling(call, analysis);
         var variantName = MatchArmSubsumption.VariantName(call);
         if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
             return;
@@ -799,7 +799,7 @@ public sealed partial class TypeChecker
             return;
 
         var variantName = MatchArmSubsumption.VariantName(value);
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(value, _activeAnalysis);
+        var ownerName = WrittenOwners.PatternOwnerSpelling(value, _activeAnalysis);
         if (variantName is null || ownerName is null)
             return;
         if (RootDeclines(value, scope, boundNames))
@@ -1040,7 +1040,7 @@ public sealed partial class TypeChecker
         _originScopes[origin] = placeholder;
 
         _allModuleLookup ??= _allModules is not null
-            ? UfcsRewriter.BuildModuleLookup(_allModules)
+            ? ModuleVisibility.BuildModuleLookup(_allModules)
             : null;
         var domains = _activeAnalysis?.DomainsOfModule(origin.Name)
             ?? VariantDomains.BuildIndex(origin, _allModules, _allModuleLookup);

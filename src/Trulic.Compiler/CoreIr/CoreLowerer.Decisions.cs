@@ -154,11 +154,23 @@ internal sealed partial class CoreLowerer
                 var binderType = @as.Binder.Type
                     ?? (@as.Inner is BoundTypeCasePattern typeCase ? typeCase.CaseType.Type : null)
                     ?? @as.Inner.Slot ?? @as.Slot ?? value.Type;
-                var boundValue = @as.Inner is BoundTypeCasePattern
-                    || binderType?.Identity is BoundTypeIdentity.Case
-                    || (binderType is not null && value.Type is not null && !ModuleAnalysis.SameType(binderType, value.Type))
-                        ? new CoreNarrowed(origin, binderType, value)
-                        : value;
+                CoreExpr boundValue;
+                if (@as.Inner is not BoundTypeCasePattern
+                    && binderType?.Identity is not BoundTypeIdentity.Case
+                    && binderType is not null
+                    && value.Type is not null
+                    && AliasUnwrapHops(value.Type, binderType) is > 0 and var hops)
+                {
+                    boundValue = new CoreConversion(origin, binderType, value, new BoundConversionKind.ToBase(hops));
+                }
+                else
+                {
+                    boundValue = @as.Inner is BoundTypeCasePattern
+                        || binderType?.Identity is BoundTypeIdentity.Case
+                        || (binderType is not null && value.Type is not null && !ModuleAnalysis.SameType(binderType, value.Type))
+                            ? new CoreNarrowed(origin, binderType, value)
+                            : value;
+                }
                 bindings.Add(new CoreBinding(origin, DeclareBinder(@as.Binder, binderType), boundValue));
                 return;
             }
@@ -478,6 +490,16 @@ internal sealed partial class CoreLowerer
             ? new CoreConversion(origin, baseType, value, new BoundConversionKind.ToBase(resolution.AliasHops))
             : value;
 
+    private int AliasUnwrapHops(BoundType source, BoundType target)
+    {
+        if (_analysis.ResolveBaseType(source) is not { AliasHops: > 0 } resolved)
+            return 0;
+        for (var i = 1; i < resolved.AliasPath.Count; i++)
+            if (ModuleAnalysis.SameType(resolved.AliasPath[i], target))
+                return i;
+        return 0;
+    }
+
     private CoreExpr WrapAliasIfNeeded(
         CoreOrigin origin, BoundType? declaredType, ResolvedBoundType? resolution, CoreExpr value)
     {
@@ -488,7 +510,7 @@ internal sealed partial class CoreLowerer
         var aliases = ImmutableArray.CreateBuilder<CoreLandingAlias>(resolution.AliasHops);
         for (var i = resolution.AliasHops - 1; i >= 0; i--)
             if (resolution.AliasPath[i].Identity is BoundTypeIdentity.Declared declared
-                && DeclarationNamed(declared.ModuleName, declared.Name) is TypeAliasDecl { Checks.Count: > 0 })
+                && TypeAliasIn(declared.ModuleName, declared.Name) is { Checks.Count: > 0 })
                 aliases.Add(new CoreLandingAlias(declared.ModuleName, declared.Name, []));
         if (aliases.Count == 0)
             return converted;

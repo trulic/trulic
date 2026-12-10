@@ -12,11 +12,12 @@ internal static class SiblingCallQualifier
     {
         public Context(
             ISet<string> localFunctions, ISet<string> variantNames, string functionsClass,
-            Func<AstNode, bool>? callsFunction = null)
+            Func<AstNode, int, IEnumerable<string>> armBinders, Func<AstNode, bool>? callsFunction = null)
         {
             LocalFunctions = localFunctions;
             VariantNames = variantNames;
             FunctionsClass = functionsClass;
+            ArmBinders = armBinders;
             CallsFunction = callsFunction;
         }
 
@@ -24,11 +25,14 @@ internal static class SiblingCallQualifier
         public ISet<string> VariantNames { get; }
         public string FunctionsClass { get; }
 
+        /// <summary>The names the arm or row at an index of a <c>match</c> or <c>table</c> binds.</summary>
+        public Func<AstNode, int, IEnumerable<string>> ArmBinders { get; }
+
         public Func<AstNode, bool>? CallsFunction { get; }
 
         public static Context For(
             ModuleDecl module, VariantDomainIndex visibleDomains, string functionsClass,
-            Func<AstNode, bool>? callsFunction = null)
+            Func<AstNode, int, IEnumerable<string>> armBinders, Func<AstNode, bool>? callsFunction = null)
         {
             var functions = new HashSet<string>(StringComparer.Ordinal);
             foreach (var decl in module.Declarations)
@@ -38,7 +42,7 @@ internal static class SiblingCallQualifier
             foreach (var domain in visibleDomains.Domains)
                 foreach (var variant in domain.EffectiveVariants)
                     variants.Add(variant.Name);
-            return new Context(functions, variants, functionsClass, callsFunction);
+            return new Context(functions, variants, functionsClass, armBinders, callsFunction);
         }
     }
 
@@ -118,7 +122,7 @@ internal static class SiblingCallQualifier
 
     private static AstNode RewriteRejection(AstNode value, in Context ctx)
     {
-        var below = new Context(ctx.LocalFunctions, NoVariantNames, ctx.FunctionsClass, ctx.CallsFunction);
+        var below = new Context(ctx.LocalFunctions, NoVariantNames, ctx.FunctionsClass, ctx.ArmBinders, ctx.CallsFunction);
 
         switch (value)
         {
@@ -334,7 +338,7 @@ internal static class SiblingCallQualifier
                 for (var i = 0; i < match.Arms.Count; i++)
                 {
                     var arm = match.Arms[i];
-                    var armShadow = Extend(shadowed, ExpressionTypes.ArmBoundNames(arm.Pattern, RejectionSites.HandlingOf(match)));
+                    var armShadow = Extend(shadowed, ctx.ArmBinders(match, i));
                     var guard = arm.Guard is null ? null : Rewrite(arm.Guard, ctx, armShadow);
                     var body = Rewrite(arm.Body, ctx, armShadow);
                     if (!ReferenceEquals(guard, arm.Guard) || !ReferenceEquals(body, arm.Body))
@@ -355,9 +359,7 @@ internal static class SiblingCallQualifier
                 for (var i = 0; i < table.Rows.Count; i++)
                 {
                     var row = table.Rows[i];
-                    var rowShadow = shadowed;
-                    foreach (var pattern in row.Patterns)
-                        rowShadow = Extend(rowShadow, ExpressionTypes.ArmBoundNames(pattern));
+                    var rowShadow = Extend(shadowed, ctx.ArmBinders(table, i));
                     var result = Rewrite(row.Result, ctx, rowShadow);
                     if (!ReferenceEquals(result, row.Result))
                     {

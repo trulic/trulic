@@ -1849,7 +1849,7 @@ internal sealed partial class Typer
         private readonly HashSet<AstNode> _callTargets = new(ByReference.Instance);
 
         private static bool SlotBuiltSeed(AstNode seed) =>
-            ExpressionTypes.IsIntegerLiteralSeed(seed) || NumericNarrowingAnalyzer.SeedTakesTheSlot(seed);
+            LiteralShapes.IsIntegerLiteralSeed(seed) || NumericNarrowingAnalyzer.SeedTakesTheSlot(seed);
 
         private BoundType? FoldAccumulator(CallExpr fold, AstNode seed, BoundType? expected, BoundType? receiver)
         {
@@ -1857,7 +1857,7 @@ internal sealed partial class Typer
             if (expected is not null && SlotBuiltSeed(seed)
                 && _analysis.ResolveBaseType(expected)?.Base.Type.Name is not ("Integer" or "Decimal" or "Rational"))
                 return _analysis.ResolveBaseType(expected) is { AliasHops: > 0, Base: var unaliased } ? unaliased : expected;
-            if (!ExpressionTypes.IsIntegerLiteralSeed(seed)) return _typed.TypeOf(seed);
+            if (!LiteralShapes.IsIntegerLiteralSeed(seed)) return _typed.TypeOf(seed);
             var integer = _analysis.BuiltInType("Integer", seed.Location);
             return _current is { } site
                    && IntrinsicCallSignatures.CollectionOperation("fold") is { } contract
@@ -2653,7 +2653,7 @@ internal sealed partial class Typer
                     if (comparison)
                         KeepsOptionBeside(bin.Left, bin.Right);
                     var rightTakes = !logical && (HoleShaped(bin.Right)
-                        || comparison && LiteralShaped(bin.Right) && ExpressionTypes.AsNumericLiteral(bin.Right) is null
+                        || comparison && LiteralShaped(bin.Right) && LiteralShapes.AsNumericLiteral(bin.Right) is null
                             && !WholeNumberConstants.TryLiteral(bin.Right, out _));
 
                     frames.Push((bin, curExpected, curConstructedAlias, curReceiver, conditionSlot, outer, logical, comparison, rightTakes));
@@ -3282,7 +3282,7 @@ internal sealed partial class Typer
                     || ModuleAnalysis.SameType(given, slot))
                     continue;
                 if (payload.Count > 1 && _typed.SlotAt(argument) is null
-                    && ExpressionTypes.IsIntegerLiteralSeed(argument)
+                    && LiteralShapes.IsIntegerLiteralSeed(argument)
                     && ConversionLattice.Between(given, slot, _analysis) is not null)
                     continue;
                 _payloadSlots[argument] = $"payload field '{payload[i].Name}' of variant "
@@ -3381,7 +3381,7 @@ internal sealed partial class Typer
             if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf }
                 && _typed.TryGetLambdaParameter(lambdaOf, out var parameterType) && parameterType is not null)
                 return parameterType;
-            if (ExpressionTypes.AsNumericLiteral(node) is { } number && expected is not null
+            if (LiteralShapes.AsNumericLiteral(node) is { } number && expected is not null
                 && _analysis.ResolveBaseType(expected)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var numeric } } numericType
                 && ExpressionTypes.LiteralSpellsBase(number, numeric))
                 return _analysis.Relocate(numericType, node.Location);
@@ -3610,7 +3610,7 @@ internal sealed partial class Typer
         {
             if (SiblingJoin(types.Select(type => (branch, type)).ToList(), _analysis) is not null)
                 return null;
-            if (ExpressionTypes.CommonType(types, _analysis) is { } common) return common;
+            if (ConversionLattice.CommonType(types, _analysis) is { } common) return common;
             BoundType? join = null;
             foreach (var type in types)
             {
@@ -4481,7 +4481,7 @@ internal sealed partial class Typer
                             slot = FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver)
                                 ?? expected ?? _analysis.FoldSlotOf(call);
                             if (slot is not null && !SlotBuiltSeed(call.Arguments[i]) && _analysis.FoldSlotOf(call) is null)
-                                slot = ExpressionTypes.UnaliasedType(slot, _analysis);
+                                slot = ConversionLattice.UnaliasedType(slot, _analysis);
                         }
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
@@ -4544,7 +4544,7 @@ internal sealed partial class Typer
                         KeepsOptionBeside(binary.Left, binary.Right);
                     bool Takes(AstNode operand) => HoleShaped(operand)
                         || equality && TakesItsSlot(operand, env)
-                        || comparison && LiteralShaped(operand) && ExpressionTypes.AsNumericLiteral(operand) is null
+                        || comparison && LiteralShaped(operand) && LiteralShapes.AsNumericLiteral(operand) is null
                             && !WholeNumberConstants.TryLiteral(operand, out _);
                     // A hole takes before a literal: `None < Some(2)`.
                     if (Takes(binary.Left)
@@ -5188,10 +5188,15 @@ internal sealed partial class Typer
                 return aliasForm;
 
             var site = sites.Find(call) ?? _current;
-            var namedScope = site is { } found
-                ? found.Types.ToDictionary(
-                    pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _analysis), StringComparer.Ordinal)
-                : new Dictionary<string, string>(StringComparer.Ordinal);
+            var namedScope = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (site is { } found)
+            {
+                // A fact binder has a scope name and no written type.
+                foreach (var pair in found.Scope)
+                    namedScope[pair.Key] = pair.Value;
+                foreach (var pair in found.Types)
+                    namedScope[pair.Key] = ExpressionTypes.ScopeName(pair.Value, _analysis);
+            }
             return TemporalRejectionSites.RejectingMember(call, namedScope, _analysis, _typed) is { } member
                 ? RejectionSites.HandlingFormOf(member, call.Location)
                 : null;

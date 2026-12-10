@@ -21,7 +21,7 @@ internal static class MemberSurfaceAnalyzer
         var diagnostics = new List<Diagnostic>();
         var emitContext = precomputedEmitContext ?? EmitContext.Build(allModules);
         var temporalMembers = TemporalMembers.Collect(module, analysis);
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
         var builtInNamesOwnedInCSharp =
             VariantDomains.BuiltInNamesOwnedInCSharp(module, moduleLookup);
         var importedTypesByQualifier =

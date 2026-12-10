@@ -134,7 +134,7 @@ public static class CodeGenPipeline
 
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
-        var calleeEmits = Analysis.UfcsRewriter.BuildCalleeEmits(orderedModules);
+        var calleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(orderedModules);
         var emitManifests = mode != EmitMode.Production;
         var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestSurface.HasVerifyRows)
             ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules)
@@ -297,7 +297,7 @@ public static class CodeGenPipeline
             _canIncremental = true;
             _baselineLookup = CSharpEmitter.BuildModuleLookup(_orderedModules);
             _baselineEventUnionNames = CSharpEmitter.BuildEventUnionNames(_orderedModules);
-            _baselineCalleeEmits = Analysis.UfcsRewriter.BuildCalleeEmits(_orderedModules);
+            _baselineCalleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(_orderedModules);
 
             var n = _orderedModules.Length;
             _branchIdStart = new int[n];

@@ -94,19 +94,19 @@ internal sealed partial class ExpressionEmitSession
                     if (CanEmitDirectBooleanSwitch(match, liveArms))
                         return new StagedDecision(
                             branchId, [new OrderedSubject(string.Empty, string.Empty, held)],
-                            Branched(decision, MatchArms(match, liveArms, held)), Matched: null, Direct: true);
+                            MatchArms(match, decision, liveArms, held), Matched: null, Direct: true);
                     var heldName = NextMatchTemp("subject");
                     var heldSubject = new OrderedSubject(
                         MatchSubjectType(match), heldName, held,
                         HandlingIntentMergeStatement(decision.Handling is { SubjectEmits: true }, heldName));
-                    return new StagedDecision(branchId, [heldSubject], Branched(decision, MatchArms(match, liveArms, heldName)), Matched: null);
+                    return new StagedDecision(branchId, [heldSubject], MatchArms(match, decision, liveArms, heldName), Matched: null);
                 }
                 var subjectName = NextMatchTemp("subject");
                 var matched = flagged ? NextMatchTemp("matched") : null;
                 var subject = new OrderedSubject(
                     MatchSubjectType(match), subjectName, EmitMatchSubject(match),
                     HandlingIntentMergeStatement(decision.Handling is { SubjectEmits: true }, subjectName));
-                return new StagedDecision(branchId, [subject], Branched(decision, MatchArms(match, liveArms, subjectName)), matched);
+                return new StagedDecision(branchId, [subject], MatchArms(match, decision, liveArms, subjectName), matched);
             }
             case TableExpr table when decision.Kind == CoreDecisionKind.Table && decision.Scrutinees.Length == table.InputVars.Count:
             {
@@ -115,25 +115,21 @@ internal sealed partial class ExpressionEmitSession
                 if (value && CanEmitDirectBooleanTable(table, liveRows))
                 {
                     var input = new OrderedSubject(string.Empty, string.Empty, Emit(table.InputVars[0]));
-                    return new StagedDecision(branchId, [input], Branched(decision, TableRows(table, liveRows, [input])), Matched: null, Direct: true);
+                    return new StagedDecision(branchId, [input], TableRows(table, decision, liveRows, [input]), Matched: null, Direct: true);
                 }
                 var subjects = TableSubjects(table);
                 var matched = flagged ? NextMatchTemp("matched") : null;
-                return new StagedDecision(branchId, subjects, Branched(decision, TableRows(table, liveRows, subjects)), matched);
+                return new StagedDecision(branchId, subjects, TableRows(table, decision, liveRows, subjects), matched);
             }
             default:
                 throw Unpaired(written, decision);
         }
     }
 
-    /// <summary><paramref name="arms"/>, each of which <paramref name="decision"/> lowers to a branch.</summary>
-    private static IReadOnlyList<OrderedArm> Branched(CoreDecision decision, IReadOnlyList<OrderedArm> arms)
-    {
-        foreach (var arm in arms)
-            if (!decision.Branches.Any(branch => branch.SourceIndex == arm.Index))
-                throw Unpaired(arm.Body, decision);
-        return arms;
-    }
+    /// <summary>The branch <paramref name="decision"/> lowers the arm or row <paramref name="index"/> of
+    /// <paramref name="written"/> to.</summary>
+    private static CoreBranch BranchOf(CoreDecision decision, int index, AstNode written) =>
+        decision.Branches.FirstOrDefault(branch => branch.SourceIndex == index) ?? throw Unpaired(written, decision);
 
     private static void WriteSubjects(IndentedCodeWriter writer, IReadOnlyList<OrderedSubject> subjects)
     {
@@ -191,21 +187,27 @@ internal sealed partial class ExpressionEmitSession
         return sb.ToString();
     }
 
+    /// <summary>Each live arm of <paramref name="match"/>, tested as the branch <paramref name="decision"/> lowers it
+    /// to, over the scrutinee <paramref name="subjectName"/> holds.</summary>
     private IReadOnlyList<OrderedArm> MatchArms(
-        MatchExpr match, IReadOnlyList<(MatchArm Arm, int Index)> liveArms, string subjectName) =>
-        [.. liveArms.Select(live => new OrderedArm(live.Index, () =>
+        MatchExpr match, CoreDecision decision, IReadOnlyList<(MatchArm Arm, int Index)> liveArms, string subjectName)
+    {
+        var scope = MatchScope(match, decision, subjectName);
+        return [.. liveArms.Select(live =>
         {
-            var (pattern, guard) = EmitArm(() => EmitArmPattern(match, live.Arm.Pattern), live.Arm.Guard);
-            return IndependentArmTest(match, live.Arm.Pattern, subjectName, pattern, guard);
-        }, live.Arm.Body, () => EmitArmPattern(match, live.Arm.Pattern)))];
+            var branch = BranchOf(decision, live.Index, live.Arm);
+            return new OrderedArm(
+                live.Index, () => BranchCondition(branch, scope, live.Arm.Guard), live.Arm.Body, () => DirectPattern(branch));
+        })];
+    }
 
-    private static string IndependentTest(bool handled, AstNode sourcePattern, string subject, string pattern) =>
-        pattern == "_" ? "true"
-            : !handled
-              && ComparisonPatterns.AsLeadingOperatorPattern(sourcePattern) is { Operator: var op }
-              && pattern.StartsWith(op + " ", StringComparison.Ordinal)
-                ? $"{subject} {op} {pattern[(op.Length + 1)..]}"
-                : $"{subject} is {pattern}";
+    /// <summary>The scrutinee of <paramref name="match"/> as <paramref name="subjectName"/>, with the type it holds: a
+    /// subject whose rejections the arms take holds the call's result.</summary>
+    private DecisionScope MatchScope(MatchExpr match, CoreDecision decision, string subjectName) =>
+        new(decision, [new Held(subjectName, decision.Handling is not null
+            ? null
+            : match.EmissionSubjectType as BoundType ?? PatternSubjectTypeOf(match.Subject) ?? decision.Scrutinees[0].Local.Type)],
+            match.Arms.Select(arm => arm.Pattern));
 
     private IReadOnlyList<(TableRow Row, int Index)> LiveRows(TableExpr table) =>
         MatchArmSubsumption.LiveRows(table, _typeAnalysis);
@@ -235,28 +237,21 @@ internal sealed partial class ExpressionEmitSession
         return subjects;
     }
 
+    /// <summary>Each live row of <paramref name="table"/>, tested as the branch <paramref name="decision"/> lowers it
+    /// to, over the columns <paramref name="subjects"/> hold.</summary>
     private IReadOnlyList<OrderedArm> TableRows(
-        TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows, IReadOnlyList<OrderedSubject> subjects) =>
-        [.. liveRows.Select(live => new OrderedArm(live.Index, () =>
+        TableExpr table, CoreDecision decision, IReadOnlyList<(TableRow Row, int Index)> liveRows, IReadOnlyList<OrderedSubject> subjects)
+    {
+        var scope = new DecisionScope(decision, [.. subjects.Select((subject, column) =>
+            new Held(subject.Name, ColumnType(table, column) ?? decision.Scrutinees[column].Local.Type))],
+            table.Rows.SelectMany(row => row.Patterns));
+        return [.. liveRows.Select(live =>
         {
-            var cells = new List<string>();
-            var (_, when) = EmitArm(() =>
-            {
-                for (var i = 0; i < live.Row.Patterns.Count; i++)
-                    cells.Add(i < subjects.Count
-                        ? EmitPatternOver(live.Row.Patterns[i], table.InputVars[i], ColumnType(table, i))
-                        : EmitPattern(live.Row.Patterns[i]));
-                return "";
-            }, null);
-            if (live.Row.Patterns.Count != subjects.Count)
-                return $"({string.Join(", ", subjects.Select(subject => subject.Name))}) is ({string.Join(", ", cells)})";
-            var tests = cells
-                .Select((cell, i) => IndependentTest(handled: false, live.Row.Patterns[i], subjects[i].Name, cell))
-                .Where(test => test != "true")
-                .ToList();
-            var test = tests.Count == 0 ? "true" : string.Join(" && ", tests);
-            return when.Length == 0 ? test : $"{test} && ({when[6..]})";
-        }, live.Row.Result, () => EmitPatternOver(live.Row.Patterns[0], table.InputVars[0], ColumnType(table, 0))))];
+            var branch = BranchOf(decision, live.Index, live.Row.Result);
+            return new OrderedArm(
+                live.Index, () => BranchCondition(branch, scope, guard: null), live.Row.Result, () => DirectPattern(branch));
+        })];
+    }
 
     private static bool CanEmitDirectBooleanTable(TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows)
     {

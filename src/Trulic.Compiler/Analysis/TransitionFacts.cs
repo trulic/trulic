@@ -54,7 +54,7 @@ internal static class TransitionFacts
             ? null
             : analysis?.BindPatternQualifier(first) is { } qualifier
                 ? (analysis.ResolveBaseType(qualifier)?.Base.Identity as BoundTypeIdentity.Declared)?.Name
-                : Binding.ExpressionTypes.PatternUnionOwner(first, analysis);
+                : Binding.WrittenOwners.PatternUnionOwner(first, analysis);
         var named = owner is null
             ? null
             : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));

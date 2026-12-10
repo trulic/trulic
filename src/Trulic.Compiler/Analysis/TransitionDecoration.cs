@@ -91,7 +91,7 @@ public static class TransitionDecoration
     private static IEnumerable<(TransitionOwnership.Governor Governor, Diagnostic Diagnostic)> Refusals(
         IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
     {
-        var lookup = UfcsRewriter.BuildModuleLookup(modules);
+        var lookup = ModuleVisibility.BuildModuleLookup(modules);
         foreach (var (union, governors) in Decorations(modules))
         {
             if (union.Transitions!.Decorated)
@@ -264,7 +264,7 @@ public static class TransitionDecoration
 
     private static IEnumerable<ModuleDiagnostic> UngovernedGraphFields(IReadOnlyList<ModuleDecl> modules)
     {
-        var lookup = UfcsRewriter.BuildModuleLookup(modules);
+        var lookup = ModuleVisibility.BuildModuleLookup(modules);
         var decorated = new HashSet<string>(TransitionOwnership.Governors(modules).Keys, StringComparer.Ordinal);
         foreach (var module in modules)
             foreach (var declaration in module.Declarations)

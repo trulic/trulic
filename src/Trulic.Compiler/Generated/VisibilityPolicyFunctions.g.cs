@@ -51,15 +51,15 @@ public static class VisibilityPolicyFunctions
         #line 51 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
         global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility @__trulic_match_subject0 = value;
         {
-            if (@__trulic_match_subject0 is DeclarationVisibility.Public)
+            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Public)
                 return "public";
         }
         {
-            if (@__trulic_match_subject0 is DeclarationVisibility.Internal)
+            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Internal)
                 return "internal";
         }
         {
-            if (@__trulic_match_subject0 is DeclarationVisibility.Private)
+            if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Private)
                 return "private";
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");

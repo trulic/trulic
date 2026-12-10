@@ -662,7 +662,7 @@ public class CSharpEmitterTests
             }
             """);
         Assert.Contains("@__trulic_match_subject", output);
-        Assert.Contains("is Status.Variants.Draft", output);
+        Assert.Contains("is global::Test.Match.Status.Variants.Draft", output);
         Assert.Contains("&& (true)", output);
     }
 
@@ -752,8 +752,8 @@ public class CSharpEmitterTests
             }
             """);
         Assert.Contains("decimal @__trulic_match_subject0 = amount.Value;", output);
-        Assert.Contains("@__trulic_match_subject0 is decimal __m0 && (((global::Trulic.Runtime.Rational)(__m0)) >= global::Trulic.Runtime.Rational.ParseExact(\"100.00\"))", output);
-        Assert.Contains("@__trulic_match_subject0 is decimal __m1 && (((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact(\"-10.00\"))", output);
+        Assert.Contains("((global::Trulic.Runtime.Rational)(@__trulic_match_subject0)) >= global::Trulic.Runtime.Rational.ParseExact(\"100.00\")", output);
+        Assert.Contains("((global::Trulic.Runtime.Rational)(@__trulic_match_subject0)) == global::Trulic.Runtime.Rational.ParseExact(\"-10.00\")", output);
     }
 
     [Fact]
@@ -778,7 +778,7 @@ public class CSharpEmitterTests
             """);
 
         // Integer arms compare `long` directly; Decimal arms compare via exact Rational.
-        string[] TestsFor(string methodName, string host)
+        string[] TestsFor(string methodName)
         {
             var method = emitted
                 .SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
@@ -789,8 +789,8 @@ public class CSharpEmitterTests
                 {
                     var condition = test.Condition.ToString();
                     var exact = System.Text.RegularExpressions.Regex.Match(condition,
-                        $@"^@__trulic_match_subject\d+ is {host} (__m\d+) && \(\(\(global::Trulic\.Runtime\.Rational\)\(\1\)\) == global::Trulic\.Runtime\.Rational\.ParseExact\(""([^""]+)""\)\)$");
-                    return exact.Success ? exact.Groups[2].Value : condition;
+                        @"^\(\(global::Trulic\.Runtime\.Rational\)\(@__trulic_match_subject\d+\)\) == global::Trulic\.Runtime\.Rational\.ParseExact\(""([^""]+)""\)$");
+                    return exact.Success ? exact.Groups[1].Value : condition;
                 })
                 .ToArray();
         }
@@ -802,8 +802,8 @@ public class CSharpEmitterTests
                 "@__trulic_match_subject0 is -255L",
                 "true",
             ],
-            TestsFor("Whole", "long"));
-        Assert.Equal(["-1.5", "true"], TestsFor("Fraction", "decimal"));
+            TestsFor("Whole"));
+        Assert.Equal(["-1.5", "true"], TestsFor("Fraction"));
     }
 
     [Fact]
@@ -903,17 +903,17 @@ public class CSharpEmitterTests
             }
             """);
         Assert.DoesNotContain("switch", output);
-        Assert.Contains("@__trulic_match_subject0 is decimal __m0 && (((global::Trulic.Runtime.Rational)(__m0)) > global::Trulic.Runtime.Rational.ParseExact(\"100.00\"))", output);
+        Assert.Contains("((global::Trulic.Runtime.Rational)(@__trulic_match_subject0)) > global::Trulic.Runtime.Rational.ParseExact(\"100.00\")", output);
         // The synthetic `_` placeholder of the comparison pattern must not leak
         // into the emitted relational pattern.
         Assert.DoesNotContain("_ > 100", output);
     }
 
     [Theory]
-    [InlineData("Integer", "long", "100")]
-    [InlineData("Decimal", "decimal", "100.00")]
-    [InlineData("Rational", "global::Trulic.Runtime.Rational", "0.123456789012345678901234567891")]
-    public void ComparisonPatterns_EmitParseableExactArmTests(string numeric, string host, string literal)
+    [InlineData("Integer", "100")]
+    [InlineData("Decimal", "100.00")]
+    [InlineData("Rational", "0.123456789012345678901234567891")]
+    public void ComparisonPatterns_EmitParseableExactArmTests(string numeric, string literal)
     {
         var files = EmitAll($$"""
             module Test.Compare
@@ -938,7 +938,7 @@ public class CSharpEmitterTests
         Assert.Empty(trees.SelectMany(tree => tree.GetDiagnostics()));
         var conditions = trees.SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>())
             .Select(test => System.Text.RegularExpressions.Regex.Replace(test.Condition.ToString(), @"__m\d+", "__m"))
-            .Where(test => test.StartsWith("@__trulic_match_subject", StringComparison.Ordinal))
+            .Where(test => test.Contains("@__trulic_match_subject", StringComparison.Ordinal))
             .ToArray();
         if (numeric == "Integer")
         {
@@ -946,17 +946,17 @@ public class CSharpEmitterTests
             Assert.Equal(
                 [
                     $"@__trulic_match_subject0 > {literal}L",
-                    $"@__trulic_match_subject1 is Box.Variants.Wide {{ W: > {literal}L }}",
+                    $"@__trulic_match_subject1 is global::Test.Compare.Box.Variants.Wide __m && __m.W > {literal}L",
                 ],
                 conditions);
         }
         else
         {
-            var exact = $"(((global::Trulic.Runtime.Rational)(__m)) > global::Trulic.Runtime.Rational.ParseExact(\"{literal}\"))";
+            var exact = $"> global::Trulic.Runtime.Rational.ParseExact(\"{literal}\")";
             Assert.Equal(
                 [
-                    $"@__trulic_match_subject0 is {host} __m && {exact}",
-                    $"@__trulic_match_subject1 is Box.Variants.Wide {{ W: {host} __m }} && {exact}",
+                    $"((global::Trulic.Runtime.Rational)(@__trulic_match_subject0)) {exact}",
+                    $"@__trulic_match_subject1 is global::Test.Compare.Box.Variants.Wide __m && ((global::Trulic.Runtime.Rational)(__m.W)) {exact}",
                 ],
                 conditions);
         }
@@ -1710,8 +1710,8 @@ public class CSharpEmitterTests
             Assert.Empty(CSharpSyntaxTree.ParseText(file.SourceText).GetDiagnostics());
 
         // Integer column compares long directly without Rational.ParseExact("1") / ("2") on band.
-        Assert.Contains("@__trulic_match_column0 is 1L && @__trulic_match_column1 is decimal __m0", combined, StringComparison.Ordinal);
-        Assert.Contains("@__trulic_match_column0 is 2L && @__trulic_match_column1 is decimal __m1", combined, StringComparison.Ordinal);
+        Assert.Contains("@__trulic_match_column0 is 1L && ((global::Trulic.Runtime.Rational)(@__trulic_match_column1)) >= ", combined, StringComparison.Ordinal);
+        Assert.Contains("@__trulic_match_column0 is 2L && ((global::Trulic.Runtime.Rational)(@__trulic_match_column1)) == ", combined, StringComparison.Ordinal);
         // Decimal and Rational columns/matches stay exact via Rational.ParseExact / Rational arithmetic.
         Assert.Contains("Rational.ParseExact(\"0.5\")", combined, StringComparison.Ordinal);
         Assert.Contains("Rational.ParseExact(\"0.123456789012345678901234567891\")", combined, StringComparison.Ordinal);

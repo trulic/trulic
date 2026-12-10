@@ -149,8 +149,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var rewritten = UfcsRewriter.RewriteModule(
             synthetic,
             allModules: rewriteScope,
-            moduleLookup: UfcsRewriter.BuildModuleLookup(rewriteScope),
-            calleeEmits: UfcsRewriter.BuildCalleeEmits(rewriteScope));
+            moduleLookup: ModuleVisibility.BuildModuleLookup(rewriteScope),
+            calleeEmits: ModuleVisibility.BuildCalleeEmits(rewriteScope));
         var enclosing = FunctionNamed(rewritten, subjectName);
         if (enclosing is null) return Refused("the rewritten target function cannot be resolved");
         var where = edited is { Index: var checkIndex }

@@ -449,7 +449,7 @@ public class TypeUnionE2ETests
         Assert.Equal(["card: Pass", "bill: Pass", "invoice: Pass", "total: Pass", "named: Pass"], RunClean(source));
         var emitted = string.Concat(EmittedSources(source));
         Assert.DoesNotContain("{ Case: ", emitted, StringComparison.Ordinal);
-        Assert.Contains("{ Value: ", emitted, StringComparison.Ordinal);
+        Assert.Contains(".Value is ", emitted, StringComparison.Ordinal);
     }
 
     /// <summary>

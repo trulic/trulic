@@ -233,7 +233,7 @@ public static class IntentInferrer
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
 
-        var visibleFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
+        var visibleFunctions = ModuleVisibility.VisibleDeclarations(module, allModules, moduleLookup)
             .Where(v => v.Decl is FunctionDecl)
             .Select(v => ((FunctionDecl)v.Decl, v.Owner))
             .ToList();

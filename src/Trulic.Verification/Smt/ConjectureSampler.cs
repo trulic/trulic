@@ -56,7 +56,7 @@ public sealed partial class ConjectureSampler
         => Sample(
             conjecture, enclosingFunction, module, ModuleAnalysis.Build(module), seed, caseCount,
             RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
-                module, calleeEmits: UfcsRewriter.BuildCalleeEmits([module]))));
+                module, calleeEmits: ModuleVisibility.BuildCalleeEmits([module]))));
 
     internal static Result Sample(
         ForallBlock conjecture,
@@ -1651,7 +1651,7 @@ public sealed partial class ConjectureSampler
 
         private object EvalUnary(UnaryExpr u, Dictionary<string, object> env)
         {
-            if (ExpressionTypes.AsNumericLiteral(u) is { } literal
+            if (LiteralShapes.AsNumericLiteral(u) is { } literal
                 && _analysis?.Typed.TypeOf(u)?.Type is { } type && _analysis.BaseTypeName(type) == "Decimal")
                 return ExactRepresentation(Trulic.Runtime.Rational.ParseExact("-" + literal.RawValue), asDecimal: true);
             var v = Eval(u.Operand, env);
