@@ -1,31 +1,31 @@
-using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
+/// <summary>Writes a trait as a C# interface on an <see cref="IndentedCodeWriter"/>. Its fields, in order, come from the
+/// trait's <see cref="CoreTrait"/>; field types and docs from the syntax each field lowers.</summary>
 public static class TraitEmitter
 {
     public static string Emit(TraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null) =>
-        Emit(decl, docCrefs, new CodeGenSession());
+        Emit(decl, docCrefs, CodeGenSession.ForDeclarations(null, [decl]));
 
     internal static string Emit(TraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs, CodeGenSession session)
     {
-        var sb = new StringBuilder();
-        var ifaceName = EmittedTypeNames.ForTrait(decl.Name);
-
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
-        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} interface {ifaceName}");
-        sb.AppendLine("{");
-
-        foreach (var field in decl.Fields)
+        var core = session.CoreDeclaration<CoreTrait>(decl.Name);
+        if (!core.Fields.Select(field => field.Name).SequenceEqual(decl.Fields.Select(field => field.Name), StringComparer.Ordinal))
+            throw new InvalidOperationException($"the fields of the trait '{decl.Name}' lower to other fields");
+        var writer = new IndentedCodeWriter();
+        writer.WriteRendered(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
+        using (writer.Block($"{decl.Visibility.CSharpAccessibility()} interface {EmittedTypeNames.ForTrait(decl.Name)}"))
         {
-            var fieldType = session.Common.ResolveType(field.Type);
-            sb.Append(CommonEmitter.EmitDocComment(field.Doc, "    ", docCrefs));
-            sb.AppendLine($"    {fieldType} {field.Name} {{ get; }}");
+            foreach (var field in decl.Fields)
+            {
+                writer.WriteRendered(CommonEmitter.EmitDocComment(field.Doc, writer.CurrentIndent, docCrefs));
+                writer.WriteLine($"{session.Common.ResolveType(field.Type)} {field.Name} {{ get; }}");
+            }
         }
-
-        sb.AppendLine("}");
-        return sb.ToString();
+        return writer.ToString();
     }
 }

@@ -1,59 +1,60 @@
-using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
+/// <summary>Writes a tag as a C# attribute class on an <see cref="IndentedCodeWriter"/>. Its fields and whether it
+/// propagates come from the tag's <see cref="CoreTag"/>; field types and the blocks it names from its syntax.</summary>
 public static class TagEmitter
 {
-    public static string Emit(TagDecl decl) => Emit(decl, new CodeGenSession());
+    public static string Emit(TagDecl decl) => Emit(decl, CodeGenSession.ForDeclarations(null, [decl]));
 
     internal static string Emit(TagDecl decl, CodeGenSession session)
     {
-        var sb = new StringBuilder();
-        var name = decl.Name;
+        var core = session.CoreDeclaration<CoreTag>(decl.Name);
+        if (!core.Fields.Select(field => field.Name).SequenceEqual(decl.Fields.Select(field => field.Name), StringComparer.Ordinal))
+            throw new InvalidOperationException($"the fields of the tag '{decl.Name}' lower to other fields");
+        var writer = new IndentedCodeWriter();
+        var name = EmittedTypeNames.ForTag(decl.Name);
 
-        sb.AppendLine($"[{EmittedFrameworkTypeNames.AttributeUsageAttribute}({EmittedFrameworkTypeNames.AttributeTargets}.Property | {EmittedFrameworkTypeNames.AttributeTargets}.Parameter | {EmittedFrameworkTypeNames.AttributeTargets}.Class, AllowMultiple = false)]");
-        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine($"[{EmittedFrameworkTypeNames.AttributeUsageAttribute}({EmittedFrameworkTypeNames.AttributeTargets}.Property | {EmittedFrameworkTypeNames.AttributeTargets}.Parameter | {EmittedFrameworkTypeNames.AttributeTargets}.Class, AllowMultiple = false)]");
+        writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        var blocks = decl.Blocks.Count > 0
+            ? $"public string[] Blocks => new[] {{ {string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""))} }};"
+            : null;
 
         if (decl.Fields.Count > 0)
         {
             var paramList = string.Join(", ", decl.Fields.Select(f =>
                 $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.ToCamelCase(f.Name)}"));
-            var propAssignments = decl.Fields.Select(f =>
-                $"    public {session.Common.ResolveType(f.Type)} {f.Name} {{ get; }} = {CSharpSpelling.ToCamelCase(f.Name)};");
-
-            sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)}({paramList}) : {EmittedFrameworkTypeNames.Attribute}");
-            sb.AppendLine("{");
-            foreach (var prop in propAssignments)
-                sb.AppendLine(prop);
-            if (decl.Propagates)
+            using (writer.Block($"public sealed class {name}({paramList}) : {EmittedFrameworkTypeNames.Attribute}"))
             {
-                sb.AppendLine();
-                sb.AppendLine("    public bool Propagates => true;");
+                foreach (var field in decl.Fields)
+                    writer.WriteLine($"public {session.Common.ResolveType(field.Type)} {field.Name} {{ get; }} = {CSharpSpelling.ToCamelCase(field.Name)};");
+                if (core.Propagates)
+                {
+                    writer.WriteLine();
+                    writer.WriteLine("public bool Propagates => true;");
+                }
+                if (blocks is not null)
+                {
+                    writer.WriteLine();
+                    writer.WriteLine(blocks);
+                }
             }
-            if (decl.Blocks.Count > 0)
-            {
-                var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
-                sb.AppendLine();
-                sb.AppendLine($"    public string[] Blocks => new[] {{ {blocksLiteral} }};");
-            }
-            sb.AppendLine("}");
         }
         else
         {
-            sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)} : {EmittedFrameworkTypeNames.Attribute}");
-            sb.AppendLine("{");
-            if (decl.Propagates)
-                sb.AppendLine("    public bool Propagates => true;");
-            if (decl.Blocks.Count > 0)
+            using (writer.Block($"public sealed class {name} : {EmittedFrameworkTypeNames.Attribute}"))
             {
-                var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
-                sb.AppendLine($"    public string[] Blocks => new[] {{ {blocksLiteral} }};");
+                if (core.Propagates)
+                    writer.WriteLine("public bool Propagates => true;");
+                if (blocks is not null)
+                    writer.WriteLine(blocks);
             }
-            sb.AppendLine("}");
         }
 
-        return sb.ToString();
+        return writer.ToString();
     }
 }

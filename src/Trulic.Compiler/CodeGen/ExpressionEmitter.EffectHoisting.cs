@@ -61,7 +61,7 @@ internal sealed partial class ExpressionEmitSession
             string matchText;
             try
             {
-                matchText = EmitMatch(handlingMatch);
+                matchText = EmitDecisionValue(handlingMatch);
             }
             catch
             {

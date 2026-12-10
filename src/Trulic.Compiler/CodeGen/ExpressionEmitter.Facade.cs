@@ -18,10 +18,10 @@ public static partial class ExpressionEmitter
     }
 
     public static string Emit(AstNode node) =>
-        new CodeGenSession().Expressions.Emit(node);
+        CodeGenSession.ForExpression(node).Expressions.Emit(node);
 
     public static string EmitCoerced(AstNode expr, TypeRef? targetType, bool typeUntypedNone = false) =>
-        new CodeGenSession().Expressions.EmitCoerced(expr, targetType, typeUntypedNone);
+        CodeGenSession.ForExpression(expr).Expressions.EmitCoerced(expr, targetType, typeUntypedNone);
 
     public static string EmitAliasLift(string expr, TypeRef? declaredType) =>
         new CodeGenSession().Expressions.EmitAliasLift(expr, declaredType);
@@ -62,9 +62,6 @@ public static partial class ExpressionEmitter
 
     internal static bool ReceiverStaysBare(AstNode receiver) =>
         ExpressionEmitSession.ReceiverStaysBare(receiver);
-
-    internal static string BuildDeepWith(string root, IReadOnlyList<string> path, string value) =>
-        ExpressionEmitSession.BuildDeepWith(root, path, value);
 
     internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
         ExpressionEmitSession.TypeUnionValuePattern(union, casePattern);

@@ -342,9 +342,17 @@ internal sealed partial class CoreLowerer
                     return;
                 var (isMap, element) = CollectionElement(fieldBase);
                 var batches = GroupIndexedItems(indexedRun);
-                for (var batchIndex = 0; batchIndex < batches.Count; batchIndex++)
+                // Every item reads its element from the collection the update starts from, not from the items set
+                // before it, so the collection is bound once and read by each item that rebuilds an element.
+                if (batches.Exists(batch => batch[0].Path.Length > 1) && current is not CoreLocalRef)
                 {
-                    var batch = batches[batchIndex];
+                    var colLocal = Declare("collection", fieldBase ?? current.Type, CoreLocalKind.Temporary, key: null);
+                    statements.Add(new CoreLet(at, colLocal, current));
+                    current = new CoreLocalRef(at, colLocal.Type, colLocal);
+                }
+                var start = current;
+                foreach (var batch in batches)
+                {
                     var first = batch[0];
                     var elemAt = CoreOrigin.Of(first.Written);
                     var position = LowerExpr(first.Path[0].Index!);
@@ -355,14 +363,6 @@ internal sealed partial class CoreLowerer
                     }
                     else
                     {
-                        // Bind the collection and index to temporaries so element reads and updates share references
-                        // rather than duplicating subtrees.
-                        if (current is not CoreLocalRef)
-                        {
-                            var colLocal = Declare("collection", fieldBase ?? current.Type, CoreLocalKind.Temporary, key: null);
-                            statements.Add(new CoreLet(at, colLocal, current));
-                            current = new CoreLocalRef(at, colLocal.Type, colLocal);
-                        }
                         if (position is not (CoreLocalRef or CoreLiteral))
                         {
                             var idxLocal = Declare("index", position.Type, CoreLocalKind.Temporary, key: null);
@@ -371,7 +371,7 @@ internal sealed partial class CoreLowerer
                         }
                         var elemResolution = element is null ? null : _analysis.ResolveBaseType(element);
                         var elemBase = elemResolution?.Base ?? element;
-                        var elemRead = UnwrapAliasIfNeeded(elemAt, elemBase, elemResolution, new CoreIndex(elemAt, element, current, position));
+                        var elemRead = UnwrapAliasIfNeeded(elemAt, elemBase, elemResolution, new CoreIndex(elemAt, element, start, position));
                         var subUpdates = batch.Select(item => item with { Path = item.Path.RemoveAt(0) }).ToList();
                         var elemUpdate = BuildUpdate(elemAt, elemBase, elemRead, subUpdates, RecheckOf(elemBase, land: false));
                         replacement = WrapAliasIfNeeded(elemAt, element, elemResolution, elemUpdate);
@@ -379,12 +379,6 @@ internal sealed partial class CoreLowerer
                     current = isMap
                         ? new CoreMapUpdate(elemAt, fieldBase, current, position, replacement)
                         : new CoreListUpdate(elemAt, fieldBase, current, position, replacement);
-                    if (batchIndex + 1 < batches.Count)
-                    {
-                        var nextCol = Declare("collection", fieldBase ?? current.Type, CoreLocalKind.Temporary, key: null);
-                        statements.Add(new CoreLet(elemAt, nextCol, current));
-                        current = new CoreLocalRef(elemAt, nextCol.Type, nextCol);
-                    }
                 }
                 indexedRun.Clear();
             }

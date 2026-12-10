@@ -192,6 +192,11 @@ internal sealed partial class CoreLowerer
     private CoreOperation LowerDecoratedOperation(TransitionEntry folded, BoundTransitions transitions, MachineShape shape)
     {
         var decoration = transitions.Entries.FirstOrDefault(entry => entry.Name == folded.Name && entry.Clauses is not null);
+        // A module whose decorations were folded before it was bound holds the clauses on each inherited arrow.
+        var expanded = decoration is null
+            ? transitions.Entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, folded))
+              ?? transitions.Entries.FirstOrDefault(entry => entry.Name == folded.Name && entry.Arrows.Any(Inherited))
+            : null;
         var origin = CoreOrigin.Of(decoration?.Syntax ?? folded);
         CoreLocal? state = null;
         using var body = Enter(new BodyScope(null, at => new CoreLocalRef(at, state!.Type, state), transitions.CapabilitiesInForce));
@@ -201,7 +206,8 @@ internal sealed partial class CoreLowerer
         for (var i = 0; i < folded.Params.Count; i++)
         {
             var written = folded.Params[i];
-            var own = decoration?.Parameters.FirstOrDefault(parameter => parameter.Name == written.Name);
+            var own = decoration?.Parameters.FirstOrDefault(parameter => parameter.Name == written.Name)
+                ?? (expanded is not null && i < expanded.Parameters.Length ? expanded.Parameters[i] : null);
             parameters.Add(i >= lent && own is not null
                 ? Declare(own.Name, own.Type.Type, CoreLocalKind.Parameter, own.Syntax)
                 : Declare(written.Name, _analysis.Typed.TypeOf(written.Type) ?? _analysis.BindType(written.Type), CoreLocalKind.Parameter, key: null));
@@ -217,7 +223,7 @@ internal sealed partial class CoreLowerer
             [stateValue, .. parameters.Take(lent).Select(parameter => (CoreExpr)new CoreLocalRef(origin, parameter.Type, parameter)),
              .. unionCapabilities.Select(name => (CoreExpr)new CoreCapabilityRef(origin, null, name))]);
         var moved = Declare("moved", shape.StateType, CoreLocalKind.Temporary, key: null);
-        var clauses = decoration?.Clauses;
+        var clauses = decoration?.Clauses ?? expanded?.Arrows.FirstOrDefault(Inherited);
         var checks = (clauses?.Checks ?? []).Select(LowerCheck).ToImmutableArray();
         var arm = new CoreTransitionArm(
             origin, 0, TransitionChains.Any, new CoreTrue(origin), [], null, checks,
@@ -227,6 +233,8 @@ internal sealed partial class CoreLowerer
             origin, folded.Name, CoreOperationKind.Transition, state, parameters.ToImmutable(), transitions.CapabilitiesInForce,
             new CoreDelegation(origin, moved, call, lent), [arm], null, [], _scope.Locals);
     }
+
+    private static bool Inherited(BoundTransitionArrow arrow) => arrow.Syntax is TransitionArrow { Inherited: true };
 
     private IReadOnlyList<string> FoldedUnionCapabilities(BoundType? union) =>
         (union is null ? null : _analysis.ResolvedDeclarationOf(union)?.Declaration) is UnionDecl { Transitions: { } block }

@@ -11,7 +11,7 @@
             {
                 return self.Status switch
                 {
-                    Status.Variants.Draft => (((__line = 22) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(self with { Status = ((__line = 22) >= 0 ? Status.Active : throw new global::System.InvalidOperationException()), Nested = self.Nested with { Leaf = self.Nested.Leaf with { Note = ((__line = 23) >= 0 ? "done" : throw new global::System.InvalidOperationException()) } } }) : throw new global::System.InvalidOperationException()),
+                    Status.Variants.Draft => (((__line = 22) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(self with { Status = ((__line = 22) >= 0 ? Status.Active : throw new global::System.InvalidOperationException()), Nested = (self.Nested with { Leaf = (self.Nested.Leaf with { Note = ((__line = 23) >= 0 ? "done" : throw new global::System.InvalidOperationException()) }) }) }) : throw new global::System.InvalidOperationException()),
                     _ => global::Trulic.Runtime.Result.Error<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Complete")),
                 };
             }

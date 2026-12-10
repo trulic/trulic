@@ -1033,6 +1033,160 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    /// <summary>A <c>with</c> that sets items of a list or entries of a map through indexes written differently reads
+    /// each item from the collection it starts from, so when the indexes meet the item written last is kept whole; and a
+    /// <c>match</c> or a <c>table</c> gives an index, a key or a value inside the update.</summary>
+    [Fact]
+    public void IndexedWithUpdates_ReadEachItemFromTheStart_AndTakeDecisionsInAnyPosition()
+    {
+        var source = """
+            module Test.IndexedWith
+
+            error RangeError {
+              Inverted
+            }
+
+            shape Range {
+              Low: Integer
+              High: Integer
+
+              check Low <= High rejects RangeError.Inverted
+            }
+
+            shape Sheet {
+              Items: List<Range>
+              Named: Map<String, Range>
+            }
+
+            pure Two(sheet: Sheet, i: Integer, j: Integer): Sheet
+              verify "apart" {
+                (Sheet { Items: [Range { Low: 0, High: 5 }, Range { Low: 0, High: 5 }], Named: Map { } }, 0, 1) == Sheet { Items: [Range { Low: 1, High: 5 }, Range { Low: 0, High: 2 }], Named: Map { } }
+              }
+              verify "same" {
+                (Sheet { Items: [Range { Low: 0, High: 5 }], Named: Map { } }, 0, 0) == Sheet { Items: [Range { Low: 0, High: 2 }], Named: Map { } }
+              }
+            {
+              return sheet with { Items[i].Low: 1, Items[j].High: 2 };
+            }
+
+            pure Keys(sheet: Sheet, a: String, b: String): Sheet
+              verify "key" {
+                (Sheet { Items: [], Named: Map { "x": Range { Low: 0, High: 5 } } }, "x", "x") == Sheet { Items: [], Named: Map { "x": Range { Low: 0, High: 4 } } }
+              }
+            {
+              return sheet with { Named[a].Low: 1, Named[b].High: 4 };
+            }
+
+            pure Pick(sheet: Sheet, kind: Integer, wide: Boolean): Sheet
+              verify "wide" {
+                (Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 0 }], Named: Map { } }, 0, true) == Sheet { Items: [Range { Low: 0, High: 9 }, Range { Low: 0, High: 0 }], Named: Map { } }
+              }
+              verify "narrow" {
+                (Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 0 }], Named: Map { } }, 4, false) == Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 1 }], Named: Map { } }
+              }
+            {
+              return sheet with {
+                Items[match kind { 0 => 0, _ => 1 }].High: table (kind, wide) {
+                  (0, true) => 9
+                  (_, _)    => match wide { true => 5, false => 1 }
+                },
+              };
+            }
+            """;
+
+        Assert.Equal(
+            ["apart: Pass", "same: Pass", "key: Pass", "wide: Pass", "narrow: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    [Fact]
+    public void VerifyRow_WithItInValueOrIndex_AndTransitionWithDottedFieldPath_RunCleanly()
+    {
+        var source = """
+            module Test.WithSpanPreservation
+
+            shape Box { N: Integer }
+            shape Bag { Items: List<Integer> }
+            shape Meta {
+              Count: Integer
+              Index: Integer
+            }
+            union State {
+              Open
+              Done
+            }
+
+            shape Machine {
+              Status: State
+              Count: Integer
+              Items: List<Integer>
+              Meta: Meta
+
+              transitions on Status {
+                Step {
+                  Open => Done with {
+                    Count: Meta.Count,
+                    Items: (Bag { Items: Items } with { Items[Meta.Index]: Meta.Count }).Items
+                  }
+                }
+                verify "transition" {
+                  Step(Machine { Status: State.Open, Count: 0, Items: [0, 0], Meta: Meta { Count: 9, Index: 1 } })
+                    is { Status: State.Done, Count: 9, Items: [0, 9] }
+                }
+              }
+            }
+
+            pure Id(n: Integer): Integer
+              verify "value" {
+                (1) == (Box { N: 0 } with { N: it(1) }).N
+              }
+              verify "index" {
+                (7) == (Bag { Items: [0, 0] } with { Items[it(0)]: 7 }).Items[0]
+              }
+            {
+              return n;
+            }
+            """;
+
+        Assert.Equal(
+            ["value: Pass", "index: Pass", "transition: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    [Fact]
+    public void WithValue_HiddenQualifiedVariantConstruction_RunsCleanly()
+    {
+        var dep = """
+            module Test.HiddenVariantDep
+
+            union Choice {
+              Tag(A: Integer)
+            }
+
+            shape Holder {
+              Value: Choice
+            }
+            """;
+
+        var caller = """
+            module Test.HiddenVariantCaller
+            import Test.HiddenVariantDep as Dep { Holder }
+
+            pure Swap(h: Holder): Holder
+              verify "hidden" {
+                (Holder { Value: Dep.Choice.Tag { A: 1 } })
+                  == Holder { Value: Dep.Choice.Tag { A: 2 } }
+              }
+            {
+              return h with { Value: Dep.Choice.Tag { A: 2 } };
+            }
+            """;
+
+        Assert.Equal(
+            ["hidden: Pass"],
+            ListSlotElementGridTests.RunRows([dep, caller], withActual: false));
+    }
+
     /// <summary>Each check of a shape reads the fields its condition reads, by name or inside a lambda, and a
     /// construction in a function that rejects takes the first check its fields fail.</summary>
     [Fact]

@@ -14,11 +14,15 @@ internal sealed partial class ExpressionEmitSession
 {
     private readonly record struct OrderedSubject(string Type, string Name, string Value, string? AfterBind = null);
 
-    private readonly record struct OrderedArm(int Index, Func<string> Test, AstNode Body);
+    /// <summary>An arm or a row a decision tests in order: <see cref="Test"/> tests the bound scrutinees, and
+    /// <see cref="Pattern"/> is the pattern a direct <c>switch</c> over the one scrutinee writes.</summary>
+    private readonly record struct OrderedArm(int Index, Func<string> Test, AstNode Body, Func<string> Pattern);
 
-    /// <summary>A <c>match</c> or a <c>table</c> in a statement position, staged from the decision it lowers to: the
-    /// scrutinees it binds, the arms it tests in order, its branch site, and the flag that records an arm was taken.</summary>
-    private sealed record StagedDecision(int BranchId, IReadOnlyList<OrderedSubject> Subjects, IReadOnlyList<OrderedArm> Arms, string? Matched);
+    /// <summary>A <c>match</c> or a <c>table</c> staged from the decision it lowers to: the scrutinees it binds, the arms
+    /// it tests in order, its branch site, and the flag that records an arm was taken. A <see cref="Direct"/> decision
+    /// over one boolean scrutinee binds no scrutinee and switches on its value.</summary>
+    private sealed record StagedDecision(
+        int BranchId, IReadOnlyList<OrderedSubject> Subjects, IReadOnlyList<OrderedArm> Arms, string? Matched, bool Direct = false);
 
     /// <summary>Writes a <c>match</c> or a <c>table</c> whose value the body returns: each live arm or row tests the
     /// scrutinees in a block of its own and returns its value.</summary>
@@ -72,8 +76,10 @@ internal sealed partial class ExpressionEmitSession
     }
 
     /// <summary>Stages <paramref name="written"/> from <paramref name="decision"/>: a <c>match</c> binds its one
-    /// scrutinee and a <c>table</c> one per column, and each live arm or row takes the branch that lowers it.</summary>
-    private StagedDecision StageDecision(CoreDecision decision, AstNode written, bool flagged)
+    /// scrutinee and a <c>table</c> one per column, and each live arm or row takes the branch that lowers it. In a value
+    /// position (<paramref name="value"/>) a decision over one boolean scrutinee with a <c>true</c> and a <c>false</c>
+    /// arm stays direct.</summary>
+    private StagedDecision StageDecision(CoreDecision decision, AstNode written, bool flagged, bool value = false)
     {
         var branchId = _emitBranchTracking ? NextBranchId() : 0;
         switch (written)
@@ -82,6 +88,19 @@ internal sealed partial class ExpressionEmitSession
             {
                 var liveArms = LiveArms(match);
                 if (_emitBranchTracking) RecordMatchSite(branchId, match, liveArms);
+                if (value)
+                {
+                    var held = EmitMatchSubject(match);
+                    if (CanEmitDirectBooleanSwitch(match, liveArms))
+                        return new StagedDecision(
+                            branchId, [new OrderedSubject(string.Empty, string.Empty, held)],
+                            Branched(decision, MatchArms(match, liveArms, held)), Matched: null, Direct: true);
+                    var heldName = NextMatchTemp("subject");
+                    var heldSubject = new OrderedSubject(
+                        MatchSubjectType(match), heldName, held,
+                        HandlingIntentMergeStatement(decision.Handling is { SubjectEmits: true }, heldName));
+                    return new StagedDecision(branchId, [heldSubject], Branched(decision, MatchArms(match, liveArms, heldName)), Matched: null);
+                }
                 var subjectName = NextMatchTemp("subject");
                 var matched = flagged ? NextMatchTemp("matched") : null;
                 var subject = new OrderedSubject(
@@ -93,6 +112,11 @@ internal sealed partial class ExpressionEmitSession
             {
                 var liveRows = LiveRows(table);
                 if (_emitBranchTracking) RecordTableSite(branchId, table, liveRows);
+                if (value && CanEmitDirectBooleanTable(table, liveRows))
+                {
+                    var input = new OrderedSubject(string.Empty, string.Empty, Emit(table.InputVars[0]));
+                    return new StagedDecision(branchId, [input], Branched(decision, TableRows(table, liveRows, [input])), Matched: null, Direct: true);
+                }
                 var subjects = TableSubjects(table);
                 var matched = flagged ? NextMatchTemp("matched") : null;
                 return new StagedDecision(branchId, subjects, Branched(decision, TableRows(table, liveRows, subjects)), matched);
@@ -121,23 +145,40 @@ internal sealed partial class ExpressionEmitSession
         }
     }
 
-    private string EmitOrderedValue(
-        IReadOnlyList<OrderedSubject> subjects, IReadOnlyList<OrderedArm> arms,
-        string resultType, int branchId, Func<AstNode, string>? emitBody)
+    /// <summary>A <c>match</c> or a <c>table</c> in a value position, from the decision it lowers to. A direct
+    /// decision switches on its scrutinee; any other binds its scrutinees in a lambda whose first live arm or row whose
+    /// test holds returns its value. <paramref name="emitArm"/> writes each arm's value, by default at the slot the
+    /// decision fills; <paramref name="resultType"/> is the type the lambda returns, by default that slot's or the join
+    /// of the arms.</summary>
+    private string EmitDecisionValue(AstNode written, Func<AstNode, string>? emitArm = null, string? resultType = null)
     {
+        var decision = _session.Nodes.DecisionOf(written);
+        var slot = TakeBranchSlot() ?? (emitArm is null ? UntargetedJoinOf(written) : null);
+        if (emitArm is null && slot is not null)
+            emitArm = body => EmitBranchValue(body, slot);
+        var staged = StageDecision(decision, written, flagged: false, value: true);
+        if (staged.Direct)
+        {
+            var arms = staged.Arms.Select(arm =>
+                $"{arm.Pattern()} => " + EmitRecordedOutcome(staged.BranchId, arm.Index, arm.Body, emitArm));
+            return $"({staged.Subjects[0].Value} switch {{ {string.Join(", ", arms)} }})";
+        }
+        resultType ??= slot is { } target
+            ? Common.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
+            : BranchResultType(written, [.. staged.Arms.Select(arm => arm.Body)]);
         var sb = new StringBuilder();
         sb.Append($"((global::System.Func<{resultType}>)(() =>\n");
         sb.AppendLine("        {");
-        foreach (var subject in subjects)
+        foreach (var subject in staged.Subjects)
         {
             sb.AppendLine($"            {subject.Type} {subject.Name} = {subject.Value};");
             if (subject.AfterBind is not null)
                 sb.AppendLine($"            {subject.AfterBind}");
         }
-        foreach (var arm in arms)
+        foreach (var arm in staged.Arms)
         {
             var test = arm.Test();
-            var recordedBody = EmitRecordedOutcome(branchId, arm.Index, arm.Body, emitBody);
+            var recordedBody = EmitRecordedOutcome(staged.BranchId, arm.Index, arm.Body, emitArm);
             sb.AppendLine("            {");
             sb.AppendLine($"                if ({test})");
             sb.AppendLine("                {");
@@ -156,7 +197,7 @@ internal sealed partial class ExpressionEmitSession
         {
             var (pattern, guard) = EmitArm(() => EmitArmPattern(match, live.Arm.Pattern), live.Arm.Guard);
             return IndependentArmTest(match, live.Arm.Pattern, subjectName, pattern, guard);
-        }, live.Arm.Body))];
+        }, live.Arm.Body, () => EmitArmPattern(match, live.Arm.Pattern)))];
 
     private static string IndependentTest(bool handled, AstNode sourcePattern, string subject, string pattern) =>
         pattern == "_" ? "true"
@@ -215,7 +256,7 @@ internal sealed partial class ExpressionEmitSession
                 .ToList();
             var test = tests.Count == 0 ? "true" : string.Join(" && ", tests);
             return when.Length == 0 ? test : $"{test} && ({when[6..]})";
-        }, live.Row.Result))];
+        }, live.Row.Result, () => EmitPatternOver(live.Row.Patterns[0], table.InputVars[0], ColumnType(table, 0))))];
 
     private static bool CanEmitDirectBooleanTable(TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows)
     {
@@ -228,31 +269,5 @@ internal sealed partial class ExpressionEmitSession
             .Where(literal => literal.Kind == LiteralKind.Boolean)
             .Select(literal => literal.RawValue), StringComparer.Ordinal);
         return values.SetEquals(["true", "false"]);
-    }
-
-    private string EmitTable(TableExpr table, Func<AstNode, string>? emitResult = null,
-        string? orderedResultType = null)
-    {
-        var slot = TakeBranchSlot() ?? (emitResult is null ? UntargetedJoinOf(table) : null);
-        if (emitResult is null && slot is not null)
-            emitResult = body => EmitBranchValue(body, slot);
-        // #42: one branch id per table, one outcome per live row.
-        var branchId = _emitBranchTracking ? NextBranchId() : 0;
-        var liveRows = LiveRows(table);
-        if (_emitBranchTracking) RecordTableSite(branchId, table, liveRows);
-        if (CanEmitDirectBooleanTable(table, liveRows))
-        {
-            var input = Emit(table.InputVars[0]);
-            var rows = liveRows.Select(live =>
-                $"{EmitPatternOver(live.Row.Patterns[0], table.InputVars[0], ColumnType(table, 0))} => "
-                + EmitRecordedOutcome(branchId, live.Index, live.Row.Result, emitResult));
-            return $"({input} switch {{ {string.Join(", ", rows)} }})";
-        }
-
-        var subjects = TableSubjects(table);
-        var resultType = orderedResultType ?? (slot is { } target
-            ? Common.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
-            : BranchResultType(table, [.. liveRows.Select(live => live.Row.Result)]));
-        return EmitOrderedValue(subjects, TableRows(table, liveRows, subjects), resultType, branchId, emitResult);
     }
 }

@@ -53,6 +53,7 @@ internal sealed class ManifestEmitSession
         var sourceExpressionTypes = prepared?.SourceExpressionTypes
             ?? Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
         var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
+        _session.Core = prepared?.Core ?? CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(module, rewriteScope ?? [module]));
         _authoredPredicates = AuthoredPredicates(module);
         _emittedCases = EmittedCases(module, sourceAnalysis);
         var declaringNamespaces = prepared?.BoundTypeNamespaces

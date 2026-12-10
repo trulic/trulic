@@ -520,6 +520,21 @@ public sealed class CoreLowererTests
         Assert.Equal("Go(self#0): self#0 is Gate.Open => Gate.Closed", Operation(Assert.Single(gate.Operations)));
     }
 
+    /// <summary>A module whose decorations were folded before it is bound, as the code generator binds it, lowers each
+    /// decorating transition with the clauses the written block gives it.</summary>
+    [Fact]
+    public void DecoratingTransitions_OfAnExpandedModule_KeepTheirClauses()
+    {
+        var expanded = TransitionDecoration.Expand([TrulicParser.Parse(Machines)])[0];
+        var module = CoreLowerer.Lower(HirBinder.Bind(expanded, [expanded]));
+        var go = Assert.Single(Declaration<CoreShape>(module, "Desk").Transitions!.Operations);
+
+        Assert.Equal(Operation(Assert.Single(Declaration<CoreShape>(Lower(Machines), "Desk").Transitions!.Operations)), Operation(go));
+        Assert.Equal(
+            "Go(self#0): _ check self#0.Active else self#0.Problem => self#0 with { Gate: moved#1, Moves: (self#0.Moves + 1) } keeps [Problem, Active]",
+            Operation(go));
+    }
+
     [Fact]
     public void Facts_DispatchOnTheFactsCase_AndBindTheFact()
     {
@@ -997,6 +1012,49 @@ public sealed class CoreLowererTests
         var many = Function(chainSource, "Many");
         var nodes = CoreWalk.DescendantsAndSelf(many.Body!).Count();
         Assert.True(nodes < 1000, $"expected linear core tree for 25 chained updates, got {nodes} nodes");
+    }
+
+    /// <summary>Items written with different indexes each read their element from the collection the update starts
+    /// from, so when the indexes meet at run time the item written last is kept whole.</summary>
+    [Fact]
+    public void IndexedItems_EachReadTheCollectionTheUpdateStartsFrom()
+    {
+        const string source = """
+            module Core.AliasingIndexes
+
+            shape Item {
+              Low: Integer
+              High: Integer
+            }
+
+            shape Sheet {
+              Items: List<Item>
+            }
+
+            pure Both(sheet: Sheet, i: Integer, j: Integer): Sheet
+              verify "same item" {
+                (Sheet { Items: [Item { Low: 0, High: 0 }] }, 0, 0) == Sheet { Items: [Item { Low: 0, High: 2 }] }
+              }
+            {
+              return sheet with { Items[i].Low: 1, Items[j].High: 2 };
+            }
+            """;
+        var outer = Assert.IsType<CoreRecordUpdate>(Returned(Function(source, "Both")));
+        var block = Assert.IsType<CoreBlock>(outer.Updates.Single().Value);
+        var start = Assert.IsType<CoreLet>(Assert.Single(block.Statements)).Local;
+        var last = Assert.IsType<CoreListUpdate>(block.Result);
+        var first = Assert.IsType<CoreListUpdate>(last.List);
+        Assert.Equal(start, Assert.IsType<CoreLocalRef>(first.List).Local);
+
+        Assert.Equal(
+            [("i", "Low"), ("j", "High")],
+            new[] { first, last }.Select(update =>
+            {
+                var item = Assert.IsType<CoreRecordUpdate>(update.Value);
+                var read = Assert.IsType<CoreIndex>(item.Receiver);
+                Assert.Equal(start, Assert.IsType<CoreLocalRef>(read.Collection).Local);
+                return (Assert.IsType<CoreLocalRef>(read.Index).Local.SourceName, item.Updates.Single().Field!);
+            }));
     }
 
     [Fact]
