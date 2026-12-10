@@ -62,6 +62,58 @@ public class ManifestCoreRowE2ETests
     }
 
     /// <summary>
+    /// Only a check refusing the expected record makes the row compare with the value as written. A value inside the
+    /// record that throws for another reason, such as an overflowing call, leaves the row unverified, whether the row
+    /// expects the record or expects its absence.
+    /// </summary>
+    [Fact]
+    public void AnExpectedRecordWhoseFieldThrows_LeavesTheRowUnverified_WhileARefusedOneFailsOrPasses()
+    {
+        const string source = """
+            module Probe.Thrown
+
+            error RadiusError {
+              NotPositive
+            }
+
+            type Radius: Integer
+              check value > 0 rejects RadiusError.NotPositive
+
+            shape Box {
+              R: Radius
+              N: Integer
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "inc" { (1) == 2 }
+            {
+              return n + 1;
+            }
+
+            pure Make(): Box
+              verify "records" {
+                () == Box { R: 1, N: Inc(9223372036854775807) }
+                () is not Box { R: 1, N: Inc(9223372036854775807) }
+                () == Box { R: -1, N: 0 }
+                () is not Box { R: -1, N: 0 }
+                () == Box { R: 1, N: 0 }
+              }
+            {
+              return Box { R: 1, N: 0 };
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source)
+            .Where(row => row.Name.StartsWith("Make_", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(
+            [VerifyOutcome.Unverified, VerifyOutcome.Unverified, VerifyOutcome.Fail, VerifyOutcome.Pass, VerifyOutcome.Pass],
+            rows.Select(row => row.Outcome));
+        Assert.All(rows.Take(2), row => Assert.Contains("overflow", row.Context.Message, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
     /// A tag's arguments are written from the module's core IR into the attribute, in the order the tag declares its
     /// fields: a text with a quote, a negative number and a truth value each reach the host as written.
     /// </summary>

@@ -133,4 +133,14 @@ internal sealed partial class ExpressionEmitSession
 
     /// <summary>The C# spelling of <paramref name="type"/>, or <c>var</c> when it is unknown.</summary>
     internal string TypeName(BoundType? type) => CoreTypeName(type);
+
+    /// <summary>Writes each node of <paramref name="held"/> as the name it is held under until the result is
+    /// disposed.</summary>
+    internal IDisposable Holding(IEnumerable<(CoreExpr Node, string Name)> held)
+    {
+        var registered = new List<CoreExpr>();
+        foreach (var (node, name) in held)
+            Hold(node, name, registered);
+        return new Restore(() => ReleaseCoreHoisted(registered));
+    }
 }

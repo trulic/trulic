@@ -420,7 +420,8 @@ internal sealed class ManifestEmitSession
     /// <see cref="AliasType"/> by <see cref="Lift"/> when the value enters an alias whose checks may refuse it, or
     /// converted to <see cref="ComparisonType"/> when it is compared there.</summary>
     private readonly record struct Expectation(
-        string Raw, string RawType, string? AliasType, string? Lift = null, BoundType? ComparisonType = null)
+        string Raw, string RawType, string? AliasType, string? Lift = null, BoundType? ComparisonType = null,
+        IReadOnlyList<(string Type, string Name, string Expression)>? Inputs = null)
     {
         public bool Lifts => AliasType is not null;
     }
@@ -434,8 +435,15 @@ internal sealed class ManifestEmitSession
         }
         if (written is not null && RefusableBuild(value))
         {
+            var inputs = new List<(string Type, string Name, string Expression)>();
+            var held = new List<(CoreExpr Node, string Name)>();
+            StageInputs(value, guard: null, $"{local}Input", inputs, held);
+            string lifted;
+            using (Expressions.Holding(held))
+                lifted = Value(value);
             return new Expectation(
-                $"\"{Escape(TrulicExpressionFormatter.Format(written))}\"", "string", Expressions.TypeName(value.Type), Value(value));
+                $"\"{Escape(TrulicExpressionFormatter.Format(written))}\"", "string", Expressions.TypeName(value.Type), lifted,
+                Inputs: inputs);
         }
         // A conversion into numbers narrower than the value holds keeps the value as it is; the comparison reads it.
         var own = value;
@@ -468,6 +476,71 @@ internal sealed class ManifestEmitSession
             _ => false,
         });
 
+    /// <summary>Stages each value <paramref name="node"/> builds its construction from into a local of
+    /// <paramref name="inputs"/>, written before the refusal frame, so only a check of the construction can refuse it: a
+    /// value that throws for another reason leaves the row unverified. A value under a branch is staged only when
+    /// <paramref name="guard"/> takes the branch.</summary>
+    private void StageInputs(
+        CoreExpr node, string? guard, string prefix, List<(string Type, string Name, string Expression)> inputs,
+        List<(CoreExpr Node, string Name)> held)
+    {
+        switch (node)
+        {
+            case CoreLiteral or CoreNone or CoreSymbolRef or CoreLambda:
+                return;
+            case CoreRecord record:
+                foreach (var field in record.Fields)
+                    StageInputs(field.Value, guard, prefix, inputs, held);
+                return;
+            case CoreCaseConstruct construct:
+                foreach (var field in construct.Payload)
+                    StageInputs(field.Value, guard, prefix, inputs, held);
+                return;
+            case CoreListLiteral list:
+                foreach (var element in list.Elements)
+                    StageInputs(element, guard, prefix, inputs, held);
+                return;
+            case CoreMapLiteral map:
+                foreach (var entry in map.Entries)
+                {
+                    StageInputs(entry.Key, guard, prefix, inputs, held);
+                    StageInputs(entry.Value, guard, prefix, inputs, held);
+                }
+                return;
+            case CoreSome some:
+                StageInputs(some.Value, guard, prefix, inputs, held);
+                return;
+            case CoreConversion conversion:
+                StageInputs(conversion.Operand, guard, prefix, inputs, held);
+                return;
+            case CoreLanding landing:
+                StageInputs(landing.Operand, guard, prefix, inputs, held);
+                return;
+            case CoreAliasCreate create:
+                StageInputs(create.Argument, guard, prefix, inputs, held);
+                return;
+            case CoreConditional conditional when Stage(conditional.Condition) is { } condition:
+                StageInputs(conditional.Then, guard is null ? condition : $"({guard} && {condition})", prefix, inputs, held);
+                StageInputs(conditional.Else, guard is null ? $"!{condition}" : $"({guard} && !{condition})", prefix, inputs, held);
+                return;
+            default:
+                Stage(node);
+                return;
+        }
+
+        string? Stage(CoreExpr value)
+        {
+            var type = Expressions.TypeName(value.Type);
+            if (guard is not null && type == ExpressionEmitSession.UntypedFragment)
+                return null;
+            var name = $"{prefix}{inputs.Count}";
+            var written = Value(value);
+            inputs.Add((type, name, guard is null ? written : $"({guard} ? {written} : default!)"));
+            held.Add((value, name));
+            return name;
+        }
+    }
+
     /// <summary>Writes the local <paramref name="local"/> of an expectation, and returns the name of the flag that
     /// holds when its alias refused it.</summary>
     private string? EmitExpectationLocal(string local, Expectation expectation)
@@ -477,15 +550,22 @@ internal sealed class ManifestEmitSession
             Line($"{expectation.RawType} {local} = {expectation.Raw};");
             return null;
         }
+        foreach (var (type, name, value) in expectation.Inputs ?? [])
+            Line($"{type} {name} = {value};");
         Line($"{expectation.RawType} {local}Raw = {expectation.Raw};");
         Line($"{expectation.AliasType} {local} = default!;");
         Line($"bool {local}Refused = false;");
         using (Open("try"))
             Line($"{local} = {expectation.Lift ?? $"({expectation.AliasType})({local}Raw)"};");
-        using (Open($"catch ({EmittedFrameworkTypeNames.Exception} __refusal) when (!{Vc}.IsOperationalFailure(__refusal))"))
+        using (Open($"catch ({EmittedFrameworkTypeNames.Exception} __refusal) when (__refusal is {RefusalTypes})"))
             Line($"{local}Refused = true;");
         return $"{local}Refused";
     }
+
+    /// <summary>The exceptions a failed check of an alias or a record throws: only these refuse an expected value.</summary>
+    private const string RefusalTypes =
+        EmittedTypeNames.AliasValidationException + " or " + EmittedTypeNames.RecordValidationException
+        + " or " + EmittedTypeNames.LandingRejectionException;
 
     private static string OrRaw(string? refusedFlag, string lifted, string raw) =>
         refusedFlag is null ? lifted : $"({refusedFlag} ? {raw} : {lifted})";
