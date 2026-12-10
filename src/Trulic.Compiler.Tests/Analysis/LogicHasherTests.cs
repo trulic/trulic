@@ -909,6 +909,31 @@ public class LogicHasherTests
     }
 
     [Fact]
+    public void AnArmThatNamesAnotherOwner_MovesTheHash()
+    {
+        const string source = """
+            module Probe.Owner
+
+            type Inner: Integer
+              check value > 0 rejects Bad
+
+            type Outer: Integer
+              check value < 10 rejects Bad
+
+            pure ParseOuter(x: Integer): Integer {
+              return match Outer(x) {
+                Outer.Bad => 2
+                ok => ok
+              };
+            }
+            """;
+        var written = LogicHasher.ComputeTargetHashes(Parse(source));
+        var renamed = LogicHasher.ComputeTargetHashes(Parse(source.Replace("Outer.Bad =>", "Inner.Bad =>")));
+
+        Assert.NotEqual(written["Probe.Owner.ParseOuter"], renamed["Probe.Owner.ParseOuter"]);
+    }
+
+    [Fact]
     public void EveryTypedNodeKind_HasALogicForm()
     {
         // A node built without its fields stops the form on its first field, and a kind with no case stops it at once.
@@ -937,17 +962,22 @@ public class LogicHasherTests
         var symbolKinds = kinds.Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(Trulic.Compiler.Hir.BoundSymbol))).ToList();
         var conversionKinds = kinds
             .Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(Trulic.Compiler.Hir.BoundConversionKind))).ToList();
+        var typeKinds = kinds.Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(BoundTypeIdentity))).ToList();
         var unformed = nodeKinds.Select(kind => Unformed(Empty<Trulic.Compiler.Hir.BoundNode>(kind), kind.Name))
             .Concat(symbolKinds.Select(kind => Unformed(
                 new Trulic.Compiler.Hir.BoundIt(module, null, Empty<Trulic.Compiler.Hir.BoundSymbol>(kind)), kind.Name)))
             .Concat(conversionKinds.Select(kind => Unformed(
                 new Trulic.Compiler.Hir.BoundConversion(module, null, none, Empty<Trulic.Compiler.Hir.BoundConversionKind>(kind)), kind.Name)))
+            .Concat(typeKinds.Select(kind => Unformed(
+                new Trulic.Compiler.Hir.BoundNone(module, new BoundType(TypeRef.Simple("T"), Empty<BoundTypeIdentity>(kind), [])),
+                kind.Name)))
             .OfType<string>()
             .ToList();
 
         Assert.True(nodeKinds.Count > 80, $"{nodeKinds.Count} node kinds");
         Assert.True(symbolKinds.Count > 10, $"{symbolKinds.Count} symbol kinds");
         Assert.True(conversionKinds.Count > 5, $"{conversionKinds.Count} conversion kinds");
+        Assert.True(typeKinds.Count > 3, $"{typeKinds.Count} type identity kinds");
         Assert.Empty(unformed);
     }
 

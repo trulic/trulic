@@ -793,6 +793,7 @@ public static partial class LogicHasher
                 && replacement.Declarations[changedDeclIdx] is TypeAliasDecl varAlias
                 && string.Equals(baseAlias.Name, varAlias.Name, StringComparison.Ordinal)
                 && baseAlias.Visibility == varAlias.Visibility
+                && SameCheckRejections(baseAlias.Checks, varAlias.Checks)
                 && Equals(baseAlias.BaseType, varAlias.BaseType))
             {
                 changedDecl = varAlias;
@@ -802,6 +803,7 @@ public static partial class LogicHasher
                 && replacement.Declarations[changedDeclIdx] is ShapeDecl varShape
                 && string.Equals(baseShape.Name, varShape.Name, StringComparison.Ordinal)
                 && baseShape.Visibility == varShape.Visibility
+                && SameCheckRejections(baseShape.Checks, varShape.Checks)
                 && baseShape.Fields.SequenceEqual(varShape.Fields)
                 && baseShape.TypeParams.SequenceEqual(varShape.TypeParams, StringComparer.Ordinal)
                 && baseShape.TraitImpls.SequenceEqual(varShape.TraitImpls)
@@ -814,6 +816,7 @@ public static partial class LogicHasher
                 && replacement.Declarations[changedDeclIdx] is EntityDecl varEntity
                 && string.Equals(baseEntity.Name, varEntity.Name, StringComparison.Ordinal)
                 && baseEntity.Visibility == varEntity.Visibility
+                && SameCheckRejections(baseEntity.Checks, varEntity.Checks)
                 && baseEntity.Fields.SequenceEqual(varEntity.Fields)
                 && baseEntity.TypeParams.SequenceEqual(varEntity.TypeParams, StringComparer.Ordinal)
                 && baseEntity.TraitImpls.SequenceEqual(varEntity.TraitImpls)
@@ -953,6 +956,20 @@ public static partial class LogicHasher
                 acc = Combine(acc, idx == changedIdx ? changedOwnHash : graph.OwnHash[idx]);
             }
             return acc;
+        }
+
+        // Other declarations bind against the rejections a type's checks declare and land values in an alias only while
+        // it has checks, so a change there moves their forms and the subset must be computed in full.
+        private static bool SameCheckRejections(IReadOnlyList<CheckClause> baseline, IReadOnlyList<CheckClause> variant)
+        {
+            if (baseline.Count != variant.Count) return false;
+            for (var i = 0; i < baseline.Count; i++)
+            {
+                if (!ReferenceEquals(baseline[i].RejectsExpr, variant[i].RejectsExpr)
+                    && !Equals(baseline[i].RejectsExpr, variant[i].RejectsExpr))
+                    return false;
+            }
+            return true;
         }
 
         private static bool ContainsEmitStatementNode(AstNode node)

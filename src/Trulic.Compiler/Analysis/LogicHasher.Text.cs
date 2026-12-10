@@ -96,6 +96,8 @@ public static partial class LogicHasher
                     _text.Append('c').Append(narrowed.ModuleName).Append('.').Append(narrowed.UnionName).Append('.')
                         .Append(narrowed.CaseName);
                     break;
+                default:
+                    throw new UnformedNodeException(type.Identity);
             }
             foreach (var argument in type.TypeArguments)
                 Type(argument);
