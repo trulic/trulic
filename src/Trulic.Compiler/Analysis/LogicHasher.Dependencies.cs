@@ -1,8 +1,7 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
+using System.Text;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
@@ -24,7 +23,7 @@ public static partial class LogicHasher
         if (module is null) return seed;
         var analysis = hashes.Analyses.GetOrAdd(module.Name, _ => ModuleAnalysis.Build(module, hashes.Modules));
         var references = new HashSet<string>(StringComparer.Ordinal);
-        CollectBoundReferences(block, analysis, references, SpecifiedPropertiesOf);
+        CollectBoundReferences(block, analysis, references);
         return FoldQualified(seed, references, self, hashes);
     }
 
@@ -41,62 +40,52 @@ public static partial class LogicHasher
     internal static HashSet<string> BoundReferences(AstNode node, ModuleAnalysis analysis)
     {
         var references = new HashSet<string>(StringComparer.Ordinal);
-        CollectBoundReferences(node, analysis, references, SpecifiedPropertiesOf);
+        CollectBoundReferences(node, analysis, references);
         return references;
     }
 
-    private static void CollectBoundReferences(object? value, ModuleAnalysis analysis, HashSet<string> references,
-        Func<Type, PropAccessor[]> propertiesOf)
-    {
-        if (value is AstNode node)
-        {
-            AddType(analysis.Facts.TypeOf(node));
-            if (node is TypeRef type) AddType(analysis.BindType(type));
-            if (node is FunctionDecl function)
-                foreach (var group in RejectionChannels.Of(function, analysis.RejectionDomains).Groups) AddDomain(group);
-            // Inline rejections have no value symbol; their channel owner still matters.
-            var rejection = node switch
-            {
-                CheckClause check => check.RejectsExpr,
-                RejectStatement statement => statement.Error,
-                VerifyExpectation expectation => expectation.RejectsValue,
-                _ => null,
-            };
-            if (rejection is not null && RejectionForms.Resolve(rejection) is { Owner: not null } form)
-                AddDomain(RejectionForms.WrittenOwner(form, RejectionScope.For(analysis.Module, analysis.BuiltOver)));
+    /// <summary>Adds the declarations <paramref name="root"/> and every node below it refer to, specification
+    /// blocks included, as the typing of <paramref name="analysis"/> resolves them.</summary>
+    private static void CollectBoundReferences(AstNode root, ModuleAnalysis analysis, HashSet<string> references) =>
+        new SyntaxForm(new StringBuilder(256), specification: true, visit: node => AddBoundReferences(node, analysis, references))
+            .Node(root);
 
-            if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr or ConstructExpr)
-                AddSymbol(analysis.Facts.SymbolOf(node));
-            if (node is QualifiedIdentifierExpr path) AddSymbol(analysis.Facts.PathHeadSymbolOf(path));
-            if (node is CallExpr call) AddSymbol(analysis.Facts.ReceiverFunctionOf(call));
-            foreach (var property in propertiesOf(node.GetType()))
-                CollectBoundReferences(property.Get(node), analysis, references, propertiesOf);
-        }
-        else if (value is IEnumerable items && value is not string)
-            foreach (var item in items) CollectBoundReferences(item, analysis, references, propertiesOf);
+    private static void AddBoundReferences(AstNode node, ModuleAnalysis analysis, HashSet<string> references)
+    {
+        AddDeclaredType(analysis.Facts.TypeOf(node), references);
+        if (node is TypeRef type) AddDeclaredType(analysis.BindType(type), references);
+        if (node is FunctionDecl function)
+            foreach (var group in RejectionChannels.Of(function, analysis.RejectionDomains).Groups) AddDomain(group);
+        // Inline rejections have no value symbol; their channel owner still matters.
+        var rejection = node switch
+        {
+            CheckClause check => check.RejectsExpr,
+            RejectStatement statement => statement.Error,
+            VerifyExpectation expectation => expectation.RejectsValue,
+            _ => null,
+        };
+        if (rejection is not null && RejectionForms.Resolve(rejection) is { Owner: not null } form)
+            AddDomain(RejectionForms.WrittenOwner(form, RejectionScope.For(analysis.Module, analysis.BuiltOver)));
+
+        if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr or ConstructExpr)
+            AddSymbol(analysis.Facts.SymbolOf(node));
+        if (node is QualifiedIdentifierExpr path) AddSymbol(analysis.Facts.PathHeadSymbolOf(path));
+        if (node is CallExpr call) AddSymbol(analysis.Facts.ReceiverFunctionOf(call));
 
         void AddSymbol(Symbol? symbol)
         {
             switch (symbol)
             {
                 case Symbol.Declaration declaration: references.Add(declaration.Module + "." + declaration.Name); break;
-                case Symbol.Variant variant: AddType(variant.Owner); break;
-                case Symbol.Example example: AddType(example.Owner); break;
-                case Symbol.Member member: AddType(member.Owner); break;
+                case Symbol.Variant variant: AddDeclaredType(variant.Owner, references); break;
+                case Symbol.Example example: AddDeclaredType(example.Owner, references); break;
+                case Symbol.Member member: AddDeclaredType(member.Owner, references); break;
             }
         }
 
         void AddDomain(VariantDomain? domain)
         {
             if (domain?.DeclaringModule is { } module) references.Add(module + "." + domain.Name);
-        }
-
-        void AddType(BoundType? type)
-        {
-            if (type is null) return;
-            if (type.Identity is BoundTypeIdentity.Declared declared) references.Add(declared.ModuleName + "." + declared.Name);
-            if (type.Identity is BoundTypeIdentity.Case narrowed) references.Add(narrowed.ModuleName + "." + narrowed.UnionName);
-            foreach (var argument in type.TypeArguments) AddType(argument);
         }
     }
 }

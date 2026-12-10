@@ -689,4 +689,291 @@ public class LogicHasherTests
 
         Assert.NotEqual(before.Specified, after.Specified);
     }
+
+    // ----- The logic form over typed HIR (#1649) -----
+
+    private const string Written = """
+        module Probe.Hash
+
+        rationale {
+          Fixture for the logic hash.
+        }
+
+        /// Why a step failed.
+        error StepError {
+          TooLarge
+          GaveUp
+        }
+
+        /// A positive amount.
+        type Amount: Integer
+          check "positive" value > 0 rejects StepError.TooLarge
+            because "an amount is positive"
+          verify "bounds" {
+            (1) == 1
+            (0) rejects StepError.TooLarge
+          }
+
+        /// A line of an order.
+        shape Line {
+          /// How many.
+          Qty: Amount
+          Note: String
+
+          example One {
+            Qty: 1
+            Note: "one"
+          }
+        }
+
+        union Stage {
+          Open
+          Retrying
+          Closed
+
+          transitions {
+            init Open
+
+            Fail(attempts: Integer) {
+              Open => Retrying when attempts < 3
+              otherwise rejects StepError.GaveUp
+            }
+            Close: Retrying => Closed
+
+            never ever Closed => Open because "a closed stage stays closed"
+
+            verify "fails" {
+              Fail(Open, 1) == Retrying
+              Fail(Open, 3) rejects StepError.GaveUp
+              Close(Retrying) == Closed
+            }
+          }
+        }
+
+        /// The size band of a quantity.
+        pure Band(qty: Integer): Integer
+          verify "bands" {
+            (1) == 0
+            (5) == 1
+            (50) == 2
+          }
+        {
+          if (qty < 5) {
+            return 0;
+          } else if (qty < 10) {
+            return 1;
+          }
+          return 2;
+        }
+
+        pure Total(line: Line): Integer {
+          let made = Line { Qty: line.Qty, Note: "made" };
+          return Band(made.Qty);
+        }
+        """;
+
+    // The same logic as Written: other spacing, comments, doc comments, `because` text, rationale text and a trailing
+    // comma.
+    private const string Relaid = """
+        module Probe.Hash
+        rationale {
+          Another account of the same fixture.
+        }
+        /// The reasons a step fails.
+        error StepError { TooLarge
+            GaveUp }
+        type Amount: Integer
+            check "positive" value   >   0 rejects StepError.TooLarge
+                because "no amount is zero or less"
+            verify "bounds" { (1) == 1
+                (0) rejects StepError.TooLarge }
+        shape Line {
+          Qty: Amount // a count
+          Note: String
+          example One { Qty: 1
+            Note: "one" }
+        }
+        /// Where a step is.
+        union Stage {
+          Open
+          Retrying
+          Closed
+          transitions {
+            init Open
+            Fail(attempts: Integer) {
+              Open => Retrying when attempts<3
+              otherwise rejects StepError.GaveUp
+            }
+            Close: Retrying => Closed
+            never ever Closed => Open because "closed for good"
+            verify "fails" {
+              Fail(Open, 1) == Retrying
+              Fail(Open, 3) rejects StepError.GaveUp
+              Close(Retrying) == Closed
+            }
+          }
+        }
+        pure Band(qty: Integer): Integer
+          verify "bands" { (1) == 0
+            (5) == 1
+            (50) == 2 }
+        {
+          if (qty < 5) { return 0; } else if (qty < 10) { return 1; }
+          return 2;
+        }
+        /// The band of a line.
+        pure Total(line: Line): Integer {
+          let made = Line { Qty: line.Qty, Note: "made", };
+          return Band(made.Qty);
+        }
+        """;
+
+    private static readonly string[] HashedDeclarations =
+        ["Probe.Hash.StepError", "Probe.Hash.Amount", "Probe.Hash.Line", "Probe.Hash.Stage", "Probe.Hash.Band", "Probe.Hash.Total"];
+
+    private sealed record FixtureHashes(
+        IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified, IReadOnlyDictionary<string, ulong> Rows);
+
+    private static FixtureHashes HashesOf(string source)
+    {
+        var modules = Parse(source);
+        return new(LogicHasher.ComputeTargetHashes(modules), LogicHasher.ComputeSpecifiedHashes(modules),
+            LogicHasher.ComputeRowHashes(modules));
+    }
+
+    private static string Edit(string source, string from, string to)
+    {
+        Assert.Equal(1, source.Split(from).Length - 1);
+        return source.Replace(from, to, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALayoutEdit_MovesNoHash()
+    {
+        var written = HashesOf(Written);
+        var relaid = HashesOf(Relaid);
+
+        Assert.Equal(HashedDeclarations.Order(StringComparer.Ordinal), written.Target.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(written.Target, relaid.Target);
+        Assert.Equal(written.Specified, relaid.Specified);
+        Assert.Equal(written.Rows, relaid.Rows);
+        var writtenModule = Parse(Written)[0];
+        var relaidModule = Parse(Relaid)[0];
+        Assert.Equal(LogicHasher.NodeHash(writtenModule), LogicHasher.NodeHash(relaidModule));
+        for (var i = 0; i < writtenModule.Declarations.Count; i++)
+            Assert.Equal(
+                LogicHasher.NormalForm(writtenModule.Declarations[i]), LogicHasher.NormalForm(relaidModule.Declarations[i]));
+    }
+
+    [Theory]
+    [InlineData("value > 0", "value >= 0", "Probe.Hash.Amount", "Probe.Hash.Line,Probe.Hash.Total")]
+    [InlineData("attempts < 3", "attempts < 4", "Probe.Hash.Stage", "")]
+    [InlineData("return 1;", "return 3;", "Probe.Hash.Band", "Probe.Hash.Total")]
+    [InlineData("Note: \"made\"", "Note: \"built\"", "Probe.Hash.Total", "")]
+    [InlineData("TooLarge\n  GaveUp", "TooLarge\n  GaveUp\n  Lost", "Probe.Hash.StepError", "Probe.Hash.Amount,Probe.Hash.Line,Probe.Hash.Stage,Probe.Hash.Total")]
+    public void ALogicEdit_MovesTheHashOfItsDeclarationAndItsDependents(string from, string to, string edited, string dependents)
+    {
+        var written = HashesOf(Written);
+        var changed = HashesOf(Edit(Written, from, to));
+
+        var moved = new HashSet<string>(dependents.Split(',', StringSplitOptions.RemoveEmptyEntries)) { edited };
+        foreach (var declaration in HashedDeclarations)
+        {
+            Assert.Equal(moved.Contains(declaration), written.Target[declaration] != changed.Target[declaration]);
+            Assert.Equal(moved.Contains(declaration), written.Specified[declaration] != changed.Specified[declaration]);
+        }
+    }
+
+    // A specified hash folds the specified hashes of what its declaration refers to, and a row hash those of the rows that
+    // judge it, so a row moves the specified hash of each declaration that reaches the row's owner and the row hash of
+    // each declaration the row's owner reaches.
+    [Theory]
+    [InlineData("(1) == 1", "(2) == 2", "Probe.Hash.Amount,Probe.Hash.Line,Probe.Hash.Total", "Probe.Hash.Amount,Probe.Hash.StepError")]
+    [InlineData("Note: \"one\"", "Note: \"uno\"", "Probe.Hash.Line,Probe.Hash.Total", "Probe.Hash.Line,Probe.Hash.Amount,Probe.Hash.StepError")]
+    [InlineData("Fail(Open, 1) == Retrying", "Fail(Open, 2) == Retrying", "Probe.Hash.Stage", "Probe.Hash.Stage,Probe.Hash.StepError")]
+    [InlineData("(50) == 2", "(70) == 2", "Probe.Hash.Band,Probe.Hash.Total", "Probe.Hash.Band")]
+    public void ASpecificationEdit_MovesNoTargetHash_AndTheSpecifiedAndRowHashesItReaches(
+        string from, string to, string specified, string rows)
+    {
+        var written = HashesOf(Written);
+        var changed = HashesOf(Edit(Written, from, to));
+
+        Assert.Equal(written.Target, changed.Target);
+        var specifiedMoves = specified.Split(',').ToHashSet();
+        var rowMoves = rows.Split(',').ToHashSet();
+        foreach (var declaration in HashedDeclarations)
+        {
+            Assert.Equal(specifiedMoves.Contains(declaration), written.Specified[declaration] != changed.Specified[declaration]);
+            Assert.Equal(rowMoves.Contains(declaration), written.Rows[declaration] != changed.Rows[declaration]);
+        }
+    }
+
+    [Fact]
+    public void EveryTypedNodeKind_HasALogicForm()
+    {
+        // A node built without its fields stops the form on its first field, and a kind with no case stops it at once.
+        var module = Parse(Written)[0];
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var kinds = typeof(Trulic.Compiler.Hir.BoundNode).Assembly.GetTypes();
+        string? Unformed(Trulic.Compiler.Hir.BoundNode node, string kind)
+        {
+            try
+            {
+                LogicHasher.HirFormOf(node, analysis);
+            }
+            catch (LogicHasher.UnformedNodeException)
+            {
+                return kind;
+            }
+            catch (Exception)
+            {
+            }
+            return null;
+        }
+        T Empty<T>(Type kind) => (T)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(kind);
+        var none = new Trulic.Compiler.Hir.BoundNone(module, null);
+
+        var nodeKinds = kinds.Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(Trulic.Compiler.Hir.BoundNode))).ToList();
+        var symbolKinds = kinds.Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(Trulic.Compiler.Hir.BoundSymbol))).ToList();
+        var conversionKinds = kinds
+            .Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(Trulic.Compiler.Hir.BoundConversionKind))).ToList();
+        var unformed = nodeKinds.Select(kind => Unformed(Empty<Trulic.Compiler.Hir.BoundNode>(kind), kind.Name))
+            .Concat(symbolKinds.Select(kind => Unformed(
+                new Trulic.Compiler.Hir.BoundIt(module, null, Empty<Trulic.Compiler.Hir.BoundSymbol>(kind)), kind.Name)))
+            .Concat(conversionKinds.Select(kind => Unformed(
+                new Trulic.Compiler.Hir.BoundConversion(module, null, none, Empty<Trulic.Compiler.Hir.BoundConversionKind>(kind)), kind.Name)))
+            .OfType<string>()
+            .ToList();
+
+        Assert.True(nodeKinds.Count > 80, $"{nodeKinds.Count} node kinds");
+        Assert.True(symbolKinds.Count > 10, $"{symbolKinds.Count} symbol kinds");
+        Assert.True(conversionKinds.Count > 5, $"{conversionKinds.Count} conversion kinds");
+        Assert.Empty(unformed);
+    }
+
+    [Fact]
+    public void EveryWrittenNodeKind_HasALogicForm()
+    {
+        var kinds = typeof(AstNode).Assembly.GetTypes()
+            .Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(AstNode)))
+            .ToList();
+        var unformed = new List<string>();
+        foreach (var kind in kinds)
+        {
+            try
+            {
+                LogicHasher.NormalForm((AstNode)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(kind));
+            }
+            catch (LogicHasher.UnformedNodeException)
+            {
+                unformed.Add(kind.Name);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        Assert.True(kinds.Count > 60, $"{kinds.Count} written node kinds");
+        Assert.Empty(unformed);
+    }
 }

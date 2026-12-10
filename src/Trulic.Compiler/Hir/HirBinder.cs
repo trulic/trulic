@@ -54,6 +54,15 @@ internal sealed partial class HirBinder
     internal static BoundModule BindOver(ModuleDecl module, ModuleAnalysis analysis) =>
         new HirBinder(module, analysis).BindModule(static () => []);
 
+    /// <summary>The typed IR of each of <paramref name="declarations"/>, declarations of <paramref name="module"/>, read
+    /// from <paramref name="analysis"/> as <see cref="BindOver"/> reads them, without binding the rest of the module.</summary>
+    internal static ImmutableArray<BoundDecl> BindDeclarationsOver(
+        ModuleDecl module, ModuleAnalysis analysis, IEnumerable<AstNode> declarations)
+    {
+        var binder = new HirBinder(module, analysis);
+        return [.. declarations.Select(binder.BindDeclaration)];
+    }
+
     private sealed class BoundModuleList : IReadOnlyList<BoundModule>
     {
         private readonly ModuleDecl[] _modules;
