@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.VerificationPolicy;
 
 namespace Trulic.Verification.Smt;
@@ -42,10 +43,10 @@ public static class ProofDischargeEngine
     internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false, VerificationFailureReason? Reason = null);
 
     internal static DomainInput FindDomainInput(
-        ForallBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis)
+        ForallBlock proof, FunctionDecl enclosingFunction, BoundModule hir)
     {
         // The input is run, so a record input is read field by field.
-        using var encoder = new SmtEncoder(enclosingFunction, module, analysis) { ResolveRecordWitnesses = true };
+        using var encoder = new SmtEncoder(enclosingFunction, hir.Syntax, hir) { ResolveRecordWitnesses = true };
         var found = encoder.FindDomainInput(proof);
         return found.Status switch
         {
@@ -63,12 +64,12 @@ public static class ProofDischargeEngine
         ModuleDecl module,
         bool collectProofEvidence = false)
         => Discharge(
-            proof, enclosingFunction, module, ModuleAnalysis.Build(module),
+            proof, enclosingFunction, NormalizedModules.Bind(module),
             collectProofEvidence: collectProofEvidence,
             captureVerifiedQuery: null);
 
     internal static Result Discharge(
-        ForallBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis,
+        ForallBlock proof, FunctionDecl enclosingFunction, BoundModule hir,
         ExternTaintAnalyzer? externTaint = null,
         bool collectProofEvidence = false,
         Action<string>? captureVerifiedQuery = null,
@@ -77,11 +78,11 @@ public static class ProofDischargeEngine
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
-        ArgumentNullException.ThrowIfNull(module);
-        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(hir);
+        var analysis = hir.Analysis;
 
         var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, enclosingFunction, module, analysis, externTaint);
+            proof.Where, proof.Assertions, enclosingFunction, hir, externTaint);
         if (refusal is not null)
         {
             var outcome = VerificationDischargePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
@@ -92,10 +93,10 @@ public static class ProofDischargeEngine
         }
 
         var fractional = ConjectureSampler.UsesFractional(enclosingFunction.ReturnType, analysis)
-            || proof.Bindings.Any(binding => ForallBindingTypes.Resolved(binding, analysis.Typed) is { } type
+            || proof.Bindings.Any(binding => hir.RangeOf(binding) is { } type
                 && ConjectureSampler.UsesFractional(type, analysis));
 
-        using var encoder = new SmtEncoder(enclosingFunction, module, analysis)
+        using var encoder = new SmtEncoder(enclosingFunction, hir.Syntax, hir)
         {
             ResolveRecordWitnesses = resolveRecordWitnesses || fractional,
             CompareCalleeRejections = compareCalleeRejections,
@@ -105,7 +106,7 @@ public static class ProofDischargeEngine
         CrossCheck? crossCheck = null;
         if (discharge.Status == SmtEncoder.DischargeStatus.Failed && fractional && !compareCalleeRejections)
         {
-            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, analysis, discharge.Witness);
+            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, discharge.Witness);
             crossCheck = replay.Check;
             if (crossCheck.Kind != CrossCheckKind.Confirmed)
                 return new Result(Outcome.Unverified, crossCheck.Detail, null,
@@ -117,7 +118,7 @@ public static class ProofDischargeEngine
 
         if (discharge is { Status: SmtEncoder.DischargeStatus.Refused, Defect: { } defect } && !compareCalleeRejections)
         {
-            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, analysis, defect.Witness);
+            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, defect.Witness);
             if (MeetsDefect(replay.Check, defect.Kind))
                 return new Result(Outcome.Failed, defect.Detail, null,
                     Reason: VerificationFailureReason.ProofDisproven, Witness: defect.Witness, CrossCheck: replay.Check);

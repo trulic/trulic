@@ -49,6 +49,8 @@ internal sealed partial class HirBinder
             wrapped = new BoundLanding(
                 node, _typed.SlotAt(node) ?? _typed.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
                 [.. landings.Select(landing => new BoundLandingAlias(landing.Declaring.Name, landing.Alias.Name))]);
+        if (!ReferenceEquals(wrapped, bound) && !_slotted.ContainsKey(node))
+            _slotted[node] = wrapped;
         return wrapped;
     }
 

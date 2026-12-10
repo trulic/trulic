@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
@@ -184,7 +185,7 @@ public class SharedDefectEquivalenceTests
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
         var result = ProofDischargeEngine.Discharge(Assert.Single(function.ForallBlocks), function,
-            module, ModuleAnalysis.Build(module));
+            HirBinder.Bind(module, [module]));
         Trulic.Verification.Tests.Smt.ReachableDefect.IsFailedByZ3(result, DefectKind.ArithmeticOverflow);
     }
 }

@@ -1,6 +1,7 @@
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -469,7 +470,7 @@ pure Pick(n: Integer): Integer
         var taint = ExternTaintAnalyzer.Analyze(new[] { module });
 
         var r = ProofRefusalPredicate.Check(
-            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, module, ModuleAnalysis.Build(module), taint);
+            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, HirBinder.Bind(module, [module]), taint);
 
         Assert.True(taint.ReachesExtern("Test.Refuse.Pick"));
         Assert.NotNull(r);
@@ -506,7 +507,7 @@ pure Pick(n: Integer): Integer
         var taint = ExternTaintAnalyzer.Analyze(new[] { module });
 
         var r = ProofRefusalPredicate.Check(
-            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, module, ModuleAnalysis.Build(module), taint);
+            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, HirBinder.Bind(module, [module]), taint);
 
         Assert.NotNull(r);
         Assert.Equal((ProofRefusalPredicate.Kind.ExternTaint, 12, 49), (r!.RefusalKind, r.Location.Line, r.Location.Column));
@@ -1436,7 +1437,7 @@ pure F(x: Decimal, n: Decimal): Decimal
         var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
 
         var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, fn, app, ModuleAnalysis.Build(app), taint);
+            proof.Where, proof.Assertions, fn, HirBinder.Bind(app, [app]), taint);
 
         Assert.NotNull(refusal);
         Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal!.RefusalKind);
@@ -1495,7 +1496,7 @@ pure F(x: Decimal, n: Decimal): Decimal
             taint.ReachesExtern("App.Core.Read"));
 
         return ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, fn, app, ModuleAnalysis.Build(app), taint);
+            proof.Where, proof.Assertions, fn, HirBinder.Bind(app, [app]), taint);
     }
 
     /// <summary>

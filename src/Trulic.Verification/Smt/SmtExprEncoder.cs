@@ -8,9 +8,9 @@ using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
-using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
 
@@ -375,7 +375,9 @@ internal sealed class SmtExprEncoder
     public Func<string, string, string?>? MemberReadRefusal { get; init; }
     public Func<string, string, Trulic.Compiler.Analysis.CheckedType?>? MemberRecordOf { get; init; }
 
-    internal ModuleAnalysis? PatternAnalysis { get; init; }
+    /// <summary>The typed IR of the module whose values this encoder reads; a value of another module's check reads
+    /// the typed IR of that module (<see cref="BoundModule.Owning"/>).</summary>
+    internal BoundModule? Hir { get; init; }
 
     private int _recordDepth;
     private const int MaxRecordDepth = 3;
@@ -738,8 +740,7 @@ internal sealed class SmtExprEncoder
 
         var width = CombineWidth(WidthOf(left), WidthOf(right));
 
-        var temporal = Trulic.Compiler.Analysis.Binding.ExpressionTypes
-            .ClassifyTemporalArithmetic(b.Operator, BaseTypeOf(left), BaseTypeOf(right)).Result;
+        var temporal = TemporalArithmetic.Classify(b.Operator, BaseTypeOf(left), BaseTypeOf(right)).Result;
 
         return b.Operator switch
         {
@@ -933,7 +934,7 @@ internal sealed class SmtExprEncoder
     internal Expr EncodeCondition(AstNode condition, IReadOnlyDictionary<string, Expr> env, BranchSiteKind kind = BranchSiteKind.Condition)
     {
         if (kind != BranchSiteKind.Check && condition is not BinaryExpr { Operator: "&&" or "||" }) return Encode(condition, env);
-        var leaves = ExpressionEmitter.GuardLeaves(condition);
+        var leaves = GuardLeaves.Of(condition);
         try
         {
             for (var i = 0; i < leaves.Count; i++)
@@ -1399,7 +1400,7 @@ internal sealed class SmtExprEncoder
                 variants is null ? null : variants.Select(v => v.Name).ToList(),
                 match.SubjectIsBoolean,
                 subjectDomain: match.CoverageDomain as MatchArmSubsumption.CoverageDomain,
-                analysis: PatternAnalysis?.AnalysisOwning(match)))
+                analysis: Hir?.Owning(match).Analysis))
         {
             throw new EncoderUnknownException(
                 "match arms do not close the subject's domain, so the value of an unmatched "
@@ -1423,7 +1424,7 @@ internal sealed class SmtExprEncoder
             PushPathGuard(reached, reachedLines);
             BoolExpr? guard = null;
             var leaves = arm.Guard is not null && OutcomeEntered is not null
-                ? ExpressionEmitter.GuardLeaves(arm.Guard)
+                ? GuardLeaves.Of(arm.Guard)
                 : [];
             try
             {
@@ -1603,8 +1604,8 @@ internal sealed class SmtExprEncoder
     }
 
     private IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        PatternAnalysis?.AnalysisOwning(match) is { } owner
-            ? MatchArmSubsumption.LiveArms(match, owner)
+        Hir?.Owning(match) is { } owner
+            ? MatchArmSubsumption.LiveArms(match, owner.Analysis)
             : MatchArmSubsumption.LiveArms(match);
 
     private static string HandlingFormRefusal(RejectionHandling handling) =>
@@ -1663,7 +1664,7 @@ internal sealed class SmtExprEncoder
     internal BoolExpr PatternPredicate(
         AstNode pattern, Expr subject, Dictionary<string, Expr> bindings)
     {
-        if (ExpressionTypes.IsWildcard(pattern)) return _ctx.MkTrue();
+        if (PatternSyntax.IsWildcard(pattern)) return _ctx.MkTrue();
 
         if (pattern is BindingPattern binding)
         {
@@ -1702,15 +1703,14 @@ internal sealed class SmtExprEncoder
             return recogniser;
         }
 
-        if (PatternAnalysis?.AnalysisOwning(pattern) is { } analysis
-            && analysis.Typed.ScalarPatternOf(pattern) is not null)
+        if (Hir?.Owning(pattern).Pattern(pattern) is BoundRecordPattern { Scalar: not null })
         {
             var fields = new List<BoolExpr>();
             foreach (var field in ((ConstructExpr)pattern).Assignments)
             {
-                if (ExpressionTypes.IsWildcard(field.Value)) continue;
+                if (PatternSyntax.IsWildcard(field.Value)) continue;
                 var member = EncodeProjection(subject, field.Path[^1]);
-                if (field.Value is IdentifierExpr binder && ExpressionTypes.IsBinder(binder))
+                if (field.Value is IdentifierExpr binder && PatternSyntax.IsBinder(binder))
                     bindings[binder.Name] = member;
                 else
                     fields.Add(PatternPredicate(field.Value, member, bindings));
@@ -1748,7 +1748,7 @@ internal sealed class SmtExprEncoder
                 _ when fields is not null && i < fields.Count => (fields[i], payload[i]),
                 _ => (null, payload[i]),
             };
-            if (field is not null && slot is IdentifierExpr binder && !ExpressionTypes.IsWildcard(binder))
+            if (field is not null && slot is IdentifierExpr binder && !PatternSyntax.IsWildcard(binder))
                 bindings[binder.Name] = BindPayloadField(subject, union, caseName, field);
         }
     }
@@ -1778,7 +1778,7 @@ internal sealed class SmtExprEncoder
                         $"match arm destructures the type case `{union}.{variant}` positionally, so the "
                         + "binding names no field and is not encoded by the SMT expression encoder");
                 }
-                if (ExpressionTypes.IsWildcard(named.Value)) continue;
+                if (PatternSyntax.IsWildcard(named.Value)) continue;
                 if (named.Value is not IdentifierExpr fieldBinder)
                 {
                     throw new EncoderUnknownException(
@@ -1811,7 +1811,7 @@ internal sealed class SmtExprEncoder
                     + "names no field and is not encoded by the SMT expression encoder"),
             };
 
-            if (ExpressionTypes.IsWildcard(slot)) continue;
+            if (PatternSyntax.IsWildcard(slot)) continue;
             if (slot is not IdentifierExpr binder)
             {
                 throw new EncoderUnknownException(

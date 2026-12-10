@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.VerificationPolicy;
@@ -145,10 +146,11 @@ public static class ProofConjectureDispatcher
                 moduleKeys.Add((modules[i].Name, new HashSet<ulong>(0)));
                 continue;
             }
-            var module = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var hir = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var module = hir.Syntax;
             var sourceFile = modulePaths[i];
 
-            var analysis = ModuleAnalysis.Build(module, modules);
+            var analysis = hir.Analysis;
 
             var moduleClaimKeys = new HashSet<ulong>();
 
@@ -220,7 +222,7 @@ public static class ProofConjectureDispatcher
                                 ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall),
                             capturedSource.Name, VerifiedProofQuery: null, WasMiss: true)
                         : () => DischargeForall(
-                            capturedBlock, capturedFn, capturedModule, analysis, externTaint,
+                            capturedBlock, capturedFn, hir, externTaint,
                             collectProofEvidence, verifiedProofQuerySink is not null, seed,
                             entryName, sourceFile, targetFunction);
                     work.Add(new ClaimWork(
@@ -352,8 +354,7 @@ public static class ProofConjectureDispatcher
     private static ClaimSlot DischargeForall(
         ForallBlock block,
         FunctionDecl fn,
-        ModuleDecl module,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         ExternTaintAnalyzer externTaint,
         bool collectProofEvidence,
         bool captureQuery,
@@ -364,12 +365,12 @@ public static class ProofConjectureDispatcher
     {
         string? verifiedProofQuery = null;
         var dischargeResult = ProofDischargeEngine.Discharge(
-            block, fn, module, analysis, externTaint, collectProofEvidence,
+            block, fn, hir, externTaint, collectProofEvidence,
             captureQuery ? query => verifiedProofQuery = query : null);
 
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Refused)
         {
-            var (sampled, taken) = SampleAfterRefusal(block, fn, module, analysis, seed, dischargeResult,
+            var (sampled, taken) = SampleAfterRefusal(block, fn, hir, seed, dischargeResult,
                 entryName, sourceFile, targetFunction);
             return new ClaimSlot(
                 sampled, block.Name, VerifiedProofQuery: null, WasMiss: true,
@@ -393,11 +394,11 @@ public static class ProofConjectureDispatcher
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
         {
             if (crossCheck is null)
-                (crossCheck, crossCheckLoss) = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
+                (crossCheck, crossCheckLoss) = ClaimCrossCheck.ReplayCounterexample(block, fn, hir, witness);
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
-            var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, module, analysis, seed);
+            var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, hir, seed);
             var unevaluatedPatternClaim = sample.Outcome == ConjectureSampler.Outcome.Unverified
                 && block.Assertions.Any(assertion => assertion.Expected.PatternItems is { Count: > 0 });
             if (sample.Reason == VerificationFailureReason.OperationalResourceFailure)
@@ -408,10 +409,10 @@ public static class ProofConjectureDispatcher
             else if (unevaluatedPatternClaim
                 || sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
             {
-                var domain = ProofDischargeEngine.FindDomainInput(block, fn, module, analysis);
+                var domain = ProofDischargeEngine.FindDomainInput(block, fn, hir);
                 (crossCheck, crossCheckLoss) = unevaluatedPatternClaim && domain.Answer == ProofDischargeEngine.DomainAnswer.Input
                     ? (check, null)
-                    : ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
+                    : ClaimCrossCheck.CheckDomain(block, fn, hir, domain, sample.Detail);
             }
             else
             {
@@ -453,7 +454,7 @@ public static class ProofConjectureDispatcher
         IReadOnlyList<OutcomeKey>? reached = null;
         if (state == VerificationState.Verified)
         {
-            try { reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis); }
+            try { reached = OutcomeReachability.ReachedByClaim(block, fn, hir); }
             catch (EncoderResourceException exception)
             {
                 reached = null;
@@ -471,15 +472,14 @@ public static class ProofConjectureDispatcher
     private static (VerificationResult Result, IReadOnlyList<OutcomeKey>? Taken) SampleAfterRefusal(
         ForallBlock block,
         FunctionDecl fn,
-        ModuleDecl module,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         ulong seed,
         ProofDischargeEngine.Result refusal,
         string entryName,
         string sourceFile,
         string targetFunction)
     {
-        var sampleResult = ConjectureSampler.Sample(block, fn, module, analysis, seed);
+        var sampleResult = ConjectureSampler.Sample(block, fn, hir, seed);
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState()
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));

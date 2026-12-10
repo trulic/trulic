@@ -59,7 +59,6 @@ public sealed class SymbolGraph
             .ToList();
         var modules = documents.Select(document => document.Module!).ToList();
         var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
-        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
         var unanalysed = new Lazy<IReadOnlyList<BoundModule>>(() => HirBinder.Bind(modules));
 
         for (var index = 0; index < documents.Count; index++)
@@ -74,12 +73,10 @@ public sealed class SymbolGraph
             var hir = workspace.ReadHir(document.Uri, static bound => bound) is { } analysed && ReferenceEquals(analysed.Syntax, module)
                 ? analysed
                 : unanalysed.Value[index];
-            var bareVariantValues = PreRewriteCache.Resolve(module, modules, moduleLookup, calleeEmits, table).BareVariants;
             var walker = new DocumentSymbolWalker(
                 document.Uri, table, tokens, hir,
                 ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, hir.Analysis),
-                moduleLookup,
-                bareVariantValues);
+                moduleLookup);
             walker.Walk(definitions, references);
         }
 
@@ -127,7 +124,6 @@ internal sealed class DocumentSymbolWalker
     private readonly ModuleAnalysis _analysis;
     private readonly IReadOnlyDictionary<AstNode, VariantDomain> _subjectUnions;
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
-    private readonly IReadOnlyDictionary<SourceLocation, BareVariantValue> _bareVariantValues;
 
     private List<SymbolDefinition> _definitions = null!;
     private List<SymbolReference> _references = null!;
@@ -154,8 +150,7 @@ internal sealed class DocumentSymbolWalker
         IReadOnlyList<Token> tokens,
         BoundModule hir,
         IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues)
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
         _hir = hir;
         _uri = uri;
@@ -165,7 +160,6 @@ internal sealed class DocumentSymbolWalker
         _analysis = hir.Analysis;
         _subjectUnions = subjectUnions;
         _moduleLookup = moduleLookup;
-        _bareVariantValues = bareVariantValues;
     }
 
     public void Walk(List<SymbolDefinition> definitions, List<SymbolReference> references)
@@ -2035,7 +2029,7 @@ internal sealed class DocumentSymbolWalker
 
     private SymbolKey? BareVariantKey(AstNode value) =>
         TypeChecker.BareVariantSpelling(value) is { } name
-        && _bareVariantValues.TryGetValue(TypeChecker.BareVariantNameLocation(value), out var bare)
+        && _hir.BareVariantOf(value) is { } bare
         && string.Equals(bare.Variant, name, StringComparison.Ordinal)
         && bare.Union.DeclaringModule is { } module
             ? new SymbolKey(SymbolKind.Variant, module, bare.Union.Name, name)

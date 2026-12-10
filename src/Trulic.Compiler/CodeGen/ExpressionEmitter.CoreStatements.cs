@@ -446,18 +446,7 @@ internal sealed partial class ExpressionEmitSession
         if (!_emitBranchTracking)
             return Value(guard);
         var branchId = NextBranchId();
-        var leaves = new List<CoreExpr>();
-        void Collect(CoreExpr node)
-        {
-            if (node is CoreBinary { Operator: CoreBinaryOperator.And or CoreBinaryOperator.Or } chain)
-            {
-                Collect(chain.Left);
-                Collect(chain.Right);
-                return;
-            }
-            leaves.Add(node);
-        }
-        Collect(guard);
+        var leaves = GuardLeaves.Of(guard);
         Branches.Record(new EmittedBranchSite(branchId, kind, guard.Origin.Location,
         [
             .. leaves.SelectMany((leaf, i) => new[]

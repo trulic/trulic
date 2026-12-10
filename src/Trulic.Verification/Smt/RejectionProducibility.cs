@@ -5,6 +5,7 @@ using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
 
@@ -23,17 +24,17 @@ internal static class RejectionProducibility
         ModuleDecl module,
         FunctionDecl fn,
         RejectionKind target,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         uint rlimitForTests = 0,
         System.Action<WitnessModel>? captureWitness = null)
     {
         var hasUnknownValue = fn.Checks.Where(check => !IsLiteralTrue(check.Condition)).Select(check => check.RejectsExpr)
             .Concat(fn.Body is null ? [] : RejectionSites.FindRejectStatements(fn.Body).Select(reject => reject.Error))
-            .Any(head => RejectionHeads.ValueKinds(head, analysis).Any(kind => kind.SameAs(target)));
+            .Any(head => RejectionHeads.ValueKinds(head, hir.Analysis).Any(kind => kind.SameAs(target)));
 
         var allCheckConds = new List<AstNode>(fn.Checks.Count);
         var targetCheckIndices = new List<int>();
-        var constructions = RejectionConstructions.For(fn, analysis.RejectionScope);
+        var constructions = RejectionConstructions.For(fn, hir.Analysis.RejectionScope);
         bool Constructs(AstNode? node) => constructions.IdentityOf(node) == target.Identity;
         for (var i = 0; i < fn.Checks.Count; i++)
         {
@@ -52,7 +53,7 @@ internal static class RejectionProducibility
             return hasUnknownValue ? Verdict.Unknown : Verdict.Dead;
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
-        var exprEncoder = SmtEncoder.ForModuleVc(ctx, analysis);
+        var exprEncoder = SmtEncoder.ForModuleVc(ctx, hir);
 
         var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
         var assumptions = new List<BoolExpr>();
@@ -60,12 +61,12 @@ internal static class RejectionProducibility
         {
         foreach (var param in fn.Params)
         {
-            var baseName = analysis.BaseTypeName(param.Type);
+            var baseName = hir.Analysis.BaseTypeName(param.Type);
             var sort = SmtTypeMapping.SortFor(ctx, baseName);
             var c = ctx.MkConst(ctx.MkSymbol(param.Name), sort);
             exprEncoder.NoteInput(c, baseName);
             env[param.Name] = c;
-            AssumeAliasChecks(ctx, exprEncoder, analysis, param.Type, c, assumptions);
+            AssumeAliasChecks(ctx, exprEncoder, hir, param.Type, c, assumptions);
         }
         }
         catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { return Verdict.Unknown; }
@@ -118,11 +119,11 @@ internal static class RejectionProducibility
     }
 
     private static void AssumeAliasChecks(
-        Context ctx, SmtExprEncoder enc, ModuleAnalysis analysis,
+        Context ctx, SmtExprEncoder enc, BoundModule hir,
         TypeRef type, Expr value, List<BoolExpr> assumptions)
     {
         var aliasEnv = new Dictionary<string, Expr>(System.StringComparer.Ordinal) { ["value"] = value };
-        foreach (var clause in analysis.AliasChecksOf(type))
+        foreach (var clause in hir.Analysis.AliasChecksOf(type))
             assumptions.Add(enc.EncodeBool(clause.Condition, aliasEnv));
     }
 

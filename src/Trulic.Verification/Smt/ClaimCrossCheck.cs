@@ -1,6 +1,6 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Smt;
@@ -8,9 +8,9 @@ namespace Trulic.Verification.Smt;
 internal static class ClaimCrossCheck
 {
     internal static (CrossCheck Check, VerificationFailureReason? Reason) ReplayCounterexample(
-        ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis, WitnessModel? witness)
+        ForallBlock block, FunctionDecl fn, BoundModule hir, WitnessModel? witness)
     {
-        if (Run(block, fn, analysis, witness) is not { } run)
+        if (Run(block, fn, hir, witness) is not { } run)
             return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), null);
         return (OfCounterexample(run.Replay, run.Complete), run.Replay.Reason);
     }
@@ -36,7 +36,7 @@ internal static class ClaimCrossCheck
     };
 
     internal static (CrossCheck Check, VerificationFailureReason? Reason) CheckDomain(
-        ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis,
+        ForallBlock block, FunctionDecl fn, BoundModule hir,
         ProofDischargeEngine.DomainInput domain, string sampleDetail)
     {
         if (domain.Answer == ProofDischargeEngine.DomainAnswer.Empty)
@@ -45,7 +45,7 @@ internal static class ClaimCrossCheck
         if (domain.Answer == ProofDischargeEngine.DomainAnswer.Unknown)
             return (new(CrossCheckKind.NotRun,
                 $"no sample ran in the claim's domain ({sampleDetail}), and Z3 could not find an input in it: {domain.Detail}"), domain.Transient ? domain.Reason : null);
-        if (Run(block, fn, analysis, domain.Witness) is not { } run)
+        if (Run(block, fn, hir, domain.Witness) is not { } run)
             return (new(CrossCheckKind.NotRun, "Z3's domain input holds a value the interpreter cannot build"), null);
         return (OfDomainInput(run.Replay, run.Complete), run.Replay.Reason);
     }
@@ -68,21 +68,21 @@ internal static class ClaimCrossCheck
     };
 
     private static (ConjectureSampler.ReplayResult Replay, bool Complete)? Run(
-        ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis, WitnessModel? witness)
+        ForallBlock block, FunctionDecl fn, BoundModule hir, WitnessModel? witness)
     {
-        var slots = block.Bindings.Select(binding => (binding.Name, ForallBindingTypes.Resolved(binding, analysis.Typed)!));
-        var (values, complete) = EquivalenceWitness.Values(slots, analysis, witness);
+        var slots = block.Bindings.Select(binding => (binding.Name, hir.RangeOf(binding)!));
+        var (values, complete) = EquivalenceWitness.Values(slots, hir.Analysis, witness);
         if (values is null) return null;
-        return (ConjectureSampler.Replay(block, fn, analysis, values), complete);
+        return (ConjectureSampler.Replay(block, fn, hir, values), complete);
     }
 
     private static CrossCheck LandingNotRun(string detail) => new(
         CrossCheckKind.NotRun, $"a landing threw when run, and the landing gate, not the claim, answers for it: {detail}");
 
     internal static (CrossCheck Check, ConjectureSampler.Result Sample) SampleProof(
-        ForallBlock block, FunctionDecl fn, ModuleDecl module, ModuleAnalysis analysis, ulong seed)
+        ForallBlock block, FunctionDecl fn, BoundModule hir, ulong seed)
     {
-        var sample = ConjectureSampler.Sample(block, fn, module, analysis, seed);
+        var sample = ConjectureSampler.Sample(block, fn, hir, seed);
         var check = sample.Outcome switch
         {
             ConjectureSampler.Outcome.Verified => new CrossCheck(

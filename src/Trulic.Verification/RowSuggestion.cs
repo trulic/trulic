@@ -10,7 +10,6 @@ using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Lowering;
-using Trulic.Compiler.CodeGen;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
@@ -47,8 +46,9 @@ public static class RowSuggestion
                 .Select(f => CheckOwners.Target(modules[i], f))
                 .ToHashSet(StringComparer.Ordinal);
             if (asked.Count == 0) continue;
-            var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
-            var analysis = ModuleAnalysis.Build(normalized, modules);
+            var hir = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var normalized = hir.Syntax;
+            var analysis = hir.Analysis;
             var functions = RowOwners(normalized)
                 .Where(f => f.Body is not null && asked.Contains(CheckOwners.Target(normalized, f)))
                 .GroupBy(f => CheckOwners.Target(normalized, f), StringComparer.Ordinal)
@@ -60,7 +60,7 @@ public static class RowSuggestion
                 if (fn.Capabilities.Count > 0) continue;
                 var keys = untaken[target];
                 IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, OutcomeReachability.ModelInput>> found;
-                try { found = OutcomeReachability.InputsReaching(fn, normalized, analysis, externTaint, keys); }
+                try { found = OutcomeReachability.InputsReaching(fn, hir, externTaint, keys); }
                 catch (EncoderResourceException exception)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -102,7 +102,7 @@ public static class RowSuggestion
         var assertion = key is { Kind: BranchSiteKind.Check, OutcomeId: 0 }
             && !fn.IsCheckOwnerProjection && ExternContracts.GetEffectiveRejects(fn) is null
             && fn.Checks.Any(check => check.Condition.Location == new SourceLocation(key.Line, key.Column)
-                && ExpressionEmitter.GuardLeaves(check.Condition).Count == 1)
+                && GuardLeaves.Of(check.Condition).Count == 1)
             ? "rejects"
             : "==";
         return (inputs, $"({string.Join(", ", literals)}) {assertion} {TrulicIdentifier.RowBlank}");

@@ -5,6 +5,7 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Syntax;
@@ -146,11 +147,11 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var rewriteScope = allModules
             .Select(m => ReferenceEquals(m, originalModule) ? synthetic : m)
             .ToList();
-        var rewritten = UfcsRewriter.RewriteModule(
+        var rewritten = NormalizedModules.Rewrite(
             synthetic,
-            allModules: rewriteScope,
-            moduleLookup: ModuleVisibility.BuildModuleLookup(rewriteScope),
-            calleeEmits: ModuleVisibility.BuildCalleeEmits(rewriteScope));
+            rewriteScope,
+            ModuleVisibility.BuildModuleLookup(rewriteScope),
+            NormalizedModules.CalleeEmits(rewriteScope));
         var enclosing = FunctionNamed(rewritten, subjectName);
         if (enclosing is null) return Refused("the rewritten target function cannot be resolved");
         var where = edited is { Index: var checkIndex }
@@ -183,10 +184,11 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             Location: location);
 
         var dischargeModules = Substitute(allModules, originalModule, rewritten);
-        var analysis = ModuleAnalysis.Build(rewritten, dischargeModules);
+        var hir = NormalizedModules.Bind(rewritten, dischargeModules);
+        var analysis = hir.Analysis;
         var externTaint = ExternTaintAnalyzer.Analyze(dischargeModules);
         var result = ProofDischargeEngine.Discharge(
-            proof, enclosing, rewritten, analysis, externTaint,
+            proof, enclosing, hir, externTaint,
             resolveRecordWitnesses: true, compareCalleeRejections: true);
 
         if (result.Outcome == ProofDischargeEngine.Outcome.Failed

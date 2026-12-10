@@ -4,6 +4,7 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
 
@@ -67,37 +68,34 @@ public static class ModuleVcGenerator
             cancellationToken.ThrowIfCancellationRequested();
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
-            ModuleDecl module;
-            ModuleAnalysis analysis;
+            BoundModule hir;
             if (precomputedAnalyses?.TryForName(modules[i].Name) is { } precomputed)
             {
-                module = precomputed.Module;
-                analysis = precomputed;
+                hir = HirBinder.BindOver(precomputed.Module, precomputed);
             }
             else
             {
                 moduleLookup ??= ModuleVisibility.BuildModuleLookup(modules);
-                calleeEmits ??= ModuleVisibility.BuildCalleeEmits(modules);
-                module = UfcsRewriter.RewriteModule(
-                    modules[i], allModules: modules, moduleLookup: moduleLookup, calleeEmits: calleeEmits);
-                analysis = ModuleAnalysis.Build(module, modules);
+                calleeEmits ??= NormalizedModules.CalleeEmits(modules);
+                hir = NormalizedModules.Bind(NormalizedModules.Rewrite(modules[i], modules, moduleLookup, calleeEmits), modules);
             }
+            var module = hir.Syntax;
             var sourceFile = modulePaths[i];
 
             if (Wants(ModuleVcClaim.CheckSatisfiability))
-                subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, analysis));
+                subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, hir));
             if (Wants(ModuleVcClaim.RejectionCompleteness))
-                subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, analysis));
+                subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, hir));
             if (Wants(ModuleVcClaim.MatchExhaustivenessUnderGuards))
-                subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, analysis));
+                subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, hir));
             if (Wants(ModuleVcClaim.InvariantPreservation))
-                subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, analysis, proveOnly, rootFilter));
+                subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, hir, proveOnly, rootFilter));
             if (Wants(ModuleVcClaim.DecisionTableCoverage) || Wants(ModuleVcClaim.DecisionTableReachability))
-                subjects.AddRange(DecisionTableGenerator.CollectSubjects(module, sourceFile, analysis));
+                subjects.AddRange(DecisionTableGenerator.CollectSubjects(module, sourceFile, hir));
             if (Wants(ModuleVcClaim.TransitionArrowReachability) || Wants(ModuleVcClaim.TransitionFallthrough))
-                subjects.AddRange(TransitionChainGenerator.CollectSubjects(module, sourceFile, analysis));
+                subjects.AddRange(TransitionChainGenerator.CollectSubjects(module, sourceFile, hir));
             if (Wants(ModuleVcClaim.AliasLanding))
-                subjects.AddRange(LandingProofGenerator.CollectSubjects(module, sourceFile, analysis, landingCache, proveOnly, rootFilter, unstrippedModule: modules[i]));
+                subjects.AddRange(LandingProofGenerator.CollectSubjects(module, sourceFile, hir, landingCache, proveOnly, rootFilter, unstrippedModule: modules[i]));
         }
         return subjects;
     }

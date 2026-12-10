@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
 
@@ -30,16 +31,16 @@ public sealed partial class ConjectureSampler
     internal static ReplayResult Replay(
         ForallBlock conjecture,
         FunctionDecl enclosingFunction,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         IReadOnlyDictionary<string, object> assignment)
     {
         if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)
             return new(ReplayKind.Unknown, $"`{enclosingFunction.Name}` has no body to run");
         try
         {
-            var (bindings, refusal) = ResolveBindings(conjecture, analysis, seed: 0);
+            var (bindings, refusal) = ResolveBindings(conjecture, hir, seed: 0);
             if (refusal is { } refused) return new(ReplayKind.Unknown, refused.Detail);
-            var interpreter = new Interpreter(enclosingFunction, analysis.FunctionsByName, null, analysis);
+            var interpreter = new Interpreter(enclosingFunction, hir.Analysis.FunctionsByName, hir);
             var env = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (var binding in bindings)
             {
@@ -49,7 +50,7 @@ public sealed partial class ConjectureSampler
                     return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(value)} fails its type's checks");
                 env[binding.Name] = value;
             }
-            var verdict = JudgeCase(conjecture, enclosingFunction, analysis, bindings, env, interpreter);
+            var verdict = JudgeCase(conjecture, enclosingFunction, hir, bindings, env, interpreter);
             if (verdict.Kind == CaseKind.Escaped && verdict.Escape is OperationCanceledException)
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(verdict.Escape);
             return ReplayOf(verdict, FormatAssignment(env));

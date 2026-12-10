@@ -163,8 +163,8 @@ public class VerifyRunnerTests : IDisposable
     [Fact]
     public void UnannotatedLet_FromVariantValue_Verifies_And_Still_Distinguishes_A_Hole()
     {
-        // Owner-level differential for the variant-value typing widening
-        // (ExpressionTypes / UfcsRewriter): `let c = Channel.RowFailure` now
+        // Owner-level differential for the variant-value typing widening:
+        // `let c = Channel.RowFailure` now
         // types, so the match over it qualifies and the rows EXECUTE — and
         // `Verified` must mean proved, not merely typed, so the same fixture
         // narrowed to leave a real hole (a row asserting the wrong value)

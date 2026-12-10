@@ -4,6 +4,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
 
@@ -15,7 +16,7 @@ public sealed partial class ConjectureSampler
     internal static bool TryPreFalsifyLanding(
         FunctionDecl function,
         FunctionDecl verifySource,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         IReadOnlyList<(CheckedType Type, AstNode Node)> owedLandings)
     {
         if (function.Body is null
@@ -28,14 +29,10 @@ public sealed partial class ConjectureSampler
         }
 
         var emptyEnv = new Dictionary<string, object>(0, StringComparer.Ordinal);
-        var handlingForms = RejectionSites.HandlingFormsByLocation(analysis.Module);
-        var analysisCache = new Dictionary<string, ModuleAnalysis>(StringComparer.Ordinal)
-        {
-            [analysis.Module.Name] = analysis,
-        };
+        var analysis = hir.Analysis;
         var checkInterpCache = new Dictionary<string, Interpreter>(StringComparer.Ordinal);
-        var rowInterp = new Interpreter(function, analysis.FunctionsByName, handlingForms: null, analysis);
-        var fnInterp = new Interpreter(function, analysis.FunctionsByName, handlingForms, analysis);
+        var rowInterp = new Interpreter(function, analysis.FunctionsByName, hir);
+        var fnInterp = new Interpreter(function, analysis.FunctionsByName, hir);
 
         foreach (var block in verifySource.VerifyBlocks)
         {
@@ -94,7 +91,7 @@ public sealed partial class ConjectureSampler
                         break;
                     }
 
-                    if (!NormalizeAndValidateDomainValue(ref val, param.Type, analysis, analysisCache, checkInterpCache))
+                    if (!NormalizeAndValidateDomainValue(ref val, param.Type, hir, checkInterpCache))
                     {
                         inputsValid = false;
                         break;
@@ -160,10 +157,10 @@ public sealed partial class ConjectureSampler
     private static bool NormalizeAndValidateDomainValue(
         ref object val,
         TypeRef typeRef,
-        ModuleAnalysis analysis,
-        Dictionary<string, ModuleAnalysis> analysisCache,
+        BoundModule hir,
         Dictionary<string, Interpreter> checkInterpCache)
     {
+        var analysis = hir.Analysis;
         var bound = analysis.BindType(typeRef);
         if (bound is null) return false;
 
@@ -209,27 +206,26 @@ public sealed partial class ConjectureSampler
             var found = analysis.DeclarationOf(bound);
             if (found is null) return false;
             var declMod = found.Module;
-            if (!analysisCache.TryGetValue(declMod.Name, out var declAnalysis))
-                analysisCache[declMod.Name] = declAnalysis = ModuleAnalysis.Build(declMod, analysis.BuiltOver);
+            var declHir = hir.Declaring(declMod);
 
             switch (found.Declaration)
             {
                 case TypeAliasDecl alias:
-                    if (!NormalizeAndValidateDomainValue(ref val, alias.BaseType, declAnalysis, analysisCache, checkInterpCache))
+                    if (!NormalizeAndValidateDomainValue(ref val, alias.BaseType, declHir, checkInterpCache))
                         return false;
                     if (alias.Checks.Count > 0)
                     {
-                        var checkInterp = GetDomainCheckInterpreter(declAnalysis, checkInterpCache);
+                        var checkInterp = GetDomainCheckInterpreter(declHir, checkInterpCache);
                         if (!AllDomainChecksHold(alias.Checks, ValueEnv(val), checkInterp))
                             return false;
                     }
                     return true;
                 case ShapeDecl shape:
                     return NormalizeAndValidateRecordValue(
-                        ref val, shape.Fields, shape.Checks, declAnalysis, analysisCache, checkInterpCache);
+                        ref val, shape.Fields, shape.Checks, declHir, checkInterpCache);
                 case EntityDecl entity:
                     return NormalizeAndValidateRecordValue(
-                        ref val, entity.Fields, entity.Checks, declAnalysis, analysisCache, checkInterpCache);
+                        ref val, entity.Fields, entity.Checks, declHir, checkInterpCache);
                 case EnumDecl:
                     return val is VariantValue;
                 default:
@@ -244,8 +240,7 @@ public sealed partial class ConjectureSampler
         ref object val,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
-        ModuleAnalysis declAnalysis,
-        Dictionary<string, ModuleAnalysis> analysisCache,
+        BoundModule declHir,
         Dictionary<string, Interpreter> checkInterpCache)
     {
         if (val is not RecordValue rec) return false;
@@ -254,14 +249,14 @@ public sealed partial class ConjectureSampler
         {
             var field = fields[i];
             if (!rec.Fields.TryGetValue(field.Name, out var fval)) return false;
-            if (!NormalizeAndValidateDomainValue(ref fval, field.Type, declAnalysis, analysisCache, checkInterpCache))
+            if (!NormalizeAndValidateDomainValue(ref fval, field.Type, declHir, checkInterpCache))
                 return false;
             normalized[field.Name] = fval;
         }
         var updated = new RecordValue(rec.TypeName, normalized, rec.EqualityFields);
         if (checks.Count > 0)
         {
-            var checkInterp = GetDomainCheckInterpreter(declAnalysis, checkInterpCache);
+            var checkInterp = GetDomainCheckInterpreter(declHir, checkInterpCache);
             if (!AllDomainChecksHold(checks, Interpreter.RecordEnv(updated), checkInterp))
                 return false;
         }
@@ -270,8 +265,9 @@ public sealed partial class ConjectureSampler
     }
 
     private static Interpreter GetDomainCheckInterpreter(
-        ModuleAnalysis declAnalysis, Dictionary<string, Interpreter> cache)
+        BoundModule declHir, Dictionary<string, Interpreter> cache)
     {
+        var declAnalysis = declHir.Analysis;
         if (cache.TryGetValue(declAnalysis.Module.Name, out var existing))
             return existing;
         var dummyFn = new FunctionDecl(
@@ -279,7 +275,7 @@ public sealed partial class ConjectureSampler
             new TypeRef("Boolean", Array.Empty<TypeRef>(), declAnalysis.Module.Location),
             null, Array.Empty<string>(), Array.Empty<CheckClause>(), Array.Empty<VerifyBlock>(),
             null, null, Array.Empty<string>(), declAnalysis.Module.Location);
-        var created = new Interpreter(dummyFn, declAnalysis.FunctionsByName, handlingForms: null, declAnalysis);
+        var created = new Interpreter(dummyFn, declAnalysis.FunctionsByName, declHir);
         cache[declAnalysis.Module.Name] = created;
         return created;
     }

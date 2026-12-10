@@ -41,8 +41,7 @@ internal static class ExpressionTypes
         BoundType? ElementType,
         IReadOnlyList<BoundType> ElementTypes);
 
-    public static bool IsWildcard(AstNode pattern) =>
-        pattern is IdentifierExpr { Name: "_" };
+    public static bool IsWildcard(AstNode pattern) => PatternSyntax.IsWildcard(pattern);
 
     internal static IDisposable KnownTypes(ModuleAnalysis analysis, Func<AstNode, BoundType?> known)
     {
@@ -951,7 +950,7 @@ internal static class ExpressionTypes
             case UnaryExpr { Operator: "-" } neg:
             {
                 var operandBase = BaseTypeOf(neg.Operand, scope, analysis);
-                return IsTemporalBase(operandBase) || IsGovernedNonNumeric(operandBase)
+                return TemporalArithmetic.IsTemporalBase(operandBase) || IsGovernedNonNumeric(operandBase)
                     ? null
                     : Synthesised(NegatedBase(operandBase), analysis);
             }
@@ -1194,15 +1193,11 @@ internal static class ExpressionTypes
 
     private static string? SumResult(string op, string? leftBase, string? rightBase)
     {
-        var temporal = ClassifyTemporalArithmetic(op, leftBase, rightBase);
+        var temporal = TemporalArithmetic.Classify(op, leftBase, rightBase);
         return temporal.IsTemporal
             ? temporal.Result
             : ClassifyScalarArithmetic(op, leftBase, rightBase).Result;
     }
-
-    public static bool IsTemporalBase(string? baseType) =>
-        baseType is "Instant" or "Duration" or "Date" or "Time" or "LocalDateTime"
-            or "CalendarDuration";
 
     public static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
         BinaryExpr node,
@@ -1431,22 +1426,6 @@ internal static class ExpressionTypes
             : (payload.ElementBase, literalBase);
     }
 
-    public readonly record struct TemporalArithmeticFit(bool IsTemporal, string? Result);
-
-    public static TemporalArithmeticFit ClassifyTemporalArithmetic(
-        string op, string? left, string? right)
-    {
-        if (!IsTemporalBase(left) && !IsTemporalBase(right))
-            return new TemporalArithmeticFit(false, null);
-        if (left is null || right is null)
-            return new TemporalArithmeticFit(false, null);
-        if (op == "+" && (left is "String" || right is "String"))
-            return new TemporalArithmeticFit(false, null);
-
-        var result = DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult(op, left, right));
-        return new TemporalArithmeticFit(true, result);
-    }
-
     public readonly record struct ScalarArithmeticFit(bool Governed, string? Result);
 
     public static ScalarArithmeticFit ClassifyScalarArithmetic(
@@ -1455,14 +1434,14 @@ internal static class ExpressionTypes
         if (IsAggregateName(left) || IsAggregateName(right))
         {
             var declined = left is null || right is null
-                || IsTemporalBase(left) || IsTemporalBase(right)
+                || TemporalArithmetic.IsTemporalBase(left) || TemporalArithmetic.IsTemporalBase(right)
                 || op is "==" or "!=" || IsOrderingOperator(op)
                 || op == "+" && (left == "String" || right == "String");
             return new ScalarArithmeticFit(!declined, null);
         }
         if (!ConversionLattice.Governs(left, right))
             return new ScalarArithmeticFit(false, null);
-        if (IsTemporalBase(left) || IsTemporalBase(right))
+        if (TemporalArithmetic.IsTemporalBase(left) || TemporalArithmetic.IsTemporalBase(right))
             return new ScalarArithmeticFit(false, null);
         if (op is "==" or "!=")
             return new ScalarArithmeticFit(false, null);
@@ -1516,8 +1495,8 @@ internal static class ExpressionTypes
 
     internal static bool Orders(string name)
     {
-        return IsTemporalBase(name)
-            ? ClassifyTemporalArithmetic("<", name, name).Result is not null
+        return TemporalArithmetic.IsTemporalBase(name)
+            ? TemporalArithmetic.Classify("<", name, name).Result is not null
             : ClassifyScalarArithmetic("<", name, name).Result is not null;
     }
 
@@ -1533,7 +1512,7 @@ internal static class ExpressionTypes
         || baseType is not null
            && ConversionLattice.Governs(baseType, baseType)
            && !ConversionLattice.IsNumeric(baseType)
-           && !IsTemporalBase(baseType);
+           && !TemporalArithmetic.IsTemporalBase(baseType);
 
     public static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
     {
@@ -1942,55 +1921,20 @@ internal static class ExpressionTypes
         }
     }
 
-    public static IEnumerable<string> ArmBoundNames(AstNode pattern, RejectionHandling? handling = null)
-    {
-        foreach (var binding in ArmBindingIdentifiers(pattern, handling))
-            yield return binding.Name;
-    }
+    public static IEnumerable<string> ArmBoundNames(AstNode pattern, RejectionHandling? handling = null) =>
+        PatternSyntax.BoundNames(pattern);
 
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern, RejectionHandling? handling) =>
-        ArmBindingIdentifiers(pattern);
+        PatternSyntax.BindingIdentifiers(pattern);
 
-    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern)
-    {
-        switch (pattern)
-        {
-            case IdentifierExpr top when IsBinder(top):
-                yield return top;
-                break;
-            case BindingPattern binding:
-                foreach (var nested in ArmBindingIdentifiers(binding.Case))
-                    yield return nested;
-                yield return binding.Name;
-                break;
-            case SomeExpr some:
-                // `Some(x)` parses to its own node, not a call over `Some`.
-                foreach (var binding in BindingIdentifiers(some.Value))
-                    yield return binding;
-                break;
-            case CallExpr call:
-                foreach (var arg in call.Arguments)
-                    foreach (var binding in BindingIdentifiers(arg))
-                        yield return binding;
-                break;
-            case ConstructExpr ctor:
-                foreach (var asn in ctor.Assignments)
-                    foreach (var binding in BindingIdentifiers(asn.Value))
-                        yield return binding;
-                break;
-        }
-    }
+    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern) =>
+        PatternSyntax.BindingIdentifiers(pattern);
 
-    private static IEnumerable<IdentifierExpr> BindingIdentifiers(AstNode subPattern) =>
-        ArmBindingIdentifiers(subPattern);
+    public static bool IsValueName(string name) => PatternSyntax.IsValueName(name);
 
-    public static bool IsValueName(string name) => name.Length > 0 && !char.IsUpper(name[0]);
+    public static bool IsBinder(AstNode pattern) => PatternSyntax.IsBinder(pattern);
 
-    public static bool IsBinder(AstNode pattern) =>
-        pattern is IdentifierExpr { Name: not "_" } id && IsValueName(id.Name);
+    public static AstNode CaseOf(AstNode pattern) => PatternSyntax.CaseOf(pattern);
 
-    public static AstNode CaseOf(AstNode pattern) => pattern is BindingPattern binding ? binding.Case : pattern;
-
-    public static IdentifierExpr? TopBinder(AstNode pattern) =>
-        pattern is BindingPattern { Case: IdentifierExpr { Name: "_" } } binding ? binding.Name : null;
+    public static IdentifierExpr? TopBinder(AstNode pattern) => PatternSyntax.TopBinder(pattern);
 }

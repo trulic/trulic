@@ -8,9 +8,9 @@ using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
-using BindingSymbol = Trulic.Compiler.Analysis.Binding.Symbol;
 
 namespace Trulic.Verification.Smt;
 
@@ -26,6 +26,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private readonly Dictionary<string, FunctionDecl> _functionsByName;
     private readonly ModuleAnalysis _analysis;
+    private readonly BoundModule _hir;
 
     private List<(BoolExpr When, string? Kind)>? _rejectionArms;
 
@@ -59,7 +60,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private int _bodyDepth;
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
-        : this(function, module, ModuleAnalysis.Build(module)) { }
+        : this(function, module, NormalizedModules.Bind(module)) { }
 
     internal bool ResolveRecordWitnesses { get; init; }
 
@@ -67,33 +68,35 @@ internal sealed partial class SmtEncoder : IDisposable
 
     internal Action<IReadOnlyList<BoolExpr>>? AntecedentSink { get; init; }
 
-    internal SmtEncoder(FunctionDecl function, ModuleDecl module, ModuleAnalysis analysis)
+    internal SmtEncoder(FunctionDecl function, ModuleDecl module, BoundModule hir)
     {
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(module);
-        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(hir);
 
         _function = function;
         _ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         _ownsContext = true;
+        var analysis = hir.Analysis;
         _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
         _analysis = analysis;
+        _hir = hir;
 
         _exprEncoder = new SmtExprEncoder(
             _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
             analysis.MemberAliasChecks, new MatchVariantModel(analysis))
         {
-            TableBase = TableBaseOf(analysis),
-            TableWidens = TableWidensOf(analysis),
-            ReadsAliasValue = AliasValueReadsOf(analysis),
-            ReadsOptionPayload = analysis.Typed.Unwraps,
-            ReadsVariant = VariantReadsOf(analysis),
-            TableCase = TableCaseOf(analysis),
-            BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
+            TableBase = TableBaseOf(hir),
+            TableWidens = TableWidensOf(hir),
+            ReadsAliasValue = AliasValueReadsOf(hir),
+            ReadsOptionPayload = hir.ReadsPresentValue,
+            ReadsVariant = VariantReadsOf(hir),
+            TableCase = TableCaseOf(hir),
+            BareUnion = PayloadCaseConstruction.TableUnionOf(hir),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
             MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
-            PatternAnalysis = analysis,
+            Hir = hir,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -105,25 +108,25 @@ internal sealed partial class SmtEncoder : IDisposable
             + "expression encoder holds, and it dies with it.")]
     internal static SmtExprEncoder ForModuleVc(
         Context ctx,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         Func<string, string, string?>? memberType = null,
         Func<string, string, IReadOnlyList<CheckClause>>? memberChecks = null,
         bool withMemberChecks = true,
         ModuleDecl? roundingIn = null)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(hir);
         return new SmtEncoder(
             ctx,
-            analysis,
-            memberType ?? analysis.MemberBaseTypeName,
-            withMemberChecks ? memberChecks ?? analysis.MemberAliasChecks : null,
+            hir,
+            memberType ?? hir.Analysis.MemberBaseTypeName,
+            withMemberChecks ? memberChecks ?? hir.Analysis.MemberAliasChecks : null,
             roundingIn)._exprEncoder;
     }
 
     private SmtEncoder(
         Context ctx,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         Func<string, string, string?> memberType,
         Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
         ModuleDecl? roundingIn)
@@ -131,67 +134,71 @@ internal sealed partial class SmtEncoder : IDisposable
         _function = null;
         _ctx = ctx;
         _ownsContext = false;
+        var analysis = hir.Analysis;
         _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
         _analysis = analysis;
+        _hir = hir;
         _exprEncoder = new SmtExprEncoder(
             _ctx, EncodeProofOnlyNode, memberType, new DeclaredEqualityModel(analysis),
             memberChecks, new MatchVariantModel(analysis))
         {
-            TableBase = TableBaseOf(analysis),
-            TableWidens = TableWidensOf(analysis),
-            ReadsAliasValue = AliasValueReadsOf(analysis),
-            ReadsOptionPayload = analysis.Typed.Unwraps,
-            ReadsVariant = VariantReadsOf(analysis),
-            TableCase = TableCaseOf(analysis),
-            BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
+            TableBase = TableBaseOf(hir),
+            TableWidens = TableWidensOf(hir),
+            ReadsAliasValue = AliasValueReadsOf(hir),
+            ReadsOptionPayload = hir.ReadsPresentValue,
+            ReadsVariant = VariantReadsOf(hir),
+            TableCase = TableCaseOf(hir),
+            BareUnion = PayloadCaseConstruction.TableUnionOf(hir),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
             MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
-            PatternAnalysis = analysis,
+            Hir = hir,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
 
-    private static Func<QualifiedIdentifierExpr, bool> VariantReadsOf(ModuleAnalysis analysis) =>
-        path => analysis.Typed.SymbolOf(path) is BindingSymbol.Variant;
+    private static Func<QualifiedIdentifierExpr, bool> VariantReadsOf(BoundModule hir) =>
+        path => hir.SymbolOf(path) is BoundVariantSymbol;
 
-    internal static Func<AstNode, int, bool> AliasValueReadsOf(ModuleAnalysis analysis) => (node, parts) =>
+    internal static Func<AstNode, int, bool> AliasValueReadsOf(BoundModule hir) => (node, parts) =>
     {
         var receiver = node switch
         {
-            MemberAccessExpr { MemberName: "Value" } member => analysis.Typed.TypeOf(member.Object),
+            MemberAccessExpr { MemberName: "Value" } member => hir.TypeOf(member.Object),
             QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts == path.Parts.Count - 1 =>
-                analysis.Typed.SymbolOf(path) is Trulic.Compiler.Analysis.Binding.Symbol.Member { Owner: var owner } ? owner : null,
+                hir.SymbolOf(path) is BoundMemberSymbol { Owner: var owner } ? owner : null,
             QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts >= 1 =>
-                analysis.Typed.PathPrefixTypeOf(path.Location, parts),
+                hir.PathPrefixTypeOf(path, parts),
             _ => null,
         };
         return receiver is not null
-            && analysis.ResolveBaseType(receiver) is { AliasHops: >= 1 }
-            && !analysis.DeclaresMember(receiver, "Value");
+            && hir.Analysis.ResolveBaseType(receiver) is { AliasHops: >= 1 }
+            && !hir.Analysis.DeclaresMember(receiver, "Value");
     };
 
-    private static Func<AstNode, string?> TableBaseOf(ModuleAnalysis analysis) => node =>
-        Trulic.Compiler.Analysis.Binding.ExpressionTypes.BuiltInBaseName(analysis.Typed.RecordedTypeOf(node), analysis);
+    /// <summary>The built-in base type of the value <paramref name="hir"/> types a node with, such as <c>Decimal</c>
+    /// for a literal a table column reads as a decimal.</summary>
+    private static Func<AstNode, string?> TableBaseOf(BoundModule hir) => node =>
+        hir.TypeOf(node) is { } type
+        && hir.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+            ? builtIn.Name
+            : null;
 
-    internal static Func<AstNode, bool> TableWidensOf(ModuleAnalysis analysis) => node =>
-        analysis.Typed.RecordedConversionOf(node) is var conversion
+    internal static Func<AstNode, bool> TableWidensOf(BoundModule hir) => node =>
+        hir.ConversionAt(node) is var conversion
         && (Widens(conversion)
-            || conversion is Trulic.Compiler.Analysis.Binding.Conversion.Path(var first, var then)
-               && (Widens(first) || Widens(then)));
+            || conversion is BoundConversionKind.Path(var first, var then) && (Widens(first) || Widens(then)));
 
-    internal static Func<AstNode, (string Union, string Case)?> TableCaseOf(ModuleAnalysis analysis) => node =>
-        analysis.Typed.RecordedConversionOf(node) switch
+    internal static Func<AstNode, (string Union, string Case)?> TableCaseOf(BoundModule hir) => node =>
+        hir.ConversionAt(node) switch
         {
-            Trulic.Compiler.Analysis.Binding.Conversion.ToCase toCase =>
-                (analysis.BaseTypeName(toCase.Union.Type), toCase.Case),
-            Trulic.Compiler.Analysis.Binding.Conversion.Path(_, Trulic.Compiler.Analysis.Binding.Conversion.ToCase toCase) =>
-                (analysis.BaseTypeName(toCase.Union.Type), toCase.Case),
+            BoundConversionKind.ToCase toCase => (hir.Analysis.BaseTypeName(toCase.Union.Type), toCase.Case),
+            BoundConversionKind.Path(_, BoundConversionKind.ToCase toCase) => (hir.Analysis.BaseTypeName(toCase.Union.Type), toCase.Case),
             _ => null,
         };
 
-    private static bool Widens(Trulic.Compiler.Analysis.Binding.Conversion? conversion) =>
-        conversion is Trulic.Compiler.Analysis.Binding.Conversion.Widen { From: "Integer", To: "Decimal" };
+    private static bool Widens(BoundConversionKind? conversion) =>
+        conversion is BoundConversionKind.Widen { From: "Integer", To: "Decimal" };
 
     private FunctionDecl Function => _function
         ?? throw new InvalidOperationException(
@@ -318,7 +325,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
         foreach (var binding in proof.Bindings)
         {
-            var resolvedType = ForallBindingTypes.Resolved(binding, _analysis.Typed);
+            var resolvedType = _hir.RangeOf(binding);
             if (resolvedType is null)
             {
                 throw new EncoderUnknownException(
@@ -775,7 +782,7 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         var inputs = new List<UnionInput>();
         var names = proof.Bindings.Select(
-            binding => (binding.Name, Type: ForallBindingTypes.Resolved(binding, _analysis.Typed)));
+            binding => (binding.Name, Type: _hir.RangeOf(binding)));
         foreach (var (name, type) in names)
         {
             if (type is null || !env.TryGet(name, out var term)) continue;
@@ -800,7 +807,7 @@ internal sealed partial class SmtEncoder : IDisposable
         var mark = _exprEncoder.OverflowObligations.Count;
         foreach (var binding in proof.Bindings)
         {
-            if (ForallBindingTypes.Resolved(binding, _analysis.Typed) is not { } type) continue;
+            if (_hir.RangeOf(binding) is not { } type) continue;
             CollectRecordFields(
                 binding.Name,
                 new IdentifierExpr(binding.Name, binding.Location),
@@ -934,7 +941,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
         foreach (var binding in proof.Bindings)
         {
-            var type = ForallBindingTypes.Resolved(binding, _analysis.Typed);
+            var type = _hir.RangeOf(binding);
             AssumeFor(binding.Name, type is null ? null : _analysis.BindType(type));
         }
     }
@@ -1046,24 +1053,26 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
-    private List<RowSlot> ParameterInputsOf(VerifyAssertion assertion)
+    /// <summary>A row input and the parameter it fills.</summary>
+    private sealed record ParameterInput(AstNode Input, string Name);
+
+    private List<ParameterInput> ParameterInputsOf(VerifyAssertion assertion)
     {
         var paramCount = Function.Params.Count;
-        var rowInputs = _analysis.Typed.RowSlotsOf(assertion).ToList();
-        if (rowInputs.Any(slot => slot.Kind == RowSlotKind.Capability))
+        var rowInputs = _hir.Row(assertion)?.InputsBySlot().ToList() ?? [];
+        if (rowInputs.Any(input => input.Slot!.Kind == BoundRowSlotKind.Capability))
         {
             throw new EncoderRefusalException(
                 "capability-bearing verify rows are not encoded",
                 VerificationFailureReason.RefusedOperator);
         }
         var typedInputs = rowInputs
-            .Where(slot => slot.Kind == RowSlotKind.Parameter)
+            .Where(input => input.Slot!.Kind == BoundRowSlotKind.Parameter)
+            .Select(input => new ParameterInput(input.Written, input.Slot!.Name))
             .ToList();
         var parameterInputs = assertion.Inputs.Count == paramCount
             && (TransitionClaimFunctions.IsHidden(Function) || typedInputs.Count == 0)
-                ? assertion.Inputs.Select((input, index) => new RowSlot(
-                    input, Function.Params[index].Type, null,
-                    Function.Params[index].Name, RowSlotKind.Parameter)).ToList()
+                ? assertion.Inputs.Select((input, index) => new ParameterInput(input, Function.Params[index].Name)).ToList()
                 : typedInputs;
         if (parameterInputs.Count != paramCount)
         {
@@ -1528,7 +1537,7 @@ internal sealed partial class SmtEncoder : IDisposable
         var slotBase = _analysis.BaseTypeName(slotType);
         var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
         var writtenBase = source is null ? _exprEncoder.BaseTypeOf(written)
-            : TableBaseOf(_analysis)(source) ?? _exprEncoder.BaseTypeOf(written);
+            : TableBaseOf(_hir)(source) ?? _exprEncoder.BaseTypeOf(written);
 
         if (writtenBase is not null
             && Trulic.Compiler.Analysis.Binding.ConversionLattice.Governs(writtenBase, slotBase)

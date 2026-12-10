@@ -9,7 +9,7 @@ Read the relevant sections before adding tests, diagnostics, output surfaces, pr
 
 ## Verification fixtures
 
-- New verification-engine tests **assert their fixture is analysis-clean** before invoking the component, as production does in `VerifyRunner.cs`. `AnalysisResult.Modules` retains the original ASTs; `ModuleVcGenerator` performs its own UFCS rewrite. Each claim family also needs a pipeline-level fixture, as in `MatchExhaustivenessPipelineTests`.
+- New verification-engine tests **assert their fixture is analysis-clean** before invoking the component, as production does in `VerifyRunner.cs`. `AnalysisResult.Modules` retains the original ASTs; `ModuleVcGenerator` normalizes each module itself through `NormalizedModules`, so a direct encoder test normalizes its fixture the same way. Each claim family also needs a pipeline-level fixture, as in `MatchExhaustivenessPipelineTests`.
 - A **verification-outcome flip is owner-level**, and needs a differential test. `Verified` on a newly-typed obligation may mean "typed", not "proved" — pair it with the same fixture narrowed to leave a real hole and assert it reports `Failed`. Changes to `ExpressionTypes` or `CodeRootEnumerator` move VCs and fingerprints for every consumer (`DecisionTableGenerator.ResolveColumn` classifies a column from the declared type; `CodeRootEnumerator` drives VC enumeration), so treat those as owner-level too.
 
 ## Test matrices

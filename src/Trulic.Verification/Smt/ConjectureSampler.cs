@@ -7,9 +7,9 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
 
@@ -54,26 +54,21 @@ public sealed partial class ConjectureSampler
         ulong seed,
         int caseCount = DefaultCaseCount)
         => Sample(
-            conjecture, enclosingFunction, module, ModuleAnalysis.Build(module), seed, caseCount,
-            RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
-                module, calleeEmits: ModuleVisibility.BuildCalleeEmits([module]))));
+            conjecture, enclosingFunction, NormalizedModules.Bind(module), seed, caseCount);
 
     internal static Result Sample(
         ForallBlock conjecture,
         FunctionDecl enclosingFunction,
-        ModuleDecl module,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         ulong seed,
-        int caseCount = DefaultCaseCount,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null)
+        int caseCount = DefaultCaseCount)
     {
         ArgumentNullException.ThrowIfNull(conjecture);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
-        ArgumentNullException.ThrowIfNull(module);
-        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(hir);
 
         return RunGuarded(
-            seed, () => SampleCore(conjecture, enclosingFunction, module, analysis, seed, caseCount, handlingForms));
+            seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount));
     }
 
     internal static Result RunGuarded(ulong seed, Func<Result> core)
@@ -151,11 +146,9 @@ public sealed partial class ConjectureSampler
     private static Result SampleCore(
         ForallBlock conjecture,
         FunctionDecl enclosingFunction,
-        ModuleDecl module,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         ulong seed,
-        int caseCount,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
+        int caseCount)
     {
         if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)
         {
@@ -168,12 +161,12 @@ public sealed partial class ConjectureSampler
                     : Decline.BodylessTarget);
         }
 
-        var functionsByName = analysis.FunctionsByName;
-        var (bindings, refusal) = ResolveBindings(conjecture, analysis, seed);
+        var functionsByName = hir.Analysis.FunctionsByName;
+        var (bindings, refusal) = ResolveBindings(conjecture, hir, seed);
         if (refusal is { } refused) return refused;
 
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
-        var interpreter = new Interpreter(enclosingFunction, functionsByName, handlingForms, analysis);
+        var interpreter = new Interpreter(enclosingFunction, functionsByName, hir);
         var boundaries = bindings
             .Select(b => BoundariesFor(b.TypeName, b.AliasChecks))
             .ToList();
@@ -230,7 +223,7 @@ public sealed partial class ConjectureSampler
                 continue;
             }
 
-            var verdict = JudgeCase(conjecture, enclosingFunction, analysis, bindings, assignment, interpreter);
+            var verdict = JudgeCase(conjecture, enclosingFunction, hir, bindings, assignment, interpreter);
             switch (verdict.Kind)
             {
                 case CaseKind.Excluded:
@@ -288,13 +281,14 @@ public sealed partial class ConjectureSampler
     }
 
     private static (List<DrawnBinding> Bindings, Result? Refusal) ResolveBindings(
-        ForallBlock conjecture, ModuleAnalysis analysis, ulong seed)
+        ForallBlock conjecture, BoundModule hir, ulong seed)
     {
+        var analysis = hir.Analysis;
         var bindings = new List<DrawnBinding>();
         foreach (var b in conjecture.Bindings)
         {
             // A binding its uses type (#1241, D12) reads the typing pass.
-            var typeRef = ForallBindingTypes.Resolved(b, analysis.Typed);
+            var typeRef = hir.RangeOf(b);
             if (typeRef is null)
             {
                 return ([], new Result(Outcome.Refused,
@@ -341,7 +335,7 @@ public sealed partial class ConjectureSampler
     private static CaseVerdict JudgeCase(
         ForallBlock conjecture,
         FunctionDecl enclosingFunction,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         List<DrawnBinding> bindings,
         Dictionary<string, object> assignment,
         Interpreter interpreter)
@@ -372,7 +366,7 @@ public sealed partial class ConjectureSampler
                 try
                 {
                     interpreter.BeginJudgedRun();
-                            holds = EvaluateAssertion(assertion, enclosingFunction, analysis.Typed, assignment, interpreter);
+                            holds = EvaluateAssertion(assertion, enclosingFunction, hir, assignment, interpreter);
                 }
                 catch (SampleRejectedException)
                 {
@@ -427,17 +421,20 @@ public sealed partial class ConjectureSampler
     private static bool EvaluateAssertion(
         VerifyAssertion assertion,
         FunctionDecl fn,
-        TypedModule typed,
+        BoundModule hir,
         Dictionary<string, object> binding,
         Interpreter interp)
     {
         var slots = TransitionClaimFunctions.IsHidden(fn) && assertion.Inputs.Count == fn.Params.Count
             ? assertion.Inputs
-                .Select((input, i) => new RowSlot(input, fn.Params[i].Type, null, fn.Params[i].Name, RowSlotKind.Parameter))
+                .Select((input, i) => (Input: input, fn.Params[i].Name, Kind: BoundRowSlotKind.Parameter))
                 .ToList()
-            : typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null).ToList();
+            : (hir.Row(assertion)?.InputsBySlot() ?? [])
+                .Where(input => input.Slot!.Declared is not null)
+                .Select(input => (Input: input.Written, input.Slot!.Name, input.Slot.Kind))
+                .ToList();
         if (slots.Count != assertion.Inputs.Count
-            || slots.Count(slot => slot.Kind == RowSlotKind.Parameter) != fn.Params.Count)
+            || slots.Count(slot => slot.Kind == BoundRowSlotKind.Parameter) != fn.Params.Count)
         {
             throw new InterpreterUnknownException(
                 $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects "
@@ -451,7 +448,7 @@ public sealed partial class ConjectureSampler
             foreach (var slot in slots)
             {
                 var value = interp.Eval(slot.Input, binding);
-                if (slot.Kind == RowSlotKind.Capability)
+                if (slot.Kind == BoundRowSlotKind.Capability)
                 {
                     var capability = Capabilities.Resolve(slot.Name);
                     if (!string.Equals(capability, "Collation", StringComparison.Ordinal)
@@ -1017,12 +1014,13 @@ public sealed partial class ConjectureSampler
 
     internal static CallOutcome EvaluateCall(
         FunctionDecl function,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         IReadOnlyDictionary<string, object> arguments,
         IReadOnlyDictionary<string, FunctionDecl>? callable = null)
     {
         ArgumentNullException.ThrowIfNull(function);
-        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(hir);
+        var analysis = hir.Analysis;
         ArgumentNullException.ThrowIfNull(arguments);
         if (function.Body is null) return new CallOutcome.Unknown("the function has no body");
 
@@ -1040,7 +1038,7 @@ public sealed partial class ConjectureSampler
         try
         {
             callable ??= analysis.FunctionsByName;
-            var interpreter = new Interpreter(function, callable, handlingForms: null, analysis);
+            var interpreter = new Interpreter(function, callable, hir);
             var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
             interpreter.Enter(function);
             foreach (var check in function.Checks)
@@ -1093,7 +1091,7 @@ public sealed partial class ConjectureSampler
     {
         private readonly FunctionDecl _enclosing;
         private readonly IReadOnlyDictionary<string, FunctionDecl> _functionsByName;
-        private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
+        private readonly BoundModule? _hir;
         private readonly ModuleAnalysis? _analysis;
         private readonly bool _equivalence;
         private readonly EquivalenceCalls? _equivalenceCalls;
@@ -1106,16 +1104,15 @@ public sealed partial class ConjectureSampler
         public Interpreter(
             FunctionDecl enclosing,
             IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-            IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
-            ModuleAnalysis? analysis = null, bool equivalence = false, EquivalenceCalls? equivalenceCalls = null)
+            BoundModule? hir, bool equivalence = false, EquivalenceCalls? equivalenceCalls = null)
         {
             _equivalence = equivalence;
             _equivalenceCalls = equivalenceCalls;
             _enclosing = enclosing;
             _functionsByName = functionsByName;
-            _handlingForms = handlingForms;
-            _analysis = analysis;
-            _readsAliasValue = analysis is null ? null : SmtEncoder.AliasValueReadsOf(analysis);
+            _hir = hir;
+            _analysis = hir?.Analysis;
+            _readsAliasValue = hir is null ? null : SmtEncoder.AliasValueReadsOf(hir);
         }
 
         public void Enter(FunctionDecl function) => _frames.Add(function);
@@ -1250,7 +1247,7 @@ public sealed partial class ConjectureSampler
         private object EvalCondition(AstNode condition, Dictionary<string, object> env, BranchSiteKind kind = BranchSiteKind.Condition)
         {
             if (kind != BranchSiteKind.Check && condition is not BinaryExpr { Operator: "&&" or "||" }) return Eval(condition, env);
-            var leaves = ExpressionEmitter.GuardLeaves(condition);
+            var leaves = GuardLeaves.Of(condition);
             try
             {
                 for (var i = 0; i < leaves.Count; i++)
@@ -1269,7 +1266,7 @@ public sealed partial class ConjectureSampler
             {
                 var analysis = _analysis!;
                 var fields = SubjectMemberBindings.FieldTypes(resultType, analysis);
-                scope = (SubjectMemberBindings.Collect(predicate, fields, analysis, analysis.Typed),
+                scope = (SubjectMemberBindings.Collect(predicate, fields, analysis, node => _hir!.SymbolOf(node) is BoundVariantSymbol),
                     analysis.BindType(resultType) is { } bound
                         && analysis.ResolveBaseType(bound) is { AliasHops: > 0 });
                 _predicateBindings.Add(predicate, scope);
@@ -1290,7 +1287,7 @@ public sealed partial class ConjectureSampler
 
         private object EvalNode(AstNode node, Dictionary<string, object> env)
         {
-            if (_analysis?.Typed.Unwraps(node) == true)
+            if (_hir?.ReadsPresentValue(node) == true)
                 throw new InterpreterUnknownException("a read of an `Option`'s payload under a guard");
             switch (node)
             {
@@ -1356,10 +1353,10 @@ public sealed partial class ConjectureSampler
         }
 
         private PayloadCaseConstruction.Built? PayloadCaseOf(AstNode node, Dictionary<string, object> env) =>
-            _analysis is null
+            _hir is null || _analysis is null
                 ? null
                 : PayloadCaseConstruction.Of(
-                    node, _analysis.EffectiveVariantsOf, PayloadCaseConstruction.TableUnionOf(_analysis),
+                    node, _analysis.EffectiveVariantsOf, PayloadCaseConstruction.TableUnionOf(_hir),
                     PayloadCaseConstruction.CallsOf(_analysis), env.ContainsKey);
 
         private object? ReadField(MemberAccessExpr member, Dictionary<string, object> env)
@@ -1384,8 +1381,8 @@ public sealed partial class ConjectureSampler
 
         private AstNode? RecordDeclarationOfNode(ConstructExpr construct)
         {
-            if (_analysis is null || construct.OptionAliasWrap) return null;
-            if (_analysis.Typed.TypeOf(construct) is { } typed
+            if (_hir is null || _analysis is null || construct.OptionAliasWrap) return null;
+            if (_hir.TypeOf(construct) is { } typed
                 && _analysis.DeclarationOf(typed)?.Declaration is (ShapeDecl or EntityDecl) and var declared)
                 return declared;
             return RecordDeclarationOf(construct.Type, _analysis);
@@ -1482,7 +1479,7 @@ public sealed partial class ConjectureSampler
 
         private object EvalMatch(MatchExpr match, Dictionary<string, object> env)
         {
-            var handled = RejectionSites.HandlingOf(match, _handlingForms)?.Errors;
+            var handled = (match.Handling ?? _hir?.HandlingOf(match))?.Errors;
             if (handled is not null)
                 throw new InterpreterUnknownException(
                     $"match over a rejecting call, whose arms name the kinds of `{handled.Name}`");
@@ -1492,7 +1489,7 @@ public sealed partial class ConjectureSampler
             {
                 var arm = match.Arms[armIndex];
                 var armEnv = env;
-                if (ExpressionTypes.TopBinder(arm.Pattern) is { } binder)
+                if (PatternSyntax.TopBinder(arm.Pattern) is { } binder)
                     armEnv = new Dictionary<string, object>(env, env.Comparer) { [binder.Name] = subject };
                 else
                 {
@@ -1502,7 +1499,7 @@ public sealed partial class ConjectureSampler
                 }
                 if (arm.Guard is not null)
                 {
-                    var leaves = ExpressionEmitter.GuardLeaves(arm.Guard);
+                    var leaves = GuardLeaves.Of(arm.Guard);
                     object guard;
                     try
                     {
@@ -1538,7 +1535,7 @@ public sealed partial class ConjectureSampler
 
         private bool PatternTakes(AstNode pattern, object subject, Dictionary<string, object> bindings)
         {
-            if (ExpressionTypes.IsWildcard(pattern)) return true;
+            if (PatternSyntax.IsWildcard(pattern)) return true;
 
             if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
 
@@ -1574,7 +1571,7 @@ public sealed partial class ConjectureSampler
         private object NumericLiteral(LiteralExpr literal)
         {
             var value = Trulic.Runtime.Rational.ParseExact(literal.RawValue);
-            var type = _analysis?.Typed.TypeOf(literal)?.Type;
+            var type = _hir?.TypeOf(literal)?.Type;
             var name = type is null ? null : _analysis?.BaseTypeName(type);
             return name switch
             {
@@ -1652,7 +1649,7 @@ public sealed partial class ConjectureSampler
         private object EvalUnary(UnaryExpr u, Dictionary<string, object> env)
         {
             if (LiteralShapes.AsNumericLiteral(u) is { } literal
-                && _analysis?.Typed.TypeOf(u)?.Type is { } type && _analysis.BaseTypeName(type) == "Decimal")
+                && _hir?.TypeOf(u)?.Type is { } type && _analysis!.BaseTypeName(type) == "Decimal")
                 return ExactRepresentation(Trulic.Runtime.Rational.ParseExact("-" + literal.RawValue), asDecimal: true);
             var v = Eval(u.Operand, env);
             return u.Operator switch

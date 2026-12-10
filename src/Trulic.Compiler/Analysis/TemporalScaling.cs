@@ -20,7 +20,7 @@ public static class TemporalScaling
                 var binary = (BinaryExpr)site.Node;
                 var (left, right) = ExpressionTypes.OperandBaseTypes(
                     binary, site.Scope, analysis);
-                if (ExpressionTypes.ClassifyTemporalArithmetic("*", left, right)
+                if (TemporalArithmetic.Classify("*", left, right)
                     is not { IsTemporal: true, Result: "Duration" })
                 {
                     continue;

@@ -5,7 +5,6 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
-using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Mutation;
 
@@ -59,7 +58,7 @@ internal static class ControlPrerequisites
 
     private static void Guard(AstNode guard, List<Prerequisite> found, BranchSiteKind kind = BranchSiteKind.Guard)
     {
-        var leaves = ExpressionEmitter.GuardLeaves(guard);
+        var leaves = GuardLeaves.Of(guard);
         var index = new Dictionary<AstNode, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < leaves.Count; i++) index[leaves[i]] = i;
         Spine(guard, [], guard.Location, index, found, kind);

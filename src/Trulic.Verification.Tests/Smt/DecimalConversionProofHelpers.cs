@@ -3,6 +3,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
@@ -13,11 +14,11 @@ namespace Trulic.Verification.Tests.Smt;
 
 internal static class DecimalConversionProofTests
 {
-    private static (FunctionDecl Function, ModuleAnalysis Analysis, Diagnostic[] Errors) Fixture(string source)
+    private static (FunctionDecl Function, BoundModule Hir, Diagnostic[] Errors) Fixture(string source)
     {
         var module = TrulicParser.Parse(source);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
-        return (module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0), ModuleAnalysis.Build(module), errors);
+        return (module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0), HirBinder.Bind(module, [module]), errors);
     }
 
     internal static void AssertResult(ProofDischargeEngine.Result result, string source,
@@ -28,14 +29,14 @@ internal static class DecimalConversionProofTests
     private static DecimalConversionProof.FixtureEvidence Evidence(ProofDischargeEngine.Result result, string source,
         Func<IReadOnlyDictionary<string, object>, IReadOnlyDictionary<string, object>>? observeInput = null)
     {
-        var (function, analysis, errors) = Fixture(source);
+        var (function, hir, errors) = Fixture(source);
         var block = function.ForallBlocks[0];
         var names = block.Bindings.Select(b => b.Name).ToArray();
-        var slots = block.Bindings.Select(b => (b.Name, ForallBindingTypes.Resolved(b, analysis.Typed)!));
-        var (values, complete) = EquivalenceWitness.Values(slots, analysis, result.Witness);
+        var slots = block.Bindings.Select(b => (b.Name, hir.RangeOf(b)!));
+        var (values, complete) = EquivalenceWitness.Values(slots, hir.Analysis, result.Witness);
         var observedValues = values is null || observeInput is null ? values : observeInput(values);
         var actual = errors.Length == 0 && result.Outcome == ProofDischargeEngine.Outcome.Failed && complete && values is not null
-            ? ConjectureSampler.Replay(block, function, analysis, values)
+            ? ConjectureSampler.Replay(block, function, hir, values)
             : (ConjectureSampler.ReplayResult?)null;
         return new(source, errors, names, values, complete, observedValues, actual);
     }

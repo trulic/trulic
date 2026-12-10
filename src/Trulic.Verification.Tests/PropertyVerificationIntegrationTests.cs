@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -438,7 +439,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     {
         var module = Assert.Single(modules, m => m.Name == "Test.ForeignPredicate");
         var fn = Assert.Single(module.Declarations.OfType<FunctionDecl>(), f => f.Name == function);
-        return ProofDischargeEngine.Discharge(Assert.Single(fn.ForallBlocks), fn, module, ModuleAnalysis.Build(module, modules));
+        return ProofDischargeEngine.Discharge(Assert.Single(fn.ForallBlocks), fn, HirBinder.Bind(module, modules));
     }
 
     [Fact]

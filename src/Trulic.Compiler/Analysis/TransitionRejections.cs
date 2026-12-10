@@ -200,6 +200,13 @@ internal static class TransitionRejections
         }
     }
 
+    /// <summary>The error union a fact group's rejection channel spells by a written case such as
+    /// <c>Error.Missing(...)</c>, or null when the channel reads a value or names no union.</summary>
+    internal static string? FactChannelWrittenUnion(HandlesGroup group, ModuleAnalysis analysis) =>
+        FactChannelPayload(group, analysis.Typed) is { } decides && !ReadsAValue(decides, analysis.Typed)
+            ? ErrorUnionOf(decides)
+            : null;
+
     internal static string? ErrorUnionOf(AstNode rejectsExpr) => rejectsExpr switch
     {
         CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[^2],

@@ -501,8 +501,8 @@ internal static class MutationVariantGenerator
     private static bool SwapKeepsTheType(
         string op, string replacement, string? left, string? right)
     {
-        var before = ExpressionTypes.ClassifyTemporalArithmetic(op, left, right);
-        var after = ExpressionTypes.ClassifyTemporalArithmetic(replacement, left, right);
+        var before = TemporalArithmetic.Classify(op, left, right);
+        var after = TemporalArithmetic.Classify(replacement, left, right);
         if (before.IsTemporal || after.IsTemporal)
         {
             return before.Result is not null

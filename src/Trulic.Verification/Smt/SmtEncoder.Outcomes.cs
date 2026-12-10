@@ -61,7 +61,7 @@ internal sealed partial class SmtEncoder
             var inputs = new List<(string Name, TypeRef Type)>();
             foreach (var binding in claim?.Bindings ?? [])
             {
-                var type = ForallBindingTypes.Resolved(binding, _analysis.Typed)
+                var type = _hir.RangeOf(binding)
                     ?? throw new EncoderUnknownException($"binding `{binding.Name}` has no resolvable type");
                 inputs.Add((binding.Name, type));
             }

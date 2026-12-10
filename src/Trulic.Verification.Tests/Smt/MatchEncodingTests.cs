@@ -1141,18 +1141,17 @@ public class MatchEncodingTests
 
     /// <summary>
     /// The analysis and the alias declaration a direct-encoding test works over,
-    /// rewritten the way <c>ModuleVcGenerator</c> rewrites before discharge so
-    /// the variant patterns carry their owner.
+    /// normalized the way <c>ModuleVcGenerator</c> normalizes before discharge
+    /// so the variant patterns carry their owner.
     /// </summary>
     private static (ModuleAnalysis Analysis, TypeAliasDecl Alias) AliasUnderTest(
         string source, string aliasName)
     {
         var parsed = TrulicParser.Parse(source.ReplaceLineEndings("\n"));
         var modules = new[] { parsed };
-        var rewritten = UfcsRewriter.RewriteModule(parsed, allModules: modules);
-        var analysis = ModuleAnalysis.Build(rewritten, modules);
-        var alias = rewritten.Declarations.OfType<TypeAliasDecl>()
+        var hir = NormalizedModules.Bind(NormalizedModules.Rewrite(parsed, modules), modules);
+        var alias = hir.Syntax.Declarations.OfType<TypeAliasDecl>()
             .Single(a => a.Name == aliasName);
-        return (analysis, alias);
+        return (hir.Analysis, alias);
     }
 }

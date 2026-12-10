@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
 
@@ -61,8 +62,8 @@ internal static class PayloadCaseConstruction
         return new Built(union, found, arguments);
     }
 
-    internal static Func<AstNode, string?> TableUnionOf(ModuleAnalysis analysis) => node =>
-        analysis.Typed.TypeOf(node) is { TypeArguments.Count: 0 } type ? analysis.BaseTypeName(type.Type) : null;
+    internal static Func<AstNode, string?> TableUnionOf(BoundModule hir) => node =>
+        hir.TypeOf(node) is { TypeArguments.Count: 0 } type ? hir.Analysis.BaseTypeName(type.Type) : null;
 
     internal static Func<AstNode, bool> CallsOf(ModuleAnalysis analysis) => TransitionTargets.CallsBy(analysis);
 }

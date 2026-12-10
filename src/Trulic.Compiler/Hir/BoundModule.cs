@@ -14,10 +14,14 @@ namespace Trulic.Compiler.Hir;
 internal sealed class BoundModule
 {
     private readonly Dictionary<AstNode, BoundNode> _bySyntax;
+    private readonly Dictionary<AstNode, BoundExpr> _slotted;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, BoundModule> _foreign =
+        new(ModuleIdentity.Instance);
     private readonly IReadOnlyDictionary<SourceLocation, BoundExpr> _rootValues;
     private readonly Lazy<IReadOnlyList<LetStatement>> _redundantAnnotations;
     private readonly Lazy<BoundScopes> _scopes;
     private readonly Lazy<ImmutableArray<Diagnostic>> _diagnostics;
+    private readonly Lazy<IReadOnlyDictionary<SourceLocation, BareVariantValue>> _bareVariants;
 
     internal BoundModule(
         ModuleDecl syntax,
@@ -27,6 +31,7 @@ internal sealed class BoundModule
         ImmutableArray<BoundType> referencedTypes,
         ModuleAnalysis analysis,
         Dictionary<AstNode, BoundNode> bySyntax,
+        Dictionary<AstNode, BoundExpr> slotted,
         IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues)
     {
         Syntax = syntax;
@@ -36,9 +41,11 @@ internal sealed class BoundModule
         ReferencedTypes = referencedTypes;
         Analysis = analysis;
         _bySyntax = bySyntax;
+        _slotted = slotted;
         _rootValues = rootValues;
         _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)]);
         _scopes = new(() => BoundScopes.Of(analysis));
+        _bareVariants = new(() => BareVariants.Read(syntax, analysis));
     }
 
     public ModuleDecl Syntax { get; }
@@ -76,6 +83,86 @@ internal sealed class BoundModule
 
     public BoundExpr? Expression(AstNode syntax) => Node(syntax) as BoundExpr;
 
+    /// <summary>The value bound for <paramref name="syntax"/> as it fills its slot: under the read of an option a
+    /// presence test narrows, the conversion and the landings the slot gives it.</summary>
+    public BoundExpr? Slotted(AstNode syntax) => _slotted.TryGetValue(syntax, out var wrapped) ? wrapped : Expression(syntax);
+
+    /// <summary>Whether <paramref name="syntax"/> reads the value an option holds, because a presence test narrows the
+    /// option there (a <see cref="BoundPresentRead"/>).</summary>
+    public bool ReadsPresentValue(AstNode syntax)
+    {
+        for (var at = Slotted(syntax); at is not null;)
+        {
+            switch (at)
+            {
+                case BoundPresentRead:
+                    return true;
+                case BoundLanding landing:
+                    at = landing.Operand;
+                    break;
+                case BoundConversion conversion:
+                    at = conversion.Operand;
+                    break;
+                default:
+                    return false;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The implicit conversion <paramref name="syntax"/> takes to fill its slot, or null when it takes none.</summary>
+    public BoundConversionKind? ConversionAt(AstNode syntax)
+    {
+        for (var at = Slotted(syntax); at is not null;)
+        {
+            switch (at)
+            {
+                case BoundConversion conversion:
+                    return conversion.Conversion;
+                case BoundLanding landing:
+                    at = landing.Operand;
+                    break;
+                default:
+                    return null;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The rejection handling of a <c>match</c> over a call that rejects, or null when its arms take values.</summary>
+    public RejectionHandling? HandlingOf(MatchExpr match) => (Node(match) as BoundMatch)?.Handling;
+
+    /// <summary>The typed IR of the module that declares <paramref name="syntax"/>: this module, or the module of
+    /// another type whose check a value of this module enters.</summary>
+    public BoundModule Owning(AstNode syntax) =>
+        Analysis.ForeignCheckOwner(syntax) is { } owner ? Declaring(owner) : this;
+
+    /// <summary>The typed IR of <paramref name="module"/>, one of the modules this one was analysed with, read as
+    /// <paramref name="module"/> stands.</summary>
+    public BoundModule Declaring(ModuleDecl module) =>
+        ReferenceEquals(module, Syntax)
+            ? this
+            : _foreign.GetOrAdd(module, declaring => HirBinder.BindOver(declaring, Analysis.InModule(declaring)));
+
+    /// <summary>The nodes of <paramref name="root"/> that <paramref name="select"/> picks, each with what the walk to
+    /// it establishes: the names in scope with their types, the conditions that hold on the path, and the values of
+    /// the <c>let</c>s and binders above it.</summary>
+    public IReadOnlyList<BoundSite> SitesIn(CodeRoot root, Func<AstNode, bool> select) =>
+        BoundSites.Collect(root, Analysis, select);
+
+    /// <summary>The names <paramref name="root"/> binds below itself: its <c>let</c>s, lambda parameters and pattern
+    /// binders.</summary>
+    public ISet<string> BindersUnder(AstNode root, IReadOnlyDictionary<string, string> scope) =>
+        BoundSites.BindersUnder(root, scope, Analysis);
+
+    /// <summary>A decision-table column <paramref name="input"/> read at a site with <paramref name="scope"/>: the type
+    /// name it is declared with, and the column as written for a label. A <c>self.</c> field read names the field.</summary>
+    public (string? TypeName, string Label) TableColumn(AstNode input, IReadOnlyDictionary<string, string> scope)
+    {
+        var node = ExpressionTypes.PeelValueAccess(input, scope, Analysis);
+        return (ExpressionTypes.TypeNameOf(node, scope, Analysis), ExpressionTypes.DescribeInput(node));
+    }
+
     public BoundPattern? Pattern(AstNode syntax) => Node(syntax) as BoundPattern;
 
     public BoundVerifyRow? Row(VerifyAssertion syntax) => Node(syntax) as BoundVerifyRow;
@@ -106,6 +193,9 @@ internal sealed class BoundModule
 
     public BoundSymbol? SymbolOf(AstNode syntax) => SymbolOf(Node(syntax));
 
+    /// <summary>The type a <c>forall</c> binder ranges over: the type written for it, or the one its uses give it.</summary>
+    public TypeRef? RangeOf(ForallBinding binding) => binding.Type ?? TypeOf(binding)?.Type;
+
     public static BoundSymbol? SymbolOf(BoundNode? node) => node switch
     {
         BoundReference reference => reference.Symbol,
@@ -130,6 +220,11 @@ internal sealed class BoundModule
             PathHeadOf(unwrapped) ?? SymbolOf(unwrapped),
         _ => null,
     };
+
+    /// <summary>The case a bare name such as <c>Active</c>, <c>Rejected(reason)</c> or <c>Rect { … }</c> spells at
+    /// <paramref name="value"/>, with the union that declares it, or null when the name spells no case there.</summary>
+    public BareVariantValue? BareVariantOf(AstNode value) =>
+        _bareVariants.Value.TryGetValue(TypeChecker.BareVariantNameLocation(value), out var bare) ? bare : null;
 
     /// <summary>The value a top-level root of the module holds at <paramref name="location"/>: a verify row input, an
     /// example value, a tag argument, or another root that <see cref="Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator"/> enumerates.</summary>
@@ -156,6 +251,15 @@ internal sealed class BoundModule
 
     /// <summary>Every node of the module's declarations, outermost first.</summary>
     public IEnumerable<BoundNode> AllNodes() => Declarations.SelectMany(HirWalk.DescendantsAndSelf);
+
+    private sealed class ModuleIdentity : IEqualityComparer<ModuleDecl>
+    {
+        public static readonly ModuleIdentity Instance = new();
+
+        public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
 }
 
 /// <summary>The names in scope at a node: <see cref="Types"/> as written, <see cref="BoundTypes"/> as bound, and the

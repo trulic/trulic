@@ -8,7 +8,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
-using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification;
 
@@ -152,7 +151,7 @@ public static class DeadOutcomeRemoval
             case BranchSiteKind.Check when sites.Checks.TryGetValue(at, out var check):
                 if (ConditionLeaf(source, check, key.OutcomeId) is { } checkLeaf) return checkLeaf;
                 if (key.OutcomeId == 0 && CannotFail(check)
-                    && ExpressionEmitter.GuardLeaves(check).Count == 1
+                    && GuardLeaves.Of(check).Count == 1
                     && fn.Checks.FirstOrDefault(c => c.Condition.Location == at) is { End: { } checkEnd } clause)
                     return new Removal(clause.Location, checkEnd, "");
                 return null;
@@ -188,7 +187,7 @@ public static class DeadOutcomeRemoval
 
     private static Removal? ConditionLeaf(string source, AstNode root, int outcome)
     {
-        var leaves = ExpressionEmitter.GuardLeaves(root);
+        var leaves = GuardLeaves.Of(root);
         if (outcome / 2 >= leaves.Count) return null;
         var leaf = leaves[outcome / 2];
         if (!CannotFail(leaf)) return null;
