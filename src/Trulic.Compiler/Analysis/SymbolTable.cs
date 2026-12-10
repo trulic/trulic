@@ -149,6 +149,30 @@ public sealed class SymbolTable
             _injectedErrorsShared);
     }
 
+    /// <summary>The table of <paramref name="module"/>: its own declarations and those it imports from the modules
+    /// of <paramref name="lookup"/>.</summary>
+    internal static SymbolTable ForModule(
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? lookup)
+    {
+        var table = new SymbolTable(module.Name);
+        table.Register(module);
+        if (lookup is not null)
+        {
+            foreach (var import in module.Imports)
+            {
+                if (string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
+                    || !lookup.TryGetValue(import.ModulePath, out var imported))
+                {
+                    continue;
+                }
+                var source = new SymbolTable(imported.Name);
+                source.Register(imported);
+                table.ImportFrom(source, import);
+            }
+        }
+        return table;
+    }
+
     public void Register(ModuleDecl module)
     {
         _registeredModules[module.Name] = module;

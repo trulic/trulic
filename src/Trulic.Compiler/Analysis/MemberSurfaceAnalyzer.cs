@@ -578,6 +578,6 @@ internal static class MemberSurfaceAnalyzer
         var ownedMatch = ModuleAnalysis.SameType(receiver, slot)
             || traits.Select(analysis.BindType).Any(trait => trait is not null && ModuleAnalysis.SameType(trait, slot));
         return ownedMatch
-            && UfcsRewriter.ResolvesOnReceiver(function, receiver.Type, traits, emitContext);
+            && ReceiverResolution.ResolvesOnReceiver(function, receiver.Type, traits, emitContext);
     }
 }

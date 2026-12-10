@@ -96,7 +96,7 @@ public static class LetMatchRejectionRewriter
             return new RewriteResult(source, 0);
 
         var lineStarts = SourceRewriteSupport.LineStarts(source);
-        var symbols = PreRewriteCache.BuildSymbolTable(module, analysis.ModuleLookup);
+        var symbols = SymbolTable.ForModule(module, analysis.ModuleLookup);
         var flaggedArmLocations = new HashSet<SourceLocation>(
             ForeignVariantPatternAnalyzer.Analyze(module, symbols, allModules, analysis)
                 .Where(d => d.Code is DiagnosticCodes.ForeignUnionVariantPattern

@@ -21,11 +21,8 @@ public static class UndefinedReferenceAnalyzer
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules) =>
-        Analyze(module, symbols, allModules,
-            RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
-                module, symbols, allModules: allModules,
-                moduleLookup: ModuleVisibility.BuildModuleLookup(allModules),
-                calleeEmits: ModuleVisibility.BuildCalleeEmits(allModules))));
+        Analyze(module, symbols, allModules, HandlingInHir(module, allModules),
+            precomputedAnalysis: null, precomputedEmitContext: null);
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
@@ -36,6 +33,23 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
         IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
         ModuleAnalysis? precomputedAnalysis,
+        Naming.EmitContext? precomputedEmitContext) =>
+        Analyze(module, symbols, allModules, match => RejectionSites.HandlingOf(match, handlingForms),
+            precomputedAnalysis, precomputedEmitContext);
+
+    /// <summary>The rejection handling of each <c>match</c> of <paramref name="module"/>, read from its Typed HIR,
+    /// which is bound on the first match read.</summary>
+    private static Func<MatchExpr, RejectionHandling?> HandlingInHir(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var hir = new Lazy<Hir.BoundModule>(() => Hir.HirBinder.Bind(module, allModules));
+        return match => match.Handling ?? hir.Value.HandlingOf(match);
+    }
+
+    internal static List<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
+        Func<MatchExpr, RejectionHandling?> handlingOf,
+        ModuleAnalysis? precomputedAnalysis,
         Naming.EmitContext? precomputedEmitContext)
     {
         var diagnostics = new List<Diagnostic>();
@@ -44,7 +58,7 @@ public static class UndefinedReferenceAnalyzer
             module, symbols, ModuleVisibility.BuildModuleLookup(allModules), diagnostics,
             precomputedEmitContext ?? Naming.EmitContext.Build(allModules))
         {
-            HandlingForms = handlingForms,
+            HandlingOf = handlingOf,
         };
 
         var analysis = precomputedAnalysis ?? ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
@@ -469,9 +483,9 @@ public static class UndefinedReferenceAnalyzer
         List<Diagnostic> Diagnostics,
         Naming.EmitContext EmitContext)
     {
-        public IReadOnlyDictionary<string, UfcsRewriter.ReceiverMember>? SelfMembers { get; set; }
+        public IReadOnlyDictionary<string, ReceiverResolution.ReceiverMember>? SelfMembers { get; set; }
 
-        public IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms { get; init; }
+        public Func<MatchExpr, RejectionHandling?> HandlingOf { get; init; } = static match => match.Handling;
 
         public HashSet<string> WithheldSelfMembers { get; set; } = new(StringComparer.Ordinal);
 
@@ -644,7 +658,7 @@ public static class UndefinedReferenceAnalyzer
         if (transitions is null)
             return;
 
-        var hostMembers = UfcsRewriter.MembersResolvingOn(
+        var hostMembers = ReceiverResolution.MembersResolvingOn(
             TypeRef.Simple(hostName, transitions.Location),
             hostTraits,
             fields,
@@ -671,11 +685,11 @@ public static class UndefinedReferenceAnalyzer
             var scope = Scope(fieldScope);
             scope.UnionWith(names);
 
-            Dictionary<string, UfcsRewriter.ReceiverMember>? selfMembers = null;
+            Dictionary<string, ReceiverResolution.ReceiverMember>? selfMembers = null;
             var withheld = Scope([]);
             if (!scope.Contains("self"))
             {
-                selfMembers = new Dictionary<string, UfcsRewriter.ReceiverMember>(
+                selfMembers = new Dictionary<string, ReceiverResolution.ReceiverMember>(
                     hostMembers, StringComparer.Ordinal);
                 foreach (var shadowing in names)
                 {
@@ -817,7 +831,7 @@ public static class UndefinedReferenceAnalyzer
 
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
                 when context.SelfMembers is { } members && !scope.Contains("self"):
-                CheckSelfMember(receiver, UfcsRewriter.ReceiverMember.Field, scope, context);
+                CheckSelfMember(receiver, ReceiverResolution.ReceiverMember.Field, scope, context);
                 break;
 
             case MemberAccessExpr member:
@@ -844,7 +858,7 @@ public static class UndefinedReferenceAnalyzer
                     AddPayloadBindings(arm.Pattern, armScope);
                     AddRefusedCaseSpellings(arm.Pattern, armScope, context);
                     if (RejectionSites.ValueBinding(
-                            RejectionSites.HandlingOf(match, context.HandlingForms), arm.Pattern) is { } value)
+                            context.HandlingOf(match), arm.Pattern) is { } value)
                         armScope.Add(value.Name);
                     if (arm.Guard is not null)
                         Walk(arm.Guard, armScope, context);
@@ -934,7 +948,7 @@ public static class UndefinedReferenceAnalyzer
 
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
                 when context.SelfMembers is { } members && !scope.Contains("self"):
-                CheckSelfMember(receiver, UfcsRewriter.ReceiverMember.Function, scope, context);
+                CheckSelfMember(receiver, ReceiverResolution.ReceiverMember.Function, scope, context);
                 foreach (var argument in call.Arguments)
                     Walk(argument, scope, context);
                 return;
@@ -955,7 +969,7 @@ public static class UndefinedReferenceAnalyzer
 
     private static void CheckSelfMember(
         MemberAccessExpr receiver,
-        UfcsRewriter.ReceiverMember required,
+        ReceiverResolution.ReceiverMember required,
         HashSet<string> scope,
         Context context)
     {
@@ -973,9 +987,9 @@ public static class UndefinedReferenceAnalyzer
                 + $"'{name}' of its own, and the receiver cannot reach the member while "
                 + "the name is taken";
         }
-        else if (resolved != UfcsRewriter.ReceiverMember.None)
+        else if (resolved != ReceiverResolution.ReceiverMember.None)
         {
-            message = required == UfcsRewriter.ReceiverMember.Function
+            message = required == ReceiverResolution.ReceiverMember.Function
                 ? $"'{name}' is a field of '{host}', not a function"
                 : $"'{name}' is a function of '{host}', not a value; call it";
         }

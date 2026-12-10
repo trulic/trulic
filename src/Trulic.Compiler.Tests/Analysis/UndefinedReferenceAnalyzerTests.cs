@@ -1237,7 +1237,7 @@ public class UndefinedReferenceAnalyzerTests
 
     /// <summary>
     /// What may follow <c>self.</c> is a question about the HOST TYPE, and
-    /// <c>UfcsRewriter.MembersResolvingOn</c> owns it: the host's fields, plus
+    /// <c>ReceiverResolution.MembersResolvingOn</c> owns it: the host's fields, plus
     /// every function the UFCS spelling lowers (#658). Author source puts other
     /// things after the dot, and each of those emits the receiver verbatim into
     /// a class with no such member. They keep their head, and the walk's
@@ -1352,7 +1352,7 @@ public class UndefinedReferenceAnalyzerTests
     /// <summary>
     /// A FIELD is not callable, so <c>self.Note()</c> is the receiver used as
     /// something the host does not carry. The kinds
-    /// <c>UfcsRewriter.MembersResolvingOn</c> returns are what tells the two
+    /// <c>ReceiverResolution.MembersResolvingOn</c> returns are what tells the two
     /// positions apart; membership alone would pass this and reach CS1955.
     /// </summary>
     [Fact]

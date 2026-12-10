@@ -725,7 +725,7 @@ public static partial class LogicHasher
         }
 
         private SymbolTable GetBaselineTable(int moduleIndex) =>
-            _baselineTables!.GetOrAdd(moduleIndex, i => PreRewriteCache.BuildSymbolTable(_baseline[i], _baselineLookup));
+            _baselineTables!.GetOrAdd(moduleIndex, i => SymbolTable.ForModule(_baseline[i], _baselineLookup));
 
         private CachedFunctionSpec GetFunctionSpec(int moduleIndex, int declIndex) =>
             _functionSpecs!.GetOrAdd((moduleIndex, declIndex), key =>

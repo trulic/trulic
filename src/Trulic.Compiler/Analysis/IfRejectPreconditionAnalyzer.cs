@@ -291,7 +291,7 @@ public static class IfRejectPreconditionAnalyzer
             return (null, null);
         if (analysis.FunctionsByName.TryGetValue(receiverName, out var function))
             return (function, analysis.Module.Name);
-        var symbols = PreRewriteCache.BuildSymbolTable(analysis.Module, analysis.ModuleLookup);
+        var symbols = SymbolTable.ForModule(analysis.Module, analysis.ModuleLookup);
         return (RejectionSites.ResolveCallee(null, receiverName, symbols, analysis.FunctionsByName, out var owner), owner);
     }
 

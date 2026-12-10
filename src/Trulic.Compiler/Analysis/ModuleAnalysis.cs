@@ -886,7 +886,7 @@ internal sealed class ModuleAnalysis
             _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
             BuiltOver = allModules.ToArray(),
             WithCallReturnTypes = withCallReturnTypes,
-            _receiverCallees = UfcsRewriter.VisibleReceiverCallees(module, allModules, byName),
+            _receiverCallees = ReceiverResolution.VisibleReceiverCallees(module, allModules, byName),
             _emittingCallSpellings = emitting.Spellings,
             _emittingFunctions = emitting.Functions,
         };

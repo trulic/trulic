@@ -115,7 +115,7 @@ internal static class PreRewriteCache
                 BareVariants.None, BareConstructions.None, GuardedPaths.None);
         }
 
-        var table = existingTable ?? BuildSymbolTable(module, lookup);
+        var table = existingTable ?? SymbolTable.ForModule(module, lookup);
         var preAnalysis = baseModuleAnalysis?.WithRewrittenSingleFunction(module, scope, replacedFunction, paramsPermuted);
         var firstRewritten = UfcsRewriter.RewriteModuleWithAnalysis(
             module, table, allModules: scope, moduleLookup: lookup,
@@ -173,28 +173,6 @@ internal static class PreRewriteCache
         return new PreRewriteResolutions(
             bareVariants, bareConstructs, guarded, reusableFirst,
             reusableFirst is null || firstCodeGenSensitive);
-    }
-
-    internal static SymbolTable BuildSymbolTable(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? lookup)
-    {
-        var table = new SymbolTable(module.Name);
-        table.Register(module);
-        if (lookup is not null)
-        {
-            foreach (var import in module.Imports)
-            {
-                if (string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
-                    || !lookup.TryGetValue(import.ModulePath, out var imported))
-                {
-                    continue;
-                }
-                var source = new SymbolTable(imported.Name);
-                source.Register(imported);
-                table.ImportFrom(source, import);
-            }
-        }
-        return table;
     }
 
     private static ModuleDecl[] NormalizeScope(
