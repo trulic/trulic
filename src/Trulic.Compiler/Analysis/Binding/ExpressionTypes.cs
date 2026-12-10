@@ -149,7 +149,7 @@ internal static class ExpressionTypes
         if (node is BinaryExpr binary)
         {
             if (binary.Operator is "==" or "!=" or "<" or "<=" or ">" or ">="
-                or "and" or "&&" or "or" or "||")
+                or "&&" or "||")
             {
                 return analysis.BuiltInType("Boolean", binary.Location);
             }

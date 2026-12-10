@@ -1344,52 +1344,6 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
-    /// The boolean spine's KEYWORD spellings. `CommonEmitter.MapOperator`
-    /// lowers `and` to `&amp;&amp;`, and `MutationVariantGenerator` and
-    /// `UfcsRewriter` read both spellings, so an `and` node is a shape the
-    /// toolchain already claims to understand. No parser rule builds one
-    /// today, so the pin is at the AST: the fact walk must read the same
-    /// vocabulary its neighbours do, or a guard silently stops being honoured
-    /// the day a parser rule lands.
-    /// </summary>
-    [Theory]
-    [InlineData("and", "d != 0.0")]
-    [InlineData("or", "d == 0.0")]
-    public void TheKeywordSpellingOfTheBooleanSpine_ThreadsItsGuard(
-        string keyword, string guard)
-    {
-        var symbolic = keyword == "and" ? "&&" : "||";
-        var module = TrulicParser.Parse($$"""
-            module Test.Div
-            pure Safe(a: Decimal, d: Decimal): Boolean
-            { return {{guard}} {{symbolic}} a / d > 1.0; }
-            """);
-
-        Assert.Empty(DivisionGuardAnalyzer.Analyze(module));
-        Assert.Empty(DivisionGuardAnalyzer.Analyze(RespellTheSpine(module, keyword)));
-    }
-
-    /// <summary>
-    /// The fire case for the keyword pin. The same respelling of a guard the
-    /// host runs AFTER the division still reports, so the two rows above are
-    /// about the spelling and not about a walk that stopped reading.
-    /// </summary>
-    [Theory]
-    [InlineData("and")]
-    [InlineData("or")]
-    public void TheKeywordSpelling_DoesNotThreadAGuardWrittenAfterTheDivision(string keyword)
-    {
-        var symbolic = keyword == "and" ? "&&" : "||";
-        var module = TrulicParser.Parse($$"""
-            module Test.Div
-            pure Safe(a: Decimal, d: Decimal): Boolean
-            { return a / d > 1.0 {{symbolic}} d != 0.0; }
-            """);
-
-        Assert.Single(DivisionGuardAnalyzer.Analyze(RespellTheSpine(module, keyword)));
-    }
-
-    /// <summary>
     /// The source-position matrix. Function verifies cover every branch of
     /// <c>AssertionRoots</c>. forall repeat input, where, and
     /// expectation positions to exercise their distinct scopes. Transition and
@@ -2056,23 +2010,6 @@ public class DivisionGuardAnalyzerTests
               }
             }
             """;
-    }
-
-    /// <summary>
-    /// Rewrite the single function's returned <see cref="BinaryExpr"/> to
-    /// <paramref name="keyword"/>. The parser builds only the symbolic
-    /// spelling, so the keyword node is built here rather than parsed.
-    /// </summary>
-    private static ModuleDecl RespellTheSpine(ModuleDecl module, string keyword)
-    {
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
-        var body = func.Body!;
-        var ret = (ReturnStatement)body.Statements.Single();
-        var spine = (BinaryExpr)ret.Value;
-
-        var respelled = ret with { Value = spine with { Operator = keyword } };
-        var rebuilt = func with { Body = body with { Statements = new AstNode[] { respelled } } };
-        return module with { Declarations = new AstNode[] { rebuilt } };
     }
 
     // ---- Integer `.mod` and `.rem` divisor guards (#1484) ----

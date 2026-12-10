@@ -251,8 +251,8 @@ public static class CommonEmitter
 
     public static string MapOperator(string op) => op switch
     {
-        "and" or "&&" => "&&",
-        "or" or "||" => "||",
+        "&&" => "&&",
+        "||" => "||",
         "not" or "!" => "!",
         "==" => "==",
         "!=" => "!=",

@@ -49,7 +49,7 @@ internal sealed record CheckFailureDescriptor(
     private static bool IsRangeComparison(AstNode node) => node switch
     {
         BinaryExpr { Operator: ">=" or "<=" or ">" or "<" } b => !ReferencesLength(b),
-        BinaryExpr { Operator: "&&" or "and" } b => IsRangeComparison(b.Left) && IsRangeComparison(b.Right),
+        BinaryExpr { Operator: "&&" } b => IsRangeComparison(b.Left) && IsRangeComparison(b.Right),
         _ => false,
     };
 

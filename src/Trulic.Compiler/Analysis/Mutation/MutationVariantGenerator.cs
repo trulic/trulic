@@ -494,7 +494,7 @@ internal static class MutationVariantGenerator
     {
         "<" or "<=" or ">" or ">=" or "==" or "!=" => MutationOp.RelationalSwap,
         "+" or "-" or "*" or "/" => MutationOp.ArithmeticSwap,
-        "&&" or "||" or "and" or "or" => MutationOp.BooleanConnectiveSwap,
+        "&&" or "||" => MutationOp.BooleanConnectiveSwap,
         _ => null,
     };
 

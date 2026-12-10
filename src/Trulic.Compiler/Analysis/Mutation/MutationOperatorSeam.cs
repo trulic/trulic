@@ -31,8 +31,6 @@ internal static class MutationOperatorSeam
                 {
                     case "&&": return "||";
                     case "||": return "&&";
-                    case "and": return "or";
-                    case "or": return "and";
                     default: return null;
                 }
             case MutationOp.RoundingModeFlip:
