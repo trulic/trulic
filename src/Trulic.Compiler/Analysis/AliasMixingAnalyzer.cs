@@ -531,17 +531,18 @@ public static class AliasMixingAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
-        if (ResolveCallee(call.Target, analysis.FunctionsByName, symbols) is not { } callee
-            || callee.Params.Count != call.Arguments.Count)
-        {
+        // A receiver call such as `m.Add(f)` passes its receiver as the first argument.
+        var (callee, arguments) = analysis.ReceiverCallOf(call) is { } receiverCall
+            ? (analysis.FunctionOf(receiverCall.Function), (IReadOnlyList<AstNode>)[receiverCall.Receiver, .. call.Arguments])
+            : (ResolveCallee(call.Target, analysis.FunctionsByName, symbols), call.Arguments);
+        if (callee is null || callee.Params.Count != arguments.Count)
             return;
-        }
 
-        for (var i = 0; i < call.Arguments.Count; i++)
+        for (var i = 0; i < arguments.Count; i++)
         {
             // Bind the parameter where its declaration writes it; a same-named caller alias is another type.
             var param = callee.Params[i];
-            if (OperandType(call.Arguments[i], scope, analysis) is not { } argBound
+            if (OperandType(arguments[i], scope, analysis) is not { } argBound
                 || analysis.BindType(param.Type) is not { } paramBound
                 || !OwnsDistinctAliasComparison(argBound, paramBound, analysis))
                 continue;
@@ -554,7 +555,7 @@ public static class AliasMixingAnalyzer
                 $"`{param.Name}` is declared `{paramType}` — distinct constrained aliases never " +
                 "coerce to each other",
                 DiagnosticSeverity.Error,
-                call.Arguments[i].Location)
+                arguments[i].Location)
             {
                 Help = ConversionHelp(argBound, paramBound, call, analysis, HelpPolicy.ArgumentAdvice),
             });

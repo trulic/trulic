@@ -6,7 +6,9 @@ using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
-internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name);
+/// <summary>A call of a function by <paramref name="Name"/>; <paramref name="OnReceiver"/> when the call is written on
+/// the function's first argument, such as <c>n.Risky()</c>.</summary>
+internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name, bool OnReceiver = false);
 
 public enum NoHandlingForm
 {
@@ -73,32 +75,29 @@ internal static class RejectionSites
     /// receiver call the typing of <paramref name="analysis"/> resolves to a declared function.</summary>
     public static IEnumerable<RejectionCallSite> FindCallSites(AstNode node, ModuleAnalysis? analysis)
     {
-        if (node is CallExpr receiverCall && analysis is { IsTyping: false }
-            && analysis.Facts.ReceiverFunctionOf(receiverCall) is { } function)
-        {
-            yield return new RejectionCallSite(
-                receiverCall, string.Equals(function.Module, analysis.Module.Name, StringComparison.Ordinal) ? null : function.Module,
-                function.Name);
-        }
-        else if (node is CallExpr call)
-        {
-            switch (call.Target)
-            {
-                case IdentifierExpr id:
-                    yield return new RejectionCallSite(call, null, id.Name);
-                    break;
-                case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                    yield return new RejectionCallSite(
-                        call,
-                        string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
-                        qid.Parts[qid.Parts.Count - 1]);
-                    break;
-            }
-        }
+        if (node is CallExpr call && CallSiteOf(call, analysis) is { } site)
+            yield return site;
 
         foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindCallSites(child, analysis))
-                yield return site;
+            foreach (var found in FindCallSites(child, analysis))
+                yield return found;
+    }
+
+    /// <summary>The function <paramref name="call"/> calls: for a receiver call, the function the typing of
+    /// <paramref name="analysis"/> resolves; otherwise the function its spelling names.</summary>
+    public static RejectionCallSite? CallSiteOf(CallExpr call, ModuleAnalysis? analysis)
+    {
+        if (analysis?.ReceiverCallOf(call) is { Function: var function })
+            return new RejectionCallSite(
+                call, string.Equals(function.Module, analysis.Module.Name, StringComparison.Ordinal) ? null : function.Module,
+                function.Name, OnReceiver: true);
+        return call.Target switch
+        {
+            IdentifierExpr id => new RejectionCallSite(call, null, id.Name),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } qid => new RejectionCallSite(
+                call, string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[qid.Parts.Count - 1]),
+            _ => null,
+        };
     }
 
     public static RejectionHandling? HandlingFormOf(

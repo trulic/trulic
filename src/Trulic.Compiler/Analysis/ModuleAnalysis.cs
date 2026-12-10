@@ -1015,6 +1015,38 @@ internal sealed class ModuleAnalysis
         _ => null,
     };
 
+    /// <summary>The function <paramref name="call"/> applies and the capabilities it requires. A receiver call such as
+    /// <c>N.Read()</c> applies the function the typing resolves, whatever function its dotted spelling would name.</summary>
+    internal CalleeCapabilities? CalleeOf(CallExpr call) =>
+        ReceiverCallOf(call) is { } receiverCall
+            ? FunctionOf(receiverCall.Function) is { } function
+                ? new CalleeCapabilities(function.Name,
+                    function.Kind == FunctionKind.Contextual ? function.Capabilities : Array.Empty<string>())
+                : null
+            : CallCallee(call.Target);
+
+    /// <summary>The declared function a receiver call such as <c>n.Risky()</c> applies, and the receiver it passes as
+    /// the function's first argument. Null while the typing pass runs, and for any other call.</summary>
+    internal (Symbol.Declaration Function, AstNode Receiver)? ReceiverCallOf(CallExpr call)
+    {
+        AstNode? receiver = call.Target switch
+        {
+            MemberAccessExpr member => member.Object,
+            QualifiedIdentifierExpr { Parts.Count: 2 } path => new IdentifierExpr(path.Parts[0], path.Location),
+            QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
+                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+            _ => null,
+        };
+        return receiver is null || IsTyping || Facts.ReceiverFunctionOf(call) is not { } function
+            ? null
+            : (function, receiver);
+    }
+
+    /// <summary>The declaration of <paramref name="function"/> in the module that declares it.</summary>
+    internal FunctionDecl? FunctionOf(Symbol.Declaration function) =>
+        ModuleNamed(function.Module)?.Declarations.OfType<FunctionDecl>()
+            .FirstOrDefault(declared => string.Equals(declared.Name, function.Name, StringComparison.Ordinal));
+
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
                     Dictionary<string, IReadOnlyList<ParamDecl?>> DeclaredSlots,
                     Dictionary<string, IReadOnlyList<string>> Capabilities,

@@ -65,8 +65,8 @@ internal static class MatchArmSubsumption
 
     private static MatchDecision Decide(MatchExpr match, ModuleAnalysis analysis)
     {
-        var handling = analysis.Facts.HandlingOf(match);
-        var subject = analysis.Facts.TypeOf(match.Subject);
+        var handling = analysis.Facts.HandlingOf((MatchExpr)SelfFieldNormalizer.Written(match));
+        var subject = analysis.Facts.TypeOf(SelfFieldNormalizer.Written(match.Subject));
         if (handling is not null
             && subject is { Identity: BoundTypeIdentity.BuiltIn { Name: "Result" }, TypeArguments: [var success, _] })
             subject = success;
@@ -283,7 +283,7 @@ internal static class MatchArmSubsumption
             SortOf(b.Left, names, analysis) == GuardSort.Boolean && SortOf(b.Right, names, analysis) == GuardSort.Boolean
                 ? GuardSort.Boolean : GuardSort.None,
         BinaryExpr { Operator: "+" or "-" or "*" } arithmetic
-            when HirReader.BuiltInBaseName(analysis.Facts.RecordedTypeOf(arithmetic), analysis) == "Rational"
+            when HirReader.BuiltInBaseName(analysis.Facts.RecordedTypeOf(SelfFieldNormalizer.Written(arithmetic)), analysis) == "Rational"
                 && SortOf(arithmetic.Left, names, analysis) == GuardSort.Number
                 && SortOf(arithmetic.Right, names, analysis) == GuardSort.Number => GuardSort.Number,
         BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } b =>
@@ -413,7 +413,8 @@ internal static class MatchArmSubsumption
 
     private static List<CoverageDomain> TableColumnDomains(TableExpr table, ModuleAnalysis? analysis) =>
         table.InputVars
-            .Select(input => ColumnDomain(analysis is { IsTyping: false } && analysis.Facts.TypeOf(input) is { } type
+            .Select(input => ColumnDomain(analysis is { IsTyping: false }
+                && analysis.Facts.TypeOf(SelfFieldNormalizer.Written(input)) is { } type
                 ? TransitionAnalyzer.CoverageDomainOf(type, analysis)
                 : null))
             .ToList();

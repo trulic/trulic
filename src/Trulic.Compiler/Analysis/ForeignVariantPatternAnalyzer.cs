@@ -666,10 +666,12 @@ public static class ForeignVariantPatternAnalyzer
                 declared, symbols, moduleLookup, consumingModule), null);
     }
 
-    private static bool IsMemberCall(AstNode subject, IReadOnlyDictionary<string, string> scope) =>
-        subject is CallExpr { Target: MemberAccessExpr }
-        || subject is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }
-            && scope.ContainsKey(path.Parts[0]);
+    /// <summary>Whether <paramref name="subject"/> calls a member of its receiver's type, not a declared function the
+    /// receiver is the first argument of.</summary>
+    private static bool IsMemberCall(AstNode subject, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        subject is CallExpr call && analysis.ReceiverCallOf(call) is null
+        && (call.Target is MemberAccessExpr
+            || call.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } path && scope.ContainsKey(path.Parts[0]));
 
     internal static bool MayReject(
         AstNode subject,
@@ -681,7 +683,7 @@ public static class ForeignVariantPatternAnalyzer
     {
         if (subject is not (CallExpr or ItExpr))
             return false;
-        if (subject is CallExpr call && IsMemberCall(call, site.Scope))
+        if (subject is CallExpr call && IsMemberCall(call, site.Scope, analysis))
             return conversions.ContainsKey(call);
         var (qualifier, name) = CalleeNameOf(subject, analysis, functions);
         return name is null
@@ -734,7 +736,7 @@ public static class ForeignVariantPatternAnalyzer
                 binding, initCall, TemporalRejection.Describe(member), [temporalDomain], NoHandlingReason: null);
         }
 
-        if (IsMemberCall(initCall, scope))
+        if (IsMemberCall(initCall, scope, analysis))
             return null;
 
         if (analysis.AliasCall(initCall.Target) is { } plan
@@ -817,7 +819,7 @@ public static class ForeignVariantPatternAnalyzer
                     : $"; match `{TransitionAnalyzer.DescribeSubject(origin.Call)}` directly to handle it.";
                 return new CallCause(propagated + guidance, origin.Owners);
             }
-            if (subject is not (CallExpr or ItExpr) || IsMemberCall(subject, scope))
+            if (subject is not (CallExpr or ItExpr) || IsMemberCall(subject, scope, analysis))
                 return null;
             var (qualifier, name) = CalleeNameOf(subject, analysis, functions);
             if (name is null
@@ -844,6 +846,8 @@ public static class ForeignVariantPatternAnalyzer
             && functions.TryGetValue(declaration.Name, out var function) ? function : null;
         if (SubjectApplicationLowerer.AppliedFunction(subject, underTest) is { } applied)
             return (null, applied.Name);
+        if (subject is CallExpr receiverCall && RejectionSites.CallSiteOf(receiverCall, analysis) is { OnReceiver: true } site)
+            return (site.Qualifier, site.Name);
         return target switch
         {
             IdentifierExpr id => (null, id.Name),

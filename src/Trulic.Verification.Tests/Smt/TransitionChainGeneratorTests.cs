@@ -335,6 +335,54 @@ public class TransitionChainGeneratorTests
         Assert.All(submit, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
+    /// <summary>
+    /// A guard that matches a field read through <c>self</c> over both
+    /// <c>Boolean</c> values closes its subject, so the chain is proved, not
+    /// refused as a match whose arms leave a value unmatched.
+    /// </summary>
+    [Fact]
+    public void AGuardMatchingASelfField_OverBothBooleans_IsProved()
+    {
+        var output = Run(Header + """
+            union Phase {
+              Open
+              Escalated
+            }
+
+            shape Ticket {
+              Status: Phase
+              Urgent: Boolean
+
+              example Calm {
+                Status: Phase.Open
+                Urgent: false
+              }
+
+              transitions on Status {
+                Bump(n: Integer) {
+                  Open => Escalated when match self.Urgent {
+                    true => n > 1
+                    false => n > 3
+                  }
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "bump" {
+                  Bump(Ticket.Calm, 5) is { Status: Phase.Escalated }
+                  Bump(Ticket.Calm, 0) rejects JobError.GaveUp
+                }
+              }
+            }
+            """);
+
+        var bump = output.Results.Where(r => r.TargetFunction == "Test.Chains.Ticket.Bump").ToList();
+        Assert.Equal(2, bump.Count);
+        Assert.Single(bump, r => r.Claim == ModuleVcClaim.TransitionArrowReachability);
+        Assert.Single(bump, r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.All(bump, r => Assert.True(r.State == VerificationState.Verified, $"{r.EntryName}: {r.State}: {r.Message}"));
+        Assert.Empty(output.Diagnostics);
+    }
+
     [Fact]
     public void AnUnguardedTransition_HasNoChainClaim()
     {

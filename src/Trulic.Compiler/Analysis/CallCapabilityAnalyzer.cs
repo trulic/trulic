@@ -46,7 +46,7 @@ public static class CallCapabilityAnalyzer
                 {
                     if (root.PayloadOnly && ReferenceEquals(call, root.Node)) continue;
                     var callsSubject = subject is not null
-                        && string.Equals(analysis.CallCallee(call.Target)?.Name, subject.Name, System.StringComparison.Ordinal)
+                        && string.Equals(analysis.CalleeOf(call)?.Name, subject.Name, System.StringComparison.Ordinal)
                         && !(analysis.Facts.SymbolOf(call.Target) is Binding.Symbol.Declaration other
                              && !string.Equals(other.Module, module.Name, System.StringComparison.Ordinal));
                     Check(declaration, name, [], call, analysis, diagnostics, new FoldPosition(
@@ -172,7 +172,7 @@ public static class CallCapabilityAnalyzer
         List<Diagnostic> diagnostics,
         FoldPosition? position = null)
     {
-        if (analysis.CallCallee(call.Target) is not { Capabilities.Count: > 0 } callee)
+        if (analysis.CalleeOf(call) is not { Capabilities.Count: > 0 } callee)
             return;
 
         var missing = callee.Capabilities

@@ -597,6 +597,49 @@ public sealed class HirBinderTests
         static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
     }
 
+    private const string RejectingMatch = """
+        module Scope.Risk
+
+        error E {
+          Bad
+        }
+
+        pure Risk(n: Integer): Integer
+          rejects E
+        {
+          if (n < 0) {
+            reject E.Bad;
+          }
+          return n;
+        }
+
+        pure Score(n: Integer): Integer
+        {
+          return match Risk(n) {
+            E.Bad => 0
+            value => value + 1
+          };
+        }
+        """;
+
+    /// <summary>The scope of a rejecting match's success arm holds its binder at the success type, in a body with no
+    /// <c>let</c>: the typing settles the handling after its first walk of the scope.</summary>
+    [Fact]
+    public void ARejectingMatchsSuccessBinder_IsInTheScopeOfItsArm()
+    {
+        var bound = BindParsed(RejectingMatch);
+        var score = bound.Syntax.Declarations.OfType<FunctionDecl>().Single(function => function.Name == "Score");
+        var sum = Nodes(score.Body!).OfType<BinaryExpr>().Single();
+
+        var scope = bound.ScopeAt(sum);
+
+        Assert.NotNull(scope);
+        Assert.Equal("Integer", scope.Types["value"].Format());
+        Assert.Equal("Integer", scope.BoundTypes["value"].Type.Format());
+
+        static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
+    }
+
     [Fact]
     public void DecoratingClauses_AreTypedAsWritten_WithoutAnAnalysisRun()
     {

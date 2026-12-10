@@ -15,15 +15,18 @@ internal sealed partial class HirReader
     private readonly ModuleAnalysis? _typing;
     private readonly Func<AstNode, BoundType?>? _known;
     private readonly IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? _lets;
+    private readonly Func<MatchExpr, RejectionHandling?>? _handlings;
 
     private HirReader(
         ModuleAnalysis? typing,
         Func<AstNode, BoundType?>? known,
-        IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? lets)
+        IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? lets,
+        Func<MatchExpr, RejectionHandling?>? handlings = null)
     {
         _typing = typing;
         _known = known;
         _lets = lets;
+        _handlings = handlings;
     }
 
     private static readonly HirReader Typed = new(null, null, null);
@@ -40,7 +43,17 @@ internal sealed partial class HirReader
     internal HirReader With(
         Func<AstNode, BoundType?>? known,
         IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? lets) =>
-        new(_typing, known, lets);
+        new(_typing, known, lets, _handlings);
+
+    /// <summary>This reader, reading the rejection handling of each <c>match</c> from <paramref name="handlings"/>, the
+    /// typing pass's own record, where the module's facts are not there to read yet.</summary>
+    internal HirReader WithHandlings(Func<MatchExpr, RejectionHandling?>? handlings) =>
+        new(_typing, _known, _lets, handlings);
+
+    /// <summary>The rejection handling of <paramref name="match"/>: the typing pass's record for the module this reader
+    /// types, once it is given one, and the module's facts otherwise.</summary>
+    private RejectionHandling? HandlingOf(MatchExpr match, ModuleAnalysis analysis) =>
+        Types(analysis) && _handlings is { } handlings ? handlings(match) : RejectionSites.HandlingOf(match, analysis);
 
     private bool Types(ModuleAnalysis analysis) => ReferenceEquals(analysis, _typing);
 

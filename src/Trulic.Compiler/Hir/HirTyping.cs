@@ -1055,7 +1055,7 @@ internal sealed partial class HirTyping
                 uses.Add((site, type));
             }
         }
-        _typed.RecordScopes(root.Node, [.. sites.Settled(_typed.RecordedTypeOf)]);
+        _typed.RecordScopes(root.Node, [.. sites.Settled(_typed.RecordedTypeOf, _typed.HandlingOf)]);
     }
 
     private bool _readsKnown;
@@ -1230,14 +1230,33 @@ internal sealed partial class HirTyping
 
         /// <summary>The site of each node of the root, with every <c>let</c> at its type: the sites a retyped
         /// <c>let</c> left stale and nothing looked up again are brought up to date, and a <c>let</c> the walk never
-        /// retyped takes the type its value was given, read from <paramref name="known"/>.</summary>
-        public IEnumerable<BoundSite> Settled(Func<AstNode, BoundType?> known)
+        /// retyped takes the type its value was given, read from <paramref name="known"/>. A root with a <c>match</c>
+        /// that <paramref name="handlings"/> settles as handling a rejection is read again, so its arms bind as the
+        /// handling says.</summary>
+        public IEnumerable<BoundSite> Settled(Func<AstNode, BoundType?> known, Func<MatchExpr, RejectionHandling?> handlings)
         {
+            _handlings = handlings;
             if (_root is { } root)
-                SettleLets(root.Node, HirReader.Typing(_analysis).With(known, _lets));
+            {
+                SettleLets(root.Node, Reader(known));
+                if (HandlesARejection(root.Node, handlings))
+                {
+                    _all = true;
+                    _stale.Add(Place(root.Node));
+                }
+            }
             if (_stale.Count > 0) Refresh(looked: null, known);
             return _live.Sites;
         }
+
+        private Func<MatchExpr, RejectionHandling?>? _handlings;
+
+        private HirReader Reader(Func<AstNode, BoundType?>? known) =>
+            HirReader.Typing(_analysis).With(known, _lets).WithHandlings(_handlings);
+
+        private static bool HandlesARejection(AstNode node, Func<MatchExpr, RejectionHandling?> handlings) =>
+            node is MatchExpr match && handlings(match) is not null
+            || AstWalk.Children(node).Any(child => HandlesARejection(child, handlings));
 
         private void SettleLets(AstNode node, HirReader reader)
         {
@@ -1377,7 +1396,7 @@ internal sealed partial class HirTyping
 
         private void Refresh(AstNode? looked, Func<AstNode, BoundType?>? known = null)
         {
-            var reader = HirReader.Typing(_analysis).With(known, _lets);
+            var reader = Reader(known);
             if (_all)
             {
                 _stale.Clear();
@@ -4492,7 +4511,10 @@ internal sealed partial class HirTyping
                     {
                         _typed.RecordReceiver(call, receiver);
                         if (typer.ReceiverFunction(call, intrinsic.Value.Name) is { } applied)
+                        {
                             _typed.RecordReceiverFunction(call, applied);
+                            foreach (var argument in call.Arguments) _functionArguments.Add(argument);
+                        }
                     }
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
                     for (var i = 0; i < call.Arguments.Count; i++)

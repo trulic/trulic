@@ -29,6 +29,47 @@ public class AliasMixingAnalyzerTests
             yield return new object[] { alias, raw, reverse, op, carrier };
     }
 
+    /// <summary>A receiver call passes its receiver as the first argument, so <c>m.Add(f)</c> refuses <c>f</c> as
+    /// argument 2 of <c>Add</c>, as <c>Add(m, f)</c> does.</summary>
+    [Theory]
+    [InlineData("Add(m, f)", 17)]
+    [InlineData("m.Add(f)", 16)]
+    public void AReceiverCallsArgument_IsJudgedAgainstTheFunctionsParameter(string call, int column)
+    {
+        var source = $$"""
+            module Probe
+
+            type Meters: Integer
+            type Feet: Integer
+
+            pure Add(a: Meters, b: Meters): Integer
+              verify "adds" {
+                (1, 1) == 2
+              }
+            {
+              return a + b;
+            }
+
+            pure Host(m: Meters, f: Feet): Integer
+              verify "host" {
+                (1, 1) == 2
+              }
+            {
+              return {{call}};
+            }
+            """;
+
+        var error = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, error.Code);
+        Assert.Equal(
+            "argument 2 of `Add` has type `Feet`, but parameter `b` is declared `Meters` — distinct constrained "
+            + "aliases never coerce to each other",
+            error.Message);
+        Assert.Equal(new SourceLocation(19, column), error.Location);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

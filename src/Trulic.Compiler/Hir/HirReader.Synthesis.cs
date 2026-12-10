@@ -1681,10 +1681,10 @@ internal sealed partial class HirReader
     }
 
     public static Dictionary<string, string> ExtendWithArmBindings(
-        MatchExpr match, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
+        RejectionHandling? handled, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
         string? subjectOwner, TypeRef? subjectType, BoundType? subjectUnion = null)
     {
-        if (RejectionSites.HandlingOf(match, analysis) is not { } handling)
+        if (handled is not { } handling)
             return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType, subjectUnion);
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
@@ -1702,10 +1702,10 @@ internal sealed partial class HirReader
     }
 
     public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
-        MatchExpr match, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
+        RejectionHandling? handled, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
         BoundType? subjectUnion = null)
     {
-        if (RejectionSites.HandlingOf(match, analysis) is not { } handling)
+        if (handled is not { } handling)
             return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis, subjectUnion);
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
             return [(value.Name, handling.Success)];

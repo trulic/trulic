@@ -635,6 +635,7 @@ internal sealed partial class HirReader
                 string? subjectOwner = null;
                 BoundType? subjectUnion = null;
                 TypeRef? subjectType = null;
+                RejectionHandling? handling = null;
                 var prior = new List<(AstNode Pattern, AstNode? Guard)>();
                 foreach (var arm in m.Arms)
                 {
@@ -657,10 +658,11 @@ internal sealed partial class HirReader
                         if (!subjectResolved)
                         {
                             subjectResolved = true;
-                            subjectOwner = RejectionSites.HandlingOf(m, analysis) is null
+                            handling = HandlingOf(m, analysis);
+                            subjectOwner = handling is null
                                 ? TypeNameOf(m.Subject, scope, analysis)
                                 : null;
-                            subjectUnion = RejectionSites.HandlingOf(m, analysis) is null
+                            subjectUnion = handling is null
                                 ? SubjectUnionTheNameMisses(m.Subject, subjectOwner, scope, types, analysis, binders)
                                 : null;
                             subjectType = subjectVar is not null
@@ -668,10 +670,10 @@ internal sealed partial class HirReader
                                 : Read(m.Subject, scope, types, null, analysis, binders)?.Type;
                         }
                         armScope = ExtendWithArmBindings(
-                            m, arm, scope, analysis, subjectOwner, subjectType, subjectUnion);
+                            handling, arm, scope, analysis, subjectOwner, subjectType, subjectUnion);
                         armTypes = ExtendTypes(
                             types, armBound,
-                            ArmBindingTypeRefs(m, arm, subjectType, subjectOwner, analysis, subjectUnion));
+                            ArmBindingTypeRefs(handling, arm, subjectType, subjectOwner, analysis, subjectUnion));
                         if (binders is not null)
                             foreach (var bound in armBound) binders.Add(bound);
                         foreach (var bound in armBound)

@@ -769,7 +769,7 @@ public static class TaintAnalyzer
             case IdentifierExpr id:
                 return DeclaredTypeOf(id.Name, func, ctx, locals);
 
-            case CallExpr call when ResolveCallee(call.Target, ctx) is { Declaration: FunctionDecl callee }:
+            case CallExpr call when AppliedCallee(call, ctx) is { Callee.Declaration: FunctionDecl callee }:
                 return ctx.Bind(callee.ReturnType);
 
             // An update yields its base's type, so a chained `with` resolves.
@@ -1128,11 +1128,10 @@ public static class TaintAnalyzer
                 break;
 
             case CallExpr call:
-                var calleeEntry = ResolveCallee(call.Target, ctx);
-                if (calleeEntry?.Declaration is FunctionDecl callee)
+                if (AppliedCallee(call, ctx) is { Callee: { Declaration: FunctionDecl callee } calleeEntry } applied)
                 {
                     var summary = InferCalleeOutputSummary(callee, ctx.ContextForModule(calleeEntry.ModuleName));
-                    tags.UnionWith(ExpandSummaryAtCallSite(summary, call, func, ctx, locals));
+                    tags.UnionWith(ExpandSummaryAtCallSite(summary, applied.Arguments, func, ctx, locals));
                 }
                 else
                 {
@@ -1264,6 +1263,19 @@ public static class TaintAnalyzer
         }
     }
 
+    /// <summary>The function <paramref name="call"/> applies, with the arguments it passes in the function's parameter
+    /// order: a receiver call such as <c>x.Mark()</c> passes its receiver first.</summary>
+    private static (SymbolEntry Callee, IReadOnlyList<AstNode> Arguments)? AppliedCallee(CallExpr call, TaintContext ctx)
+    {
+        if (ctx.Analysis?.ReceiverCallOf(call) is not { } receiverCall)
+            return ResolveCallee(call.Target, ctx) is { } named ? (named, call.Arguments) : null;
+        var function = receiverCall.Function;
+        var entry = ctx.ContextForModule(function.Module).Symbols.ResolveOwnFunction(function.Name)
+            ?? (ctx.Symbols.ResolveFunction(function.Name) is { } visible
+                && string.Equals(visible.ModuleName, function.Module, StringComparison.Ordinal) ? visible : null);
+        return entry is null ? null : (entry, [receiverCall.Receiver, .. call.Arguments]);
+    }
+
     private static SymbolEntry? ResolveCallee(AstNode target, TaintContext ctx)
     {
         var name = target switch
@@ -1340,7 +1352,7 @@ public static class TaintAnalyzer
 
     private static HashSet<string> ExpandSummaryAtCallSite(
         HashSet<string> summary,
-        CallExpr call,
+        IReadOnlyList<AstNode> arguments,
         FunctionDecl func,
         TaintContext ctx,
         LocalScope locals)
@@ -1350,8 +1362,8 @@ public static class TaintAnalyzer
         {
             if (TryParseParamMarker(entry, out var index))
             {
-                if (index >= 0 && index < call.Arguments.Count)
-                    tags.UnionWith(InferExpressionTags(call.Arguments[index], func, ctx, locals));
+                if (index >= 0 && index < arguments.Count)
+                    tags.UnionWith(InferExpressionTags(arguments[index], func, ctx, locals));
             }
             else
             {

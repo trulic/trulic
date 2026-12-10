@@ -61,6 +61,24 @@ public sealed class LetMatchRejectionDiagnosticsTests
         Assert.Contains("directly", armError.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A receiver call bound by the <c>let</c> is the call of the function it applies, so the arm error
+    /// names that function's propagated rejection and the call as written.</summary>
+    [Theory]
+    [InlineData("Risky(n)")]
+    [InlineData("n.Risky()")]
+    public void BareRejectionArm_OverLetFromRejectingReceiverCall_ExplainsPropagation(string call)
+    {
+        var source = IssueReproducer.Replace("let r = Risky(n);", $"let r = {call};", StringComparison.Ordinal);
+        var armError = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantPattern);
+
+        Assert.Equal(
+            "Pattern 'Neg' is a variant of 'E', and match subject 'r' has type 'Integer', which declares no variants. "
+            + "The arm can never match. The rejection of 'Risky' already propagated at `let r` (line 25), so 'r' holds only the success value; "
+            + $"match `{call}` directly to handle it.",
+            armError.Message);
+    }
+
     [Fact]
     public void QualifiedRejectionArm_OverScalarOptionAndUnionLet_ExplainsPropagation()
     {

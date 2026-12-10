@@ -223,6 +223,37 @@ public class CallSiteEffectLoweringE2ETests
     }
 
     /// <summary>
+    /// A receiver call <c>n.Risky()</c> applies <c>Risky</c> to <c>n</c>, so it
+    /// is refused where <c>Risky(n)</c> is: with <c>TRULIC2141</c> in a
+    /// <c>check</c> clause and with <c>TRULIC2139</c> in a conditional
+    /// position, with the same message at the same place.
+    /// </summary>
+    [Theory]
+    [InlineData("\n  check CALL > 2 rejects E.Bad(\"small\")", "return n;", "TRULIC2141")]
+    [InlineData("", "return if (n > 0) { CALL } else { 0 };", "TRULIC2139")]
+    public void AReceiverCall_IsRefusedAsTheCallItApplies(string checks, string body, string code)
+    {
+        IReadOnlyList<(string Code, string Message, SourceLocation Location)> Errors(string call)
+        {
+            var source = Program(
+                rejects: true,
+                new Position("receiver", body.Replace("CALL", call, StringComparison.Ordinal), 4, 0, Conditional: true),
+                checks.Replace("CALL", call, StringComparison.Ordinal));
+            // A `check` raises E.Bad, so the host carries a row for it.
+            if (checks.Length > 0)
+                source = source.Replace("(0) == 0", "(1) rejects E.Bad", StringComparison.Ordinal);
+            return SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => (d.Code, d.Message, d.Location))
+                .ToList();
+        }
+
+        var applied = Errors("Risky(n)");
+        Assert.True(applied.Count == 1 && applied[0].Code == code, string.Join("\n", applied));
+        Assert.Equal(applied, Errors("n.Risky()"));
+    }
+
+    /// <summary>
     /// A declaration's <c>check</c> carries no rejection channel, so a callee
     /// rejecting on any channel, or emitting, is refused there at the call;
     /// the quiet callee is clean and the declaration's validator runs it.

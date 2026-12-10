@@ -106,7 +106,7 @@ public sealed partial class TypeChecker
         AstNode node, FunctionDecl? applied, FunctionDecl? underTest, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName) =>
         applied is not null
-        || (underTest is not null && node is CallExpr call && CalleeSpelling(call) is { } site
+        || (underTest is not null && node is CallExpr call && RejectionSites.CallSiteOf(call, _activeAnalysis) is { } site
             && ResolveCallee(site.Qualifier, site.Name, functionsByName, out var declaringModule) is { } callee
             && string.Equals(callee.Name, underTest.Name, StringComparison.Ordinal)
             && string.Equals(declaringModule, module.Name, StringComparison.Ordinal));
@@ -195,14 +195,6 @@ public sealed partial class TypeChecker
                 unhandledMatchSubject: node is MatchExpr unhandled && HandlingOf(unhandled) is null && ReferenceEquals(child, unhandled.Subject));
         }
     }
-
-    private static (string? Qualifier, string Name)? CalleeSpelling(CallExpr call) => call.Target switch
-    {
-        IdentifierExpr id => (null, id.Name),
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
-            => (string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[qid.Parts.Count - 1]),
-        _ => null,
-    };
 
     private void WalkStatementContext(
         Block block, FunctionDecl? caller, string host, ModuleDecl module,
@@ -314,18 +306,18 @@ public sealed partial class TypeChecker
         FunctionDecl? callee;
         string? declaringModule;
         string written;
-        AstNode spelling;
+        AstNode? spelling = null;
         if (applied is not null)
         {
             (callee, declaringModule, written) = (applied, module.Name, "it");
             // CallEmits matches a spelling by name, so the function's own name answers for it.
             spelling = new IdentifierExpr(applied.Name, node.Location);
         }
-        else if (node is CallExpr call && CalleeSpelling(call) is { } site)
+        else if (node is CallExpr call && RejectionSites.CallSiteOf(call, _activeAnalysis) is { } site)
         {
             callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out declaringModule);
             written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
-            spelling = call.Target;
+            if (!site.OnReceiver) spelling = call.Target;
         }
         else
             return null;
@@ -339,7 +331,10 @@ public sealed partial class TypeChecker
                 || (callerRejects is not null
                     && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null));
         // RejectionSites.WhyNoHandlingForm owns whether a match handles this call.
-        var emits = !handlesEmits && _activeAnalysis!.CallEmits(spelling);
+        // A receiver call's spelling names no function, so the function it applies answers for it.
+        var emits = !handlesEmits && (spelling is null
+            ? _activeAnalysis!.FunctionEmits(declaringModule ?? module.Name, callee.Name)
+            : _activeAnalysis!.CallEmits(spelling));
         // The whole clause, `E | Late`, where the first channel's name would hide the rest.
         var rejected = propagatesRejection && ChannelsOf(callee, declaringModule).Spelling is { Length: > 0 } clause
             ? clause
