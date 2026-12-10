@@ -7,7 +7,7 @@ using Trulic.Compiler.Naming;
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Writes the static class a <c>transitions</c> block lowers to. The block's <see cref="CoreStateMachine"/>
-/// decides which members it has: each operation's kind, the arms its switch takes in order (an arm an earlier arm
+/// decides each operation's method: its kind, the arms its switch takes in order (an arm an earlier arm
 /// shadows takes none), the sources its <c>otherwise</c> rejects, and the union transition a decorated operation
 /// delegates to. The values of guards, checks and next states are written from the block's syntax.</summary>
 internal sealed class TransitionEmitSession
