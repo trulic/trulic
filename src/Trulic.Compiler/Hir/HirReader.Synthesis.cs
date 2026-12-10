@@ -1684,7 +1684,7 @@ internal sealed partial class HirReader
         MatchExpr match, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
         string? subjectOwner, TypeRef? subjectType, BoundType? subjectUnion = null)
     {
-        if (RejectionSites.HandlingOf(match) is not { } handling)
+        if (RejectionSites.HandlingOf(match, analysis) is not { } handling)
             return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType, subjectUnion);
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
@@ -1705,7 +1705,7 @@ internal sealed partial class HirReader
         MatchExpr match, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
         BoundType? subjectUnion = null)
     {
-        if (RejectionSites.HandlingOf(match) is not { } handling)
+        if (RejectionSites.HandlingOf(match, analysis) is not { } handling)
             return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis, subjectUnion);
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
             return [(value.Name, handling.Success)];
@@ -1735,10 +1735,10 @@ internal sealed partial class HirReader
     }
 
     public static IEnumerable<string> ArmBoundNames(MatchExpr match, MatchArm arm) =>
-        ArmBoundNames(arm.Pattern, RejectionSites.HandlingOf(match));
+        ArmBoundNames(arm.Pattern);
 
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(MatchExpr match, MatchArm arm) =>
-        ArmBindingIdentifiers(arm.Pattern, RejectionSites.HandlingOf(match));
+        ArmBindingIdentifiers(arm.Pattern);
 
     public static Dictionary<string, string> ExtendWithArmBindings(
         AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
@@ -1911,11 +1911,8 @@ internal sealed partial class HirReader
         }
     }
 
-    public static IEnumerable<string> ArmBoundNames(AstNode pattern, RejectionHandling? handling = null) =>
+    public static IEnumerable<string> ArmBoundNames(AstNode pattern) =>
         PatternSyntax.BoundNames(pattern);
-
-    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern, RejectionHandling? handling) =>
-        PatternSyntax.BindingIdentifiers(pattern);
 
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern) =>
         PatternSyntax.BindingIdentifiers(pattern);

@@ -97,9 +97,9 @@ public sealed partial class TypeChecker
             : AstWalk.EvaluatedChildren(node);
         foreach (var child in children)
             RefuseEffectfulCallsInValue(child, host, position, underTest, module, functionsByName,
-                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
+                matchSubject: node is MatchExpr match && HandlingOf(match) is not null && ReferenceEquals(child, match.Subject),
                 inVerifyRow: inVerifyRow,
-                unhandledMatchSubject: node is MatchExpr { Handling: null } unhandled && ReferenceEquals(child, unhandled.Subject));
+                unhandledMatchSubject: node is MatchExpr unhandled && HandlingOf(unhandled) is null && ReferenceEquals(child, unhandled.Subject));
     }
 
     private bool CallsTheFunctionUnderTest(
@@ -190,9 +190,9 @@ public sealed partial class TypeChecker
         foreach (var child in AstWalk.EvaluatedChildren(node))
         {
             RefuseEffectfulCallsInCheck(child, caller, anyRejection, host, module, functionsByName,
-                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
+                matchSubject: node is MatchExpr match && HandlingOf(match) is not null && ReferenceEquals(child, match.Subject),
                 clause, why,
-                unhandledMatchSubject: node is MatchExpr { Handling: null } unhandled && ReferenceEquals(child, unhandled.Subject));
+                unhandledMatchSubject: node is MatchExpr unhandled && HandlingOf(unhandled) is null && ReferenceEquals(child, unhandled.Subject));
         }
     }
 
@@ -243,7 +243,7 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> functionsByName)
     {
         Walk(match.Subject, null, caller, host, module, functionsByName,
-            matchSubject: match.Handling is not null);
+            matchSubject: HandlingOf(match) is not null);
         foreach (var arm in match.Arms)
         {
             if (arm.Guard is not null)
@@ -278,7 +278,7 @@ public sealed partial class TypeChecker
         {
             var childPosition = conditional ? PositionName(node, child) : position;
             Walk(child, childPosition, caller, host, module, functionsByName,
-                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
+                matchSubject: node is MatchExpr match && HandlingOf(match) is not null && ReferenceEquals(child, match.Subject));
         }
     }
 

@@ -306,7 +306,7 @@ public sealed class ContractValidator
                 AddHead(reject.Error, reject.Location);
         foreach (var check in func.Checks)
             AddHead(check.RejectsExpr, check.RejectsExpr.Location);
-        foreach (var (call, member) in RejectionSites.UnhandledInFunction(func, conversions).Conversions)
+        foreach (var (call, member) in RejectionSites.UnhandledInFunction(func, conversions, analysis).Conversions)
             foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 uses.Add(new RejectionUse(kind, member.Rejects, call.Location));
         return uses;
@@ -563,11 +563,12 @@ public sealed class ContractValidator
             AddKind(raised, kind);
 
         var handedOn = new List<RejectionKind>();
-        foreach (var site in RejectionSites.UnhandledInFunction(func, conversions).Calls)
+        foreach (var site in RejectionSites.UnhandledInFunction(func, conversions, analysis).Calls)
         {
             if (skippedCalls?.Contains(site.Call) == true)
                 continue;
-            if (analysis.Facts.SymbolOf(site.Call.Target) is not Binding.Symbol.Declaration declaration
+            if ((analysis.Facts.ReceiverFunctionOf(site.Call) ?? analysis.Facts.SymbolOf(site.Call.Target))
+                    is not Binding.Symbol.Declaration declaration
                 || analysis.ModuleNamed(declaration.Module) is not { } calleeModule
                 || calleeModule.Declarations.OfType<FunctionDecl>()
                     .FirstOrDefault(f => string.Equals(f.Name, declaration.Name, StringComparison.Ordinal)) is not { } callee
@@ -733,7 +734,7 @@ public sealed class ContractValidator
 
         // A precondition cannot propagate a temporal rejection. Removing its channel does not repair it.
         var predicateChannels = new HashSet<string>(function.Checks
-            .SelectMany(check => RejectionSites.Unhandled(check.Condition, _conversions).Conversions)
+            .SelectMany(check => RejectionSites.Unhandled(check.Condition, _conversions, _analysis).Conversions)
             .Select(site => site.Member.Rejects!), StringComparer.Ordinal);
         if (channels.Kinds.Any(kind => kind.Group.DeclaringModule == VariantDomains.BuiltInModule
             && predicateChannels.Contains(kind.Group.Name) && isDead(kind)))
@@ -769,7 +770,7 @@ public sealed class ContractValidator
     internal static string? MissingRejectionHelp(FunctionDecl function, string kind, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
-        foreach (var (call, member) in RejectionSites.UnhandledInFunction(function, conversions).Conversions)
+        foreach (var (call, member) in RejectionSites.UnhandledInFunction(function, conversions, analysis).Conversions)
             foreach (var name in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 if (kind == name || kind == $"{member.Rejects}.{name}")
                     return $"Line {call.Location.Line}, column {call.Location.Column}. {TemporalRejectionSites.Explain(call, member, analysis)}";

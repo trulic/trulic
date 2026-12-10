@@ -116,7 +116,7 @@ internal static class IntrinsicOperations
         var named = IntrinsicCallSignatures.Named(member.MemberName);
         var collection = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
         if (named.Count == 0 && collection is null) return null;
-        var receiver = HirReader.After.Read(
+        var receiver = IntrinsicReceivers.DottedReceiverOf(target, analysis) ?? HirReader.After.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (receiver is not null && analysis.DeclaresMember(receiver, member.MemberName)) return null;
         var signature = named.FirstOrDefault(candidate => candidate.Arity == arguments.Count);

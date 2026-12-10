@@ -53,8 +53,7 @@ internal sealed partial class HirTyping
 
     private bool? _unmarked;
 
-    private bool Unmarked => _unmarked ??= _analysis.HandlingForms is null
-        && !ExpressionRootEnumerator.Enumerate(_module, _analysis.BuiltOver).Any(root => Marked(root.Node));
+    private bool Unmarked => _unmarked ??= !ExpressionRootEnumerator.Enumerate(_module, _analysis.BuiltOver).Any(root => Marked(root.Node));
 
     private static bool Marked(AstNode node) =>
         node is MatchExpr { Handling: not null } || AstWalk.Children(node).Any(Marked);
@@ -2597,6 +2596,7 @@ internal sealed partial class HirTyping
             try
             {
                 var named = true;
+                Symbol.Variant? caseOverMember = null;
                 if (node is ItExpr && SubjectApplicationLowerer.AppliedFunction(node, rowOwner) is { } applied)
                     _typed.RecordSymbol(node, new Symbol.Declaration(typer._module.Name, applied.Name));
                 if (node is IdentifierExpr or QualifiedIdentifierExpr)
@@ -2604,6 +2604,9 @@ internal sealed partial class HirTyping
                     if (typer.Resolve(node, env, _current, expected) is { } symbol)
                     {
                         _typed.RecordSymbol(node, symbol);
+                        if (node is IdentifierExpr { Name: var read } && symbol is Symbol.Variant readCase
+                            && env.TryGetValue(read, out var member) && member is Symbol.Field)
+                            caseOverMember = readCase;
                         if (node is IdentifierExpr { Name: var spelled }
                             && typer.SubjectMemberReading(spelled, symbol, expected) is { Variant: { } both, Fits: true })
                             Hole(node,
@@ -2652,6 +2655,9 @@ internal sealed partial class HirTyping
                         _expectedAt.Remove(node);
                     }
                     type ??= Synthesize(node, expected);
+                    // A member spelled like a case the slot takes reads as that case, not as the member.
+                    if (caseOverMember is not null)
+                        type = _analysis.Relocate(caseOverMember.Owner, node.Location);
                     if (type is null && node is QualifiedIdentifierExpr guardedPath
                         && typer.ReadsThroughAGuard(guardedPath)
                         && _typed.SymbolOf(guardedPath) is Symbol.Member guardedMember)
@@ -3591,12 +3597,28 @@ internal sealed partial class HirTyping
                 var reading = new CallExpr(new MemberAccessExpr(receiver, member, call.Location), call.Arguments, call.Location);
                 return (_current is { } site
                     ? typer.Reader.Synthesize(reading, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
-                    : null) ?? RejectingReceiverCall(call, receiverType, member);
+                    : null) ?? RejectingReceiverCall(call, receiverType, member) ?? ConvertedReceiverCall(call, receiverType, member);
             }
             finally
             {
                 _typed.ForgetTransient(receiver);
             }
+        }
+
+        /// <summary>A dotted value's receiver call whose function takes a type the value converts to, as
+        /// <c>Hue.Red.Describe()</c> applies a <c>Describe(c: Color)</c>: the function's result.</summary>
+        private BoundType? ConvertedReceiverCall(CallExpr call, BoundType receiverType, string member)
+        {
+            if (typer.ReceiverFunction(call, member) is not { } declaration
+                || typer.FunctionNamed(declaration.Module, declaration.Name) is not { } callee
+                || _analysis.BindType(callee.Params[0].Type) is not { } slot
+                || ConversionLattice.Between(receiverType, slot, _analysis) is null)
+                return null;
+            return _analysis.BindType(ExternContracts.GetEffectiveRejects(callee) is not null
+                    ? ExternContracts.GetSuccessType(callee)
+                    : callee.ReturnType) is { } result
+                ? _analysis.Relocate(result, call.Location)
+                : null;
         }
 
         private BoundType? RejectingReceiverCall(CallExpr call, BoundType receiverType, string member)
@@ -5152,7 +5174,7 @@ internal sealed partial class HirTyping
             var outerDead = _deadArm;
             typer._keepsOption.Add(match.Subject);
             var subject = Value(match.Subject, env, null);
-            var form = RejectionSites.HandlingOf(match, _analysis.HandlingForms);
+            var form = match.Handling;
             var errors = form is not null
                 ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule)
                 : null;
@@ -5176,7 +5198,7 @@ internal sealed partial class HirTyping
             foreach (var arm in match.Arms.OrderBy(arm => HoleShaped(arm.Body)))
             {
                 var binders = new HashSet<AstNode>(
-                    HirReader.ArmBindingIdentifiers(arm.Pattern, form), ByReference.Instance);
+                    HirReader.ArmBindingIdentifiers(arm.Pattern), ByReference.Instance);
                 var armEnv = env;
                 foreach (var binder in binders.OfType<IdentifierExpr>())
                 {
@@ -5198,7 +5220,7 @@ internal sealed partial class HirTyping
             }
             var live = new HashSet<AstNode>(
                 MatchArmSubsumption.LiveArmsDuringTyping(
-                    match, subject is not null && IsBuiltIn(subject, "Boolean"), _typed)
+                    match, MatchArmSubsumption.Decide(form, subject, _analysis), _typed)
                     .Select(entry => (AstNode)entry.Arm),
                 ByReference.Instance);
             for (var i = contexts.Count - 1; i >= 0; i--)

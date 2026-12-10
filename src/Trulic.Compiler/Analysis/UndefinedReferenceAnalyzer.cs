@@ -24,26 +24,13 @@ public static class UndefinedReferenceAnalyzer
         Analyze(module, symbols, allModules, HandlingInHir(module, allModules),
             precomputedAnalysis: null, precomputedEmitContext: null);
 
-    public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms) =>
-        Analyze(module, symbols, allModules, handlingForms, precomputedAnalysis: null, precomputedEmitContext: null);
-
-    internal static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
-        ModuleAnalysis? precomputedAnalysis,
-        Naming.EmitContext? precomputedEmitContext) =>
-        Analyze(module, symbols, allModules, match => RejectionSites.HandlingOf(match, handlingForms),
-            precomputedAnalysis, precomputedEmitContext);
-
     /// <summary>The rejection handling of each <c>match</c> of <paramref name="module"/>, read from its Typed HIR,
     /// which is bound on the first match read.</summary>
     private static Func<MatchExpr, RejectionHandling?> HandlingInHir(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         var hir = new Lazy<Hir.BoundModule>(() => Hir.HirBinder.Bind(module, allModules));
-        return match => match.Handling ?? hir.Value.HandlingOf(match);
+        return match => hir.Value.HandlingOf(match);
     }
 
     internal static List<Diagnostic> Analyze(
@@ -485,7 +472,7 @@ public static class UndefinedReferenceAnalyzer
     {
         public IReadOnlyDictionary<string, ReceiverResolution.ReceiverMember>? SelfMembers { get; set; }
 
-        public Func<MatchExpr, RejectionHandling?> HandlingOf { get; init; } = static match => match.Handling;
+        public Func<MatchExpr, RejectionHandling?> HandlingOf { get; init; } = static _ => null;
 
         public HashSet<string> WithheldSelfMembers { get; set; } = new(StringComparer.Ordinal);
 

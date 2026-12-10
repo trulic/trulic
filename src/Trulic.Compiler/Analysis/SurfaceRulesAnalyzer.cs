@@ -664,7 +664,7 @@ internal static class SurfaceRulesAnalyzer
                 switch (node)
                 {
                     case MatchExpr match:
-                        var handling = RejectionSites.HandlingOf(match, analysis.HandlingForms);
+                        var handling = analysis.HandlingOf(match);
                         foreach (var arm in match.Arms)
                             foreach (var d in CheckPattern(arm.Pattern, handling, analysis, scope)) yield return d;
                         break;

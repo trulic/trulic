@@ -297,8 +297,16 @@ public static class IntrinsicReceivers
         var spelled = BytesMembers.AsMemberPath(target, scope)
             ?? (target is QualifiedIdentifierExpr { Parts.Count: > 2 } path ? PathMembers(path).LastOrDefault() : null);
         if (spelled is null) return;
-        RecordMember(node, spelled, called, scope, types, analysis, sites);
+        RecordMember(node, spelled, called, scope, types, analysis, sites, DottedReceiverOf(target, analysis));
     }
+
+    /// <summary>The value the receiver of the dotted name <paramref name="target"/> holds as the typing reads it, such
+    /// as the <c>String</c> an option holds where a presence test guards <c>N.Length</c>; null for another target.</summary>
+    internal static BoundType? DottedReceiverOf(AstNode target, ModuleAnalysis analysis) =>
+        target is QualifiedIdentifierExpr dotted && !analysis.IsTyping
+        && analysis.Facts.SymbolOf(dotted) is Symbol.Member { Owner: { } read }
+            ? read
+            : null;
 
     private static IEnumerable<MemberAccessExpr> PathMembers(QualifiedIdentifierExpr path)
     {
@@ -323,7 +331,8 @@ public static class IntrinsicReceivers
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
-        Dictionary<BytesMembers.Site, Refusal> sites)
+        Dictionary<BytesMembers.Site, Refusal> sites,
+        BoundType? owner = null)
     {
         if (!IntrinsicMemberCalls.IsReserved(spelled.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(spelled.MemberName)) return;
@@ -337,7 +346,7 @@ public static class IntrinsicReceivers
             return;
         }
 
-        if (ReceiverKind(spelled.Object, scope, types, analysis) is not { } receiver) return;
+        if (ReceiverKind(spelled.Object, scope, types, analysis, owner) is not { } receiver) return;
         if (Carries(receiver.Kind, spelled.MemberName)) return;
 
         sites[new BytesMembers.Site(node.Location, node.End)] =
@@ -350,9 +359,10 @@ public static class IntrinsicReceivers
         AstNode receiver,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        BoundType? owner = null)
     {
-        var bound = HirReader.After.Read(receiver, scope, types, null, analysis);
+        var bound = owner ?? HirReader.After.Read(receiver, scope, types, null, analysis);
         if (bound is not null
             && HirReader.ScopeName(bound).Length == 0
             && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }
@@ -360,7 +370,7 @@ public static class IntrinsicReceivers
         {
             return new Receiver(unnamed, MapEntry.SpellAggregate(bound));
         }
-        var declared = HirReader.After.TypeNameOf(receiver, scope, analysis)
+        var declared = (owner is null ? HirReader.After.TypeNameOf(receiver, scope, analysis) : null)
             ?? (bound is null ? null : HirReader.NameHere(bound, receiver, analysis));
         if (declared is null) return null;
         var name = BaseName(declared, analysis);

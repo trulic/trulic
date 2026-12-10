@@ -32,10 +32,10 @@ internal static class RejectionSites
             .Concat(function.Body is null ? [] : new AstNode[] { function.Body });
 
     public static UnhandledSites UnhandledInFunction(
-        FunctionDecl function, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        FunctionDecl function, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
     {
         var roots = CallRootsOf(function);
-        var sites = roots.Select(root => Unhandled(root, conversions)).ToList();
+        var sites = roots.Select(root => Unhandled(root, conversions, analysis)).ToList();
         return new UnhandledSites(sites.SelectMany(s => s.Calls).ToList(), sites.SelectMany(s => s.Conversions).ToList());
     }
 
@@ -48,30 +48,39 @@ internal static class RejectionSites
                 yield return nested;
     }
 
-    public static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node)
+    public static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node, ModuleAnalysis? analysis)
     {
-        if (node is MatchExpr { Subject: CallExpr subjectCall, Handling: not null })
+        if (node is MatchExpr { Subject: CallExpr subjectCall } match && analysis?.HandlingOf(match) is not null)
             yield return subjectCall;
         foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindMatchSubjectCallSites(child))
+            foreach (var site in FindMatchSubjectCallSites(child, analysis))
                 yield return site;
     }
 
     public static UnhandledSites Unhandled(
-        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
     {
         if (root is null) return new UnhandledSites([], []);
         var handled = NewCallSiteSet();
-        foreach (var subject in FindMatchSubjectCallSites(root))
+        foreach (var subject in FindMatchSubjectCallSites(root, analysis))
             handled.Add(subject);
         return new UnhandledSites(
-            FindCallSites(root).Where(site => !handled.Contains(site.Call)).ToList(),
+            FindCallSites(root, analysis).Where(site => !handled.Contains(site.Call)).ToList(),
             TemporalRejectionSites.Under(root, conversions).Where(site => !handled.Contains(site.Call)).ToList());
     }
 
-    public static IEnumerable<RejectionCallSite> FindCallSites(AstNode node)
+    /// <summary>The calls under <paramref name="node"/> that can reject: each call of a function by name, and each
+    /// receiver call the typing of <paramref name="analysis"/> resolves to a declared function.</summary>
+    public static IEnumerable<RejectionCallSite> FindCallSites(AstNode node, ModuleAnalysis? analysis)
     {
-        if (node is CallExpr call)
+        if (node is CallExpr receiverCall && analysis is { IsTyping: false }
+            && analysis.Facts.ReceiverFunctionOf(receiverCall) is { } function)
+        {
+            yield return new RejectionCallSite(
+                receiverCall, string.Equals(function.Module, analysis.Module.Name, StringComparison.Ordinal) ? null : function.Module,
+                function.Name);
+        }
+        else if (node is CallExpr call)
         {
             switch (call.Target)
             {
@@ -88,7 +97,7 @@ internal static class RejectionSites
         }
 
         foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindCallSites(child))
+            foreach (var site in FindCallSites(child, analysis))
                 yield return site;
     }
 
@@ -321,26 +330,10 @@ internal static class RejectionSites
         return variants.Where(v => seen.Add(v.Name)).ToList();
     }
 
-    public static RejectionHandling? HandlingOf(
-        MatchExpr match, IReadOnlyDictionary<SourceLocation, RejectionHandling>? byLocation = null) =>
-        match.Handling
-        ?? (byLocation is not null && byLocation.TryGetValue(match.Location, out var handling) ? handling : null);
-
-    public static IReadOnlyDictionary<SourceLocation, RejectionHandling> HandlingFormsByLocation(ModuleDecl rewritten)
-    {
-        var forms = new Dictionary<SourceLocation, RejectionHandling>();
-        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(rewritten))
-            Collect(root.Node);
-        return forms;
-
-        void Collect(AstNode node)
-        {
-            if (node is MatchExpr { Handling: { } handling } match)
-                forms[match.Location] = handling;
-            foreach (var child in AstWalk.Children(node))
-                Collect(child);
-        }
-    }
+    /// <summary>The rejection handling the typing of <paramref name="analysis"/> decides for <paramref name="match"/>.
+    /// While the typing pass runs, the form a lowering recorded on the node.</summary>
+    public static RejectionHandling? HandlingOf(MatchExpr match, ModuleAnalysis? analysis) =>
+        analysis is { IsTyping: false } ? analysis.Facts.HandlingOf(match) : match.Handling;
 
     public static IdentifierExpr? ValueBinding(RejectionHandling? handling, AstNode pattern) =>
         handling is not null && HirReader.TopBinder(pattern) is { } binder ? binder : null;

@@ -17,7 +17,6 @@ internal static class TypedTables
         ModuleDecl[] VisibleModules,
         bool HasHoles,
         bool WithCallReturnTypes,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms,
         Shared Table);
 
     internal sealed record Shared(BoundFacts Table, IReadOnlyCollection<BoundType> BoundTypes);
@@ -45,7 +44,7 @@ internal static class TypedTables
         lock (entries)
         {
             if (entries.Find(entry => Matches(entry, analysis, visible)) is { } kept) return kept.Table;
-            entries.Insert(0, new Entry(analysis.BuiltOver, visible, hasHoles, analysis.WithCallReturnTypes, analysis.HandlingForms, table));
+            entries.Insert(0, new Entry(analysis.BuiltOver, visible, hasHoles, analysis.WithCallReturnTypes, table));
             if (entries.Count > PerModule) entries.RemoveRange(PerModule, entries.Count - PerModule);
             return table;
         }
@@ -63,8 +62,7 @@ internal static class TypedTables
         entry.WithCallReturnTypes == analysis.WithCallReturnTypes
         && (entry.HasHoles
             ? SameModules(entry.Modules, analysis.BuiltOver)
-            : SameModules(entry.VisibleModules, visible))
-        && SameForms(entry.HandlingForms, analysis.HandlingForms);
+            : SameModules(entry.VisibleModules, visible));
 
     private static bool SameModules(IReadOnlyList<ModuleDecl> a, IReadOnlyList<ModuleDecl> b)
     {
@@ -73,14 +71,5 @@ internal static class TypedTables
         for (var i = 0; i < a.Count; i++)
             if (!ReferenceEquals(a[i], b[i])) return false;
         return true;
-    }
-
-    private static bool SameForms(
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? a,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? b)
-    {
-        if (ReferenceEquals(a, b)) return true;
-        if (a is null || b is null || a.Count != b.Count) return false;
-        return a.All(form => b.TryGetValue(form.Key, out var other) && form.Value.Equals(other));
     }
 }

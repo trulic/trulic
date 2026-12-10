@@ -90,16 +90,12 @@ internal sealed class MutationOutcomeCache
         int moduleIndex,
         ModuleDecl replacement,
         string targetFqn,
-        IEnumerable<(string TargetFunction, string EntryName)> selected,
-        PreRewriteResolutions? preResolutions = null,
-        FunctionDecl? precomputedRewrittenFn = null,
-        ModuleAnalysis? precomputedAnalysis = null)
+        IEnumerable<(string TargetFunction, string EntryName)> selected)
     {
         var selectedList = selected as IReadOnlyCollection<(string TargetFunction, string EntryName)> ?? selected.ToList();
         var subjects = selectedList.Select(s => s.TargetFunction).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         if (baseline.TryComputeSubsetForSubstituted(
-                moduleIndex, replacement, targetFqn, subjects, out var targetHash, out var subjectHashes,
-                preResolutions, precomputedRewrittenFn, precomputedAnalysis))
+                moduleIndex, replacement, targetFqn, subjects, out var targetHash, out var subjectHashes))
             return FormatKeyFromValues(targetFqn, targetHash, subjects, subjectHashes, selectedList);
 
         var (hashes, specified) = baseline.ComputeForSubstituted(moduleIndex, replacement);

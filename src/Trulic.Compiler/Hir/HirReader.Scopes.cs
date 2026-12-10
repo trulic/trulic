@@ -657,10 +657,10 @@ internal sealed partial class HirReader
                         if (!subjectResolved)
                         {
                             subjectResolved = true;
-                            subjectOwner = RejectionSites.HandlingOf(m) is null
+                            subjectOwner = RejectionSites.HandlingOf(m, analysis) is null
                                 ? TypeNameOf(m.Subject, scope, analysis)
                                 : null;
-                            subjectUnion = RejectionSites.HandlingOf(m) is null
+                            subjectUnion = RejectionSites.HandlingOf(m, analysis) is null
                                 ? SubjectUnionTheNameMisses(m.Subject, subjectOwner, scope, types, analysis, binders)
                                 : null;
                             subjectType = subjectVar is not null

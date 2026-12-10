@@ -105,7 +105,7 @@ internal static class RejectionCompletenessGenerator
         var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(() =>
         {
             var skippedCalls = RejectionSites.NewCallSiteSet();
-            skippedCalls.UnionWith(skippedRoots.SelectMany(RejectionSites.FindCallSites).Select(site => site.Call));
+            skippedCalls.UnionWith(skippedRoots.SelectMany(root => RejectionSites.FindCallSites(root, hir.Analysis)).Select(site => site.Call));
             return ContractValidator.HandedOnRejections(fn, hir.Analysis, conversions.Value, skippedCalls);
         });
 

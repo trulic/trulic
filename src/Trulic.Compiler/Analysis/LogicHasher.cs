@@ -941,10 +941,7 @@ public static partial class LogicHasher
             string targetFqn,
             IReadOnlyList<string> selectedSubjects,
             out ulong targetHash,
-            out ulong[] subjectHashes,
-            PreRewriteResolutions? precomputedPre = null,
-            FunctionDecl? precomputedRewrittenFn = null,
-            ModuleAnalysis? precomputedAnalysis = null)
+            out ulong[] subjectHashes)
         {
             targetHash = 0UL;
             subjectHashes = Array.Empty<ulong>();
@@ -1071,32 +1068,6 @@ public static partial class LogicHasher
 
             var importFingerprint = _baselineImportFingerprints![moduleIndex];
 
-            // Fast path: when SemanticAnalyzer already rewrote and analyzed this single function on a
-            // codegen-path-insensitive module, reuse its rewritten AST and analysis directly.
-            if (reuseBaselineFunctionSpec && precomputedRewrittenFn is not null && precomputedAnalysis is not null)
-            {
-                var cachedSpec = GetFunctionSpec(moduleIndex, changedDeclIdx);
-                var (rawLogicHash, rawSpecHash) = HashFunctionBoth(precomputedRewrittenFn, cachedSpec);
-                var fastLogicHash = Combine(rawLogicHash, importFingerprint);
-                var fastSpecHash = Combine(rawSpecHash, importFingerprint);
-
-                var fastTokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectBoundReferences(precomputedRewrittenFn, precomputedAnalysis, fastTokens, PropertiesOf);
-                var fastLogicAdj = MapTokensToAdj(fastTokens, changedFqn, _logicGraph.IndexOf);
-                if (cachedSpec.SpecOnlyTokens.Length > 0)
-                {
-                    foreach (var specToken in cachedSpec.SpecOnlyTokens)
-                        fastTokens.Add(specToken);
-                }
-                var fastSpecAdj = MapTokensToAdj(fastTokens, changedFqn, _specifiedGraph.IndexOf);
-
-                targetHash = TransitiveHashOf(_logicGraph, targetIdx, changedLogicIdx, fastLogicHash, fastLogicAdj);
-                subjectHashes = new ulong[subjectIndices.Length];
-                for (var i = 0; i < subjectIndices.Length; i++)
-                    subjectHashes[i] = TransitiveHashOf(_specifiedGraph, subjectIndices[i], changedSpecIdx, fastSpecHash, fastSpecAdj);
-                return true;
-            }
-
             // Build a skeleton module that keeps only the mutated declaration intact.
             var skelDecls = new AstNode[replacement.Declarations.Count];
             for (var d = 0; d < skelDecls.Length; d++)
@@ -1117,24 +1088,16 @@ public static partial class LogicHasher
             var skelBaseAnalysis = varFn is not null
                 ? baseAnalysis.WithRewrittenSingleFunction(skelMod, skelModules, varFn, paramsPermuted)
                 : null;
-            PreRewriteResolutions pre;
-            if (reuseBaselineFunctionSpec && precomputedPre is not null)
-            {
-                pre = precomputedPre;
-            }
-            else
-            {
-                var skelTable = varFn is not null
-                    ? GetBaselineTable(moduleIndex).CloneWithReplacedModuleFunctions(skelMod)
-                    : null;
-                pre = PreRewriteCache.ComputeUncached(
-                    skelMod, skelModules, skelLookup, _baselineCalleeEmits,
-                    existingTable: skelTable,
-                    baseModuleAnalysis: varFn is not null ? baseAnalysis : null,
-                    replacedFunction: varFn,
-                    paramsPermuted: paramsPermuted,
-                    onlyDeclarationIndex: changedDeclIdx);
-            }
+            var skelTable = varFn is not null
+                ? GetBaselineTable(moduleIndex).CloneWithReplacedModuleFunctions(skelMod)
+                : null;
+            var pre = PreRewriteCache.ComputeUncached(
+                skelMod, skelModules, skelLookup, _baselineCalleeEmits,
+                existingTable: skelTable,
+                baseModuleAnalysis: varFn is not null ? baseAnalysis : null,
+                replacedFunction: varFn,
+                paramsPermuted: paramsPermuted,
+                onlyDeclarationIndex: changedDeclIdx);
             var rewrittenSkelMod = UfcsRewriter.RewriteModuleWithAnalysis(
                 skelMod, allModules: skelModules, moduleLookup: skelLookup, calleeEmits: _baselineCalleeEmits,
                 bareVariantValues: pre.BareVariants,

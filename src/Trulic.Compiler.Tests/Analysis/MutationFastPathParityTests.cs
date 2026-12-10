@@ -156,7 +156,7 @@ public class MutationFastPathParityTests
                     continue;
 
                 if (!SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(
-                        context, modIdx, variant.Module, out var fastDiags, out _))
+                        context, modIdx, variant.Module, out var fastDiags))
                 {
                     continue;
                 }
@@ -223,7 +223,7 @@ public class MutationFastPathParityTests
             var fullErrors = ErrorSignature(SemanticAnalyzer.Analyze([variantMod]).Diagnostics);
             Assert.NotEmpty(fullErrors);
 
-            if (SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(context, 0, variantMod, out var fastDiags, out _))
+            if (SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(context, 0, variantMod, out var fastDiags))
             {
                 Assert.Equal(fullErrors, ErrorSignature(fastDiags));
             }

@@ -1554,7 +1554,7 @@ public static class NumericNarrowingAnalyzer
             switch (site.Node)
             {
                 case MatchExpr match:
-                    var handling = RejectionSites.HandlingOf(match);
+                    var handling = ctx.Analysis.HandlingOf(match);
                     foreach (var arm in match.Arms)
                     {
                         if (handling is not null

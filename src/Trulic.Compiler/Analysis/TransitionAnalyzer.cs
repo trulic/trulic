@@ -1333,7 +1333,7 @@ public static class TransitionAnalyzer
         bool inLambdaBody,
         Binding.CodeRoot? proofRoot)
     {
-        if (RejectionSites.HandlingOf(match) is { } handling)
+        if (analysis?.HandlingOf(match) is { } handling)
         {
             CheckHandlingMatch(match, handling, symbols, diagnostics, context, analysis);
             return;
@@ -1374,7 +1374,7 @@ public static class TransitionAnalyzer
     {
         CheckMatchReachability(match, diagnostics, analysis);
         var wildcardIndex = MatchArmSubsumption.ClosingArmIndexFor(match, analysis);
-        var valueIndex = MatchArmSubsumption.ValueClosingArmIndex(match);
+        var valueIndex = MatchArmSubsumption.ValueClosingArmIndex(match, analysis);
         if (valueIndex >= 0)
         {
             for (var i = valueIndex + 1; i < match.Arms.Count; i++)
@@ -2604,9 +2604,10 @@ public static class TransitionAnalyzer
         MatchExpr match, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
     {
         var closingIndex = MatchArmSubsumption.ClosingArmIndexFor(match, analysis);
-        var redundantNumeric = MatchArmSubsumption.RedundantNumericArmIndices(match);
+        var redundantNumeric = MatchArmSubsumption.RedundantNumericArmIndices(match, analysis);
         if (closingIndex < 0 && redundantNumeric.Count == 0)
             return;
+        var decided = MatchArmSubsumption.DecisionOf(match, analysis);
 
         var reason = closingIndex < 0 ? null : match.Arms[closingIndex].Pattern switch
         {
@@ -2614,20 +2615,20 @@ public static class TransitionAnalyzer
             // A lowercase name at the top binds the whole value (#1241, D16).
             var pattern when HirReader.TopBinder(pattern) is { } binder =>
                 $"arm {closingIndex + 1} binds '{binder.Name}', which matches all values",
-            var pattern when match.SubjectIsScalar && analysis is not null
+            var pattern when decided.SubjectIsScalar && analysis is not null
                              && ScalarMemberPatterns.MatchesEveryValue(
                                  HirReader.CaseOf(pattern), analysis.Facts) =>
                 $"arm {closingIndex + 1} binds every field it reads, which matches all values",
-            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+            _ when decided.Coverage is
                 { Kind: MatchArmSubsumption.CoverageKind.Integer } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Integer'",
-            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+            _ when decided.Coverage is
                 { Kind: MatchArmSubsumption.CoverageKind.Decimal } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Decimal'",
-            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+            _ when decided.Coverage is
                 { Kind: MatchArmSubsumption.CoverageKind.Rational } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Rational'",
-            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+            _ when decided.Coverage is
                 { Kind: MatchArmSubsumption.CoverageKind.Option } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Option'",
             _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",

@@ -186,7 +186,7 @@ public static class LetMatchRejectionRewriter
                     continue;
                 if (TopMatchOf(next) is not { Subject: IdentifierExpr subjectId } match)
                     continue;
-                if (RejectionSites.HandlingOf(match) is not null)
+                if (analysis.HandlingOf(match) is not null)
                     continue;
                 if (!ReferenceEquals(analysis.Facts.LetReadBy(subjectId), letStmt))
                     continue;

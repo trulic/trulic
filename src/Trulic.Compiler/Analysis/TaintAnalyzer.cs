@@ -666,7 +666,7 @@ public static class TaintAnalyzer
         TaintContext ctx,
         LocalScope locals)
     {
-        var handling = RejectionSites.HandlingOf(match);
+        var handling = ctx.Analysis?.HandlingOf(match);
         return new(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
             ResolveSubjectType(match.Subject, func, ctx, locals),

@@ -15,7 +15,6 @@ internal sealed class BoundModule
 {
     private readonly Dictionary<AstNode, BoundNode> _bySyntax;
     private readonly Dictionary<AstNode, BoundExpr> _slotted;
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<MatchExpr, MatchExpr> _decidedMatches = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, BoundModule> _foreign =
         new(ModuleIdentity.Instance);
     private readonly IReadOnlyDictionary<SourceLocation, BoundExpr> _rootValues;
@@ -159,48 +158,26 @@ internal sealed class BoundModule
 
     /// <summary>The arms of <paramref name="match"/> a value can reach, each with its written index.</summary>
     public IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        MatchArmSubsumption.LiveArms(Decided(match), Analysis);
+        MatchArmSubsumption.LiveArms(match, Analysis);
 
     /// <summary>Whether the unguarded arms of <paramref name="match"/> take every value of its subject, given the cases
     /// of the union it meets.</summary>
     public bool ClosedByUnguardedArms(
         MatchExpr match, IReadOnlyCollection<string>? subjectVariants, MatchArmSubsumption.CoverageDomain? subjectDomain = null)
     {
-        var decided = Decided(match);
         return MatchArmSubsumption.ClosedByUnguardedArms(
-            decided, subjectVariants, decided.SubjectIsBoolean,
-            subjectDomain: subjectDomain ?? decided.CoverageDomain as MatchArmSubsumption.CoverageDomain, analysis: Analysis);
+            match, subjectVariants, subjectIsBoolean: false,
+            subjectDomain: subjectDomain ?? MatchArmSubsumption.DecisionOf(match, Analysis).Coverage, analysis: Analysis);
     }
 
     /// <summary>Whether the guards of <paramref name="match"/> decide which arm its subject takes.</summary>
     public bool GuardCoverOwns(MatchExpr match, GuardCoverSubject subject) =>
-        MatchArmSubsumption.GuardCoverOwns(Decided(match), subject, Analysis);
+        MatchArmSubsumption.GuardCoverOwns(match, subject, Analysis);
 
     /// <summary>The names other than the subject the guards of <paramref name="match"/> read at <paramref name="site"/>.</summary>
     public IReadOnlyList<string> GuardCoverOtherNames(
         MatchExpr match, GuardCoverSubject subject, BoundSite site) =>
-        MatchArmSubsumption.GuardCoverOtherNames(Decided(match), subject, site, Analysis);
-
-    /// <summary><paramref name="match"/> with what the typing decides about its arms, the form
-    /// <see cref="MatchArmSubsumption"/> reads: its rejection handling, whether its subject is a <c>Boolean</c> or a
-    /// scalar whose members its arms read, and the domain its subject's base type covers.</summary>
-    private MatchExpr Decided(MatchExpr match) =>
-        _decidedMatches.GetValue(match, written =>
-        {
-            var handling = HandlingOf(written);
-            var subject = Expression(written.Subject)?.Type;
-            var subjectBase = subject is null ? null : Analysis.ResolveBaseType(subject)?.Base;
-            return written with
-            {
-                Handling = handling,
-                SubjectIsBoolean = subjectBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" }, TypeArguments.Count: 0 },
-                SubjectIsScalar = handling is null && subjectBase is not null
-                    && ScalarMemberPatterns.ScalarOf(subjectBase, Analysis) is not null,
-                CoverageDomain = handling is null && subjectBase is not null
-                    ? TransitionAnalyzer.CoverageDomainOf(subjectBase, Analysis)
-                    : null,
-            };
-        });
+        MatchArmSubsumption.GuardCoverOtherNames(match, subject, site, Analysis);
 
     /// <summary>The typed IR of the module that declares <paramref name="syntax"/>: this module, or the module of
     /// another type whose check a value of this module enters.</summary>

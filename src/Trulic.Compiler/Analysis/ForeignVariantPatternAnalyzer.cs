@@ -184,7 +184,7 @@ public static class ForeignVariantPatternAnalyzer
         }
         switch (node)
         {
-            case MatchExpr match when RejectionSites.HandlingOf(match) is { } handling:
+            case MatchExpr match when analysis.HandlingOf(match) is { } handling:
             {
                 var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
                 var success = analysis.BindType(handling.Success);

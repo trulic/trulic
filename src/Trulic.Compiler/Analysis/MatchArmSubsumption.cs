@@ -18,8 +18,14 @@ internal static class MatchArmSubsumption
         ConditionalWeakTable<ModuleAnalysis,
             System.Collections.ObjectModel.ReadOnlyCollection<(MatchArm Arm, int Index)>>> TypedLiveArmRows = new();
     private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ValueClosingIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpr,
+        ConditionalWeakTable<ModuleAnalysis, StrongBox<int>>> TypedValueClosingIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, ReadOnlyIndexSet> RedundantNumericIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpr,
+        ConditionalWeakTable<ModuleAnalysis, ReadOnlyIndexSet>> TypedRedundantNumericIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, ParsedNumericArms> ParsedNumericRows = new();
+    private static readonly ConditionalWeakTable<MatchExpr,
+        ConditionalWeakTable<ModuleAnalysis, MatchDecision>> Decisions = new();
     private static readonly ConditionalWeakTable<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>> LiveArmRows = new();
     private static readonly ConditionalWeakTable<TableExpr, StrongBox<int>> TableClosingIndices = new();
     private static readonly ConditionalWeakTable<TableExpr,
@@ -42,6 +48,43 @@ internal static class MatchArmSubsumption
     }
 
     internal static CoverageWork CountWork() => Work.Value = new CoverageWork();
+
+    /// <summary>What decides the arms of a <c>match</c>: its rejection handling, whether its subject is a
+    /// <c>Boolean</c> or a scalar whose members its arms read, and the domain its subject's base type covers.</summary>
+    internal sealed record MatchDecision(
+        RejectionHandling? Handling, bool SubjectIsBoolean, bool SubjectIsScalar, CoverageDomain? Coverage);
+
+    /// <summary>What the typing of <paramref name="analysis"/> decides about <paramref name="match"/>. Without a typed
+    /// analysis, the decision a lowering recorded on the node.</summary>
+    internal static MatchDecision DecisionOf(MatchExpr match, ModuleAnalysis? analysis) =>
+        analysis is not { IsTyping: false }
+            ? Recorded(match)
+            : Decisions.GetValue(match, static _ => new()).GetValue(analysis, _ => Decide(match, analysis));
+
+    private static MatchDecision Recorded(MatchExpr match) =>
+        new(match.Handling, match.SubjectIsBoolean, match.SubjectIsScalar, match.CoverageDomain as CoverageDomain);
+
+    private static MatchDecision Decide(MatchExpr match, ModuleAnalysis analysis)
+    {
+        var handling = analysis.Facts.HandlingOf(match);
+        var subject = analysis.Facts.TypeOf(match.Subject);
+        if (handling is not null
+            && subject is { Identity: BoundTypeIdentity.BuiltIn { Name: "Result" }, TypeArguments: [var success, _] })
+            subject = success;
+        return Decide(handling, subject, analysis);
+    }
+
+    /// <summary>The decision for a match whose typing settled <paramref name="handling"/> and the value
+    /// <paramref name="subject"/> its arms read, as the typing pass decides it before its facts are read.</summary>
+    internal static MatchDecision Decide(RejectionHandling? handling, BoundType? subject, ModuleAnalysis analysis)
+    {
+        var subjectBase = subject is null ? null : analysis.ResolveBaseType(subject)?.Base;
+        return new(
+            handling,
+            subjectBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" }, TypeArguments.Count: 0 },
+            handling is null && subjectBase is not null && ScalarMemberPatterns.ScalarOf(subjectBase, analysis) is not null,
+            handling is null && subjectBase is not null ? TransitionAnalyzer.CoverageDomainOf(subjectBase, analysis) : null);
+    }
 
     public static GuardCoverSubject? GuardCoverSubjectOf(
         MatchExpr match, BoundSite site, ModuleAnalysis analysis)
@@ -252,24 +295,18 @@ internal static class MatchArmSubsumption
 
     public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
         LiveArmRows.GetValue(match, static current =>
-            LiveArmsUnder(current, current.SubjectIsBoolean, analysis: null, typed: null));
+            LiveArmsUnder(current, Recorded(current), analysis: null, typed: null));
 
     public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
         MatchExpr match, ModuleAnalysis analysis) =>
-        !ReadsAScalarMeaning(match, analysis.Facts)
+        analysis.IsTyping
             ? LiveArms(match)
             : TypedLiveArmRows.GetValue(match, static _ => new())
-                .GetValue(analysis, _ => LiveArmsUnder(
-                    match, match.SubjectIsBoolean, analysis, typed: null));
+                .GetValue(analysis, _ => LiveArmsUnder(match, DecisionOf(match, analysis), analysis, typed: null));
 
     internal static IReadOnlyList<(MatchArm Arm, int Index)> LiveArmsDuringTyping(
-        MatchExpr match, bool subjectIsBoolean, BoundFacts typed)
-    {
-        var effective = subjectIsBoolean || match.SubjectIsBoolean;
-        return !ReadsAScalarMeaning(match, typed)
-            ? LiveArms(match, effective, analysis: null)
-            : LiveArmsUnder(match, effective, analysis: null, typed);
-    }
+        MatchExpr match, MatchDecision decided, BoundFacts typed) =>
+        LiveArmsUnder(match, decided, analysis: null, ReadsAScalarMeaning(match, typed) ? typed : null);
 
     private static bool ReadsAScalarMeaning(MatchExpr match, BoundFacts typed)
     {
@@ -282,27 +319,30 @@ internal static class MatchArmSubsumption
         MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
-        var effective = subjectIsBoolean || match.SubjectIsBoolean;
-        return effective == match.SubjectIsBoolean
+        var decided = DecisionOf(match, analysis);
+        var effective = subjectIsBoolean || decided.SubjectIsBoolean;
+        return effective == decided.SubjectIsBoolean
             ? analysis is null ? LiveArms(match) : LiveArms(match, analysis)
-            : LiveArmsUnder(match, effective, analysis, typed: null);
+            : LiveArmsUnder(match, decided with { SubjectIsBoolean = effective }, analysis, typed: null);
     }
 
     private static System.Collections.ObjectModel.ReadOnlyCollection<(MatchArm Arm, int Index)> LiveArmsUnder(
         MatchExpr match,
-        bool subjectIsBoolean,
+        MatchDecision decided,
         ModuleAnalysis? analysis,
         BoundFacts? typed)
     {
         Work.Value?.Computed(match.Arms.Count);
         var live = new List<(MatchArm Arm, int Index)>();
-        var closingIndex = subjectIsBoolean == match.SubjectIsBoolean
-            ? typed is null ? ClosingArmIndexFor(match, analysis)
-                : ComputeClosingArmIndex(match, subjectIsBoolean, analysis: null, typed)
-            : ComputeClosingArmIndex(match, subjectIsBoolean, analysis, typed);
-        var handling = RejectionSites.HandlingOf(match);
-        var valueClosingIndex = ValueClosingArmIndex(match);
-        var redundantNumeric = RedundantNumericArmIndices(match);
+        var cached = typed is null && decided == DecisionOf(match, analysis);
+        var closingIndex = cached
+            ? ClosingArmIndexFor(match, analysis)
+            : ComputeClosingArmIndex(match, decided, typed is null ? analysis : null, typed);
+        var handling = decided.Handling;
+        var valueClosingIndex = cached ? ValueClosingArmIndex(match, analysis) : ComputeValueClosingArmIndex(match, decided);
+        var redundantNumeric = cached
+            ? RedundantNumericArmIndices(match, analysis)
+            : ComputeRedundantNumericArmIndices(match, decided);
         var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
         for (int i = 0; i < match.Arms.Count; i++)
         {
@@ -334,17 +374,16 @@ internal static class MatchArmSubsumption
 
     internal static StrongBox<int> ClosingArmIndexResult(MatchExpr match) =>
         ClosingIndices.GetValue(match, static current =>
-            new StrongBox<int>(ComputeClosingArmIndex(
-                current, current.SubjectIsBoolean, analysis: null, typed: null)));
+            new StrongBox<int>(ComputeClosingArmIndex(current, Recorded(current), analysis: null, typed: null)));
 
     public static int ClosingArmIndex(MatchExpr match) => ClosingArmIndexResult(match).Value;
 
     public static int ClosingArmIndexFor(MatchExpr match, ModuleAnalysis? analysis) =>
-        analysis is null || !ReadsAScalarMeaning(match, analysis.Facts)
+        analysis is not { IsTyping: false }
         ? ClosingArmIndex(match)
         : TypedClosingIndices.GetValue(match, static _ => new())
             .GetValue(analysis, _ => new StrongBox<int>(
-                ComputeClosingArmIndex(match, match.SubjectIsBoolean, analysis, typed: null))).Value;
+                ComputeClosingArmIndex(match, DecisionOf(match, analysis), analysis, typed: null))).Value;
 
     public static int ClosingRowIndex(TableExpr table, ModuleAnalysis? analysis)
     {
@@ -375,11 +414,9 @@ internal static class MatchArmSubsumption
 
     private static List<CoverageDomain> TableColumnDomains(TableExpr table, ModuleAnalysis? analysis) =>
         table.InputVars
-            .Select((input, i) => ColumnDomain(table.ColumnCoverageDomains is { } recorded
-                ? recorded[i] as CoverageDomain
-                : analysis?.Facts.TypeOf(input) is { } type
-                    ? TransitionAnalyzer.CoverageDomainOf(type, analysis)
-                    : null))
+            .Select((input, i) => ColumnDomain(analysis is { IsTyping: false }
+                ? analysis.Facts.TypeOf(input) is { } type ? TransitionAnalyzer.CoverageDomainOf(type, analysis) : null
+                : table.ColumnCoverageDomains?[i] as CoverageDomain))
             .ToList();
 
     private static CoverageDomain ColumnDomain(CoverageDomain? domain) =>
@@ -429,10 +466,18 @@ internal static class MatchArmSubsumption
     }
 
     public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpr match) =>
-        RedundantNumericIndices.GetValue(match, static current =>
+        RedundantNumericIndices.GetValue(match, static current => ComputeRedundantNumericArmIndices(current, Recorded(current)));
+
+    public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpr match, ModuleAnalysis? analysis) =>
+        analysis is not { IsTyping: false }
+            ? RedundantNumericArmIndices(match)
+            : TypedRedundantNumericIndices.GetValue(match, static _ => new())
+                .GetValue(analysis, _ => ComputeRedundantNumericArmIndices(match, DecisionOf(match, analysis)));
+
+    private static ReadOnlyIndexSet ComputeRedundantNumericArmIndices(MatchExpr current, MatchDecision decided)
         {
             Work.Value?.Computed(current.Arms.Count);
-            if (ParsedNumericArmsOf(current) is not { } parsed)
+            if (ParsedNumericArmsOf(current, decided) is not { } parsed)
                 return new ReadOnlyIndexSet([]);
             var ranges = new List<NumericCell>();
             var redundant = new HashSet<int>();
@@ -456,7 +501,7 @@ internal static class MatchArmSubsumption
                 }
             }
             return new ReadOnlyIndexSet(redundant);
-        });
+        }
 
     public sealed class ReadOnlyIndexSet : IReadOnlyCollection<int>
     {
@@ -474,30 +519,38 @@ internal static class MatchArmSubsumption
             ? NumericConstant(pattern)
             : null;
 
-    private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpr match)
+    private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpr match, MatchDecision decided)
     {
-        if (match.CoverageDomain is not CoverageDomain
-            { Kind: CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational })
+        if (decided.Coverage is not { Kind: CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational } domain)
             return null;
-        return ParsedNumericRows.GetValue(match, static current =>
+        var parsed = ParsedNumericRows.GetValue(match, current => Parse(current, domain.Kind));
+        return parsed.Kind == domain.Kind ? parsed : Parse(match, domain.Kind);
+
+        static ParsedNumericArms Parse(MatchExpr current, CoverageKind kind)
         {
             Work.Value?.Computed(current.Arms.Count);
-            var kind = ((CoverageDomain)current.CoverageDomain!).Kind;
             return new ParsedNumericArms(kind, current.Arms
                 .Select(arm => NumericRangeOf(kind, arm.Pattern)).ToArray());
-        });
+        }
     }
 
     public static int ValueClosingArmIndex(MatchExpr match) =>
         ValueClosingIndices.GetValue(match, static current =>
-            new StrongBox<int>(ComputeValueClosingArmIndex(current))).Value;
+            new StrongBox<int>(ComputeValueClosingArmIndex(current, Recorded(current)))).Value;
 
-    private static int ComputeValueClosingArmIndex(MatchExpr match)
+    public static int ValueClosingArmIndex(MatchExpr match, ModuleAnalysis? analysis) =>
+        analysis is not { IsTyping: false }
+            ? ValueClosingArmIndex(match)
+            : TypedValueClosingIndices.GetValue(match, static _ => new())
+                .GetValue(analysis, _ => new StrongBox<int>(
+                    ComputeValueClosingArmIndex(match, DecisionOf(match, analysis)))).Value;
+
+    private static int ComputeValueClosingArmIndex(MatchExpr match, MatchDecision decided)
     {
         Work.Value?.Computed(match.Arms.Count);
-        var handling = RejectionSites.HandlingOf(match);
+        var handling = decided.Handling;
         if (handling is null) return -1;
-        var booleanSuccess = SuccessIsBoolean(match, handling);
+        var booleanSuccess = SuccessIsBoolean(decided, handling);
         var sawTrue = false;
         var sawFalse = false;
         for (var i = 0; i < match.Arms.Count; i++)
@@ -517,20 +570,19 @@ internal static class MatchArmSubsumption
         return -1;
     }
 
-    private static bool SuccessIsBoolean(MatchExpr match, RejectionHandling handling) =>
-        match.SubjectIsBoolean
+    private static bool SuccessIsBoolean(MatchDecision decided, RejectionHandling handling) =>
+        decided.SubjectIsBoolean
         || (handling.SuccessAliasHops == 0
             && string.Equals(handling.Success.Name, "Boolean", System.StringComparison.Ordinal));
 
     private static int ComputeClosingArmIndex(
-        MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis, BoundFacts? typed)
+        MatchExpr match, MatchDecision decided, ModuleAnalysis? analysis, BoundFacts? typed)
     {
         Work.Value?.Computed(match.Arms.Count);
-        var handled = RejectionSites.HandlingOf(match) is not null;
-        if (handled)
-            subjectIsBoolean = false;
+        var handled = decided.Handling is not null;
+        var subjectIsBoolean = !handled && decided.SubjectIsBoolean;
         var patterns = new List<(AstNode Pattern, int Index)>();
-        var parsedNumeric = !handled ? ParsedNumericArmsOf(match) : null;
+        var parsedNumeric = !handled ? ParsedNumericArmsOf(match, decided) : null;
         var numericKind = parsedNumeric?.Kind;
         var numericCover = numericKind is null ? null : new List<NumericCell>();
         var immediateCloser = -1;
@@ -546,8 +598,7 @@ internal static class MatchArmSubsumption
                 break;
             }
 
-            if (!handled && IsTotalScalarMemberPattern(
-                    arm.Pattern, match.CoverageDomain as CoverageDomain, analysis, typed))
+            if (!handled && IsTotalScalarMemberPattern(arm.Pattern, decided.Coverage, analysis, typed))
             {
                 immediateCloser = i;
                 break;
@@ -563,7 +614,7 @@ internal static class MatchArmSubsumption
             }
         }
 
-        var domain = !handled && match.CoverageDomain is CoverageDomain
+        var domain = !handled && decided.Coverage is
             { Kind: CoverageKind.Boolean or CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational or CoverageKind.Option } recorded
                 ? recorded
                 : !handled && subjectIsBoolean ? CoverageDomain.Boolean : null;
@@ -589,18 +640,16 @@ internal static class MatchArmSubsumption
     public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(
         MatchExpr match, ModuleAnalysis? analysis)
     {
+        var decided = DecisionOf(match, analysis);
         for (int i = 0; i < match.Arms.Count; i++)
         {
             yield return (match.Arms[i], i);
             if (match.Arms[i].Guard is null
                 && (HirReader.IsWildcard(match.Arms[i].Pattern)
-                    || RejectionSites.HandlingOf(match) is null
+                    || decided.Handling is null
                        && (HirReader.TopBinder(match.Arms[i].Pattern) is not null
-                           || match.SubjectIsScalar
-                              && IsTotalScalarMemberPattern(
-                                  match.Arms[i].Pattern,
-                                  match.CoverageDomain as CoverageDomain,
-                                  analysis))))
+                           || decided.SubjectIsScalar
+                              && IsTotalScalarMemberPattern(match.Arms[i].Pattern, decided.Coverage, analysis))))
                 yield break;
         }
     }
@@ -1280,8 +1329,8 @@ internal static class MatchArmSubsumption
         CoverageDomain? subjectDomain = null,
         ModuleAnalysis? analysis = null)
     {
-
-        subjectIsBoolean |= match.SubjectIsBoolean;
+        var decided = DecisionOf(match, analysis);
+        subjectIsBoolean |= decided.SubjectIsBoolean;
 
         var wantVariants = subjectVariants is { Count: > 0 };
         HashSet<string>? covered = null;
@@ -1296,12 +1345,11 @@ internal static class MatchArmSubsumption
                 continue;
 
             if (HirReader.IsWildcard(arm.Pattern)
-                || RejectionSites.HandlingOf(match) is null && HirReader.TopBinder(arm.Pattern) is not null)
+                || decided.Handling is null && HirReader.TopBinder(arm.Pattern) is not null)
                 return true;
 
-            if (RejectionSites.HandlingOf(match) is null
-                && IsTotalScalarMemberPattern(
-                    arm.Pattern, subjectDomain ?? match.CoverageDomain as CoverageDomain, analysis))
+            if (decided.Handling is null
+                && IsTotalScalarMemberPattern(arm.Pattern, subjectDomain ?? decided.Coverage, analysis))
                 return true;
 
             if (wantVariants && FullyCoveredVariant(arm) is { } variant)

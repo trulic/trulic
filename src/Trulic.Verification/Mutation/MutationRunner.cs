@@ -322,7 +322,7 @@ internal sealed class MutationRunner : IMutationRunner
                 var p = (Pending)prepared[i];
                 keys[i] = cache is null || hostCode[p.Scope.Key] || baselineHashState is null
                     ? null
-                    : cache.Key(baselineHashState, p.ModuleIndex, p.Variant.Module, p.Variant.TargetFqn, p.Selected, p.PreResolutions, p.RewrittenFunction, p.RewrittenAnalysis);
+                    : cache.Key(baselineHashState, p.ModuleIndex, p.Variant.Module, p.Variant.TargetFqn, p.Selected);
                 if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;
                 else toRunFlags[pIndex] = true;
                 spent[i] += _timestamp() - started;
@@ -552,7 +552,7 @@ internal sealed class MutationRunner : IMutationRunner
                     var started = _timestamp();
                     var key = cache is null || hostCode[p.Scope.Key] || baselineHashState is null
                         ? null
-                        : cache.Key(baselineHashState, p.ModuleIndex, p.Variant.Module, p.Variant.TargetFqn, p.Selected, p.PreResolutions, p.RewrittenFunction, p.RewrittenAnalysis);
+                        : cache.Key(baselineHashState, p.ModuleIndex, p.Variant.Module, p.Variant.TargetFqn, p.Selected);
                     var fragment = key is not null ? cache!.TryGet(key, p.Selected) : null;
                     if (fragment is null)
                     {
@@ -952,21 +952,12 @@ internal sealed class MutationRunner : IMutationRunner
 
         bool analysisRejected;
         IReadOnlyList<ModuleDecl> analyzedModules;
-        ModuleAnalysisSet? directAnalyses;
-        PreRewriteResolutions? preResolutions = null;
-        FunctionDecl? rewrittenFn = null;
-        ModuleAnalysis? rewrittenAnalysis = null;
         if (forwardScope.TargetLocalIndex >= 0
             && SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(
-                scopeContext, forwardScope.TargetLocalIndex, variant.Module,
-                out var fastDiagnostics, out var fastAnalyses, out var fastPre, out var fastRewrittenFn, out var fastRewrittenAnalysis))
+                scopeContext, forwardScope.TargetLocalIndex, variant.Module, out var fastDiagnostics))
         {
             analysisRejected = Internal.VerificationPipeline.TheBuildRejects(fastDiagnostics, variantConfig);
             analyzedModules = scoped;
-            directAnalyses = fastAnalyses;
-            preResolutions = fastPre;
-            rewrittenFn = fastRewrittenFn;
-            rewrittenAnalysis = fastRewrittenAnalysis;
         }
         else if (forwardScope.Indices.Length < scope.Indices.Count
             && HasUnchangedPublicInterface(baseline.Modules[moduleIndex], variant.Module))
@@ -1030,7 +1021,6 @@ internal sealed class MutationRunner : IMutationRunner
                 foreach (var m in scoped)
                     merged.Add(analyzedByName.TryGetValue(m.Name, out var am) ? am : m);
                 analyzedModules = merged;
-                directAnalyses = analysis.Analyses;
             }
             else
             {
@@ -1038,7 +1028,6 @@ internal sealed class MutationRunner : IMutationRunner
                     scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
                 analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
                 analyzedModules = analysis.Modules;
-                directAnalyses = analysis.Analyses;
             }
         }
         else
@@ -1047,7 +1036,6 @@ internal sealed class MutationRunner : IMutationRunner
                 scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
             analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
             analyzedModules = analysis.Modules;
-            directAnalyses = analysis.Analyses;
         }
 
         var landingFailed = false;
@@ -1106,7 +1094,7 @@ internal sealed class MutationRunner : IMutationRunner
         var selected = new HashSet<(string, string)>(
             covering.Select(r => (r.TargetFunction, r.EntryName)));
         return new Pending(moduleIndex, variant, scope, substituted, scope.ForRun(analyzedModules, baseline.Modules), selected,
-            qualified.Count, disqualifiedCount, directAnalyses, preResolutions, rewrittenFn, rewrittenAnalysis);
+            qualified.Count, disqualifiedCount);
     }
 
     private static List<(string HintName, string SourceText)> ExternImplSources(MutationScope scope) =>
@@ -1142,11 +1130,7 @@ internal sealed class MutationRunner : IMutationRunner
         List<ModuleDecl> RunModules,
         HashSet<(string, string)> Selected,
         int QualifiedCount,
-        int DisqualifiedCount,
-        ModuleAnalysisSet? VariantAnalyses = null,
-        PreRewriteResolutions? PreResolutions = null,
-        FunctionDecl? RewrittenFunction = null,
-        ModuleAnalysis? RewrittenAnalysis = null);
+        int DisqualifiedCount);
 
     private static void ForEachVariant(
         List<int> items, ParallelOptions options, TaskScheduler scheduler, Func<int, Task> body)

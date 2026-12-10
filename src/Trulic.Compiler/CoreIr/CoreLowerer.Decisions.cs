@@ -27,7 +27,7 @@ internal sealed partial class CoreLowerer
         var scrutinee = Declare("match", subject.Type, CoreLocalKind.Scrutinee, key: null);
         var value = new CoreLocalRef(origin, scrutinee.Type, scrutinee);
         var live = match.Syntax is MatchExpr writtenMatch
-            ? new HashSet<int>(MatchArmSubsumption.LiveArms(Covered(writtenMatch, match, subject.Type), _analysis).Select(arm => arm.Index))
+            ? new HashSet<int>(MatchArmSubsumption.LiveArms(writtenMatch, _analysis).Select(arm => arm.Index))
             : null;
         var branches = match.Arms.Select((arm, index) =>
         {
@@ -44,21 +44,6 @@ internal sealed partial class CoreLowerer
         return new CoreDecision(
             origin, match.Type, CoreDecisionKind.Match, [new CoreScrutinee(CoreOrigin.Of(match.Subject), scrutinee, subject)],
             branches, handling);
-    }
-
-    /// <summary><paramref name="written"/> with what decides the arms it takes: the handling form the typing pass found
-    /// for it, and the domain its subject's base type covers.</summary>
-    private MatchExpr Covered(MatchExpr written, BoundMatch match, BoundType? subject)
-    {
-        var handling = written.Handling ?? match.Handling;
-        var subjectBase = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
-        return written with
-        {
-            Handling = handling,
-            SubjectIsBoolean = match.SubjectIsBoolean,
-            SubjectIsScalar = match.SubjectIsScalar,
-            CoverageDomain = handling is null && subjectBase is not null ? TransitionAnalyzer.CoverageDomainOf(subjectBase, _analysis) : null,
-        };
     }
 
     private CoreHandling HandlingOf(RejectionHandling handling) => new(
@@ -118,13 +103,7 @@ internal sealed partial class CoreLowerer
             return new CoreScrutinee(CoreOrigin.Of(input), Declare($"column{column}", value.Type, CoreLocalKind.Scrutinee, key: null), value);
         }).ToImmutableArray();
         var live = table.Syntax is TableExpr writtenTable
-            ? new HashSet<int>(MatchArmSubsumption.LiveRows(writtenTable with
-            {
-                ColumnCoverageDomains = [.. scrutinees.Select(column =>
-                    (object?)(column.Value.Type is { } type && _analysis.ResolveBaseType(type)?.Base is { } columnBase
-                        ? TransitionAnalyzer.CoverageDomainOf(columnBase, _analysis)
-                        : null))],
-            }, _analysis).Select(row => row.Index))
+            ? new HashSet<int>(MatchArmSubsumption.LiveRows(writtenTable, _analysis).Select(row => row.Index))
             : null;
         var branches = table.Rows.Select((row, index) =>
         {

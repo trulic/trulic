@@ -105,6 +105,9 @@ internal sealed class ModuleAnalysis
         }
     }
 
+    /// <summary>The rejection handling the typing decides for <paramref name="match"/>; null while the typing pass runs.</summary>
+    internal RejectionHandling? HandlingOf(MatchExpr match) => IsTyping ? null : Facts.HandlingOf(match);
+
     internal BoundFacts TypedWithout(LetStatement let)
     {
         _ = Facts;
@@ -135,21 +138,6 @@ internal sealed class ModuleAnalysis
     internal bool WithCallReturnTypes { get; private init; }
 
     internal bool IsTyping => System.Threading.Volatile.Read(ref _typingThread) == Environment.CurrentManagedThreadId;
-
-    private IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
-
-    internal IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms
-    {
-        get => _handlingForms;
-        set
-        {
-            if (_typed is not null)
-                throw new InvalidOperationException("The handling forms must be known before the module is typed.");
-            _handlingForms = value;
-            _exprRootSites?.Clear();
-            _codeRootSites?.Clear();
-        }
-    }
 
     private ConcurrentDictionary<ExprRootCacheKey, BoundSite[]>? _exprRootSites;
     private ConcurrentDictionary<CodeRootCacheKey, BoundSite[]>? _codeRootSites;

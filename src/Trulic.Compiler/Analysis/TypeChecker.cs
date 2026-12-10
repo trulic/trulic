@@ -229,6 +229,7 @@ public sealed partial class TypeChecker
             _typeParamsInScope.Add(typeParam);
 
         var seen = new HashSet<AstNode>(NodeIdentityComparer.Instance);
+        var handledKinds = new HashSet<AstNode>(NodeIdentityComparer.Instance);
         var pending = new Stack<(AstNode Node, bool InPattern)>(
             Binding.ExpressionRootEnumerator.Enumerate(module).Select(r => (r.Node, false)));
         while (pending.Count > 0)
@@ -245,8 +246,14 @@ public sealed partial class TypeChecker
                     foreach (var argument in path.HeadTypeArguments)
                         CheckTypeRef(argument);
                     break;
-                case ConstructExpr construct:
+                case ConstructExpr construct when !handledKinds.Contains(construct):
                     CheckConstruction(module, construct, inPattern);
+                    break;
+                case MatchExpr match when HandlingOf(match) is { } handling:
+                    foreach (var arm in match.Arms)
+                        if (PatternSyntax.CaseOf(arm.Pattern) is ConstructExpr kind
+                            && handling.Kinds.Contains(kind.Type.Name, System.StringComparer.Ordinal))
+                            handledKinds.Add(kind);
                     break;
             }
             var evaluated = new HashSet<AstNode>(AstWalk.EvaluatedChildren(node), NodeIdentityComparer.Instance);
@@ -1433,9 +1440,11 @@ public sealed partial class TypeChecker
         }
     }
 
+    private RejectionHandling? HandlingOf(MatchExpr match) => _activeAnalysis?.HandlingOf(match);
+
     private void ReportUnhandledAliasMatch(MatchExpr match)
     {
-        if (RejectionSites.HandlingOf(match) is not { Owners: not null } handling)
+        if (HandlingOf(match) is not { Owners: not null } handling)
             return;
         foreach (var (arm, i) in match.Arms.Select((arm, i) => (arm, i)))
         {
@@ -1921,7 +1930,7 @@ public sealed partial class TypeChecker
 
         foreach (var func in functions)
         {
-            var unhandled = RejectionSites.UnhandledInFunction(func, _conversions);
+            var unhandled = RejectionSites.UnhandledInFunction(func, _conversions, _activeAnalysis);
             foreach (var site in unhandled.Calls)
             {
                 var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out var calleeModule);
