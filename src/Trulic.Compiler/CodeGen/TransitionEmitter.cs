@@ -1260,7 +1260,7 @@ internal sealed class TransitionEmitSession
             var rejection = RejectionValue(check.RejectsExpr);
 
             if (check.Because is not null)
-                writer.WriteLine($"// {check.Because}");
+                writer.WriteLine($"// {SingleLineComment(check.Because)}");
             writer.WriteRenderedLine($"!({condition})");
             using (writer.Indent())
             {
@@ -1270,6 +1270,9 @@ internal sealed class TransitionEmitSession
         }
         writer.WriteRenderedText($"{EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success})");
     }
+
+    private static string SingleLineComment(string text) =>
+        text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').TrimEnd();
 
     private static TypeRef? StateSlot(StateAccess state, IReadOnlyList<FieldDecl> fields, UnionDecl? stateUnion) =>
         state.Field is { } field

@@ -479,4 +479,66 @@ public class TransitionEmitterTests
         Assert.Contains("NotAllowed(default!, \"Freeze\")", replay, StringComparison.Ordinal);
         Assert.Contains("NotAllowed(default!, \"Close\")", replay, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void DecoratedEmptyUnionTransition_EmitsNotAllowedFallback()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.DecoratedEmpty
+
+            union Status {
+              Draft
+              Active
+
+              transitions {
+                Activate: Draft => Active
+                Noop { }
+              }
+            }
+
+            shape Order {
+              Status: Status
+              Count: Integer
+
+              transitions on Status {
+                Activate with { Count: Count + 1 }
+              }
+            }
+            """);
+
+        var code = string.Concat(Trulic.Compiler.CodeGen.CSharpEmitter.Emit(module).Select(e => e.SourceText));
+        Assert.Contains("NotAllowed(self.Status, \"Noop\")", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TransitionCheckBecauseWithNewline_EmitsSingleLineComment()
+    {
+        var code = EmitTransitions("""
+            module Test.BecauseNewline
+
+            union Status {
+              Draft
+              Active
+            }
+
+            error ItemError {
+              Refused
+            }
+
+            shape Item {
+              Status: Status
+
+              transitions on Status {
+                Activate {
+                  Draft => Active
+                    check true rejects ItemError.Refused because "reason\n"
+                    check true rejects ItemError.Refused because "line one\nline two"
+                }
+              }
+            }
+            """);
+
+        Assert.Contains("// reason", code, StringComparison.Ordinal);
+        Assert.Contains("// line one line two", code, StringComparison.Ordinal);
+    }
 }
