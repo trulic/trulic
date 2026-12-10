@@ -4,9 +4,9 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
-using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
 
@@ -21,16 +21,16 @@ internal static class TransitionOutcomeFunctions
             : key.Column > 0 ? key : null;
     }
 
-    internal static IEnumerable<Projection> Build(ModuleDecl module, ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, ModuleDecl> modules)
+    internal static IEnumerable<Projection> Build(BoundModule hir, IReadOnlyDictionary<string, ModuleDecl> modules)
     {
-        foreach (var owner in TransitionOwners.Of(module))
-            if (Build(module, analysis, modules, owner) is { } projection) yield return projection;
+        foreach (var owner in TransitionOwners.Of(hir.Syntax))
+            if (Build(hir, modules, owner) is { } projection) yield return projection;
     }
 
-    private static Projection? Build(ModuleDecl module, ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, ModuleDecl> modules, TransitionOwners.Owner owner)
+    private static Projection? Build(BoundModule hir, IReadOnlyDictionary<string, ModuleDecl> modules, TransitionOwners.Owner owner)
     {
+        var module = hir.Syntax;
+        var analysis = hir.Analysis;
         if (owner.Block.Capabilities.Count != 0) return null;
         var at = owner.Command?.Location ?? owner.Facts!.Location;
         var declaration = module.Declarations.First(decl => ReferenceEquals(owner.Block, decl switch
@@ -66,7 +66,7 @@ internal static class TransitionOutcomeFunctions
                 var compound = check.Condition is BinaryExpr { Operator: "&&" or "||" };
                 var decision = compound ? check.Condition.Location : location;
                 var kind = compound ? BranchSiteKind.Condition : BranchSiteKind.If;
-                for (var side = 0; side < ExpressionEmitter.GuardLeaves(check.Condition).Count * 2; side++)
+                for (var side = 0; side < GuardLeaves.Of(check.Condition).Count * 2; side++)
                     keys[OutcomeKey.At(decision, kind, side)] = OutcomeKey.At(check.Condition.Location, BranchSiteKind.Check, side);
                 conditions[(check.Condition.Location, BranchSiteKind.Check)] = check.Condition;
                 body = new IfExpr(check.Condition, body, Evaluate([check.RejectsExpr], False()), location);
@@ -85,6 +85,14 @@ internal static class TransitionOutcomeFunctions
         if (owner.Command is { } command) parameters.AddRange(command.Params);
         else parameters.Add(new ParamDecl("__fact", owner.Facts!.Union, [], at));
 
+        // A guard, check or update reads a host field bare, as `Cap`, and the projection takes the host as
+        // `self`: each field a parameter does not shadow is bound to the field of `self`, so the written node
+        // reads the field in the encoder and in the typed IR alike.
+        List<AstNode> HostFields() => owner.Command?.IsCreation == true ? [] : [.. fields
+            .Where(field => parameters.All(parameter => !string.Equals(parameter.Name, field.Name, StringComparison.Ordinal)))
+            .Select(field => (AstNode)new LetStatement(field.Name, null,
+                new MemberAccessExpr(new IdentifierExpr("self", Synthetic()), field.Name, Synthetic()), Synthetic()))];
+
         var dependencies = new List<FunctionDecl>();
         FunctionDecl? delegated = null;
         if (owner.Command is { } decorated && decorated.Arrows.Any(arrow => arrow.Inherited))
@@ -92,12 +100,12 @@ internal static class TransitionOutcomeFunctions
             if (TransitionOwnership.GovernedUnion(module, fields, owner.Block, modules) is not { } governed
                 || governed.Union.TypeParams.Count != 0
                 || TransitionDecoration.LentEntry(decorated, governed.Union) is not { } lent) return null;
-            var sourceAnalysis = ModuleAnalysis.Build(governed.Module, analysis.BuiltOver);
-            if (governed.Module.Name != module.Name && !Portable(lent, sourceAnalysis)) return null;
+            var sourceHir = hir.Declaring(governed.Module);
+            if (governed.Module.Name != module.Name && !Portable(lent, sourceHir)) return null;
             var sourceOwner = new TransitionOwners.Owner(
                 TransitionOwners.CommandTarget(governed.Module.Name + "." + governed.Union.Name, governed.Union.Transitions!, lent),
                 governed.Module.Name + "." + governed.Union.Name, governed.Union.Transitions!, lent, null);
-            if (Build(governed.Module, sourceAnalysis, modules, sourceOwner) is not { } source) return null;
+            if (Build(sourceHir, modules, sourceOwner) is not { } source) return null;
             delegated = source.Function with { Name = "__delegated_" + owner.Target };
             dependencies.Add(delegated);
         }
@@ -129,7 +137,7 @@ internal static class TransitionOutcomeFunctions
                 {
                     var site = Synthetic();
                     var compound = condition is BinaryExpr { Operator: "&&" or "||" };
-                    for (var side = 0; side < ExpressionEmitter.GuardLeaves(condition).Count * 2; side++)
+                    for (var side = 0; side < GuardLeaves.Of(condition).Count * 2; side++)
                         keys[OutcomeKey.At(compound ? condition.Location : site, compound ? BranchSiteKind.Condition : BranchSiteKind.If, side)] =
                             OutcomeKey.At(condition.Location, BranchSiteKind.Guard, side);
                     selected = new IfExpr(condition, selected, body, site);
@@ -159,11 +167,11 @@ internal static class TransitionOutcomeFunctions
                 [state, .. owner.Command!.Params.Take(delegated.Params.Count - 1)
                     .Select(parameter => (AstNode)new IdentifierExpr(parameter.Name, Synthetic()))], Synthetic()), body, False(), Synthetic());
         var function = new FunctionDecl(FunctionKind.Pure, owner.Target[(module.Name.Length + 1)..], parameters,
-            TypeRef.Simple("Boolean"), null, [], [], [], new Block([], body, at), null, [], at);
+            TypeRef.Simple("Boolean"), null, [], [], [], new Block(HostFields(), body, at), null, [], at);
         return new Projection(owner, function, keys, conditions, dependencies);
     }
 
-    private static bool Portable(TransitionEntry entry, ModuleAnalysis analysis)
+    private static bool Portable(TransitionEntry entry, BoundModule hir)
     {
         foreach (var arrow in entry.Arrows)
         {
@@ -177,7 +185,7 @@ internal static class TransitionOutcomeFunctions
         return entry.OtherwiseRejects is null || VariantValue(entry.OtherwiseRejects);
 
         bool VariantValue(AstNode node) => node is IdentifierExpr or QualifiedIdentifierExpr
-            && analysis.Typed.SymbolOf(node) is Symbol.Variant;
+            && hir.SymbolOf(node) is BoundVariantSymbol;
     }
 
     private static bool PortableCondition(AstNode node, IReadOnlyCollection<string> names)

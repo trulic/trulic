@@ -4,6 +4,7 @@ using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Smt;
@@ -11,53 +12,48 @@ namespace Trulic.Verification.Smt;
 internal static class MatchExhaustivenessGenerator
 {
     public static void Run(
-        ModuleDecl module, string sourceFile, ModuleAnalysis analysis,
+        ModuleDecl module, string sourceFile, BoundModule hir,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
         List<VerificationResult> results, List<Diagnostic> diagnostics) =>
-        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, analysis), verifiedProofs, results, diagnostics);
+        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, hir), verifiedProofs, results, diagnostics);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         ModuleDecl module,
         string sourceFile,
-        ModuleAnalysis analysis)
+        BoundModule hir)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, hir.Analysis.BuiltOver))
         {
             if (root.Copy) continue;
-            foreach (var site in BoundSites.Collect(root, analysis, static n => n is MatchExpr))
-                CollectMatch(sourceFile, analysis, root, site, (MatchExpr)site.Node, subjects);
+            foreach (var site in hir.SitesIn(root, static n => n is MatchExpr))
+                CollectMatch(sourceFile, hir, root, site, (MatchExpr)site.Node, subjects);
         }
         return subjects;
     }
 
     private static void CollectMatch(
         string sourceFile,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         CodeRoot root,
         BoundSite site,
         MatchExpr match,
         List<ModuleVcSubject> subjects)
     {
-        if (MatchArmSubsumption.GuardCoverSubjectOf(match, site, analysis) is not { } modeled) return;
+        if (MatchArmSubsumption.GuardCoverSubjectOf(match, site, hir.Analysis) is not { } modeled) return;
         var declaredTypeName = modeled.DeclaredTypeName;
         var subjectType = modeled.TypeName;
         var subjectVariants = modeled.Variants;
 
-        if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match,
-                subjectVariants?.Select(v => v.Name).ToList(),
-                subjectIsBoolean: false,
-                subjectDomain: modeled.Coverage,
-                analysis: analysis))
+        if (hir.ClosedByUnguardedArms(match, subjectVariants?.Select(v => v.Name).ToList(), modeled.Coverage))
             return;
 
-        if (!MatchArmSubsumption.GuardCoverOwns(match, modeled, analysis)) return;
+        if (!hir.GuardCoverOwns(match, modeled)) return;
 
         var unmodelledContext = MatchArmSubsumption.GuardCoverContextDecline(
-            match, modeled, site, root.ContextName, analysis);
+            match, modeled, site, root.ContextName, hir.Analysis);
 
-        var otherNames = MatchArmSubsumption.GuardCoverOtherNames(match, modeled, site, analysis)
+        var otherNames = hir.GuardCoverOtherNames(match, modeled, site)
             .Select(name => (Name: name, DeclaredTypeName: site.Scope[name]))
             .ToList();
 
@@ -70,13 +66,13 @@ internal static class MatchExhaustivenessGenerator
             Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeMatch(
-                s, analysis, root.ContextName, match, modeled.Name, subjectType,
+                s, hir, root.ContextName, match, modeled.Name, subjectType,
                 declaredTypeName, subjectVariants, otherNames, unmodelledContext, ctx.Diagnostics)));
     }
 
     private static VerificationResult DischargeMatch(
         ModuleVcSubject subject,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         string contextName,
         MatchExpr match,
         string subjectName,
@@ -103,7 +99,7 @@ internal static class MatchExhaustivenessGenerator
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var sort = SmtTypeMapping.SortFor(ctx, subjectType);
             var subjectConst = ctx.MkConst("__match_subject", sort);
-            var encoder = SmtEncoder.ForModuleVc(ctx, analysis);
+            var encoder = SmtEncoder.ForModuleVc(ctx, hir);
 
             encoder.NoteInput(subjectConst, subjectType);
             var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
@@ -111,8 +107,8 @@ internal static class MatchExhaustivenessGenerator
             foreach (var (name, otherDeclared) in otherNames)
             {
                 var otherConst = ctx.MkConst(
-                    $"__guard_{name}", SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(otherDeclared)));
-                encoder.NoteInput(otherConst, analysis.BaseTypeName(otherDeclared));
+                    $"__guard_{name}", SmtTypeMapping.SortFor(ctx, hir.Analysis.BaseTypeName(otherDeclared)));
+                encoder.NoteInput(otherConst, hir.Analysis.BaseTypeName(otherDeclared));
                 env[name] = otherConst;
                 otherConsts.Add((otherConst, otherDeclared));
             }
@@ -127,9 +123,9 @@ internal static class MatchExhaustivenessGenerator
             foreach (var (term, typeName) in otherConsts.Prepend((subjectConst, declaredTypeName)))
             {
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
-                foreach (var clause in analysis.CollectInheritedChecks(typeName))
+                foreach (var clause in hir.Analysis.CollectInheritedChecks(typeName))
                     legalInputs.Add(encoder.EncodeBool(clause.Condition, valueEnv));
-                if (encoder.RepresentableRange(term, analysis.BaseTypeName(typeName)) is { } range)
+                if (encoder.RepresentableRange(term, hir.Analysis.BaseTypeName(typeName)) is { } range)
                     legalInputs.Add(range);
             }
             foreach (var axiom in encoder.DomainAxioms)

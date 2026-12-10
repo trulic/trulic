@@ -573,7 +573,7 @@ internal sealed class TransitionEmitSession
         var eventUnion = Expressions.UnionDeclarationOf(group.Union);
         var pattern = eventUnion is null
             ? $"{backing} __fact"
-            : ExpressionEmitter.TypeUnionValuePattern(eventUnion, $"{backing} __fact");
+            : ExpressionEmitSession.TypeUnionValuePattern(eventUnion, $"{backing} __fact");
         writer.WriteLine($"case {pattern}:");
         using var block = writer.Block();
         writer.WriteLine($"return {state.Read} switch");
@@ -957,7 +957,7 @@ internal sealed class TransitionEmitSession
             && Expressions.TypeCaseValueType(TypeRef.Simple(stateUnion.Name), variant) is { } held
                 ? held
                 : CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
-        return stateUnion is null ? record : ExpressionEmitter.TypeUnionValuePattern(stateUnion, record);
+        return stateUnion is null ? record : ExpressionEmitSession.TypeUnionValuePattern(stateUnion, record);
     }
 
     private void EmitIsTerminal(

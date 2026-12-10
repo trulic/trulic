@@ -7,6 +7,7 @@ using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Smt;
@@ -14,7 +15,7 @@ namespace Trulic.Verification.Smt;
 internal static partial class LandingProofGenerator
 {
     private static IEnumerable<ModuleVcSubject> SeedSubjects(
-        ModuleDecl module, string sourceFile, ModuleAnalysis analysis)
+        ModuleDecl module, string sourceFile, BoundModule hir)
     {
         foreach (var declaration in module.Declarations)
         {
@@ -27,13 +28,13 @@ internal static partial class LandingProofGenerator
             if (name is null || typeParams is not { Count: > 0 }
                 || transitions?.InitRecord is not { Count: > 0 } seed
                 || CheckedType.OfRecord(declaration) is not { } record
-                || !LandingConstantJudge.NeedsRunJudgement(declaration, seed, analysis))
+                || !LandingConstantJudge.NeedsRunJudgement(declaration, seed, hir.Analysis))
                 continue;
             var at = seed[0].Location;
             var target = $"{module.Name}.{name}";
             var owner = declaration;
             var proved = new Lazy<string?>(
-                () => ProveSeed(module, owner, record, seed, analysis),
+                () => ProveSeed(module, owner, record, seed, hir),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
             yield return new ModuleVcSubject(
                 EntryName: $"vc.seed.{target}",
@@ -85,9 +86,9 @@ internal static partial class LandingProofGenerator
 
     private static string? ProveSeed(
         ModuleDecl module, AstNode owner, CheckedType record, IReadOnlyList<FieldAssignment> seed,
-        ModuleAnalysis analysis)
+        BoundModule hir)
     {
-        var roots = CodeRootEnumerator.Enumerate(module, owner, analysis.BuiltOver)
+        var roots = CodeRootEnumerator.Enumerate(module, owner, hir.Analysis.BuiltOver)
             .Where(r => r.Kind == CodeRootKind.TransitionInit)
             .Take(1)
             .ToList();
@@ -97,8 +98,8 @@ internal static partial class LandingProofGenerator
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-            var sites = RootSites.Collect(root, analysis);
-            return new RootProof(ctx, root, sites, analysis, module).ProveSeed(record, seed);
+            var sites = RootSites.Collect(root, hir);
+            return new RootProof(ctx, root, sites, hir, module).ProveSeed(record, seed);
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or EncoderResourceException))
         {

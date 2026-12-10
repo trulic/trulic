@@ -41,6 +41,11 @@ internal sealed partial class HirBinder
         return new HirBinder(module, analysis).BindModule(static () => []);
     }
 
+    /// <summary>The typed IR of <paramref name="module"/> read from <paramref name="analysis"/>, an analysis of that
+    /// module as it stands, such as one a check of another module's type is read with.</summary>
+    internal static BoundModule BindOver(ModuleDecl module, ModuleAnalysis analysis) =>
+        new HirBinder(module, analysis).BindModule(static () => []);
+
     private sealed class BoundModuleList : IReadOnlyList<BoundModule>
     {
         private readonly ModuleDecl[] _modules;
@@ -91,6 +96,7 @@ internal sealed partial class HirBinder
     private readonly ModuleAnalysis _analysis;
     private readonly TypedModule _typed;
     private readonly Dictionary<AstNode, BoundNode> _bySyntax = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, BoundExpr> _slotted = new(ByReference.Instance);
 
     private HirBinder(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -117,7 +123,7 @@ internal sealed partial class HirBinder
         }
         return new BoundModule(
             _module, imports, declarations, diagnostics,
-            [.. _typed.ReferencedTypes], _analysis, _bySyntax, rootValues);
+            [.. _typed.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues);
     }
 
     private T Register<T>(T node) where T : BoundNode

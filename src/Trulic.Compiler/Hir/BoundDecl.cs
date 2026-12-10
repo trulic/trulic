@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -180,9 +183,27 @@ internal sealed record BoundVerifyRow(
                 return candidate.Slot;
         return null;
     }
+
+    /// <summary>The written inputs that fill a slot, in the order the slots are declared.</summary>
+    public IEnumerable<BoundRowInput> InputsBySlot()
+    {
+        int Order(BoundRowSlot slot)
+        {
+            for (var i = 0; i < Slots.Length; i++)
+                if (Slots[i].Kind == slot.Kind && string.Equals(Slots[i].Name, slot.Name, StringComparison.Ordinal))
+                    return i;
+            return Slots.Length;
+        }
+        return Inputs.Where(input => input.Slot is not null).OrderBy(input => Order(input.Slot!));
+    }
 }
 
-internal sealed record BoundRowInput(AstNode Syntax, BoundExpr Value, BoundRowSlot? Slot) : BoundNode(Syntax);
+/// <summary>An input of a verify row. <see cref="Written"/> is the value as written, without the label of a named
+/// input.</summary>
+internal sealed record BoundRowInput(AstNode Syntax, BoundExpr Value, BoundRowSlot? Slot) : BoundNode(Syntax)
+{
+    public AstNode Written => Syntax is FieldAssignment named ? named.Value : Syntax;
+}
 
 internal enum BoundRowSlotKind
 {

@@ -315,7 +315,7 @@ internal static class OperatorAnalyzer
         var operand = ExpressionTypes.ArithmeticOperand(node.Operand, site, analysis);
         if (ExpressionTypes.IsGovernedNonNumeric(operand)
             || (operand is not null && !ConversionLattice.IsNumeric(operand) && !Rounding.IsWholeNumberBase(operand)
-                && !ExpressionTypes.IsTemporalBase(operand)))
+                && !TemporalArithmetic.IsTemporalBase(operand)))
         {
             diagnostics.Add(RefuseScalar(
                 $"`{Rounding.Suffix(node)}` over {TypeProse.Describe(operand!)}",
@@ -357,12 +357,12 @@ internal static class OperatorAnalyzer
     // Temporal arithmetic
     private static void CheckTemporalPair(BinaryExpr node, string? left, string? right, List<Diagnostic> diagnostics)
     {
-        var fit = ExpressionTypes.ClassifyTemporalArithmetic(node.Operator, left, right);
+        var fit = TemporalArithmetic.Classify(node.Operator, left, right);
         if (!fit.IsTemporal || fit.Result is not null)
         {
             if (!ExpressionTypes.IsOrderingOperator(node.Operator) || (left is not null && right is not null)) return;
             var known = left ?? right;
-            if (known is not null && ExpressionTypes.ClassifyTemporalArithmetic(node.Operator, known, known) is { IsTemporal: true, Result: null })
+            if (known is not null && TemporalArithmetic.Classify(node.Operator, known, known) is { IsTemporal: true, Result: null })
                 diagnostics.Add(RefuseTemporal($"`{node.Operator}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", TemporalRemedy(node.Operator, known, known), node.Location));
             return;
         }
@@ -372,7 +372,7 @@ internal static class OperatorAnalyzer
     private static void CheckTemporalNegation(UnaryExpr node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var operand = ExpressionTypes.BaseTypeOf(node.Operand, scope, analysis);
-        if (!ExpressionTypes.IsTemporalBase(operand)) return;
+        if (!TemporalArithmetic.IsTemporalBase(operand)) return;
         var remedy = operand switch
         {
             "Instant" => "an instant has no negation. Subtract two instants for the window between them",
@@ -386,7 +386,7 @@ internal static class OperatorAnalyzer
     private static void CheckTemporalRounded(RoundedExpr node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var operand = ExpressionTypes.BaseTypeOf(node.Operand, scope, analysis);
-        if (!ExpressionTypes.IsTemporalBase(operand)) return;
+        if (!TemporalArithmetic.IsTemporalBase(operand)) return;
         diagnostics.Add(RefuseTemporal($"`{Rounding.Suffix(node)}` over a `{operand}`", $"a `{operand}` is not a number, so it has no decimal places to round", node.Location));
     }
 
@@ -457,8 +457,8 @@ internal static class OperatorAnalyzer
 
     private static string TemporalComparisonRemedy(string left, string right)
     {
-        var leftTemporal = ExpressionTypes.IsTemporalBase(left);
-        if (leftTemporal && ExpressionTypes.IsTemporalBase(right))
+        var leftTemporal = TemporalArithmetic.IsTemporalBase(left);
+        if (leftTemporal && TemporalArithmetic.IsTemporalBase(right))
             return $"{TypeProse.DescribeCapitalised(left)} and {TypeProse.Describe(right)} are not on one scale. Compare two `{left}` values, or two `{right}` values";
         var (temporal, other) = leftTemporal ? (left, right) : (right, left);
         return $"{TypeProse.DescribeCapitalised(temporal)} and {TypeProse.Describe(other)} are not on one scale. Compare two `{temporal}` values";

@@ -77,7 +77,12 @@ internal sealed record BoundEnumPattern(AstNode Syntax, BoundType? Type, BoundTy
 /// <summary><c>Head { Field: pattern }</c>, with <see cref="Head"/> null for a bare <c>{ … }</c>.</summary>
 internal sealed record BoundRecordPattern(
     AstNode Syntax, BoundType? Type, BoundType? Slot, BoundTypeRef? Head, ImmutableArray<BoundRecordPatternField> Fields)
-    : BoundPattern(Syntax, Type, Slot);
+    : BoundPattern(Syntax, Type, Slot)
+{
+    /// <summary>The built-in scalar whose members the fields read, such as <c>Date</c> in <c>Date { Year: y }</c>, when
+    /// the pattern meets a scalar rather than a record.</summary>
+    public BoundType? Scalar { get; init; }
+}
 
 internal sealed record BoundRecordPatternField(AstNode Syntax, ImmutableArray<string> Path, BoundPattern Pattern) : BoundNode(Syntax);
 

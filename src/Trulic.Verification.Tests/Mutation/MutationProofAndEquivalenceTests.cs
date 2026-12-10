@@ -490,6 +490,80 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             assessment! with { Observation = null });
     }
 
+    [Fact]
+    public void Equivalence_ThroughAnImportAlias_RunsTheAliasedModule_NotAModuleNamedAsTheAlias()
+    {
+        // `R.F` names `F` of the module imported as `R`. The module `R`, which
+        // `Domain.Bump` imports, declares an `F` too; the row runs the import's.
+        var baseline = Baseline(
+            """
+            module R
+
+            pure F(n: Integer): Integer
+              verify "adds one" {
+                (2) == 3
+              }
+            {
+              return n + 1;
+            }
+            """,
+            """
+            module Domain.Real
+
+            pure F(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """,
+            """
+            module Domain.Bump
+
+            import R
+
+            pure Bumped(n: Integer): Integer
+              verify "bumps" {
+                (2) == 3
+              }
+            {
+              return F(n);
+            }
+            """,
+            """
+            module Probe.AliasUse
+
+            import Domain.Real as R
+            import Domain.Bump
+
+            error UseError {
+              Negative
+            }
+
+            pure Twice(n: Integer): Integer
+              rejects UseError
+              check n >= 0 rejects UseError.Negative
+              verify "twice" {
+                (3) == 6
+                (-1) rejects UseError.Negative
+              }
+            {
+              return R.F(n) + Bumped(0) - 1;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(baseline).Variants,
+            v => v.Variant.TargetFqn == "Probe.AliasUse.Twice" && v.Variant.Original == ">=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 0", Row: "(0) == 0",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
+    }
+
     // The checks are antecedents (#499): the body is compared only where
     // `n >= 0` admits the input, and an edit to the check is decided by where
     // the check passes. That makes `return 0` dead (no input the check

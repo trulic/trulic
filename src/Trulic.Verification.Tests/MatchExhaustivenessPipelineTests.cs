@@ -683,6 +683,40 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             result.EntryName == "Check_base_elements" && result.State != VerificationState.Verified);
     }
 
+    /// <summary>
+    /// A row that names its inputs blames the one that fails to land, not a
+    /// valid constant named before it: `good: 1` is a valid <c>Positive</c>,
+    /// and `bad: MakeInvalid()` is the input that fails on every run.
+    /// </summary>
+    [Fact]
+    public void ANamedRowInputThatFailsToLand_IsTheOneBlamed()
+    {
+        WriteSource("Named.trulic", """
+            module Probe.NamedLanding
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            pure MakeInvalid(): Integer
+              verify "zero" { () == 0 }
+            {
+              return 0;
+            }
+
+            pure Sum(good: Positive, bad: Positive): Integer
+              verify "named" { (good: 1, bad: MakeInvalid()) == 1 }
+            {
+              return good + bad;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var error = Assert.Single(run.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.SureLandingFailure);
+        Assert.StartsWith("`Sum_named` passes `MakeInvalid()` as `bad`, which is not a valid Positive", error.Message, StringComparison.Ordinal);
+        Assert.Equal((13, 35), (error.Location.Line, error.Location.Column));
+    }
+
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 }

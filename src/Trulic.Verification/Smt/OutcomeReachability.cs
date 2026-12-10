@@ -5,6 +5,7 @@ using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Smt;
@@ -24,12 +25,12 @@ internal static class OutcomeReachability
     }
 
     internal static IReadOnlyList<OutcomeKey>? ReachedByClaim(
-        ForallBlock claim, FunctionDecl fn, ModuleDecl module, ModuleAnalysis analysis)
+        ForallBlock claim, FunctionDecl fn, BoundModule hir)
     {
         ArgumentNullException.ThrowIfNull(claim);
         ArgumentNullException.ThrowIfNull(fn);
         if (fn.Body is null) return null;
-        using var encoder = new SmtEncoder(fn, module, analysis);
+        using var encoder = new SmtEncoder(fn, hir.Syntax, hir);
         if (encoder.EncodeOutcomes(claim) is not { } encoding) return null;
         if (!BodyReached(encoder, encoding)) return null;
         var (reached, _, _) = Enumerate(encoder, encoding, Keys(encoding));
@@ -38,16 +39,15 @@ internal static class OutcomeReachability
 
     internal static IReadOnlyList<DeadOutcome> DeadIn(
         FunctionDecl fn,
-        ModuleDecl module,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         ExternTaintAnalyzer? externTaint,
         IReadOnlySet<OutcomeKey> reachable,
         Func<OutcomeKey, bool>? skipCandidate = null)
     {
         ArgumentNullException.ThrowIfNull(fn);
         if (fn.Body is null || DecisionSites.Of(fn).Ordered.Count == 0) return [];
-        if (ProofRefusalPredicate.Check(null, [], fn, module, analysis, externTaint) is not null) return [];
-        using var encoder = new SmtEncoder(fn, module, analysis);
+        if (ProofRefusalPredicate.Check(null, [], fn, hir, externTaint) is not null) return [];
+        using var encoder = new SmtEncoder(fn, hir.Syntax, hir);
         if (encoder.EncodeOutcomes(null, boundaryParser: true) is not { } encoding) return [];
         var candidates = Keys(encoding)
             .Where(k => !reachable.Contains(k) && (skipCandidate is null || !skipCandidate(k)))
@@ -70,8 +70,7 @@ internal static class OutcomeReachability
 
     internal static IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, ModelInput>> InputsReaching(
         FunctionDecl fn,
-        ModuleDecl module,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         ExternTaintAnalyzer? externTaint,
         IReadOnlyList<OutcomeKey> keys)
     {
@@ -79,8 +78,8 @@ internal static class OutcomeReachability
         ArgumentNullException.ThrowIfNull(keys);
         var found = new Dictionary<OutcomeKey, IReadOnlyDictionary<string, ModelInput>>();
         if (fn.Body is null || keys.Count == 0) return found;
-        if (ProofRefusalPredicate.Check(null, [], fn, module, analysis, externTaint) is not null) return found;
-        using var encoder = new SmtEncoder(fn, module, analysis);
+        if (ProofRefusalPredicate.Check(null, [], fn, hir, externTaint) is not null) return found;
+        using var encoder = new SmtEncoder(fn, hir.Syntax, hir);
         if (encoder.EncodeOutcomes(null) is not { } encoding) return found;
         var parameters = fn.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         var inputs = encoding.Inputs.Where(i => parameters.Contains(i.Name)).ToList();
@@ -90,8 +89,8 @@ internal static class OutcomeReachability
         var strings = new HashSet<string>(StringComparer.Ordinal);
         foreach (var param in fn.Params)
         {
-            var baseType = analysis.BaseTypeName(param.Type);
-            if (analysis.EffectiveVariantsOf(baseType) is { Count: > 0 } variants)
+            var baseType = hir.Analysis.BaseTypeName(param.Type);
+            if (hir.Analysis.EffectiveVariantsOf(baseType) is { Count: > 0 } variants)
                 unions[param.Name] = (baseType, variants);
             else if (baseType == "String")
                 strings.Add(param.Name);

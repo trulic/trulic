@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
@@ -69,10 +70,10 @@ public class SampledEquivalenceTests
     public void ExceptionBeforeTheFirstDraw_RecordsOneLostAttemptThatTheRatchetReads()
     {
         var module = TrulicParser.Parse("module Probe.LostSample pure Compute(n: Integer): Integer { return n; }");
-        var analysis = ModuleAnalysis.Build(module, [module]);
+        var hir = HirBinder.Bind(module, [module]);
         var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
 
-        var result = ConjectureSampler.SampleEquivalence(function, function, analysis, analysis, [], 1285, 10,
+        var result = ConjectureSampler.SampleEquivalence(function, function, hir, hir, [], 1285, 10,
             default, () => throw new InvalidOperationException("seeded sampler failure"));
 
         Assert.Equal((1, 0, 0, 1), (result.Sampling!.Attempted, result.Sampling.Compared,

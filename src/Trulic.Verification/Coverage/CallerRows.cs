@@ -6,6 +6,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Hir;
 using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Verification.Coverage;
@@ -130,10 +131,10 @@ public static class CallerRows
     {
         if (Locate(modules, row) is not { } at) return null;
         var function = at.Function ? FunctionOf(modules, row.TargetFunction) : null;
-        var analysis = ModuleAnalysis.Build(at.Module, modules);
-        var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row, function is null ? null : analysis.Typed.RowSlotOf);
+        var hir = HirBinder.Bind(at.Module, modules);
+        var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row, hir.Row(at.Row));
         var shown = DocRowDisclosure.Shown(
-            secrets.TaggedFields.Redact(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, analysis, secrets.RedactingTagNames)),
+            secrets.TaggedFields.Redact(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, hir.Analysis, secrets.RedactingTagNames)),
             inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
         return Formatter.FormatVerifyRow(shown, at.Function);
     }

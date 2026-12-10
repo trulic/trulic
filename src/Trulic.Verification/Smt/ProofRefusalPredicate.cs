@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
 
@@ -25,24 +26,23 @@ public static class ProofRefusalPredicate
         IReadOnlyList<VerifyAssertion> proofAssertions,
         FunctionDecl enclosingFunction,
         ModuleDecl module)
-        => Check(proofWhere, proofAssertions, enclosingFunction, module, ModuleAnalysis.Build(module));
+        => Check(proofWhere, proofAssertions, enclosingFunction, EngineModules.Bind(module));
 
     internal static Refusal? Check(
         AstNode? proofWhere,
         IReadOnlyList<VerifyAssertion> proofAssertions,
         FunctionDecl enclosingFunction,
-        ModuleDecl module,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         ExternTaintAnalyzer? externTaint = null)
     {
         ArgumentNullException.ThrowIfNull(proofAssertions);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
-        ArgumentNullException.ThrowIfNull(module);
-        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(hir);
+        var module = hir.Syntax;
 
-        var buildsCase = BuildsPayloadCase(analysis);
+        var buildsCase = BuildsPayloadCase(hir);
         var taintWalker = new Walker(
-            analysis, externTaint, module.Name, buildsCase, taintOnly: true);
+            hir, externTaint, module.Name, buildsCase, taintOnly: true);
         var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
         if (taintRefusal is not null) return taintRefusal;
 
@@ -60,13 +60,14 @@ public static class ProofRefusalPredicate
 
         // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
         var walker = new Walker(
-            analysis, externTaint, module.Name, buildsCase);
+            hir, externTaint, module.Name, buildsCase);
         return Walk(walker, proofWhere, proofAssertions, enclosingFunction);
     }
 
-    private static Func<CallExpr, bool> BuildsPayloadCase(ModuleAnalysis analysis)
+    private static Func<CallExpr, bool> BuildsPayloadCase(BoundModule hir)
     {
-        var bareUnion = PayloadCaseConstruction.TableUnionOf(analysis);
+        var analysis = hir.Analysis;
+        var bareUnion = PayloadCaseConstruction.TableUnionOf(hir);
         var calls = PayloadCaseConstruction.CallsOf(analysis);
         return call => PayloadCaseConstruction.Of(call, analysis.EffectiveVariantsOf, bareUnion, calls) is not null;
     }
@@ -122,6 +123,7 @@ public static class ProofRefusalPredicate
 
     private sealed class Walker
     {
+        private readonly BoundModule _hir;
         private readonly ModuleAnalysis _analysis;
         private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;
         private readonly ExternTaintAnalyzer? _externTaint;
@@ -133,15 +135,16 @@ public static class ProofRefusalPredicate
         private int _patternDepth;
 
         public Walker(
-            ModuleAnalysis analysis,
+            BoundModule hir,
             ExternTaintAnalyzer? externTaint,
             string module,
             Func<CallExpr, bool> buildsPayloadCase,
             bool taintOnly = false)
         {
             _buildsPayloadCase = buildsPayloadCase;
-            _analysis = analysis;
-            _byName = analysis.FunctionsByName;
+            _hir = hir;
+            _analysis = hir.Analysis;
+            _byName = _analysis.FunctionsByName;
             _externTaint = externTaint;
             _module = module;
             _taintOnly = taintOnly;
@@ -172,7 +175,7 @@ public static class ProofRefusalPredicate
                 case MatchExpr or TableExpr:
                     AstNode kept = _taintOnly ? node : node switch
                     {
-                        MatchExpr match => match with { Arms = [.. MatchArmSubsumption.LiveArms(match, _analysis).Select(live => live.Arm)] },
+                        MatchExpr match => match with { Arms = [.. _hir.Owning(match).LiveArms(match).Select(live => live.Arm)] },
                         TableExpr table => table with { Rows = [.. MatchArmSubsumption.LiveRows(table, _analysis).Select(live => live.Row)] },
                         _ => node,
                     };

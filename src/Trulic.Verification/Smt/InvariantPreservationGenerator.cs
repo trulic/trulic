@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Smt;
@@ -9,15 +10,15 @@ namespace Trulic.Verification.Smt;
 internal static class InvariantPreservationGenerator
 {
     public static void Run(
-        ModuleDecl module, string sourceFile, ModuleAnalysis analysis,
+        ModuleDecl module, string sourceFile, BoundModule hir,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
         List<VerificationResult> results, List<Diagnostic> diagnostics) =>
-        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, analysis), verifiedProofs, results, diagnostics);
+        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, hir), verifiedProofs, results, diagnostics);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         ModuleDecl module,
         string sourceFile,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         bool proveOnly = false,
         Func<string, bool>? rootFilter = null)
     {
@@ -31,13 +32,13 @@ internal static class InvariantPreservationGenerator
                 case ShapeDecl shape when shape.Checks.Count > 0 && shape.Transitions is not null:
                     if (rootFilter is not null && !rootFilter($"{module.Name}.{shape.Name}"))
                         break;
-                    CollectShape(module, sourceFile, analysis, shape, shape.Name, shape.Checks, shape.Transitions,
+                    CollectShape(module, sourceFile, hir, shape, shape.Name, shape.Checks, shape.Transitions,
                         recursiveEnvelopes.Contains(shape.Name), subjects, proveOnly);
                     break;
                 case EntityDecl entity when entity.Checks.Count > 0 && entity.Transitions is not null:
                     if (rootFilter is not null && !rootFilter($"{module.Name}.{entity.Name}"))
                         break;
-                    CollectShape(module, sourceFile, analysis, entity, entity.Name, entity.Checks, entity.Transitions,
+                    CollectShape(module, sourceFile, hir, entity, entity.Name, entity.Checks, entity.Transitions,
                         recursiveEnvelopes.Contains(entity.Name), subjects, proveOnly);
                     break;
             }
@@ -45,17 +46,17 @@ internal static class InvariantPreservationGenerator
         return subjects;
     }
 
-    private static ArrowError Named(VariantDomain error, ModuleAnalysis analysis, TransitionsBlock? block = null)
+    private static ArrowError Named(VariantDomain error, BoundModule hir, TransitionsBlock? block = null)
     {
-        if (TransitionRejections.HiddenOf(error, analysis) is not { } hidden)
-            return new(TransitionRejections.Spelling(error, analysis), null, null, null);
+        if (TransitionRejections.HiddenOf(error, hir.Analysis) is not { } hidden)
+            return new(TransitionRejections.Spelling(error, hir.Analysis), null, null, null);
         if (hidden.Holder is not { } holder)
             return new(error.Name, hidden.Import, null, null);
-        var free = hidden.HeldHere(analysis)
+        var free = hidden.HeldHere(hir.Analysis)
             ? $"renames the '{error.Name}' it declares"
             : $"imports only the names it uses from '{holder}', leaving out '{error.Name}',";
         return new(error.Name, hidden.Import, free,
-            block is null ? null : TransitionRejections.FieldValueOf(block, error, analysis));
+            block is null ? null : TransitionRejections.FieldValueOf(block, error, hir.Analysis));
     }
 
     private sealed record ArrowError(string Name, string? Import, string? FreeName, string? Value);
@@ -63,7 +64,7 @@ internal static class InvariantPreservationGenerator
     private static void CollectShape(
         ModuleDecl module,
         string sourceFile,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         AstNode host,
         string shapeName,
         IReadOnlyList<CheckClause> checks,
@@ -74,8 +75,8 @@ internal static class InvariantPreservationGenerator
     {
         var targetField = transitions.TargetField;
         var record = CheckedType.OfRecord(host)!;
-        var blockError = TransitionRejections.BlockError(transitions, analysis) is { } error
-            ? Named(error, analysis, transitions)
+        var blockError = TransitionRejections.BlockError(transitions, hir.Analysis) is { } error
+            ? Named(error, hir, transitions)
             : null;
 
         var arrowsBefore = new Dictionary<string, int>(System.StringComparer.Ordinal);
@@ -94,11 +95,9 @@ internal static class InvariantPreservationGenerator
         foreach (var group in transitions.Handles)
         {
             var factArrowsBefore = new Dictionary<string, int>(System.StringComparer.Ordinal);
-            var groupError = TransitionRejections.FactError(group, analysis) is { } factError
-                ? Named(factError, analysis)
-                : TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } decides
-                  && !TransitionRejections.ReadsAValue(decides, analysis.Typed)
-                  && TransitionRejections.ErrorUnionOf(decides) is { } written
+            var groupError = TransitionRejections.FactError(group, hir.Analysis) is { } factError
+                ? Named(factError, hir)
+                : TransitionRejections.FactChannelWrittenUnion(group, hir.Analysis) is { } written
                     ? new ArrowError(written, null, null, null)
                     : null;
             foreach (var fact in group.Facts)
@@ -130,7 +129,7 @@ internal static class InvariantPreservationGenerator
                     new LandingProofGenerator.ArrowObligation(
                         module, record, arrow, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
                         errorUnion?.FreeName, errorUnion?.Value),
-                    owed, analysis, proveOnly),
+                    owed, hir, proveOnly),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
 
             for (int i = 0; i < checks.Count; i++)

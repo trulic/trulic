@@ -46,7 +46,10 @@ internal sealed partial class HirBinder
             ConstructExpr construct => new BoundRecordPattern(
                 pattern, type, slot, construct.Bare ? null : RecordHead(construct.Type),
                 [.. construct.Assignments.Select(assignment => Register(new BoundRecordPatternField(
-                    assignment, [.. assignment.Path], Child(assignment.Value))))]),
+                    assignment, [.. assignment.Path], Child(assignment.Value))))])
+            {
+                Scalar = _typed.ScalarPatternOf(construct)?.Scalar,
+            },
             SomeExpr some => new BoundSomePattern(pattern, type, slot, Child(some.Value)),
             NoneExpr => new BoundNonePattern(pattern, type, slot),
             LiteralExpr or UnaryExpr { Operand: LiteralExpr } => new BoundLiteralPattern(pattern, type, slot, ValueOf(pattern)),

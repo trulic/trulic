@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
+using Trulic.Verification.Smt;
 
 namespace Trulic.Verification;
 
@@ -25,17 +27,8 @@ public static class ProofClaimKeys
         return LogicHasher.Combine(contextHash, LogicHasher.NodeHash(block));
     }
 
-    internal static ModuleDecl Normalize(
-        IReadOnlyList<ModuleDecl> modules,
-        int index,
-        IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits)
-    {
-        var lowered = SubjectApplicationLowerer.LowerModuleForProperties(modules[index]);
-        var (scope, lookup) = UfcsRewriter.BuildSubstitutedScope(modules, index, lowered);
-        return UfcsRewriter.RewriteModule(
-            lowered,
-            allModules: scope,
-            moduleLookup: lookup,
-            calleeEmits: calleeEmits);
-    }
+    /// <summary>The typed IR of <c>modules[index]</c> with its subject applications lowered for the property tiers,
+    /// analyzed against <paramref name="modules"/>.</summary>
+    internal static BoundModule Normalize(IReadOnlyList<ModuleDecl> modules, int index) =>
+        EngineModules.Bind(SubjectApplicationLowerer.LowerModuleForProperties(modules[index]), modules);
 }

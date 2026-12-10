@@ -1,7 +1,7 @@
 using System.Numerics;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
 
@@ -9,36 +9,34 @@ public sealed partial class ConjectureSampler
 {
     private sealed partial class Interpreter
     {
-        private readonly Dictionary<ModuleDecl, ModuleAnalysis> _conversionAnalyses = new(ReferenceEqualityComparer.Instance);
-
-        private Conversion? ConversionFor(AstNode node)
+        private BoundConversionKind? ConversionFor(AstNode node)
         {
-            var recorded = _analysis?.Typed.RecordedConversionOf(node);
-            if (recorded is not null || _analysis is null) return recorded;
-            var owner = _analysis.ForeignCheckOwner(node);
+            if (_hir is null || _hir.Slotted(node) is not null) return _hir?.ConversionAt(node);
+            var analysis = _hir.Analysis;
+            var owner = analysis.ForeignCheckOwner(node);
             if (owner is null)
             {
                 var executing = _frames.LastOrDefault(frame => frame is not null) ?? _enclosing;
-                owner = _analysis.BuiltOver.FirstOrDefault(module =>
+                owner = analysis.BuiltOver.FirstOrDefault(module =>
                     module.Declarations.Any(declaration => ReferenceEquals(declaration, executing)));
             }
-            if (owner is null || ReferenceEquals(owner, _analysis.Module)) return recorded;
-            if (!_conversionAnalyses.TryGetValue(owner, out var analysis))
-                _conversionAnalyses[owner] = analysis = ModuleAnalysis.Build(owner, _analysis.BuiltOver);
-            return analysis.Typed.RecordedConversionOf(node)
-                ?? throw new InterpreterUnknownException("a foreign expression has no recorded slot conversion");
+            if (owner is null || ReferenceEquals(owner, _hir.Syntax) || ReferenceEquals(owner, analysis.Module)) return null;
+            var declaring = _hir.Declaring(owner);
+            return declaring.Slotted(node) is not null
+                ? declaring.ConversionAt(node)
+                : throw new InterpreterUnknownException("a foreign expression has no recorded slot conversion");
         }
     }
 
-    internal static object ConvertForSlot(Conversion? conversion, object value) => ConverterFor(conversion)(value);
+    internal static object ConvertForSlot(BoundConversionKind? conversion, object value) => ConverterFor(conversion)(value);
 
-    private static Func<object, object> ConverterFor(Conversion? conversion) => conversion switch
+    private static Func<object, object> ConverterFor(BoundConversionKind? conversion) => conversion switch
     {
-        null or Conversion.None => static value => value,
-        Conversion.ToBase { Hops: >= 0 } or Conversion.ToAlias { Hops: >= 0 } => static value => value,
-        Conversion.Widen { To: "Rational", From: "Integer" or "Decimal" } => static value => ToRational(value),
-        Conversion.Widen { From: "Integer", To: "Decimal" } => static value => WidenInteger(value),
-        Conversion.Path(var first, var then) => Compose(ConverterFor(first), ConverterFor(then)),
+        null => static value => value,
+        BoundConversionKind.ToBase { Hops: >= 0 } or BoundConversionKind.ToAlias { Hops: >= 0 } => static value => value,
+        BoundConversionKind.Widen { To: "Rational", From: "Integer" or "Decimal" } => static value => ToRational(value),
+        BoundConversionKind.Widen { From: "Integer", To: "Decimal" } => static value => WidenInteger(value),
+        BoundConversionKind.Path(var first, var then) => Compose(ConverterFor(first), ConverterFor(then)),
         _ => throw new InterpreterUnknownException($"slot conversion `{conversion.GetType().Name}` is not interpreted"),
     };
 

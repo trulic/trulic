@@ -6,6 +6,7 @@ using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
@@ -364,8 +365,7 @@ public static class VerifyRunner
                     DiagnosticSeverity.Error, row));
                 continue;
             }
-            if (RowInputAt(
-                module, target, row, alias, ModuleAnalysis.Build(module, modules).Typed) is { } input)
+            if (RowInputAt(module, modules, target, row, alias) is { } input)
             {
                 yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                     DiagnosticCodes.SureLandingFailure,
@@ -458,24 +458,22 @@ public static class VerifyRunner
     }
 
     private static (AstNode Value, string Parameter)? RowInputAt(
-        ModuleDecl module, string target, SourceLocation row, string alias,
-        Trulic.Compiler.Analysis.Binding.TypedModule? typed)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, string target, SourceLocation row, string alias)
     {
         var function = module.Declarations.OfType<FunctionDecl>()
             .FirstOrDefault(f => string.Equals($"{module.Name}.{f.Name}", target, StringComparison.Ordinal));
         var assertion = function?.VerifyBlocks
             .SelectMany(block => block.Assertions)
             .FirstOrDefault(a => a.Location.Line == row.Line && a.Location.Column == row.Column);
-        if (function is null || assertion is null || typed is null)
+        if (function is null || assertion is null || HirBinder.Bind(module, modules).Row(assertion) is not { } bound)
             return null;
-        foreach (var slot in typed.RowSlotsOf(assertion))
+        foreach (var input in bound.Inputs.OrderBy(input => input.Slot is null ? int.MaxValue : bound.Slots.IndexOf(input.Slot)))
         {
-            if (slot.Kind != Trulic.Compiler.Analysis.Binding.RowSlotKind.Parameter
-                || slot.Declared is null
-                || !string.Equals(slot.Declared.Name.Split('.')[^1], alias, StringComparison.Ordinal)
-                || LandingConstantJudge.ConstantOf(slot.Input, isDecimal: false) is not null)
+            if (input.Slot is not { Kind: BoundRowSlotKind.Parameter, Declared: { } declared } slot
+                || !string.Equals(declared.Name.Split('.')[^1], alias, StringComparison.Ordinal)
+                || LandingConstantJudge.ConstantOf(input.Written, isDecimal: false) is not null)
                 continue;
-            return (slot.Input, slot.Name);
+            return (input.Written, slot.Name);
         }
         return null;
     }

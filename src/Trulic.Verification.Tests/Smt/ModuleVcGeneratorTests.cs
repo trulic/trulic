@@ -485,6 +485,50 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.Contains("symbolic", rcVcs[0].Message);
     }
 
+    /// <summary>
+    /// A rejection head written bare, as `ZeroDivisor` or `Bad(b)`, names the
+    /// case of the function's channel as the qualified head does: with no row
+    /// witnessing it, its path condition still makes it producible, never a
+    /// dead member.
+    /// </summary>
+    [Theory]
+    [InlineData("check b != 0 rejects ZeroDivisor", "")]
+    [InlineData("check b != 0 rejects DivError.ZeroDivisor", "")]
+    [InlineData("", "if (b == 0) {\n    reject ZeroDivisor;\n  }")]
+    [InlineData("", "if (b == 0) {\n    reject DivError.ZeroDivisor;\n  }")]
+    [InlineData("check b != 0 rejects Bad(b)", "")]
+    [InlineData("check b != 0 rejects DivError.Bad(b)", "")]
+    public void RejectionCompleteness_ABareHead_IsProducible_NotDead(string check, string body)
+    {
+        var source = $$"""
+            module Test.Rejection
+
+            error DivError {
+              ZeroDivisor
+              Bad(Code: Integer)
+            }
+
+            pure SafeDiv(a: Integer, b: Integer): Integer
+              rejects DivError
+              {{check}}
+            {
+              {{body}}
+              return a + b;
+            }
+            """;
+        // No row witnesses the member, which the build reports (TRULIC3002);
+        // the claim is still decided from the path that constructs it.
+        var module = TrulicParser.Parse(source);
+        var written = check.Contains("Bad", System.StringComparison.Ordinal) ? "Bad" : "ZeroDivisor";
+
+        var output = ModuleVcGenerator.Run([module], ["t.trulic"]);
+
+        var member = Assert.Single(output.Results, r => r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.Message?.Contains($"`{written}`", System.StringComparison.Ordinal) == true);
+        Assert.Equal(VerificationState.Verified, member.State);
+        Assert.Contains("symbolic", member.Message, System.StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RejectionCompleteness_DeadVariant_Fails()
     {
@@ -841,9 +885,9 @@ pure Pick(x: Tri): Integer {
         // IndexedFieldAssignment case, so a match nested in an indexed
         // with-assignment value (`order with { Items[idx].Quantity: match … }`)
         // was invisible — no VC, a silent pass. The shared binder walk
-        // (BoundSites, pinned by the compiler's BindingWalkConvergenceTests)
-        // covers it: the uncovered-guards match now Fails instead of slipping
-        // through.
+        // (the typed HIR's sites, pinned by the compiler's
+        // BindingWalkConvergenceTests) covers it: the uncovered-guards match
+        // now Fails instead of slipping through.
         var output = Run(@"
 module Test.Match
 
@@ -1065,21 +1109,20 @@ pure Sign(n: Integer): Integer
     [Fact]
     public void MatchExhaustiveness_InASelfNormalizedRoot_StillExcludesTheMatchsOwnSubtree()
     {
-        // `BoundSites.Collect` RECONSTRUCTS the tree via SelfFieldNormalizer
-        // for any root mentioning `self` — which the UFCS rewriter introduces
-        // for every field reference inside a transition entry. `site.Node`
-        // then belongs to the normalized tree while the caller's
-        // `CodeRoot.Node` is a stale parallel graph, so a ReferenceEquals-based
-        // subtree exclusion against the latter would never match: the match's
-        // OWN subject reference (and its guard's) would count as "outside",
-        // and every site in this whole root class would refuse.
+        // The site walk RECONSTRUCTS the tree via SelfFieldNormalizer for any
+        // root mentioning `self`, as a field reference inside a transition
+        // entry reads. `site.Node` then belongs to the normalized tree while
+        // the caller's `CodeRoot.Node` is a stale parallel graph, so a
+        // ReferenceEquals-based subtree exclusion against the latter would
+        // never match: the match's OWN subject reference (and its guard's)
+        // would count as "outside", and every site in this whole root class
+        // would refuse.
         //
-        // `Threshold` is a BARE field identifier, which is what the rewriter
-        // turns into `self.Threshold` (a dotted `Lines.Length` parses as a
-        // qualified name and is left alone, so a fixture using one leaves the
-        // mutant alive). `amount` is a parameter mentioned nowhere in this
-        // root except inside the match, so the obligation must be answered
-        // rather than refused.
+        // `Threshold` is a BARE field identifier, a read of `self.Threshold`
+        // (a dotted `Lines.Length` parses as a qualified name and is left
+        // alone, so a fixture using one leaves the mutant alive). `amount` is
+        // a parameter mentioned nowhere in this root except inside the match,
+        // so the obligation must be answered rather than refused.
         var output = Run(@"
 module Test.Match
 

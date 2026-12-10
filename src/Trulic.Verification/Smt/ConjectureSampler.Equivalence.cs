@@ -4,6 +4,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
@@ -18,14 +19,14 @@ public sealed partial class ConjectureSampler
         private readonly CallGraph _graph;
         private readonly Dictionary<string, FunctionDecl> _functions = new(StringComparer.Ordinal);
         private readonly Dictionary<FunctionDecl, string> _owners = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<string, ModuleAnalysis> _analyses = new(StringComparer.Ordinal);
+        private readonly BoundModule _root;
         private readonly HashSet<FunctionDecl> _active = new(ReferenceEqualityComparer.Instance);
 
-        public EquivalenceCalls(ModuleAnalysis root)
+        public EquivalenceCalls(BoundModule root)
         {
-            _modules = root.BuiltOver;
+            _root = root;
+            _modules = root.Analysis.BuiltOver;
             _graph = CallGraph.Build(_modules);
-            _analyses[root.Module.Name] = root;
             foreach (var module in _modules)
             foreach (var function in module.Declarations.OfType<FunctionDecl>())
             {
@@ -34,49 +35,49 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        public object Evaluate(Interpreter caller, FunctionDecl owner, CallExpr call,
-            Dictionary<string, object> env, ModuleDecl? checkOwner)
+        /// <summary>A call of the function <paramref name="name"/> with <paramref name="arguments"/> in its parameter
+        /// order. The typed IR names the module that declares it as <paramref name="declaringModule"/> for a receiver
+        /// call; otherwise the call names it as written, through <paramref name="qualifier"/> when it qualifies it,
+        /// and the caller's imports resolve that name.</summary>
+        public object Evaluate(Interpreter caller, FunctionDecl owner, string? declaringModule, string? qualifier,
+            string name, IReadOnlyList<AstNode> arguments, Dictionary<string, object> env, ModuleDecl? checkOwner)
         {
-            var (qualifier, name) = call.Target switch
-            {
-                IdentifierExpr identifier => ((string?)null, identifier.Name),
-                QualifiedIdentifierExpr qualified => (string.Join(".", qualified.Parts.Take(qualified.Parts.Count - 1)), qualified.Parts[^1]),
-                _ => throw new InterpreterUnknownException("equivalence call target"),
-            };
             var callerModule = checkOwner?.Name ?? (_owners.TryGetValue(owner, out var declared) ? declared
                 : throw new InterpreterUnknownException("equivalence call has no declaring module"));
-            var target = _graph.Resolve(qualifier, name, callerModule);
+            var target = declaringModule is not null
+                ? $"{declaringModule}.{name}"
+                : _graph.Resolve(qualifier, name, callerModule);
             if (target is null || !_functions.TryGetValue(target, out var callee) || callee.Body is null || callee.Kind == FunctionKind.Extern)
                 throw new InterpreterUnknownException($"equivalence call `{name}` has no executable pure target");
-            var analysis = AnalysisOf(callee);
-            if (call.Arguments.Count != callee.Params.Count) throw new InterpreterUnknownException("equivalence call arity");
-            var arguments = callee.Params.Select((parameter, index) => (parameter.Name, Value: caller.Eval(call.Arguments[index], env)))
+            var hir = HirOf(callee);
+            if (arguments.Count != callee.Params.Count) throw new InterpreterUnknownException("equivalence call arity");
+            var values = callee.Params.Select((parameter, index) => (parameter.Name, Value: caller.Eval(arguments[index], env)))
                 .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
             foreach (var capability in callee.Capabilities)
-                if (env.TryGetValue(capability, out var value)) arguments[capability] = value;
+                if (env.TryGetValue(capability, out var value)) values[capability] = value;
             if (!_active.Add(callee)) throw new InterpreterUnknownException("recursive equivalence call");
             try
             {
-                var interpreter = new Interpreter(callee, analysis.FunctionsByName, null, analysis, equivalence: true, equivalenceCalls: this);
+                var interpreter = new Interpreter(callee, hir.Analysis.FunctionsByName, hir, equivalence: true, equivalenceCalls: this);
                 interpreter.Enter(callee);
-                Interpreter.RequireChecksPass(callee, arguments, interpreter);
-                return interpreter.EvalBlock(callee.Body, arguments);
+                Interpreter.RequireChecksPass(callee, values, interpreter);
+                return interpreter.EvalBlock(callee.Body, values);
             }
             finally { _active.Remove(callee); }
         }
 
         public Interpreter InterpreterFor(FunctionDecl function)
         {
-            var analysis = AnalysisOf(function);
-            return new Interpreter(function, analysis.FunctionsByName, null, analysis, equivalence: true, equivalenceCalls: this);
+            var hir = HirOf(function);
+            return new Interpreter(function, hir.Analysis.FunctionsByName, hir, equivalence: true, equivalenceCalls: this);
         }
 
-        private ModuleAnalysis AnalysisOf(FunctionDecl function)
+        private BoundModule HirOf(FunctionDecl function)
         {
             var moduleName = _owners[function];
-            if (!_analyses.TryGetValue(moduleName, out var analysis))
-                _analyses[moduleName] = analysis = ModuleAnalysis.Build(_modules.Single(module => module.Name == moduleName), _modules);
-            return analysis;
+            return string.Equals(moduleName, _root.Name, StringComparison.Ordinal)
+                ? _root
+                : _root.Declaring(_modules.Single(module => module.Name == moduleName));
         }
     }
 
@@ -180,7 +181,7 @@ public sealed partial class ConjectureSampler
     }
 
     internal static EquivalenceAssessment SampleEquivalence(
-        FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
+        FunctionDecl original, FunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
         IReadOnlyList<LiteralExpr> literals, ulong seed, int count, CancellationToken cancellationToken,
         Action? sampleStarted = null, string? aliasOwner = null)
     {
@@ -207,15 +208,15 @@ public sealed partial class ConjectureSampler
         try
         {
             sampleStarted?.Invoke();
-            var originalCalls = new EquivalenceCalls(originalAnalysis);
-            var candidateCalls = new EquivalenceCalls(candidateAnalysis);
-            var interpreter = new Interpreter(original, originalAnalysis.FunctionsByName, null, originalAnalysis,
+            var originalCalls = new EquivalenceCalls(originalHir);
+            var candidateCalls = new EquivalenceCalls(candidateHir);
+            var interpreter = new Interpreter(original, originalHir.Analysis.FunctionsByName, originalHir,
                 equivalence: true, equivalenceCalls: originalCalls);
             var generators = new List<ValueGen>();
             foreach (var parameter in original.Params)
             {
-                var built = originalAnalysis.BindType(parameter.Type) is { } type
-                    ? GenFor(type, originalAnalysis, 0, literals) : (Gen: null, WhyNot: "unresolved parameter type");
+                var built = originalHir.Analysis.BindType(parameter.Type) is { } type
+                    ? GenFor(type, originalHir.Analysis, 0, literals) : (Gen: null, WhyNot: "unresolved parameter type");
                 if (built.Gen is null) return Refused($"equivalence sampling cannot draw `{parameter.Name}`: {built.WhyNot}");
                 generators.Add(built.Gen);
             }
@@ -262,16 +263,16 @@ public sealed partial class ConjectureSampler
                     .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
                 if (!generators.Select((gen, index) => ValidInput(gen, tuple[index]!, interpreter)).All(valid => valid))
                 { excluded++; continue; }
-                var left = Observe(original, originalAnalysis, originalCalls, arguments, aliasOwner);
-                var right = Observe(candidate, candidateAnalysis, candidateCalls, arguments, aliasOwner);
+                var left = Observe(original, originalHir, originalCalls, arguments, aliasOwner);
+                var right = Observe(candidate, candidateHir, candidateCalls, arguments, aliasOwner);
                 if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)
                 { lost++; return Refused(UnknownComparison(left, right)); }
                 compared++;
                 if (SameOutcome(left, right)) continue;
                 var inputs = original.Params.Select(parameter =>
-                    EquivalenceWitness.Literal(arguments[parameter.Name], parameter.Type, originalAnalysis)).ToArray();
+                    EquivalenceWitness.Literal(arguments[parameter.Name], parameter.Type, originalHir.Analysis)).ToArray();
                 var witness = inputs.Any(input => input is null) ? FormatAssignment(arguments)
-                    : EquivalenceWitness.Describe(original, originalAnalysis, arguments);
+                    : EquivalenceWitness.Describe(original, originalHir.Analysis, arguments);
                 return EquivalenceAssessment.Disproved(witness) with
                 {
                     Sampling = Evidence(),
@@ -314,21 +315,21 @@ public sealed partial class ConjectureSampler
     }
 
     internal static ReplayResult ReplayEquivalence(
-        FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
+        FunctionDecl original, FunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
         IReadOnlyDictionary<string, object> arguments, int? editedCheck, string? aliasOwner = null)
     {
         var shown = FormatAssignment(new Dictionary<string, object>(arguments, StringComparer.Ordinal));
         try
         {
-            var originalCalls = new EquivalenceCalls(originalAnalysis);
-            var candidateCalls = new EquivalenceCalls(candidateAnalysis);
+            var originalCalls = new EquivalenceCalls(originalHir);
+            var candidateCalls = new EquivalenceCalls(candidateHir);
             var interpreter = originalCalls.InterpreterFor(original);
             foreach (var parameter in original.Params)
             {
                 if (!arguments.TryGetValue(parameter.Name, out var value)
-                    || originalAnalysis.BindType(parameter.Type) is not { } type)
+                    || originalHir.Analysis.BindType(parameter.Type) is not { } type)
                     return new(ReplayKind.Unknown, $"no input for {parameter.Name}");
-                var generator = GenFor(type, originalAnalysis, 0, []);
+                var generator = GenFor(type, originalHir.Analysis, 0, []);
                 if (generator.Gen is null)
                     return new(ReplayKind.Unknown, $"cannot validate the input type of {parameter.Name}");
                 if (!Admits(generator.Gen, value, interpreter))
@@ -350,16 +351,16 @@ public sealed partial class ConjectureSampler
             }
             else
             {
-                left = Observe(original, originalAnalysis, originalCalls, arguments, aliasOwner);
-                right = Observe(candidate, candidateAnalysis, candidateCalls, arguments, aliasOwner);
+                left = Observe(original, originalHir, originalCalls, arguments, aliasOwner);
+                right = Observe(candidate, candidateHir, candidateCalls, arguments, aliasOwner);
             }
             if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)
                 return new(ReplayKind.Unknown, $"the interpreter cannot compare them at {shown}: {left.Value}; {right.Value}");
             var leftKind = left.Value is VariantValue leftRejection
-                ? RejectionKindOf(original, originalAnalysis, aliasOwner, leftRejection.Union)
+                ? RejectionKindOf(original, originalHir.Analysis, aliasOwner, leftRejection.Union)
                 : null;
             var rightKind = right.Value is VariantValue rightRejection
-                ? RejectionKindOf(candidate, candidateAnalysis, aliasOwner, rightRejection.Union)
+                ? RejectionKindOf(candidate, candidateHir.Analysis, aliasOwner, rightRejection.Union)
                 : null;
             var outcome = $"{shown}: the original {EquivalenceWitness.Observed(left, leftKind, aliasOwner)}, "
                 + $"the variant {EquivalenceWitness.Observed(right, rightKind, aliasOwner)}";
@@ -377,17 +378,17 @@ public sealed partial class ConjectureSampler
     }
 
     internal static string? ValidatedEquivalenceRow(
-        FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
+        FunctionDecl original, FunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
         IReadOnlyDictionary<string, object> arguments, ReplayResult compared, string? aliasOwner)
     {
         if (compared.Original is not { } originalOutcome
-            || RenderEquivalenceRow(original, originalAnalysis, arguments, originalOutcome, aliasOwner) is not { } row
+            || RenderEquivalenceRow(original, originalHir.Analysis, arguments, originalOutcome, aliasOwner) is not { } row
             || ParseEquivalenceRow(row) is not { } assertion
-            || AnalyzeEquivalenceRow(assertion, original, originalAnalysis, aliasOwner) is not { } originalRow
-            || AnalyzeEquivalenceRow(assertion, candidate, candidateAnalysis, aliasOwner) is not { } candidateRow)
+            || AnalyzeEquivalenceRow(assertion, original, originalHir, aliasOwner) is not { } originalRow
+            || AnalyzeEquivalenceRow(assertion, candidate, candidateHir, aliasOwner) is not { } candidateRow)
             return null;
-        return EvaluateEquivalenceRow(originalRow.Assertion, originalRow.Function, originalRow.Analysis, aliasOwner) == true
-            && EvaluateEquivalenceRow(candidateRow.Assertion, candidateRow.Function, candidateRow.Analysis, aliasOwner) == false
+        return EvaluateEquivalenceRow(originalRow.Assertion, originalRow.Function, originalRow.Hir, aliasOwner) == true
+            && EvaluateEquivalenceRow(candidateRow.Assertion, candidateRow.Function, candidateRow.Hir, aliasOwner) == false
                 ? row
                 : null;
     }
@@ -430,17 +431,18 @@ public sealed partial class ConjectureSampler
     }
 
     private static bool? EvaluateEquivalenceRow(
-        VerifyAssertion assertion, FunctionDecl function, ModuleAnalysis analysis, string? aliasOwner)
+        VerifyAssertion assertion, FunctionDecl function, BoundModule hir, string? aliasOwner)
     {
         if (assertion.Inputs.Count != function.Params.Count) return null;
+        var analysis = hir.Analysis;
         try
         {
-            var calls = new EquivalenceCalls(analysis);
+            var calls = new EquivalenceCalls(hir);
             var interpreter = calls.InterpreterFor(function);
             var arguments = new Dictionary<string, object>(StringComparer.Ordinal);
             for (var index = 0; index < function.Params.Count; index++)
                 arguments[function.Params[index].Name] = interpreter.Eval(assertion.Inputs[index], []);
-            var outcome = Observe(function, analysis, calls, arguments, aliasOwner);
+            var outcome = Observe(function, hir, calls, arguments, aliasOwner);
             if (assertion.Expected.EqualityValue is { } equality)
                 return outcome.Kind == SubjectOutcomeKind.Returned
                     && Compare(outcome.Value, interpreter.Eval(equality, []), assertion.Expected.ComparisonOp);
@@ -472,12 +474,12 @@ public sealed partial class ConjectureSampler
     }
 
     private sealed record AnalyzedEquivalenceRow(
-        VerifyAssertion Assertion, FunctionDecl Function, ModuleAnalysis Analysis);
+        VerifyAssertion Assertion, FunctionDecl Function, BoundModule Hir);
 
     private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRow(
-        VerifyAssertion assertion, FunctionDecl function, ModuleAnalysis analysis, string? aliasOwner)
+        VerifyAssertion assertion, FunctionDecl function, BoundModule hir, string? aliasOwner)
     {
-        var module = analysis.Module;
+        var module = hir.Syntax;
         AstNode? owner = aliasOwner is null
             ? module.Declarations.OfType<FunctionDecl>().SingleOrDefault(candidate => ReferenceEquals(candidate, function))
             : module.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner);
@@ -494,7 +496,7 @@ public sealed partial class ConjectureSampler
         {
             Declarations = ReplaceOwner(baseModule, owner, WithVerifyBlock(owner, candidateBlock)),
         };
-        var baseScope = analysis.BuiltOver.Select(visible => visible.Name == module.Name ? baseModule : visible).ToArray();
+        var baseScope = hir.Analysis.BuiltOver.Select(visible => visible.Name == module.Name ? baseModule : visible).ToArray();
         var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
         var existingErrors = SemanticAnalyzer.Analyze(baseScope).Diagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
@@ -529,7 +531,7 @@ public sealed partial class ConjectureSampler
             evaluationModules = evaluationModules.Select(visible => visible.Name == module.Name ? evaluationModule : visible).ToArray();
             checkedResultModule = evaluationModule;
         }
-        return new(checkedAssertion, checkedFunction, ModuleAnalysis.Build(checkedResultModule, evaluationModules));
+        return new(checkedAssertion, checkedFunction, EngineModules.Bind(checkedResultModule, evaluationModules));
     }
 
     private static VerifyBlock NoncollidingEquivalenceBlock(
@@ -614,13 +616,14 @@ public sealed partial class ConjectureSampler
         ?? analysis.Module;
 
     internal static bool AdmitsEquivalenceInput(
-        FunctionDecl context, TypeRef type, object value, ModuleAnalysis analysis)
+        FunctionDecl context, TypeRef type, object value, BoundModule hir)
     {
+        var analysis = hir.Analysis;
         if (analysis.BindType(type) is not { } bound) return false;
         var generator = GenFor(bound, analysis, 0, []);
         if (generator.Gen is null) return false;
-        var interpreter = new Interpreter(context, analysis.FunctionsByName, null, analysis,
-            equivalence: true, equivalenceCalls: new EquivalenceCalls(analysis));
+        var interpreter = new Interpreter(context, analysis.FunctionsByName, hir,
+            equivalence: true, equivalenceCalls: new EquivalenceCalls(hir));
         return Admits(generator.Gen, value, interpreter);
     }
 
@@ -647,10 +650,11 @@ public sealed partial class ConjectureSampler
     private static bool SameOutcome(SubjectOutcome left, SubjectOutcome right) =>
         left.Kind == right.Kind && ValueEquals(left.Value, right.Value);
 
-    private static SubjectOutcome Observe(FunctionDecl function, ModuleAnalysis analysis,
+    private static SubjectOutcome Observe(FunctionDecl function, BoundModule hir,
         EquivalenceCalls calls, IReadOnlyDictionary<string, object> arguments, string? aliasOwner)
     {
-        var interpreter = new Interpreter(function, analysis.FunctionsByName, null, analysis, equivalence: true, equivalenceCalls: calls);
+        var analysis = hir.Analysis;
+        var interpreter = new Interpreter(function, analysis.FunctionsByName, hir, equivalence: true, equivalenceCalls: calls);
         var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
         try
         {

@@ -7,6 +7,7 @@ using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Smt;
@@ -32,11 +33,11 @@ internal static partial class LandingProofGenerator
         IReadOnlyDictionary<int, ArrowCheckAnswer> Checks, Diagnostic? Diagnostic, int DiagnosticCheck);
 
     internal static ArrowAnswer ProveArrow(
-        ArrowObligation arrow, IReadOnlyList<int> owed, ModuleAnalysis analysis, bool proveOnly = false)
+        ArrowObligation arrow, IReadOnlyList<int> owed, BoundModule hir, bool proveOnly = false)
     {
         var checks = arrow.Host.Checks;
         var answers = new Dictionary<int, ArrowCheckAnswer>();
-        if (ArrowRoot(arrow, analysis) is not { } root)
+        if (ArrowRoot(arrow, hir) is not { } root)
         {
             foreach (var index in owed)
                 answers[index] = Unproven(arrow, checks[index],
@@ -49,12 +50,12 @@ internal static partial class LandingProofGenerator
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-            var sites = RootSites.Collect(root, analysis);
+            var sites = RootSites.Collect(root, hir);
             var node = root.Node;
-            var found = BoundSites.Collect(root, analysis,
+            var found = hir.SitesIn(root,
                 at => at.GetType() == node.GetType() && at.Location == node.Location && at.End == node.End);
             var site = found.Count > 0 ? found[0] : default;
-            var proof = new RootProof(ctx, root, sites, analysis, arrow.Module, proveOnly);
+            var proof = new RootProof(ctx, root, sites, hir, arrow.Module, proveOnly);
             ArrowCheckAnswer? firstFailure = null;
             foreach (var index in owed)
             {
@@ -111,10 +112,10 @@ internal static partial class LandingProofGenerator
         return new ArrowAnswer(answers, null, -1);
     }
 
-    private static CodeRoot? ArrowRoot(ArrowObligation arrow, ModuleAnalysis analysis)
+    private static CodeRoot? ArrowRoot(ArrowObligation arrow, BoundModule hir)
     {
         var values = arrow.Arrow.WithUpdates.Select(u => u.Value).ToList();
-        foreach (var root in CodeRootEnumerator.Enumerate(arrow.Module, arrow.Host.Declaration, analysis.BuiltOver))
+        foreach (var root in CodeRootEnumerator.Enumerate(arrow.Module, arrow.Host.Declaration, hir.Analysis.BuiltOver))
         {
             if (root.Kind == CodeRootKind.TransitionWithUpdate && values.Any(v => ReferenceEquals(v, root.Node)))
                 return root;
@@ -438,7 +439,7 @@ internal static partial class LandingProofGenerator
         {
             if (type is null || target is not IdentifierExpr { Name: var name })
                 return target;
-            var variants = _analysis.EffectiveVariantsOf(type.Name);
+            var variants = _hir.Analysis.EffectiveVariantsOf(type.Name);
             return variants is not null && variants.Any(v => v.Name == name && v.IsPayloadFree)
                 ? new QualifiedIdentifierExpr([type.Name, "Variants", name], target.Location)
                 : target;

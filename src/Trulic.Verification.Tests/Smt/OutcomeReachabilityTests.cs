@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Smt;
@@ -20,7 +21,7 @@ public class OutcomeReachabilityTests
     [Fact]
     public void NamedReorderedRetypedRow_CreditsOutcomesFromTheMappedParameterInputs()
     {
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.NamedRetypedOutcome
 
             error E { NotPositive }
@@ -42,13 +43,13 @@ public class OutcomeReachabilityTests
         Assert.Equal(
             [new OutcomeKey(14, 3, BranchSiteKind.If, 0),
              new OutcomeKey(14, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
     public void LandingFacts_DoNotShiftFunctionCheckGuards()
     {
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.LandingCheckIndexes
             error E { Bad }
             type Positive: Integer check value > 0 rejects E.Bad
@@ -69,13 +70,13 @@ public class OutcomeReachabilityTests
         Assert.Equal(
             [new OutcomeKey(7, 9, BranchSiteKind.Check, 1),
              new OutcomeKey(8, 9, BranchSiteKind.Check, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
     public void ConstructedNestedRecordLanding_CreditsNoRejectedBranch()
     {
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.NestedLanding
             error E { Bad }
             shape Bag {
@@ -93,10 +94,10 @@ public class OutcomeReachabilityTests
 
         Assert.Equal(
             [new OutcomeKey(11, 3, BranchSiteKind.If, 0)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
-    private static (ModuleDecl Module, FunctionDecl Fn, ModuleAnalysis Analysis) Parse(string source, int deadMembers = 0)
+    private static (ModuleDecl Module, FunctionDecl Fn, BoundModule Hir) Parse(string source, int deadMembers = 0)
     {
         var module = TrulicParser.Parse(source);
         // The gate production applies: a fixture analysis refuses is a
@@ -108,14 +109,14 @@ public class OutcomeReachabilityTests
                 && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
             .Select(d => d.Code);
         Assert.Equal(Enumerable.Repeat(Trulic.Compiler.Diagnostics.DiagnosticCodes.DeadContractMember, deadMembers), errors);
-        var analysis = ModuleAnalysis.Build(module);
-        return (module, module.Declarations.OfType<FunctionDecl>().First(), analysis);
+        var hir = HirBinder.Bind(module, [module]);
+        return (module, module.Declarations.OfType<FunctionDecl>().First(), hir);
     }
 
     private static IReadOnlyList<OutcomeReachability.DeadOutcome> Dead(string source)
     {
-        var (module, fn, analysis) = Parse(source);
-        return OutcomeReachability.DeadIn(fn, module, analysis, externTaint: null, new HashSet<OutcomeKey>());
+        var (module, fn, hir) = Parse(source);
+        return OutcomeReachability.DeadIn(fn, hir, externTaint: null, new HashSet<OutcomeKey>());
     }
 
     private const string AbsSource = """
@@ -137,8 +138,8 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ProvenClaim_ReachesExactlyTheOutcomesItsWhereAdmits()
     {
-        var (module, fn, analysis) = Parse(AbsSource);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(AbsSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
     }
@@ -146,7 +147,7 @@ public class OutcomeReachabilityTests
     [Fact]
     public void RetypedClaim_CreditsOnlyOutcomesItsParameterSlotAdmits()
     {
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.RetypedLandingCredit
 
             error E { NotPositive }
@@ -175,13 +176,13 @@ public class OutcomeReachabilityTests
 
         Assert.Equal(
             [new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
     public void RecordCheckTheWitnessEncoderCannotRead_CreditsNoOutcome()
     {
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.UnreadRecordCheck
 
             error E { Negative }
@@ -204,13 +205,13 @@ public class OutcomeReachabilityTests
             }
             """);
 
-        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
     public void RetypedRecordRowWhoseSlotCheckCannotEncode_CreditsNoOutcome()
     {
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.UnreadRetypedRecordCheck
 
             error E { Negative }
@@ -236,14 +237,14 @@ public class OutcomeReachabilityTests
             }
             """);
 
-        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
     public void ClaimWhoseWhereExcludesEveryInput_ReachesNothing()
     {
-        var (module, fn, analysis) = Parse(AbsSource.Replace("where n >= 0", "where n > n"));
-        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        var (module, fn, hir) = Parse(AbsSource.Replace("where n >= 0", "where n > n"));
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
@@ -407,8 +408,8 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ProvenClaim_IsNotCreditedWithABranchNoIntegerTakes()
     {
-        var (module, fn, analysis) = Parse(AboveTheMaximumSource);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(AboveTheMaximumSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
     }
@@ -419,11 +420,11 @@ public class OutcomeReachabilityTests
         // The bound is the type's, not tighter: the maximum itself passes.
         var source = AboveTheMaximumSource.Replace("n > 9223372036854775807", "n >= 9223372036854775807", System.StringComparison.Ordinal);
         Assert.Empty(Dead(source));
-        var (module, fn, analysis) = Parse(source);
+        var (module, fn, hir) = Parse(source);
 
         Assert.Equal(
             [new OutcomeKey(8, 3, BranchSiteKind.If, 0), new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     // Line numbers are load-bearing. `Id` rejects a negative input, so the
@@ -460,8 +461,8 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ClaimWhoseWhereCallsACheckedFunction_IsCreditedOnlyWithWhatTheCheckAdmits()
     {
-        var (module, fn, analysis) = Parse(WhereThroughACheckedCallSource, deadMembers: 1);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(WhereThroughACheckedCallSource, deadMembers: 1);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(11, 3, BranchSiteKind.If, 0)], reached);
     }
@@ -472,8 +473,8 @@ public class OutcomeReachabilityTests
         var source = WhereThroughACheckedCallSource.ReplaceLineEndings("\n")
             .Replace("  check n >= 0 rejects E.Negative\n", "", System.StringComparison.Ordinal)
             .Replace("    (-1) rejects E.Negative\n", "    (-1) == -1\n", System.StringComparison.Ordinal);
-        var (module, fn, analysis) = Parse(source, deadMembers: 2);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(source, deadMembers: 2);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal(
             [new OutcomeKey(11, 3, BranchSiteKind.If, 0), new OutcomeKey(11, 3, BranchSiteKind.If, 1)],
@@ -500,8 +501,8 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ClaimWhoseWhereOverflows_IsNotCreditedWithWhatOnlyTheOverflowReaches()
     {
-        var (module, fn, analysis) = Parse(WhereThatOverflowsSource);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(WhereThatOverflowsSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
     }
@@ -509,8 +510,8 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ClaimWhoseWhereStaysInRange_IsCreditedWithBothSides()
     {
-        var (module, fn, analysis) = Parse(WhereThatOverflowsSource.Replace("n > 4611686018427387903", "n > 4611686018427387902", System.StringComparison.Ordinal));
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(WhereThatOverflowsSource.Replace("n > 4611686018427387903", "n > 4611686018427387902", System.StringComparison.Ordinal));
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal(
             [new OutcomeKey(8, 3, BranchSiteKind.If, 0), new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
@@ -547,7 +548,7 @@ public class OutcomeReachabilityTests
     {
         // The emitted body records an if-expression's then side as 1 and its
         // else side as 0; `where n >= 0` reaches only the else side.
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.Reach
 
             pure Abs(n: Integer): Integer
@@ -558,7 +559,7 @@ public class OutcomeReachabilityTests
               return if (n < 0) { 0 - n } else { n };
             }
             """);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(8, 10, BranchSiteKind.If, 0)], reached);
     }
@@ -584,8 +585,8 @@ public class OutcomeReachabilityTests
     {
         // The branch reads `a`, not the rounded `a + b`: the question is asked
         // without the rounding's axioms, and answers the same.
-        var (module, fn, analysis) = Parse(RoundedSumSource);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(RoundedSumSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 1)], reached);
     }
@@ -613,20 +614,20 @@ public class OutcomeReachabilityTests
         // Copilot r4439292420: the domain reads a `Decimal` as a real bounded
         // in magnitude only, so Z3's model held 5e-29 and the vacuous claim
         // was credited with the then side, an input no run can make.
-        var (module, fn, analysis) = Parse(UnderTheSmallestDecimalStepSource);
+        var (module, fn, hir) = Parse(UnderTheSmallestDecimalStepSource);
 
-        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
     public void ClaimWhoseWhereADecimalHolds_IsCreditedWithWhatItReaches()
     {
-        var (module, fn, analysis) = Parse(UnderTheSmallestDecimalStepSource
+        var (module, fn, hir) = Parse(UnderTheSmallestDecimalStepSource
             .Replace(" && d < 0.0000000000000000000000000001", "", System.StringComparison.Ordinal));
 
         Assert.Equal(
             [new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
@@ -637,7 +638,7 @@ public class OutcomeReachabilityTests
         // whose `d` lies under the smallest `Decimal` step for the then side.
         // That model is no input: the then side is not credited, the else
         // (fall-through) side is.
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.Reach
 
             pure Tiny(d: Decimal): Integer
@@ -654,7 +655,7 @@ public class OutcomeReachabilityTests
 
         Assert.Equal(
             [new OutcomeKey(8, 3, BranchSiteKind.If, 0)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
@@ -690,7 +691,7 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ClaimOverABodyWithNoDecision_ReachesTheBodyAndNoOutcome()
     {
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.Reach
 
             pure Sum(a: Decimal, b: Decimal): Rational
@@ -701,7 +702,7 @@ public class OutcomeReachabilityTests
               return a + b;
             }
             """);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.NotNull(reached);
         Assert.Empty(reached);
@@ -712,7 +713,7 @@ public class OutcomeReachabilityTests
     {
         // The table stops the encoder before the `if` after it: Z3 cannot
         // say which outcomes the claim reaches, so it credits none of them.
-        var (module, fn, analysis) = Parse("""
+        var (module, fn, hir) = Parse("""
             module Test.Reach
 
             pure Pick(n: Integer): Integer
@@ -730,7 +731,7 @@ public class OutcomeReachabilityTests
               return 0;
             }
             """);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.NotNull(reached);
         Assert.Empty(reached);
@@ -766,8 +767,8 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ProvenClaim_IsNotCreditedWithABranchNoValueOfTheShapeTakes()
     {
-        var (module, fn, analysis) = Parse(ShapeCheckSource);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(ShapeCheckSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(18, 3, BranchSiteKind.If, 0)], reached);
     }
@@ -785,11 +786,11 @@ public class OutcomeReachabilityTests
     public void BranchAValueOfTheShapeTakes_IsReached_AndNotDead()
     {
         var source = ShapeCheckSource.Replace("if (b.Quantity < 0)", "if (b.Quantity > 5)", System.StringComparison.Ordinal);
-        var (module, fn, analysis) = Parse(source);
+        var (module, fn, hir) = Parse(source);
 
         Assert.Equal(
             [new OutcomeKey(18, 3, BranchSiteKind.If, 0), new OutcomeKey(18, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
         Assert.Empty(Dead(source));
     }
 
@@ -803,8 +804,8 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ProvenClaim_IsNotCreditedWithABranchNoValueOfAnAliasOverTheShapeTakes()
     {
-        var (module, fn, analysis) = Parse(AliasOverAShapeSource);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(AliasOverAShapeSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(20, 3, BranchSiteKind.If, 0)], reached);
     }
@@ -822,11 +823,11 @@ public class OutcomeReachabilityTests
     public void BranchAValueOfAnAliasOverTheShapeTakes_IsReached_AndNotDead()
     {
         var source = AliasOverAShapeSource.Replace("if (b.Quantity < 0)", "if (b.Quantity > 5)", System.StringComparison.Ordinal);
-        var (module, fn, analysis) = Parse(source);
+        var (module, fn, hir) = Parse(source);
 
         Assert.Equal(
             [new OutcomeKey(20, 3, BranchSiteKind.If, 0), new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
         Assert.Empty(Dead(source));
     }
 
@@ -865,8 +866,8 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ProvenClaim_IsNotCreditedWithABranchNoValueOfAFieldsAliasOverAShapeTakes()
     {
-        var (module, fn, analysis) = Parse(FieldOfAnAliasOverAShapeSource);
-        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+        var (module, fn, hir) = Parse(FieldOfAnAliasOverAShapeSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
 
         Assert.Equal([new OutcomeKey(24, 3, BranchSiteKind.If, 0)], reached);
     }
@@ -890,7 +891,7 @@ public class OutcomeReachabilityTests
     /// claim, as the module and the function the
     /// questions are asked in, with every module in the system, under the
     /// same gate as <see cref="Parse"/>.</summary>
-    private static (ModuleDecl Module, FunctionDecl Fn, ModuleAnalysis Analysis) ParseSystem(params string[] sources)
+    private static (ModuleDecl Module, FunctionDecl Fn, BoundModule Hir) ParseSystem(params string[] sources)
     {
         List<ModuleDecl> system = [.. sources.Select(TrulicParser.Parse)];
         Assert.DoesNotContain(
@@ -899,11 +900,11 @@ public class OutcomeReachabilityTests
                 && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
         var module = system[^1];
         return (module, module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0),
-            ModuleAnalysis.Build(module, system));
+            HirBinder.Bind(module, system));
     }
 
-    private static IEnumerable<(OutcomeKey, string, string)> DeadInSystem(ModuleDecl module, FunctionDecl fn, ModuleAnalysis analysis) =>
-        OutcomeReachability.DeadIn(fn, module, analysis, externTaint: null, new HashSet<OutcomeKey>())
+    private static IEnumerable<(OutcomeKey, string, string)> DeadInSystem(FunctionDecl fn, BoundModule hir) =>
+        OutcomeReachability.DeadIn(fn, hir, externTaint: null, new HashSet<OutcomeKey>())
             .Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes)));
 
     private const string LibraryBagSource = """
@@ -929,7 +930,7 @@ public class OutcomeReachabilityTests
     {
         // `App` imports `Box` and not the `Bag` inside it; the field is still
         // the library's `Bag`, and every one passed its check.
-        var (module, fn, analysis) = ParseSystem(LibraryBagSource, """
+        var (module, fn, hir) = ParseSystem(LibraryBagSource, """
             module Test.App
 
             import Test.Lib { Box }
@@ -948,8 +949,8 @@ public class OutcomeReachabilityTests
 
         Assert.Equal(
             [new OutcomeKey(10, 3, BranchSiteKind.If, 0)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Equal([(new OutcomeKey(10, 3, BranchSiteKind.If, 1), "10", "Bag")], DeadInSystem(module, fn, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
+        Assert.Equal([(new OutcomeKey(10, 3, BranchSiteKind.If, 1), "10", "Bag")], DeadInSystem(fn, hir));
     }
 
     [Fact]
@@ -957,7 +958,7 @@ public class OutcomeReachabilityTests
     {
         // Review Q2b: `App`'s own `Bag` requires 100, the library's 0. A `Box`
         // holds the library's, so `Quantity < 100` is a branch a run takes.
-        var (module, fn, analysis) = ParseSystem(LibraryBagSource, """
+        var (module, fn, hir) = ParseSystem(LibraryBagSource, """
             module Test.App
 
             import Test.Lib { Box }
@@ -986,15 +987,15 @@ public class OutcomeReachabilityTests
 
         Assert.Equal(
             [new OutcomeKey(20, 3, BranchSiteKind.If, 0), new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Empty(DeadInSystem(module, fn, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
+        Assert.Empty(DeadInSystem(fn, hir));
     }
 
     [Fact]
     public void FieldOfARecordALooserLocalRecordIsNamedLike_HoldsTheLibrarysChecks_SoADeadBranchIsNotCredited()
     {
         // Review Q3: `App`'s own `Bag` has no check, the library's does.
-        var (module, fn, analysis) = ParseSystem(LibraryBagSource, """
+        var (module, fn, hir) = ParseSystem(LibraryBagSource, """
             module Test.App
 
             import Test.Lib { Box }
@@ -1017,8 +1018,8 @@ public class OutcomeReachabilityTests
 
         Assert.Equal(
             [new OutcomeKey(14, 3, BranchSiteKind.If, 0)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Equal([(new OutcomeKey(14, 3, BranchSiteKind.If, 1), "14", "Bag")], DeadInSystem(module, fn, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
+        Assert.Equal([(new OutcomeKey(14, 3, BranchSiteKind.If, 1), "14", "Bag")], DeadInSystem(fn, hir));
     }
 
     [Fact]
@@ -1026,7 +1027,7 @@ public class OutcomeReachabilityTests
     {
         // The library's `Bag` checks against its own `Least`; read here, the
         // call would bind `App`'s `Least`, so the checks are not stated.
-        var (module, fn, analysis) = ParseSystem("""
+        var (module, fn, hir) = ParseSystem("""
             module Test.Lib
 
             error E {
@@ -1075,14 +1076,14 @@ public class OutcomeReachabilityTests
             }
             """);
 
-        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Empty(DeadInSystem(module, fn, analysis));
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
+        Assert.Empty(DeadInSystem(fn, hir));
     }
 
     /// <summary>Review R9 and R9c (pass 5, N13): a function over a library
     /// <c>Bag</c> whose check is <paramref name="check"/>, and an integer
     /// its decisions alone read.</summary>
-    private static (ModuleDecl, FunctionDecl, ModuleAnalysis) BagAndCount(string check) => ParseSystem($$"""
+    private static (ModuleDecl, FunctionDecl, BoundModule) BagAndCount(string check) => ParseSystem($$"""
         module Test.Lib
 
         error E {
@@ -1139,22 +1140,22 @@ public class OutcomeReachabilityTests
         // R9: the decisions read only `n`, and still the claim credits none
         // and the dead `n < 3` is not reported: one input whose checks the
         // domain cannot state leaves the whole domain unstated.
-        var (module, fn, analysis) = BagAndCount("Quantity >= Least(0)");
+        var (module, fn, hir) = BagAndCount("Quantity >= Least(0)");
 
-        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Empty(DeadInSystem(module, fn, analysis));
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
+        Assert.Empty(DeadInSystem(fn, hir));
     }
 
     [Fact]
     public void AParameterWhoseChecksReadOnlyItsFields_LeavesTheFunctionsOtherDecisionsCredited()
     {
         // R9c: the same function, with a check the domain states.
-        var (module, fn, analysis) = BagAndCount("Quantity >= 0");
+        var (module, fn, hir) = BagAndCount("Quantity >= 0");
 
         Assert.Equal(
             [new OutcomeKey(13, 3, BranchSiteKind.If, 0), new OutcomeKey(13, 3, BranchSiteKind.If, 1), new OutcomeKey(14, 5, BranchSiteKind.If, 0)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Equal([(new OutcomeKey(14, 5, BranchSiteKind.If, 1), "13 14", "")], DeadInSystem(module, fn, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
+        Assert.Equal([(new OutcomeKey(14, 5, BranchSiteKind.If, 1), "13 14", "")], DeadInSystem(fn, hir));
     }
 
     [Fact]
@@ -1163,7 +1164,7 @@ public class OutcomeReachabilityTests
         // The sweep's case: `Stock`'s base is the library's `Qty` (>= 0),
         // not `App`'s own `Qty` (>= 100), so `s < 100` is a branch a run takes
         // and `s < 0` is one no run takes.
-        var (module, fn, analysis) = ParseSystem("""
+        var (module, fn, hir) = ParseSystem("""
             module Test.Lib
 
             error E {
@@ -1212,8 +1213,8 @@ public class OutcomeReachabilityTests
         Assert.Equal(
             [new OutcomeKey(21, 3, BranchSiteKind.If, 0),
              new OutcomeKey(24, 3, BranchSiteKind.If, 0), new OutcomeKey(24, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Equal([(new OutcomeKey(21, 3, BranchSiteKind.If, 1), "21", "Stock")], DeadInSystem(module, fn, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
+        Assert.Equal([(new OutcomeKey(21, 3, BranchSiteKind.If, 1), "21", "Stock")], DeadInSystem(fn, hir));
     }
 
     private const string OtherColorSource = """
@@ -1228,7 +1229,7 @@ public class OutcomeReachabilityTests
     public void InputOfAUnionARecordElsewhereIsNamedLike_IsCredited()
     {
         // Review Q1: `Test.Other`'s `Color` is not this module's `Color`.
-        var (module, fn, analysis) = ParseSystem(OtherColorSource, """
+        var (module, fn, hir) = ParseSystem(OtherColorSource, """
             module Test.App
 
             union Color {
@@ -1250,14 +1251,14 @@ public class OutcomeReachabilityTests
 
         Assert.Equal(
             [new OutcomeKey(13, 3, BranchSiteKind.If, 0), new OutcomeKey(13, 3, BranchSiteKind.If, 1)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
     }
 
     [Fact]
     public void FieldOfAUnionARecordElsewhereIsNamedLike_IsCredited_AndTheRecordsDeadBranchReported()
     {
         // Review Q1b: the same collision on a field of a shape input.
-        var (module, fn, analysis) = ParseSystem(OtherColorSource, """
+        var (module, fn, hir) = ParseSystem(OtherColorSource, """
             module Test.App
 
             error E {
@@ -1294,8 +1295,8 @@ public class OutcomeReachabilityTests
         Assert.Equal(
             [new OutcomeKey(24, 3, BranchSiteKind.If, 0), new OutcomeKey(24, 3, BranchSiteKind.If, 1),
              new OutcomeKey(27, 3, BranchSiteKind.If, 0)],
-            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Equal([(new OutcomeKey(27, 3, BranchSiteKind.If, 1), "27", "Pen")], DeadInSystem(module, fn, analysis));
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
+        Assert.Equal([(new OutcomeKey(27, 3, BranchSiteKind.If, 1), "27", "Pen")], DeadInSystem(fn, hir));
     }
 
     [Fact]
@@ -1411,19 +1412,18 @@ public class OutcomeReachabilityTests
           Has(v) => v
           Empty => 0
         };
-        """)]
+        """, "Match1 Match2 Guard0", "Guard1 Match0")]
     [InlineData("""
         return match a {
           Has(v) => if (v < 0) { -1 } else { v }
           Empty => 0
         };
-        """)]
-    public void DecisionOverAUnionPayload_IsNotRead_SoItIsNeitherCreditedNorDead(string body)
+        """, "Match0 Match1 If0", "If1")]
+    public void DecisionOverAUnionPayload_IsRead_AndThePayloadsAliasCheckHolds(string body, string reachedKeys, string deadKeys)
     {
-        // A payload's alias (`Qty`) is a fact of every value; the encoder
-        // does not read a payload, so it credits and kills nothing there.
-        // Should it start to, this goes red: the payload's alias checks then
-        // belong in the domain.
+        // A payload's alias (`Qty`) holds where the payload is read, as a
+        // field's alias does: the encoder reads the written `Has(v)` arm, so
+        // the payload's check is in the domain and `v < 0` is dead.
         var source = """
             module Test.Reach
 
@@ -1451,10 +1451,12 @@ public class OutcomeReachabilityTests
             BODY
             }
             """.Replace("BODY", body, System.StringComparison.Ordinal);
-        var (module, fn, analysis) = Parse(source);
+        var (_, fn, hir) = Parse(source);
 
-        Assert.Equal([], OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
-        Assert.Empty(Dead(source));
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
+        Assert.NotNull(reached);
+        Assert.Equal(reachedKeys, string.Join(" ", reached.Select(k => $"{k.Kind}{k.OutcomeId}")));
+        Assert.Equal(deadKeys, string.Join(" ", Dead(source).Select(d => $"{d.Key.Kind}{d.Key.OutcomeId}")));
     }
 
     [Fact]
@@ -1487,9 +1489,9 @@ public class OutcomeReachabilityTests
               return 0;
             }
             """;
-        var (module, fn, analysis) = Parse(source);
+        var (module, fn, hir) = Parse(source);
 
-        Assert.Equal([], OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Equal([], OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
         Assert.Empty(Dead(source));
     }
 

@@ -27,6 +27,14 @@ public class DecisionTableGeneratorTests
             sources.Select(TrulicParser.Parse).ToArray(),
             sources.Select((_, i) => $"m{i}.trulic").ToArray()).Results;
 
+    private static IReadOnlyList<VerificationResult> AnalysisCleanResults(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        return ModuleVcGenerator.Run([module], ["t.trulic"]).Results;
+    }
+
     private static List<VerificationResult> Coverage(IEnumerable<VerificationResult> rows) =>
         rows.Where(r => r.Claim == ModuleVcClaim.DecisionTableCoverage).ToList();
 
@@ -1090,14 +1098,14 @@ pure Route(e: Email): Integer {
     }
 
     // ------------------------------------------------------------------
-    // A transition arrow `check` is UFCS-rewritten to `self.<field>`, but
+    // A transition arrow `check` reads a field as `self.<field>`, but
     // the transition scope holds bare field names; the check precondition must
     // still narrow a table over that field in the arrow's target / rejects /
     // with-update roots (not be dropped → a false open/gap).
     // ------------------------------------------------------------------
 
     // The arrow check compares a transition PARAM (a lowercase table column) to a
-    // refined FIELD (`Cap: NonNeg`, value > 0). The field ref is UFCS-rewritten to
+    // refined FIELD (`Cap: NonNeg`, value > 0). The field ref reads as
     // `self.Cap`, so the precondition only narrows the param once `self.Cap` is
     // normalized back to the bare field (and `Cap`'s refinement is asserted).
     // Shared shape header; each test appends the transitions + `}`.
@@ -1134,6 +1142,107 @@ shape Acct {
         // check is dropped and (-inf, 0) reads as an uncovered open domain.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    /// <summary>
+    /// A field read as <c>self.Cap</c> is the field <c>Cap</c>: the arrow check that
+    /// reads it inside a match over a rejecting call is refused as that form,
+    /// whichever way the field is spelled, never read as a plain match whose
+    /// table is then credited or failed.
+    /// </summary>
+    [Theory]
+    [InlineData("Cap")]
+    [InlineData("self.Cap")]
+    public void TransitionArrowCheck_MatchOverARejectingCallReadingAField_IsRefused(string cap)
+    {
+        var results = AnalysisCleanResults(@"
+module Test.Tables
+
+error G {
+  Negative
+}
+
+pure Gap(n: Integer): Integer
+  rejects G
+  check n >= 0 rejects G.Negative
+  verify ""g"" {
+    (1) == 1
+    (-1) rejects Negative
+  }
+{
+  return n;
+}
+
+union St {
+  Open
+  Closed(Fee: Integer)
+}
+
+shape Acct {
+  Cap: Integer
+  Status: St
+
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Closed(table (amount) { (>= 0) => amount })
+        check match Gap(amount - CAP) {
+          G.Negative => false
+          v => v >= 0
+        } rejects G.Negative
+    }
+  }
+}
+".Replace("CAP", cap, System.StringComparison.Ordinal));
+        var tables = Coverage(results).Concat(Reachability(results)).ToList();
+        Assert.NotEmpty(tables);
+        Assert.All(tables, table => Assert.Equal(VerificationState.Refused, table.State));
+        Assert.All(tables, table => Assert.Contains("a match over a rejecting call", table.Message, System.StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A receiver call on a field read as <c>self.Cap</c> names the function it
+    /// reaches, as the same call on the bare field does, so the check narrows
+    /// the table and its row is reached.
+    /// </summary>
+    [Theory]
+    [InlineData("Cap")]
+    [InlineData("self.Cap")]
+    public void TransitionArrowCheck_ReceiverCallOnAField_NarrowsTheTable(string cap)
+    {
+        var results = AnalysisCleanResults(@"
+module Test.Tables
+
+error E {
+  Bad
+}
+
+pure Twice(n: Integer): Integer
+  verify ""t"" {
+    (2) == 4
+  }
+{
+  return n * 2;
+}
+
+union St {
+  Open
+  Closed(Fee: Integer)
+}
+
+shape Acct {
+  Cap: Integer
+  Status: St
+
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Closed(table (amount) { (>= 0) => amount })
+        check amount >= CAP.Twice() rejects E.Bad
+    }
+  }
+}
+".Replace("CAP", cap, System.StringComparison.Ordinal));
+        var reach = Assert.Single(Reachability(results));
+        Assert.Equal(VerificationState.Verified, reach.State);
     }
 
     [Fact]
@@ -1201,7 +1310,7 @@ error TxErr {
     public void TransitionArrowCheck_ShadowedByArmBinder_IsDropped_NotFalseUnreachable()
     {
         // The arrow check `Cap <= 100` references the FIELD `Cap`, so it is
-        // UFCS-rewritten to `self.Cap <= 100`. Inside the target payload a
+        // read as `self.Cap <= 100`. Inside the target payload a
         // match arm binds the payload as `cap` (`Closed(cap)`, over the Fee
         // field, full Integer domain; a binder starts lowercase, #1241, D16,
         // so it can no longer be spelled `Cap` and the guard and the binder

@@ -412,9 +412,8 @@ public static partial class DocSystemBuilder
         var diagnostics = scope.DiagnosticsOf(function);
         var run = scope.Context.Run;
         var redaction = new RowRedaction(
-            assertion => scope.Hir.Row(assertion) is { } bound
-                ? DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, assertion, bound)
-                : DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, assertion, rowSlotOf: static _ => null),
+            assertion => DocRowDisclosure.RedactedInputs(
+                function, scope.Context.RedactingTagNames, assertion, scope.Hir.Row(assertion)),
             DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames));
 
         var effectiveRejects = ExternContracts.GetEffectiveRejects(function);

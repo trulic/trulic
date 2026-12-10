@@ -8,7 +8,6 @@ using Trulic.Compiler.Formatting;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
-using Trulic.Compiler.CodeGen;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using Obligation = Trulic.Compiler.Analysis.ObligationPolicy;
 
@@ -266,7 +265,7 @@ public static class OutcomeObligationRule
                     var row = table.Rows[key.OutcomeId];
                     return ($"table row `{Formatter.FormatTableRow(row)}`", row.Location);
                 case AstNode guard when key.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check:
-                    var leaves = ExpressionEmitter.GuardLeaves(guard);
+                    var leaves = GuardLeaves.Of(guard);
                     if (key.OutcomeId / 2 >= leaves.Count) return null;
                     var leaf = leaves[key.OutcomeId / 2];
                     var side = key.OutcomeId % 2 == 0 ? "false" : "true";

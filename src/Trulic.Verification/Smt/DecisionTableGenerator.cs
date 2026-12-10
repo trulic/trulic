@@ -5,6 +5,7 @@ using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
@@ -16,14 +17,14 @@ internal static class DecisionTableGenerator
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         ModuleDecl module,
         string sourceFile,
-        ModuleAnalysis analysis)
+        BoundModule hir)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, hir.Analysis.BuiltOver))
         {
             if (root.Copy) continue;
-            foreach (var site in BoundSites.Collect(root, analysis, static n => n is TableExpr))
-                CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.EntryScope ?? root.ContextName,
+            foreach (var site in hir.SitesIn(root, static n => n is TableExpr))
+                CollectTable(sourceFile, hir, site.Scope, root.ContextName, root.EntryScope ?? root.ContextName,
                     root.TargetFqn, root.SyntacticExhaustiveness, (TableExpr)site.Node, site.Guards, site.Lets, subjects);
         }
         return subjects;
@@ -31,7 +32,7 @@ internal static class DecisionTableGenerator
 
     private static void CollectTable(
         string sourceFile,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         IReadOnlyDictionary<string, string> scope,
         string context,
         string named,
@@ -50,7 +51,7 @@ internal static class DecisionTableGenerator
             TargetFunction: targetFqn,
             Claim: ModuleVcClaim.DecisionTableCoverage,
             Tier: VcTier.Fast,
-            Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, guards, lets, ctx.Diagnostics));
+            Discharge: (s, ctx) => DischargeCoverage(s, hir, scope, context, table, guards, lets, ctx.Diagnostics));
 
         ModuleVcSubject PostWildcardUnreachableSubject(int rowIndex)
         {
@@ -66,11 +67,11 @@ internal static class DecisionTableGenerator
                 Discharge: (s, _) => PostWildcardUnreachable(s, context, rowIndex));
         }
 
-        if (PlanColumns(table, scope, analysis) is not { } columns)
+        if (PlanColumns(table, scope, hir) is not { } columns)
         {
             if (!HasAllWildcardRow(table))
                 subjects.Add(Coverage()); // discharge → Refused (unencodable columns)
-            var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
+            var closingRow = MatchArmSubsumption.ClosingRowIndex(table, hir.Analysis);
             if (closingRow >= 0 && !syntacticExhaustiveness)
             {
                 for (var i = closingRow + 1; i < table.Rows.Count; i++)
@@ -85,7 +86,7 @@ internal static class DecisionTableGenerator
         if (!(booleanOnly && syntacticExhaustiveness))
             subjects.Add(Coverage());
 
-        var postWildcardFloor = syntacticExhaustiveness ? -1 : MatchArmSubsumption.ClosingRowIndex(table, analysis);
+        var postWildcardFloor = syntacticExhaustiveness ? -1 : MatchArmSubsumption.ClosingRowIndex(table, hir.Analysis);
         for (var i = 0; i < table.Rows.Count; i++)
         {
             if (postWildcardFloor >= 0 && i > postWildcardFloor)
@@ -103,13 +104,13 @@ internal static class DecisionTableGenerator
                 TargetFunction: targetFqn,
                 Claim: ModuleVcClaim.DecisionTableReachability,
                 Tier: VcTier.Fast,
-                Discharge: (s, ctx) => DischargeReachability(s, analysis, scope, context, table, rowIndex, guards, lets, ctx.Diagnostics)));
+                Discharge: (s, ctx) => DischargeReachability(s, hir, scope, context, table, rowIndex, guards, lets, ctx.Diagnostics)));
         }
     }
 
     private static VerificationResult DischargeCoverage(
         ModuleVcSubject subject,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         IReadOnlyDictionary<string, string> scope,
         string context,
         TableExpr table,
@@ -122,7 +123,7 @@ internal static class DecisionTableGenerator
             if (HasAllWildcardRow(table))
                 return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
 
-            var columns = PlanColumns(table, scope, analysis)
+            var columns = PlanColumns(table, scope, hir)
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
 
@@ -132,7 +133,7 @@ internal static class DecisionTableGenerator
             foreach (var c in columns)
                 if (c.Kind == ColKind.Bool) boolCount++;
 
-            var enc = new Encoding(ctx, analysis);
+            var enc = new Encoding(ctx, hir);
             enc.Bind(columns, lets);
             var coverage = enc.Coverage(table, columns);
 
@@ -297,7 +298,7 @@ internal static class DecisionTableGenerator
 
     private static VerificationResult DischargeReachability(
         ModuleVcSubject subject,
-        ModuleAnalysis analysis,
+        BoundModule hir,
         IReadOnlyDictionary<string, string> scope,
         string context,
         TableExpr table,
@@ -309,10 +310,10 @@ internal static class DecisionTableGenerator
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-            var columns = PlanColumns(table, scope, analysis)
+            var columns = PlanColumns(table, scope, hir)
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
-            var enc = new Encoding(ctx, analysis);
+            var enc = new Encoding(ctx, hir);
             enc.Bind(columns, lets);
 
             var row = enc.RowConstraint(table.Rows[rowIndex], columns);
@@ -425,7 +426,7 @@ internal static class DecisionTableGenerator
     }
 
     private static List<Column>? PlanColumns(
-        TableExpr table, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        TableExpr table, IReadOnlyDictionary<string, string> scope, BoundModule hir)
     {
         // A row with the wrong arity is malformed AST — refuse the table.
         foreach (var row in table.Rows)
@@ -437,9 +438,9 @@ internal static class DecisionTableGenerator
         for (var j = 0; j < table.InputVars.Count; j++)
         {
             var input = table.InputVars[j];
-            var (declaredType, label) = ResolveColumn(input, scope, analysis);
+            var (declaredType, label) = ResolveColumn(input, scope, hir);
             if (declaredType is null) return null;
-            var baseType = analysis.BaseTypeName(declaredType);
+            var baseType = hir.Analysis.BaseTypeName(declaredType);
             var kind = ClassifyColumn(baseType);
             if (kind is null) return null;
             columns.Add(new Column(j, label, kind.Value, declaredType));
@@ -448,11 +449,8 @@ internal static class DecisionTableGenerator
     }
 
     private static (string? DeclaredType, string Label) ResolveColumn(
-        AstNode input, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        var node = ExpressionTypes.PeelValueAccess(input, scope, analysis);
-        return (ExpressionTypes.TypeNameOf(node, scope, analysis), ExpressionTypes.DescribeInput(node));
-    }
+        AstNode input, IReadOnlyDictionary<string, string> scope, BoundModule hir)
+        => hir.TableColumn(input, scope);
 
     private static ColKind? ClassifyColumn(string baseType) =>
         SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(baseType) switch
@@ -476,7 +474,7 @@ internal static class DecisionTableGenerator
             var allWild = true;
             foreach (var p in row.Patterns)
             {
-                if (!ExpressionTypes.IsWildcard(p)) { allWild = false; break; }
+                if (!PatternSyntax.IsWildcard(p)) { allWild = false; break; }
             }
             if (allWild) return i;
         }
@@ -486,7 +484,7 @@ internal static class DecisionTableGenerator
     private sealed class Encoding
     {
         private readonly Context _ctx;
-        private readonly ModuleAnalysis _analysis;
+        private readonly BoundModule _hir;
         private readonly SmtExprEncoder _encoder;
         private bool _completeWitness = true;
         private readonly List<(Column Column, Expr Value)> _hybridBindings = new();
@@ -506,22 +504,22 @@ internal static class DecisionTableGenerator
 
         private readonly Dictionary<string, Expr> _empty = new();
 
-        public Encoding(Context ctx, ModuleAnalysis analysis)
+        public Encoding(Context ctx, BoundModule hir)
         {
             _ctx = ctx;
-            _analysis = analysis;
+            _hir = hir;
             _encoder = SmtEncoder.ForModuleVc(
                 ctx,
-                analysis,
+                hir,
                 (declaringType, member) =>
                 {
                     var parts = declaringType.Split('.');
                     if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
                     {
-                        var vt = analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
-                        return vt is null ? null : (analysis.BaseTypeName(vt) ?? vt);
+                        var vt = hir.Analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
+                        return vt is null ? null : (hir.Analysis.BaseTypeName(vt) ?? vt);
                     }
-                    return analysis.MemberBaseTypeName(declaringType, member);
+                    return hir.Analysis.MemberBaseTypeName(declaringType, member);
                 },
                 withMemberChecks: false);
         }
@@ -549,10 +547,10 @@ internal static class DecisionTableGenerator
                 c.Const = _ctx.MkConst($"__col{c.Index}", sort);
                 if (lets.ContainsKey(c.Label))
                 {
-                    _encoder.SeedBaseType(c.Const, _analysis.BaseTypeName(c.DeclaredType));
-                    _encoder.SeedIntWidth(c.Const, SmtExprEncoder.WidthForBaseType(_analysis.BaseTypeName(c.DeclaredType)));
+                    _encoder.SeedBaseType(c.Const, _hir.Analysis.BaseTypeName(c.DeclaredType));
+                    _encoder.SeedIntWidth(c.Const, SmtExprEncoder.WidthForBaseType(_hir.Analysis.BaseTypeName(c.DeclaredType)));
                 }
-                else _encoder.NoteInput(c.Const, _analysis.BaseTypeName(c.DeclaredType));
+                else _encoder.NoteInput(c.Const, _hir.Analysis.BaseTypeName(c.DeclaredType));
                 byInput[c.Label] = c;
             }
         }
@@ -563,7 +561,7 @@ internal static class DecisionTableGenerator
             {
                 if (_lets.ContainsKey(c.Label)) continue;
                 var env = new Dictionary<string, Expr> { ["value"] = c.Const! };
-                foreach (var clause in _analysis.CollectInheritedChecks(c.DeclaredType))
+                foreach (var clause in _hir.Analysis.CollectInheritedChecks(c.DeclaredType))
                 {
                     into.Add(c.Kind == ColKind.StringHybrid
                         ? EncodeStringRefinement(clause.Condition, c)
@@ -749,7 +747,7 @@ internal static class DecisionTableGenerator
             foreach (var name in referenced)
             {
                 if (bindingEnv.ContainsKey(name) || !scope.TryGetValue(name, out var type)) continue;
-                var baseType = _analysis.BaseTypeName(type) ?? type;
+                var baseType = _hir.Analysis.BaseTypeName(type) ?? type;
                 var bindConst = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, baseType));
                 bindingEnv[name] = bindConst;
                 if (lets.ContainsKey(name))
@@ -760,7 +758,7 @@ internal static class DecisionTableGenerator
                 }
                 _encoder.NoteInput(bindConst, baseType);
                 var checkEnv = new Dictionary<string, Expr> { ["value"] = bindConst };
-                foreach (var clause in _analysis.CollectInheritedChecks(type))
+                foreach (var clause in _hir.Analysis.CollectInheritedChecks(type))
                     into.Add(_encoder.EncodeBool(clause.Condition, checkEnv)); // may throw → Refused
             }
 
@@ -971,7 +969,7 @@ internal static class DecisionTableGenerator
 
         private BoolExpr EncodePattern(Column col, AstNode pattern)
         {
-            if (ExpressionTypes.IsWildcard(pattern)) return _ctx.MkTrue();
+            if (PatternSyntax.IsWildcard(pattern)) return _ctx.MkTrue();
 
             if (col.Kind == ColKind.Bool)
             {
