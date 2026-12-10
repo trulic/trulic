@@ -57,7 +57,7 @@ public static class UnionEmitter
             members.Add(StatusColumn(decl.Name, variants));
         // A transitions block's command union nests in the union.
         if (!string.IsNullOrEmpty(nestedMembers))
-            members.Add(nestedMembers!);
+            members.Add(nestedMembers!.EndsWith("\n", StringComparison.Ordinal) ? nestedMembers : nestedMembers + Environment.NewLine);
         var extraMembers = members.Count == 0 ? null : string.Join("\n", members);
         var converters = WireFormWriter.RecordConverters(
             [decl.Name], decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry,

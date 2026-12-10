@@ -1099,6 +1099,94 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    [Fact]
+    public void VerifyRow_WithItInValueOrIndex_AndTransitionWithDottedFieldPath_RunCleanly()
+    {
+        var source = """
+            module Test.WithSpanPreservation
+
+            shape Box { N: Integer }
+            shape Bag { Items: List<Integer> }
+            shape Meta {
+              Count: Integer
+              Index: Integer
+            }
+            union State {
+              Open
+              Done
+            }
+
+            shape Machine {
+              Status: State
+              Count: Integer
+              Items: List<Integer>
+              Meta: Meta
+
+              transitions on Status {
+                Step {
+                  Open => Done with {
+                    Count: Meta.Count,
+                    Items: (Bag { Items: Items } with { Items[Meta.Index]: Meta.Count }).Items
+                  }
+                }
+                verify "transition" {
+                  Step(Machine { Status: State.Open, Count: 0, Items: [0, 0], Meta: Meta { Count: 9, Index: 1 } })
+                    is { Status: State.Done, Count: 9, Items: [0, 9] }
+                }
+              }
+            }
+
+            pure Id(n: Integer): Integer
+              verify "value" {
+                (1) == (Box { N: 0 } with { N: it(1) }).N
+              }
+              verify "index" {
+                (7) == (Bag { Items: [0, 0] } with { Items[it(0)]: 7 }).Items[0]
+              }
+            {
+              return n;
+            }
+            """;
+
+        Assert.Equal(
+            ["value: Pass", "index: Pass", "transition: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    [Fact]
+    public void WithValue_HiddenQualifiedVariantConstruction_RunsCleanly()
+    {
+        var dep = """
+            module Test.HiddenVariantDep
+
+            union Choice {
+              Tag(A: Integer)
+            }
+
+            shape Holder {
+              Value: Choice
+            }
+            """;
+
+        var caller = """
+            module Test.HiddenVariantCaller
+            import Test.HiddenVariantDep as Dep { Holder }
+
+            pure Swap(h: Holder): Holder
+              verify "hidden" {
+                (Holder { Value: Dep.Choice.Tag { A: 1 } })
+                  == Holder { Value: Dep.Choice.Tag { A: 2 } }
+              }
+            {
+              return h with { Value: Dep.Choice.Tag { A: 2 } };
+            }
+            """;
+
+        Assert.Equal(
+            ["hidden: Pass"],
+            ListSlotElementGridTests.RunRows([dep, caller], withActual: false));
+    }
+
     /// <summary>Each check of a shape reads the fields its condition reads, by name or inside a lambda, and a
     /// construction in a function that rejects takes the first check its fields fail.</summary>
     [Fact]

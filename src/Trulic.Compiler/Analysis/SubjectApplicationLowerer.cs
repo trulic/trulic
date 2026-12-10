@@ -150,7 +150,10 @@ public static class SubjectApplicationLowerer
                 return new CallExpr(
                     mk.Make(node.Location),
                     mk.LabelsCapabilities ? WithCapabilities(written, mk.UnderTest, node.Location) : written,
-                    node.Location);
+                    node.Location)
+                {
+                    End = node.End,
+                };
             }
 
             case CallExpr call:

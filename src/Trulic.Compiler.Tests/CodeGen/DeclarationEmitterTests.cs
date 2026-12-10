@@ -190,4 +190,34 @@ public sealed class DeclarationEmitterTests
             """,
             Normalized(emitted!));
     }
+
+    [Fact]
+    public void Union_WithNestedMembersWithoutTrailingNewline_EmitsBothAbstractAndTypeCaseUnions()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.UnionNested
+
+            shape Card { Number: String }
+
+            union Choice {
+              Empty
+              Named(Label: String)
+            }
+
+            union Payment {
+              Card
+              Cash(Amount: Integer)
+            }
+            """);
+
+        var abstractUnion = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Choice");
+        var typeCaseUnion = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Payment");
+
+        const string member = "    public int Count => 1;";
+        var emittedAbstract = Normalized(UnionEmitter.EmitUnion(abstractUnion, nestedMembers: member));
+        var emittedTypeCase = Normalized(UnionEmitter.EmitUnion(typeCaseUnion, nestedMembers: member));
+
+        Assert.Contains(member + "\n}\n", emittedAbstract, StringComparison.Ordinal);
+        Assert.Contains(member + "\n}\n", emittedTypeCase, StringComparison.Ordinal);
+    }
 }

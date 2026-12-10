@@ -1068,7 +1068,7 @@ internal sealed class UfcsRewriter
                     fieldPath.Location);
                 for (var i = 1; i < fieldPath.Parts.Count; i++)
                     path = new MemberAccessExpr(path, fieldPath.Parts[i], fieldPath.Location);
-                return path;
+                return path with { End = fieldPath.End };
             }
 
             case IdentifierExpr bareVariant when BareVariantUnion(bareVariant) is { } bareUnion:
@@ -1706,7 +1706,10 @@ internal sealed class UfcsRewriter
         return new CallExpr(
             new QualifiedIdentifierExpr(parts, construct.Location),
             fields.Select(f => byName[f.Name]).ToList(),
-            construct.Location);
+            construct.Location)
+        {
+            End = construct.End,
+        };
     }
 
     private TypeRef? ModuleQualifiedVariantType(AstNode value, IReadOnlyDictionary<string, TypeRef> scope) =>
