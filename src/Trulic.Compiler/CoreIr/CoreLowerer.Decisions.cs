@@ -269,8 +269,7 @@ internal sealed partial class CoreLowerer
                 var memberType = last && field.Pattern.Slot is { } slotType
                     ? slotType
                     : current.Type is { } owner ? _module.MemberTypeOf(owner, name) : null;
-                current = (CoreExpr?)BuiltInRead(CoreOrigin.Of(field), memberType, current, name)
-                    ?? new CoreMember(CoreOrigin.Of(field), memberType, current, name);
+                current = MemberRead(CoreOrigin.Of(field), memberType, current, name);
             }
             Collect(field.Pattern, current, tests, bindings);
         }

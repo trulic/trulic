@@ -269,14 +269,15 @@ public sealed partial class CoreLowererTests
     public void Calls_CarryTheCalleesCapabilities_Rejection_AndEmission()
     {
         var twice = Assert.IsType<CoreCall>(Returned(Expression("SortedTwice")));
-        Assert.Equal(new CoreCallee(FunctionKind.Contextual, ["Collation"], null, Emits: false), twice.Callee);
+        Assert.Equal(new CoreCallee(FunctionKind.Contextual, ["Collation"], [], [], Emits: false), twice.Callee);
         Assert.Equal(twice.Callee, Assert.IsType<CoreCall>(twice.Arguments[0]).Callee);
 
         var calls = Expression("Calls").Body!.Block;
         var noted = Assert.IsType<CoreCall>(Assert.IsType<CoreLet>(calls.Statements[0]).Value);
-        Assert.Equal(new CoreCallee(FunctionKind.Pure, [], null, Emits: true), noted.Callee);
+        Assert.Equal(new CoreCallee(FunctionKind.Pure, [], [], [], Emits: true), noted.Callee);
         var positive = Assert.IsType<CoreCall>(Assert.IsType<CoreReturn>(calls.Statements[1]).Value);
-        Assert.Equal("Bad", positive.Callee?.Rejects?.Type.Format());
+        Assert.Equal(["Bad"], positive.Callee!.Rejects.Select(type => type.Type.Format()));
+        Assert.Equal(["Bad.NonPositive"], positive.Callee.Kinds.ToArray());
         Assert.False(positive.Callee!.Emits);
     }
 

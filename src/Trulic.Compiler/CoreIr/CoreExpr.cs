@@ -154,15 +154,17 @@ internal enum CoreCallForm
 }
 
 /// <summary>What a called function takes and answers: its kind, the capabilities a call passes on to it, the error
-/// type it rejects with, and whether it emits events.</summary>
-internal sealed record CoreCallee(FunctionKind Kind, ImmutableArray<string> Capabilities, BoundType? Rejects, bool Emits)
+/// type of each channel it rejects through (a member channel such as <c>rejects E.Bad</c> names its owner
+/// <c>E</c>), each kind those channels carry as <c>Owner.Case</c>, and whether it emits events.</summary>
+internal sealed record CoreCallee(
+    FunctionKind Kind, ImmutableArray<string> Capabilities, ImmutableArray<BoundType> Rejects, ImmutableArray<string> Kinds, bool Emits)
 {
     public bool Equals(CoreCallee? other) =>
         other is not null && Kind == other.Kind && Capabilities.SequenceEqual(other.Capabilities)
-        && (Rejects is null ? other.Rejects is null : other.Rejects is not null && ModuleAnalysis.SameType(Rejects, other.Rejects))
-        && Emits == other.Emits;
+        && Rejects.Length == other.Rejects.Length && Rejects.Zip(other.Rejects, ModuleAnalysis.SameType).All(same => same)
+        && Kinds.SequenceEqual(other.Kinds) && Emits == other.Emits;
 
-    public override int GetHashCode() => (Kind, Capabilities.Length, Emits).GetHashCode();
+    public override int GetHashCode() => (Kind, Capabilities.Length, Rejects.Length, Kinds.Length, Emits).GetHashCode();
 }
 
 /// <summary>The rejection a built-in operation can answer with: the kinds of the built-in error union

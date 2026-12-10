@@ -62,9 +62,16 @@ internal sealed partial class CoreLowerer
         return new CoreFunction(
             CoreOrigin.Of(function), function.Name, function.Visibility, function.Kind, parameters,
             function.Capabilities, function.ReturnType.Type, [.. function.Rejects.Select(rejects => rejects.Type)],
-            checks, lowered, locals, LowerVerifyBlocks(function.Verify, function.ReturnType.Type),
-            LowerForallBlocks(function.Forall, function.ReturnType.Type));
+            checks, lowered, locals, LowerVerifyBlocks(function.Verify, RowSubject(function)),
+            LowerForallBlocks(function.Forall, RowSubject(function)));
     }
+
+    /// <summary>The value a row of <paramref name="function"/> checks: what it answers on success, so an extern that
+    /// answers <c>Result&lt;T, E&gt;</c> is checked as a <c>T</c>.</summary>
+    private BoundType? RowSubject(BoundFunctionDecl function) =>
+        ExternContracts.WritesResult(function.Written)
+            ? _analysis.BindTypeIn(ExternContracts.GetSuccessType(function.Written), _module.Name)
+            : function.ReturnType.Type;
 
     private CoreTypeAlias LowerAlias(BoundTypeAliasDecl alias)
     {

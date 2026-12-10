@@ -160,18 +160,25 @@ internal sealed partial class CoreLowerer
             var head = path.Head switch
             {
                 BoundFieldSymbol when path.Parts[0] == "self" && _scope.Self is { } self => self(origin),
-                BoundFieldSymbol field when _scope.Self is { } self => FieldOf(origin, self(origin), field.Name, PrefixType(1, null)),
+                BoundFieldSymbol field when _scope.Self is { } self => FieldOf(origin, self(origin), field.Name, null),
                 BoundCapabilitySymbol capability => new CoreCapabilityRef(origin, PrefixType(1, null), capability.Name),
                 _ => LocalOf(path.Head, path.Parts[0]) is { } local
                     ? new CoreLocalRef(origin, local.Type ?? PrefixType(1, null), local)
                     // A record's check reads its fields as parameters of the check.
                     : path.Head is BoundParameterSymbol && _scope.Self is { } owner
-                        ? FieldOf(origin, owner(origin), path.Parts[0], PrefixType(1, null))
+                        ? FieldOf(origin, owner(origin), path.Parts[0], null)
                         : new CoreUnresolved(origin, null, $"`{path.Parts[0]}` names no local in scope", []),
             };
-            var current = head;
+            var guarded = GuardedSegments(path);
+            var current = Present(head, PrefixType(1, null), guarded.Contains(1));
             for (var i = 1; i < path.Parts.Length; i++)
-                current = MemberRead(origin, i == path.Parts.Length - 1 ? path.Type : PrefixType(i + 1, current), current, path.Parts[i]);
+            {
+                var last = i == path.Parts.Length - 1;
+                var declared = current.Type is { } owner ? _module.MemberTypeOf(owner, path.Parts[i]) : null;
+                current = MemberRead(origin, last ? path.Type : declared ?? PrefixType(i + 1, current), current, path.Parts[i]);
+                if (!last)
+                    current = Present(current, PrefixType(i + 1, null), guarded.Contains(i + 1));
+            }
             return current;
         }
         return path.Symbol is { } symbol
@@ -202,6 +209,28 @@ internal sealed partial class CoreLowerer
         return MemberRead(origin, member.Type, LowerExpr(member.Object), member.Member);
     }
 
+    /// <summary>The value <paramref name="option"/> holds when a presence test narrows it to <paramref name="narrowed"/>,
+    /// the type the typed IR gives that part of a dotted name; any other value as it is.</summary>
+    private static CoreExpr Present(CoreExpr option, BoundType? narrowed, bool guarded) =>
+        option.Type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }
+        && (guarded || narrowed is not null && ModuleAnalysis.SameType(payload, narrowed))
+            ? new CoreOptionValue(option.Origin, payload, option)
+            : option;
+
+    private Dictionary<SourceLocation, GuardedPaths.Expansion>? _guarded;
+
+    /// <summary>The number of leading parts of each prefix of <paramref name="path"/> that names an option a presence
+    /// test proves holds a value, such as <c>N</c> in <c>N != None &amp;&amp; N.Length &gt; 0</c>.</summary>
+    private HashSet<int> GuardedSegments(BoundPath path)
+    {
+        _guarded ??= GuardedPaths.Typed(
+            _analysis.Module, _analysis,
+            GuardedPaths.FindCandidates(_analysis.Module, _analysis.BuiltOver.Count > 0 ? _analysis.BuiltOver : [_analysis.Module]));
+        return _guarded.TryGetValue(path.Location, out var expansion) && expansion.PartCount == path.Parts.Length
+            ? [.. expansion.At.Select((at, inserted) => at - inserted)]
+            : [];
+    }
+
     /// <summary>A field of the value <paramref name="owner"/> names, typed as the field.</summary>
     private CoreMember FieldOf(CoreOrigin origin, CoreExpr owner, string field, BoundType? type) =>
         new(origin, type ?? (owner.Type is { } ownerType ? _module.MemberTypeOf(ownerType, field) : null), owner, field);
@@ -228,7 +257,8 @@ internal sealed partial class CoreLowerer
             || _analysis.DeclaresMember(owner, member))
             return null;
         return new CoreIntrinsicCall(
-            origin, type, member, resolved.Base, [IntrinsicReceiver(receiver, resolved, member, 0)], CoreCallForm.Property);
+            origin, type ?? ScalarMemberPatterns.MemberTypeOf(resolved.Base, member, origin.Location, _analysis), member, resolved.Base,
+            [IntrinsicReceiver(receiver, resolved, member, 0)], CoreCallForm.Property);
     }
 
     /// <summary><paramref name="value"/> past the alias layers of its type, down to <paramref name="resolved"/>'s base.</summary>
@@ -434,11 +464,29 @@ internal sealed partial class CoreLowerer
         if (ModuleOf(target.Module) is not { } module
             || module.Declarations.OfType<FunctionDecl>().FirstOrDefault(function => function.Name == target.Name) is not { } function)
             return null;
-        var rejects = ExternContracts.GetEffectiveRejects(function) is { } written ? _analysis.BindTypeIn(written, module.Name) : null;
-        return new CoreCallee(function.Kind, [.. function.Capabilities], rejects, EmitsOf(module).ContainsKey(function.Name));
+        var channels = RejectionChannels.Of(function, DomainsOf(module));
+        var rejects = channels.Groups
+            .Select(group => _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule ?? module.Name))
+            .OfType<BoundType>()
+            .ToImmutableArray();
+        return new CoreCallee(
+            function.Kind, [.. function.Capabilities], rejects, [.. channels.Kinds.Select(kind => kind.Spelling)],
+            EmitsOf(module).ContainsKey(function.Name));
     }
 
     private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _emits = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, VariantDomainIndex> _domains = new(StringComparer.Ordinal);
+
+    /// <summary>The unions and errors visible in <paramref name="module"/>, which its rejection channels resolve in.</summary>
+    private VariantDomainIndex DomainsOf(ModuleDecl module)
+    {
+        if (module.Name == _analysis.Module.Name)
+            return _analysis.RejectionDomains;
+        if (!_domains.TryGetValue(module.Name, out var domains))
+            _domains[module.Name] = domains = VariantDomains.BuildIndex(module, _analysis.BuiltOver.Count > 0 ? _analysis.BuiltOver : [module]);
+        return domains;
+    }
 
     /// <summary>The functions of <paramref name="module"/> that emit events.</summary>
     private IReadOnlyDictionary<string, string> EmitsOf(ModuleDecl module)

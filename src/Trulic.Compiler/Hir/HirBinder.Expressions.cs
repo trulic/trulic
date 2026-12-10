@@ -36,8 +36,8 @@ internal sealed partial class HirBinder
             wrapped = new BoundConversion(node, _typed.SlotAt(node) ?? bound.Type, wrapped, conversion);
         var elementLandings = LandingSites.StoredContainerLandingsAt(node, _analysis);
         var landings = LandingSites.ConversionLandingsAt(node, _analysis);
-        if (ReferenceEquals(wrapped, bound) && elementLandings.Count == 0 && landings.Count == 0
-            && (_typed.SlotAt(node) ?? _typed.MisfitSlotAt(node)) is { } slot && bound.Type is { } own && !ModuleAnalysis.SameType(own, slot)
+        if (wrapped is not (BoundConversion or BoundLanding) && elementLandings.Count == 0 && landings.Count == 0
+            && (_typed.SlotAt(node) ?? _typed.MisfitSlotAt(node)) is { } slot && wrapped.Type is { } own && !ModuleAnalysis.SameType(own, slot)
             && ConversionLattice.IsStoredContainer(own, _analysis) && ConversionLattice.IsStoredContainer(slot, _analysis))
             wrapped = new BoundConversion(node, slot, wrapped, new BoundConversionKind.Contents());
         if (elementLandings.Count > 0)
