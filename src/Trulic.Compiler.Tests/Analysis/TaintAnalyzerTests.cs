@@ -294,7 +294,7 @@ public class TaintAnalyzerTests
             }
             """);
         // A statement-position match lowers to a switch whose arm-block
-        // trailing expressions emit as returns (EmitArmBody → EmitBlock) —
+        // trailing expressions emit as returns (WriteArmBody → WriteBlock) —
         // the tainted arm is a real return path even though the match is
         // followed by another statement.
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -318,7 +318,7 @@ public class TaintAnalyzerTests
             }
             """);
         // If-branch trailing expressions emit as returns regardless of the
-        // if-statement's position (EmitBlock wraps every trailing expression
+        // if-statement's position (WriteBlock wraps every trailing expression
         // in `return ...`), so this is a true positive, not a false one.
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }

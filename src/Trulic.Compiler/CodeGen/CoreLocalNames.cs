@@ -40,8 +40,7 @@ internal sealed class CoreLocalNames
             switch (declaration)
             {
                 case CoreFunction function:
-                    Name(context, renamed, function.Locals, [.. function.Checks, .. Optional(function.Body)],
-                        CapabilityNames(function.Capabilities));
+                    Name(context, renamed, function.Locals, FunctionRoots(function), CapabilityNames(function.Capabilities));
                     break;
                 case CoreTypeAlias alias:
                     Name(context, renamed, alias.Locals, alias.Checks, CheckFrameLocals);
@@ -93,6 +92,29 @@ internal sealed class CoreLocalNames
 
     private static IEnumerable<CoreNode> Optional(CoreNode? node) => node is null ? [] : [node];
 
+    /// <summary>The context of the checks and the body of <paramref name="function"/>, which names their locals as
+    /// <see cref="Of"/> records them.</summary>
+    public static CoreEmitContext ForFunction(CoreEmitContext context, CoreFunction function) =>
+        BodyOf(
+            context, function.Locals, [.. FunctionRoots(function).SelectMany(CoreWalk.DescendantsAndSelf)],
+            CapabilityNames(function.Capabilities));
+
+    private static IEnumerable<CoreNode> FunctionRoots(CoreFunction function) => [.. function.Checks, .. Optional(function.Body)];
+
+    /// <summary>A body context for <paramref name="locals"/>, whose <paramref name="nodes"/> are every node of the body:
+    /// a <c>let</c> or a decision binder takes a name no earlier local takes, and every other local keeps its own.</summary>
+    private static CoreEmitContext BodyOf(
+        CoreEmitContext context, ImmutableArray<CoreLocal> locals, IReadOnlyList<CoreNode> nodes, IEnumerable<string> reserved)
+    {
+        var decisionBinders = new HashSet<CoreLocal>(nodes.OfType<CoreDecision>()
+            .SelectMany(decision => decision.Branches)
+            .SelectMany(branch => branch.Bindings)
+            .Select(binding => binding.Local));
+        return context.ForBody(
+            locals, reserved,
+            keepsName: local => local.Kind != CoreLocalKind.Let && !decisionBinders.Contains(local));
+    }
+
     /// <summary>Names the locals one body declares and records each that takes a name other than its own, at its
     /// declaration and at each read.</summary>
     private static void Name(
@@ -100,13 +122,7 @@ internal sealed class CoreLocalNames
         IEnumerable<CoreNode> roots, IEnumerable<string> reserved)
     {
         var nodes = roots.SelectMany(CoreWalk.DescendantsAndSelf).ToList();
-        var decisionBinders = new HashSet<CoreLocal>(nodes.OfType<CoreDecision>()
-            .SelectMany(decision => decision.Branches)
-            .SelectMany(branch => branch.Bindings)
-            .Select(binding => binding.Local));
-        var body = context.ForBody(
-            locals, reserved,
-            keepsName: local => local.Kind != CoreLocalKind.Let && !decisionBinders.Contains(local));
+        var body = BodyOf(context, locals, nodes, reserved);
 
         void Record(SourceLocation? at, CoreLocal local, string name)
         {

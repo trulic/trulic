@@ -9,7 +9,8 @@ namespace Trulic.Compiler.CodeGen;
 /// <summary>Writes the static class a <c>transitions</c> block lowers to. The block's <see cref="CoreStateMachine"/>
 /// decides each operation's method: its kind, the arms its switch takes in order (an arm an earlier arm
 /// shadows takes none), the sources its <c>otherwise</c> rejects, and the union transition a decorated operation
-/// delegates to. The values of guards, checks and next states are written from the block's syntax.</summary>
+/// delegates to. Its fact dispatches decide the cases of each <c>Apply</c> and the arms each case takes. The values of
+/// guards, checks, next states and fact heads are written from the block's syntax.</summary>
 internal sealed class TransitionEmitSession
 {
     private readonly CodeGenSession _session;
@@ -397,13 +398,37 @@ internal sealed class TransitionEmitSession
         }
 
         if (plan.Facts)
-            foreach (var group in trans.Handles)
+            foreach (var (dispatch, group) in FactsOf(machine, trans))
             {
                 var target = TransitionOwners.FactTarget((Expressions.EmittingModuleName ?? "") + "." + declName, group);
                 BeginOwner(target);
-                try { EmitFacts(writer, declName, fields, StateOf(declName, fields, statusField), group, seed, stateUnion); }
+                try { EmitFacts(writer, declName, fields, StateOf(declName, fields, statusField), dispatch, group, seed, stateUnion); }
                 finally { EndOwner(target); }
             }
+    }
+
+    /// <summary>Each fact dispatch of <paramref name="machine"/> with the <c>handles</c> group of
+    /// <paramref name="block"/> it lowers.</summary>
+    private static List<(CoreFactDispatch Dispatch, HandlesGroup Group)> FactsOf(CoreStateMachine machine, TransitionsBlock block)
+    {
+        if (machine.Facts.Length != block.Handles.Count)
+            throw new InvalidOperationException(
+                $"the transitions of '{machine.Owner}' lower to {machine.Facts.Length} fact dispatches for {block.Handles.Count} handles groups");
+        return [.. machine.Facts.Zip(block.Handles, (dispatch, group) => (dispatch, group))];
+    }
+
+    /// <summary>The members of <paramref name="dispatch"/>, each with the fact of <paramref name="group"/> it lowers,
+    /// grouped by the case they handle in the order the group first names each case.</summary>
+    private static List<List<(CoreFactHandler Handler, TransitionEntry Fact)>> FactCasesOf(CoreFactDispatch dispatch, HandlesGroup group)
+    {
+        if (dispatch.Handlers.Length != group.Facts.Count)
+            throw new InvalidOperationException(
+                $"the handles group at {group.Location} lowers to {dispatch.Handlers.Length} handlers for {group.Facts.Count} facts");
+        var members = dispatch.Handlers.Zip(group.Facts, (handler, fact) =>
+            string.Equals(handler.Operation.Name, fact.Name, StringComparison.Ordinal)
+                ? (handler, fact)
+                : throw new InvalidOperationException($"the handles group at {group.Location} lowers '{fact.Name}' to '{handler.Operation.Name}'"));
+        return [.. members.GroupBy(member => member.fact.Name, StringComparer.Ordinal).Select(@case => @case.ToList())];
     }
 
     private static string EntryArgumentReference(
@@ -430,7 +455,7 @@ internal sealed class TransitionEmitSession
 
     private void EmitFacts(
         IndentedCodeWriter writer, string selfType, IReadOnlyList<FieldDecl> fields, StateAccess state,
-        HandlesGroup group, string? seed, UnionDecl? stateUnion)
+        CoreFactDispatch dispatch, HandlesGroup group, string? seed, UnionDecl? stateUnion)
     {
         var eventType = Expressions.ResolveBaseType(group.Union);
         var errorType = FactErrorOf(group);
@@ -460,8 +485,8 @@ internal sealed class TransitionEmitSession
             {
                 using (writer.Block("switch (@event)"))
                 {
-                    foreach (var variant in TransitionFacts.VariantsNamed(group))
-                        EmitFactCase(writer, selfType, fields, state, group, variant, eventType, errorType, stateUnion);
+                    foreach (var members in FactCasesOf(dispatch, group))
+                        EmitFactCase(writer, selfType, fields, state, group, members, eventType, errorType, stateUnion);
                     writer.WriteLine("default:");
                     using (writer.Indent())
                         writer.WriteLine($"throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a fact of this block\", nameof(@event));");
@@ -506,11 +531,15 @@ internal sealed class TransitionEmitSession
         writer.WriteLine();
     }
 
+    /// <summary>Writes the case of one fact: a switch over the state that takes the arms of each of its
+    /// <paramref name="members"/> in order. An arm an earlier arrow shadows takes no state.</summary>
     private void EmitFactCase(
         IndentedCodeWriter writer, string selfType, IReadOnlyList<FieldDecl> fields, StateAccess state,
-        HandlesGroup group, string variant, string eventType, string? errorType, UnionDecl? stateUnion)
+        HandlesGroup group, List<(CoreFactHandler Handler, TransitionEntry Fact)> members, string eventType,
+        string? errorType, UnionDecl? stateUnion)
     {
-        var arrows = TransitionFacts.ArrowsOf(group, variant);
+        var variant = members[0].Fact.Name;
+        var arrows = members.SelectMany(member => member.Fact.Arrows.Select(arrow => (member.Fact, Arrow: arrow))).ToList();
         var backing = Expressions.TypeCaseValueType(group.Union, variant)
             ?? CommonEmitter.VariantBackingType($"{eventType}.{variant}");
         var eventUnion = Expressions.UnionDeclarationOf(group.Union);
@@ -541,35 +570,37 @@ internal sealed class TransitionEmitSession
             : $"return {state.Read} switch");
         using (writer.Block(closingSuffix: ";"))
         {
-            var closed = new HashSet<string>(StringComparer.Ordinal);
             var closedAll = false;
             var exhaustive = false;
-            foreach (var (fact, arrow) in arrows)
+            foreach (var (handler, fact) in members)
             {
                 if (closedAll)
                     break;
-                var guard = arrow.Guard is { } written ? $" when ({Guard(written)})" : "";
-                var patterns = arrow.FromAny
-                    ? ["_"]
-                    : arrow.SourceVariants.Where(source => !closed.Contains(source))
-                        .Select(source => SourcePattern(state, arrow, source, stateUnion)).ToList();
                 var head = HeadOf(fact) ?? "_";
-                foreach (var pattern in patterns)
+                foreach (var arms in handler.Operation.Arms.GroupBy(arm => arm.ArrowIndex))
                 {
-                    var arm = tupled ? $"({pattern}, {head})" : pattern;
-                    writer.WriteRenderedText($"{arm}{guard} => ");
-                    using (writer.Indent())
-                        WriteFactOutcome(writer, arrow, Success(arrow, fields, state, selfType, entry: fact, stateUnion: stateUnion), selfType, errorType);
-                    writer.WriteLine(",");
-                }
-                if (arrow.Guard is null)
-                {
-                    if (arrow.FromAny)
+                    if (closedAll)
+                        break;
+                    var arrow = fact.Arrows[arms.Key];
+                    var guard = arrow.Guard is { } written ? $" when ({Guard(written)})" : "";
+                    var position = -1;
+                    foreach (var arm in arms)
                     {
-                        closedAll = true;
-                        exhaustive = head == "_";
+                        position++;
+                        if (arm.Shadowed || arm.SourceCase is null)
+                            continue;
+                        var any = arm.SourceCase == TransitionChains.Any;
+                        var pattern = any ? "_" : ArmPattern(state, arm, arrow, position, stateUnion);
+                        writer.WriteRenderedText($"{(tupled ? $"({pattern}, {head})" : pattern)}{guard} => ");
+                        using (writer.Indent())
+                            WriteFactOutcome(writer, arrow, Success(arrow, fields, state, selfType, entry: fact, stateUnion: stateUnion), selfType, errorType);
+                        writer.WriteLine(",");
+                        if (any && arm.Guard is null)
+                        {
+                            closedAll = true;
+                            exhaustive = head == "_";
+                        }
                     }
-                    else closed.UnionWith(arrow.SourceVariants);
                 }
             }
             if (!exhaustive)
@@ -879,11 +910,6 @@ internal sealed class TransitionEmitSession
             : statusField;
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
-
-    private string SourcePattern(StateAccess state, TransitionArrow arrow, string variant, UnionDecl? stateUnion) =>
-        TransitionPatterns.SourceFor(arrow, variant) is { } written && TransitionPatterns.Binds(written)
-            ? Expressions.EmitTransitionPattern(written)
-            : StatePattern(state, variant, stateUnion);
 
     /// <summary>The C# pattern of <paramref name="arm"/>, the <paramref name="position"/>th arm of
     /// <paramref name="arrow"/>: the written source pattern when the arm binds what it extracts, else the case it

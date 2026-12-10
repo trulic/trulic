@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
@@ -32,30 +31,25 @@ internal sealed partial class ExpressionEmitSession
                || _ownEmits?.ContainsKey(name) == true;
     }
 
-    private List<AstNode> EmitHoistPrelude(
-        StringBuilder sb, AstNode root, string indent,
-        string? resultReturnType, string? resultErrorType,
-        IReadOnlyDictionary<string, string>? rejectingFunctions,
-        ref int tempCounter, AstNode? exempt)
+    /// <summary>Writes each call under <paramref name="root"/> that rejects through the body's error type, or emits,
+    /// into a temporary of its own, and returns the calls it hoisted; each reads its temporary until released.</summary>
+    private List<AstNode> WriteHoistPrelude(IndentedCodeWriter writer, AstNode root, StatementFrame frame, AstNode? exempt)
     {
         var registered = new List<AstNode>();
-        Hoist(sb, root, root, indent, resultReturnType, resultErrorType, rejectingFunctions,
-            ref tempCounter, exempt, registered, matchSubjectPosition: false);
+        Hoist(writer, root, root, frame, exempt, registered, matchSubjectPosition: false);
         return registered;
     }
 
     private void Hoist(
-        StringBuilder sb, AstNode root, AstNode node, string indent,
-        string? resultReturnType, string? resultErrorType,
-        IReadOnlyDictionary<string, string>? rejectingFunctions,
-        ref int tempCounter, AstNode? exempt, List<AstNode> registered, bool matchSubjectPosition)
+        IndentedCodeWriter writer, AstNode root, AstNode node, StatementFrame frame, AstNode? exempt,
+        List<AstNode> registered, bool matchSubjectPosition)
     {
         foreach (var (child, conditional) in AstWalk.ConditionalEdges(node))
         {
             if (!conditional)
             {
-                Hoist(sb, root, child, indent, resultReturnType, resultErrorType, rejectingFunctions,
-                    ref tempCounter, exempt, registered, matchSubjectPosition: node is MatchExpr { Handling: not null });
+                Hoist(writer, root, child, frame, exempt, registered,
+                    matchSubjectPosition: node is MatchExpr { Handling: not null });
             }
         }
 
@@ -63,7 +57,7 @@ internal sealed partial class ExpressionEmitSession
             && _intentsBagInScope
             && !ReferenceEquals(node, root))
         {
-            var matchTemp = $"@__trulic_r{tempCounter++}";
+            var matchTemp = $"@__trulic_r{frame.Temps++}";
             string matchText;
             try
             {
@@ -74,7 +68,7 @@ internal sealed partial class ExpressionEmitSession
                 ReleaseHoisted(registered);
                 throw;
             }
-            sb.AppendLine($"{indent}{EmittedTypeOf(handlingMatch)} {matchTemp} = {matchText};");
+            writer.WriteRenderedLine($"{EmittedTypeOf(handlingMatch)} {matchTemp} = {matchText};");
             _hoisted ??= new Dictionary<AstNode, string>(
                 RejectionSites.ReferenceComparer<AstNode>.Instance);
             _hoisted[handlingMatch] = matchTemp;
@@ -84,14 +78,14 @@ internal sealed partial class ExpressionEmitSession
 
         if (node is not CallExpr call || ReferenceEquals(node, exempt))
             return;
-        if (matchSubjectPosition && RejectsOnAnyChannel(call, rejectingFunctions))
+        if (matchSubjectPosition && RejectsOnAnyChannel(call, frame.RejectingFunctions))
             return;
-        var rejects = IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions);
+        var rejects = IsSameTypeRejectingCall(call, frame.ErrorType, frame.RejectingFunctions);
         var emits = IsEmittingCall(call) && _intentsBagInScope;
         if (!rejects && !emits)
             return;
 
-        var temp = $"@__trulic_r{tempCounter++}";
+        var temp = $"@__trulic_r{frame.Temps++}";
         string text;
         try
         {
@@ -104,18 +98,18 @@ internal sealed partial class ExpressionEmitSession
         }
         var type = EmittedTypeOf(call);
         if (emits) type = $"{EmittedTypeNames.DomainOutcome}<{type}>";
-        if (rejects) type = $"{EmittedTypeNames.Result}<{type}, {resultErrorType}>";
+        if (rejects) type = $"{EmittedTypeNames.Result}<{type}, {frame.ErrorType}>";
         if (rejects && NeedsChannelConversion) type = "var";
-        sb.AppendLine($"{indent}{type} {temp} = {text};");
+        writer.WriteRenderedLine($"{type} {temp} = {text};");
         var value = temp;
         if (rejects)
         {
-            sb.AppendLine($"{indent}if ({temp}.IsError) return {ReturnOperand($"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({PropagatedError(temp + ".Error", resultErrorType)})")};");
+            writer.WriteRenderedLine($"if ({temp}.IsError) return {ReturnOperand($"{EmittedTypeNames.Result}.Error<{frame.ReturnType}, {frame.ErrorType}>({PropagatedError(temp + ".Error", frame.ErrorType)})")};");
             value += ".Value";
         }
         if (emits)
         {
-            sb.AppendLine($"{indent}__intents.AddRange({value}.Intents);");
+            writer.WriteLine($"__intents.AddRange({value}.Intents);");
             value += ".Result";
         }
         _hoisted ??= new Dictionary<AstNode, string>(

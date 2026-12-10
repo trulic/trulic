@@ -878,6 +878,157 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    /// <summary>A <c>let</c> in an <c>if</c> or an <c>else</c> block that shadows an outer <c>let</c> reads the value its
+    /// block binds, and a <c>reject</c> in an <c>if</c> leaves through the function's rejection.</summary>
+    [Fact]
+    public void ShadowingLetsInIfAndElseBlocks_RunTheirRows()
+    {
+        var source = """
+            module Test.BranchLets
+
+            error Problem {
+              TooBig
+            }
+
+            pure Score(n: Integer): Integer
+              rejects Problem
+              verify "else" { (n: 1) == 3 }
+              verify "then" { (n: 7) == 15 }
+              verify "rejects" { (n: 50) rejects Problem.TooBig }
+            {
+              let r = n + 1;
+              if (n > 40) {
+                reject Problem.TooBig;
+              }
+              if (n > 5) {
+                let r = r * 2;
+                return r - 1;
+              } else {
+                let r = r + 1;
+                return r;
+              }
+            }
+            """;
+
+        Assert.Equal(
+            ["else: Pass", "then: Pass", "rejects: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    /// <summary>A statement <c>match</c> tests its arms in order with their guards, and an inner statement
+    /// <c>match</c> whose arm does not leave hands control to the statement after the outer one, not to a later outer
+    /// arm.</summary>
+    [Fact]
+    public void StatementMatches_TakeTheFirstArmWhoseGuardHolds()
+    {
+        var source = """
+            module Test.StatementMatches
+
+            pure Classify(x: Integer, y: Integer): String
+              verify "positive" { (x: 0, y: 1) == "positive-zero" }
+              verify "negative" { (x: 0, y: -1) == "guarded-default" }
+              verify "fallback" { (x: 0, y: 0) == "fallback" }
+            {
+              match x {
+                0 when y > 0 => {
+                  return "positive-zero";
+                }
+                _ when y < 0 => {
+                  return "guarded-default";
+                }
+                _ => {
+                  return "fallback";
+                }
+              };
+            }
+
+            pure Pick(x: Integer, y: Integer): String
+              verify "inner" { (x: 0, y: 1) == "one" }
+              verify "after" { (x: 0, y: 2) == "after" }
+              verify "big" { (x: 0, y: 9) == "big" }
+              verify "outer" { (x: 5, y: 1) == "fallback" }
+            {
+              match x {
+                0 => {
+                  match y {
+                    1 => {
+                      return "one";
+                    }
+                    _ => {
+                      if (y > 5) {
+                        return "big";
+                      }
+                    }
+                  };
+                }
+                _ => {
+                  return "fallback";
+                }
+              };
+              return "after";
+            }
+            """;
+
+        Assert.Equal(
+            ["positive: Pass", "negative: Pass", "fallback: Pass",
+             "inner: Pass", "after: Pass", "big: Pass", "outer: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    /// <summary>The members of one fact share one switch: an arrow of a later member from a state an earlier
+    /// member's unguarded arrow leaves takes nothing, and C# refuses the arm it would write (CS8510).</summary>
+    [Fact]
+    public void FactMembersOfOneCase_ShareTheirSwitch()
+    {
+        var source = """
+            module Test.FactMembers
+
+            union Phase {
+              Pending
+              Held
+              Done
+            }
+
+            union Event {
+              Captured(Amount: Integer)
+            }
+
+            shape Ledger {
+              Status: Phase
+              Total: Integer
+
+              transitions on Status {
+                init { Status: Phase.Pending, Total: 0 }
+
+                Event {
+                  Captured c {
+                    Pending => Held when c.Amount > 10
+                    Pending => Done with { Total: c.Amount }
+                  }
+                  Captured(a) {
+                    Pending => Held
+                    [Held, Done] => Done with { Total: Total + a }
+                  }
+                }
+
+                verify "guarded" {
+                  [Event.Captured(20)] is { Status: Phase.Held, Total: 0 }
+                }
+                verify "unguarded" {
+                  [Event.Captured(3)] is { Status: Phase.Done, Total: 3 }
+                }
+                verify "member" {
+                  [Event.Captured(20), Event.Captured(5)] is { Status: Phase.Done, Total: 5 }
+                }
+              }
+            }
+            """;
+
+        Assert.Equal(
+            ["guarded: Pass", "unguarded: Pass", "member: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
     [Fact]
     public void FactHandlerMatchBinder_ReservesSiblingFactBindings()
     {
