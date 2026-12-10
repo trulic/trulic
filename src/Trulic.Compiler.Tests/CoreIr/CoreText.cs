@@ -26,7 +26,10 @@ internal static class CoreText
         CoreAliasCreate create => $"create({create.Alias.Alias}, {Of(create.Argument)}, {create.Failure})",
         CoreCall call => $"{call.Name}({List(call.Arguments)})",
         CoreIndirectCall call => $"{Of(call.Callee)}({List(call.Arguments)})",
-        CoreIntrinsicCall call => $"!{call.Name}({List(call.Arguments)})",
+        CoreIntrinsicCall call => (call.Form == CoreCallForm.Property && call.Arguments.Length == 1
+                ? $"{Of(call.Arguments[0])}.!{call.Name}"
+                : $"!{call.Name}({List(call.Arguments)})")
+            + (call.Rejection is { } rejection ? $" rejects {rejection.Error}/{rejection.Failure}" : ""),
         CoreTransitionCall call => $"{Name(call.Owner)}.{call.Name}({List(call.Arguments)})",
         CoreCaseConstruct construct => construct.Payload.IsEmpty
             ? $"{Name(construct.Owner)}.{construct.Case}"

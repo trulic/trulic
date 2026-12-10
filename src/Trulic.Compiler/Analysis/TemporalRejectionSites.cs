@@ -72,6 +72,11 @@ internal static class TemporalRejectionSites
             : null;
     }
 
+    /// <summary>Whether the argument of <paramref name="call"/> names a constructor that rules out every kind
+    /// <paramref name="member"/> rejects with.</summary>
+    internal static bool RulesOut(TemporalMembers.Member member, CallExpr call, TypedModule typed) =>
+        call.Arguments.Count > 0 && NarrowingConstructor(member, call.Arguments[0], typed) is not null;
+
     internal static AstNode InitializerOf(AstNode argument, TypedModule typed)
     {
         while (argument is IdentifierExpr && typed.LetReadBy(argument) is { } binding)

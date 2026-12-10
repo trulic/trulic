@@ -79,6 +79,10 @@ internal abstract record BoundConversionKind
     internal sealed record ToCase(BoundType Union, string Case) : BoundConversionKind;
 
     internal sealed record Path(BoundConversionKind First, BoundConversionKind Then) : BoundConversionKind;
+
+    /// <summary>A container holds its values at the slot's types: each stored element, entry or payload converts to
+    /// the type the slot gives it, layer by layer.</summary>
+    internal sealed record Contents : BoundConversionKind;
 }
 
 /// <summary>An alias a value enters at a <see cref="BoundLanding"/>, so its checks run there.</summary>

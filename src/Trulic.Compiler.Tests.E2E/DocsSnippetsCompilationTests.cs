@@ -759,7 +759,7 @@ public class DocsSnippetsCompilationTests
     private static IEnumerable<DocSnippet> ExecutedSnippets(IEnumerable<DocSnippet> snippets) =>
         snippets.Where(s => s.RequiresEmit && !s.SkipsVerifyExecution);
 
-    private static IEnumerable<DocSnippet> AllSnippets(string root) =>
+    internal static IEnumerable<DocSnippet> AllSnippets(string root) =>
         DocMarkdownFiles(root).SelectMany(file =>
             DocSnippetExtractor.Extract(
                 Path.GetRelativePath(root, file).Replace('\\', '/'),

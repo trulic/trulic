@@ -5,7 +5,8 @@ namespace Trulic.Compiler.CoreIr;
 
 /// <summary>A test a branch makes of the values it reads. A test reads values only through the access nodes
 /// (<see cref="CorePayload"/>, <see cref="CoreOptionValue"/>, <see cref="CoreResultValue"/>, <see cref="CoreResultError"/>,
-/// <see cref="CoreNarrowed"/>, <see cref="CoreMember"/>) an outer test makes safe to read.</summary>
+/// <see cref="CoreNarrowed"/>, <see cref="CoreMember"/>, a built-in member read as a <see cref="CoreIntrinsicCall"/>) an outer
+/// test makes safe to read.</summary>
 internal abstract record CoreTest(CoreOrigin Origin) : CoreNode(Origin);
 
 /// <summary>A test every value passes: a wildcard or a binder.</summary>

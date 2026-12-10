@@ -14,6 +14,7 @@ internal sealed partial class HirBinder
     {
         BoundLanding landing => Unwrap(landing.Operand),
         BoundConversion conversion => Unwrap(conversion.Operand),
+        BoundPresentRead read => Unwrap(read.Operand),
         _ => expression,
     };
 
@@ -29,15 +30,21 @@ internal sealed partial class HirBinder
     private BoundExpr Wrap(AstNode node, BoundExpr bound)
     {
         var wrapped = bound;
+        if (_typed.Unwraps(node) && bound.Type is { } payload)
+            wrapped = new BoundPresentRead(node, payload, bound, _analysis.BuiltInType("Option", [payload], node.Location));
         if (_typed.HasConversionEntry(node) && ConversionOf(_typed.ConversionAt(node)) is { } conversion)
             wrapped = new BoundConversion(node, _typed.SlotAt(node) ?? bound.Type, wrapped, conversion);
         var elementLandings = LandingSites.StoredContainerLandingsAt(node, _analysis);
+        var landings = LandingSites.ConversionLandingsAt(node, _analysis);
+        if (ReferenceEquals(wrapped, bound) && elementLandings.Count == 0 && landings.Count == 0
+            && (_typed.SlotAt(node) ?? _typed.MisfitSlotAt(node)) is { } slot && bound.Type is { } own && !ModuleAnalysis.SameType(own, slot)
+            && ConversionLattice.IsStoredContainer(own, _analysis) && ConversionLattice.IsStoredContainer(slot, _analysis))
+            wrapped = new BoundConversion(node, slot, wrapped, new BoundConversionKind.Contents());
         if (elementLandings.Count > 0)
             wrapped = new BoundLanding(
                 node, _typed.SlotAt(node) ?? _typed.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
                 [.. elementLandings.Select(landing => new BoundLandingAlias(landing.Declaring.Name, landing.Alias.Name))],
                 ContainerElements: true);
-        var landings = LandingSites.ConversionLandingsAt(node, _analysis);
         if (landings.Count > 0)
             wrapped = new BoundLanding(
                 node, _typed.SlotAt(node) ?? _typed.MisfitSlotAt(node) ?? wrapped.Type, wrapped,

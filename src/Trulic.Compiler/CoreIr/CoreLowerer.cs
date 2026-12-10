@@ -62,7 +62,8 @@ internal sealed partial class CoreLowerer
         return new CoreFunction(
             CoreOrigin.Of(function), function.Name, function.Visibility, function.Kind, parameters,
             function.Capabilities, function.ReturnType.Type, [.. function.Rejects.Select(rejects => rejects.Type)],
-            checks, lowered, locals, LowerVerifyBlocks(function.Verify), LowerForallBlocks(function.Forall));
+            checks, lowered, locals, LowerVerifyBlocks(function.Verify, function.ReturnType.Type),
+            LowerForallBlocks(function.Forall, function.ReturnType.Type));
     }
 
     private CoreTypeAlias LowerAlias(BoundTypeAliasDecl alias)
@@ -72,7 +73,7 @@ internal sealed partial class CoreLowerer
         var checks = alias.Checks.Select(LowerCheck).ToImmutableArray();
         return new CoreTypeAlias(
             CoreOrigin.Of(alias), alias.Name, alias.Visibility, alias.Base.Type, value, checks, _scope.Locals,
-            LowerVerifyBlocks(alias.Verify));
+            LowerVerifyBlocks(alias.Verify, DeclaredType(alias)));
     }
 
     private CoreShape LowerShape(BoundShapeDecl shape)
@@ -128,7 +129,7 @@ internal sealed partial class CoreLowerer
         var locals = _scope.Locals;
         return new CoreProjection(
             CoreOrigin.Of(projection), projection.Name, projection.EventUnion.Type, init, handlers, locals,
-            LowerVerifyBlocks(projection.Verify));
+            LowerVerifyBlocks(projection.Verify, init.Block.Result?.Type ?? init.Block.Type));
     }
 
     private CoreExample LowerExample(BoundExample example, BoundType? owner)
@@ -164,16 +165,17 @@ internal sealed partial class CoreLowerer
         _ => false,
     });
 
-    private ImmutableArray<CoreVerifyBlock> LowerVerifyBlocks(ImmutableArray<BoundVerify> blocks) => [.. blocks.Select(block =>
+    /// <summary>The verify blocks of a declaration whose rows check a value of <paramref name="subject"/>.</summary>
+    private ImmutableArray<CoreVerifyBlock> LowerVerifyBlocks(ImmutableArray<BoundVerify> blocks, BoundType? subject) => [.. blocks.Select(block =>
         new CoreVerifyBlock(CoreOrigin.Of(block), block.Name, [.. block.Rows.Select(row =>
         {
-            using var body = Enter(new BodyScope(null, SubjectField));
+            using var body = Enter(RowScope(subject));
             return LowerRow(row);
         })], block.Fulfills))];
 
-    private ImmutableArray<CoreForallBlock> LowerForallBlocks(ImmutableArray<BoundForall> blocks) => [.. blocks.Select(block =>
+    private ImmutableArray<CoreForallBlock> LowerForallBlocks(ImmutableArray<BoundForall> blocks, BoundType? subject) => [.. blocks.Select(block =>
     {
-        using var body = Enter(new BodyScope(null, SubjectField));
+        using var body = Enter(RowScope(subject));
         var binders = block.Bindings
             .Select(binding => Declare(binding.Name, binding.Type, CoreLocalKind.ForallBinder, binding.Syntax))
             .ToImmutableArray();
@@ -186,8 +188,10 @@ internal sealed partial class CoreLowerer
         return new CoreForallBlock(CoreOrigin.Of(block), block.Name, binders, where, rows, block.Fulfills, _scope.Locals);
     })];
 
-    /// <summary>A bare field name in a row's <c>is { … }</c> expectation reads that field of the row's subject.</summary>
-    private static CoreIt SubjectField(CoreOrigin origin) => new(origin, null, null);
+    /// <summary>The scope of a row whose subject is a value of <paramref name="subject"/>: a bare field name in its
+    /// <c>is { … }</c> expectation reads that field of the subject.</summary>
+    private static BodyScope RowScope(BoundType? subject) =>
+        new(null, origin => new CoreIt(origin, subject, null)) { Subject = subject };
 
     private CoreVerifyRow LowerRow(BoundVerifyRow row)
     {
@@ -210,7 +214,10 @@ internal sealed partial class CoreLowerer
             expected.Emits is { } emits ? [.. emits.Select(LowerExpr)] : null,
             expected.TaggedWith is { } tags ? [.. tags.Select(tag => tag.Name)] : null,
             expected.NotTagged);
-        return new CoreVerifyRow(CoreOrigin.Of(row), inputs, expectation, row.SubjectExplicit, row.StartsFromState, _scope.Locals);
+        return new CoreVerifyRow(CoreOrigin.Of(row), inputs, expectation, row.SubjectExplicit, row.StartsFromState, _scope.Locals)
+        {
+            Slots = row.Slots,
+        };
     }
 
     /// <summary>The channels a function rejects through, when they are well formed and carry a kind.</summary>
@@ -281,6 +288,9 @@ internal sealed partial class CoreLowerer
         public int LambdaDepth { get; set; }
 
         public AstNode? HandlingSubject { get; set; }
+
+        /// <summary>The type of the value a verify row checks, which <c>it</c> names.</summary>
+        public BoundType? Subject { get; init; }
 
         public ImmutableArray<CoreLocal> Locals => [.. _locals];
 

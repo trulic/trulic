@@ -1,0 +1,323 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
+
+namespace Trulic.Compiler.Tests.CoreIr;
+
+/// <summary>The facts a C# writer of the core IR reads from each value: what a built-in member is, the alias layers a
+/// value leaves, the type a literal takes from what it is compared with, what a temporal call can reject, what a
+/// called function takes and answers, and the subject a verify row reads.</summary>
+public sealed partial class CoreLowererTests
+{
+    private const string Expressions = """
+        module Core.Expressions
+
+        error Bad {
+          NonPositive
+        }
+
+        union Seen {
+          Noted(Text: String)
+        }
+
+        type Email: String
+        type Code: String
+        type Level: Rational
+        type Ladder: Level
+
+        type Amount: Decimal
+          check value > 0 rejects Bad.NonPositive
+
+        shape Order {
+          Items: List<Integer>
+          Mail: Email
+
+          check Items.Length > 0 rejects Bad.NonPositive
+        }
+
+        pure Sizes(s: String, xs: List<Integer>, d: Date, e: Email, m: Map<String, Integer>, o: Order): Integer
+          verify "v" {
+            ("ab", [1], Date("2024-01-02"), "x", Map<String, Integer> { "a": 1 }, Order { Items: [1], Mail: "m" }) == 2028
+          }
+        {
+          return s.Length + xs.Length + d.Year + e.Length + m.Keys.Length + o.Items.Length + o.Mail.Length - 3;
+        }
+
+        pure Size(s: String): String
+          verify "v" {
+            ("") == "empty"
+            ("ab") == "more"
+          }
+        {
+          return match s {
+            String { Length: 0 } => "empty"
+            _ => "more"
+          };
+        }
+
+        pure Receivers(e: Email, l: Ladder, codes: List<Code>): Boolean
+          verify "v" { ("ab", 1, ["x"]) == true }
+        {
+          return e.startsWith("a") && l.toIntegerExact() == 1 && codes.join(",") == "x";
+        }
+
+        pure Compared(n: Decimal, d: Date): Boolean
+          verify "v" { (3, Date("2024-01-02")) == true }
+        {
+          return n > 2 && n != -1 && d == "2024-01-02";
+        }
+
+        pure StartOfDay(local: LocalDateTime, zone: Zone): Instant
+          rejects DaylightSavingFault
+          verify "once" {
+            (LocalDateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
+          }
+          verify "skipped" {
+            (LocalDateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
+              rejects DaylightSavingFault.SkippedByDaylightSaving
+          }
+          verify "ambiguous" {
+            (LocalDateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
+              rejects DaylightSavingFault.AmbiguousByDaylightSaving
+          }
+        {
+          return local.at(zone);
+        }
+
+        pure AtUtc(local: LocalDateTime): Instant
+          verify "v" { (LocalDateTime("2026-06-11T02:30")) == Instant("2026-06-11T02:30:00Z") }
+        {
+          return local.at(Zone.Utc);
+        }
+
+        contextual Sorted(names: List<String>): List<String>
+          using [Collation]
+          verify "v" { (["b", "a"], "en") == ["a", "b"] }
+        {
+          return names.sort(name => name, Collation);
+        }
+
+        contextual SortedTwice(names: List<String>): List<String>
+          using [Collation]
+          verify "v" { (["b", "a"], "en") == ["a", "b"] }
+        {
+          return Sorted(Sorted(names));
+        }
+
+        pure Positive(n: Integer): Integer
+          rejects Bad
+          verify "v" { (1) == 1 }
+          verify "bad" { (0) rejects Bad.NonPositive }
+        {
+          if (n <= 0) {
+            reject Bad.NonPositive;
+          }
+          return n;
+        }
+
+        pure Note(text: String): String
+          verify "v" { ("a") == "a" emits [Seen.Noted("a")] }
+        {
+          emit Seen.Noted(text);
+          return text;
+        }
+
+        pure Calls(n: Integer, text: String): Integer
+          rejects Bad
+          verify "v" { (1, "a") == 1 }
+          verify "bad" { (0, "a") rejects Bad.NonPositive }
+        {
+          let noted = Note(text);
+          return Positive(n);
+        }
+
+        pure Widened(n: Integer): Integer
+          verify "v" { (1) == 2 }
+        {
+          let xs = [1, 2];
+          return Total(xs);
+        }
+
+        pure Total(xs: List<Decimal>): Integer
+          verify "v" { ([1.5]) == 1 }
+        {
+          return xs.Length;
+        }
+
+        pure Present(o: Option<Integer>): Integer
+          verify "some" { (Some(2)) == 3 }
+          verify "none" { (None) == 0 }
+        {
+          if (o != None) {
+            return o + 1;
+          }
+          return 0;
+        }
+
+        pure Make(mail: Email): Order
+          verify "v" { ("m") is { Items.Length == 1 && Mail.Length == 1 } }
+        {
+          return Order { Items: [1], Mail: mail };
+        }
+        """;
+
+    private static CoreFunction Expression(string name) => Function(Expressions, name);
+
+    /// <summary>A read of a member of a built-in type, such as <c>s.Length</c> or <c>d.Year</c>, is a built-in operation
+    /// of the receiver, not a field read; a receiver whose type is an alias leaves its alias layers first.</summary>
+    [Fact]
+    public void BuiltInMemberReads_AreIntrinsicReads_OfTheReceiversBase()
+    {
+        var sizes = Returned(Expression("Sizes"));
+
+        Assert.Equal(
+            "(((((((s#0.!Length + xs#1.!Length) + d#2.!Year) + convert(e#3 -> String).!Length) + m#4.!Keys.!Length)"
+            + " + o#5.Items.!Length) + convert(o#5.Mail -> String).!Length) - 3)",
+            CoreText.Of(sizes));
+        var reads = CoreWalk.DescendantsAndSelf(sizes).OfType<CoreIntrinsicCall>().ToList();
+        Assert.All(reads, read => Assert.Equal(CoreCallForm.Property, read.Form));
+        Assert.Equal(
+            ["Length:String", "Length:List<Integer>", "Year:Date", "Length:String", "Length:List<String>", "Keys:Map<String, Integer>",
+             "Length:List<Integer>", "Length:String"],
+            reads.OrderBy(read => read.Origin.Location.Column).ThenByDescending(read => read.Name.Length)
+                .Select(read => $"{read.Name}:{read.Owner?.Type.Format()}"));
+        Assert.Equal(new BoundConversionKind.ToBase(1), CoreWalk.DescendantsAndSelf(sizes).OfType<CoreConversion>().First().Conversion);
+        Assert.True(reads.Single(read => read.Name == "Year").IsTemporal);
+
+        var size = Assert.IsType<CoreDecision>(Returned(Expression("Size")));
+        Assert.Equal("match#1.!Length == 0", CoreText.Of(size.Branches[0].Test));
+    }
+
+    /// <summary>A check of a record reads a field through the value being checked, typed as the field.</summary>
+    [Fact]
+    public void RecordCheck_ReadsATypedField_BeforeItsBuiltInMember()
+    {
+        var check = Assert.Single(Declaration<CoreShape>(Lower(Expressions), "Order").Checks);
+
+        Assert.Equal("check (self.Items.!Length > 0) else ValidationError.NonPositive", CoreText.Of(check));
+        var field = Assert.Single(CoreWalk.DescendantsAndSelf(check).OfType<CoreMember>());
+        Assert.Equal("List<Integer>", field.Type?.Type.Format());
+    }
+
+    /// <summary>The receiver of a built-in call leaves the alias layers its type adds, and a list of aliased text leaves
+    /// the alias of each element.</summary>
+    [Fact]
+    public void IntrinsicCallReceivers_LeaveTheirAliasLayers()
+    {
+        var receivers = Returned(Expression("Receivers"));
+
+        Assert.Equal(
+            "((!startsWith(convert(e#0 -> String), a) && (!toIntegerExact(convert(l#1 -> Rational)) == 1)) "
+            + "&& (!join(convert(codes#2 -> List<String>), ,) == x))",
+            CoreText.Of(receivers));
+        Assert.Equal(
+            [new BoundConversionKind.ToBase(1), new BoundConversionKind.ToBase(2), (BoundConversionKind)new BoundConversionKind.Contents()],
+            CoreWalk.DescendantsAndSelf(receivers).OfType<CoreConversion>().Select(conversion => conversion.Conversion));
+    }
+
+    /// <summary>A literal compared with a value of another built-in type takes that type, as a number widens or a
+    /// date is spelled as text.</summary>
+    [Fact]
+    public void ComparedLiterals_TakeTheTypeOfTheOtherOperand()
+    {
+        var compared = Returned(Expression("Compared"));
+
+        Assert.Equal(
+            ["2:Decimal", "1:Decimal", "2024-01-02:Date"],
+            CoreWalk.DescendantsAndSelf(compared).OfType<CoreLiteral>().Select(literal => $"{literal.Value}:{literal.Type?.Type.Format()}"));
+        Assert.Equal("Decimal", CoreWalk.DescendantsAndSelf(compared).OfType<CoreUnary>().Single().Type?.Type.Format());
+
+        var aliasCheck = Assert.IsType<CoreBinary>(Assert.Single(Declaration<CoreTypeAlias>(Lower(Expressions), "Amount").Checks).Condition);
+        Assert.Equal("Decimal", Assert.IsType<CoreLiteral>(aliasCheck.Right).Type?.Type.Format());
+    }
+
+    /// <summary>A temporal call that can reject says so: it rejects through the caller's channel, a <c>match</c> over
+    /// it takes the rejection, and an argument that rules the rejection out leaves the call total.</summary>
+    [Fact]
+    public void TemporalCalls_SayWhatTheyReject_AndWhoTakesIt()
+    {
+        var propagated = Assert.IsType<CoreIntrinsicCall>(Returned(Expression("StartOfDay")));
+        Assert.Equal("!at(local#0, zone#1) rejects DaylightSavingFault/RejectsToCaller", CoreText.Of(propagated));
+
+        var total = Assert.IsType<CoreIntrinsicCall>(Returned(Expression("AtUtc")));
+        Assert.Equal("!at(local#0, Intrinsic:Utc) rejects DaylightSavingFault/None", CoreText.Of(total));
+
+        var handled = Assert.Single(CoreWalk.DescendantsAndSelf(Lower("""
+            module Core.Civil
+
+            pure Seen(at: LocalDateTime): Instant
+              verify "answers" {
+                (LocalDateTime("2026-01-15T10:00:00")) == Instant("2026-01-15T09:00:00Z")
+              }
+            {
+              return match at.at(Zone.Of("Europe/Stockholm")) {
+                SkippedByDaylightSaving => Instant("1999-01-01T00:00:00Z")
+                AmbiguousByDaylightSaving => Instant("1999-01-01T00:00:00Z")
+                v => v
+              };
+            }
+            """)).OfType<CoreIntrinsicCall>().Where(call => call.Name == "at"));
+        Assert.Equal(new CoreIntrinsicRejection("DaylightSavingFault", CoreCheckFailure.Handled), handled.Rejection);
+
+        Assert.Null(Assert.IsType<CoreIntrinsicCall>(Returned(Function(Decisions, "Prefixed"))).Rejection);
+    }
+
+    /// <summary>A call of a declared function carries what the function takes and answers: the capabilities passed on,
+    /// the error it rejects with, and whether it emits.</summary>
+    [Fact]
+    public void Calls_CarryTheCalleesCapabilities_Rejection_AndEmission()
+    {
+        var twice = Assert.IsType<CoreCall>(Returned(Expression("SortedTwice")));
+        Assert.Equal(new CoreCallee(FunctionKind.Contextual, ["Collation"], null, Emits: false), twice.Callee);
+        Assert.Equal(twice.Callee, Assert.IsType<CoreCall>(twice.Arguments[0]).Callee);
+
+        var calls = Expression("Calls").Body!.Block;
+        var noted = Assert.IsType<CoreCall>(Assert.IsType<CoreLet>(calls.Statements[0]).Value);
+        Assert.Equal(new CoreCallee(FunctionKind.Pure, [], null, Emits: true), noted.Callee);
+        var positive = Assert.IsType<CoreCall>(Assert.IsType<CoreReturn>(calls.Statements[1]).Value);
+        Assert.Equal("Bad", positive.Callee?.Rejects?.Type.Format());
+        Assert.False(positive.Callee!.Emits);
+    }
+
+    /// <summary>A container that fills a slot whose element type is wider holds its values at the slot's types.</summary>
+    [Fact]
+    public void ContainerInAWiderSlot_ConvertsItsContents()
+    {
+        var call = Assert.IsType<CoreCall>(Returned(Expression("Widened")));
+
+        Assert.Equal("Total(convert(xs#1 -> List<Decimal>))", CoreText.Of(call));
+        var held = Assert.IsType<CoreConversion>(Assert.Single(call.Arguments));
+        Assert.Equal(new BoundConversionKind.Contents(), held.Conversion);
+        Assert.Equal("List<Integer>", held.Operand.Type?.Type.Format());
+    }
+
+    /// <summary>An option a presence test narrows is read through the value it holds.</summary>
+    [Fact]
+    public void NarrowedOption_IsReadThroughTheValueItHolds()
+    {
+        var present = Expression("Present").Body!.Block;
+        var then = Assert.IsType<CoreIf>(present.Statements[0]).Then;
+
+        Assert.Equal("return (o#0.value + 1);", CoreText.Of(Assert.Single(then.Statements)));
+        var read = Assert.Single(CoreWalk.DescendantsAndSelf(then).OfType<CoreOptionValue>());
+        Assert.Equal(("Integer", "Option<Integer>"), (read.Type?.Type.Format(), read.Option.Type?.Type.Format()));
+    }
+
+    /// <summary>A row's subject is typed as what the function answers, and the row lists every slot it fills in
+    /// declaration order, a capability slot included.</summary>
+    [Fact]
+    public void VerifyRows_TypeTheirSubject_AndListTheirSlotsInDeclarationOrder()
+    {
+        var row = Expression("Make").Verify.Single().Rows.Single();
+        var subjects = CoreWalk.DescendantsAndSelf(row).OfType<CoreIt>().ToList();
+        Assert.NotEmpty(subjects);
+        Assert.All(subjects, subject => Assert.Equal("Order", subject.Type?.Type.Format()));
+        Assert.DoesNotContain(CoreWalk.DescendantsAndSelf(row).OfType<CoreMember>(), member => member.Type is null);
+
+        var sorted = Expression("Sorted").Verify.Single().Rows.Single();
+        Assert.Equal(
+            ["names:Parameter", "Collation:Capability"],
+            sorted.Slots.Select(slot => $"{slot.Name}:{slot.Kind}"));
+    }
+}

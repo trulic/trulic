@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
@@ -48,6 +49,54 @@ public sealed class CoreLoweringCorpusTests
             .Select(owner => $"{owner.Item1}.{owner.Item2}")
             .ToList();
         Assert.True(collisions.Count == 0, string.Join("\n", collisions));
+    }
+
+    private static readonly Lazy<IReadOnlyList<(string Name, CoreModule Lowered)>> Documented = new(LoadDocumented);
+
+    /// <summary>Every module a documentation page shows as a working program, each lowered on its own.</summary>
+    private static IReadOnlyList<(string Name, CoreModule Lowered)> LoadDocumented() =>
+        [.. DocsSnippetsCompilationTests.AllSnippets(GoldenFile.RepoRoot())
+            .Where(snippet => !snippet.IsIgnored && snippet.DemonstratedFailure is null)
+            .Select(snippet => (Name: $"{snippet.RelativePath}#{snippet.BlockIndex}", Parsed: TrulicParser.TryParse(DocSnippetChecker.Prepare(snippet.Code)).Module))
+            .Where(snippet => snippet.Parsed is not null)
+            .Select(snippet => (snippet.Name, CoreLowerer.Lower(SemanticAnalyzer.Analyze([snippet.Parsed!]).Hir.Single())))];
+
+    [Fact]
+    public void EveryDocumentedModule_LowersWithNoUnresolvedNode()
+    {
+        var unresolved = Documented.Value
+            .SelectMany(module => CoreWalk.DescendantsAndSelf(module.Lowered).OfType<CoreUnresolved>()
+                .Select(node => $"{module.Name} {node.Origin.Location.Line}:{node.Origin.Location.Column} {node.Reason}"))
+            .ToList();
+        Assert.True(unresolved.Count == 0, string.Join(Environment.NewLine, unresolved));
+    }
+
+    /// <summary>A C# writer reads every value's type from the core IR, and never meets a member of a built-in type as a
+    /// field read: such a member is a built-in operation of the receiver.</summary>
+    [Fact]
+    public void EveryValueIsTyped_AndEveryBuiltInMemberIsAnIntrinsicRead()
+    {
+        var modules = System.Value.Lowered.Select(module => (module.Name, Lowered: module)).Concat(Documented.Value).ToList();
+        var untyped = modules
+            .SelectMany(module => CoreWalk.DescendantsAndSelf(module.Lowered).OfType<CoreExpr>()
+                .Where(value => value.Type is null && value is not CoreBlock { Result: null })
+                .Select(value => $"{module.Name} {value.Origin.Location.Line}:{value.Origin.Location.Column} {value.GetType().Name}"))
+            .ToList();
+        Assert.True(untyped.Count == 0, string.Join(Environment.NewLine, untyped.Take(80)));
+        var untypedLocals = modules
+            .SelectMany(module => LocalOwners(module.Lowered)
+                .SelectMany(owner => owner.Locals.Where(local => local.Type is null).Select(local => $"{module.Name}.{owner.Name} {local}")))
+            .ToList();
+        Assert.True(untypedLocals.Count == 0, string.Join(Environment.NewLine, untypedLocals.Take(80)));
+
+        var fieldReads = modules
+            .SelectMany(module => CoreWalk.DescendantsAndSelf(module.Lowered).OfType<CoreMember>()
+                .Where(member => member.Object.Type is { } owner
+                    && module.Lowered.Source.Analysis.ResolveBaseType(owner) is { Base.Identity: Analysis.BoundTypeIdentity.BuiltIn } resolved
+                    && !(resolved.AliasHops > 0 && member.Member == "Value"))
+                .Select(member => $"{module.Name} {member.Origin.Location.Line}:{member.Origin.Location.Column} .{member.Member}"))
+            .ToList();
+        Assert.True(fieldReads.Count == 0, string.Join(Environment.NewLine, fieldReads.Take(80)));
     }
 
     [Fact]
