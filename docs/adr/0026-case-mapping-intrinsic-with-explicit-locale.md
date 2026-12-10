@@ -57,8 +57,8 @@ of results, not a list of keys.
 
 To unwrap, a media-ranking rule must declare `rejects ExternFault`. That is a
 rejection kind with no domain meaning, in a language whose closed rejection
-set exists to keep contracts honest. UFCS is refused for externs as well
-(`UfcsRewriter`), so the receiver spelling is unavailable.
+set exists to keep contracts honest. UFCS is refused for externs as well,
+so the receiver spelling is unavailable.
 
 ADR-0015 governs where library code lives. This is not library code. It is a
 member call in an expression, beside `.split` and `.contains`.

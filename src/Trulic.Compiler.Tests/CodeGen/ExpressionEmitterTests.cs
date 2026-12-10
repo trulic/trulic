@@ -478,10 +478,9 @@ public class ExpressionEmitterTests
     [Fact]
     public void UfcsCall_InsideConstructExpr_IsRewritten()
     {
-        // Regression: the UFCS rewriter walks expressions but must also
-        // descend into `ConstructExpr` field assignments, otherwise
-        // `Shape { Field: x.Method() }` leaks a raw member-access call into
-        // the emitted C#, which then fails to compile.
+        // A UFCS call in a `ConstructExpr` field assignment lowers to the
+        // static call; `Shape { Field: x.Method() }` written as a raw
+        // member-access call would fail to compile.
         var source = """
             module Test.Expr
 

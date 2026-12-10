@@ -5,7 +5,7 @@ namespace Trulic.Compiler.Tests.Patterns;
 
 /// <summary>
 /// Locks the leading-operator comparison-pattern predicate shared by the
-/// transition analyzer, UFCS rewriter, and doc builder (#289). Only the four
+/// analyzers, the SMT encoder and the doc builder (#289). Only the four
 /// relational operators the parser synthesizes count; a user-authored binary
 /// such as <c>_ + 1</c> or <c>_ == 1</c> must not be misclassified.
 /// </summary>

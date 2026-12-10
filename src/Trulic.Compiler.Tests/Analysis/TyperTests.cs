@@ -588,9 +588,8 @@ public class TyperTests
     [Fact]
     public void ACallOfARejectingFunctionOnItsFirstArgument_IsItsSuccessType()
     {
-        // The emitter types the source module, before the rewrite lowers
-        // `Bytes.Risky()` to `Risky(Bytes)`; a parameter named like a
-        // built-in type is still the value.
+        // The typing reads `Bytes.Risky()` as `Risky(Bytes)`; a parameter
+        // named like a built-in type is still the value.
         var module = TrulicParser.Parse("""
             module Test.Ufcs
 

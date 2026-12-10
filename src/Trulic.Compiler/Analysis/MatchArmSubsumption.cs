@@ -728,7 +728,7 @@ internal static class MatchArmSubsumption
                 case BindingPattern binding:
                     Add(binding.Case);
                     break;
-                case SomeExpr { Value: SomeExpr or NoneExpr or ConstructExpr { OptionAliasWrap: true } }:
+                case SomeExpr { Value: SomeExpr or NoneExpr }:
                     HasNestedOption = true;
                     break;
                 case NoneExpr:
@@ -917,7 +917,7 @@ internal static class MatchArmSubsumption
         BoundFacts? typed = null)
     {
         if (written is null || IsWildcardColumn(domain, written, analysis, typed)) return false;
-        var pattern = PeelOptionAlias(UnwrapPattern(written));
+        var pattern = UnwrapPattern(written);
         return domain.Kind switch
         {
             CoverageKind.Boolean => pattern is LiteralExpr { Kind: LiteralKind.Boolean } literal
@@ -927,13 +927,6 @@ internal static class MatchArmSubsumption
                 || string.Equals(VariantName(pattern), constructor, System.StringComparison.Ordinal),
             _ => false,
         };
-    }
-
-    private static AstNode PeelOptionAlias(AstNode pattern)
-    {
-        while (pattern is ConstructExpr { OptionAliasWrap: true, Assignments: [{ Path: ["Value"] } wrapped] })
-            pattern = UnwrapPattern(wrapped.Value);
-        return pattern;
     }
 
     private static List<IReadOnlyList<AstNode?>> Specialize(
@@ -954,7 +947,7 @@ internal static class MatchArmSubsumption
             }
             if (!NamesConstructor(domain, row[0], constructor.Name, analysis, typed)) continue;
 
-            var pattern = PeelOptionAlias(UnwrapPattern(row[0]!));
+            var pattern = UnwrapPattern(row[0]!);
             IEnumerable<AstNode?> fields = domain.Kind switch
             {
                 CoverageKind.Option when pattern is SomeExpr some => [some.Value],
@@ -1344,8 +1337,6 @@ internal static class MatchArmSubsumption
         foreach (var written in patterns)
         {
             var pattern = HirReader.CaseOf(written);
-            while (!top && pattern is ConstructExpr { OptionAliasWrap: true, Assignments: [{ Path: ["Value"] } wrapped] })
-                pattern = HirReader.CaseOf(wrapped.Value);
             switch (pattern)
             {
                 case IdentifierExpr payload when !top && IsBindingSubPattern(payload):

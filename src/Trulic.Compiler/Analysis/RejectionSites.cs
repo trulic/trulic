@@ -311,18 +311,6 @@ internal static class RejectionSites
         }
     }
 
-    public static (VariantDomain Owner, string Kind)? RerootedKind(
-        RejectionHandling handling, AstNode pattern, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
-    {
-        if (pattern is not QualifiedIdentifierExpr { Parts.Count: >= 3, ReRootedOnTheSubjectUnion: true } path
-            || !string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal)
-            || ErrorDomainOfArm(handling, pattern, moduleLookup) is not { } owner
-            || !string.Equals(QualifierOf(pattern), owner.Name, StringComparison.Ordinal)
-            || !owner.Declares(path.Parts[^1]))
-            return null;
-        return (owner, path.Parts[^1]);
-    }
-
     internal static List<UnionVariant> DistinctByName(IEnumerable<UnionVariant> variants)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);

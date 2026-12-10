@@ -897,11 +897,10 @@ public class ValueMatchExhaustivenessTests
         Assert.Empty(TypeMismatches(source));
 
         // The arm is still reported DEAD — this removes one diagnostic, not
-        // two. Asked of the PIPELINE, because the Boolean closer is one of the
-        // things the rewriter's annotation supplies: TRULIC2049 reads it from
-        // the tree, so the module-level entry point above cannot see the second
-        // row's dead arm at all. TRULIC2101 does not depend on that annotation,
-        // which is why its half of this test is asked at both altitudes.
+        // two. Asked of the PIPELINE, because TRULIC2049 reads the Boolean
+        // closer from the pipeline's typing of the match. TRULIC2101 does not
+        // depend on it, which is why its half of this test is asked at both
+        // altitudes.
         Assert.NotEmpty(PipelineOf(source, DiagnosticCodes.UnreachableMatchArm));
         Assert.Empty(PipelineOf(source, DiagnosticCodes.LiteralPatternTypeMismatch));
     }

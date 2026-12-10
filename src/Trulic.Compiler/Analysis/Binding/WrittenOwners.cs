@@ -11,8 +11,8 @@ internal static class WrittenOwners
     {
         BindingPattern binding => PatternUnionOwner(binding.Case, analysis),
         CallExpr { Target: { } target } => PatternUnionOwner(target, analysis),
-        ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.'), ctor.HolderWrittenByTheRewrite ? null : analysis),
-        QualifiedIdentifierExpr q => QualifiedOwner(q.Parts, q.ReRootedOnTheSubjectUnion ? null : analysis),
+        ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.'), analysis),
+        QualifiedIdentifierExpr q => QualifiedOwner(q.Parts, analysis),
         _ => null,
     };
 
@@ -20,8 +20,8 @@ internal static class WrittenOwners
     {
         BindingPattern binding => PatternOwnerPrefix(binding.Case, analysis),
         CallExpr { Target: { } target } => PatternOwnerPrefix(target, analysis),
-        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.'), ctor.HolderWrittenByTheRewrite ? null : analysis),
-        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts, q.ReRootedOnTheSubjectUnion ? null : analysis),
+        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.'), analysis),
+        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts, analysis),
         _ => null,
     };
 

@@ -1141,7 +1141,7 @@ public class EmittedCodeExecutionTests
     public void TableOverUnionVariants_ExecutesEveryRow()
     {
         // A `table` column whose input is a union dispatches on bare variant
-        // names; the rewriter must qualify them to `Union.Variants.Name` type
+        // names; the emitter must write them as `Union.Variants.Name` type
         // patterns or the emitted C# does not compile at all. Executing one
         // input per row (plus the wildcard fall-through) proves both the
         // compile and the row-selection semantics.

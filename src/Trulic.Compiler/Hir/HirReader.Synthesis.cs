@@ -194,7 +194,7 @@ internal sealed partial class HirReader
                    ?? (construct.Type.Name.Split('.') is { Length: >= 3 } constructParts
                        && !scope.ContainsKey(constructParts[0])
                        && binders?.Contains(constructParts[0]) != true
-                           ? VariantValueBoundType(constructParts, analysis, node.Location, construct.HolderWrittenByTheRewrite)
+                           ? VariantValueBoundType(constructParts, analysis, node.Location)
                            : null);
 
         if (node is SomeExpr some
@@ -1050,12 +1050,11 @@ internal sealed partial class HirReader
     private static BoundType? VariantValueBoundType(
         IReadOnlyList<string> parts,
         ModuleAnalysis analysis,
-        SourceLocation location,
-        bool holderWritten = false) =>
-        (holderWritten ? null : WrittenVariantValueBoundType(parts, analysis, location))
+        SourceLocation location) =>
+        WrittenVariantValueBoundType(parts, analysis, location)
         ?? (parts.Count >= 3 && parts[^2] == "Variants"
             && WrittenVariantValueBoundType([.. parts.Take(parts.Count - 2), parts[^1]], analysis, location) is { } held
-            && (holderWritten || analysis.VariantDomainOf(held, analysis.VariantInjectionScope())?.IsEnum != true)
+            && analysis.VariantDomainOf(held, analysis.VariantInjectionScope())?.IsEnum != true
             ? held
             : null);
 
@@ -1538,7 +1537,7 @@ internal sealed partial class HirReader
         {
             var objType = DeclaredName(m.Object, scope, analysis);
             if (objType is not null && analysis.BaseTypeName(objType) != objType)
-                node = m.Object; // refined-alias unwrap inserted by the rewriter
+                node = m.Object; // an alias's `.Value` reads its base value
             else
                 break; // a real `.Value` field (or unresolvable) — keep it
         }

@@ -1083,11 +1083,9 @@ public class TransitionChainGeneratorTests
 
     /// <summary>
     /// A <c>match</c> over a source's whole binding in a union's own block
-    /// encodes as any other match (#744; Codex 4421475692 follow-up): its
-    /// arms were left bare, because the rewrite did not resolve the union a
-    /// case binder names a case of, and the chain encoder refused every arrow
-    /// of the transition (TRULIC3006, "match arm pattern `CallExpr` is not
-    /// encoded"). Its payload is the one the source's other readings read, so
+    /// encodes as any other match (#744): each arm resolves the union a case
+    /// binder names a case of, where an unresolved arm would refuse every
+    /// arrow of the transition (TRULIC3006). Its payload is the one the source's other readings read, so
     /// a second arrow whose guard repeats the first is never taken.
     /// </summary>
     [Theory]

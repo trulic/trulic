@@ -1374,8 +1374,8 @@ shape Acct {
     }
 
     // ------------------------------------------------------------------
-    // The `self.<field>` normalization must fire ONLY for the rewriter's
-    // synthetic transition handle, never for a genuine in-scope `self` binding
+    // The `self.<field>` normalization must fire ONLY where `self` names the
+    // transition's state, never for a genuine in-scope `self` binding
     // (`self` is not a reserved word). Stripping a real `self.Amount` would drop
     // the `a == self.Amount` equality and the guard that narrows the column → a
     // dead row reads reachable (silent pass) or the table falsely Refuses.
@@ -2227,8 +2227,8 @@ pure Route(s: Status): Integer {
     }
 
     // ------------------------------------------------------------------
-    // A real `.Value` field must not be mistaken for the
-    // refined-alias unwrap the rewriter inserts.
+    // A real `.Value` field must not be mistaken for an alias's
+    // `.Value` unwrap.
     // ------------------------------------------------------------------
 
     [Fact]
@@ -3581,8 +3581,8 @@ pure Route(s: Zone): Boolean {
     }
 
     // ------------------------------------------------------------------
-    // The module-VC rewriter runs WITH the full module
-    // set so an imported union's variant pattern is owner-qualified; without it
+    // The module VCs bind WITH the full module set so an
+    // imported union's variant pattern resolves to its owner; without it
     // an imported `Bumped` stays bare, hits the poisoned bare-name payload index,
     // and a nested `table(payload)` Refuses instead of typing the variant field.
     // ------------------------------------------------------------------
@@ -3930,8 +3930,8 @@ shape Dash {
     }
 
     // ------------------------------------------------------------------
-    // A POSITIONAL match arm (`Bumped(amount)`, which the
-    // rewriter leaves unqualified) recovers its owner from the match subject's
+    // A POSITIONAL match arm (`Bumped(amount)`, written
+    // unqualified) recovers its owner from the match subject's
     // scope type, so a colliding bare variant name doesn't un-type the payload.
     // The residual is only NON-identifier subjects (still need inference).
     // ------------------------------------------------------------------
@@ -4559,8 +4559,8 @@ pure Route(e: SomeUnion): Integer {
 }
 ");
         // Both unions declare a `Bumped` of differing payload, so the bare-name
-        // index is poisoned. The subject `e: SomeUnion` lets the rewriter qualify
-        // the named pattern to `SomeUnion.Variants.Bumped`, so `a` types from
+        // index is poisoned. The subject `e: SomeUnion` resolves the named
+        // pattern to `SomeUnion`'s `Bumped`, so `a` types from
         // SomeUnion's Integer field and the [0,10) gap is Failed — not Refused.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);

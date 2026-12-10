@@ -1700,9 +1700,6 @@ internal sealed class ModuleAnalysis
     internal VariantDomain? ErrorDomainOf(RejectionHandling handling) =>
         RejectionSites.ErrorDomainOf(handling, _moduleLookup);
 
-    internal (VariantDomain Owner, string Kind)? RerootedKind(RejectionHandling handling, AstNode pattern) =>
-        RejectionSites.RerootedKind(handling, pattern, _moduleLookup);
-
     internal VariantDomains.InjectionScope VariantInjectionScope()
     {
         if (Volatile.Read(ref _variantInjectionScope) is { } cached) return cached;

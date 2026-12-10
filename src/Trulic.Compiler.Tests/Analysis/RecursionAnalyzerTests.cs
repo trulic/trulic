@@ -213,10 +213,9 @@ public class RecursionAnalyzerTests
     [Fact]
     public void UfcsCall_StillCountsAsRecursion()
     {
-        // UFCS form: `n.Loop()` desugars to `Loop(n)`. The recursion
-        // analyzer runs before UfcsRewriter, so it sees the pre-rewrite
-        // `CallExpr(MemberAccessExpr(...))` form. The fix in this commit
-        // teaches it to follow UFCS targets.
+        // UFCS form: `n.Loop()` calls `Loop(n)`. The analyzer reads the
+        // written `CallExpr(MemberAccessExpr(...))` and follows the receiver
+        // call to its function.
         var diags = AnalyzeSources("""
             module Test.Rec
             pure Loop(n: Integer): Integer {

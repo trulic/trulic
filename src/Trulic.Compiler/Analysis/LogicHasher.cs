@@ -168,23 +168,19 @@ public static partial class LogicHasher
 
     private const string LegacyIsPublicName = "IsPublic";
 
+    // A retired record-construction flag that was always false; its text keeps every recorded hash.
+    private const string LegacyOptionAliasWrapName = "OptionAliasWrap";
+    private const string LegacyOptionAliasWrapText = LegacyOptionAliasWrapName + "=False;";
+
     private static readonly HashSet<string> SkippedPropertyNames = new(StringComparer.Ordinal)
     {
         "EqualityContract",
-        "Handling",
         "StartsFromState",
         "VerifyBlocks",
         "ForallBlocks",
         "Examples",
         "Fulfills",
         "StatedRationale",
-        "EnteredCase",
-        "SubjectIsBoolean",
-        "SubjectIsScalar",
-        "CoverageDomain",
-        "EmissionSubjectType",
-        "EmissionColumnTypes",
-        "ColumnCoverageDomains",
         "SpelledIs",
         nameof(Block.IsElseIf),
     };
@@ -263,6 +259,7 @@ public static partial class LogicHasher
                 var legacyIsPublic = node is FunctionDecl function
                     ? function.Visibility != Visibility.Internal
                     : (bool?)null;
+                var legacyOptionAliasWrap = node is ConstructExpr;
                 foreach (var prop in propertiesOf(node.GetType()))
                 {
                     if (legacyIsPublic is { } isPublic && prop.AfterLegacyIsPublic)
@@ -270,6 +267,11 @@ public static partial class LogicHasher
                         sb.Append(LegacyIsPublicName).Append('=');
                         Normalize(isPublic, sb, propertiesOf, intercepted, facts);
                         legacyIsPublic = null;
+                    }
+                    if (legacyOptionAliasWrap && prop.AfterLegacyOptionAliasWrap)
+                    {
+                        sb.Append(LegacyOptionAliasWrapText);
+                        legacyOptionAliasWrap = false;
                     }
                     if (prop.IsVisibility)
                         continue;
@@ -287,6 +289,8 @@ public static partial class LogicHasher
                     sb.Append(LegacyIsPublicName).Append('=');
                     Normalize(trailing, sb, propertiesOf, intercepted, facts);
                 }
+                if (legacyOptionAliasWrap)
+                    sb.Append(LegacyOptionAliasWrapText);
                 sb.Append('}');
                 break;
             case string s:
@@ -434,6 +438,7 @@ public static partial class LogicHasher
         internal readonly bool IsMoreRejects;
         internal readonly bool IsSpecification;
         internal readonly bool AfterLegacyIsPublic;
+        internal readonly bool AfterLegacyOptionAliasWrap;
         internal readonly Func<object, object?> Get;
 
         internal PropAccessor(PropertyInfo property)
@@ -445,6 +450,7 @@ public static partial class LogicHasher
             IsMoreRejects = Name == nameof(FunctionDecl.MoreRejects);
             IsSpecification = SpecificationPropertyNames.Contains(Name);
             AfterLegacyIsPublic = string.CompareOrdinal(Name, LegacyIsPublicName) > 0;
+            AfterLegacyOptionAliasWrap = string.CompareOrdinal(Name, LegacyOptionAliasWrapName) > 0;
             Get = CompileGetter(property);
         }
 

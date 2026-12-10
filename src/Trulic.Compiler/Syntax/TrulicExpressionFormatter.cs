@@ -125,7 +125,7 @@ internal static class TrulicExpressionFormatter
 
     private static string FormatConstruct(ConstructExpr ctor)
     {
-        // A bare `{ … }` names no type until the rewrite writes its slot's in.
+        // A bare `{ … }` names no type; the slot it fills gives it one.
         var typeName = ctor.Type.Name.Length == 0 ? "" : ctor.Type.Format() + " ";
         var written = ctor.WrittenAssignments ?? ctor.Assignments;
         if (written.Count == 0)

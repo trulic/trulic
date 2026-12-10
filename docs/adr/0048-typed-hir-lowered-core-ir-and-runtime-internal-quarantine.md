@@ -1,0 +1,47 @@
+---
+status: accepted
+date: 2026-12-10
+---
+
+# Typed HIR and lowered Core IR; `Trulic.Runtime.Internal` quarantine
+
+## Context
+
+The compiler middle end typed a module, then ran a UFCS rewrite over it. The rewrite turned each receiver call into a plain call, qualified bare case names, and stamped its decisions on syntax nodes as `internal object?` fields: the coverage domain of a `match`, the rejection handling of a `match` over a rejecting call, the column types of a `table`, the case a `transitions` arrow enters. A cache of pre-rewrite typings and a binder-shadow renamer kept the two trees in step. Every consumer had to know which tree it read, and a pass that read the wrong one saw a different spelling of the same program. The C# emitter rebuilt each domain construct from the rewritten tree and kept per-body state in `[ThreadStatic]` fields.
+
+`Trulic.Runtime` also mixed two audiences in one namespace: the domain types a host uses (`Option<T>`, `Result<T, E>`, `DomainOutcome<T>`) and the helpers only generated code and the verification runtime call.
+
+## Decision
+
+The middle end has two tiers, and the syntax tree holds syntax only.
+
+```
+AST (written syntax + spans)
+  └─ HirBinder ─ HirTyping (one pass per module) → BoundFacts
+       └─ Typed HIR: BoundModule / BoundDecl / BoundExpr / BoundPattern
+            ├─ Analysis/, Docs/, Trulic.Lsp, Trulic.Verification (SMT encoder, sampler)
+            └─ CoreLowerer → Core IR: CoreModule / CoreDecision / CoreStateMachine
+                 └─ CodeGen/ (IndentedCodeWriter + CoreEmitContext) → C#
+```
+
+- **Typed HIR** (`Trulic.Compiler.Hir`). `HirBinder` binds each written module. `HirTyping` walks each expression root once and writes its decisions into the module's `BoundFacts`; `HirReader` is the scope walk that pass uses and that later readers use over a typed module. Each node keeps its written syntax and records its symbol, type, conversion, alias landing, receiver call and scope. Domain constructs stay nodes, so documentation and the language server never rebuild them. A decision about syntax is a `Hir/` record, such as `RejectionHandling`; `Ast/` has no semantic field.
+- **Core IR** (`Trulic.Compiler.CoreIr`). `CoreLowerer` lowers a `BoundModule` to explicit tests, bindings and state machines with unique locals. Every emitter writes each value of the C# from it on an `IndentedCodeWriter`, with per-body state in a `CoreEmitContext`. No compiler state is `[ThreadStatic]`.
+- **No rewrite.** Analysis, the logic hash, the SMT encoder and the emitters read the module as written and ask the typing what it leaves implicit (`BoundModule.ReceiverFunctionCall`, the case a pattern names, what a `match` decides). `Analysis/` and `Docs/` do not reference `CodeGen/`; a fact both need lives in `Naming/` or `Lowering/`.
+- **Runtime quarantine.** The top-level `Trulic.Runtime` namespace holds host-facing domain types only. The helpers generated code calls, the markers it implements and the verification plumbing live under `Trulic.Runtime.Internal`, marked `[EditorBrowsable(EditorBrowsableState.Never)]`. `PublicAPI.Shipped.txt` and the public API analyzer pin the surface; `RuntimeAbiTests` pins what the top-level namespace exports ([architecture §6](../architecture.md#6-runtime-abi)).
+
+This updates [ADR-0030](0030-a-call-head-is-a-spelling-not-a-call.md), which described consumers that ran before or after the rewrite.
+
+## Alternatives rejected
+
+- **Keep the rewrite and stamp its decisions on syntax.** Two trees of one program gave each consumer a tier to choose, and `object?` stamps hid the type of each decision from the compiler.
+- **Emit C# from the Typed HIR.** The emitters then decide how a `match`, a `table` or a `transitions` block runs, and each one decides it again. Core IR decides it once.
+- **One IR for every reader.** Documentation and the language server need the domain construct as written; the emitter needs it lowered. Each tier serves one of the two.
+- **`InternalsVisibleTo` for generated code.** A host assembly has an arbitrary name, so the runtime cannot name it. A public type the editor hides is the narrowest surface generated code can call.
+
+## Consequences
+
+- A pass reads one tree. `Ast/` changes only with the grammar or a span.
+- The SMT encoder and the conjecture sampler read the Typed HIR over the written module (`Smt/EngineModules`), not the Core IR. Encoding from the Core IR is Wave 3 work (#1649).
+- `TransitionDecoration.Expand` still folds each decorating `transitions on` block into its host before typing. It is a fold of syntax, and it shares the written clause nodes.
+- A pipeline that builds its own analyses, such as the emitter, types its modules again.
+- `LogicHasher` hashes the public properties of the written tree. Removing a public property changes every hash that contains its node, so a retired property whose value was constant keeps its text in the hash (`OptionAliasWrap`), and recorded mutation evidence stays valid.

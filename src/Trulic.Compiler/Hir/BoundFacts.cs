@@ -647,8 +647,6 @@ internal sealed class BoundFacts
         {
             MemberAccessExpr { Object: IdentifierExpr { Name: "self", End: null } } =>
                 new(typeof(IdentifierExpr), node.Location, node.End, 0),
-            QualifiedIdentifierExpr { QualifiesABareName: true } =>
-                new(typeof(IdentifierExpr), node.Location, node.End, 0),
             _ => new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0),
         };
     }

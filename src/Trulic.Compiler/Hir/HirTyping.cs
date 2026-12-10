@@ -5221,9 +5221,7 @@ internal sealed partial class HirTyping
                         ? errors
                         : subject;
                 var start = _holes.Count;
-                _kindArmOf = KindArm(form, arm);
                 Pattern(arm.Pattern, armSubject, binders, bodySite);
-                _kindArmOf = null;
                 contexts.Add((arm, binders, armEnv, bodySite, armSubject, start, _holes.Count));
             }
             var live = new HashSet<AstNode>(
@@ -5238,9 +5236,7 @@ internal sealed partial class HirTyping
                 Retract(context.Start, context.End);
                 _deadArm = true;
                 _patternEnv = env;
-                _kindArmOf = KindArm(form, context.Arm);
                 Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
-                _kindArmOf = null;
             }
             _deadArm = outerDead;
             foreach (var context in contexts)
@@ -5429,24 +5425,6 @@ internal sealed partial class HirTyping
 
         private bool _deadArm;
 
-        private RejectionHandling? _kindArmOf;
-
-        private RejectionHandling? KindArm(RejectionHandling? form, MatchArm arm) =>
-            form is not null && arm.Pattern is not IdentifierExpr { Name: "_" } && !RejectionSites.IsValueArm(form, arm.Pattern, _analysis)
-                ? form
-                : null;
-
-        private Symbol? RerootedKind(AstNode pattern)
-        {
-            if (_kindArmOf is null || _analysis.RerootedKind(_kindArmOf, pattern) is not { } named)
-                return null;
-            if (named.Owner.IsAliasRejection)
-                return new Symbol.Member(null, named.Kind);
-            return _analysis.BindTypeIn(TypeRef.Simple(named.Owner.Name), named.Owner.DeclaringModule) is { } owner
-                ? new Symbol.Variant(owner, named.Kind)
-                : null;
-        }
-
         private (CallExpr Call, IdentifierExpr Name)? _caseName;
 
         private (Symbol.Variant Case, BoundType? CaseType)? GenericTypeCaseHead(TypeRef written, BoundType? subject)
@@ -5554,7 +5532,7 @@ internal sealed partial class HirTyping
                         Hole(binder, follows ? null : $"the type of `{binder.Name}` cannot be inferred here");
                     return;
                 case IdentifierExpr or QualifiedIdentifierExpr:
-                    if ((typer.ResolvePattern(pattern, subject) ?? RerootedKind(pattern)) is { } symbol)
+                    if (typer.ResolvePattern(pattern, subject) is { } symbol)
                     {
                         _typed.RecordSymbol(pattern, symbol);
                         _typed.RecordType(pattern, symbol is Symbol.Variant variant ? variant.Owner : subject);
@@ -5688,9 +5666,6 @@ internal sealed partial class HirTyping
                         : typer.ResolvePattern(
                             construct.Type.Name.Contains('.')
                                 ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
-                                {
-                                    ReRootedOnTheSubjectUnion = construct.HolderWrittenByTheRewrite,
-                                }
                                 : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
                             subject) as Symbol.Variant;
                     var variantHead = _analysis.ConstructType(construct.Type) is null
@@ -6132,9 +6107,6 @@ internal sealed partial class HirTyping
                 CallExpr call => call.Target,
                 ConstructExpr construct => construct.Type.Name.Contains('.')
                     ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
-                    {
-                        ReRootedOnTheSubjectUnion = construct.HolderWrittenByTheRewrite,
-                    }
                     : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
                 _ => matched,
             };
@@ -6303,14 +6275,13 @@ internal sealed partial class HirTyping
     private Symbol.Variant? OwnerQualifiedVariant(QualifiedIdentifierExpr path, BoundType? slot)
     {
         var parts = path.Parts;
-        var rewritten = path.ReRootedOnTheSubjectUnion;
         if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
-            || !rewritten && _analysis.NamesCaseAsWritten(parts))
+            || _analysis.NamesCaseAsWritten(parts))
             return null;
         IReadOnlyList<string> spelled = [.. parts.Take(parts.Count - 2), parts[^1]];
         return (SlotVariant(spelled, slot)
                 ?? ResolvePath(spelled, ImmutableDictionary<string, Symbol>.Empty, null) as Symbol.Variant)
-            is { } variant && (rewritten || _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.IsEnum != true)
+            is { } variant && _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.IsEnum != true
             ? variant
             : null;
     }
