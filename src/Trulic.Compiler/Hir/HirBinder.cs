@@ -31,6 +31,14 @@ internal sealed partial class HirBinder
         IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
         new BoundModuleList(modules, diagnostics);
 
+    /// <summary>The typed IR of <paramref name="modules"/>, as <see cref="Bind(IReadOnlyList{ModuleDecl}, Func{IReadOnlyList{ModuleDiagnostic}})"/>,
+    /// read from <paramref name="analyses"/>, an analysis of <paramref name="view"/>: the modules with each decorating
+    /// block folded in sharing its written clauses, one per module of <paramref name="modules"/> and in its order.</summary>
+    internal static IReadOnlyList<BoundModule> Bind(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<ModuleDecl> view, ModuleAnalysisSet analyses,
+        Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
+        new BoundModuleList(modules, diagnostics, (view, analyses));
+
     /// <summary>The typed IR of <paramref name="module"/> bound over <paramref name="modules"/>, which need not
     /// contain it.</summary>
     public static BoundModule Bind(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
@@ -53,15 +61,19 @@ internal sealed partial class HirBinder
         private readonly Lazy<(IReadOnlyList<ModuleDecl> View, ModuleAnalysisSet Analyses)> _facts;
         private readonly Lazy<BoundModule>[] _bound;
 
-        public BoundModuleList(IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics)
+        public BoundModuleList(
+            IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics,
+            (IReadOnlyList<ModuleDecl> View, ModuleAnalysisSet Analyses)? typed = null)
         {
             _modules = [.. modules];
             _diagnostics = diagnostics;
-            _facts = new(() =>
-            {
-                var view = TransitionDecoration.Expand(_modules, shareWrittenClauses: true);
-                return (view, ModuleAnalysisSet.Build(view));
-            });
+            _facts = typed is { } known
+                ? new(() => known)
+                : new(() =>
+                {
+                    var view = TransitionDecoration.Expand(_modules, shareWrittenClauses: true);
+                    return (view, ModuleAnalysisSet.Build(view));
+                });
             _bound = new Lazy<BoundModule>[_modules.Length];
             for (var i = 0; i < _bound.Length; i++)
             {

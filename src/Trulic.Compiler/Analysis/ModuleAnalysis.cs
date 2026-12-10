@@ -80,20 +80,10 @@ internal sealed class ModuleAnalysis
             lock (_typingGate)
             {
                 if (_typed is not null) return _typed;
-                if (Binding.TypedTables.Find(this) is { } shared)
-                {
-                    AdoptBoundTypes(shared.BoundTypes);
-                    System.Threading.Volatile.Write(ref _typed, shared.Table);
-                    return shared.Table;
-                }
                 _typingThread = Environment.CurrentManagedThreadId;
                 try
                 {
                     var typed = HirTyping.Type(_module, this);
-                    var kept = Binding.TypedTables.Keep(this, new(typed, BoundTypesSnapshot()));
-                    if (!ReferenceEquals(kept.Table, typed))
-                        AdoptBoundTypes(kept.BoundTypes);
-                    typed = kept.Table;
                     System.Threading.Volatile.Write(ref _typed, typed);
                     return typed;
                 }
@@ -123,14 +113,6 @@ internal sealed class ModuleAnalysis
                 _typingThread = 0;
             }
         }
-    }
-
-    internal IReadOnlyCollection<BoundType> BoundTypesSnapshot() => [.. _boundTypes.Values];
-
-    private void AdoptBoundTypes(IReadOnlyCollection<BoundType> boundTypes)
-    {
-        foreach (var bound in boundTypes)
-            _boundTypes.TryAdd(bound.Type, bound);
     }
 
     internal IReadOnlyList<ModuleDecl> BuiltOver { get; private init; } = [];

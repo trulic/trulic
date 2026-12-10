@@ -1007,9 +1007,9 @@ public sealed class SemanticAnalyzer
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
         AnalysisResult? analysed = null;
-        var hir = Hir.HirBinder.Bind(inputs, () => analysed is { } done
+        IReadOnlyList<ModuleDiagnostic> Reported() => analysed is { } done
             ? done.ModuleDiagnostics
-            : throw new System.InvalidOperationException("BoundModule.Diagnostics cannot be read before analysis completes."));
+            : throw new System.InvalidOperationException("BoundModule.Diagnostics cannot be read before analysis completes.");
 
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
@@ -1032,7 +1032,9 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckWrittenParameters(module));
         moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
-        modules = TransitionDecoration.Expand(modules);
+        // The typed IR reads the analysis' typing when every module is analysed as written.
+        var analysedAsWritten = modules.Count == inputs.Count && modules.Select((module, i) => ReferenceEquals(module, inputs[i])).All(same => same);
+        modules = TransitionDecoration.Expand(modules, shareWrittenClauses: true);
 
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, ExternModuleAnalyzer.Analyze(module));
@@ -1132,6 +1134,9 @@ public sealed class SemanticAnalyzer
         moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(modules));
 
         var writtenAnalyses = ModuleAnalysisSet.Build(modules);
+        var hir = analysedAsWritten
+            ? Hir.HirBinder.Bind(inputs, modules, writtenAnalyses, Reported)
+            : Hir.HirBinder.Bind(inputs, Reported);
 
         var slotOwnerArray = new (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping)[modules.Count];
         if (modules.Count >= 4)

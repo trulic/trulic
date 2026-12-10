@@ -1827,15 +1827,15 @@ public class ValueMatchExhaustivenessTests
     {
         var expected = new Dictionary<string, (int Computations, long Rows)>(StringComparer.Ordinal)
         {
-            ["recursive-product"] = (16, 32),
-            ["recursive-wildcard"] = (16, 32),
-            ["boolean-product"] = (16, 52),
-            ["boolean-each-field"] = (16, 926),
-            ["dag-domain"] = (16, 16),
-            ["literal-prefix-800"] = (19, 15_219),
-            ["literal-prefix-1600"] = (19, 30_419),
-            ["range-prefix-800"] = (19, 15_219),
-            ["closing-first"] = (19, 30_020),
+            ["recursive-product"] = (28, 56),
+            ["recursive-wildcard"] = (20, 40),
+            ["boolean-product"] = (28, 88),
+            ["boolean-each-field"] = (28, 1_514),
+            ["dag-domain"] = (20, 20),
+            ["literal-prefix-800"] = (21, 16_821),
+            ["literal-prefix-1600"] = (21, 33_621),
+            ["range-prefix-800"] = (21, 16_821),
+            ["closing-first"] = (21, 33_022),
         };
         var cases = new TheoryData<string, string, int, long>();
         foreach (var row in CoveragePerformanceCases())
