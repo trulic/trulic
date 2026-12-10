@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -251,7 +252,7 @@ public static class VariantConstructionAnalyzer
     /// <summary>
     /// Which case a payload construction names, read from the typed table
     /// (#1374). A construction's case is the one its head's typed owner
-    /// declares (<see cref="Binding.TypedModule.TypeOf"/> of the head: the
+    /// declares (<see cref="BoundFacts.TypeOf"/> of the head: the
     /// slot's union for a bare case, the owner a qualifier and type resolve to
     /// together for a qualified one, the case
     /// <see cref="RejectionHeads.JudgeUnclosed"/> resolves for a check's head no
@@ -265,7 +266,7 @@ public static class VariantConstructionAnalyzer
     /// the typed IR, which the emitters write from; the undefined-reference
     /// rule for a bare call target reads the same symbol
     /// (<c>UndefinedReferenceAnalyzer.CheckCallTarget</c>).
-    /// <c>Binding.Typer.PayloadCase</c> derives the case while it builds the
+    /// <c>HirTyping.PayloadCase</c> derives the case while it builds the
     /// table, which no reader of the table can do.
     /// </para>
     /// <para>

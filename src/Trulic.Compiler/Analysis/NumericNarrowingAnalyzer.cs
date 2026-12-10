@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -1199,7 +1200,7 @@ public static class NumericNarrowingAnalyzer
                      && ctx.Analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
             {
                 for (var i = 0; i < application.Arguments.Count; i++)
-                    if (Binding.Typer.PositionalRowSlot(underTest, i) is ({ } type, var name, var kind))
+                    if (HirTyping.PositionalRowSlot(underTest, i) is ({ } type, var name, var kind))
                         CheckValue(application.Arguments[i], type, ctx,
                             Binding.RowSlot.SourceIn(kind, name, $"function '{underTest.Name}'"));
                 break;
@@ -1470,7 +1471,7 @@ public static class NumericNarrowingAnalyzer
     {
         if (ctx.Analysis is not { } analysis)
             return false;
-        var joined = Binding.Typer.JoinTypes(ResultFlow.Leaves(initializer), analysis.Typed.TypeOf, analysis.Typed, analysis);
+        var joined = HirTyping.JoinTypes(ResultFlow.Leaves(initializer), analysis.Typed.TypeOf, analysis.Typed, analysis);
         return joined is null || analysis.Typed.IsReadMerge(initializer)
             ? Lists(null) || joined is not null && Lists(joined)
             : Lists(joined);
@@ -1508,9 +1509,9 @@ public static class NumericNarrowingAnalyzer
             analysis,
             ctx.BindersAt(list),
             analysis.Typed.HasNoSlot(list)
-                ? Binding.Typer.JoinTypes(list.Elements, analysis.Typed.TypeOf, analysis.Typed, analysis)
+                ? HirTyping.JoinTypes(list.Elements, analysis.Typed.TypeOf, analysis.Typed, analysis)
                 : null);
-        if (composition.Kind != ExpressionTypes.ListCompositionKind.Conflict)
+        if (composition.Kind != HirReader.ListCompositionKind.Conflict)
             return;
 
         var names = composition.ElementTypes

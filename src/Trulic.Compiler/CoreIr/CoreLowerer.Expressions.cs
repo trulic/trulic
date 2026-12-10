@@ -487,7 +487,7 @@ internal sealed partial class CoreLowerer
             || member.Arity != call.Arguments.Length
             || call.Syntax is not CallExpr written)
             return null;
-        var failure = TemporalRejectionSites.RulesOut(member, written, _analysis.Typed) ? CoreCheckFailure.None
+        var failure = TemporalRejectionSites.RulesOut(member, written, _module.Facts) ? CoreCheckFailure.None
             : ReferenceEquals(_scope.HandlingSubject, call.Syntax) ? CoreCheckFailure.Handled
             : _scope.Channels is not null && _scope.LambdaDepth == 0 ? CoreCheckFailure.RejectsToCaller
             : CoreCheckFailure.Throws;

@@ -2,6 +2,7 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -722,7 +723,7 @@ public sealed class SemanticAnalyzer
             var fullRewrittenMod = rewrittenSkelMod with { Declarations = fullDecls };
             var fullRewrittenModules = (ModuleDecl[])context.BaselineModules.Clone();
             fullRewrittenModules[changedModuleIndex] = fullRewrittenMod;
-            var overlayTyped = TypedModule.CreateOverlay(
+            var overlayTyped = BoundFacts.CreateOverlay(
                 fullRewrittenMod, analysis.Typed, baseEntry.RewrittenAnalysis.Typed, primaryOnlyNodes);
             var fullAnalysis = baseAnalysis.WithRewrittenSingleFunction(
                 fullRewrittenMod, fullRewrittenModules, fullFn, paramsPermuted: false, prebuiltTyped: overlayTyped);

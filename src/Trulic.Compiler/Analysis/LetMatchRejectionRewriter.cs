@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -149,7 +150,7 @@ public static class LetMatchRejectionRewriter
     }
 
     private static void CountLetReads(
-        AstNode node, TypedModule typed, Dictionary<LetStatement, int> uses)
+        AstNode node, BoundFacts typed, Dictionary<LetStatement, int> uses)
     {
         if (node is IdentifierExpr or QualifiedIdentifierExpr && typed.LetReadBy(node) is { } binding)
             uses[binding] = uses.TryGetValue(binding, out var count) ? count + 1 : 1;

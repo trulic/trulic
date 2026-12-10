@@ -301,7 +301,7 @@ internal sealed class UfcsRewriter
             ?? VariantDomains.BuildIndex(module, allModules, moduleLookup);
         _variantDomains = variantDomains;
 
-        _visibleModuleQualifiers = ModuleQualifiers(module);
+        _visibleModuleQualifiers = ImportBindings.ModuleQualifiers(module);
 
         var scopeLookup = moduleLookup
             ?? (allModules is not null ? ModuleVisibility.BuildModuleLookup(allModules) : null);
@@ -2900,14 +2900,6 @@ internal sealed class UfcsRewriter
                 Add(a, owner);
 
         return new AliasScope(visible, poisoned);
-    }
-
-    internal static HashSet<string> ModuleQualifiers(ModuleDecl module)
-    {
-        var qualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-        foreach (var import in module.Imports)
-            qualifiers.UnionWith(ImportBindings.QualifiersOf(import));
-        return qualifiers;
     }
 
     internal static IReadOnlyCollection<string> VisibleReceiverCallees(

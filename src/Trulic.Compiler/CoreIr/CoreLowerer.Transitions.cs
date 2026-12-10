@@ -209,7 +209,7 @@ internal sealed partial class CoreLowerer
                 ?? (expanded is not null && i < expanded.Parameters.Length ? expanded.Parameters[i] : null);
             parameters.Add(i >= lent && own is not null
                 ? Declare(own.Name, own.Type.Type, CoreLocalKind.Parameter, own.Syntax)
-                : Declare(written.Name, _analysis.Typed.TypeOf(written.Type) ?? _analysis.BindType(written.Type), CoreLocalKind.Parameter, key: null));
+                : Declare(written.Name, _module.Facts.TypeOf(written.Type) ?? _analysis.BindType(written.Type), CoreLocalKind.Parameter, key: null));
         }
         if (!folded.Arrows.Any(arrow => arrow.Inherited))
             return new CoreOperation(

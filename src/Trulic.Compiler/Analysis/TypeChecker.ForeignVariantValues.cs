@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -596,7 +597,7 @@ public sealed partial class TypeChecker
                 WithRules(ValueRules.All, () =>
                 {
                     for (var i = 0; i < call.Arguments.Count; i++)
-                        if (Binding.Typer.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
+                        if (HirTyping.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
                             CheckValueAgainst(
                                 call.Arguments[i], type,
                                 Binding.RowSlot.SourceIn(kind, slotName, $"function '{underTest.Name}'"), scope);

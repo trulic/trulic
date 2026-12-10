@@ -97,11 +97,13 @@ public static class BytesMembers
     }
 
     internal static bool ReceiverIsAByteString(
-        AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis);
-        return declared is not null && AliasHops(declared, analysis) >= 0;
-    }
+        AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        NamesAByteString(ExpressionTypes.TypeNameOf(receiver, scope, analysis), analysis);
+
+    /// <summary>Whether <paramref name="declared"/>, the type name a receiver is declared with, is
+    /// <c>ByteString</c> or an alias of it.</summary>
+    internal static bool NamesAByteString(string? declared, ModuleAnalysis analysis) =>
+        declared is not null && AliasHops(declared, analysis) >= 0;
 
     private static bool IsCandidate(AstNode node) =>
         node is MemberAccessExpr

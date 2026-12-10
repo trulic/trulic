@@ -41,15 +41,19 @@ internal sealed class BoundModule
         _diagnostics = new(diagnostics);
         ReferencedTypes = referencedTypes;
         Analysis = analysis;
+        Facts = analysis.Facts;
         _bySyntax = bySyntax;
         _slotted = slotted;
         _rootValues = rootValues;
         _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)]);
-        _scopes = new(() => BoundScopes.Of(analysis));
+        _scopes = new(() => BoundScopes.Of(Facts, analysis));
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
     }
 
     public ModuleDecl Syntax { get; }
+
+    /// <summary>What the binder's typing pass decided at each node of this module.</summary>
+    internal BoundFacts Facts { get; }
 
     public string Name => Syntax.Name;
 
@@ -214,19 +218,19 @@ internal sealed class BoundModule
     /// it establishes: the names in scope with their types, the conditions that hold on the path, and the values of
     /// the <c>let</c>s and binders above it.</summary>
     public IReadOnlyList<BoundSite> SitesIn(CodeRoot root, Func<AstNode, bool> select) =>
-        BoundSites.Collect(root, Analysis, select);
+        HirReader.After.Collect(root, Analysis, select);
 
     /// <summary>The names <paramref name="root"/> binds below itself: its <c>let</c>s, lambda parameters and pattern
     /// binders.</summary>
     public ISet<string> BindersUnder(AstNode root, IReadOnlyDictionary<string, string> scope) =>
-        BoundSites.BindersUnder(root, scope, Analysis);
+        HirReader.After.BindersUnder(root, scope, Analysis);
 
     /// <summary>A decision-table column <paramref name="input"/> read at a site with <paramref name="scope"/>: the type
     /// name it is declared with, and the column as written for a label. A <c>self.</c> field read names the field.</summary>
     public (string? TypeName, string Label) TableColumn(AstNode input, IReadOnlyDictionary<string, string> scope)
     {
-        var node = ExpressionTypes.PeelValueAccess(input, scope, Analysis);
-        return (ExpressionTypes.TypeNameOf(node, scope, Analysis), ExpressionTypes.DescribeInput(node));
+        var node = HirReader.After.PeelValueAccess(input, scope, Analysis);
+        return (HirReader.After.TypeNameOf(node, scope, Analysis), HirReader.DescribeInput(node));
     }
 
     public BoundPattern? Pattern(AstNode syntax) => Node(syntax) as BoundPattern;
@@ -240,13 +244,13 @@ internal sealed class BoundModule
     /// in scope, so two names written at one place, as a rewrite writes them, keep their own types.</summary>
     public BoundType? PathPrefixTypeOf(QualifiedIdentifierExpr path, int parts) =>
         (parts == 1 && ScopeAt(path) is { } scope ? NamedType(scope, path.Parts[0]) : null)
-        ?? Analysis.Typed.PathPrefixTypeOf(path.Location, parts);
+        ?? Facts.PathPrefixTypeOf(path.Location, parts);
 
     /// <summary>The case the first parts of <paramref name="path"/> name, such as <c>Code.Low</c> in
     /// <c>Code.Low.Message</c>, with the error that declares it; null when no prefix names a case.</summary>
     public (int Parts, BoundVariantSymbol Case)? PathPrefixCaseOf(QualifiedIdentifierExpr path)
     {
-        if (Analysis.Typed.PathPrefixCaseOf(path.Location) is not { } prefix)
+        if (Facts.PathPrefixCaseOf(path.Location) is not { } prefix)
             return null;
         var @case = new BoundVariantSymbol(prefix.Case.Owner, prefix.Case.Name);
         var named = new QualifiedIdentifierExpr([.. path.Parts.Take(prefix.Parts)], path.Location);
@@ -311,7 +315,7 @@ internal sealed class BoundModule
     /// <summary>The type of <paramref name="member"/> on a value of <paramref name="owner"/>, including the
     /// <c>Value</c> of an alias.</summary>
     public BoundType? MemberTypeOf(BoundType owner, string member) =>
-        Analysis.MemberTypeOf(owner, member) ?? ExpressionTypes.AliasValue(owner, member, Analysis);
+        Analysis.MemberTypeOf(owner, member) ?? HirReader.AliasValue(owner, member, Analysis);
 
     /// <summary>Every <c>let</c> written without a type, with the type it has, in source order.</summary>
     public IEnumerable<BoundLet> UnannotatedLets() =>

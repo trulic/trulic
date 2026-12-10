@@ -30,24 +30,24 @@ internal sealed partial class HirBinder
     private BoundExpr Wrap(AstNode node, BoundExpr bound)
     {
         var wrapped = bound;
-        if (_typed.Unwraps(node) && bound.Type is { } payload)
+        if (_facts.Unwraps(node) && bound.Type is { } payload)
             wrapped = new BoundPresentRead(node, payload, bound, _analysis.BuiltInType("Option", [payload], node.Location));
-        if (_typed.HasConversionEntry(node) && ConversionOf(_typed.ConversionAt(node)) is { } conversion)
-            wrapped = new BoundConversion(node, _typed.SlotAt(node) ?? bound.Type, wrapped, conversion);
+        if (_facts.HasConversionEntry(node) && ConversionOf(_facts.ConversionAt(node)) is { } conversion)
+            wrapped = new BoundConversion(node, _facts.SlotAt(node) ?? bound.Type, wrapped, conversion);
         var elementLandings = LandingSites.StoredContainerLandingsAt(node, _analysis);
         var landings = LandingSites.ConversionLandingsAt(node, _analysis);
         if (wrapped is not (BoundConversion or BoundLanding) && elementLandings.Count == 0 && landings.Count == 0
-            && (_typed.SlotAt(node) ?? _typed.MisfitSlotAt(node)) is { } slot && wrapped.Type is { } own && !ModuleAnalysis.SameType(own, slot)
+            && (_facts.SlotAt(node) ?? _facts.MisfitSlotAt(node)) is { } slot && wrapped.Type is { } own && !ModuleAnalysis.SameType(own, slot)
             && ConversionLattice.IsStoredContainer(own, _analysis) && ConversionLattice.IsStoredContainer(slot, _analysis))
             wrapped = new BoundConversion(node, slot, wrapped, new BoundConversionKind.Contents());
         if (elementLandings.Count > 0)
             wrapped = new BoundLanding(
-                node, _typed.SlotAt(node) ?? _typed.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
+                node, _facts.SlotAt(node) ?? _facts.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
                 [.. elementLandings.Select(landing => new BoundLandingAlias(landing.Declaring.Name, landing.Alias.Name))],
                 ContainerElements: true);
         if (landings.Count > 0)
             wrapped = new BoundLanding(
-                node, _typed.SlotAt(node) ?? _typed.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
+                node, _facts.SlotAt(node) ?? _facts.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
                 [.. landings.Select(landing => new BoundLandingAlias(landing.Declaring.Name, landing.Alias.Name))]);
         if (!ReferenceEquals(wrapped, bound) && !_slotted.ContainsKey(node))
             _slotted[node] = wrapped;
@@ -67,11 +67,11 @@ internal sealed partial class HirBinder
         _ => null,
     };
 
-    private BoundType? TypeOf(AstNode node) => _typed.TypeOf(node);
+    private BoundType? TypeOf(AstNode node) => _facts.TypeOf(node);
 
-    private BoundSymbol? SymbolOf(AstNode node) => InContext(SymbolFrom(_typed.SymbolOf(node)), node);
+    private BoundSymbol? SymbolOf(AstNode node) => InContext(SymbolFrom(_facts.SymbolOf(node)), node);
 
-    private BoundSymbol? PathHeadOf(QualifiedIdentifierExpr path) => InContext(SymbolFrom(_typed.PathHeadSymbolOf(path)), node: null);
+    private BoundSymbol? PathHeadOf(QualifiedIdentifierExpr path) => InContext(SymbolFrom(_facts.PathHeadSymbolOf(path)), node: null);
 
     /// <summary><paramref name="symbol"/> as the declaration being bound reads it. A record's check reads the record's
     /// fields, and a body reads the capabilities its declaration uses; the typing gives both the parameters they lower
@@ -204,7 +204,7 @@ internal sealed partial class HirBinder
                 return new BoundList(node, type, [.. list.Elements.Select(BindExpr)]);
             case LambdaExpr lambda:
                 return new BoundLambda(node, type, lambda.Parameter,
-                    _typed.TryGetLambdaParameter(lambda, out var parameter) ? parameter : null, BindExpr(lambda.Body));
+                    _facts.TryGetLambdaParameter(lambda, out var parameter) ? parameter : null, BindExpr(lambda.Body));
             case RoundedExpr rounded:
                 return new BoundRounded(node, type, BindExpr(rounded.Operand), rounded.RoundingMode, rounded.DecimalPlaces,
                     rounded.Increment is null ? null : BindExpr(rounded.Increment));
@@ -257,7 +257,7 @@ internal sealed partial class HirBinder
 
     private BoundCall BindCall(CallExpr call, BoundType? type)
     {
-        var receiverType = _typed.ReceiverOf(call);
+        var receiverType = _facts.ReceiverOf(call);
         BoundSymbol? onCase = null;
         if (receiverType is null && CaseReceiverCall(call) is { } caseCall)
             (receiverType, onCase) = caseCall;
@@ -267,7 +267,7 @@ internal sealed partial class HirBinder
             : BindExpr(call.Target);
         var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
         var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;
-        var target = onCase ?? SymbolOf(call) ?? SymbolFrom(_typed.ReceiverFunctionOf(call)) ?? BoundModule.SymbolOf(Unwrap(callee));
+        var target = onCase ?? SymbolOf(call) ?? SymbolFrom(_facts.ReceiverFunctionOf(call)) ?? BoundModule.SymbolOf(Unwrap(callee));
         if (target is BoundVariantSymbol variant && WrittenErrorOwner(variant, call, _analysis) is { } errorOwner)
             target = variant with { Owner = errorOwner };
         // A built-in operation of the receiver's type, such as `code.startsWith("a")`: the call names no declaration,
@@ -305,7 +305,7 @@ internal sealed partial class HirBinder
     private (BoundType Receiver, BoundSymbol Function)? CaseReceiverCall(CallExpr call)
     {
         if (call.Target is not QualifiedIdentifierExpr { Parts.Count: > 2 } dotted
-            || _typed.PathPrefixCaseOf(dotted.Location) is not { } named
+            || _facts.PathPrefixCaseOf(dotted.Location) is not { } named
             || named.Parts != dotted.Parts.Count - 1
             || _analysis.ResolveBaseType(named.Case.Owner)?.Base is not { } owner)
             return null;
@@ -334,12 +334,12 @@ internal sealed partial class HirBinder
         var end = dotted.PartSpan(count - 1)?.End ?? new SourceLocation(
             dotted.Location.Line, dotted.Location.Column + string.Join(".", dotted.Parts.Take(count)).Length);
         var start = dotted.PartSpan(0)?.Start ?? dotted.Location;
-        var type = _typed.PathPrefixTypeOf(dotted.Location, count) ?? receiverType;
+        var type = _facts.PathPrefixTypeOf(dotted.Location, count) ?? receiverType;
         if (head is not (BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
             or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol))
         {
             // A case or an enum member named by every part but the last, such as `Color.Red.Describe()`.
-            if (count < 2 || _typed.PathPrefixCaseOf(dotted.Location) is not { } named || named.Parts != count)
+            if (count < 2 || _facts.PathPrefixCaseOf(dotted.Location) is not { } named || named.Parts != count)
                 return null;
             var member = new QualifiedIdentifierExpr([.. dotted.Parts.Take(count)], start) { End = end };
             return Register(new BoundPath(member, type, [.. member.Parts], head, new BoundVariantSymbol(named.Case.Owner, named.Case.Name)));
@@ -356,7 +356,7 @@ internal sealed partial class HirBinder
     private BoundMatch BindMatch(MatchExpr match, BoundType? type)
     {
         var subject = BindExpr(match.Subject);
-        var handling = _typed.HandlingOf(match) ?? match.Handling;
+        var handling = _facts.HandlingOf(match) ?? match.Handling;
         var subjectType = Unwrap(subject).Type;
         var arms = match.Arms.Select(arm => Register(new BoundMatchArm(
             arm,

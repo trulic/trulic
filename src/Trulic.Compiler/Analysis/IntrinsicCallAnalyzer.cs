@@ -12,7 +12,7 @@ public static class IntrinsicCallAnalyzer
         ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        var qualifiers = UfcsRewriter.ModuleQualifiers(module);
+        var qualifiers = ImportBindings.ModuleQualifiers(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))

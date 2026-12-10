@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -58,7 +59,7 @@ public static class ScalarMemberPatterns
             analysis);
     }
 
-    internal static bool MatchesEveryValue(AstNode pattern, Binding.TypedModule typed) =>
+    internal static bool MatchesEveryValue(AstNode pattern, BoundFacts typed) =>
         typed.ScalarPatternOf(pattern) is not null
         && ((ConstructExpr)pattern).Assignments.All(assignment =>
             assignment is FieldAssignment { Value: IdentifierExpr id }

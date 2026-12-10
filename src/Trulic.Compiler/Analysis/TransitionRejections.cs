@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -9,7 +10,7 @@ internal static class TransitionRejections
     internal const string NotAllowed = "NotAllowed";
 
     internal static IReadOnlyList<VariantDomain> BlockErrors(
-        TransitionsBlock block, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+        TransitionsBlock block, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         var errors = new List<VariantDomain>();
         void Add(VariantDomain? error)
@@ -33,7 +34,7 @@ internal static class TransitionRejections
     internal static VariantDomain? BlockError(TransitionsBlock block, ModuleAnalysis analysis) =>
         BlockErrors(block, analysis) is { Count: > 0 } errors ? errors[0] : null;
 
-    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         typed ??= analysis.Typed;
         if (ReadsAValue(payload, typed))
@@ -44,7 +45,7 @@ internal static class TransitionRejections
             : null;
     }
 
-    internal static VariantDomain? FactError(HandlesGroup group, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+    internal static VariantDomain? FactError(HandlesGroup group, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         typed ??= analysis.Typed;
         return FactChannelPayload(group, typed) is { } payload ? ErrorOf(payload, analysis, typed) : null;
@@ -63,7 +64,7 @@ internal static class TransitionRejections
         return bound is not null && FactError(group, analysis) is not null ? analysis.ResolveBaseType(bound)?.Base ?? bound : null;
     }
 
-    internal static AstNode? FactChannelPayload(HandlesGroup group, Binding.TypedModule typed) =>
+    internal static AstNode? FactChannelPayload(HandlesGroup group, BoundFacts typed) =>
         FactPayloads(group).FirstOrDefault(payload =>
             ReadsAValue(payload, typed) || RejectionForms.Resolve(payload) is { Owner: not null });
 
@@ -117,7 +118,7 @@ internal static class TransitionRejections
             .Select(payload => FieldPath(payload, analysis.Typed))
             .FirstOrDefault(path => path is not null);
 
-    private static string? FieldPath(AstNode value, Binding.TypedModule typed) => value switch
+    private static string? FieldPath(AstNode value, BoundFacts typed) => value switch
     {
         MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } access
             when typed.SymbolOf(self) is Binding.Symbol.Parameter => access.MemberName,
@@ -133,7 +134,7 @@ internal static class TransitionRejections
             ? error
             : null;
 
-    internal static bool ReadsAValue(AstNode payload, Binding.TypedModule typed) =>
+    internal static bool ReadsAValue(AstNode payload, BoundFacts typed) =>
         (payload is CallExpr call ? call.Target : payload) switch
         {
             MemberAccessExpr => true,

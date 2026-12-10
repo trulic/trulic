@@ -15,7 +15,7 @@ internal sealed partial class HirBinder
     {
         if (_bySyntax.TryGetValue(pattern, out var known) && known is BoundPattern existing)
             return existing;
-        var slot = _typed.PatternSlotOf(pattern) ?? inherited;
+        var slot = _facts.PatternSlotOf(pattern) ?? inherited;
         var type = TypeOf(pattern);
 
         var positions = ImmutableArray.CreateBuilder<BoundPatternPosition>();
@@ -36,7 +36,7 @@ internal sealed partial class HirBinder
         BoundPattern bound = pattern switch
         {
             IdentifierExpr { Name: "_" } => new BoundWildcardPattern(pattern, type, slot),
-            IdentifierExpr id when ExpressionTypes.IsValueName(id.Name) => new BoundBinderPattern(pattern, type, slot, id.Name, SymbolOf(id)),
+            IdentifierExpr id when HirReader.IsValueName(id.Name) => new BoundBinderPattern(pattern, type, slot, id.Name, SymbolOf(id)),
             IdentifierExpr id => Case(pattern, type, slot, id.Name, head: null, payload: []),
             QualifiedIdentifierExpr path => Case(pattern, type, slot, path.Parts[path.Parts.Count - 1], head: null, payload: []),
             CallExpr call => Case(
@@ -48,7 +48,7 @@ internal sealed partial class HirBinder
                 [.. construct.Assignments.Select(assignment => Register(new BoundRecordPatternField(
                     assignment, [.. assignment.Path], Child(assignment.Value))))])
             {
-                Scalar = _typed.ScalarPatternOf(construct)?.Scalar,
+                Scalar = _facts.ScalarPatternOf(construct)?.Scalar,
             },
             SomeExpr some => new BoundSomePattern(pattern, type, slot, Child(some.Value)),
             NoneExpr => new BoundNonePattern(pattern, type, slot),
@@ -64,11 +64,11 @@ internal sealed partial class HirBinder
         return Register(bound with
         {
             Positions = positions.ToImmutable(),
-            Binders = [.. ExpressionTypes.ArmBindingIdentifiers(pattern)],
-            BindingPositions = [.. ExpressionTypes.ArmBindingPositions(pattern)
+            Binders = [.. HirReader.ArmBindingIdentifiers(pattern)],
+            BindingPositions = [.. HirReader.ArmBindingPositions(pattern)
                 .Select(position => new BoundBindingPosition(position.Name, position.Positional, position.Field))],
             UnionOwner = WrittenOwners.PatternUnionOwner(pattern, _analysis),
-            PayloadBindings = handling is null ? [] : [.. ExpressionTypes.KindPayloadBindings(pattern, handling, _analysis)],
+            PayloadBindings = handling is null ? [] : [.. HirReader.KindPayloadBindings(pattern, handling, _analysis)],
         });
     }
 
@@ -77,7 +77,7 @@ internal sealed partial class HirBinder
     /// <c>Unexpected { … }</c> over the built-in <c>ExternFault</c>.</summary>
     private BoundTypeRef RecordHead(TypeRef head)
     {
-        var typed = _typed.TypeOf(head);
+        var typed = _facts.TypeOf(head);
         var named = head.Name.Split('.')[^1];
         if (typed is null || string.Equals(typed.Type.Name, named, System.StringComparison.Ordinal))
             return Register(new BoundTypeRef(head, typed));

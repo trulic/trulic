@@ -50,14 +50,14 @@ internal sealed partial class HirBinder
     {
         private readonly ModuleDecl[] _modules;
         private readonly Func<IReadOnlyList<ModuleDiagnostic>> _diagnostics;
-        private readonly Lazy<(IReadOnlyList<ModuleDecl> View, ModuleAnalysisSet Analyses)> _typed;
+        private readonly Lazy<(IReadOnlyList<ModuleDecl> View, ModuleAnalysisSet Analyses)> _facts;
         private readonly Lazy<BoundModule>[] _bound;
 
         public BoundModuleList(IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics)
         {
             _modules = [.. modules];
             _diagnostics = diagnostics;
-            _typed = new(() =>
+            _facts = new(() =>
             {
                 var view = TransitionDecoration.Expand(_modules, shareWrittenClauses: true);
                 return (view, ModuleAnalysisSet.Build(view));
@@ -73,7 +73,7 @@ internal sealed partial class HirBinder
         private BoundModule BindAt(int index)
         {
             var module = _modules[index];
-            var (view, analyses) = _typed.Value;
+            var (view, analyses) = _facts.Value;
             return new HirBinder(module, analyses.For(view[index])).BindModule(() => [.. _diagnostics()
                 .Where(report => string.Equals(report.ModuleName, module.Name, StringComparison.Ordinal))
                 .Select(report => report.Diagnostic)]);
@@ -94,7 +94,7 @@ internal sealed partial class HirBinder
 
     private readonly ModuleDecl _module;
     private readonly ModuleAnalysis _analysis;
-    private readonly TypedModule _typed;
+    private readonly BoundFacts _facts;
     private readonly Dictionary<AstNode, BoundNode> _bySyntax = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundExpr> _slotted = new(ByReference.Instance);
     private HashSet<string>? _recordFields;
@@ -104,7 +104,7 @@ internal sealed partial class HirBinder
     {
         _module = module;
         _analysis = analysis;
-        _typed = analysis.Typed;
+        _facts = analysis.Facts;
     }
 
     private BoundModule BindModule(Func<ImmutableArray<Diagnostic>> diagnostics)
@@ -125,7 +125,7 @@ internal sealed partial class HirBinder
         }
         return new BoundModule(
             _module, imports, declarations, diagnostics,
-            [.. _typed.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues);
+            [.. _facts.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues);
     }
 
     private T Register<T>(T node) where T : BoundNode
@@ -221,10 +221,10 @@ internal sealed partial class HirBinder
     /// <summary>A type in a declaration position: the type the typing gives it there, else the type it names in this
     /// module.</summary>
     private BoundTypeRef BindDeclaredType(TypeRef type) =>
-        Register(new BoundTypeRef(type, _typed.TypeOf(type) ?? _analysis.BindType(type)));
+        Register(new BoundTypeRef(type, _facts.TypeOf(type) ?? _analysis.BindType(type)));
 
     /// <summary>A type inside a value or a pattern: only the type the typing gives it there.</summary>
-    private BoundTypeRef BindWrittenType(TypeRef type) => Register(new BoundTypeRef(type, _typed.TypeOf(type)));
+    private BoundTypeRef BindWrittenType(TypeRef type) => Register(new BoundTypeRef(type, _facts.TypeOf(type)));
 
     private ImmutableArray<BoundField> BindFields(IEnumerable<FieldDecl> fields) => [.. fields.Select(field => Register(new BoundField(
         field, field.Name, BindDeclaredType(field.Type), BindTags(field.Tags), DocOf(field.Doc),
@@ -260,8 +260,8 @@ internal sealed partial class HirBinder
         Register(new BoundForall(
             block, block.Name,
             [.. block.Bindings.Select(binding => Register(new BoundForallBinding(
-                binding, binding.Name, ForallBindingTypes.Resolved(binding, _typed), _typed.TypeOf(binding),
-                _typed.UsedAtTwoTypes(binding))))],
+                binding, binding.Name, ForallBindingTypes.Resolved(binding, _facts), _facts.TypeOf(binding),
+                _facts.UsedAtTwoTypes(binding))))],
             block.Where is null ? null : BindExpr(block.Where),
             BindRows(block.Assertions), [.. block.Fulfills])))];
 
@@ -270,7 +270,7 @@ internal sealed partial class HirBinder
     private BoundVerifyRow BindRow(VerifyAssertion row)
     {
         var inputs = row.Inputs.Select(input => Register(new BoundRowInput(
-            input, BindExpr(input), _typed.RowSlotOf(row, input) is { } slot ? Slot(slot) : null))).ToImmutableArray();
+            input, BindExpr(input), _facts.RowSlotOf(row, input) is { } slot ? Slot(slot) : null))).ToImmutableArray();
         var expected = row.Expected;
         var expectation = Register(new BoundExpectation(
             expected,
@@ -286,7 +286,7 @@ internal sealed partial class HirBinder
             expected.TaggedWith is null ? null : BindTags(expected.TaggedWith),
             expected.NotTagged));
         return Register(new BoundVerifyRow(
-            row, inputs, [.. _typed.RowSlotsOf(row).Select(Slot)], expectation, row.SubjectExplicit, row.StartsFromState));
+            row, inputs, [.. _facts.RowSlotsOf(row).Select(Slot)], expectation, row.SubjectExplicit, row.StartsFromState));
     }
 
     private static BoundRowSlot Slot(RowSlot slot) => new(

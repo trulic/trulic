@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -30,12 +31,12 @@ public static class ScalarEqualityAnalyzer
             {
                 if (site.Node is BinaryExpr binary
                     && !NumberBesideARoundedOrDividedValue(
-                        binary, site.Scope, ExpressionTypes.SiteTypes.Of(site), analysis))
+                        binary, site.Scope, HirReader.SiteTypes.Of(site), analysis))
                 {
                     var before = diagnostics.Count;
                     CheckBinary(
                         binary, site.Scope, analysis, diagnostics,
-                        ExpressionTypes.SiteTypes.Of(site));
+                        HirReader.SiteTypes.Of(site));
                     if (diagnostics.Count == before)
                         CheckAggregate(binary, site, analysis, diagnostics);
                 }
@@ -77,7 +78,7 @@ public static class ScalarEqualityAnalyzer
     private static bool IsCandidate(AstNode node) =>
         node is BinaryExpr binary && Operators.Contains(binary.Operator);
 
-    private static ExpressionTypes.SiteTypes SubjectSite(TypeRef subject) =>
+    private static HirReader.SiteTypes SubjectSite(TypeRef subject) =>
         new(
             new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
             {
@@ -92,7 +93,7 @@ public static class ScalarEqualityAnalyzer
         bool forall,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        ExpressionTypes.SiteTypes subject,
+        HirReader.SiteTypes subject,
         bool functionResult = false)
     {
         foreach (var assertion in assertions)
@@ -116,7 +117,7 @@ public static class ScalarEqualityAnalyzer
     private static bool NumberBesideARoundedOrDividedValue(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         ModuleAnalysis analysis)
     {
         return (ExpressionTypes.HoldsDivisionOrRounding(node.Left) || ExpressionTypes.HoldsDivisionOrRounding(node.Right))
@@ -139,7 +140,7 @@ public static class ScalarEqualityAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         bool checkAliasOwner = false,
         bool landing = false,
         bool row = false)
@@ -203,7 +204,7 @@ public static class ScalarEqualityAnalyzer
     private static void CheckDeclaredPair(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         bool row)
@@ -423,7 +424,7 @@ public static class ScalarEqualityAnalyzer
         OptionPayloadOutsideElementRange(
             BinaryExpr node,
             IReadOnlyDictionary<string, string> scope,
-            ExpressionTypes.SiteTypes site,
+            HirReader.SiteTypes site,
             ModuleAnalysis analysis) =>
         ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
             ? TransitionAnalyzer.LiteralOutsideHostRepresentation(payload.ElementBase, payload.Payload, out var range)
@@ -435,7 +436,7 @@ public static class ScalarEqualityAnalyzer
         FoldedPayloadOutsideElementRange(
             BinaryExpr node,
             IReadOnlyDictionary<string, string> scope,
-            ExpressionTypes.SiteTypes site,
+            HirReader.SiteTypes site,
             ModuleAnalysis analysis)
     {
         if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator))
@@ -504,7 +505,7 @@ public static class ScalarEqualityAnalyzer
     private static void CheckContainerPair(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         bool row)

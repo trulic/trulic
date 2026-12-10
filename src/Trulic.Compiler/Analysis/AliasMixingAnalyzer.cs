@@ -3,6 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Advice = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice;
 using HelpPolicy = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions;
 
@@ -30,7 +31,7 @@ public static class AliasMixingAnalyzer
             foreach (var site in sites)
             {
                 CheckComparison(
-                    (BinaryExpr)site.Node, site.Scope, ExpressionTypes.SiteTypes.Of(site),
+                    (BinaryExpr)site.Node, site.Scope, HirReader.SiteTypes.Of(site),
                     analysis, diagnostics);
             }
         }
@@ -84,7 +85,7 @@ public static class AliasMixingAnalyzer
     internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         bool landing = false)

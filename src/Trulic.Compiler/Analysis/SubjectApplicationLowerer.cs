@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -96,7 +97,7 @@ public static class SubjectApplicationLowerer
     {
         var arguments = new List<AstNode>(written.Count);
         for (var i = 0; i < written.Count; i++)
-            arguments.Add(Binding.Typer.PositionalRowSlot(underTest, i) is (_, var name, Binding.RowSlotKind.Capability)
+            arguments.Add(HirTyping.PositionalRowSlot(underTest, i) is (_, var name, Binding.RowSlotKind.Capability)
                 ? new FieldAssignment([name], written[i], written[i].Location)
                 : written[i]);
         foreach (var name in LeftOut(underTest, written.Count))
@@ -123,7 +124,7 @@ public static class SubjectApplicationLowerer
     {
         if (underTest.Kind != FunctionKind.Contextual)
             yield break;
-        for (var i = written; Binding.Typer.PositionalRowSlot(underTest, i) is (_, var name, var kind); i++)
+        for (var i = written; HirTyping.PositionalRowSlot(underTest, i) is (_, var name, var kind); i++)
             if (kind == Binding.RowSlotKind.Capability)
                 yield return name;
     }

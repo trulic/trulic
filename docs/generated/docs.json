@@ -47800,7 +47800,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "RadiusError.NotPositive",
-                      "type": "ValidationError"
+                      "type": "RadiusError"
                     }
                   },
                   "taken": [
@@ -67998,7 +67998,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "OrderError.InvalidMoney",
-                      "type": "ValidationError"
+                      "type": "OrderError"
                     }
                   },
                   "taken": [
@@ -68084,7 +68084,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "OrderError.InvalidRate",
-                      "type": "ValidationError"
+                      "type": "OrderError"
                     }
                   },
                   "taken": [
@@ -68115,7 +68115,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "OrderError.InvalidRate",
-                      "type": "ValidationError"
+                      "type": "OrderError"
                     }
                   },
                   "taken": [
@@ -70382,7 +70382,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "AmountError.OutOfRange",
-                      "type": "ValidationError"
+                      "type": "AmountError"
                     }
                   },
                   "taken": [
@@ -70491,7 +70491,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "AmountError.OutOfRange",
-                      "type": "ValidationError"
+                      "type": "AmountError"
                     }
                   },
                   "taken": [
@@ -255059,7 +255059,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "EncodingError.InvalidHexCharacter",
-                      "type": "ValidationError"
+                      "type": "EncodingError"
                     }
                   },
                   "taken": []
@@ -255234,7 +255234,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "EncodingError.InvalidBase64Character",
-                      "type": "ValidationError"
+                      "type": "EncodingError"
                     }
                   },
                   "taken": []
@@ -255257,7 +255257,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "EncodingError.InvalidBase64Length",
-                      "type": "ValidationError"
+                      "type": "EncodingError"
                     }
                   },
                   "taken": []
@@ -255280,7 +255280,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "EncodingError.InvalidBase64Padding",
-                      "type": "ValidationError"
+                      "type": "EncodingError"
                     }
                   },
                   "taken": []
@@ -255455,7 +255455,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "EncodingError.InvalidUtf8Sequence",
-                      "type": "ValidationError"
+                      "type": "EncodingError"
                     }
                   },
                   "taken": []

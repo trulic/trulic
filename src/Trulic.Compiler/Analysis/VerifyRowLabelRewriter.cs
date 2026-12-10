@@ -7,6 +7,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -50,7 +51,7 @@ public static class VerifyRowLabelRewriter
     }
 
     private static RewriteResult Apply(
-        string source, ModuleDecl module, TypedModule typed, IReadOnlyList<Diagnostic> diagnostics)
+        string source, ModuleDecl module, BoundFacts typed, IReadOnlyList<Diagnostic> diagnostics)
     {
         var edits = new SortedDictionary<int, (int Length, string Text)>();
         foreach (var diagnostic in diagnostics)

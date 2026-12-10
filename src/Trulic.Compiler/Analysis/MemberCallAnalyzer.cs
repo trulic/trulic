@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Parsing;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -160,7 +161,7 @@ internal static class MemberCallAnalyzer
         {
             var written = application.Arguments.Count;
             if (written < underTest.Params.Count
-                || (written > 0 && Typer.PositionalRowSlot(underTest, written - 1) is null))
+                || (written > 0 && HirTyping.PositionalRowSlot(underTest, written - 1) is null))
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.FunctionCallArity,
                     $"'{underTest.Name}' takes {Takes(underTest)}, and this call passes {written}.",

@@ -8,14 +8,20 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 
-namespace Trulic.Compiler.Analysis.Binding;
+namespace Trulic.Compiler.Hir;
 
-internal sealed partial class Typer
+/// <summary>The binder's typing pass: it walks each expression root of a module once and writes into the module's
+/// <see cref="BoundFacts"/> each node's type, the conversion at the slot it fills, what each name resolves to, the joins
+/// and the holes, and, as it finishes a root, the scope at each node. It reads the code through its own
+/// <see cref="HirReader"/>, which carries what the pass has recorded so far.</summary>
+internal sealed partial class HirTyping
 {
     private readonly ModuleDecl _module;
     private readonly ModuleAnalysis _analysis;
-    private readonly TypedModule _typed;
+    private readonly BoundFacts _typed;
     private readonly Dictionary<AstNode, FunctionDecl> _bodies = new(ByReference.Instance);
     private readonly Dictionary<AstNode, string> _declaringModules = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _rootSlots = new(ByReference.Instance);
@@ -77,11 +83,18 @@ internal sealed partial class Typer
         public VerifyExpectation? Expected { get; init; }
     }
 
-    private Typer(ModuleDecl module, ModuleAnalysis analysis)
+    /// <summary>How this pass reads its module: the reader it starts with, or, while it walks a root, one that reads
+    /// the types it has recorded and the types the root's <c>let</c>s hold so far.</summary>
+    private HirReader _reader;
+
+    internal HirReader Reader => _reader;
+
+    private HirTyping(ModuleDecl module, ModuleAnalysis analysis)
     {
         _module = module;
         _analysis = analysis;
-        _typed = new TypedModule(module);
+        _typed = new BoundFacts(module);
+        _reader = HirReader.Typing(analysis);
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
             if (function.Body is not null)
                 _bodies[function.Body] = function;
@@ -744,7 +757,7 @@ internal sealed partial class Typer
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), node, [node],
                 branchJoin: branchJoin ? node : null);
         foreach (var (node, cascade) in walker.Holes())
-            _typed.RecordHole(node, new TypedModule.Hole(cascade, [node]));
+            _typed.RecordHole(node, new BoundFacts.Hole(cascade, [node]));
         foreach (var list in _sourceLists)
             SourceListBindings(list);
         foreach (var (binder, diagnostic) in _binderCollisions)
@@ -919,9 +932,9 @@ internal sealed partial class Typer
         _conditions[node] = clause;
     }
 
-    public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis, LetStatement? unannotated = null)
+    public static BoundFacts Type(ModuleDecl module, ModuleAnalysis analysis, LetStatement? unannotated = null)
     {
-        var typer = new Typer(module, analysis)
+        var typer = new HirTyping(module, analysis)
         {
             _unannotated = unannotated,
             _present = OptionPresence.PresentReads(module, analysis.BuiltOver),
@@ -986,9 +999,16 @@ internal sealed partial class Typer
         {
             walker = new Walker(this, sites, returnSlot, rowOwner, names,
                 _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null, pins);
-            using (ExpressionTypes.KnownTypes(_analysis, _typed.RecordedTypeOf))
-            using (BoundSites.TypedLets(_analysis, sites.Lets))
+            var reader = _reader;
+            _reader = reader.With(_typed.RecordedTypeOf, sites.Lets);
+            try
+            {
                 walker.Root(root.Node, env);
+            }
+            finally
+            {
+                _reader = reader;
+            }
             if (round == 0)
             {
                 walker.KeepUnpinnedTypes();
@@ -1025,7 +1045,7 @@ internal sealed partial class Typer
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node,
                 Causes(node), walker.IsSlotRefusal(node), branchJoin ? node : null);
         foreach (var (node, cascade) in walker.Holes())
-            _typed.RecordHole(node, new TypedModule.Hole(cascade, Causes(node)));
+            _typed.RecordHole(node, new BoundFacts.Hole(cascade, Causes(node)));
         if (!_bindingsPinned && _forallRoots.TryGetValue(root.Node, out var forall))
         {
             var open = forall.Block.Bindings.Where(binding => OpenBinding(forall.Function, binding)).ToList();
@@ -1037,6 +1057,7 @@ internal sealed partial class Typer
                 uses.Add((site, type));
             }
         }
+        _typed.RecordScopes(root.Node, [.. sites.Settled(_typed.RecordedTypeOf)]);
     }
 
     private bool _readsKnown;
@@ -1182,7 +1203,7 @@ internal sealed partial class Typer
         {
             _root = root;
             _analysis = analysis;
-            var sites = root is null ? [] : BoundSites.Collect(root.Value, analysis, static _ => true);
+            var sites = root is null ? [] : HirReader.Typing(analysis).Collect(root.Value, analysis, static _ => true);
             _syntactic = new Places(sites);
             _live = new Places(sites);
             if (root is null) return;
@@ -1208,6 +1229,42 @@ internal sealed partial class Typer
         }
 
         public BoundSite? FindSyntactic(AstNode node) => _syntactic.Find(node);
+
+        /// <summary>The site of each node of the root, with every <c>let</c> at its type: the sites a retyped
+        /// <c>let</c> left stale and nothing looked up again are brought up to date, and a <c>let</c> the walk never
+        /// retyped takes the type its value was given, read from <paramref name="known"/>.</summary>
+        public IEnumerable<BoundSite> Settled(Func<AstNode, BoundType?> known)
+        {
+            if (_root is { } root)
+                SettleLets(root.Node, HirReader.Typing(_analysis).With(known, _lets));
+            if (_stale.Count > 0) Refresh(looked: null, known);
+            return _live.Sites;
+        }
+
+        private void SettleLets(AstNode node, HirReader reader)
+        {
+            if (node is Block block)
+            {
+                var statements = block.Statements.ToList();
+                if (block.TrailingExpr is { } trailing) statements.Add(trailing);
+                for (var i = 0; i + 1 < statements.Count; i++)
+                {
+                    if (statements[i] is not LetStatement let || _lets.ContainsKey((let.Location, let.Name))
+                        || _live.Find(let.Value) is not { } own || _live.Find(statements[i + 1]) is not { } next)
+                        continue;
+                    var inferred = reader.InferLetTypeRef(let, own.Scope, own.Types, _analysis);
+                    if (SameScopeType(inferred, next.Types.TryGetValue(let.Name, out var seen) ? seen : null))
+                        continue;
+                    // Every node after the `let` has it in scope, not only those that read it: the root is walked
+                    // again with the type.
+                    _lets[(let.Location, let.Name)] = inferred;
+                    _all = true;
+                    _stale.Add(Place(_root!.Value.Node));
+                }
+            }
+            foreach (var child in AstWalk.Children(node))
+                SettleLets(child, reader);
+        }
 
         public void Retype(LetStatement let, TypeRef? type)
         {
@@ -1320,65 +1377,60 @@ internal sealed partial class Typer
                 StaleAll(child);
         }
 
-        private void Refresh(AstNode looked)
+        private void Refresh(AstNode? looked, Func<AstNode, BoundType?>? known = null)
         {
-            using (ExpressionTypes.KnownTypes(_analysis, static _ => null))
-            using (BoundSites.TypedLets(_analysis, _lets))
+            var reader = HirReader.Typing(_analysis).With(known, _lets);
+            if (_all)
             {
-                if (_all)
-                {
-                    _stale.Clear();
-                    Take(BoundSites.Collect(_root!.Value, _analysis, static _ => true));
-                    return;
-                }
-                AstNode? outer = null;
-                for (AstNode? at = looked; at is not null; at = _parents.TryGetValue(at, out var up) ? up : null)
-                    if (_pending.ContainsKey(at)) outer = at;
-                var statements = _pending.Keys.Where(held => outer is null || ReferenceEquals(held, outer) || Within(held, outer)).ToList();
-                var stale = new HashSet<(Type, SourceLocation, SourceLocation?)>();
-                foreach (var held in statements)
-                {
-                    stale.UnionWith(_pending[held]);
-                    _stale.ExceptWith(_pending[held]);
-                    _pending.Remove(held);
-                }
-                foreach (var statement in statements)
-                {
-                    if (statements.Any(other => Within(statement, other))) continue;
-                    var node = statement is LetStatement held ? held.Value : statement;
-                    if (_live.Find(node) is not { } seed) continue;
-                    // The block's `let`s before the statement that it reads, at the types they hold.
-                    var reads = new HashSet<string>(StringComparer.Ordinal);
-                    FreeIdentifiers.CollectHeads(statement, reads);
-                    var scope = new Dictionary<string, string>(StringComparer.Ordinal);
-                    foreach (var pair in seed.Scope) scope[pair.Key] = pair.Value;
-                    var types = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-                    foreach (var pair in seed.Types) types[pair.Key] = pair.Value;
-                    var retyped = new Dictionary<string, TypeRef?>(StringComparer.Ordinal);
-                    foreach (var before in ((Block)_parents[statement]).Statements.TakeWhile(s => !ReferenceEquals(s, statement)))
-                        if (before is LetStatement let && reads.Contains(let.Name))
-                        {
-                            if (_lets.TryGetValue((let.Location, let.Name), out var type)) retyped[let.Name] = type;
-                            else retyped.Remove(let.Name);
-                        }
-                    foreach (var pair in retyped)
+                _stale.Clear();
+                Take(reader.Collect(_root!.Value, _analysis, static _ => true));
+                return;
+            }
+            AstNode? outer = null;
+            for (AstNode? at = looked; at is not null; at = _parents.TryGetValue(at, out var up) ? up : null)
+                if (_pending.ContainsKey(at)) outer = at;
+            var statements = _pending.Keys.Where(held => outer is null || ReferenceEquals(held, outer) || Within(held, outer)).ToList();
+            var stale = new HashSet<(Type, SourceLocation, SourceLocation?)>();
+            foreach (var held in statements)
+            {
+                stale.UnionWith(_pending[held]);
+                _stale.ExceptWith(_pending[held]);
+                _pending.Remove(held);
+            }
+            foreach (var statement in statements)
+            {
+                if (statements.Any(other => Within(statement, other))) continue;
+                var node = statement is LetStatement held ? held.Value : statement;
+                if (_live.Find(node) is not { } seed) continue;
+                // The block's `let`s before the statement that it reads, at the types they hold.
+                var reads = new HashSet<string>(StringComparer.Ordinal);
+                FreeIdentifiers.CollectHeads(statement, reads);
+                var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var pair in seed.Scope) scope[pair.Key] = pair.Value;
+                var types = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+                foreach (var pair in seed.Types) types[pair.Key] = pair.Value;
+                var retyped = new Dictionary<string, TypeRef?>(StringComparer.Ordinal);
+                foreach (var before in ((Block)_parents[statement]).Statements.TakeWhile(s => !ReferenceEquals(s, statement)))
+                    if (before is LetStatement let && reads.Contains(let.Name))
                     {
-                        if (pair.Value is { } type && ExpressionTypes.ScopeName(type, _analysis) is { } named) scope[pair.Key] = named;
-                        else scope.Remove(pair.Key);
-                        if (pair.Value is { } typed) types[pair.Key] = typed;
-                        else types.Remove(pair.Key);
+                        if (_lets.TryGetValue((let.Location, let.Name), out var type)) retyped[let.Name] = type;
+                        else retyped.Remove(let.Name);
                     }
-                    Take(BoundSites.CollectFrom(seed, node, scope, types, _analysis, at => stale.Contains(Place(at))));
+                foreach (var pair in retyped)
+                {
+                    if (pair.Value is { } type && HirReader.ScopeName(type, _analysis) is { } named) scope[pair.Key] = named;
+                    else scope.Remove(pair.Key);
+                    if (pair.Value is { } typed) types[pair.Key] = typed;
+                    else types.Remove(pair.Key);
                 }
+                Take(reader.CollectFrom(seed, node, scope, types, _analysis, at => stale.Contains(Place(at))));
             }
         }
 
         public TypeRef? Reinferred(LetStatement let)
         {
             if (Find(let.Value) is not { } own) return null;
-            using (ExpressionTypes.KnownTypes(_analysis, static _ => null))
-            using (BoundSites.TypedLets(_analysis, _lets))
-                return ExpressionTypes.InferLetTypeRef(let, own.Scope, own.Types, _analysis);
+            return HirReader.Typing(_analysis).With(known: null, _lets).InferLetTypeRef(let, own.Scope, own.Types, _analysis);
         }
 
         private void Take(IReadOnlyList<BoundSite> sites)
@@ -1408,6 +1460,8 @@ internal sealed partial class Typer
 
             public Places(IReadOnlyList<BoundSite> sites) => Replace(sites);
 
+            public IEnumerable<BoundSite> Sites => _byNode.Values;
+
             public void Replace(IReadOnlyList<BoundSite> sites)
             {
                 var nodes = new HashSet<AstNode>(ByReference.Instance);
@@ -1427,7 +1481,7 @@ internal sealed partial class Typer
     }
 
     private sealed class Walker(
-        Typer typer, SiteIndex sites, BoundType? returnSlot, FunctionDecl? rowOwner,
+        HirTyping typer, SiteIndex sites, BoundType? returnSlot, FunctionDecl? rowOwner,
         Dictionary<string, BoundType?>? rootNames,
         (string Name, BoundType Union, string Variant)? eventBinding,
         IReadOnlyDictionary<LetStatement, BoundType> pins)
@@ -1837,7 +1891,7 @@ internal sealed partial class Typer
         }
 
         private readonly ModuleAnalysis _analysis = typer._analysis;
-        private readonly TypedModule _typed = typer._typed;
+        private readonly BoundFacts _typed = typer._typed;
         private BoundSite? _current;
         private readonly Dictionary<LambdaExpr, BoundType?> _lambdaHints = new(LambdaByReference.Instance);
         private readonly Dictionary<AstNode, BoundType> _foldAccumulators = new(ByReference.Instance);
@@ -1863,7 +1917,7 @@ internal sealed partial class Typer
                    && IntrinsicCallSignatures.CollectionOperation("fold") is { } contract
                    && receiver is not null
                    && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _analysis)?.Element is { } element
-                   && ExpressionTypes.FoldCallbackResult(
+                   && typer.Reader.FoldCallbackResult(
                        fold.Arguments, contract, integer, element, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
                        is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" } } wider
                 ? wider
@@ -2340,7 +2394,7 @@ internal sealed partial class Typer
 
         private bool IsBuiltInContainer(TypeRef? type) =>
             type is not null && _analysis.BindType(type) is { } bound
-            && ExpressionTypes.BuiltInBaseName(bound, _analysis) is "List" or "Option" or "Map" or "Set" or "Result";
+            && HirReader.BuiltInBaseName(bound, _analysis) is "List" or "Option" or "Map" or "Set" or "Result";
 
         private readonly HashSet<LetStatement> _typeless = new(ByReference.Instance);
 
@@ -2905,7 +2959,7 @@ internal sealed partial class Typer
 
         private BoundType? Peek(AstNode node) =>
             _current is { } site
-                ? ExpressionTypes.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
+                ? typer.Reader.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
                 : null;
 
         private BoundType? Narrowed(AstNode node, BoundType? type, BoundType? expected)
@@ -3383,13 +3437,13 @@ internal sealed partial class Typer
                 return parameterType;
             if (LiteralShapes.AsNumericLiteral(node) is { } number && expected is not null
                 && _analysis.ResolveBaseType(expected)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var numeric } } numericType
-                && ExpressionTypes.LiteralSpellsBase(number, numeric))
+                && HirReader.LiteralSpellsBase(number, numeric))
                 return _analysis.Relocate(numericType, node.Location);
             // A text literal at a slot whose base is a scalar it spells is that scalar; an alias of the scalar is
             // entered by the conversion at the slot.
             if (node is LiteralExpr { Kind: LiteralKind.String } text && expected is not null
                 && _analysis.ResolveBaseType(expected) is { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: var scalar } } scalarType } resolvedText
-                && ExpressionTypes.LiteralSpellsBase(text, scalar)
+                && HirReader.LiteralSpellsBase(text, scalar)
                 && ScalarLiteralTextRules.Check(scalar, text.RawValue, "", text.Location) is null)
                 return resolvedText.AliasHops == 0 ? expected : _analysis.Relocate(scalarType, node.Location);
             // A list literal at a `Bytes` slot is the byte string it builds.
@@ -3416,11 +3470,11 @@ internal sealed partial class Typer
                 && JoinTypeOf(ResultFlow.Leaves(node)) is not null)
                 return ResultJoin(node);
             if (_current is { } site
-                && ExpressionTypes.Synthesize(
+                && typer.Reader.Synthesize(
                     node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders) is { } bound)
                 return bound;
             if (_current is null
-                && ExpressionTypes.Synthesize(
+                && typer.Reader.Synthesize(
                     node, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis) is { } rootless)
                 return rootless;
             return node switch
@@ -3442,7 +3496,7 @@ internal sealed partial class Typer
                 QualifiedIdentifierExpr or CallExpr { Target: QualifiedIdentifierExpr }
                     when _typed.SymbolOf(node is CallExpr { Target: var target } ? target : node) is Symbol.BuiltIn { Name: var builtIn }
                     && builtIn.Contains('.') =>
-                    ExpressionTypes.Synthesize(
+                    typer.Reader.Synthesize(
                         node, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis),
                 IdentifierExpr or QualifiedIdentifierExpr when _typed.SymbolOf(node) is { } symbol => SymbolType(symbol, node),
                 CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
@@ -3464,12 +3518,12 @@ internal sealed partial class Typer
                     && _typed.SymbolOf(binding) is Symbol.Parameter =>
                     EventPayloadField(handled.Union, handled.Variant, access.MemberName),
                 MemberAccessExpr access when _typed.TypeOf(access.Object) is { } objectType
-                    && (_analysis.MemberTypeOf(objectType, access.MemberName) ?? ExpressionTypes.AliasValue(objectType, access.MemberName, _analysis)) is { } read =>
+                    && (_analysis.MemberTypeOf(objectType, access.MemberName) ?? HirReader.AliasValue(objectType, access.MemberName, _analysis)) is { } read =>
                     read,
                 MemberAccessExpr or QualifiedIdentifierExpr when _current is { } declaredSite
-                    && ExpressionTypes.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
+                    && typer.Reader.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
                     && _analysis.BindType(TypeRef.Simple(declared, node.Location)) is { } named
-                    && !ExpressionTypes.OpenContainer(named) => named,
+                    && !HirReader.OpenContainer(named) => named,
                 MatchExpr or TableExpr or IfExpr when OwnedResultType(node) is { } owned => owned,
                 MatchExpr or TableExpr or IfExpr when expected is not null => expected,
                 MatchExpr or TableExpr or IfExpr => ResultJoin(node),
@@ -3507,7 +3561,7 @@ internal sealed partial class Typer
             _typed.RecordTransient(receiver, owner);
             try
             {
-                return ExpressionTypes.Synthesize(
+                return typer.Reader.Synthesize(
                     new MemberAccessExpr(receiver, member, node.Location),
                     _current?.Scope ?? new Dictionary<string, string>(),
                     _current?.Types ?? new Dictionary<string, TypeRef>(),
@@ -3527,7 +3581,7 @@ internal sealed partial class Typer
             {
                 var reading = new CallExpr(new MemberAccessExpr(receiver, member, call.Location), call.Arguments, call.Location);
                 return (_current is { } site
-                    ? ExpressionTypes.Synthesize(reading, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
+                    ? typer.Reader.Synthesize(reading, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
                     : null) ?? RejectingReceiverCall(call, receiverType, member);
             }
             finally
@@ -3655,7 +3709,7 @@ internal sealed partial class Typer
         private BoundType? ConstructedVariant(ConstructExpr construct, BoundType? expected)
         {
             if (construct.Type.Name.Contains('.'))
-                return ExpressionTypes.VariantReferenceOf(
+                return HirReader.VariantReferenceOf(
                     construct, _current?.Scope ?? new Dictionary<string, string>(), _analysis);
             return typer.VariantOf(construct.Type.Name, expected) is Symbol.Variant variant ? variant.Owner : null;
         }
@@ -3767,7 +3821,7 @@ internal sealed partial class Typer
 
         private bool ReadsFunctionCheckValue(AstNode form, ImmutableDictionary<string, Symbol> env) =>
             typer._functionCheckHeads.Contains(form)
-            && (ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(
+            && (Analysis.ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(
                 form is MemberAccessExpr,
                 form is QualifiedIdentifierExpr path
                     && TransitionRejections.IsValue(env.GetValueOrDefault(path.Parts[0]), path.Parts[0]))
@@ -3921,7 +3975,7 @@ internal sealed partial class Typer
             var headType = (env.TryGetValue(parts[0], out var bound) ? typer.BindingType(bound) : null)
                 ?? (_current is { } here && here.Types.TryGetValue(parts[0], out var declared) ? _analysis.BindType(declared) : null)
                 ?? (_current is { } at
-                    ? ExpressionTypes.Synthesize(new IdentifierExpr(parts[0], new SourceLocation(0, 0)),
+                    ? typer.Reader.Synthesize(new IdentifierExpr(parts[0], new SourceLocation(0, 0)),
                         at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
                     : null);
             return headType is null || _analysis.MemberTypeOf(headType, parts[1]) is not null;
@@ -3935,7 +3989,7 @@ internal sealed partial class Typer
             Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
             Symbol.Example example => _analysis.Relocate(example.Owner, node.Location),
             Symbol.Member { Owner: { } owner, Name: var member } =>
-                _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? ExpressionTypes.AliasValue(owner, member, _analysis),
+                _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? HirReader.AliasValue(owner, member, _analysis),
             Symbol.Member { Owner: null } when node is QualifiedIdentifierExpr path =>
                 _analysis.InlineRejectionValueMemberTypeOf(path.Parts),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
@@ -3964,7 +4018,7 @@ internal sealed partial class Typer
                 || Unfinished(recorded))
                 return null;
             var scoped = _current is { } site
-                ? ExpressionTypes.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
+                ? typer.Reader.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
                 : null;
             return scoped is not null && UnfinishedWithin(scoped) && !ModuleAnalysis.SameType(scoped, recorded)
                 ? _analysis.Relocate(recorded, node.Location)
@@ -3973,7 +4027,7 @@ internal sealed partial class Typer
 
         private bool Unfinished(BoundType type) =>
             MentionsTypeParameter(type)
-            || ExpressionTypes.OpenContainer(type)
+            || HirReader.OpenContainer(type)
             || type.TypeArguments.Count == 0
                && (_analysis.GenericUnionOf(type) is not null
                    || _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
@@ -4864,7 +4918,7 @@ internal sealed partial class Typer
             {
                 var subjectSlots = call.Arguments.Select((_, i) => PositionalRowSlot(rowOwner, i)).ToList();
                 Sources(call, i => subjectSlots[i] is var (_, name, kind)
-                    ? Binding.RowSlot.SourceIn(kind, name, $"function '{rowOwner.Name}'")
+                    ? Analysis.Binding.RowSlot.SourceIn(kind, name, $"function '{rowOwner.Name}'")
                     : null);
                 return subjectSlots.Select(slot => slot?.Type is { } type ? _analysis.BindType(type) : null).ToList();
             }
@@ -5019,7 +5073,7 @@ internal sealed partial class Typer
             QualifiedIdentifierExpr { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member { Owner: var owner } =>
                 (path.Parts[^1], owner),
             QualifiedIdentifierExpr { Parts.Count: > 2 } path when _typed.SymbolOf(path) is Symbol.BuiltIn =>
-                (path.Parts[^1], ExpressionTypes.Synthesize(
+                (path.Parts[^1], typer.Reader.Synthesize(
                     new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
                     new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis)),
             _ => null,
@@ -5110,7 +5164,7 @@ internal sealed partial class Typer
             foreach (var arm in match.Arms.OrderBy(arm => HoleShaped(arm.Body)))
             {
                 var binders = new HashSet<AstNode>(
-                    ExpressionTypes.ArmBindingIdentifiers(arm.Pattern, form), ByReference.Instance);
+                    HirReader.ArmBindingIdentifiers(arm.Pattern, form), ByReference.Instance);
                 var armEnv = env;
                 foreach (var binder in binders.OfType<IdentifierExpr>())
                 {
@@ -5197,7 +5251,7 @@ internal sealed partial class Typer
                 foreach (var pair in found.Scope)
                     namedScope[pair.Key] = pair.Value;
                 foreach (var pair in found.Types)
-                    namedScope[pair.Key] = ExpressionTypes.ScopeName(pair.Value, _analysis);
+                    namedScope[pair.Key] = HirReader.ScopeName(pair.Value, _analysis);
             }
             return TemporalRejectionSites.RejectingMember(call, namedScope, _analysis, _typed) is { } member
                 ? RejectionSites.HandlingFormOf(member, call.Location)
@@ -5272,7 +5326,7 @@ internal sealed partial class Typer
             {
                 var binders = new HashSet<AstNode>(ByReference.Instance);
                 foreach (var pattern in row.Patterns)
-                    foreach (var binder in ExpressionTypes.ArmBindingIdentifiers(pattern))
+                    foreach (var binder in HirReader.ArmBindingIdentifiers(pattern))
                         binders.Add(binder);
                 var rowEnv = env;
                 foreach (var binder in binders.OfType<IdentifierExpr>())
@@ -5326,7 +5380,7 @@ internal sealed partial class Typer
 
         public void TransitionPattern(AstNode pattern, BoundType? subject)
         {
-            var binders = new HashSet<AstNode>(ExpressionTypes.ArmBindingIdentifiers(pattern), ByReference.Instance);
+            var binders = new HashSet<AstNode>(HirReader.ArmBindingIdentifiers(pattern), ByReference.Instance);
             _patternEnv = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);
             Pattern(pattern, subject, binders, null);
         }
@@ -5414,7 +5468,7 @@ internal sealed partial class Typer
                     _typed.RecordType(comparison, subject);
                     if (!_deadArm && unsupported)
                     {
-                        var guardOperator = ExpressionTypes.Orders(subject!, _analysis)
+                        var guardOperator = HirReader.Orders(subject!, _analysis)
                             ? comparison.Operator
                             : "==";
                         Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject!.Type.Format()}`: "
@@ -5713,7 +5767,7 @@ internal sealed partial class Typer
                     else if (scalar is not null && scalarResolution is not null)
                     {
                         _typed.RecordScalarPattern(construct,
-                            new TypedModule.ScalarPatternMeaning(
+                            new BoundFacts.ScalarPatternMeaning(
                                 scalarResolution.Base, subject!, scalarResolution.AliasPath));
                     }
                     if (typeCase is not null)
@@ -5870,7 +5924,7 @@ internal sealed partial class Typer
         {
             if (ModuleAnalysis.SameType(type, slot)
                 || ConversionLattice.TypeCaseFit(type, slot, _analysis) is not
-                    { Fit: ConversionLatticePolicy.CaseFit.Variants.Ambiguous, Cases: var cases })
+                    { Fit: Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous, Cases: var cases })
                 return null;
             var union = (_analysis.ResolveBaseType(slot)?.Base ?? slot).Type.Name;
             var names = cases.Select(c => $"`{c.Case}`").ToList();
@@ -6077,9 +6131,9 @@ internal sealed partial class Typer
         {
             if (subject is not null
                 && _analysis.ResolveBaseType(subject)?.Base.Type.Name is { } baseName
-                && ExpressionTypes.LiteralSpellsBase(literal, baseName))
+                && HirReader.LiteralSpellsBase(literal, baseName))
                 return subject;
-            return ExpressionTypes.Synthesize(
+            return typer.Reader.Synthesize(
                 literal, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis);
         }
 
@@ -6141,7 +6195,7 @@ internal sealed partial class Typer
             IdentifierExpr id when expected is not null && _targetCalls.TryGetValue(id, out var targetCall)
                 && TransitionTargets.ConstructsState(
                     targetCall, name => SlotState(name, expected) is not null,
-                    _moduleQualifiers ??= UfcsRewriter.ModuleQualifiers(_module)) =>
+                    _moduleQualifiers ??= ImportBindings.ModuleQualifiers(_module)) =>
                 SlotState(id.Name, expected),
             IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
                 && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
@@ -6310,14 +6364,14 @@ internal sealed partial class Typer
         if (parts.Count == 0) return null;
         var head = parts[0];
         if (parts.Count >= 3 && ColorColorStatic([parts[0], parts[1]], site) is Symbol.BuiltIn
-            && ExpressionTypes.Synthesize(
+            && Reader.Synthesize(
                 new QualifiedIdentifierExpr([parts[0], parts[1]], new SourceLocation(0, 0)),
                 new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis) is { } staticValue)
         {
             var reached = staticValue;
             for (var i = 2; i < parts.Count - 1 && reached is not null; i++)
                 reached = _analysis.MemberTypeOf(reached, parts[i]);
-            reached ??= ExpressionTypes.Synthesize(
+            reached ??= Reader.Synthesize(
                 new QualifiedIdentifierExpr([.. parts.Take(parts.Count - 1)], new SourceLocation(0, 0)),
                 new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis);
             return new Symbol.Member(reached, parts[^1]);
@@ -6325,7 +6379,7 @@ internal sealed partial class Typer
         if (env.ContainsKey(head) || site is { } here && here.Binders.Contains(head))
         {
             var owner = site is { } at
-                ? ExpressionTypes.Synthesize(
+                ? Reader.Synthesize(
                     parts.Count == 2
                         ? new IdentifierExpr(head, new SourceLocation(0, 0))
                         : new QualifiedIdentifierExpr([.. parts.Take(parts.Count - 1)], new SourceLocation(0, 0)),

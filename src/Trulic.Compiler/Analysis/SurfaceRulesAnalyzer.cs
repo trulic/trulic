@@ -644,7 +644,7 @@ internal static class SurfaceRulesAnalyzer
         };
     }
 
-    internal static string? EventCaseNameOf(AstNode value, TypedModule typed) => value switch
+    internal static string? EventCaseNameOf(AstNode value, BoundFacts typed) => value switch
     {
         ConstructExpr construct => construct.Type.Name.Split('.')[^1],
         CallExpr { Target: var head } => (typed.SymbolOf(head) as Symbol.Variant)?.Name,
@@ -909,7 +909,7 @@ internal static class SurfaceRulesAnalyzer
                         "A positional verify-row input cannot follow a labelled input", DiagnosticSeverity.Error, input.Location)
                     { Label = "label this input", Help = "move positional inputs before labels, or label this input" };
 
-                if (Typer.PositionalRowSlot(fn, positional) is not { } slot)
+                if (HirTyping.PositionalRowSlot(fn, positional) is not { } slot)
                     yield return new Diagnostic(DiagnosticCodes.ExtraPositionalRowInput,
                         $"Function '{fn.Name}' has no positional verify-row slot for this input", DiagnosticSeverity.Error, input.Location)
                     { Label = "extra positional row input", Help = "remove this extra input" };

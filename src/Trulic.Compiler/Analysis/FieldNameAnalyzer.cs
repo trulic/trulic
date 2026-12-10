@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -159,7 +160,7 @@ internal static class FieldNameAnalyzer
                 yield return list;
     }
 
-    private static BoundType? RecordOf(ConstructExpr construct, TypedModule typed, ModuleAnalysis analysis) =>
+    private static BoundType? RecordOf(ConstructExpr construct, BoundFacts typed, ModuleAnalysis analysis) =>
         (typed.TypeOf(construct.Type) ?? analysis.ConstructType(construct.Type)) is var type && analysis.IsRecord(type)
             ? type
             : null;
@@ -175,7 +176,7 @@ internal static class FieldNameAnalyzer
         _ => null,
     };
 
-    private static Written? Expectation(VerifyPatternItem item, TypedModule typed)
+    private static Written? Expectation(VerifyPatternItem item, BoundFacts typed)
     {
         if (item.Field is { } field)
             return Name(field, typed.TryGetFieldOwner(field, out var owner) && owner is not null ? new Owner(owner) : null);

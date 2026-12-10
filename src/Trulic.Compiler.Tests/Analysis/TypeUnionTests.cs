@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -47,7 +48,7 @@ public class TypeUnionTests
     private static string Render(IEnumerable<Diagnostic> diagnostics) =>
         string.Join("\n", diagnostics.Select(d => $"  {d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
 
-    private static TypedModule Table(AnalysisResult result) =>
+    private static BoundFacts Table(AnalysisResult result) =>
         result.Analyses!.For(result.Analyses.Modules.Single(m => m.Name == "Test.Pay")).Typed;
 
     private static IEnumerable<AstNode> Nodes(AstNode node)

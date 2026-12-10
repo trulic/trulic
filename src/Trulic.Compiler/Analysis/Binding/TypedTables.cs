@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -19,7 +20,7 @@ internal static class TypedTables
         IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms,
         Shared Table);
 
-    internal sealed record Shared(TypedModule Table, IReadOnlyCollection<BoundType> BoundTypes);
+    internal sealed record Shared(BoundFacts Table, IReadOnlyCollection<BoundType> BoundTypes);
 
     internal static Shared? Find(ModuleAnalysis analysis)
     {

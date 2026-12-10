@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -101,7 +102,7 @@ internal static class MemberSurfaceAnalyzer
     }
 
     private static bool NamesItsHolder(AstNode value) => value is ListExpr or SomeExpr or ConstructExpr
-        || ResultFlow.Branches(value) && Typer.BranchResults(value).All(NamesItsHolder);
+        || ResultFlow.Branches(value) && HirTyping.BranchResults(value).All(NamesItsHolder);
 
     private static bool StandsOn(ISet<SourceLocation> reported, AstNode node, SourceLocation at) =>
         reported.Contains(at)

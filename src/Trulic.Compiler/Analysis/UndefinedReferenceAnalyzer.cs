@@ -158,7 +158,7 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
         var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
-        var qualifiers = UfcsRewriter.ModuleQualifiers(module);
+        var qualifiers = ImportBindings.ModuleQualifiers(module);
         var captured = new HashSet<(string, string)>(
             TransitionAnalyzer.CapturingParameters(module, analysis).Select(p => (p.Name, p.Type.Name)));
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))

@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -62,17 +63,14 @@ internal sealed class ModuleAnalysis
 
     internal ModuleDecl Module => _module;
 
-    private Binding.TypedModule? _typed;
+    private BoundFacts? _typed;
 
     private readonly object _typingGate = new();
 
     private int _typingThread;
 
-    internal Func<AstNode, BoundType?>? TypingKnownTypes { get; set; }
-
-    internal IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? TypingLets { get; set; }
-
-    internal Binding.TypedModule Typed
+    /// <summary>The facts the binder's typing pass decides for this module, typed once on first read.</summary>
+    internal BoundFacts Facts
     {
         get
         {
@@ -91,7 +89,7 @@ internal sealed class ModuleAnalysis
                 _typingThread = Environment.CurrentManagedThreadId;
                 try
                 {
-                    var typed = Binding.Typer.Type(_module, this);
+                    var typed = HirTyping.Type(_module, this);
                     var kept = Binding.TypedTables.Keep(this, new(typed, BoundTypesSnapshot()));
                     if (!ReferenceEquals(kept.Table, typed))
                         AdoptBoundTypes(kept.BoundTypes);
@@ -101,23 +99,24 @@ internal sealed class ModuleAnalysis
                 }
                 finally
                 {
-                    TypingKnownTypes = null;
-                    TypingLets = null;
                     _typingThread = 0;
                 }
             }
         }
     }
 
-    internal Binding.TypedModule TypedWithout(LetStatement let)
+    /// <summary>The facts of this module, for the analysis passes that do not read the typed HIR yet.</summary>
+    internal BoundFacts Typed => Facts;
+
+    internal BoundFacts TypedWithout(LetStatement let)
     {
-        _ = Typed;
+        _ = Facts;
         lock (_typingGate)
         {
             _typingThread = Environment.CurrentManagedThreadId;
             try
             {
-                return Binding.Typer.Type(_module, this, let);
+                return HirTyping.Type(_module, this, let);
             }
             finally
             {
@@ -303,7 +302,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyList<ModuleDecl> allModules,
         FunctionDecl? replacedFunction = null,
         bool paramsPermuted = false,
-        Binding.TypedModule? prebuiltTyped = null)
+        BoundFacts? prebuiltTyped = null)
     {
         if (paramsPermuted && replacedFunction is { Capabilities.Count: > 0 })
             return Build(rewrittenModule, allModules, WithCallReturnTypes);

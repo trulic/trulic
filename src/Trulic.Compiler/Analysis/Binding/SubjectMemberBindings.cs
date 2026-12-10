@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -77,7 +78,7 @@ internal sealed class SubjectMemberBindings
         AstNode root,
         IReadOnlyDictionary<string, TypeRef> members,
         ModuleAnalysis analysis,
-        TypedModule? typed = null) =>
+        BoundFacts? typed = null) =>
         Collect(root, members, analysis, typed is null ? null : node => typed.SymbolOf(node) is Symbol.Variant);
 
     /// <summary>The member reads of a predicate. <paramref name="namesACase"/> says whether a bare name reads a case

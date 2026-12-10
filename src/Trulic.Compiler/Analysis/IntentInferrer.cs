@@ -272,7 +272,7 @@ public static class IntentInferrer
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(
             module, allModules ?? new[] { module });
 
-        var moduleQualifiers = UfcsRewriter.ModuleQualifiers(module);
+        var moduleQualifiers = ImportBindings.ModuleQualifiers(module);
 
         // Phase 1: Direct inference — find all emit statements in each function body
         var directEmits = new Dictionary<string, string>();
