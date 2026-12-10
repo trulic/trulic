@@ -13,25 +13,14 @@ internal sealed partial class ExpressionEmitSession
     /// <summary>A value an arm test reads, as C#, with the type the C# value holds.</summary>
     private readonly record struct Held(string Code, BoundType? Type);
 
-    /// <summary>The scrutinees of one decision as C# names, each with the type its name holds, whether its subject
-    /// emits events, so a success value is read through the outcome's result, and the nodes its written patterns hold by
-    /// span, which write the constants a test compares with.</summary>
+    /// <summary>The scrutinees of one decision as C# names, each with the type its name holds, and whether its subject
+    /// emits events, so a success value is read through the outcome's result.</summary>
     private sealed class DecisionScope
     {
         private readonly Dictionary<CoreLocal, Held> _scrutinees = [];
-        private readonly Dictionary<(SourceLocation, SourceLocation?), AstNode> _patternSyntax = [];
 
-        public DecisionScope(CoreDecision decision, IReadOnlyList<Held> scrutinees, IEnumerable<AstNode> patterns)
+        public DecisionScope(CoreDecision decision, IReadOnlyList<Held> scrutinees)
         {
-            var pending = new Stack<AstNode>(patterns);
-            while (pending.Count > 0)
-            {
-                var node = pending.Pop();
-                if (!_patternSyntax.ContainsKey((node.Location, node.End)))
-                    _patternSyntax[(node.Location, node.End)] = node;
-                foreach (var child in AstWalk.Children(node))
-                    pending.Push(child);
-            }
             if (scrutinees.Count != decision.Scrutinees.Length)
                 throw new InvalidOperationException(
                     $"the decision at {decision.Origin.Location} binds {decision.Scrutinees.Length} values, not {scrutinees.Count}");
@@ -45,44 +34,14 @@ internal sealed partial class ExpressionEmitSession
         {
             foreach (var scrutinee in scrutinees)
                 _scrutinees[scrutinee.Key] = scrutinee.Value;
-            CoreValues = true;
         }
 
         public bool SubjectEmits { get; }
-
-        /// <summary>Whether a pattern's value is written from its core IR rather than from its syntax.</summary>
-        public bool CoreValues { get; init; }
 
         public Held Scrutinee(CoreLocal local) =>
             _scrutinees.TryGetValue(local, out var held)
                 ? held
                 : throw new InvalidOperationException($"{local} is no scrutinee of the decision being emitted");
-
-        /// <summary>The written node of a pattern that <paramref name="lowered"/> lowers.</summary>
-        public AstNode SyntaxOf(CoreExpr lowered) =>
-            _patternSyntax.TryGetValue((lowered.Origin.Location, lowered.Origin.End), out var written)
-                ? written
-                : throw new InvalidOperationException($"the pattern value at {lowered.Origin.Location} has no written node");
-    }
-
-    /// <summary>The C# condition under which <paramref name="branch"/> takes a value: its test of the scrutinees, then
-    /// each value it binds, then <paramref name="guard"/>. A test or a binding reads a case's payload, or a value a type
-    /// case narrows, through the name its test gives the narrowed value.</summary>
-    private string BranchCondition(CoreBranch branch, DecisionScope scope, AstNode? guard)
-    {
-        var tests = new BranchTests(this, scope, NarrowedReads(branch));
-        var parts = new List<string>();
-        tests.Add(branch.Test, parts);
-        foreach (var binding in branch.Bindings)
-        {
-            if (binding.Local.SourceName == "_")
-                continue;
-            var name = LocalName(binding.Local.Declared ?? binding.Origin.Location, binding.Local.SourceName);
-            parts.Add($"{tests.Read(binding.Value).Code} is var {name}");
-        }
-        if (guard is not null)
-            parts.Add($"({EmitGuard(guard)})");
-        return parts.Count == 0 ? "true" : string.Join(" && ", parts);
     }
 
     /// <summary>The pattern a direct <c>switch</c> over a Boolean scrutinee writes for <paramref name="branch"/>.</summary>
@@ -178,17 +137,11 @@ internal sealed partial class ExpressionEmitSession
                 case CoreResultTest result:
                     into.Add($"{(result.IsError ? "" : "!")}{Read(result.Value).Code}.IsError");
                     return;
-                case CoreEqualsTest equals when scope.CoreValues:
+                case CoreEqualsTest equals:
                     into.Add(emitter.CoreEqualsCondition(Into(Read(equals.Value)), equals.Expected));
                     return;
-                case CoreCompareTest compare when scope.CoreValues:
-                    into.Add(emitter.CoreCompareCondition(Into(Read(compare.Value)), OperatorOf(compare.Operator), compare.Operand));
-                    return;
-                case CoreEqualsTest equals:
-                    into.Add(emitter.EqualsCondition(Into(Read(equals.Value)), PatternValue(equals.Expected, scope)));
-                    return;
                 case CoreCompareTest compare:
-                    into.Add(emitter.CompareCondition(Into(Read(compare.Value)), OperatorOf(compare.Operator), PatternValue(compare.Operand, scope)));
+                    into.Add(emitter.CoreCompareCondition(Into(Read(compare.Value)), OperatorOf(compare.Operator), compare.Operand));
                     return;
                 default:
                     throw new InvalidOperationException($"a {test.GetType().Name} is no test an arm writes");
@@ -318,50 +271,84 @@ internal sealed partial class ExpressionEmitSession
         _ => throw new InvalidOperationException($"`{op}` is no comparison a pattern makes"),
     };
 
-    /// <summary>The test that <paramref name="value"/> equals the literal or constant <paramref name="written"/>.</summary>
-    private string EqualsCondition(Held value, AstNode written)
+    /// <summary>A literal a pattern compares with, below the conversions to the tested value's slot, and whether a
+    /// minus sign negates it.</summary>
+    private readonly record struct PatternConstant(LiteralKind Kind, string Raw, bool Negated);
+
+    /// <summary>The literal, negated or not, a pattern value is below its conversions, or null.</summary>
+    private static PatternConstant? PatternLiteral(CoreExpr lowered) => lowered switch
     {
-        if (NumericCondition(value, "==", written) is { } numeric)
-            return numeric;
-        return written is LiteralExpr literal
-            ? $"{value.Code} is {EmitLiteral(literal)}"
-            : $"global::System.Object.Equals({value.Code}, {Emit(written)})";
+        CoreConversion conversion => PatternLiteral(conversion.Operand),
+        CoreLanding landing => PatternLiteral(landing.Operand),
+        CoreLiteral literal => new PatternConstant(literal.Kind, literal.Value, Negated: false),
+        CoreUnary { Operator: CoreUnaryOperator.Negate, Operand: var operand } when PatternLiteral(operand) is { Negated: false } inner =>
+            inner with { Negated = true },
+        _ => null,
+    };
+
+    /// <summary>A pattern's literal as a C# constant.</summary>
+    private static string ConstantCode(PatternConstant constant)
+    {
+        var code = constant.Kind switch
+        {
+            LiteralKind.String => $"\"{CSharpSpelling.EscapeStringLiteral(constant.Raw)}\"",
+            LiteralKind.Integer => EmitIntegerLiteral(constant.Raw),
+            LiteralKind.Decimal => $"global::Trulic.Runtime.Rational.ParseExact(\"{constant.Raw}\")",
+            LiteralKind.Boolean => constant.Raw.ToLowerInvariant(),
+            LiteralKind.None => "default",
+            _ => constant.Raw,
+        };
+        return constant.Negated ? $"-{code}" : code;
     }
 
-    /// <summary>The test that <paramref name="value"/> compares by <paramref name="op"/> with <paramref name="operand"/>.</summary>
-    private string CompareCondition(Held value, string op, AstNode operand) =>
-        NumericCondition(value, op, operand) ?? $"{value.Code} {op} {Emit(operand)}";
+    /// <summary>The whole number a pattern's literal states, when it states one.</summary>
+    private static System.Numerics.BigInteger? WholeNumber(PatternConstant constant)
+    {
+        System.Numerics.BigInteger value;
+        switch (constant.Kind)
+        {
+            case LiteralKind.Integer when System.Numerics.BigInteger.TryParse(
+                constant.Raw, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out value):
+                break;
+            case LiteralKind.HexByte when constant.Raw.TrimStart('+', '-') is { Length: >= 3 } magnitude
+                && magnitude.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                && System.Numerics.BigInteger.TryParse(
+                    "0" + magnitude.Substring(2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out value):
+                if (constant.Raw.StartsWith("-", StringComparison.Ordinal))
+                    value = -value;
+                break;
+            default:
+                return null;
+        }
+        return constant.Negated ? -value : value;
+    }
 
     /// <summary>A comparison of a number with a number a pattern writes: a whole number at an <c>Integer</c> compares
     /// as a <c>long</c>, and any other compares exactly as a <c>Rational</c>. Null when the value is no number.</summary>
-    private string? NumericCondition(Held value, string op, AstNode operand)
+    private string? NumericCondition(Held value, string op, PatternConstant constant)
     {
-        if (PatternNumericType(value.Type) is not { } numericType)
+        if (PatternNumericType(value.Type) is not { } numericType
+            || constant.Kind is not (LiteralKind.Integer or LiteralKind.Decimal) && constant is not { Kind: LiteralKind.HexByte, Negated: false })
             return null;
-        var literal = Analysis.Binding.LiteralShapes.AsNumericLiteral(operand)
-            ?? (operand is LiteralExpr { Kind: LiteralKind.HexByte } hex ? hex : null);
-        if (literal is null)
+        var whole = WholeNumber(constant);
+        if (numericType == "Integer" && whole is { } exact && exact >= long.MinValue && exact <= long.MaxValue)
         {
-            return operand is BinaryExpr { Operator: "+" or "-" or "*" or "/" }
-                ? $"((global::Trulic.Runtime.Rational)({value.Code})) {op} ((global::Trulic.Runtime.Rational)({Emit(operand)}))"
-                : null;
+            var literal = FormatLongPatternLiteral(exact);
+            return op == "==" ? $"{value.Code} is {literal}" : $"{value.Code} {op} {literal}";
         }
-        var isWhole = Analysis.Binding.WholeNumberConstants.TryLiteral(operand, out var whole);
-        if (numericType == "Integer" && isWhole && whole >= long.MinValue && whole <= long.MaxValue)
-        {
-            var constant = FormatLongPatternLiteral(whole);
-            return op == "==" ? $"{value.Code} is {constant}" : $"{value.Code} {op} {constant}";
-        }
-        var digits = isWhole ? whole.ToString(System.Globalization.CultureInfo.InvariantCulture) : literal.RawValue;
-        var sign = !isWhole && operand is UnaryExpr { Operator: "-" } ? "-" : "";
+        var digits = whole?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? constant.Raw;
+        var sign = whole is null && constant.Negated ? "-" : "";
         return $"((global::Trulic.Runtime.Rational)({value.Code})) {op} global::Trulic.Runtime.Rational.ParseExact(\"{sign}{digits}\")";
     }
 
     /// <summary>The test that <paramref name="value"/> equals the pattern value <paramref name="expected"/>.</summary>
     private string CoreEqualsCondition(Held value, CoreExpr expected)
     {
-        if (CorePatternLiteral(expected) is { } literal)
-            return EqualsCondition(value, literal);
+        if (PatternLiteral(expected) is { } literal)
+            return NumericCondition(value, "==", literal)
+                ?? (literal.Negated
+                    ? $"global::System.Object.Equals({value.Code}, {ConstantCode(literal)})"
+                    : $"{value.Code} is {ConstantCode(literal)}");
         return ComputedCondition(value, "==", expected)
             ?? $"global::System.Object.Equals({value.Code}, {Value(expected)})";
     }
@@ -370,8 +357,8 @@ internal sealed partial class ExpressionEmitSession
     /// <paramref name="operand"/>.</summary>
     private string CoreCompareCondition(Held value, string op, CoreExpr operand)
     {
-        if (CorePatternLiteral(operand) is { } literal)
-            return CompareCondition(value, op, literal);
+        if (PatternLiteral(operand) is { } literal)
+            return NumericCondition(value, op, literal) ?? $"{value.Code} {op} {ConstantCode(literal)}";
         return ComputedCondition(value, op, operand) ?? $"{value.Code} {op} {Value(operand)}";
     }
 
@@ -382,29 +369,4 @@ internal sealed partial class ExpressionEmitSession
         PatternNumericType(value.Type) is not null && Stripped(operand) is CoreBinary computed
             ? $"((global::Trulic.Runtime.Rational)({ScalarRead(value.Type, value.Code)})) {op} ((global::Trulic.Runtime.Rational)({Value(computed)}))"
             : null;
-
-    /// <summary>The literal, negated or not, a pattern value is below its conversions, or null.</summary>
-    private static Ast.AstNode? CorePatternLiteral(CoreExpr lowered) => lowered switch
-    {
-        CoreConversion conversion => CorePatternLiteral(conversion.Operand),
-        CoreLanding landing => CorePatternLiteral(landing.Operand),
-        CoreLiteral literal => new LiteralExpr(literal.Kind, literal.Value, literal.Origin.Location) { End = literal.Origin.End },
-        CoreUnary { Operator: CoreUnaryOperator.Negate, Operand: var operand } negated
-            when CorePatternLiteral(operand) is LiteralExpr literal =>
-            new UnaryExpr("-", literal, negated.Origin.Location) { End = negated.Origin.End },
-        _ => null,
-    };
-
-    /// <summary>The literal a pattern compares with, as the core IR lowers it below the conversion to the tested
-    /// value's slot, or the written node of any other value.</summary>
-    private static AstNode PatternValue(CoreExpr lowered, DecisionScope scope) => lowered switch
-    {
-        CoreConversion conversion => PatternValue(conversion.Operand, scope),
-        CoreLanding landing => PatternValue(landing.Operand, scope),
-        CoreLiteral literal => new LiteralExpr(literal.Kind, literal.Value, literal.Origin.Location) { End = literal.Origin.End },
-        CoreUnary { Operator: CoreUnaryOperator.Negate, Operand: var operand } negated
-            when PatternValue(operand, scope) is LiteralExpr literal =>
-            new UnaryExpr("-", literal, negated.Origin.Location) { End = negated.Origin.End },
-        _ => scope.SyntaxOf(lowered),
-    };
 }

@@ -3385,11 +3385,13 @@ internal sealed partial class Typer
                 && _analysis.ResolveBaseType(expected)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var numeric } } numericType
                 && ExpressionTypes.LiteralSpellsBase(number, numeric))
                 return _analysis.Relocate(numericType, node.Location);
+            // A text literal at a slot whose base is a scalar it spells is that scalar; an alias of the scalar is
+            // entered by the conversion at the slot.
             if (node is LiteralExpr { Kind: LiteralKind.String } text && expected is not null
-                && _analysis.ResolveBaseType(expected) is { AliasHops: 0, Base.Identity: BoundTypeIdentity.BuiltIn { Name: var scalar } }
+                && _analysis.ResolveBaseType(expected) is { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: var scalar } } scalarType } resolvedText
                 && ExpressionTypes.LiteralSpellsBase(text, scalar)
                 && ScalarLiteralTextRules.Check(scalar, text.RawValue, "", text.Location) is null)
-                return expected;
+                return resolvedText.AliasHops == 0 ? expected : _analysis.Relocate(scalarType, node.Location);
             // A list literal at a `Bytes` slot is the byte string it builds.
             if (node is ListExpr && expected is not null && IsBuiltIn(expected, "Bytes"))
                 return expected;

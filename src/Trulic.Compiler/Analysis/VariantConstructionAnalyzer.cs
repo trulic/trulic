@@ -262,11 +262,8 @@ public static class VariantConstructionAnalyzer
     /// <para>
     /// Its readers: this analyzer's named and positional rules,
     /// <see cref="FieldNameAnalyzer"/>'s path rule, <see cref="Repairs"/>, and
-    /// the emitter's construction
-    /// (<c>ExpressionEmitter.TypedVariantFactory</c>); the emitter's call target
-    /// of a hidden owner reads the same symbol
-    /// (<c>ExpressionEmitter.HiddenOwnerVariantTarget</c>), and so does the
-    /// undefined-reference rule for a bare call target
+    /// the typed IR, which the emitters write from; the undefined-reference
+    /// rule for a bare call target reads the same symbol
     /// (<c>UndefinedReferenceAnalyzer.CheckCallTarget</c>).
     /// <c>Binding.Typer.PayloadCase</c> derives the case while it builds the
     /// table, which no reader of the table can do.
@@ -275,25 +272,13 @@ public static class VariantConstructionAnalyzer
     /// Readers that still resolve a payload's case by its spelling, each with
     /// the reason it stays:
     /// <list type="bullet">
-    ///   <item><see cref="VariantCallResolver"/>: the emitter's yes-or-no
-    ///   fallback where the table records no symbol; it names no case.</item>
-    ///   <item><c>ExpressionEmitter.ResolveVariantFactory</c> for calls and
-    ///   patterns: a call's target is spelled from the binder where the owner
-    ///   is hidden, and qualified, bare and positional patterns beside a
-    ///   visible namesake build; no trigger was found.</item>
+    ///   <item><see cref="VariantCallResolver"/>: a yes-or-no fallback where
+    ///   the table records no symbol; it names no case.</item>
     ///   <item><c>NumericNarrowingAnalyzer.VariantPayloadSlots</c>: the
     ///   owner-name index poisons a name two declarations share, so it
     ///   declines; the typing pass judges the value at the binder's slot.</item>
     ///   <item><c>TypeChecker.ForeignVariantValues</c>: the slot rule reads the
     ///   owner by its last name (finding F6, a change of its own).</item>
-    ///   <item><c>ManifestEmitter.ResolveVariantFieldType</c>: an <c>emits</c>
-    ///   expectation's payload, read by the visible owner name; no trigger was
-    ///   found.</item>
-    ///   <item><c>ExpressionEmitter.EmitConstruct</c>'s bare-name registry of
-    ///   every module's shapes: it decides shape against case only where the
-    ///   table resolves neither a shape nor a case, as in a tree the typing
-    ///   pass did not type (R-S1). Where the table names the case, a shape of
-    ///   that name in a module this one does not see no longer takes it.</item>
     /// </list>
     /// </para>
     /// </summary>

@@ -1,0 +1,116 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime.Internal.Verification;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Values the emitters write from the core IR outside a body: an expected value an alias's check refuses fails its
+/// row with the value as written, in an <c>is { … }</c> field and beside an <c>emits</c> list alike; a tag's arguments
+/// reach its attribute; and a text written at a slot that aliases <c>Date</c> enters the alias.
+/// </summary>
+public class ManifestCoreRowE2ETests
+{
+    [Fact]
+    public void AnExpectedValueTheAliasRefuses_FailsTheRow_InAFieldAndBesideEvents()
+    {
+        const string source = """
+            module Probe.Refused
+
+            error RadiusError {
+              NotPositive
+            }
+
+            type Radius: Integer
+              check value > 0 rejects RadiusError.NotPositive
+
+            shape Box {
+              R: Radius
+            }
+
+            union Ev {
+              Pinged(N: Integer)
+            }
+
+            pure Make(): Box
+              verify "field" {
+                () is { R: 1 }
+                () is { R: -1 }
+              }
+            {
+              return Box { R: 1 };
+            }
+
+            pure Ping(): Radius
+              verify "events" {
+                () == 2 emits [Ev.Pinged { N: 2 }]
+                () == -2 emits [Ev.Pinged { N: 2 }]
+              }
+            {
+              emit Ev.Pinged { N: 2 };
+              return 2;
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
+
+        Assert.Equal(
+            [VerifyOutcome.Pass, VerifyOutcome.Fail, VerifyOutcome.Pass, VerifyOutcome.Fail],
+            rows.Select(row => row.Outcome));
+        Assert.Equal("mismatch at R", rows[1].Context.Actual);
+        Assert.Equal("-2", rows[3].Context.Expected);
+    }
+
+    /// <summary>
+    /// A tag's arguments are written from the module's core IR into the attribute, in the order the tag declares its
+    /// fields: a text with a quote, a negative number and a truth value each reach the host as written.
+    /// </summary>
+    [Fact]
+    public void ATagsArguments_ReachTheAttributeInDeclarationOrder()
+    {
+        var assembly = TimeTextJsonBoundaryGridTests.Compile("""
+            module Probe.Tags
+
+            tag Owner {
+              Team: String
+              Tier: Integer
+              Audited: Boolean
+            }
+
+            shape Ledger {
+              @Owner(Tier: -2, Team: "Pay\"ments", Audited: true)
+              Amount: Integer
+            }
+            """);
+
+        var attribute = assembly.GetType("Probe.Tags.Ledger")!.GetProperty("Amount")!.GetCustomAttributes(false)
+            .Single(candidate => candidate.GetType().Name == "OwnerAttribute");
+        string Read(string property) => Convert.ToString(
+            attribute.GetType().GetProperty(property)!.GetValue(attribute), System.Globalization.CultureInfo.InvariantCulture)!;
+        Assert.Equal(["Pay\"ments", "-2", "True"], [Read("Team"), Read("Tier"), Read("Audited")]);
+    }
+
+    [Fact]
+    public void ATextAtASlotThatAliasesDate_EntersTheAlias()
+    {
+        const string source = """
+            module Probe.Born
+
+            type Birthday: Date
+            type Born: Birthday
+
+            pure BirthYear(b: Born): Integer
+              verify "year" {
+                ("2000-03-04") == 2000
+                ("2001-03-04") == 2000
+              }
+            {
+              return b.Year;
+            }
+            """;
+
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
+
+        Assert.Equal([VerifyOutcome.Pass, VerifyOutcome.Fail], rows.Select(row => row.Outcome));
+    }
+}

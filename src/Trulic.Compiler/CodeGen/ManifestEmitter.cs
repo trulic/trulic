@@ -1,22 +1,33 @@
 using System;
-using System.Text;
+using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
-using Trulic.Runtime.Internal.Verification;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
-using RowSlotKind = Trulic.Compiler.Analysis.Binding.RowSlotKind;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Compiler.CodeGen;
 
+/// <summary>Writes a module's verification manifest: one entry per verify row, each run written from the row's core IR
+/// (<see cref="CoreVerifyRow"/>). The written row gives only its structure: its block, its span, and how a
+/// <c>rejects</c> expectation names its kind.</summary>
 internal sealed class ManifestEmitSession
 {
+    private const string Vc = EmittedTypeNames.VerificationContext;
+
     private readonly CodeGenSession _session = new();
+    private readonly IndentedCodeWriter _w = new();
     private CommonEmitContext Common => _session.Common;
     private ExpressionEmitSession Expressions => _session.Expressions;
     private TransitionEmitSession Transitions => _session.Transitions;
+
+    private ModuleAnalysis _analysis = null!;
+    private CoreModule _core = null!;
+    private RejectionScope? _names;
+    private Dictionary<(SourceLocation, SourceLocation?), CoreVerifyRow> _rows = [];
 
     internal IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
@@ -24,595 +35,277 @@ internal sealed class ManifestEmitSession
         string sourceFile,
         TrulicProjectConfig? config,
         IReadOnlyDictionary<string, ulong>? precomputedTargetHashes,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
         CSharpEmitter.PreparedModule? prepared)
     {
-        var rewriteScope = importedModules.Count == 0
+        var scope = importedModules.Count == 0
             ? null
             : importedModules.Any(m => ReferenceEquals(m, module))
                 ? importedModules
                 : [module, .. importedModules];
 
-        if (!ManifestSurface.HasVerifyRows(module) && !ManifestSurface.ClaimOwners(module).Any())
-        {
-            var checkAnalysis = prepared?.SourceAnalysis ?? ModuleAnalysis.Build(module, rewriteScope ?? [module]);
-            if (!ManifestSurface.ValueJudgements(module, () => checkAnalysis).Any())
-                yield break;
-        }
+        var analysis = prepared?.SourceAnalysis ?? ModuleAnalysis.Build(module, scope ?? [module]);
+        if (!ManifestSurface.EmitsManifest(module, () => analysis))
+            yield break;
 
-        var importLookup = prepared?.LookupForNamespaces
-            ?? (rewriteScope is null ? null : CSharpEmitter.BuildModuleLookup(rewriteScope));
-        var (importedFunctionClasses, aliasQualifiedFunctionClasses) = prepared is not null
-            ? (prepared.ImportedFunctionClasses, prepared.AliasQualifiedFunctionClasses)
-            : CSharpEmitter.BuildCrossModuleFunctionContext(
-                module, rewriteScope, importLookup, config);
-        var sourceIntrinsicOperations = prepared?.SourceIntrinsicOperations
-            ?? IntrinsicOperations.ForEmission(module, rewriteScope ?? [module]);
-        var sourceAnalysis = prepared?.SourceAnalysis
-            ?? ModuleAnalysis.Build(module, rewriteScope ?? [module]);
-        var hir = prepared?.Hir ?? Hir.HirBinder.Bind(module, rewriteScope ?? [module]);
-        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
-        _session.Core = prepared?.Core ?? CoreIr.CoreLowerer.Lower(hir);
-        _authoredPredicates = AuthoredPredicates(module);
-        _emittedCases = EmittedCases(module, sourceAnalysis);
-        var declaringNamespaces = prepared?.BoundTypeNamespaces
-            ?? (rewriteScope ?? [module])
+        _analysis = analysis;
+        var hir = prepared?.Hir ?? Hir.HirBinder.Bind(module, scope ?? [module]);
+        _core = prepared?.Core ?? CoreLowerer.Lower(hir);
+        _session.UseCore(_core);
+        _rows = CoreWalk.DescendantsAndSelf(_core).OfType<CoreVerifyRow>()
+            .GroupBy(row => (row.Origin.Location, row.Origin.End))
+            .ToDictionary(group => group.Key, group => group.First());
+
+        var lookup = prepared?.LookupForNamespaces ?? (scope is null ? null : CSharpEmitter.BuildModuleLookup(scope));
+        var namespaces = prepared?.BoundTypeNamespaces
+            ?? (scope ?? [module])
                 .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
                 .ToDictionary(
                     group => group.Key,
                     group => EmitNamespaceResolver.Resolve(group.First(), config),
                     StringComparer.Ordinal);
-        module = UfcsRewriter.RewriteModule(
-            SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
-            allModules: rewriteScope,
-            moduleLookup: importLookup,
-            importedFunctionClasses: importedFunctionClasses,
-            aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
-            declaringNamespaces: declaringNamespaces,
-            calleeEmits: calleeEmits);
+        var ownedInCSharp = prepared?.OwnedInCSharp
+            ?? VariantDomains.BuiltInNamesOwnedInCSharp(module, lookup ?? ModuleVisibility.BuildModuleLookup([module]));
+        Expressions.SetTypes(analysis);
+        Expressions.SetBoundTypeNamespaces(namespaces);
+        Expressions.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        Common.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        Common.SetTypeAnalysis(analysis, namespaces, qualifyCurrentModuleTypes: true);
+        Expressions.SetCalleeScope(ModuleVisibility.VisibleDeclarations(module, scope, lookup), module, scope, lookup);
 
-        Expressions.ResetSeqCounter();
         var emissionImports = importedModules
             .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
             .ToList();
         _names = RejectionScope.For(module, emissionImports);
-        _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
-        Expressions.SetTypes(_aliases, hir);
-        Expressions.SetValueHeadedQualifiedNames(
-            Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, _aliases));
-        Expressions.SetBuiltInHeadedQualifiedNames(
-            Analysis.Binding.BuiltInHeadedQualifiedNames.Collect(module, _aliases));
-        var boundTypeNamespaces = emissionImports.Prepend(module)
-            .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key,
-                group => EmitNamespaceResolver.Resolve(group.First(), config),
-                StringComparer.Ordinal);
-        Common.SetTypeAnalysis(
-            _aliases, boundTypeNamespaces, qualifyCurrentModuleTypes: true);
-        var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
-        foreach (var m in emissionImports.Prepend(module))
-        {
-            foreach (var d in m.Declarations)
-            {
-                var (owner, fields) = d switch
-                {
-                    ShapeDecl s => (s.Name, (IReadOnlyList<FieldDecl>?)s.Fields),
-                    EntityDecl e => (e.Name, e.Fields),
-                    _ => (null, null),
-                };
-                if (owner is not null && fields is not null && !fieldRegistry.ContainsKey(owner))
-                    fieldRegistry[owner] = fields;
-            }
-        }
-        Expressions.SetConstructFieldTypes(fieldRegistry);
-        var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections, rowBytesMembers, _) =
-            Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. emissionImports]);
-        Expressions.SetScalarLiteralSpellings(rowSpellings);
-        Expressions.SetScalarLiteralOperandTypes(rowOperands);
-        Expressions.SetTemporalMemberShapes(rowTimeComponents);
-        Expressions.SetTemporalMemberRejections(rowTimeRejections);
-        Expressions.SetBytesMemberShapes(rowBytesMembers);
-        Expressions.SetIntrinsicOperations(sourceIntrinsicOperations);
-        Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
-        var ownedInCSharp =
-            Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
-                module, Analysis.ModuleVisibility.BuildModuleLookup([module, .. emissionImports]));
-        Expressions.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        Common.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        var declaredTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (decl, _) in
-                 ModuleVisibility.VisibleDeclarations(module, rewriteScope, importLookup))
-        {
-            var declaredName = decl switch
-            {
-                TypeAliasDecl typeAlias => typeAlias.Name,
-                ShapeDecl shape => shape.Name,
-                EntityDecl entity => entity.Name,
-                _ => null,
-            };
-            if (declaredName is not null
-                && !declaredTypeNames.ContainsKey(declaredName))
-            {
-                declaredTypeNames[declaredName] = Common.ResolveTypeName(declaredName);
-            }
-            if (decl is TypeAliasDecl alias && !visibleAliases.ContainsKey(alias.Name))
-            {
-                visibleAliases[alias.Name] = alias.BaseType;
-            }
-        }
-        foreach (var aliasName in visibleAliases.Keys)
-            Common.AddAliasReachableDeclaredTypeNames(
-                declaredTypeNames, TypeRef.Simple(aliasName));
-        Expressions.SetDeclaredTypeNames(declaredTypeNames);
-        Expressions.SetLiftableAliases(
-            new HashSet<string>(
-                visibleAliases
-                    .Where(entry =>
-                        _aliases.BindType(TypeRef.Simple(entry.Key)) is { } alias
-                        && _aliases.ResolveBaseType(alias) is { AliasHops: 1 })
-                    .Select(entry => entry.Key),
-                StringComparer.Ordinal));
-        Expressions.SetCalleeParams(ExpressionEmitSession.BuildCalleeParams(
-            ModuleVisibility.VisibleDeclarations(module, rewriteScope, importLookup)
-                .Select(v => v.Decl)
-                .OfType<FunctionDecl>()));
-        var variantIndex = Expressions.SetVariantScope(
-            VariantDomains.BuildIndex(module, rewriteScope ?? [module], importLookup),
-            VariantDomains.BuildIndex(rewriteScope ?? [module], owner: null),
-            [module, .. emissionImports]);
-        Expressions.SetVariantOwnerCSharpNames(
-            Expressions.BuildVariantOwnerCSharpNames(variantIndex));
-        Expressions.SetImportedTypesByQualifier(
-            ImportQualifiers.BuildImportedTypesByQualifier(module, importLookup),
-            ExpressionEmitSession.BuildHiddenTypesByQualifier(module, importLookup));
 
-        var inferredEmits = IntentInferrer.InferEmits(module, importedModules, importLookup);
-
-        var functions = module.Declarations.OfType<FunctionDecl>()
-            .Where(f => f.VerifyBlocks.Count > 0).ToList();
-
-        var aliases = module.Declarations.OfType<TypeAliasDecl>()
-            .Where(a => a.VerifyBlocks.Count > 0).ToList();
-
-        var transitionsWithVerify = ManifestSurface.TransitionDeclsWithVerify(module).ToList();
-
-        var claimOwners = ManifestSurface.ClaimOwners(module).ToList();
-
-        var judgedValues = ManifestSurface.ValueJudgements(module, () => _aliases).ToList();
-
-        if (!ManifestSurface.EmitsManifest(module, () => _aliases))
-            yield break;
-
-        var sb = new StringBuilder();
-        EmitFileHeader(sb, module, importedModules, config);
-        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"internal static class {EmittedTypeNames.ManifestClass}");
-        sb.AppendLine("{");
-        sb.AppendLine("    /// <summary>The bundled time zone release this manifest was built");
-        sb.AppendLine("    /// against (ADR-0029).</summary>");
-        sb.AppendLine(
-            "    public const string ZoneDataVersion = \""
-            + Runtime.Tzdb.ZoneDatabase.Version + "\";");
-        sb.AppendLine();
-        sb.AppendLine($"    public static readonly {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.VerifyEntry}> VerifyEntries = new {EmittedTypeNames.VerifyEntry}[]");
-        sb.AppendLine("    {");
-
-        var siblingCalls = SiblingCallQualifier.Context.For(
-            module, variantIndex, functionsClass, _session.Nodes.BinderNamesOf,
-            _aliases is { } typed ? Analysis.TransitionTargets.CallsBy(typed) : null);
-
+        var inferredEmits = IntentInferrer.InferEmits(module, importedModules, lookup);
         var targetHashes = precomputedTargetHashes ?? LogicHasher.ComputeTargetHashes(importedModules);
 
-        foreach (var func in functions)
+        EmitFileHeader(module, config);
+        Line(CommonEmitter.CoverageExclusionAttribute);
+        using (Open($"internal static class {EmittedTypeNames.ManifestClass}"))
         {
-            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, inferredEmits,
-                siblingCalls, sourceAnalysis);
+            Line("/// <summary>The bundled time zone release this manifest was built");
+            Line("/// against (ADR-0029).</summary>");
+            Line($"public const string ZoneDataVersion = \"{Runtime.Tzdb.ZoneDatabase.Version}\";");
+            _w.WriteLine();
+            Line($"public static readonly {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.VerifyEntry}> VerifyEntries = new {EmittedTypeNames.VerifyEntry}[]");
+            using (_w.Block(closingSuffix: ";"))
+            {
+                foreach (var function in module.Declarations.OfType<FunctionDecl>().Where(f => f.VerifyBlocks.Count > 0))
+                    EmitFunctionEntries(function, module, sourceFile, targetHashes, inferredEmits);
+                foreach (var alias in module.Declarations.OfType<TypeAliasDecl>().Where(a => a.VerifyBlocks.Count > 0))
+                    EmitAliasEntries(alias, module, sourceFile, targetHashes);
+                foreach (var (declName, transitions) in ManifestSurface.TransitionDeclsWithVerify(module))
+                    EmitTransitionEntries(declName, transitions, module, importedModules, sourceFile, targetHashes);
+                foreach (var judged in ManifestSurface.ValueJudgements(module, () => analysis))
+                    EmitValueJudgementEntry(judged, module, sourceFile, targetHashes);
+            }
+            _w.WriteLine();
+            Line($"public static readonly {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.ClaimDescriptor}> ClaimDescriptors = new {EmittedTypeNames.ClaimDescriptor}[]");
+            using (_w.Block(closingSuffix: ";"))
+            {
+                foreach (var (owner, blocks) in ManifestSurface.ClaimOwners(module))
+                    foreach (var block in blocks)
+                        EmitClaimDescriptor(ClaimKind.Forall, owner, block.Name, block.Location, sourceFile, $"{module.Name}.{owner}");
+            }
         }
 
-        foreach (var alias in aliases)
+        yield return ($"{module.Name}.{EmittedTypeNames.ManifestClass}.g.cs", _w.ToString());
+    }
+
+    private void EmitFileHeader(ModuleDecl module, TrulicProjectConfig? config)
+    {
+        Line("// <auto-generated/>");
+        Line("#nullable enable");
+        Line("using System.Linq;");
+        Line("using Trulic.Runtime;");
+        Line("using Trulic.Runtime.Internal;");
+        Line("using Trulic.Runtime.Internal.Verification;");
+        _w.WriteLine();
+        Line($"namespace {EmitNamespaceResolver.Resolve(module, config)}.{EmittedTypeNames.ManifestSubNamespace};");
+        _w.WriteLine();
+    }
+
+    private static ulong HashFor(IReadOnlyDictionary<string, ulong> targetHashes, string target) =>
+        targetHashes.TryGetValue(target, out var hash) ? hash : 0UL;
+
+    private RejectionScope Names() =>
+        _names ?? throw new InvalidOperationException("the manifest emitter's name scope is established by Emit");
+
+    private VariantDomainIndex Domains() => Names().Domains;
+
+    private static string Escape(string s) => CSharpSpelling.EscapeStringLiteral(s);
+
+    /// <summary>Writes a line whose values may span lines of their own.</summary>
+    private void Line(string text) => _w.WriteRenderedLine(text);
+
+    /// <summary>Writes <paramref name="header"/>, then opens a block under it.</summary>
+    private IndentedCodeWriter.Scope Open(string header)
+    {
+        Line(header);
+        return _w.Block();
+    }
+
+    // ---------------------------------------------------------------- entries
+
+    private void EmitVerifyEntry(
+        string entryName, string blockTitle, string sourceFile, SourceLocation at, string target, ulong logicHash,
+        Action run)
+    {
+        Line($"new {EmittedTypeNames.VerifyEntry}(");
+        using (_w.Indent())
         {
-            EmitAliasEntries(sb, alias, module, sourceFile, targetHashes, siblingCalls);
+            Line($"Name: \"{Escape(entryName)}\",");
+            Line($"SourceFile: \"{Escape(sourceFile)}\",");
+            Line($"Line: {at.Line},");
+            Line($"Column: {at.Column},");
+            Line($"Block: \"{Escape(blockTitle)}\",");
+            Line($"LogicHash: {logicHash}UL,");
+            Line($"Run: ({EmittedTypeNames.VerificationRunContext} ctx) =>");
+            using (_w.Block(closingSuffix: ","))
+            {
+                Line($"{Vc}.SetCurrent(ctx);");
+                using (Open("try"))
+                    run();
+                using (Open($"catch ({EmittedFrameworkTypeNames.Exception} __ex) when (!{Vc}.IsOperationalFailure(__ex))"))
+                {
+                    Line($"{Vc}.RecordException(__ex);");
+                    Line("ctx.Unverified(__ex.Message);");
+                }
+                using (Open("finally"))
+                    Line($"{Vc}.SetCurrent(null);");
+            }
+            Line($"TargetFunction: \"{Escape(target)}\"),");
         }
+    }
 
-        foreach (var (declName, transitions) in transitionsWithVerify)
+    private void EmitClaimDescriptor(
+        ClaimKind kind, string ownerName, string blockTitle, SourceLocation location, string sourceFile, string target)
+    {
+        Line($"new {EmittedTypeNames.ClaimDescriptor}(");
+        using (_w.Indent())
         {
-            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls);
+            Line($"Name: \"{Escape(VerifyEntryNaming.ClaimEntryName(kind, ownerName, blockTitle))}\",");
+            Line($"SourceFile: \"{Escape(sourceFile)}\",");
+            Line($"Line: {location.Line},");
+            Line($"Column: {location.Column},");
+            Line($"Block: \"{Escape(blockTitle)}\",");
+            Line($"Kind: {EmittedTypeNames.ClaimKind}.{kind},");
+            Line($"TargetFunction: \"{Escape(target)}\"),");
         }
-
-        foreach (var judged in judgedValues)
-        {
-            EmitValueJudgementEntry(sb, judged, module, sourceFile, targetHashes);
-        }
-
-        sb.AppendLine("    };");
-
-        sb.AppendLine();
-        sb.AppendLine($"    public static readonly {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.ClaimDescriptor}> ClaimDescriptors = new {EmittedTypeNames.ClaimDescriptor}[]");
-        sb.AppendLine("    {");
-        foreach (var (owner, blocks) in claimOwners)
-            EmitClaimDescriptors(sb, owner, blocks, module, sourceFile);
-        sb.AppendLine("    };");
-        sb.AppendLine("}");
-
-        var hintName = $"{module.Name}.{EmittedTypeNames.ManifestClass}.g.cs";
-        yield return (hintName, sb.ToString());
     }
 
     private void EmitValueJudgementEntry(
-        StringBuilder sb, ManifestSurface.ValueJudgement judged, ModuleDecl module,
-        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
+        ManifestSurface.ValueJudgement judged, ModuleDecl module, string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var target = $"{module.Name}.{judged.OwnerName}";
         var entryName = judged.Example is { } example
             ? VerifyEntryNaming.ExampleEntryName(judged.OwnerName, example.Name)
             : VerifyEntryNaming.SeedEntryName(judged.OwnerName);
         EmitVerifyEntry(
-            sb, entryName, judged.Example is null ? "init" : "example", sourceFile,
-            judged.At.Line, judged.At.Column, target, HashFor(targetHashes, target),
+            entryName, judged.Example is null ? "init" : "example", sourceFile, judged.At, target, HashFor(targetHashes, target),
             () =>
             {
-                if (judged.Example is { } read)
-                {
-                    var owner = Common.ResolveDeclaredTypeName(module.Name, judged.OwnerName);
-                    sb.AppendLine($"                    _ = {owner}.{CSharpSpelling.EscapeCSharpIdentifier(read.Name)};");
-                    sb.AppendLine("                    ctx.Pass();");
-                }
-                else
-                {
-                    var transitionsType = Common.ResolveDeclaredTypeName(
-                        module.Name, EmittedTypeNames.ForTransitions(judged.OwnerName));
-                    sb.AppendLine($"                    _ = {transitionsType}.Initial;");
-                    sb.AppendLine("                    ctx.Pass();");
-                }
+                Line(judged.Example is { } read
+                    ? $"_ = {Common.ResolveDeclaredTypeName(module.Name, judged.OwnerName)}.{CSharpSpelling.EscapeCSharpIdentifier(read.Name)};"
+                    : $"_ = {Common.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(judged.OwnerName))}.Initial;");
+                Line("ctx.Pass();");
             });
     }
 
-    private static void EmitFileHeader(
-        StringBuilder sb,
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules,
-        TrulicProjectConfig? config)
+    /// <summary>The core IR of the written row <paramref name="assertion"/>.</summary>
+    private CoreVerifyRow RowOf(VerifyAssertion assertion) =>
+        _rows.TryGetValue((assertion.Location, assertion.End), out var row)
+            ? row
+            : throw new InvalidOperationException($"the verify row at {assertion.Location} has no core IR");
+
+    /// <summary>Writes the run of one row with its values read in the row's own scope.</summary>
+    private void InRow(CoreVerifyRow row, Action write)
     {
-        var emitNamespace = EmitNamespaceResolver.Resolve(module, config);
-        sb.AppendLine("// <auto-generated/>");
-        sb.AppendLine("#nullable enable");
-        sb.AppendLine("using System.Linq;");
-        sb.AppendLine("using Trulic.Runtime;");
-        sb.AppendLine("using Trulic.Runtime.Internal;");
-        sb.AppendLine("using Trulic.Runtime.Internal.Verification;");
-        sb.AppendLine();
-        sb.AppendLine($"namespace {emitNamespace}.{EmittedTypeNames.ManifestSubNamespace};");
-        sb.AppendLine();
+        using var body = Expressions.InBody(new CoreEmitContext(_core, _w).ForBody(row.Locals));
+        using var values = Expressions.WritingRow();
+        _collationInputs = 0;
+        write();
     }
 
-    private static ulong HashFor(IReadOnlyDictionary<string, ulong> targetHashes, string targetFunction) =>
-        targetHashes.TryGetValue(targetFunction, out var h) ? h : 0UL;
+    private string Value(CoreExpr value) => Expressions.Value(value);
+
+    // ---------------------------------------------------------------- functions
 
     private void EmitFunctionEntries(
-        StringBuilder sb, FunctionDecl func, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
-        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
-        IReadOnlyDictionary<string, string> inferredEmits,
-        SiblingCallQualifier.Context siblingCalls, ModuleAnalysis sourceAnalysis)
+        FunctionDecl func, ModuleDecl module, string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
+        IReadOnlyDictionary<string, string> inferredEmits)
     {
-        var targetFunction = $"{module.Name}.{func.Name}";
-        var logicHash = HashFor(targetHashes, targetFunction);
+        var target = $"{module.Name}.{func.Name}";
+        var logicHash = HashFor(targetHashes, target);
         var emits = inferredEmits.ContainsKey(func.Name);
-        // Emitted host qualifications on a rewritten call do not name a Trulic declaration.
         var throwingChecks = func.Checks.Count > 0 && ExternContracts.GetEffectiveRejects(func) is null
             && func.VerifyBlocks.Any(block => block.Assertions.Any(assertion => assertion.Expected.RejectsValue is not null))
-            && sourceAnalysis.FunctionsByName.TryGetValue(func.Name, out var authored)
-                ? RejectionHeads.ThrowingCheckKinds(authored, sourceAnalysis)
+            && _analysis.FunctionsByName.TryGetValue(func.Name, out var authored)
+                ? RejectionHeads.ThrowingCheckKinds(authored, _analysis)
                 : null;
 
         foreach (var block in func.VerifyBlocks)
         {
-            for (int i = 0; i < block.Assertions.Count; i++)
+            for (var i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls);
-                var entryName = VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Assertions.Count);
-
+                var assertion = block.Assertions[i];
+                var row = RowOf(assertion);
                 EmitVerifyEntry(
-                    sb,
-                    entryName,
-                    block.Name,
-                    sourceFile,
-                    assertion.Location.Line,
-                    assertion.Location.Column,
-                    targetFunction,
-                    logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, emits, throwingChecks));
+                    VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Assertions.Count), block.Name, sourceFile,
+                    assertion.Location, target, logicHash,
+                    () => InRow(row, () => EmitFunctionRunBody(func, assertion, row, module, emits, throwingChecks)));
             }
         }
-    }
-
-    private void EmitTransitionEntries(
-        StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules,
-        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
-        SiblingCallQualifier.Context siblingCalls)
-    {
-        var targetFunction = $"{module.Name}.{declName}";
-        var logicHash = HashFor(targetHashes, targetFunction);
-        foreach (var block in transitions.VerifyBlocks)
-        {
-            for (int i = 0; i < block.Assertions.Count; i++)
-            {
-                var sequence = TransitionFacts.SequenceOf(block.Assertions[i]) is not null;
-                var assertion = sequence
-                    ? SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls)
-                    : SiblingCallQualifier.RewriteTransitionRow(block.Assertions[i], siblingCalls);
-                var entryName = VerifyEntryNaming.EntryName(declName, block.Name, i, block.Assertions.Count);
-
-                EmitVerifyEntry(
-                    sb,
-                    entryName,
-                    block.Name,
-                    sourceFile,
-                    assertion.Location.Line,
-                    assertion.Location.Column,
-                    // Transition verifies group under the declaring shape/entity.
-                    targetFunction,
-                    logicHash,
-                    () =>
-                    {
-                        if (sequence)
-                            EmitFactSequenceRunBody(sb, declName, transitions, assertion, module, importedModules);
-                        else
-                            EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules);
-                    });
-            }
-        }
-    }
-
-    private void EmitFactSequenceRunBody(
-        StringBuilder sb, string declName, TransitionsBlock transitions, VerifyAssertion assertion,
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-    {
-        var sequence = TransitionFacts.SequenceOf(assertion)!;
-        var group = TransitionFacts.GroupOf(transitions, sequence, _aliases, TransitionFacts.UnionsIn(module, importedModules))!;
-        var transitionsType = Common.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
-        var eventType = ResolveDomainType(group.Union);
-        var stateCs = Common.ResolveTypeName(declName);
-        var events = sequence.Elements.Select(evt => EmitFactEvent(evt, group.Union, module, importedModules));
-        var eventArray = $"new {eventType}[] {{ {string.Join(", ", events)} }}";
-        var replay = TransitionFacts.FromStateOf(assertion) is { } from
-            ? transitions.TargetField is { } governed
-                ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CSharpSpelling.EscapeCSharpIdentifier(governed)} = {EmitValue(from)} }}, {eventArray})"
-                : $"{transitionsType}.Replay({EmitValue(from)}, {eventArray})"
-            : $"{transitionsType}.Replay({eventArray})";
-        var error = TransitionRejections.FactError(group, _aliases!);
-        var errorType = error is null ? null : Transitions.ErrorTypeName(error, _aliases!);
-        var call = SubjectCall(new RowCall(replay, errorType is null
-            ? stateCs
-            : $"{EmittedTypeNames.Result}<{stateCs}, {errorType}>"), function: null);
-
-        if (error is not null)
-        {
-            if (assertion.Expected.RejectsValue is not null)
-            {
-                EmitRejectsCheck(sb, call, assertion.Expected.RejectsValue, error.Name, module, importedModules,
-                    channels: RejectionHeads.SingleChannel(error));
-                return;
-            }
-            sb.AppendLine($"                    {call.Type} __outcome = {call.Expression};");
-            sb.AppendLine("                    if (!__outcome.IsOk)");
-            sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
-            sb.AppendLine($"                    {stateCs} __state = __outcome.Value;");
-        }
-        else
-        {
-            sb.AppendLine($"                    {stateCs} __state = {call.Expression};");
-        }
-
-        var expected = assertion.Expected;
-        if (expected.PatternItems is not null)
-        {
-            EmitPatternItems(sb, expected.PatternItems, "__state",
-                TypeRef.Simple(declName, assertion.Location), module, importedModules);
-        }
-        else if (expected.EqualityValue is not null)
-        {
-            var owns = OwnsTypeCases(module, declName, transitions);
-            var expectedType = owns ? stateCs : Expressions.EmittedTypeOf(expected.EqualityValue);
-            var expectedValue = owns
-                ? Expressions.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
-                : EmitValue(expected.EqualityValue);
-            sb.AppendLine($"                    {expectedType} __expected = {expectedValue};");
-            EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
-        }
-        else
-        {
-            sb.AppendLine("                    ctx.Pass();");
-        }
-    }
-
-    private void EmitAliasEntries(
-        StringBuilder sb, TypeAliasDecl alias, ModuleDecl module,
-        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
-        SiblingCallQualifier.Context siblingCalls)
-    {
-        var target = CheckOwners.CheckTarget(module.Name, alias.Name);
-        var logicHash = HashFor(targetHashes, CheckOwners.DeclarationTarget(target));
-        foreach (var block in alias.VerifyBlocks)
-        {
-            for (int i = 0; i < block.Assertions.Count; i++)
-            {
-                var assertion = SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls);
-                var entryName = VerifyEntryNaming.AliasEntryName(
-                    alias.Name, block.Name, i, block.Assertions.Count);
-                EmitVerifyEntry(
-                    sb, entryName, block.Name, sourceFile,
-                    assertion.Location.Line, assertion.Location.Column,
-                    target, logicHash,
-                    () => EmitAliasRunBody(sb, alias, assertion));
-            }
-        }
-    }
-
-    private void EmitAliasRunBody(
-        StringBuilder sb, TypeAliasDecl alias, VerifyAssertion assertion)
-    {
-        var input = Expressions.EmitCoerced(assertion.Inputs[0], alias.BaseType);
-        var aliasType = Common.ResolveDeclaredTypeName(_aliases!.Module.Name, alias.Name);
-        var baseType = Common.ResolveType(alias.BaseType);
-        void BeginInput(string indent)
-        {
-            sb.AppendLine($"{indent}{baseType} __input = {input};");
-            sb.AppendLine($"{indent}{EmittedTypeNames.VerificationContext}.BeginSubject(null);");
-            sb.AppendLine($"{indent}{EmittedTypeNames.VerificationContext}.ReplayBegins();");
-        }
-        var call = $"{EmittedTypeNames.VerificationContext}.EndSubject<{aliasType}>(true, (({aliasType})(__input)))";
-        if (assertion.Expected.RejectsValue is { } rejection)
-        {
-            var kind = TransitionGraph.ResolveVariantName(rejection);
-            var identity = AliasRejectionKinds.RowIdentity(
-                rejection, AliasRejectionKinds.ChainOf(alias, _aliases!.Module, _aliases), Names()) ?? kind;
-            sb.AppendLine("                    try");
-            sb.AppendLine("                    {");
-            BeginInput("                        ");
-            sb.AppendLine($"                        _ = {call};");
-            sb.AppendLine($"                        ctx.Fail(\"<value>\", \"rejects {Escape(kind)}\");");
-            sb.AppendLine("                    }");
-            sb.AppendLine($"                    catch ({EmittedTypeNames.AliasValidationException} __rejection)");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        if (__rejection.RejectionKind == \"{Escape(identity)}\") ctx.Pass();");
-            sb.AppendLine($"                        else ctx.Fail(\"rejects \" + __rejection.RejectionKind, \"rejects {Escape(identity)}\");");
-            sb.AppendLine("                    }");
-            return;
-        }
-
-        BeginInput("                    ");
-        var expected = assertion.Expected.EqualityValue!;
-        sb.AppendLine($"                    {baseType} __actual = {call}.Value;");
-        sb.AppendLine($"                    {baseType} __expected = {Expressions.EmitCoerced(expected, alias.BaseType)};");
-        var castType = LiteralCastType(expected, alias.BaseType);
-        EmitComparisonOrEqualityCheck(
-            sb, "==", castType, "__actual", "__expected", alias.BaseType);
-    }
-
-    private static void EmitVerifyEntry(
-        StringBuilder sb,
-        string entryName,
-        string blockTitle,
-        string sourceFile,
-        int line,
-        int column,
-        string targetFunction,
-        ulong logicHash,
-        Action emitRunBody)
-    {
-        sb.AppendLine($"        new {EmittedTypeNames.VerifyEntry}(");
-        sb.AppendLine($"            Name: \"{Escape(entryName)}\",");
-        sb.AppendLine($"            SourceFile: \"{Escape(sourceFile)}\",");
-        sb.AppendLine($"            Line: {line},");
-        sb.AppendLine($"            Column: {column},");
-        sb.AppendLine($"            Block: \"{Escape(blockTitle)}\",");
-        sb.AppendLine($"            LogicHash: {logicHash}UL,");
-        sb.AppendLine($"            Run: ({EmittedTypeNames.VerificationRunContext} ctx) =>");
-        sb.AppendLine("            {");
-        sb.AppendLine($"                {EmittedTypeNames.VerificationContext}.SetCurrent(ctx);");
-        sb.AppendLine("                try");
-        sb.AppendLine("                {");
-        emitRunBody();
-        sb.AppendLine("                }");
-            sb.AppendLine($"                catch ({EmittedFrameworkTypeNames.Exception} __ex) when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__ex))");
-        sb.AppendLine("                {");
-        sb.AppendLine($"                    {EmittedTypeNames.VerificationContext}.RecordException(__ex);");
-        sb.AppendLine("                    ctx.Unverified(__ex.Message);");
-        sb.AppendLine("                }");
-        sb.AppendLine("                finally");
-        sb.AppendLine("                {");
-        sb.AppendLine($"                    {EmittedTypeNames.VerificationContext}.SetCurrent(null);");
-        sb.AppendLine("                }");
-        sb.AppendLine("            },");
-        sb.AppendLine($"            TargetFunction: \"{Escape(targetFunction)}\"),");
-    }
-
-    private static void EmitClaimDescriptors(
-        StringBuilder sb, string owner, IReadOnlyList<ForallBlock> blocks, ModuleDecl module, string sourceFile)
-    {
-        var targetFunction = $"{module.Name}.{owner}";
-
-        foreach (var block in blocks)
-        {
-            EmitClaimDescriptor(
-                sb, ClaimKind.Forall, owner, block.Name, block.Location, sourceFile, targetFunction);
-        }
-    }
-
-    private static void EmitClaimDescriptor(
-        StringBuilder sb,
-        ClaimKind kind,
-        string ownerName,
-        string blockTitle,
-        SourceLocation location,
-        string sourceFile,
-        string targetFunction)
-    {
-        sb.AppendLine($"        new {EmittedTypeNames.ClaimDescriptor}(");
-        sb.AppendLine($"            Name: \"{Escape(VerifyEntryNaming.ClaimEntryName(kind, ownerName, blockTitle))}\",");
-        sb.AppendLine($"            SourceFile: \"{Escape(sourceFile)}\",");
-        sb.AppendLine($"            Line: {location.Line},");
-        sb.AppendLine($"            Column: {location.Column},");
-        sb.AppendLine($"            Block: \"{Escape(blockTitle)}\",");
-        sb.AppendLine($"            Kind: {EmittedTypeNames.ClaimKind}.{kind},");
-        sb.AppendLine($"            TargetFunction: \"{Escape(targetFunction)}\"),");
     }
 
     private void EmitFunctionRunBody(
-        StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
-        bool emits, ChannelSet? throwingChecks)
+        FunctionDecl func, VerifyAssertion assertion, CoreVerifyRow row, ModuleDecl module, bool emits, ChannelSet? throwingChecks)
     {
         var expected = assertion.Expected;
+        var core = row.Expectation;
         var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(_session, func, Domains());
         var returnType = FunctionEmitter.ReturnTypeOf(_session, func, emits, context: null, Domains(), module.Name);
-        if (expected.RejectsValue is { } thrown && throwingChecks is not null)
+        if (expected.RejectsValue is { } thrown && core.Rejects is { } thrownCore && throwingChecks is not null)
         {
-            var subject = new RowCall(BuildFunctionCall(sb, assertion, func, functionsClass, prepareInputs: true), returnType);
-            EmitThrowingCheckRow(sb, subject, func, thrown, module, throwingChecks);
+            var subject = new RowCall(FunctionCall(row, func, prepareInputs: true), returnType);
+            EmitThrowingCheckRow(subject, func, thrown, thrownCore, module, throwingChecks);
             return;
         }
 
-        var call = SubjectCall(new RowCall(BuildFunctionCall(sb, assertion, func, functionsClass), returnType),
-            $"{module.Name}.{func.Name}");
-        var (returnsResult, successType) = ResolveResultShape(func);
+        var call = SubjectCall(new RowCall(FunctionCall(row, func), returnType), $"{module.Name}.{func.Name}");
+        var returnsResult = ExternContracts.ReturnsResult(func);
+        var successType = returnsResult ? ExternContracts.GetSuccessType(func) : func.ReturnType;
+        var subjectType = _analysis.BindType(successType);
 
-        if (expected.RejectsValue is not null && channels is not null && NeedsChannelRow(channels))
+        if (expected.RejectsValue is { } rejects && core.Rejects is { } rejectsCore)
         {
-            EmitChannelRejectsCheck(sb, call, expected.RejectsValue, channels, module, importedModules);
+            if (channels is { ListsChannels: true })
+                EmitChannelRejectsCheck(call, rejects, rejectsCore, channels);
+            else
+                EmitRejectsCheck(
+                    call, rejects, rejectsCore,
+                    ExternContracts.GetEffectiveRejects(func) is { } declared ? declared.Format() : null,
+                    channels: channels);
         }
-        else if (expected.RejectsValue is not null)
+        else if (core.Emits is { } events)
         {
-            EmitRejectsCheck(
-                sb, call, expected.RejectsValue,
-                ExternContracts.GetEffectiveRejects(func) is { } rejects
-                    ? rejects.Format()
-                    : null,
-                module, importedModules, channels: channels);
+            EmitEmitsCheck(call, expected, core, events, successType, subjectType, returnsResult);
         }
-        else if (expected.EmitsValues is not null)
+        else if (core.Value is { } value)
         {
-            EmitEmitsCheck(sb, call, expected, func, successType, returnsResult, module, importedModules);
+            EmitUnwrapSuccessValue(call, successType, returnsResult, emits, "__actual");
+            EmitComparison(value, expected.EqualityValue, subjectType, core.Comparison, "__actual");
         }
-        else if (expected.EqualityValue is not null)
+        else if (core.Items is { } items)
         {
-            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, emits, successType, expected.ComparisonOp);
-        }
-        else if (expected.PatternItems is not null)
-        {
-            EmitPatternCheck(sb, call, expected.PatternItems, returnsResult, emits, successType, module, importedModules);
+            EmitUnwrapSuccessValue(call, successType, returnsResult, emits, "__value");
+            EmitPatternItems(items, expected.PatternItems!, "__value");
         }
         else
         {
-            sb.AppendLine($"                    _ = {call.Expression};");
-            sb.AppendLine("                    ctx.Pass();");
+            Line($"_ = {call.Expression};");
+            Line("ctx.Pass();");
         }
     }
 
@@ -620,357 +313,731 @@ internal sealed class ManifestEmitSession
 
     private static RowCall SubjectCall(RowCall call, string? function)
     {
-        const string vc = EmittedTypeNames.VerificationContext;
         var named = function is null ? "null" : $"\"{Escape(function)}\"";
-        return call with { Expression = $"{vc}.EndSubject<{call.Type}>({vc}.BeginSubject({named}), {call.Expression})" };
+        return call with { Expression = $"{Vc}.EndSubject<{call.Type}>({Vc}.BeginSubject({named}), {call.Expression})" };
     }
 
-    private void EmitUnwrapSuccessValue(
-        StringBuilder sb, RowCall call, TypeRef successType, bool returnsResult, bool emits, string subjectVar)
+    /// <summary>The call of <paramref name="func"/> a row makes: each input it writes in the order of the slots it
+    /// fills, then each capability the row leaves out, from the run.</summary>
+    private string FunctionCall(CoreVerifyRow row, FunctionDecl func, bool prepareInputs = false)
     {
-        sb.AppendLine($"                    {call.Type} __result = {call.Expression};");
-        string inner;
+        var arguments = new List<string>();
+        var capabilities = new List<(string Name, string Value)>();
+        var provided = new HashSet<string>(StringComparer.Ordinal);
+        var argumentLocals = new List<string>();
+        var capabilityLocals = new List<string>();
+        var next = 0;
+        string Prepare(string expression, TypeRef? type, List<string> locals)
+        {
+            if (!prepareInputs)
+                return expression;
+            var name = $"__argument{next++}";
+            locals.Add($"{(type is null ? "var" : Common.ResolveType(type))} {name} = {expression};");
+            return name;
+        }
+
+        foreach (var (slot, input) in WrittenSlots(row))
+        {
+            switch (slot.Kind)
+            {
+                case Hir.BoundRowSlotKind.Capability:
+                    capabilities.Add((slot.Name, Prepare(OwnedCapability(slot.Name, input), slot.Declared, capabilityLocals)));
+                    provided.Add(slot.Name);
+                    break;
+                case Hir.BoundRowSlotKind.Parameter:
+                    arguments.Add(Prepare(Value(input), slot.Declared, argumentLocals));
+                    break;
+            }
+        }
+
+        if (func.Kind == FunctionKind.Contextual)
+        {
+            foreach (var capability in func.Capabilities)
+            {
+                if (provided.Contains(capability) || ManifestSurface.CapabilityContextAccess(capability) is not { } run)
+                    continue;
+                capabilities.Add((capability, Prepare(run, Analysis.Capabilities.DeclaredType(capability), capabilityLocals)));
+            }
+        }
+
+        foreach (var local in argumentLocals.Concat(capabilityLocals))
+            Line(local);
+        var all = arguments.Concat(capabilities.Select(capability => $"{CapabilityArgumentName(capability.Name)}: {capability.Value}"));
+        var functions = Common.ResolveDeclaredTypeName(_analysis.Module.Name, EmittedTypeNames.FunctionsClass(_analysis.Module.Name));
+        return $"{functions}.{func.Name}({string.Join(", ", all)})";
+    }
+
+    /// <summary>Each input a row writes, with the slot it fills, in the order of the slots.</summary>
+    private static IEnumerable<(Hir.BoundRowSlot Slot, CoreExpr Input)> WrittenSlots(CoreVerifyRow row)
+    {
+        var inputs = row.Inputs.Where(input => input.Slot is not null).ToList();
+        foreach (var slot in row.Slots)
+            if (inputs.FirstOrDefault(input => input.Slot!.Name == slot.Name && input.Slot.Kind == slot.Kind) is { } input)
+                yield return (input.Slot!, input.Value);
+    }
+
+    private static string CapabilityArgumentName(string written) =>
+        CSharpSpelling.ToCamelCase(Analysis.Capabilities.Resolve(written) ?? written);
+
+    /// <summary>A capability a row states. A collation is opened into a local the row disposes.</summary>
+    private string OwnedCapability(string written, CoreExpr value)
+    {
+        var capability = Analysis.Capabilities.Resolve(written) ?? written;
+        var emitted = Expressions.CapabilityArgument(capability, value);
+        if (!string.Equals(capability, "Collation", StringComparison.Ordinal))
+            return emitted;
+        var name = $"__collationInput{_collationInputs++}";
+        Line($"using {Common.ResolveType(Analysis.Capabilities.DeclaredType(capability)!)} {name} = {emitted};");
+        return name;
+    }
+
+    private int _collationInputs;
+
+    private void EmitUnwrapSuccessValue(RowCall call, TypeRef successType, bool returnsResult, bool emits, string subject)
+    {
+        Line($"{call.Type} __result = {call.Expression};");
+        var inner = "__result";
         if (returnsResult)
         {
-            sb.AppendLine("                    if (__result.IsError)");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__result.Error) ?? \"<error>\"), \"<value>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
+            FailOnError("__result");
             inner = "__result.Value";
         }
-        else
-        {
-            inner = "__result";
-        }
-        sb.AppendLine($"                    {Common.ResolveType(successType)} {subjectVar} = {(emits ? $"{inner}.Result" : inner)};");
+        Line($"{Common.ResolveType(successType)} {subject} = {(emits ? $"{inner}.Result" : inner)};");
     }
 
-    private void EmitEmitsCheck(
-        StringBuilder sb, RowCall call, VerifyExpectation expected,
-        FunctionDecl func, TypeRef successType, bool returnsResult, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules)
+    private void FailOnError(string result)
     {
-        var successCs = Common.ResolveType(successType);
-        sb.AppendLine($"                    {call.Type} __outcome = {call.Expression};");
+        using (Open($"if ({result}.IsError)"))
+        {
+            Line($"ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe({result}.Error) ?? \"<error>\"), \"<value>\");");
+            Line("return;");
+        }
+    }
+
+    // ---------------------------------------------------------------- expectations
+
+    /// <summary>How an expected value is written: <see cref="Raw"/> of <see cref="RawType"/>, lifted into
+    /// <see cref="AliasType"/> by <see cref="Lift"/> when the value enters an alias whose checks may refuse it, or
+    /// converted to <see cref="ComparisonType"/> when it is compared there.</summary>
+    private readonly record struct Expectation(
+        string Raw, string RawType, string? AliasType, string? Lift = null, BoundType? ComparisonType = null)
+    {
+        public bool Lifts => AliasType is not null;
+    }
+
+    private Expectation ExpectationOf(CoreExpr value, AstNode? written, BoundType? target, string local)
+    {
+        if (Expressions.AliasLift(value) is { } lift)
+        {
+            return new Expectation(
+                lift.Raw, Expressions.TypeName(lift.Below), Expressions.TypeName(value.Type), lift.Lift($"{local}Raw"));
+        }
+        if (written is not null && RefusableBuild(value))
+        {
+            return new Expectation(
+                $"\"{Escape(TrulicExpressionFormatter.Format(written))}\"", "string", Expressions.TypeName(value.Type), Value(value));
+        }
+        // A conversion into numbers narrower than the value holds keeps the value as it is; the comparison reads it.
+        var own = value;
+        while (own is CoreConversion { Operand.Type: { } inner, Type: { } outer } conversion
+               && Analysis.Binding.ConversionLattice.UnaliasedType(inner, _analysis) is { } held
+               && Analysis.Binding.ConversionLattice.UnaliasedType(outer, _analysis) is { } slot
+               && !ModuleAnalysis.SameType(held, slot)
+               && Analysis.Binding.ConversionLattice.ComparisonJoin(held, slot, _analysis) is { } wider
+               && ModuleAnalysis.SameType(wider, held))
+            own = conversion.Operand;
+        if (target is not null && own.Type is { } source
+            && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(source, _analysis)
+            && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(target, _analysis)
+            && Analysis.Binding.ConversionLattice.ComparisonJoin(source, target, _analysis) is { } common)
+        {
+            var converted = Expressions.ConvertComparisonValue(Value(own), source, common)
+                ?? throw new InvalidOperationException("The numeric comparison join has no exact expectation conversion.");
+            return new Expectation(converted, Common.ResolveType(common), null, ComparisonType: common);
+        }
+        return new Expectation(Value(value), Expressions.TypeName(value.Type ?? target), null);
+    }
+
+    /// <summary>Whether building <paramref name="value"/> runs a check of an alias or a record that can refuse it.</summary>
+    private static bool RefusableBuild(CoreExpr value) =>
+        value is CoreRecord or CoreCaseConstruct or CoreListLiteral or CoreMapLiteral or CoreSome or CoreConversion or CoreLanding
+        && CoreWalk.DescendantsAndSelf(value).Any(node => node switch
+        {
+            CoreLanding landing => landing.Failure == CoreCheckFailure.Throws,
+            CoreAliasCreate create => create.Failure == CoreCheckFailure.Throws,
+            _ => false,
+        });
+
+    /// <summary>Writes the local <paramref name="local"/> of an expectation, and returns the name of the flag that
+    /// holds when its alias refused it.</summary>
+    private string? EmitExpectationLocal(string local, Expectation expectation)
+    {
+        if (!expectation.Lifts)
+        {
+            Line($"{expectation.RawType} {local} = {expectation.Raw};");
+            return null;
+        }
+        Line($"{expectation.RawType} {local}Raw = {expectation.Raw};");
+        Line($"{expectation.AliasType} {local} = default!;");
+        Line($"bool {local}Refused = false;");
+        using (Open("try"))
+            Line($"{local} = {expectation.Lift ?? $"({expectation.AliasType})({local}Raw)"};");
+        using (Open($"catch ({EmittedFrameworkTypeNames.Exception} __refusal) when (!{Vc}.IsOperationalFailure(__refusal))"))
+            Line($"{local}Refused = true;");
+        return $"{local}Refused";
+    }
+
+    private static string OrRaw(string? refusedFlag, string lifted, string raw) =>
+        refusedFlag is null ? lifted : $"({refusedFlag} ? {raw} : {lifted})";
+
+    /// <summary>The actual value converted to the type it is compared at, when that is a numeric join.</summary>
+    private string ComparisonActual(string actual, BoundType? declared, Expectation expectation, string local)
+    {
+        if (expectation.ComparisonType is not { } comparison || declared is null)
+            return actual;
+        var converted = Expressions.ConvertComparisonValue(actual, declared, comparison)
+            ?? throw new InvalidOperationException("The numeric comparison join has no exact operand conversion.");
+        Line($"{Common.ResolveType(comparison)} {local} = {converted};");
+        return local;
+    }
+
+    /// <summary>Writes the check that <paramref name="actual"/>, of <paramref name="actualType"/>, stands in
+    /// <paramref name="op"/> to the expected value.</summary>
+    private void EmitComparison(CoreExpr value, AstNode? written, BoundType? actualType, string op, string actual)
+    {
+        var expectation = ExpectationOf(value, written, actualType, "__expected");
+        var refused = EmitExpectationLocal("__expected", expectation);
+        var compared = ComparisonActual(actual, actualType, expectation, "__comparisonActual");
+        var castType = expectation.ComparisonType is { } joined ? Common.ResolveType(joined) : LiteralCastType(value, actualType);
+        EmitComparisonCheck(op, castType, compared, "__expected", expectation.ComparisonType ?? actualType, refused);
+    }
+
+    private void EmitComparisonCheck(
+        string op, string? castType, string actual, string expected, BoundType? declared = null, string? refused = null)
+    {
+        var actualCast = castType is not null ? $"({castType})({Expressions.BelowAliases(actual, declared)})" : $"(object?){actual}";
+        var expectedCast = OrRaw(
+            refused,
+            castType is not null ? $"({castType})({Expressions.BelowAliases(expected, declared)})" : $"(object?){expected}",
+            castType is not null ? $"({castType})({expected}Raw)" : $"(object?){expected}Raw");
+        var expectedRender = OrRaw(
+            refused,
+            $"{CommonEmitter.RuntimeRender}.Describe({expected})",
+            $"{CommonEmitter.RuntimeRender}.Describe({expected}Raw)");
+        var type = castType ?? "object?";
+        var condition = op switch
+        {
+            "==" => $"{CommonEmitter.RuntimeEquality}.AreEqual<{type}>({actualCast}, {expectedCast})",
+            "!=" => $"!{CommonEmitter.RuntimeEquality}.AreEqual<{type}>({actualCast}, {expectedCast})",
+            "<" => $"{CSharpSpelling.OrderingCall(type, actualCast, expectedCast)} < 0",
+            "<=" => $"{CSharpSpelling.OrderingCall(type, actualCast, expectedCast)} <= 0",
+            ">" => $"{CSharpSpelling.OrderingCall(type, actualCast, expectedCast)} > 0",
+            ">=" => $"{CSharpSpelling.OrderingCall(type, actualCast, expectedCast)} >= 0",
+            _ => throw new InvalidOperationException($"unsupported comparison operator `{op}`"),
+        };
+        var failExpected = op == "=="
+            ? $"{expectedRender} ?? \"null\""
+            : $"$\"{{\"{op}\"}} {{({expectedRender} ?? \"null\")}}\"";
+        Line($"if ({condition})");
+        using (_w.Indent())
+            Line("ctx.Pass();");
+        Line("else");
+        using (_w.Indent())
+            Line($"ctx.Fail({CommonEmitter.RuntimeRender}.Describe({actual}) ?? \"null\", {failExpected});");
+    }
+
+    /// <summary>The type a literal expectation is compared at: an exact number, a truth value, or the host type of a
+    /// text literal; null for any other value.</summary>
+    private string? LiteralCastType(CoreExpr value, BoundType? target)
+    {
+        var literal = Literal(value);
+        if (literal is null || HoldsTypeCases(target))
+            return null;
+        return literal.Kind switch
+        {
+            LiteralKind.Decimal or LiteralKind.Integer or LiteralKind.HexByte => Common.MapType("Rational"),
+            LiteralKind.Boolean => "bool",
+            LiteralKind.String => Common.StringLiteralHostType(target?.Type.Name)
+                ?? Common.StringLiteralHostType(AliasBaseName(target))
+                ?? "string",
+            _ => null,
+        };
+
+        static CoreLiteral? Literal(CoreExpr node) => node switch
+        {
+            CoreLiteral found => found,
+            CoreUnary { Operator: CoreUnaryOperator.Negate, Operand: var operand } when Literal(operand) is { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated => negated,
+            CoreConversion conversion => Literal(conversion.Operand),
+            CoreLanding landing => Literal(landing.Operand),
+            _ => null,
+        };
+    }
+
+    private bool HoldsTypeCases(BoundType? type) =>
+        type is not null && _analysis.ResolveBaseType(type)?.Base is { } resolved
+        && _analysis.VariantDomainOf(resolved, _analysis.VariantInjectionScope()) is { HasTypeCases: true };
+
+    private string? AliasBaseName(BoundType? type) =>
+        type is not null && _analysis.ResolveBaseType(type) is { AliasHops: > 0, Base: var resolved } ? resolved.Type.Name : null;
+
+    // ---------------------------------------------------------------- is { … }
+
+    private void EmitPatternItems(ImmutableArray<CoreExpectationItem> items, IReadOnlyList<VerifyPatternItem> written, string subject)
+    {
+        using var named = Expressions.ReadingSubject(subject);
+        Line("string? __mismatch = null;");
+        for (var index = 0; index < items.Length; index++)
+        {
+            var item = items[index];
+            var writtenItem = index < written.Count ? written[index] : null;
+            if (item.Read is { } read && item.Value is { } value)
+            {
+                var label = string.Join(".", item.Path);
+                var fieldType = read.Type;
+                var expectation = ExpectationOf(value, writtenItem?.Field?.Value, fieldType, $"__patExp{index}");
+                var expectedCode = expectation.Raw;
+                string? refused = null;
+                if (expectation.Lifts)
+                {
+                    expectedCode = $"__patExp{index}";
+                    refused = EmitExpectationLocal(expectedCode, expectation);
+                }
+                var actual = ComparisonActual(Value(read), fieldType, expectation, $"__patActual{index}");
+                var declared = expectation.ComparisonType ?? fieldType;
+                var castType = expectation.ComparisonType is { } common ? Common.ResolveType(common) : LiteralCastType(value, fieldType);
+                string actualCast, expectedCast;
+                if (castType is not null)
+                {
+                    actualCast = $"({castType})({Expressions.BelowAliases(actual, declared)})";
+                    expectedCast = OrRaw(refused, $"({castType})({Expressions.BelowAliases(expectedCode, declared)})", $"({castType})({expectedCode}Raw)");
+                }
+                else
+                {
+                    actualCast = $"(object?){actual}";
+                    expectedCast = OrRaw(refused, $"(object?){expectedCode}", $"(object?){expectedCode}Raw");
+                }
+                Line($"if (__mismatch is null && !{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
+                using (_w.Indent())
+                    Line($"__mismatch = \"{Escape(label)}\";");
+            }
+            else if (item.Predicate is { } predicate)
+            {
+                var label = writtenItem?.Predicate is { } authored ? TrulicExpressionFormatter.Format(authored) : string.Join(".", item.Path);
+                Line($"if (__mismatch is null && !({Value(predicate)}))");
+                using (_w.Indent())
+                    Line($"__mismatch = \"{Escape(label)}\";");
+            }
+        }
+        Line("if (__mismatch is null) ctx.Pass();");
+        Line("else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+    }
+
+    // ---------------------------------------------------------------- emits
+
+    private void EmitEmitsCheck(
+        RowCall call, VerifyExpectation written, CoreExpectation core, ImmutableArray<CoreExpr> events, TypeRef successType,
+        BoundType? subjectType, bool returnsResult)
+    {
+        Line($"{call.Type} __outcome = {call.Expression};");
         if (returnsResult)
         {
-            sb.AppendLine("                    if (__outcome.IsError)");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__outcome.Error) ?? \"<error>\"), \"<value>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
-            sb.AppendLine($"                    {successCs} __actual = __outcome.Value.Result;");
+            FailOnError("__outcome");
+            Line($"{Common.ResolveType(successType)} __actual = __outcome.Value.Result;");
         }
         else
         {
-            sb.AppendLine($"                    {successCs} __actual = __outcome.Result;");
+            Line($"{Common.ResolveType(successType)} __actual = __outcome.Result;");
         }
+        Line($"{EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}> __events = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>(");
+        using (_w.Indent())
+            Line($"{(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
 
-        sb.AppendLine($"                    {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}> __events = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>(");
-        sb.AppendLine($"                        {(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
-
-        if (expected.EqualityValue is not null)
+        if (core.Value is { } value)
         {
-            var expectation = ExpectationOf(expected.EqualityValue, successType, "__expectedInput");
-            var refusedFlag = EmitExpectationLocal(sb, "__expected", expectation);
-            var actual = EmitComparisonActual(sb, "__actual", successType, expectation);
-            var declaredType = expectation.ComparisonType?.Type ?? successType;
-            var castType = expectation.ComparisonType is { } common
-                ? Common.ResolveType(common) : LiteralCastType(expected.EqualityValue, successType);
-            var actualCast = castType is not null
-                ? $"({castType})({Expressions.EmitAliasHopsDown(actual, declaredType)})"
-                : $"(object?){actual}";
-            var expectedCast = castType is not null
-                ? $"({castType})({Expressions.EmitAliasHopsDown("__expected", declaredType)})"
-                : "(object?)__expected";
-
-            expectedCast = OrRaw(
-                refusedFlag,
-                expectedCast,
+            var expectation = ExpectationOf(value, written.EqualityValue, subjectType, "__expected");
+            var refused = EmitExpectationLocal("__expected", expectation);
+            var actual = ComparisonActual("__actual", subjectType, expectation, "__comparisonActual");
+            var declared = expectation.ComparisonType ?? subjectType;
+            var castType = expectation.ComparisonType is { } common ? Common.ResolveType(common) : LiteralCastType(value, subjectType);
+            var actualCast = castType is not null ? $"({castType})({Expressions.BelowAliases(actual, declared)})" : $"(object?){actual}";
+            var expectedCast = OrRaw(
+                refused,
+                castType is not null ? $"({castType})({Expressions.BelowAliases("__expected", declared)})" : "(object?)__expected",
                 castType is not null ? $"({castType})(__expectedRaw)" : "(object?)__expectedRaw");
             var expectedRender = OrRaw(
-                refusedFlag,
+                refused,
                 $"{CommonEmitter.RuntimeRender}.Describe(__expected)",
                 $"{CommonEmitter.RuntimeRender}.Describe(__expectedRaw)");
-            sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {expectedRender} ?? \"null\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
+            using (Open($"if (!{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))"))
+            {
+                Line($"ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {expectedRender} ?? \"null\");");
+                Line("return;");
+            }
         }
 
-        // Check event count + per-event variant + per-field equality.
-        var emitsValues = expected.EmitsValues!;
-        sb.AppendLine($"                    if (__events.Count != {emitsValues.Count})");
-        sb.AppendLine("                    {");
-        sb.AppendLine($"                        ctx.Fail($\"events.Count = {{__events.Count}}\", \"events.Count = {emitsValues.Count}\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
-
-        for (int i = 0; i < emitsValues.Count; i++)
+        using (Open($"if (__events.Count != {events.Length})"))
         {
-            var evt = emitsValues[i];
-            EmittedEvent? read = null;
-            _emittedCases?.TryGetValue(evt.Location, out read);
-            if (read is not { Case: { } emitted })
+            Line($"ctx.Fail($\"events.Count = {{__events.Count}}\", \"events.Count = {events.Length}\");");
+            Line("return;");
+        }
+
+        for (var i = 0; i < events.Length; i++)
+        {
+            var emitted = EmittedCaseOf(events[i], out var declined);
+            if (emitted is null)
             {
-                var declined = read?.Declined ?? "names no case";
-                sb.AppendLine($"                    ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} {declined}")}\");");
-                sb.AppendLine("                    return;");
+                Line($"ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} {declined}")}\");");
+                Line("return;");
                 return;
             }
-            var caseName = emitted.Case;
-            if (Expressions.CaseHoldingPattern(emitted.Union, caseName, $"__evt{i}") is not { } holding)
+            if (Expressions.CaseHoldingPattern(emitted.Union, emitted.Case, $"__evt{i}") is not { } holding)
             {
-                sb.AppendLine($"                    ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names no case")}\");");
-                sb.AppendLine("                    return;");
+                Line($"ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names no case")}\");");
+                Line("return;");
                 return;
             }
 
             var unionType = Common.ResolveType(emitted.Union);
-            sb.AppendLine($"                    if (__events[{i}] is not {holding})");
-            sb.AppendLine("                    {");
-            sb.AppendLine(
-                $"                        ctx.Fail("
-                + (emitted.Wrapped
-                    ? $"__events[{i}] is {unionType} __held{i} ? __held{i}.Case : __events[{i}].GetType().Name, "
-                    : $"__events[{i}].GetType().Name, ")
-                + $"\"{Escape(caseName)}\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
+            using (Open($"if (__events[{i}] is not {holding})"))
+            {
+                Line(
+                    "ctx.Fail("
+                    + (emitted.Wrapped
+                        ? $"__events[{i}] is {unionType} __held{i} ? __held{i}.Case : __events[{i}].GetType().Name, "
+                        : $"__events[{i}].GetType().Name, ")
+                    + $"\"{Escape(emitted.Case)}\");");
+                Line("return;");
+            }
 
-            // A type case holds one value, which the expectation states whole.
             if (emitted.Held is { } held)
             {
-                if (evt is not CallExpr { Arguments: [{ } whole] })
+                if (emitted.Stated is not [{ } whole])
                 {
-                    sb.AppendLine($"                    ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names a type case without the one value it holds")}\");");
-                    sb.AppendLine("                    return;");
+                    Line($"ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names a type case without the one value it holds")}\");");
+                    Line("return;");
                     return;
                 }
-                EmitPayloadFieldCheck(
-                    sb, $"__evt{i}", BindPayloadValue(whole, held, module), held,
-                    $"__evtExp{i}_0", $"events[{i}]");
+                EmitPayloadFieldCheck($"__evt{i}", whole.Value, held, $"__evtExp{i}_0", $"events[{i}]");
                 continue;
             }
 
-            var payload = emitted.Payload;
-            var stated = evt switch
+            for (var f = 0; f < emitted.Stated.Count; f++)
             {
-                ConstructExpr construct => construct.Assignments
-                    .Select(field => (field.Path, field.Value)).ToList(),
-                CallExpr positional => positional.Arguments
-                    .Take(payload.Count)
-                    .Select((argument, index) => ((IReadOnlyList<string>)[payload[index].Name], argument)).ToList(),
-                _ => [],
-            };
-            for (var f = 0; f < stated.Count; f++)
-            {
-                var (path, value) = stated[f];
-                var fieldType = path.Count == 1
-                    ? payload.FirstOrDefault(declared => declared.Name == path[0]).Type
-                    : null;
+                var stated = emitted.Stated[f];
+                var name = stated.Field ?? (f < emitted.Payload.Count ? emitted.Payload[f].Name : null);
+                if (name is null)
+                    continue;
+                var fieldType = emitted.Payload.FirstOrDefault(declared => declared.Name == name).Type;
                 EmitPayloadFieldCheck(
-                    sb,
-                    AccessPath($"__evt{i}", path),
-                    BindPayloadValue(value, fieldType, module),
-                    fieldType,
-                    $"__evtExp{i}_{f}",
-                    $"events[{i}].{string.Join(".", path)}");
+                    $"__evt{i}.{CSharpSpelling.EscapeCSharpIdentifier(name)}", stated.Value, fieldType, $"__evtExp{i}_{f}", $"events[{i}].{name}");
             }
         }
 
-        sb.AppendLine("                    ctx.Pass();");
+        Line("ctx.Pass();");
     }
 
-    private AstNode BindPayloadValue(
-        AstNode value, TypeRef? fieldType, ModuleDecl module)
+    private sealed record EmittedCase(
+        BoundType Union, string Case, IReadOnlyList<(string Name, BoundType? Type)> Payload, BoundType? Held, bool Wrapped,
+        IReadOnlyList<CoreFieldValue> Stated);
+
+    /// <summary>The case an <c>emits</c> expectation names, with the payload it states, or null with the reason.</summary>
+    private EmittedCase? EmittedCaseOf(CoreExpr expected, out string declined)
     {
-        var head = value switch
+        declined = "names no case";
+        var scope = _analysis.VariantInjectionScope();
+        string? caseName = null;
+        IReadOnlyList<CoreFieldValue> stated = [];
+        BoundType? owner = null;
+        switch (expected)
         {
-            CallExpr { Target: IdentifierExpr callHead } => callHead,
-            IdentifierExpr bare => bare,
-            _ => null,
-        };
-        if (head is null)
-            return value;
-
-        AstNode Qualified(string qualifier)
-        {
-            var target = new QualifiedIdentifierExpr([qualifier, head.Name], head.Location);
-            return value is CallExpr call ? call with { Target = target } : target;
+            case CoreCall { Target: { } called }:
+                declined = $"calls the function '{called.Name}', whose value the run does not compare with an event";
+                return null;
+            case CoreCaseConstruct construct:
+                (caseName, stated, owner) = (construct.Case, construct.Payload, construct.Type ?? construct.Owner);
+                break;
+            case CoreConversion { Conversion: Hir.BoundConversionKind.ToCase toCase } conversion:
+                (caseName, owner) = (toCase.Case, conversion.Type);
+                stated = [new CoreFieldValue(conversion.Operand.Origin, null, conversion.Operand.Type, conversion.Operand)];
+                break;
         }
-
-        var slot = fieldType is null ? null : SlotBaseName(fieldType);
-        if (slot is not null
-            && Domains().DomainOf(slot) is { } slotDomain
-            && slotDomain.Declares(head.Name))
-        {
-            return Qualified(slot);
-        }
-
-        return value is CallExpr
-            && module.Declarations.OfType<FunctionDecl>().Any(f => f.Name == head.Name)
-            ? Qualified(EmittedTypeNames.FunctionsClass(module.Name))
-            : value;
+        if (caseName is null
+            || owner is null
+            || _analysis.ResolveBaseType(owner)?.Base is not { } union
+            || _analysis.VariantDomainOf(union, scope) is not { DeclaringModule: not null } domain
+            || domain.PayloadOf(caseName) is not { } fields)
+            return null;
+        var generic = union.TypeArguments.Count > 0 && _analysis.GenericUnionOf(union) is not null;
+        var payload = fields
+            .Select(field => (field.Name, _analysis.BindTypeIn(field.Type, domain.DeclaringModule!) is { } bound
+                ? generic ? _analysis.Instantiated(bound, union) : bound
+                : null))
+            .ToList();
+        var held = domain.TypeCaseOf(caseName) is not null ? _analysis.CaseTypeOf(union, caseName, scope) : null;
+        return new EmittedCase(union, caseName, payload, held, domain.HasTypeCases, stated);
     }
 
-    private void EmitPayloadFieldCheck(
-        StringBuilder sb, string fieldAccess, AstNode value, TypeRef? fieldType,
-        string expectationLocal, string label)
+    private void EmitPayloadFieldCheck(string fieldAccess, CoreExpr value, BoundType? fieldType, string local, string label)
     {
         var slot = fieldType is null ? "object?" : Common.ResolveType(fieldType);
-        var coerced = Expressions.EmitCoerced(value, fieldType, typeUntypedNone: true);
-
-        sb.AppendLine($"                    {slot} {expectationLocal} = default!;");
-        sb.AppendLine("                    try");
-        sb.AppendLine("                    {");
-        sb.AppendLine($"                        {expectationLocal} = {coerced};");
-        sb.AppendLine("                    }");
-        sb.AppendLine($"                    catch ({EmittedFrameworkTypeNames.Exception} __refusal) "
-            + $"when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__refusal))");
-        sb.AppendLine("                    {");
-        sb.AppendLine(
-            $"                        ctx.Unverified(\"{Escape(label)} states a value the slot "
-            + "refused: \" + __refusal.Message);");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
-
-        sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{slot}>({fieldAccess}, {expectationLocal}))");
-        sb.AppendLine("                    {");
-        sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe({expectationLocal}) ?? \"null\", \"{Escape(label)}\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
+        Line($"{slot} {local} = default!;");
+        using (Open("try"))
+            Line($"{local} = {Value(value)};");
+        using (Open($"catch ({EmittedFrameworkTypeNames.Exception} __refusal) when (!{Vc}.IsOperationalFailure(__refusal))"))
+        {
+            Line($"ctx.Unverified(\"{Escape(label)} states a value the slot refused: \" + __refusal.Message);");
+            Line("return;");
+        }
+        using (Open($"if (!{CommonEmitter.RuntimeEquality}.AreEqual<{slot}>({fieldAccess}, {local}))"))
+        {
+            Line($"ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe({local}) ?? \"null\", \"{Escape(label)}\");");
+            Line("return;");
+        }
     }
 
-    private static string VariantRecordType(string variantTypeName) =>
-        CommonEmitter.VariantBackingType(variantTypeName);
+    // ---------------------------------------------------------------- rejects
 
-    private RejectionScope? _names;
+    private void EmitResultErrorGuard(RowCall call)
+    {
+        Line($"{call.Type} __result = {call.Expression};");
+        using (Open("if (!__result.IsError)"))
+        {
+            Line("ctx.Fail(\"<ok>\", \"<rejection>\");");
+            Line("return;");
+        }
+    }
 
-    private RejectionScope Names() =>
-        _names ?? throw new InvalidOperationException(
-            "the manifest emitter's name scope is established by Emit");
+    private void EmitResultOkGuard(RowCall call)
+    {
+        Line($"{call.Type} __result = {call.Expression};");
+        FailOnError("__result");
+    }
 
-    private VariantDomainIndex Domains() => Names().Domains;
+    /// <summary>The payload a <c>rejects</c> expectation states, each value with the field of the kind it checks.</summary>
+    private static List<(FieldDecl Field, CoreExpr Value)>? PayloadItems(RejectionForm form, VariantDomain domain, CoreExpr rejects)
+    {
+        if (!form.HasPayload)
+            return null;
+        var fields = domain.PayloadOf(form.Variant) ?? [];
+        var stated = rejects is CoreCaseConstruct construct ? construct.Payload : [];
+        var items = new List<(FieldDecl, CoreExpr)>();
+        for (var i = 0; i < stated.Length; i++)
+        {
+            var field = stated[i].Field is { } name
+                ? fields.FirstOrDefault(declared => string.Equals(declared.Name, name, StringComparison.Ordinal))
+                : i < fields.Count ? fields[i] : null;
+            if (field is not null)
+                items.Add((field, stated[i].Value));
+        }
+        return items;
+    }
 
-    private ModuleAnalysis? _aliases;
+    private void EmitPayloadChecks(List<(FieldDecl Field, CoreExpr Value)>? payload, string variant, string module)
+    {
+        if (payload is null)
+            return;
+        for (var i = 0; i < payload.Count; i++)
+        {
+            var (field, value) = payload[i];
+            EmitPayloadFieldCheck(
+                $"__rejected.{field.Name}", value, _analysis.BindTypeIn(field.Type, module), $"__rejExp{i}", $"{variant}.{field.Name}");
+        }
+    }
 
-    private string SlotBaseName(TypeRef fieldType) =>
-        _aliases is null
-            ? fieldType.Name
-            : _aliases.BaseTypeName(fieldType);
+    private void EmitRejectsCheck(
+        RowCall call, AstNode written, CoreExpr rejects, string? declaredErrorType,
+        string errorAccess = "__result.Error", ChannelSet? channels = null)
+    {
+        EmitResultErrorGuard(call);
+        var target = channels is not null
+            ? RejectionForms.ResolveTarget(written, channels, Names())
+            : RejectionForms.ResolveTarget(written, declaredErrorType, Names());
+        if (target.Kind is RejectionTargetKind.NoForm or RejectionTargetKind.UnknownChannel)
+        {
+            var reason = target.Kind == RejectionTargetKind.NoForm
+                ? "the `rejects` expectation names no error member"
+                : "the error this call rejects with names no declared type";
+            Line($"ctx.Unverified(\"{Escape(reason)}\");");
+            return;
+        }
+        if (!target.IsResolved)
+        {
+            EmitRejectsMemberFailure(target, declaredErrorType, errorAccess);
+            return;
+        }
+
+        var form = target.Form;
+        var domain = target.Domain!;
+        var payload = PayloadItems(form, domain, rejects);
+        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
+        var qualified = $"{Common.ResolveDeclaredTypeName(domain.DeclaringModule!, domain.Name)}.{form.Variant}";
+        using (Open($"if ({errorAccess} is not {CommonEmitter.VariantBackingType(qualified)}{binding})"))
+        {
+            Line($"ctx.Fail({ActualRejection(errorAccess)}, \"{Escape(form.Variant)}\");");
+            Line("return;");
+        }
+        EmitPayloadChecks(payload, form.Variant, domain.DeclaringModule!);
+        Line("ctx.Pass();");
+    }
+
+    private void EmitChannelRejectsCheck(RowCall call, AstNode written, CoreExpr rejects, ChannelSet channels)
+    {
+        EmitResultErrorGuard(call);
+        if (RejectionForms.Resolve(written) is not { } form)
+        {
+            Line($"ctx.Unverified(\"{Escape("the `rejects` expectation names no error member")}\");");
+            return;
+        }
+        var errorAccess = channels.Groups.Count > 1 ? "__result.Error.Kind" : "__result.Error";
+        var judged = RejectionHeads.Judge(form, channels, Names());
+        if (judged.Verdict != HeadVerdict.Resolved || judged.Kind is not { } kind)
+        {
+            var message = $"{form.Spelling} is not a rejection of {channels.Spelling}, the channels this call rejects with";
+            Line($"ctx.Fail(({ActualRejection("__result.Error")}), \"{Escape(form.Spelling)}\", \"{Escape(message)}\");");
+            return;
+        }
+        EmitResolvedRejectionCheck(form, kind, rejects, errorAccess);
+    }
+
+    private void EmitThrowingCheckRow(
+        RowCall call, FunctionDecl func, AstNode written, CoreExpr rejects, ModuleDecl module, ChannelSet channels)
+    {
+        var target = RejectionForms.ResolveTarget(written, channels, Names());
+        Line($"object? __thrown = {Vc}.CaptureThrowingCheck<{call.Type}>(\"{Escape($"{module.Name}.{func.Name}")}\", () => {call.Expression});");
+        using (Open("if (__thrown is null)"))
+        {
+            Line("ctx.Fail(\"<ok>\", \"<rejection>\");");
+            Line("return;");
+        }
+        if (target is not { IsResolved: true, Domain: { } domain, Member: { } member })
+        {
+            Line($"ctx.Fail(__thrown.GetType().Name, \"{Escape(target.Form.Spelling)}\");");
+            return;
+        }
+        EmitResolvedRejectionCheck(target.Form, new RejectionKind(domain, member), rejects, "__thrown");
+    }
+
+    private void EmitResolvedRejectionCheck(RejectionForm form, RejectionKind kind, CoreExpr rejects, string errorAccess)
+    {
+        var payload = PayloadItems(form, kind.Group, rejects);
+        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
+        using (Open($"if ({errorAccess} is not {Expressions.KindPatternType(kind)}{binding})"))
+        {
+            Line($"ctx.Fail(({errorAccess})?.GetType().Name ?? \"<null>\", \"{Escape(form.Variant)}\");");
+            Line("return;");
+        }
+        EmitPayloadChecks(payload, form.Variant, kind.Group.DeclaringModule ?? _analysis.Module.Name);
+        Line("ctx.Pass();");
+    }
+
+    private static string ActualRejection(string errorAccess) =>
+        errorAccess == "__result.Error"
+            ? "__result.Error?.GetType().Name ?? \"<null>\""
+            : $"{errorAccess}?.GetType().Name ?? __result.Error.ToString()";
+
+    private void EmitRejectsMemberFailure(RejectionTarget target, string? declaredErrorType, string errorAccess)
+    {
+        var spelled = target.Form.Owner is null ? target.Form.Variant : $"{target.Form.Owner}.{target.Form.Variant}";
+        var message = declaredErrorType is null
+            ? $"{spelled} is not a member of the error this call rejects with"
+            : $"{spelled} is not a member of {declaredErrorType}, the error this call rejects with";
+        var actual = declaredErrorType is null
+            ? $"({ActualRejection(errorAccess)})"
+            : $"\"{Escape(declaredErrorType)}.\" + ({ActualRejection(errorAccess)})";
+        Line($"ctx.Fail({actual}, \"{Escape(spelled)}\", \"{Escape(message)}\");");
+    }
+
+    // ---------------------------------------------------------------- aliases
+
+    private void EmitAliasEntries(
+        TypeAliasDecl alias, ModuleDecl module, string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        var target = CheckOwners.CheckTarget(module.Name, alias.Name);
+        var logicHash = HashFor(targetHashes, CheckOwners.DeclarationTarget(target));
+        foreach (var block in alias.VerifyBlocks)
+        {
+            for (var i = 0; i < block.Assertions.Count; i++)
+            {
+                var assertion = block.Assertions[i];
+                var row = RowOf(assertion);
+                EmitVerifyEntry(
+                    VerifyEntryNaming.AliasEntryName(alias.Name, block.Name, i, block.Assertions.Count), block.Name, sourceFile,
+                    assertion.Location, target, logicHash,
+                    () => InRow(row, () => EmitAliasRunBody(alias, assertion, row)));
+            }
+        }
+    }
+
+    private void EmitAliasRunBody(TypeAliasDecl alias, VerifyAssertion assertion, CoreVerifyRow row)
+    {
+        var aliasType = Common.ResolveDeclaredTypeName(_analysis.Module.Name, alias.Name);
+        var baseBound = _analysis.BindType(alias.BaseType);
+        var baseType = Common.ResolveType(alias.BaseType);
+        var input = Value(row.Inputs[0].Value);
+        void BeginInput()
+        {
+            Line($"{baseType} __input = {input};");
+            Line($"{Vc}.BeginSubject(null);");
+            Line($"{Vc}.ReplayBegins();");
+        }
+        var call = $"{Vc}.EndSubject<{aliasType}>(true, (({aliasType})(__input)))";
+        if (assertion.Expected.RejectsValue is { } rejection)
+        {
+            var kind = TransitionGraph.ResolveVariantName(rejection);
+            var identity = AliasRejectionKinds.RowIdentity(
+                rejection, AliasRejectionKinds.ChainOf(alias, _analysis.Module, _analysis), Names()) ?? kind;
+            using (Open("try"))
+            {
+                BeginInput();
+                Line($"_ = {call};");
+                Line($"ctx.Fail(\"<value>\", \"rejects {Escape(kind)}\");");
+            }
+            using (Open($"catch ({EmittedTypeNames.AliasValidationException} __rejection)"))
+            {
+                Line($"if (__rejection.RejectionKind == \"{Escape(identity)}\") ctx.Pass();");
+                Line($"else ctx.Fail(\"rejects \" + __rejection.RejectionKind, \"rejects {Escape(identity)}\");");
+            }
+            return;
+        }
+
+        BeginInput();
+        var expected = row.Expectation.Value!;
+        Line($"{baseType} __actual = {call}.Value;");
+        Line($"{baseType} __expected = {Value(expected)};");
+        EmitComparisonCheck("==", LiteralCastType(expected, baseBound), "__actual", "__expected", baseBound);
+    }
+
+    // ---------------------------------------------------------------- transitions
+
+    private void EmitTransitionEntries(
+        string declName, TransitionsBlock transitions, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        var target = $"{module.Name}.{declName}";
+        var logicHash = HashFor(targetHashes, target);
+        foreach (var block in transitions.VerifyBlocks)
+        {
+            for (var i = 0; i < block.Assertions.Count; i++)
+            {
+                var assertion = block.Assertions[i];
+                var row = RowOf(assertion);
+                EmitVerifyEntry(
+                    VerifyEntryNaming.EntryName(declName, block.Name, i, block.Assertions.Count), block.Name, sourceFile,
+                    assertion.Location, target, logicHash,
+                    () => InRow(row, () =>
+                    {
+                        if (TransitionFacts.SequenceOf(assertion) is { } sequence)
+                            EmitFactSequenceRunBody(declName, transitions, assertion, sequence, row, module, importedModules);
+                        else
+                            EmitTransitionRunBody(declName, transitions, assertion, row, module);
+                    }));
+            }
+        }
+    }
 
     private static bool OwnsTypeCases(ModuleDecl module, string declName, TransitionsBlock transitions) =>
         transitions.TargetField is null
         && module.Declarations.OfType<UnionDecl>().Any(u => u.Name == declName && u.TypeCases.Count > 0);
-
-    private void EmitTransitionRunBody(
-        StringBuilder sb, string declName, TransitionsBlock transitions,
-        VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-    {
-        var call = (CallExpr)assertion.Inputs[0];
-        var transitionName = ((IdentifierExpr)call.Target).Name;
-        var entry = transitions.EntryCalledBy(call)
-            ?? transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
-        var emittedArgs = new List<string>();
-        var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var positionalIndex = 0;
-        var ownedCapabilityIndex = 0;
-        foreach (var arg in call.Arguments)
-        {
-            if (arg is FieldAssignment fa)
-            {
-                emittedArgs.Add(
-                    $"{CapabilityArgumentName(fa.Path[0])}: "
-                    + CoerceOwnedCapabilityValue(
-                        sb, fa.Value, CapabilityTypeRef(fa.Path[0]), ref ownedCapabilityIndex));
-                providedCapabilities.Add(fa.Path[0]);
-            }
-            else
-            {
-                var slot = RowSlotOf(arg)
-                    ?? Analysis.Binding.Typer.PositionalRowSlot(declName, entry, transitions, positionalIndex);
-                positionalIndex++;
-                emittedArgs.Add(slot is { Kind: RowSlotKind.Capability }
-                    ? CoerceOwnedCapabilityValue(sb, arg, slot.Value.Type, ref ownedCapabilityIndex)
-                    : CoerceValue(arg, Expressions.AtRowInstance(call, slot?.Type)));
-                if (slot is { Kind: RowSlotKind.Capability } capability)
-                    providedCapabilities.Add(capability.Name);
-            }
-        }
-        foreach (var cap in transitions.Capabilities)
-        {
-            if (providedCapabilities.Contains(cap))
-                continue;
-            var ctxAccess = ManifestSurface.CapabilityContextAccess(cap);
-            if (ctxAccess is null) continue;
-            emittedArgs.Add($"{CSharpSpelling.ToCamelCase(cap)}: {ctxAccess}");
-        }
-        var transitionsType = Common.ResolveDeclaredTypeName(
-            module.Name, EmittedTypeNames.ForTransitions(declName));
-        // A generic host is the instantiation the row's subject spells.
-        var ownerCs = Expressions.EmittedTypeOf(call) is var typed and not ExpressionEmitSession.UntypedFragment
-            ? typed
-            : Common.ResolveTypeName(declName);
-        var stateCs = Transitions.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
-        var typeArguments = Expressions.UnionTypeArgumentsOf(call) is { Count: > 0 } pinned
-            ? $"<{string.Join(", ", pinned)}>"
-            : "";
-        var callExpr = SubjectCall(new RowCall(
-            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", emittedArgs)})",
-            $"{EmittedTypeNames.Result}<{ownerCs}, {Transitions.ChannelTypeOf(transitions, stateCs)}>"), function: null);
-
-        var expected = assertion.Expected;
-        if (expected.RejectsValue is { } rejectsValue && TransitionRejections.NamesNotAllowed(rejectsValue))
-        {
-            sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
-            sb.AppendLine("                    if (!__result.IsError || !__result.Error.IsNotAllowed)");
-            sb.AppendLine("                    {");
-            sb.AppendLine(
-                "                        ctx.Fail(__result.IsError ? __result.Error.ToString() : \"<ok>\", "
-                + $"\"{TransitionRejections.NotAllowed}\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    ctx.Pass();");
-        }
-        else if (expected.RejectsValue is not null)
-        {
-            var error = TransitionRejections.BlockError(transitions, _aliases!);
-            EmitRejectsCheck(
-                sb, callExpr, expected.RejectsValue,
-                error?.Name,
-                module, importedModules,
-                errorAccess: "__result.Error.RejectedError",
-                channels: error is null ? null : RejectionHeads.SingleChannel(error));
-        }
-        else if (expected.PatternItems is not null)
-        {
-            EmitResultOkGuard(sb, callExpr);
-            sb.AppendLine($"                    {ownerCs} __value = __result.Value;");
-            EmitPatternItems(
-                sb, expected.PatternItems, "__value",
-                TypeRef.Simple(declName, assertion.Location), module, importedModules);
-        }
-        else if (expected.EqualityValue is not null)
-        {
-            EmitResultOkGuard(sb, callExpr);
-            sb.AppendLine($"                    {ownerCs} __actual = __result.Value;");
-            var owns = OwnsTypeCases(module, declName, transitions);
-            var expectedCode = owns
-                ? Expressions.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
-                : EmitValue(expected.EqualityValue);
-            var expectedType = owns ? ownerCs : Expressions.EmittedTypeOf(expected.EqualityValue);
-            sb.AppendLine($"                    {expectedType} __expected = {expectedCode};");
-            EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__actual", "__expected");
-        }
-        else
-        {
-            sb.AppendLine($"                    _ = {callExpr.Expression};");
-            sb.AppendLine("                    ctx.Pass();");
-        }
-    }
 
     private static IReadOnlyList<FieldDecl> GovernedFields(ModuleDecl module, string declName) =>
         module.Declarations.Select(d => d switch
@@ -980,890 +1047,162 @@ internal sealed class ManifestEmitSession
             _ => null,
         }).FirstOrDefault(fields => fields is not null) ?? [];
 
-    private string BuildFunctionCall(
-        StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass, bool prepareInputs = false)
-    {
-        var args = new List<string>();
-        var capabilityArgs = new List<(string Name, string Value)>();
-        var providedCapabilities = new HashSet<string>(StringComparer.Ordinal);
-        var ownedCapabilityIndex = 0;
-        var argumentLocals = prepareInputs ? new List<string>() : null;
-        var capabilityLocals = prepareInputs ? new List<string>() : null;
-        var nextArgument = 0;
-        string Prepare(string expression, TypeRef? type, List<string>? locals)
-        {
-            if (locals is null) return expression;
-            var name = $"__argument{nextArgument++}";
-            var declared = type is null ? "var" : Common.ResolveType(type);
-            locals.Add($"                    {declared} {name} = {expression};");
-            return name;
-        }
+    private string ResolveDomainType(TypeRef type) =>
+        _names?.Domains.DomainOf(type.Name) is { DeclaringModule: { } owner } domain
+            ? Common.ResolveDeclaredTypeName(owner, domain.Name)
+            : Common.ResolveType(type);
 
-        var slots = _aliases?.Typed.WrittenRowSlotsOf(assertion) ?? [];
-        foreach (var slot in slots)
-        {
-            switch (slot.Kind)
-            {
-                case RowSlotKind.Capability:
-                    capabilityArgs.Add((slot.Name, Prepare(CoerceOwnedCapabilityValue(
-                        sb, slot.Input, slot.Declared, ref ownedCapabilityIndex), slot.Declared, capabilityLocals)));
-                    providedCapabilities.Add(slot.Name);
-                    break;
-                case RowSlotKind.Parameter:
-                    args.Add(Prepare(CoerceValue(slot.Input, slot.Declared), slot.Declared, argumentLocals));
-                    break;
-            }
-        }
-
-        if (func.Kind == FunctionKind.Contextual)
-        {
-            foreach (var cap in func.Capabilities)
-            {
-                if (providedCapabilities.Contains(cap))
-                    continue;
-                var ctxAccess = ManifestSurface.CapabilityContextAccess(cap);
-                if (ctxAccess is null) continue;
-                capabilityArgs.Add((cap, Prepare(ctxAccess, Analysis.Capabilities.DeclaredType(cap), capabilityLocals)));
-            }
-        }
-
-        var allArgs = new List<string>(args);
-        foreach (var (name, value) in capabilityArgs)
-            allArgs.Add($"{CapabilityArgumentName(name)}: {value}");
-
-        if (argumentLocals is not null && capabilityLocals is not null)
-            foreach (var local in argumentLocals.Concat(capabilityLocals))
-                sb.AppendLine(local);
-        var emittedFunctions = Common.ResolveDeclaredTypeName(_aliases!.Module.Name, functionsClass);
-        return $"{emittedFunctions}.{func.Name}({string.Join(", ", allArgs)})";
-    }
-
-    private (TypeRef? Type, string Name, RowSlotKind Kind)? RowSlotOf(AstNode argument) =>
-        _aliases?.Typed.RowSlotOf(argument) is { } slot ? (slot.Declared, slot.Name, slot.Kind) : null;
-
-    internal static TypeRef? CapabilityTypeRef(string capability) =>
-        Analysis.Capabilities.DeclaredType(capability);
-
-    private static string CapabilityArgumentName(string written) =>
-        CSharpSpelling.ToCamelCase(Analysis.Capabilities.Resolve(written) ?? written);
-
-    private static (bool ReturnsResult, TypeRef SuccessType) ResolveResultShape(FunctionDecl func)
-    {
-        if (ExternContracts.ReturnsResult(func))
-            return (true, ExternContracts.GetSuccessType(func));
-        return (false, func.ReturnType);
-    }
-
-    private void EmitEqualityCheck(
-        StringBuilder sb, RowCall callExpr, AstNode expectedValue, bool returnsResult, bool emits, TypeRef successType,
-        string comparisonOp = "==")
-    {
-        EmitUnwrapSuccessValue(sb, callExpr, successType, returnsResult, emits, "__actual");
-
-        var expectation = ExpectationOf(expectedValue, successType, "__expectedInput");
-        var refusedFlag = EmitExpectationLocal(sb, "__expected", expectation);
-        var actual = EmitComparisonActual(sb, "__actual", successType, expectation);
-
-        var castType = expectation.ComparisonType is { } joined
-            ? Common.ResolveType(joined) : LiteralCastType(expectedValue, successType);
-        EmitComparisonOrEqualityCheck(
-            sb, comparisonOp, castType, actual, "__expected", expectation.ComparisonType?.Type ?? successType, refusedFlag);
-    }
-
-    private string EmitComparisonActual(
-        StringBuilder sb, string actual, TypeRef? declaredType, Expectation expectation,
-        string local = "__comparisonActual")
-    {
-        if (expectation.ComparisonType is not { } comparison || declaredType is null
-            || _aliases?.BindType(declaredType) is not { } actualType)
-            return actual;
-        var converted = Expressions.ConvertComparisonValue(actual, actualType, comparison)
-            ?? throw new InvalidOperationException("The numeric comparison join has no exact operand conversion.");
-        sb.AppendLine($"                    {Common.ResolveType(comparison)} {local} = {converted};");
-        return local;
-    }
-
-    private void EmitComparisonOrEqualityCheck(
-        StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar,
-        TypeRef? declaredType = null, string? refusedFlag = null)
-    {
-        var actualHops = Expressions.EmitAliasHopsDown(actualVar, declaredType);
-        var expectedHops = Expressions.EmitAliasHopsDown(expectedVar, declaredType);
-        var actualCast = castType is not null ? $"({castType})({actualHops})" : $"(object?){actualVar}";
-        var expectedCast = OrRaw(
-            refusedFlag,
-            castType is not null ? $"({castType})({expectedHops})" : $"(object?){expectedVar}",
-            castType is not null ? $"({castType})({expectedVar}Raw)" : $"(object?){expectedVar}Raw");
-        var expectedRender = OrRaw(
-            refusedFlag,
-            $"{CommonEmitter.RuntimeRender}.Describe({expectedVar})",
-            $"{CommonEmitter.RuntimeRender}.Describe({expectedVar}Raw)");
-        var cmpType = castType ?? "object?";
-
-        string condition = comparisonOp switch
-        {
-            "==" => $"{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
-            "!=" => $"!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
-            "<"  => $"{CSharpSpelling.OrderingCall(cmpType, actualCast, expectedCast)} < 0",
-            "<=" => $"{CSharpSpelling.OrderingCall(cmpType, actualCast, expectedCast)} <= 0",
-            ">"  => $"{CSharpSpelling.OrderingCall(cmpType, actualCast, expectedCast)} > 0",
-            ">=" => $"{CSharpSpelling.OrderingCall(cmpType, actualCast, expectedCast)} >= 0",
-            _    => throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}`"),
-        };
-        var failExpected = comparisonOp == "=="
-            ? $"{expectedRender} ?? \"null\""
-            : $"$\"{{\"{comparisonOp}\"}} {{({expectedRender} ?? \"null\")}}\"";
-
-        sb.AppendLine($"                    if ({condition})");
-        sb.AppendLine("                        ctx.Pass();");
-        sb.AppendLine("                    else");
-        sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({actualVar}) ?? \"null\", {failExpected});");
-    }
-
-    private string? LiteralCastType(AstNode expectedNode, TypeRef? targetType)
-    {
-        if (expectedNode is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
-            return LiteralCastType(negated, targetType);
-        if (expectedNode is not LiteralExpr lit) return null;
-        if (HoldsTypeCases(targetType)) return null;
-        return lit.Kind switch
-        {
-            LiteralKind.Decimal => Common.MapType("Rational"),
-            LiteralKind.Integer => Common.MapType("Rational"),
-            LiteralKind.HexByte => Common.MapType("Rational"),
-            LiteralKind.Boolean => "bool",
-            LiteralKind.String => Common.StringLiteralHostType(targetType?.Name)
-                ?? Common.StringLiteralHostType(AliasBaseName(targetType))
-                ?? "string",
-            _ => null,
-        };
-    }
-
-    private bool HoldsTypeCases(TypeRef? type) =>
-        type is not null && _aliases?.BindType(type) is { } bound
-        && _aliases.ResolveBaseType(bound)?.Base is { } resolved
-        && _aliases.VariantDomainOf(resolved, _aliases.VariantInjectionScope()) is { HasTypeCases: true };
-
-    private string? AliasBaseName(TypeRef? type) =>
-        type is not null && _aliases?.BindType(type) is { } bound
-        && _aliases.ResolveBaseType(bound) is { AliasHops: > 0, Base: var resolved }
-            ? resolved.Type.Name
-            : null;
-
-    private static void EmitResultOkGuard(StringBuilder sb, RowCall callExpr)
-    {
-        sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
-        sb.AppendLine("                    if (__result.IsError)");
-        sb.AppendLine("                    {");
-        sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__result.Error) ?? \"<error>\"), \"<value>\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
-    }
-
-    private static void EmitResultErrorGuard(StringBuilder sb, RowCall callExpr)
-    {
-        sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
-        sb.AppendLine("                    if (!__result.IsError)");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
-    }
-
-    private void EmitPayloadChecks(
-        StringBuilder sb, List<(FieldDecl Field, AstNode Value)>? payload, string variantName, ModuleDecl module)
-    {
-        if (payload is null) return;
-        for (var i = 0; i < payload.Count; i++)
-        {
-            var (field, value) = payload[i];
-            EmitPayloadFieldCheck(sb, $"__rejected.{field.Name}", BindPayloadValue(value, field.Type, module),
-                field.Type, $"__rejExp{i}", $"{variantName}.{field.Name}");
-        }
-    }
-
-    private void EmitRejectsCheck(
-        StringBuilder sb, RowCall callExpr, AstNode rejectsValue,
-        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
-        string errorAccess = "__result.Error", ChannelSet? channels = null)
-    {
-        EmitResultErrorGuard(sb, callExpr);
-
-        var target = channels is not null
-            ? RejectionForms.ResolveTarget(rejectsValue, channels, Names())
-            : RejectionForms.ResolveTarget(rejectsValue, declaredErrorType, Names());
-
-        if (target.Kind is RejectionTargetKind.NoForm or RejectionTargetKind.UnknownChannel)
-        {
-            var reason = target.Kind == RejectionTargetKind.NoForm
-                ? "the `rejects` expectation names no error member"
-                : "the error this call rejects with names no declared type";
-            sb.AppendLine($"                    ctx.Unverified(\"{Escape(reason)}\");");
-            return;
-        }
-
-        if (!target.IsResolved)
-        {
-            EmitRejectsMemberFailure(sb, target, declaredErrorType, errorAccess);
-            return;
-        }
-
-        var form = target.Form;
-        var qualifiedVariant =
-            $"{Common.ResolveDeclaredTypeName(target.Domain!.DeclaringModule!, target.Domain.Name)}.{form.Variant}";
-        var payload = PayloadItems(form, target.Domain);
-        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
-        EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding, errorAccess);
-        EmitPayloadChecks(sb, payload, form.Variant, module);
-        sb.AppendLine("                    ctx.Pass();");
-    }
-
-    private static bool NeedsChannelRow(ChannelSet channels) =>
-        channels.ListsChannels;
-
-    private void EmitChannelRejectsCheck(
-        StringBuilder sb, RowCall callExpr, AstNode rejectsValue, ChannelSet channels,
+    private void EmitFactSequenceRunBody(
+        string declName, TransitionsBlock transitions, VerifyAssertion assertion, ListExpr sequence, CoreVerifyRow row,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
-        EmitResultErrorGuard(sb, callExpr);
+        var group = TransitionFacts.GroupOf(transitions, sequence, _analysis, TransitionFacts.UnionsIn(module, importedModules))!;
+        var transitionsType = Common.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
+        var stateCs = Common.ResolveTypeName(declName);
+        var events = Unconverted(row.Inputs[0].Value) is CoreListLiteral list ? list.Elements.Select(Value) : [];
+        var eventArray = $"new {ResolveDomainType(group.Union)}[] {{ {string.Join(", ", events)} }}";
+        var replay = row.Inputs.Length > 1 && TransitionFacts.FromStateOf(assertion) is not null
+            ? transitions.TargetField is { } governed
+                ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CSharpSpelling.EscapeCSharpIdentifier(governed)} = {Value(row.Inputs[1].Value)} }}, {eventArray})"
+                : $"{transitionsType}.Replay({Value(row.Inputs[1].Value)}, {eventArray})"
+            : $"{transitionsType}.Replay({eventArray})";
+        var error = TransitionRejections.FactError(group, _analysis);
+        var errorType = error is null ? null : Transitions.ErrorTypeName(error, _analysis);
+        var call = SubjectCall(new RowCall(replay, errorType is null ? stateCs : $"{EmittedTypeNames.Result}<{stateCs}, {errorType}>"), function: null);
+        var expected = assertion.Expected;
+        var core = row.Expectation;
 
-        if (RejectionForms.Resolve(rejectsValue) is not { } form)
+        if (error is not null)
         {
-            sb.AppendLine($"                    ctx.Unverified(\"{Escape("the `rejects` expectation names no error member")}\");");
-            return;
-        }
-        var errorAccess = channels.Groups.Count > 1 ? "__result.Error.Kind" : "__result.Error";
-        var spelled = form.Spelling;
-        var judged = RejectionHeads.Judge(form, channels, Names());
-        var kind = judged.Verdict == HeadVerdict.Resolved ? judged.Kind : null;
-        if (kind is null)
-        {
-            var message = $"{spelled} is not a rejection of {channels.Spelling}, the channels this call rejects with";
-            sb.AppendLine(
-                $"                    ctx.Fail(({ActualRejection("__result.Error")}), \"{Escape(spelled)}\", \"{Escape(message)}\");");
-            return;
-        }
-
-        EmitResolvedRejectionCheck(sb, form, kind, module, errorAccess);
-    }
-
-    private void EmitThrowingCheckRow(
-        StringBuilder sb, RowCall call, FunctionDecl func, AstNode expected, ModuleDecl module, ChannelSet channels)
-    {
-        var target = RejectionForms.ResolveTarget(expected, channels, Names());
-        var function = Escape($"{module.Name}.{func.Name}");
-        sb.AppendLine($"                    object? __thrown = {EmittedTypeNames.VerificationContext}.CaptureThrowingCheck<{call.Type}>(\"{function}\", () => {call.Expression});");
-        sb.AppendLine("                    if (__thrown is null)");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
-        if (target is not { IsResolved: true, Domain: { } domain, Member: { } member })
-        {
-            sb.AppendLine($"                    ctx.Fail(__thrown.GetType().Name, \"{Escape(target.Form.Spelling)}\");");
-            return;
-        }
-        EmitResolvedRejectionCheck(sb, target.Form, new RejectionKind(domain, member), module, "__thrown");
-    }
-
-    private void EmitResolvedRejectionCheck(
-        StringBuilder sb, RejectionForm form, RejectionKind kind, ModuleDecl module, string errorAccess)
-    {
-        var payload = PayloadItems(form, kind.Group);
-        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
-        sb.AppendLine($"                    if ({errorAccess} is not {Expressions.KindPatternType(kind)}{binding})");
-        sb.AppendLine("                    {");
-        sb.AppendLine($"                        ctx.Fail(({errorAccess})?.GetType().Name ?? \"<null>\", \"{Escape(form.Variant)}\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
-        EmitPayloadChecks(sb, payload, form.Variant, module);
-        sb.AppendLine("                    ctx.Pass();");
-    }
-
-    private static void EmitRejectsMemberTest(
-        StringBuilder sb, string qualifiedVariant, string variant, string binding, string errorAccess)
-    {
-        sb.AppendLine($"                    if ({errorAccess} is not {VariantRecordType(qualifiedVariant)}{binding})");
-        sb.AppendLine("                    {");
-        sb.AppendLine(
-            $"                        ctx.Fail({ActualRejection(errorAccess)}, "
-            + $"\"{Escape(variant)}\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
-    }
-
-    private static string ActualRejection(string errorAccess) =>
-        errorAccess == "__result.Error"
-            ? "__result.Error?.GetType().Name ?? \"<null>\""
-            : $"{errorAccess}?.GetType().Name ?? __result.Error.ToString()";
-
-    private static void EmitRejectsMemberFailure(
-        StringBuilder sb, RejectionTarget target, string? declaredErrorType, string errorAccess)
-    {
-        var spelled = target.Form.Owner is null
-            ? target.Form.Variant
-            : $"{target.Form.Owner}.{target.Form.Variant}";
-        var message = declaredErrorType is null
-            ? $"{spelled} is not a member of the error this call rejects with"
-            : $"{spelled} is not a member of {declaredErrorType}, the error this call rejects with";
-        var actual = declaredErrorType is null
-            ? $"({ActualRejection(errorAccess)})"
-            : $"\"{Escape(declaredErrorType)}.\" + ({ActualRejection(errorAccess)})";
-        sb.AppendLine(
-            $"                    ctx.Fail({actual}, \"{Escape(spelled)}\", \"{Escape(message)}\");");
-    }
-
-    private static List<(FieldDecl Field, AstNode Value)>? PayloadItems(
-        RejectionForm form, VariantDomain domain)
-    {
-        if (!form.HasPayload)
-            return null;
-
-        var fields = domain.PayloadOf(form.Variant) ?? [];
-        var items = new List<(FieldDecl Field, AstNode Value)>();
-
-        FieldDecl? ByName(IReadOnlyList<string> path) =>
-            path.Count == 1
-                ? fields.FirstOrDefault(f => string.Equals(f.Name, path[0], StringComparison.Ordinal))
-                : null;
-
-        foreach (var assignment in form.NamedPayload ?? [])
-            if (ByName(assignment.Path) is { } named)
-                items.Add((named, assignment.Value));
-
-        var positional = form.PositionalPayload ?? [];
-        for (var i = 0; i < positional.Count && i < fields.Count; i++)
-            items.Add((fields[i], positional[i]));
-
-        return items;
-    }
-
-    private void EmitPatternCheck(
-        StringBuilder sb, RowCall callExpr, IReadOnlyList<VerifyPatternItem> items,
-        bool returnsResult, bool emits, TypeRef successType, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules)
-    {
-        EmitUnwrapSuccessValue(sb, callExpr, successType, returnsResult, emits, "__value");
-
-        EmitPatternItems(sb, items, "__value", successType, module, importedModules);
-    }
-
-    private void EmitPatternItems(
-        StringBuilder sb, IReadOnlyList<VerifyPatternItem> items,
-        string subjectVar, TypeRef subjectType,
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-    {
-        var localFunctions = new HashSet<string>(
-            module.Declarations.OfType<FunctionDecl>().Select(f => f.Name), StringComparer.Ordinal);
-        var analysisModules = importedModules.Any(candidate => ReferenceEquals(candidate, module))
-            ? importedModules
-            : [module, .. importedModules];
-        var analysis = ModuleAnalysis.Build(module, analysisModules);
-        var subjectMembers = Analysis.Binding.SubjectMemberBindings.FieldTypes(subjectType, analysis);
-        sb.AppendLine("                    string? __mismatch = null;");
-        for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
-        {
-            var item = items[itemIndex];
-            if (item.Field is not null)
+            if (expected.RejectsValue is { } rejects && core.Rejects is { } rejectsCore)
             {
-                var field = item.Field;
-                var access = EmitPatternAccess(
-                    subjectVar, subjectType, field, analysis);
-                var label = string.Join(".", field.Path);
-                var fieldType = analysis.Typed.ComparisonSlotAt(field.Value)?.Type;
-                var expectation = ExpectationOf(
-                    field.Value, fieldType, $"__patExp{itemIndex}Input");
-                var expectedCode = expectation.Raw;
-                string? patternRefused = null;
-                if (expectation.Lifts)
-                {
-                    expectedCode = $"__patExp{itemIndex}";
-                    patternRefused = EmitExpectationLocal(sb, expectedCode, expectation);
-                }
-                var actual = EmitComparisonActual(sb, access, fieldType, expectation, $"__patActual{itemIndex}");
-                var declaredType = expectation.ComparisonType?.Type ?? fieldType;
-                var castType = expectation.ComparisonType is { } common
-                    ? Common.ResolveType(common) : LiteralCastType(field.Value, fieldType);
-                string actualCast, expectedCast;
-                if (castType is not null)
-                {
-                    actualCast = $"({castType})({Expressions.EmitAliasHopsDown(actual, declaredType)})";
-                    expectedCast = OrRaw(
-                        patternRefused,
-                        $"({castType})({Expressions.EmitAliasHopsDown(expectedCode, declaredType)})",
-                        $"({castType})({expectedCode}Raw)");
-                }
-                else
-                {
-                    actualCast = $"(object?){actual}";
-                    expectedCast = OrRaw(
-                        patternRefused, $"(object?){expectedCode}", $"(object?){expectedCode}Raw");
-                }
-                var cmpType = castType ?? "object?";
-                sb.AppendLine($"                    if (__mismatch is null && !{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
-                sb.AppendLine($"                        __mismatch = \"{Escape(label)}\";");
+                EmitRejectsCheck(call, rejects, rejectsCore, error.Name, channels: RejectionHeads.SingleChannel(error));
+                return;
+            }
+            Line($"{call.Type} __outcome = {call.Expression};");
+            using (Open("if (!__outcome.IsOk)"))
+            {
+                Line("ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
+                Line("return;");
+            }
+            Line($"{stateCs} __state = __outcome.Value;");
+        }
+        else
+        {
+            Line($"{stateCs} __state = {call.Expression};");
+        }
+
+        if (core.Items is { } items)
+            EmitPatternItems(items, expected.PatternItems!, "__state");
+        else if (core.Value is { } value)
+            EmitStateEquality(module, declName, transitions, stateCs, value, core.Comparison, "__state");
+        else
+            Line("ctx.Pass();");
+    }
+
+    private void EmitStateEquality(
+        ModuleDecl module, string declName, TransitionsBlock transitions, string ownerCs, CoreExpr value, string op, string actual)
+    {
+        var expectedType = OwnsTypeCases(module, declName, transitions) ? ownerCs : Expressions.TypeName(value.Type);
+        Line($"{expectedType} __expected = {Value(value)};");
+        EmitComparisonCheck(op, castType: null, actual, "__expected");
+    }
+
+    private void EmitTransitionRunBody(
+        string declName, TransitionsBlock transitions, VerifyAssertion assertion, CoreVerifyRow row, ModuleDecl module)
+    {
+        var written = (CallExpr)assertion.Inputs[0];
+        var transitionName = ((IdentifierExpr)written.Target).Name;
+        var entry = transitions.EntryCalledBy(written) ?? transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
+        var lowered = Unconverted(row.Inputs[0].Value) as CoreTransitionCall
+            ?? throw new InvalidOperationException($"the transition row at {assertion.Location} lowers to no transition call");
+        var arguments = new List<string>();
+        var provided = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var position = 0;
+        for (var i = 0; i < written.Arguments.Count && i < lowered.Arguments.Length; i++)
+        {
+            var value = lowered.Arguments[i];
+            if (written.Arguments[i] is FieldAssignment named)
+            {
+                arguments.Add($"{CapabilityArgumentName(named.Path[0])}: {OwnedCapability(named.Path[0], value)}");
+                provided.Add(named.Path[0]);
+                continue;
+            }
+            var slot = Analysis.Binding.Typer.PositionalRowSlot(declName, entry, transitions, position++);
+            if (slot is { Kind: Analysis.Binding.RowSlotKind.Capability } capability)
+            {
+                arguments.Add(OwnedCapability(capability.Name, value));
+                provided.Add(capability.Name);
             }
             else
             {
-                var subjectBindings = Analysis.Binding.SubjectMemberBindings.Collect(
-                    item.Predicate!, subjectMembers, analysis, analysis.Typed);
-                var rewrite = new ManifestEmitter.PredicateRewrite(
-                    subjectVar,
-                    localFunctions,
-                    EmittedTypeNames.FunctionsClass(module.Name),
-                    subjectBindings,
-                    _session.Nodes.BinderNamesOf);
-                var rooted = RootSubjectMembers(item.Predicate!, rewrite);
-                var rootedScope = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [subjectVar] = subjectType.Name,
-                };
-                var rootedTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
-                {
-                    [subjectVar] = subjectType,
-                };
-                var rootedExpression = new Analysis.Binding.ExpressionRoot(
-                    rooted, rootedScope, rootedTypes);
-                if (analysis.BindType(subjectType) is { } rootedSubject)
-                    Expressions.AddRootedHead(subjectVar, rootedSubject);
-                Expressions.AddTemporalMemberShapes(rootedExpression, analysis);
-                Expressions.AddIntrinsicOperations(
-                    Analysis.IntrinsicOperations.Collect(rootedExpression, analysis));
-                Expressions.AddBytesMemberShapes(
-                    Analysis.BytesMembers.Collect(rootedExpression, analysis));
-                var predicateCode = EmitValue(rooted);
-                var label = TrulicExpressionFormatter.Format(
-                    _authoredPredicates?.TryGetValue(item.Location, out var authored) == true ? authored : item.Predicate!);
-                sb.AppendLine($"                    if (__mismatch is null && !({predicateCode}))");
-                sb.AppendLine($"                        __mismatch = \"{Escape(label)}\";");
+                arguments.Add(Value(value));
             }
         }
-        sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
-        sb.AppendLine("                    else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
-    }
-
-    private static IdentifierExpr SubjectAt(string subjectVar, SourceLocation at) =>
-        new(subjectVar, at) { End = at };
-
-    internal static AstNode RootSubjectMembers(AstNode node, ManifestEmitter.PredicateRewrite ctx)
-    {
-        switch (node)
+        foreach (var capability in transitions.Capabilities)
         {
-            case IdentifierExpr id when IsSubjectMember(id, ctx):
-                return new MemberAccessExpr(SubjectAt(ctx.SubjectVar, id.Location), id.Name, id.Location)
-                {
-                    End = id.End,
-                };
-
-            case QualifiedIdentifierExpr qid when qid.Parts.Count > 0 && IsSubjectMember(qid, ctx):
-                AstNode rooted = SubjectAt(ctx.SubjectVar, qid.Location);
-                var width = -1;
-                for (var index = 0; index < qid.Parts.Count; index++)
-                {
-                    width += qid.Parts[index].Length + 1;
-                    rooted = new MemberAccessExpr(rooted, qid.Parts[index], qid.Location)
-                    {
-                        End = (index == qid.Parts.Count - 1 ? qid.End : null)
-                            ?? new SourceLocation(qid.Location.Line, qid.Location.Column + width),
-                    };
-                }
-                return rooted;
-
-            case BinaryExpr bin:
-                return bin with
-                {
-                    Left = RootSubjectMembers(bin.Left, ctx),
-                    Right = RootSubjectMembers(bin.Right, ctx),
-                };
-
-            case UnaryExpr un:
-                return un with { Operand = RootSubjectMembers(un.Operand, ctx) };
-
-            case CallExpr call:
-                var target = call.Target is IdentifierExpr fn && ctx.LocalFunctions.Contains(fn.Name)
-                    ? new QualifiedIdentifierExpr([ctx.FunctionsClass, fn.Name], fn.Location)
-                    : RootSubjectMembers(call.Target, ctx);
-                return call with
-                {
-                    Target = target,
-                    Arguments = call.Arguments.Select(RootAssignment).ToList(),
-                };
-
-            case MemberAccessExpr ma:
-                return ma with { Object = RootSubjectMembers(ma.Object, ctx) };
-
-            case IndexExpr idx:
-                return idx with
-                {
-                    Collection = RootSubjectMembers(idx.Collection, ctx),
-                    Index = RootSubjectMembers(idx.Index, ctx),
-                };
-
-            case ListExpr list:
-                return list with { Elements = list.Elements.Select(e => RootSubjectMembers(e, ctx)).ToList() };
-
-            case SomeExpr some:
-                return some with { Value = RootSubjectMembers(some.Value, ctx) };
-
-            case IfExpr ife:
-                return ife with
-                {
-                    Condition = RootSubjectMembers(ife.Condition, ctx),
-                    ThenBranch = RootSubjectMembers(ife.ThenBranch, ctx),
-                    ElseBranch = RootSubjectMembers(ife.ElseBranch, ctx),
-                };
-
-            case LambdaExpr lambda:
-                var bodyCtx = ShadowBindings(ctx, new[] { lambda.Parameter });
-                return lambda with { Body = RootSubjectMembers(lambda.Body, bodyCtx) };
-
-            case RoundedExpr rounded:
-                return rounded with { Operand = RootSubjectMembers(rounded.Operand, ctx) };
-
-            case WithExpr withExpr:
-                return withExpr with
-                {
-                    Base = RootSubjectMembers(withExpr.Base, ctx),
-                    Assignments = withExpr.Assignments.Select(RootAssignment).ToList(),
-                };
-
-            case ConstructExpr construct:
-                return construct with
-                {
-                    Assignments = construct.Assignments
-                        .Select(a => (FieldAssignment)RootAssignment(a)).ToList(),
-                };
-
-            case MatchExpr match:
-                return match with
-                {
-                    Subject = RootSubjectMembers(match.Subject, ctx),
-                    Arms = match.Arms.Select((arm, index) =>
-                    {
-                        var armCtx = ShadowBindings(ctx, ctx.ArmBinders(match, index));
-                        return arm with
-                        {
-                            Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, armCtx),
-                            Body = RootSubjectMembers(arm.Body, armCtx),
-                        };
-                    }).ToList(),
-                };
-
-            case TableExpr table:
-                return table with
-                {
-                    InputVars = table.InputVars.Select(v => RootSubjectMembers(v, ctx)).ToList(),
-                    Rows = table.Rows.Select((row, index) =>
-                    {
-                        var rowCtx = ShadowBindings(ctx, ctx.ArmBinders(table, index));
-                        return row with { Result = RootSubjectMembers(row.Result, rowCtx) };
-                    }).ToList(),
-                };
-
-            case ExprStatement exprStmt:
-                return exprStmt with { Expression = RootSubjectMembers(exprStmt.Expression, ctx) };
-
-            case ReturnStatement ret:
-                return ret with { Value = RootSubjectMembers(ret.Value, ctx) };
-
-            case LiteralExpr:
-            case NoneExpr:
-            case IdentifierExpr:
-            case QualifiedIdentifierExpr:
-            case ItExpr:
-                return node;
-
-            default:
-                throw new InvalidOperationException(
-                    $"RootSubjectMembers cannot rewrite {node.GetType().Name} in a verify "
-                    + "predicate; it is not a predicate-position expression node.");
-        }
-
-        AstNode RootAssignment(AstNode assignment) => assignment switch
-        {
-            FieldAssignment fa => fa with { Value = RootSubjectMembers(fa.Value, ctx) },
-            IndexedFieldAssignment ifa => ifa with
-            {
-                Segments = ifa.Segments.Select(s => s.Index is null
-                    ? s
-                    : s with { Index = RootSubjectMembers(s.Index, ctx) }).ToList(),
-                Value = RootSubjectMembers(ifa.Value, ctx),
-            },
-            _ => RootSubjectMembers(assignment, ctx),
-        };
-
-        static bool IsSubjectMember(AstNode candidate, ManifestEmitter.PredicateRewrite rewrite) =>
-            rewrite.SubjectBindings.Contains(candidate);
-    }
-
-    private Dictionary<SourceLocation, EmittedEvent>? _emittedCases;
-
-    private sealed record EmittedCase(
-        BoundType Union, string Case, IReadOnlyList<(string Name, TypeRef Type)> Payload, TypeRef? Held, bool Wrapped);
-
-    private sealed record EmittedEvent(EmittedCase? Case, string? Declined);
-
-    private static Dictionary<SourceLocation, EmittedEvent> EmittedCases(ModuleDecl module, ModuleAnalysis analysis)
-    {
-        var cases = new Dictionary<SourceLocation, EmittedEvent>();
-        var scope = analysis.VariantInjectionScope();
-        foreach (var emitted in module.Declarations.OfType<FunctionDecl>()
-                     .SelectMany(function => function.VerifyBlocks)
-                     .SelectMany(block => block.Assertions)
-                     .SelectMany(assertion => assertion.Expected.EmitsValues ?? []))
-        {
-            if (emitted is CallExpr { Target: var called } && analysis.CallCallee(called) is { } function)
-            {
-                cases[emitted.Location] = new EmittedEvent(null,
-                    $"calls the function '{function.Name}', whose value the run does not compare with an event");
+            if (provided.Contains(capability) || ManifestSurface.CapabilityContextAccess(capability) is not { } run)
                 continue;
+            arguments.Add($"{CSharpSpelling.ToCamelCase(capability)}: {run}");
+        }
+        var transitionsType = Common.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
+        var ownerCs = lowered.Type is { } typed ? Common.ResolveType(typed) : Common.ResolveTypeName(declName);
+        var stateCs = Transitions.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
+        var typeArguments = UnionTypeArguments(lowered.Type) is { Count: > 0 } pinned ? $"<{string.Join(", ", pinned)}>" : "";
+        var call = SubjectCall(new RowCall(
+            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", arguments)})",
+            $"{EmittedTypeNames.Result}<{ownerCs}, {Transitions.ChannelTypeOf(transitions, stateCs)}>"), function: null);
+
+        var expected = assertion.Expected;
+        var core = row.Expectation;
+        if (expected.RejectsValue is { } rejects && TransitionRejections.NamesNotAllowed(rejects))
+        {
+            Line($"{call.Type} __result = {call.Expression};");
+            using (Open("if (!__result.IsError || !__result.Error.IsNotAllowed)"))
+            {
+                Line($"ctx.Fail(__result.IsError ? __result.Error.ToString() : \"<ok>\", \"{TransitionRejections.NotAllowed}\");");
+                Line("return;");
             }
-            var caseName = SurfaceRulesAnalyzer.EventCaseNameOf(emitted, analysis.Typed);
-            var type = analysis.Typed.TypeOf(emitted);
-            if (caseName is null
-                || type is null
-                || analysis.ResolveBaseType(type)?.Base is not { } union
-                || analysis.VariantDomainOf(union, scope) is not { DeclaringModule: not null } domain
-                || domain.PayloadOf(caseName) is not { } fields)
-            {
-                cases[emitted.Location] = new EmittedEvent(null, "names no case");
-                continue;
-            }
-            // As `Expressions.FieldTypeAt` reads a generic union's payload.
-            var generic = union.TypeArguments.Count > 0 && analysis.GenericUnionOf(union) is not null;
-            var payload = fields
-                .Select(field => (field.Name, generic && analysis.BindType(field.Type) is { } bound
-                    ? analysis.Instantiated(bound, union).Type
-                    : field.Type))
-                .ToList();
-            var held = domain.TypeCaseOf(caseName) is not null
-                ? analysis.CaseTypeOf(union, caseName, scope)?.Type
-                : null;
-            cases[emitted.Location] = new EmittedEvent(
-                new EmittedCase(union, caseName, payload, held, domain.HasTypeCases), null);
+            Line("ctx.Pass();");
         }
-        return cases;
-    }
-
-    private Dictionary<SourceLocation, AstNode>? _authoredPredicates;
-
-    private static Dictionary<SourceLocation, AstNode> AuthoredPredicates(ModuleDecl module)
-    {
-        var predicates = new Dictionary<SourceLocation, AstNode>();
-        foreach (var item in module.Declarations.OfType<FunctionDecl>()
-                     .SelectMany(function => function.VerifyBlocks)
-                     .SelectMany(block => block.Assertions)
-                     .SelectMany(assertion => assertion.Expected.PatternItems ?? []))
-            if (item.Predicate is { } predicate)
-                predicates[item.Location] = predicate;
-        return predicates;
-    }
-
-    private static ManifestEmitter.PredicateRewrite ShadowBindings(ManifestEmitter.PredicateRewrite ctx, IEnumerable<string> boundNames)
-    {
-        var bound = boundNames as ICollection<string> ?? boundNames.ToList();
-        var functions = ShadowSet(ctx.LocalFunctions, bound);
-        if (ReferenceEquals(functions, ctx.LocalFunctions))
-            return ctx;
-        return ctx with { LocalFunctions = functions };
-    }
-
-    private static ISet<string> ShadowSet(ISet<string> set, ICollection<string> boundNames)
-    {
-        var shadowed = new HashSet<string>(
-            boundNames.Where(set.Contains), StringComparer.Ordinal);
-        if (shadowed.Count == 0)
-            return set;
-        return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
-    }
-
-    private string EmitValue(AstNode node) => Expressions.Emit(node);
-
-    private string CoerceValue(AstNode value, TypeRef? targetType) =>
-        Expressions.EmitCoerced(value, targetType);
-
-    private string CoerceOwnedCapabilityValue(
-        StringBuilder sb, AstNode value, TypeRef? targetType, ref int index)
-    {
-        var emitted = CoerceValue(value, targetType);
-        if (!string.Equals(targetType?.Name, "Collation", StringComparison.Ordinal))
-            return emitted;
-        var name = $"__collationInput{index++}";
-        sb.AppendLine($"                    using {Common.ResolveType(targetType!)} {name} = {emitted};");
-        return name;
-    }
-
-    private readonly record struct Expectation(
-        string Raw,
-        string RawType,
-        string? AliasType,
-        string? Lift = null,
-        IReadOnlyList<(string Type, string Expression)>? Inputs = null,
-        BoundType? ComparisonType = null)
-    {
-        public bool Lifts => AliasType is not null;
-    }
-
-    private Expectation ExpectationOf(
-        AstNode value, TypeRef? targetType, string inputPrefix)
-    {
-        if (targetType is not null
-            && value is ConstructExpr construct
-            && Expressions.StageConstructExpectation(
-                construct, targetType, inputPrefix) is { } staged)
+        else if (expected.RejectsValue is { } blockRejects && core.Rejects is { } rejectsCore)
         {
-            var rendered = TrulicExpressionFormatter.Format(value);
-            return new Expectation(
-                $"\"{CSharpSpelling.EscapeStringLiteral(rendered)}\"",
-                "string",
-                Common.ResolveType(targetType),
-                staged.Lift,
-                staged.Inputs);
+            var error = TransitionRejections.BlockError(transitions, _analysis);
+            EmitRejectsCheck(
+                call, blockRejects, rejectsCore, error?.Name, errorAccess: "__result.Error.RejectedError",
+                channels: error is null ? null : RejectionHeads.SingleChannel(error));
         }
-        if (targetType is not null
-            && Expressions.EmitAliasExpectation(value, targetType) is { } alias)
+        else if (core.Items is { } items)
         {
-            return new Expectation(alias.Raw, alias.RawType, alias.AliasType);
+            EmitResultOkGuard(call);
+            Line($"{ownerCs} __value = __result.Value;");
+            EmitPatternItems(items, expected.PatternItems!, "__value");
         }
-        if (targetType is not null && _aliases is { } analysis
-            && analysis.BindType(targetType) is { } target
-            && (Expressions.SourceTypeOf(value) ?? analysis.Typed.TypeOf(value)) is { } source
-            && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(source, analysis)
-            && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(target, analysis)
-            && Analysis.Binding.ConversionLattice.ComparisonJoin(source, target, analysis) is { } common)
+        else if (core.Value is { } value)
         {
-            var converted = Expressions.EmitComparisonValue(value, source, common, target)
-                ?? throw new InvalidOperationException("The numeric comparison join has no exact expectation conversion.");
-            return new Expectation(converted, Common.ResolveType(common), null, ComparisonType: common);
+            EmitResultOkGuard(call);
+            Line($"{ownerCs} __actual = __result.Value;");
+            EmitStateEquality(module, declName, transitions, ownerCs, value, core.Comparison, "__actual");
         }
-        var raw = Expressions.EmitCoerced(value, targetType, typeUntypedNone: true);
-        var lifted = Expressions.EmitAliasLift(raw, targetType);
-        return string.Equals(lifted, raw, StringComparison.Ordinal)
-            ? new Expectation(raw, targetType is null || !Expressions.FillsSlot(value, targetType)
-                ? Expressions.EmittedTypeOf(value)
-                : Common.ResolveType(targetType), null)
-            : new Expectation(raw, Expressions.EmittedTypeOf(value), Common.ResolveType(targetType!));
-    }
-
-    private static string? EmitExpectationLocal(
-        StringBuilder sb, string local, Expectation expectation)
-    {
-        if (!expectation.Lifts)
+        else
         {
-            sb.AppendLine($"                    {expectation.RawType} {local} = {expectation.Raw};");
-            return null;
+            Line($"_ = {call.Expression};");
+            Line("ctx.Pass();");
         }
-
-        if (expectation.Inputs is not null)
-        {
-            for (var i = 0; i < expectation.Inputs.Count; i++)
-                sb.AppendLine($"                    {expectation.Inputs[i].Type} {local}Input{i} = {expectation.Inputs[i].Expression};");
-        }
-        sb.AppendLine($"                    {expectation.RawType} {local}Raw = {expectation.Raw};");
-        sb.AppendLine($"                    {expectation.AliasType} {local} = default!;");
-        sb.AppendLine($"                    bool {local}Refused = false;");
-        sb.AppendLine("                    try");
-        sb.AppendLine("                    {");
-        var lifted = expectation.Lift ?? $"({expectation.AliasType})({local}Raw)";
-        sb.AppendLine($"                        {local} = {lifted};");
-        sb.AppendLine("                    }");
-        sb.AppendLine($"                    catch ({EmittedFrameworkTypeNames.Exception} __refusal) "
-            + $"when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__refusal))");
-        sb.AppendLine("                    {");
-        sb.AppendLine($"                        {local}Refused = true;");
-        sb.AppendLine("                    }");
-        return $"{local}Refused";
     }
 
-    private static string OrRaw(string? refusedFlag, string lifted, string raw) =>
-        refusedFlag is null ? lifted : $"({refusedFlag} ? {raw} : {lifted})";
-
-    private static string AccessPath(string receiver, IReadOnlyList<string> path)
+    private static CoreExpr Unconverted(CoreExpr value) => value switch
     {
-        if (path.Count > 1 && path[^1] == "Length")
-        {
-            var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
-            return $"{EmittedTypeNames.TrulicString}.Length({inner})";
-        }
-        if (path.Count > 1 && path[^1] == "Text")
-        {
-            var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
-            return $"{EmittedTypeNames.TrulicText}.Of({inner})";
-        }
-        return string.Join(".", path.Prepend(receiver));
-    }
+        CoreConversion conversion => Unconverted(conversion.Operand),
+        CoreLanding landing => Unconverted(landing.Operand),
+        _ => value,
+    };
 
-    private string EmitPatternAccess(
-        string subjectVar,
-        TypeRef subjectType,
-        FieldAssignment field,
-        ModuleAnalysis analysis)
-    {
-        var path = new QualifiedIdentifierExpr(
-            [subjectVar, .. field.Path], field.Location) { End = field.End };
-        var root = new Analysis.Binding.ExpressionRoot(
-            path,
-            new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [subjectVar] = subjectType.Name,
-            },
-            new Dictionary<string, TypeRef>(StringComparer.Ordinal)
-            {
-                [subjectVar] = subjectType,
-            });
-        if (analysis.BindType(subjectType) is { } rootedSubject)
-            Expressions.AddRootedHead(subjectVar, rootedSubject);
-        Expressions.AddTemporalMemberShapes(root, analysis);
-        Expressions.AddBytesMemberShapes(Analysis.BytesMembers.Collect(root, analysis));
-        Expressions.AddValueHeadedQualifiedName(
-            new Analysis.Binding.ValueHeadedQualifiedNames.Site(path.Location, path.End, subjectVar));
-        return Expressions.Emit(path);
-    }
-
-    private static string Escape(string s) => CSharpSpelling.EscapeStringLiteral(s);
-
-    private string EmitFactEvent(
-        AstNode evt, TypeRef union, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-    {
-        if (evt is not ConstructExpr construct)
-            return CoerceValue(evt, union);
-
-        var sourceTypeName = Expressions.StripImportQualifier(construct.Type.Name);
-        var parts = sourceTypeName.Split('.');
-        var variant = parts.Length >= 2
-            ? ResolveVariantAcrossModules(module, importedModules, parts[0], parts[^1])
-            : null;
-        if (variant is null)
-            return CoerceValue(evt, union);
-
-        var typeName = $"{ResolveDomainType(TypeRef.Simple(parts[0]))}.{parts[^1]}";
-
-        var byName = construct.Assignments
-            .Where(a => a.Path.Count == 1)
-            .ToDictionary(a => a.Path[0], a => a);
-        var args = variant.Fields.Select(f =>
-            byName.TryGetValue(f.Name, out var a)
-                ? CoerceValue(a.Value, Expressions.FieldTypeAt(construct, f.Name, f.Type))
-                : "default");
-        return $"{typeName}({string.Join(", ", args)})";
-    }
-
-    private string ResolveDomainType(TypeRef type)
-    {
-        var sourceName = Expressions.StripImportQualifier(type.Name);
-        if (_names?.Domains.DomainOf(sourceName) is { DeclaringModule: { } owner } domain)
-            return Common.ResolveDeclaredTypeName(owner, domain.Name);
-        return Common.ResolveType(type);
-    }
-
-    private static UnionVariant? ResolveVariantAcrossModules(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
-        string unionName, string variantName)
-    {
-        foreach (var domain in VariantDomains.BuildIndex([module, .. importedModules], module).Visible)
-            if (string.Equals(domain.Name, unionName, System.StringComparison.Ordinal)
-                && domain.Variant(variantName) is { } variant)
-                return variant;
-        return null;
-    }
+    /// <summary>The type arguments a row pins on a generic union it transitions.</summary>
+    private List<string> UnionTypeArguments(BoundType? type) =>
+        type is { TypeArguments.Count: > 0 }
+        && !type.TypeArguments.Any(argument => argument.Identity is BoundTypeIdentity.TypeParameter)
+        && _analysis.DeclarationOf(type)?.Declaration is UnionDecl
+            ? type.TypeArguments.Select(argument => Common.ResolveType(argument)).ToList()
+            : [];
 }

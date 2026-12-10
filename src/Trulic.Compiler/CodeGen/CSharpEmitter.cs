@@ -45,7 +45,6 @@ public static class CSharpEmitter
         internal required Hir.BoundModule Hir { get; init; }
         /// <summary>The module lowered to the core IR, which every value the emitters write comes from.</summary>
         internal required CoreIr.CoreModule Core { get; init; }
-        internal required CoreLocalNames LocalNames { get; init; }
         internal required IReadOnlyCollection<string> OwnedInCSharp { get; init; }
         internal required IReadOnlyCollection<string> MemberNames { get; init; }
     }
@@ -135,7 +134,6 @@ public static class CSharpEmitter
             SourceIntrinsicOperations = sourceIntrinsicOperations,
             Hir = hir,
             Core = core,
-            LocalNames = CoreLocalNames.Of(core),
             OwnedInCSharp = ownedInCSharp,
             MemberNames = memberNames,
         };
@@ -186,53 +184,16 @@ public static class CSharpEmitter
         var session = new CodeGenSession(isProductionEmit: true, keepAllCheckParameters: keepAllCheckParameters);
         var lookupForNamespaces = prepared.LookupForNamespaces;
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
-        session.UseCore(prepared.Core, prepared.LocalNames);
-        session.Expressions.SetTypes(prepared.SourceAnalysis, prepared.Hir);
+        session.UseCore(prepared.Core);
+        session.Expressions.SetTypes(prepared.SourceAnalysis);
         session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
         session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetTypeAnalysis(
             prepared.SourceAnalysis, boundTypeNamespaces,
             memberNames: prepared.MemberNames);
-        var visibleDeclaredTypes = ModuleVisibility.VisibleDeclarations(
-                module, allModules, lookupForNamespaces)
-            .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
-            .GroupBy(entry => entry.Decl switch
-            {
-                TypeAliasDecl alias => alias.Name,
-                ShapeDecl shape => shape.Name,
-                EntityDecl entity => entity.Name,
-                _ => string.Empty,
-            }, StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key,
-                group => session.Common.ResolveTypeName(group.Key),
-                StringComparer.Ordinal);
-        foreach (var aliasName in ModuleVisibility.VisibleDeclarations(
-                     module, allModules, lookupForNamespaces)
-                 .Where(entry => entry.Decl is TypeAliasDecl)
-                 .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
-                 .Distinct(StringComparer.Ordinal))
-        {
-            session.Common.AddAliasReachableDeclaredTypeNames(
-                visibleDeclaredTypes, TypeRef.Simple(aliasName));
-        }
-        session.Expressions.SetDeclaredTypeNames(visibleDeclaredTypes);
-        var variantScopeModules = new List<ModuleDecl> { module };
-        if (lookupForNamespaces is not null)
-            foreach (var import in module.Imports)
-                if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
-                    && !ReferenceEquals(imported, module))
-                    variantScopeModules.Add(imported);
-        var variantIndex = session.Expressions.SetVariantScope(
-            Analysis.VariantDomains.BuildIndex(module, allModules, lookupForNamespaces),
-            Analysis.VariantDomains.BuildIndex(allModules, owner: null),
-            variantScopeModules);
         session.Expressions.SetVariantOwnerCSharpNames(
-            session.Expressions.BuildVariantOwnerCSharpNames(variantIndex));
-        session.Expressions.SetImportedTypesByQualifier(
-            ImportQualifiers.BuildImportedTypesByQualifier(module, lookupForNamespaces),
-            ExpressionEmitSession.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
+            session.Expressions.BuildVariantOwnerCSharpNames(Analysis.VariantDomains.BuildIndex(module, allModules, lookupForNamespaces)));
         session.Expressions.SetCalleeScope(
             ModuleVisibility.VisibleDeclarations(module, allModules, lookupForNamespaces),
             module, allModules, lookupForNamespaces);
@@ -305,54 +266,17 @@ public static class CSharpEmitter
         var sourceFile = prepared.SourceFile;
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
         var docCrefs = prepared.DocCrefs;
-        session.UseCore(prepared.Core, prepared.LocalNames);
-        session.Expressions.SetTypes(prepared.SourceAnalysis, prepared.Hir);
+        session.UseCore(prepared.Core);
+        session.Expressions.SetTypes(prepared.SourceAnalysis);
         session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
         session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetTypeAnalysis(
             prepared.SourceAnalysis, boundTypeNamespaces,
             memberNames: prepared.MemberNames);
-        var visibleDeclaredTypes = ModuleVisibility.VisibleDeclarations(
-                module, allModules, lookupForNamespaces)
-            .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
-            .GroupBy(entry => entry.Decl switch
-            {
-                TypeAliasDecl alias => alias.Name,
-                ShapeDecl shape => shape.Name,
-                EntityDecl entity => entity.Name,
-                _ => string.Empty,
-            }, StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key,
-                group => session.Common.ResolveTypeName(group.Key),
-                StringComparer.Ordinal);
-        foreach (var aliasName in ModuleVisibility.VisibleDeclarations(
-                     module, allModules, lookupForNamespaces)
-                 .Where(entry => entry.Decl is TypeAliasDecl)
-                 .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
-                 .Distinct(StringComparer.Ordinal))
-        {
-            session.Common.AddAliasReachableDeclaredTypeNames(
-                visibleDeclaredTypes, TypeRef.Simple(aliasName));
-        }
-        session.Expressions.SetDeclaredTypeNames(visibleDeclaredTypes);
-        var variantScopeModules = new List<ModuleDecl> { module };
-        if (lookupForNamespaces is not null)
-            foreach (var import in module.Imports)
-                if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
-                    && !ReferenceEquals(imported, module))
-                    variantScopeModules.Add(imported);
         var variantModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-        var variantIndex = session.Expressions.SetVariantScope(
-            Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces),
-            Analysis.VariantDomains.BuildIndex(variantModules, owner: null),
-            variantScopeModules);
         session.Expressions.SetVariantOwnerCSharpNames(
-            session.Expressions.BuildVariantOwnerCSharpNames(variantIndex));
-        session.Expressions.SetImportedTypesByQualifier(
-            ImportQualifiers.BuildImportedTypesByQualifier(module, lookupForNamespaces),
-            ExpressionEmitSession.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
+            session.Expressions.BuildVariantOwnerCSharpNames(Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces)));
         session.Expressions.SetCalleeScope(
             ModuleVisibility.VisibleDeclarations(module, allModules, lookupForNamespaces),
             module, allModules, lookupForNamespaces);

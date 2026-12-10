@@ -29,6 +29,14 @@ internal sealed partial class CoreLowerer
 
     public static IReadOnlyList<CoreModule> Lower(IEnumerable<BoundModule> modules) => [.. modules.Select(Lower)];
 
+    /// <summary>A value of <paramref name="module"/> that no body holds, such as a tag's argument, lowered on its own.</summary>
+    public static CoreExpr LowerValue(BoundModule module, BoundExpr value)
+    {
+        var lowerer = new CoreLowerer(module);
+        using var body = lowerer.Enter(new BodyScope(null, self: null));
+        return lowerer.LowerExpr(value);
+    }
+
     private CoreModule LowerModule() =>
         new(_module.Name, _module, [.. _module.Declarations.Where(d => d is not BoundUnknownDecl).Select(LowerDeclaration)]);
 
@@ -215,7 +223,10 @@ internal sealed partial class CoreLowerer
                     CoreOrigin.Of(item),
                     item.Field is { } field ? field.Path : item.BoundPath ?? ImmutableArray<string>.Empty,
                     item.Field is null ? null : LowerExpr(item.Field.Value),
-                    item.Predicate is null ? null : LowerExpr(item.Predicate)))]
+                    item.Predicate is null ? null : LowerExpr(item.Predicate))
+                {
+                    Read = item.Field is { } read ? SubjectRead(CoreOrigin.Of(read), read.Path) : null,
+                })]
                 : null,
             expected.Rejects is null ? null : LowerExpr(expected.Rejects),
             expected.Emits is { } emits ? [.. emits.Select(LowerExpr)] : null,
@@ -225,6 +236,17 @@ internal sealed partial class CoreLowerer
         {
             Slots = row.Slots,
         };
+    }
+
+    /// <summary>The read of <paramref name="path"/> on the row's subject, part by part.</summary>
+    private CoreExpr? SubjectRead(CoreOrigin origin, ImmutableArray<string> path)
+    {
+        if (_scope.Self is not { } subject)
+            return null;
+        var current = subject(origin);
+        foreach (var part in path)
+            current = MemberRead(origin, current.Type is { } owner ? _module.MemberTypeOf(owner, part) : null, current, part);
+        return current;
     }
 
     /// <summary>The channels a function rejects through, when they are well formed and carry a kind.</summary>

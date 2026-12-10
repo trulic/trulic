@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 
@@ -10,40 +9,24 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Writes a record update from the <see cref="CoreRecordUpdate"/> it lowers to: the fields it replaces, the
 /// nested records and the list items and map entries it rebuilds, the alias layers it unwraps and lands again, and the
-/// checks each rebuilt record re-runs. Each value an update sets, and each index or key, is written from the syntax
-/// that lowers it.</summary>
+/// checks each rebuilt record re-runs.</summary>
 internal sealed partial class ExpressionEmitSession
 {
-    /// <summary>The values and indexes one update's syntax writes, keyed by their span, and how a value is written at
-    /// the slot it fills.</summary>
+    /// <summary>How one update writes the values it sets and the indexes it reads, and the values its rebuilt parts
+    /// hold.</summary>
     internal sealed class UpdateScope
     {
-        private readonly Dictionary<(SourceLocation, SourceLocation?), (AstNode Owner, AstNode Value)> _values = [];
-        private readonly Dictionary<(SourceLocation, SourceLocation?), AstNode> _indexes = [];
+        private readonly Func<CoreExpr, BoundType?, string> _write;
         private readonly Dictionary<CoreNode, string> _bound = new(ReferenceComparer.Instance);
         private readonly Dictionary<CoreLocal, CoreExpr> _temporaries = [];
 
-        /// <param name="value">Writes the value an update sets: the assignment that sets it, the value, and the type of
-        /// the slot it fills when known.</param>
-        public UpdateScope(Func<AstNode, AstNode, BoundType?, string> value) => Value = value;
+        private UpdateScope(Func<CoreExpr, BoundType?, string> write) => _write = write;
 
-        public Func<AstNode, AstNode, BoundType?, string> Value { get; }
+        /// <summary>A scope that writes each value with <paramref name="write"/>: a value an update sets has an origin
+        /// of its own, while a value the update rebuilds shares the origin of the field or the item it rebuilds.</summary>
+        public static UpdateScope ForCore(Func<CoreExpr, BoundType?, string> write) => new(write);
 
-        /// <summary>Writes a value an update sets straight from the core IR, or null when the update rebuilds it.</summary>
-        private Func<CoreExpr, CoreNode, BoundType?, string?>? _coreLeaf;
-
-        private Func<CoreExpr, BoundType?, string>? _coreIndex;
-
-        /// <summary>A scope that writes every value from the core IR: a value an update sets has an origin of its own,
-        /// while a value the update rebuilds shares the origin of the field or the item it rebuilds.</summary>
-        public static UpdateScope ForCore(Func<CoreExpr, BoundType?, string> write) =>
-            new((_, _, _) => throw new InvalidOperationException("a core update scope writes no syntax"))
-            {
-                _coreLeaf = (value, container, slot) => SetsAsIs(value, container) ? write(value, slot) : null,
-                _coreIndex = write,
-            };
-
-        /// <summary>Whether a core update sets <paramref name="value"/> as it is: it has an origin of its own, or no form an
+        /// <summary>Whether an update sets <paramref name="value"/> as it is: it has an origin of its own, or no form an
         /// update rebuilds.</summary>
         private static bool SetsAsIs(CoreExpr value, CoreNode container) =>
             value.Origin != container.Origin || !Rebuilds(value);
@@ -61,51 +44,13 @@ internal sealed partial class ExpressionEmitSession
 
         /// <summary>The C# value an update sets at <paramref name="value"/>, or null when the update rebuilds it.</summary>
         public string? Leaf(CoreExpr value, CoreNode container, BoundType? slot) =>
-            _coreLeaf is { } leaf ? leaf(value, container, slot)
-            : TryValue(value, out var written) ? Value(written.Owner, written.Value, slot)
-            : null;
+            SetsAsIs(value, container) ? _write(value, slot) : null;
 
-        /// <summary>Whether the update sets <paramref name="value"/> as it is, rather than rebuilding it, without
-        /// writing it: writing a value records its branch sites.</summary>
-        public bool IsLeaf(CoreExpr value, CoreNode container) =>
-            _coreLeaf is not null ? SetsAsIs(value, container) : TryValue(value, out _);
+        /// <summary>Whether the update sets <paramref name="value"/> as it is, rather than rebuilding it.</summary>
+        public static bool IsLeaf(CoreExpr value, CoreNode container) => SetsAsIs(value, container);
 
-        /// <summary>The C# index or key <paramref name="core"/>, through <paramref name="syntax"/> when the scope writes
-        /// syntax.</summary>
-        public string Index(CoreExpr core, BoundType? key, Func<AstNode, BoundType?, string> syntax) =>
-            _coreIndex is { } index ? index(Held(core), key)
-            : IndexOf(Held(core)) is { } written ? syntax(written, key)
-            : throw Unpaired(core);
-
-        /// <summary>A scope for the updates <paramref name="assignments"/> write.</summary>
-        public static UpdateScope Of(IEnumerable<AstNode> assignments, Func<AstNode, AstNode, BoundType?, string> value)
-        {
-            var scope = new UpdateScope(value);
-            foreach (var assignment in assignments)
-            {
-                switch (assignment)
-                {
-                    case FieldAssignment field:
-                        scope._values[(field.Value.Location, field.Value.End)] = (field, field.Value);
-                        break;
-                    case IndexedFieldAssignment indexed:
-                        scope._values[(indexed.Value.Location, indexed.Value.End)] = (indexed, indexed.Value);
-                        foreach (var segment in indexed.Segments)
-                            if (segment.Index is { } index)
-                                scope._indexes[(index.Location, index.End)] = index;
-                        break;
-                    default:
-                        throw new NotSupportedException($"Unsupported with-assignment node type: {assignment.GetType().Name}");
-                }
-            }
-            return scope;
-        }
-
-        public bool TryValue(CoreExpr core, out (AstNode Owner, AstNode Value) written) =>
-            _values.TryGetValue((core.Origin.Location, core.Origin.End), out written);
-
-        public AstNode? IndexOf(CoreExpr core) =>
-            _indexes.TryGetValue((core.Origin.Location, core.Origin.End), out var index) ? index : null;
+        /// <summary>The C# index or key <paramref name="core"/>, at <paramref name="key"/> when given.</summary>
+        public string Index(CoreExpr core, BoundType? key) => _write(Held(core), key);
 
         public void Bind(CoreNode node, string text) => _bound[node] = text;
 
@@ -125,22 +70,6 @@ internal sealed partial class ExpressionEmitSession
 
             public int GetHashCode(CoreNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
-    }
-
-    private string EmitWith(WithExpr with)
-    {
-        var core = _session.Nodes.UpdateOf(with);
-        var baseType = SourceTypeOf(with.Base);
-        var baseTypeName = WithBaseTypeName(with.Base);
-        var scope = UpdateScope.Of(with.Assignments, (owner, value, slot) => owner switch
-        {
-            IndexedFieldAssignment => slot is null ? Emit(value) : EmitCoerced(value, slot),
-            FieldAssignment field when slot is null && baseTypeName is not null && field.Path.Count == 1 =>
-                EmitCoerced(value, LookupFieldType(baseTypeName, field.Path[0])),
-            _ => EmitCoerced(value, slot?.Type),
-        });
-        var root = Emit(with.Base);
-        return EmitRecordUpdate(core, root, scope, baseType ?? core.Type, parenthesize: true);
     }
 
     /// <summary>The fields <paramref name="update"/> sets on <paramref name="root"/>, each as <c>Field = value</c>; a
@@ -231,8 +160,7 @@ internal sealed partial class ExpressionEmitSession
 
     /// <summary>The index or key <paramref name="core"/> an update writes, coerced to <paramref name="key"/> when
     /// given.</summary>
-    private string EmitUpdateIndex(CoreExpr core, UpdateScope scope, BoundType? key) =>
-        scope.Index(core, key, (written, slot) => slot is null ? Emit(written) : EmitCoerced(written, slot));
+    private static string EmitUpdateIndex(CoreExpr core, UpdateScope scope, BoundType? key) => scope.Index(core, key);
 
     /// <summary>The items of a list, or the entries of a map, an update replaces in written order. Each item it
     /// rebuilds reads the collection the update starts from.</summary>
@@ -257,7 +185,7 @@ internal sealed partial class ExpressionEmitSession
                 CoreMapUpdate map => (map.Key, map.Value),
                 _ => throw Unpaired(link),
             };
-            var leaf = scope.IsLeaf(value, link);
+            var leaf = UpdateScope.IsLeaf(value, link);
             switch (link, collection)
             {
                 case (CoreMapUpdate, { TypeArguments: [var keyType, var entryType] }):

@@ -155,7 +155,7 @@ public static class CodeGenPipeline
                     module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
                 if (manifests is not null)
                     manifests[k] = new List<(string HintName, string SourceText)>(
-                        ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits, prepared[k]));
+                        ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, prepared[k]));
             });
 
             for (int k = 0; k < orderedModules.Count; k++)
@@ -188,7 +188,7 @@ public static class CodeGenPipeline
                 }
 
                 if (emitManifests)
-                    foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits, prep))
+                    foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, prep))
                         emitted.Add((module.Name, false, hintName, sourceText));
             }
         }
@@ -325,7 +325,7 @@ public static class CodeGenPipeline
                         module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits);
                     _domainFiles[k] = CSharpEmitter.EmitPrepared(prep, branches: null, isProductionEmit: true, keepAllCheckParameters: true).ToArray();
                     _manifestFiles[k] = ManifestEmitter.Emit(
-                        module, _orderedModules, sourceFile, config, EmptyTargetHashes, _baselineCalleeEmits, prep).ToArray();
+                        module, _orderedModules, sourceFile, config, EmptyTargetHashes, prep).ToArray();
                 });
                 for (var k = 0; k < n; k++)
                 {
@@ -367,7 +367,7 @@ public static class CodeGenPipeline
                     }
 
                     var manifests = ManifestEmitter.Emit(
-                        module, _orderedModules, sourceFile, config, EmptyTargetHashes, _baselineCalleeEmits, prep).ToArray();
+                        module, _orderedModules, sourceFile, config, EmptyTargetHashes, prep).ToArray();
                     _manifestFiles[k] = manifests;
                     foreach (var (hintName, sourceText) in manifests)
                     {
@@ -784,7 +784,7 @@ public static class CodeGenPipeline
                         domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                     }
                     foreach (var (hintName, sourceText) in ManifestEmitter.Emit(
-                        module, ordered, sourceFile, _config, EmptyTargetHashes, calleeEmits, prep))
+                        module, ordered, sourceFile, _config, EmptyTargetHashes, prep))
                     {
                         emitted.Add((module.Name, false, hintName, sourceText));
                     }

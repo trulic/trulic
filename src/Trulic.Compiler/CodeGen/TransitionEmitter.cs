@@ -386,7 +386,6 @@ internal sealed class TransitionEmitSession
             var selfType = declName + typeParamList;
             var state = StateOf(selfType, fields, statusField);
             var errorType = ChannelTypeOf(trans, state.Type);
-            Expressions.SetCapabilityContext(calleeCapabilities, trans.Capabilities);
             var target = TransitionOwners.CommandTarget((Expressions.EmittingModuleName ?? "") + "." + declName, trans, entry);
             BeginOwner(target, trans, entry);
             try
@@ -398,7 +397,6 @@ internal sealed class TransitionEmitSession
             finally
             {
                 EndOwner(target);
-                Expressions.SetCapabilityContext(null, null);
             }
         }
 

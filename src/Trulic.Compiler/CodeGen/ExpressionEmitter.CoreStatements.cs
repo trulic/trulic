@@ -14,6 +14,48 @@ namespace Trulic.Compiler.CodeGen;
 /// and each decision's live branches, tests, guards and values.</summary>
 internal sealed partial class ExpressionEmitSession
 {
+    /// <summary>What the returns of one body build: the success and error types of its result, the functions whose
+    /// rejections propagate through it, and the temporaries it has numbered.</summary>
+    internal sealed class StatementFrame(
+        string? returnType, string? errorType, IReadOnlyDictionary<string, string>? rejectingFunctions, int firstTemp = 0)
+    {
+        public string? ReturnType { get; } = returnType;
+
+        public string? ErrorType { get; } = errorType;
+
+        public IReadOnlyDictionary<string, string>? RejectingFunctions { get; } = rejectingFunctions;
+
+        /// <summary>The number the next temporary of the body takes.</summary>
+        public int Temps { get; set; } = firstTemp;
+    }
+
+    /// <summary>Whether the body being written gathers the events its calls emit.</summary>
+    private bool _intentsBagInScope;
+
+    internal void SetIntentsBagInScope(bool inScope) => _intentsBagInScope = inScope;
+
+    /// <summary>A value a decision binds once before its tests: its C# type, name and value, and a statement that
+    /// follows the binding.</summary>
+    private readonly record struct OrderedSubject(string Type, string Name, string Value, string? AfterBind = null);
+
+    private static void WriteSubjects(IndentedCodeWriter writer, IReadOnlyList<OrderedSubject> subjects)
+    {
+        foreach (var subject in subjects)
+        {
+            writer.WriteRenderedLine($"{subject.Type} {subject.Name} = {subject.Value};");
+            if (subject.AfterBind is not null)
+                writer.WriteRenderedLine(subject.AfterBind);
+        }
+    }
+
+    /// <summary><paramref name="core"/> without the conversion or the landing of the slot it fills.</summary>
+    private static CoreExpr Unwrapped(CoreExpr core) => core switch
+    {
+        CoreConversion conversion => Unwrapped(conversion.Operand),
+        CoreLanding landing => Unwrapped(landing.Operand),
+        _ => core,
+    };
+
     /// <summary>Writes <paramref name="block"/> in <paramref name="body"/>.</summary>
     internal void WriteCoreBlock(CoreEmitContext body, CoreBlock block, StatementFrame frame)
     {
@@ -498,7 +540,7 @@ internal sealed partial class ExpressionEmitSession
                 HandlingIntentMergeStatement(decision.Handling is { SubjectEmits: true }, name)));
             held.Add(new Held(name, heldType));
         }
-        return new CoreStaged(branchId, subjects, live, new DecisionScope(decision, held, []) { CoreValues = true });
+        return new CoreStaged(branchId, subjects, live, new DecisionScope(decision, held));
     }
 
     /// <summary>Whether every test and binding of <paramref name="decision"/> reads <paramref name="scrutinee"/> through a
