@@ -299,7 +299,6 @@ internal sealed record BoundTransitionArrow(
     ImmutableArray<BoundFieldInit> Updates,
     ImmutableArray<string> Fulfills,
     string? Rationale,
-    string? EnteredCase,
     bool FromInit,
     bool FromAny) : BoundNode(Syntax)
 {

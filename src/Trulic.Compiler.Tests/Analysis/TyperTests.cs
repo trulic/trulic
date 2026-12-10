@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -22,10 +23,10 @@ public class TyperTests
             .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .ToList();
 
-    private static (TypedModule Typed, ModuleDecl Module) Table(AnalysisResult result, string moduleName)
+    private static (BoundFacts Typed, ModuleDecl Module) Table(AnalysisResult result, string moduleName)
     {
         var module = result.Analyses!.Modules.Single(m => m.Name == moduleName);
-        return (result.Analyses.For(module).Typed, module);
+        return (result.Analyses.For(module).Facts, module);
     }
 
     private static IEnumerable<AstNode> Nodes(ModuleDecl module)
@@ -287,8 +288,8 @@ public class TyperTests
         for (var attempt = 0; attempt < 8; attempt++)
         {
             var analysis = ModuleAnalysis.Build(module, [module]);
-            var tables = new TypedModule[8];
-            System.Threading.Tasks.Parallel.For(0, tables.Length, i => tables[i] = analysis.Typed);
+            var tables = new BoundFacts[8];
+            System.Threading.Tasks.Parallel.For(0, tables.Length, i => tables[i] = analysis.Facts);
             Assert.All(tables, table => Assert.Same(tables[0], table));
         }
     }
@@ -613,7 +614,7 @@ public class TyperTests
               return safe + 1;
             }
             """);
-        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var typed = ModuleAnalysis.Build(module, [module]).Facts;
         var bump = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Bump");
         var call = ((LetStatement)bump.Body!.Statements[0]).Value;
 
@@ -638,7 +639,7 @@ public class TyperTests
               return {{comparison}};
             }
             """);
-        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var typed = ModuleAnalysis.Build(module, [module]).Facts;
         var body = module.Declarations.OfType<FunctionDecl>().Single().Body!;
         var equality = (BinaryExpr)((ReturnStatement)body.Statements[0]).Value!;
 
@@ -672,7 +673,7 @@ public class TyperTests
               }
             }
             """);
-        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var typed = ModuleAnalysis.Build(module, [module]).Facts;
         var fact = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Handles.Single().Facts.Single();
         var value = fact.Arrows.Single().WithUpdates.Single().Value;
 
@@ -1635,7 +1636,7 @@ public class TyperTests
 
     /// <summary>
     /// A subject application's arguments fill the slots a row's inputs fill
-    /// (<see cref="Typer.PositionalRowSlot(FunctionDecl, int)"/>): the
+    /// (<see cref="HirTyping.PositionalRowSlot(FunctionDecl, int)"/>): the
     /// parameter, then each capability in <c>using</c> order. A text there is
     /// the capability's value, an <c>Instant</c> and a <c>Uuid</c>; past the
     /// capabilities there is no slot.

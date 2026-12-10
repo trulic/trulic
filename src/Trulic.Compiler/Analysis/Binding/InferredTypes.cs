@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -16,7 +17,7 @@ internal static class InferredTypes
             .OrderBy(let => let.Location.Line)
             .ThenBy(let => let.Location.Column);
 
-    public static IEnumerable<(LetStatement Let, BoundType Type)> Unannotated(ModuleDecl module, TypedModule typed) =>
+    public static IEnumerable<(LetStatement Let, BoundType Type)> Unannotated(ModuleDecl module, BoundFacts typed) =>
         Lets(module)
             .Where(let => let.TypeAnnotation is null)
             .Select(let => (Let: let, Type: typed.TypeOf(let)))
@@ -25,7 +26,7 @@ internal static class InferredTypes
 
     public static IEnumerable<LetStatement> RedundantAnnotations(ModuleDecl module, ModuleAnalysis analysis)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         var holes = typed.Diagnostics.Count();
         foreach (var let in Lets(module))
         {
@@ -37,7 +38,7 @@ internal static class InferredTypes
         }
     }
 
-    public static bool SpellsItsType(AstNode written, AstNode value, TypedModule typed) => written switch
+    public static bool SpellsItsType(AstNode written, AstNode value, BoundFacts typed) => written switch
     {
         LiteralExpr => true,
         UnaryExpr { Operand: LiteralExpr } => true,
@@ -58,10 +59,10 @@ internal static class InferredTypes
         _ => false,
     };
 
-    private static bool Holds(TypedModule typed, AstNode value, BoundType type) =>
+    private static bool Holds(BoundFacts typed, AstNode value, BoundType type) =>
         typed.TypeOf(value) is { } own && ModuleAnalysis.SameType(own, type);
 
-    private static bool QualifiedByItsType(AstNode written, AstNode value, TypedModule typed)
+    private static bool QualifiedByItsType(AstNode written, AstNode value, BoundFacts typed)
     {
         var head = written switch
         {
@@ -78,11 +79,11 @@ internal static class InferredTypes
             && string.Equals(type.Type.Name, owner, StringComparison.Ordinal);
     }
 
-    private static bool NamesItsOwner(AstNode name, TypedModule typed) =>
+    private static bool NamesItsOwner(AstNode name, BoundFacts typed) =>
         typed.SymbolOf(name) is Symbol.Variant { Owner.TypeArguments.Count: 0 } or Symbol.Example { Owner.TypeArguments.Count: 0 };
 
     public static IReadOnlyDictionary<SourceLocation, (AstNode Node, BoundType Type)> RootValues(
-        ModuleDecl module, TypedModule typed)
+        ModuleDecl module, BoundFacts typed)
     {
         var values = new Dictionary<SourceLocation, (AstNode, BoundType)>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))

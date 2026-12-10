@@ -252,7 +252,7 @@ public sealed class HirBinderTests
         Assert.Equal(("r", "Integer"), (payload.Name, payload.Type?.Type.Format()));
         Assert.Equal("Radius", Assert.Single(circle.Positions).Field?.Name);
         Assert.Equal(["edge"], match.Arms[1].Pattern.Binders.Select(binder => binder.Name));
-        Assert.Null(match.Handling);
+        Assert.Null(match.Handled);
     }
 
     [Fact]
@@ -549,6 +549,97 @@ public sealed class HirBinderTests
     /// own typing.</summary>
     private static BoundModule BindParsed(string source) => HirBinder.Bind([TrulicParser.Parse(source)]).Single();
 
+    /// <summary>A call written on its receiver types as the function it applies, where the rewrite to <c>F(x)</c> used
+    /// to type it: a parameter whose type the caller spells another way, an option a presence test proves inside a
+    /// declaration check, and an enum member named by a dotted name.</summary>
+    [Theory]
+    [InlineData("""
+        module Scope.Caller
+        import Scope.Library { Check, Make }
+        type Count: Decimal
+        pure Rule(x: Integer): Integer { return Make(x).Check(); }
+        """, "Make(x).Check()", "Integer")]
+    [InlineData("""
+        module Scope.Caller
+        error E { Bad }
+        shape Named {
+          N: Option<String>
+          check N == None || N.Length > 0 rejects E.Bad
+        }
+        """, "N.Length", "Integer")]
+    [InlineData("""
+        module Scope.Caller
+        enum Color {
+          Red
+          Blue
+        }
+        pure Describe(c: Color): String { return "x"; }
+        pure Rule(): String { return Color.Red.Describe(); }
+        """, "Color.Red.Describe()", "String")]
+    public void AReadTheRewriteUsedToType_IsTypedAsWritten(string source, string read, string type)
+    {
+        var library = TrulicParser.Parse("""
+            module Scope.Library
+            type Count: Integer
+            pure Make(n: Integer): Count { return n; }
+            pure Check(pin: Count): Integer { return 1; }
+            """);
+        var caller = TrulicParser.Parse(source);
+        var bound = HirBinder.Bind([library, caller])[1];
+        var analysis = bound.Analysis;
+        var node = ExpressionRootEnumerator.Enumerate(caller)
+            .SelectMany(root => Nodes(root.Node))
+            .Single(candidate => TrulicExpressionFormatter.Format(candidate) == read);
+
+        Assert.Equal(type, bound.TypeOf(node)?.Type.Format());
+        Assert.Empty(analysis.Facts.DiagnosticsBeside([], analysis));
+
+        static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
+    }
+
+    private const string RejectingMatch = """
+        module Scope.Risk
+
+        error E {
+          Bad
+        }
+
+        pure Risk(n: Integer): Integer
+          rejects E
+        {
+          if (n < 0) {
+            reject E.Bad;
+          }
+          return n;
+        }
+
+        pure Score(n: Integer): Integer
+        {
+          return match Risk(n) {
+            E.Bad => 0
+            value => value + 1
+          };
+        }
+        """;
+
+    /// <summary>The scope of a rejecting match's success arm holds its binder at the success type, in a body with no
+    /// <c>let</c>: the typing settles the handling after its first walk of the scope.</summary>
+    [Fact]
+    public void ARejectingMatchsSuccessBinder_IsInTheScopeOfItsArm()
+    {
+        var bound = BindParsed(RejectingMatch);
+        var score = bound.Syntax.Declarations.OfType<FunctionDecl>().Single(function => function.Name == "Score");
+        var sum = Nodes(score.Body!).OfType<BinaryExpr>().Single();
+
+        var scope = bound.ScopeAt(sum);
+
+        Assert.NotNull(scope);
+        Assert.Equal("Integer", scope.Types["value"].Format());
+        Assert.Equal("Integer", scope.BoundTypes["value"].Type.Format());
+
+        static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
+    }
+
     [Fact]
     public void DecoratingClauses_AreTypedAsWritten_WithoutAnAnalysisRun()
     {
@@ -582,8 +673,8 @@ public sealed class HirBinderTests
     {
         var size = Declaration<BoundFunctionDecl>(BindParsed(Decorated), "Size");
         var match = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(size)));
-        Assert.Equal("ParseError", match.Handling?.Errors.Name);
-        Assert.Equal(["Empty"], match.Handling!.Kinds);
+        Assert.Equal("ParseError", match.Handled?.Errors.Name);
+        Assert.Equal(["Empty"], match.Handled!.Kinds);
         Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(match.Subject).Type?.Type.Format());
         Assert.Equal("ParseError", match.Arms[0].Pattern.Type?.Type.Format());
     }
@@ -652,21 +743,21 @@ public sealed class HirBinderTests
         var module = BindParsed(source);
 
         var receiverMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromReceiver"))));
-        Assert.Equal("ParseError", receiverMatch.Handling?.Errors.Name);
-        Assert.Equal(["Empty"], receiverMatch.Handling!.Kinds);
+        Assert.Equal("ParseError", receiverMatch.Handled?.Errors.Name);
+        Assert.Equal(["Empty"], receiverMatch.Handled!.Kinds);
         Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(receiverMatch.Subject).Type?.Type.Format());
         Assert.Equal("ParseError", receiverMatch.Arms[0].Pattern.Type?.Type.Format());
 
         var aliasMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromAlias"))));
-        Assert.Equal("NumError", aliasMatch.Handling?.Errors.Name);
-        Assert.Equal(["NotPositive"], aliasMatch.Handling!.Kinds);
+        Assert.Equal("NumError", aliasMatch.Handled?.Errors.Name);
+        Assert.Equal(["NotPositive"], aliasMatch.Handled!.Kinds);
         Assert.Equal("Result<PositiveInt, NumError>", HirBinder.Unwrap(aliasMatch.Subject).Type?.Type.Format());
         Assert.Equal("NumError", aliasMatch.Arms[0].Pattern.Type?.Type.Format());
 
         var temporalMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromTemporal"))));
-        Assert.Equal("DaylightSavingFault", temporalMatch.Handling?.Errors.Name);
-        Assert.Contains("AmbiguousByDaylightSaving", temporalMatch.Handling!.Kinds);
-        Assert.Contains("SkippedByDaylightSaving", temporalMatch.Handling!.Kinds);
+        Assert.Equal("DaylightSavingFault", temporalMatch.Handled?.Errors.Name);
+        Assert.Contains("AmbiguousByDaylightSaving", temporalMatch.Handled!.Kinds);
+        Assert.Contains("SkippedByDaylightSaving", temporalMatch.Handled!.Kinds);
         Assert.Equal("DaylightSavingFault", temporalMatch.Arms[0].Pattern.Type?.Type.Format());
     }
 
@@ -776,6 +867,125 @@ public sealed class HirBinderTests
         var job = Declaration<BoundShapeDecl>(result.Hir.Single(), "Job");
         Assert.Empty(job.Transitions!.Capabilities);
         Assert.Equal(new[] { "Moment" }, job.Transitions.CapabilitiesInForce.ToArray());
+    }
+
+    private const string ReadsAndRejections = """
+        module Hir.Reads
+
+        error RadiusError {
+          NotPositive
+        }
+
+        shape Circle {
+          Radius: Integer
+          check Radius > 0 rejects RadiusError.NotPositive
+        }
+
+        entity Account {
+          Id: Integer
+          Balance: Integer
+          check Balance >= 0 rejects RadiusError.NotPositive
+        }
+
+        pure Starts(code: String): Boolean
+          verify "starts" {
+            ("ab") == true
+          }
+        {
+          return code.startsWith("a");
+        }
+
+        pure Keep(xs: List<Integer>): List<Integer>
+          verify "keeps" {
+            ([1]) == [1]
+          }
+        {
+          return xs.filter(x => x > 0);
+        }
+
+        contextual Late(at: Instant): Boolean
+          using [Moment]
+          verify "late" {
+            ("2026-01-01T00:00:00Z", Moment: "2026-03-02T00:00:00Z") == true
+          }
+        {
+          return Moment > at;
+        }
+
+        union Gate {
+          Open
+          Closed
+
+          transitions {
+            init Open
+            Go: Open => Closed
+          }
+        }
+
+        shape Desk {
+          Gate: Gate
+          Active: Boolean
+
+          transitions on Gate {
+            init { Gate: Gate.Open, Active: true }
+            Go
+              check Active rejects RadiusError.NotPositive
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData("Starts", "startsWith", "String")]
+    [InlineData("Keep", "filter", "List<Integer>")]
+    public void BuiltInReceiverMethod_BindsToTheIntrinsicItCalls(string function, string method, string receiver)
+    {
+        var (_, module) = Bind(ReadsAndRejections);
+        var call = Assert.IsType<BoundCall>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, function))));
+        Assert.Equal(new BoundIntrinsicSymbol(method), call.Target);
+        Assert.Equal(new BoundIntrinsicSymbol(method), Assert.IsType<BoundMemberAccess>(call.Callee).Symbol);
+        Assert.Equal(receiver, call.ReceiverType?.Type.Format());
+        Assert.IsType<BoundParameterReference>(call.Receiver);
+    }
+
+    [Fact]
+    public void CapabilityRead_BindsAsTheCapability_NotAParameter()
+    {
+        var (_, module) = Bind(ReadsAndRejections);
+        var comparison = Assert.IsType<BoundBinary>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Late"))));
+        var moment = Assert.IsType<BoundCapabilityReference>(comparison.Left);
+        Assert.Equal((new BoundCapabilitySymbol("Moment"), "Instant"), (moment.Symbol, moment.Type?.Type.Format()));
+        Assert.IsType<BoundParameterReference>(comparison.Right);
+    }
+
+    [Theory]
+    [InlineData("Circle", "Radius")]
+    [InlineData("Account", "Balance")]
+    public void RecordCheck_ReadsTheRecordsField_AndRejectsWithTheErrorItNames(string record, string field)
+    {
+        var (_, module) = Bind(ReadsAndRejections);
+        var check = module.DeclarationsOf<BoundRecordDecl>().Single(declaration => declaration.Name == record).Checks.Single();
+        var read = Assert.IsType<BoundFieldReference>(Assert.IsType<BoundBinary>(HirBinder.Unwrap(check.Condition)).Left);
+        Assert.Equal((field, false, new BoundFieldSymbol(field), "Integer"),
+            (read.Name, read.WrittenWithSelf, read.Symbol, read.Type?.Type.Format()));
+
+        var rejects = Assert.IsType<BoundPath>(HirBinder.Unwrap(check.Rejects));
+        Assert.Equal("RadiusError", rejects.Type?.Type.Format());
+        var symbol = Assert.IsType<BoundVariantSymbol>(rejects.Symbol);
+        Assert.Equal(("NotPositive", new BoundTypeIdentity.Declared("Hir.Reads", "RadiusError")),
+            (symbol.Name, symbol.Owner.Identity));
+    }
+
+    [Fact]
+    public void Transitions_SayWhetherTheyDecorateOrAreDecorated()
+    {
+        var (_, module) = Bind(ReadsAndRejections);
+        var gate = Declaration<BoundUnionDecl>(module, "Gate").Transitions!;
+        var desk = Declaration<BoundShapeDecl>(module, "Desk").Transitions!;
+        Assert.Equal((true, false), (gate.Decorated, gate.Decorating));
+        Assert.Equal((false, true), (desk.Decorated, desk.Decorating));
+
+        var plain = Declaration<BoundShapeDecl>(Bind().Module, "Door").Transitions!;
+        Assert.Equal((false, false), (plain.Decorated, plain.Decorating));
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode node) =>

@@ -2,29 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 
-namespace Trulic.Compiler.Analysis.Binding;
+namespace Trulic.Compiler.Hir;
 
-internal sealed record BranchJoin(
-    bool Agrees, BoundType? Type, bool Unknown, IReadOnlyList<(AstNode Leaf, BoundType Type)> Results)
-{
-    public bool RefusedSiblings { get; init; }
-
-    public IReadOnlyList<BoundType> Traits { get; init; } = [];
-
-    public IReadOnlyList<BoundType> Unions { get; init; } = [];
-}
-
-internal sealed record BranchDisagreement(
-    AstNode Branch, AstNode Result, BoundType Earlier, BoundType Other, ConversionLattice.Mismatch? Mismatch,
-    string? BuiltInReason = null)
-{
-    public IReadOnlyList<BoundType> Traits { get; init; } = [];
-
-    public IReadOnlyList<BoundType> Unions { get; init; } = [];
-}
-
-internal sealed partial class Typer
+internal sealed partial class HirTyping
 {
     private static (AstNode Earlier, AstNode Other, ConversionLattice.SiblingPair Pair)? SiblingJoin(
         List<(AstNode Leaf, BoundType Type)> results, ModuleAnalysis analysis)
@@ -192,7 +175,7 @@ internal sealed partial class Typer
                     || !seen.Add(bound.Identity))
                     continue;
                 if (types.All(type => ConversionLattice.TypeCaseFit(type, bound, analysis) is
-                        { Fit: ConversionLatticePolicy.CaseFit.Variants.OwnType }))
+                        { Fit: Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType }))
                     unions.Add(bound);
             }
         return unions;
@@ -221,7 +204,7 @@ internal sealed partial class Typer
     private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
 
     internal static Dictionary<AstNode, BoundType?>? JoinTypes(
-        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
+        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis)
     {
         if (JoinTypes(results, typeOf, typed, analysis, null, out var untyped) is not { } types) return null;
         foreach (var part in types.Keys.Where(part => types[part] is null && !untyped.Contains(part)).ToList())
@@ -230,7 +213,7 @@ internal sealed partial class Typer
     }
 
     private static Dictionary<AstNode, BoundType?>? JoinTypes(
-        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis,
+        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis,
         IReadOnlyList<BoundType>? outer, out HashSet<AstNode> untyped)
     {
         var parts = results.Select(Unwrap).ToList();
@@ -268,7 +251,7 @@ internal sealed partial class Typer
 
     private static bool Empty(AstNode part) => part is ListExpr list ? list.Elements.All(element => Empty(Unwrap(element))) : IsNone(part);
 
-    private static bool HoldsARefusal(AstNode node, Func<AstNode, BoundType?> typeOf, TypedModule typed) =>
+    private static bool HoldsARefusal(AstNode node, Func<AstNode, BoundType?> typeOf, BoundFacts typed) =>
         node switch
         {
             ListExpr list => list.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
@@ -280,7 +263,7 @@ internal sealed partial class Typer
         };
 
     private static BoundType? JoinTypeOf(
-        AstNode node, IReadOnlyList<BoundType> peers, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
+        AstNode node, IReadOnlyList<BoundType> peers, Func<AstNode, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis)
     {
         if (typed.RefusedInstance(node) is var (agreeing, firstEvidence))
         {

@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -71,7 +72,7 @@ public static class ValueNameCaseRewriter
                     edits.Add((site.Location, site.Name, to));
             foreach (var root in DeclarationRoots(moduleRoots ??= ExpressionRootEnumerator.Enumerate(rewritten, analysis.BuiltOver).ToList(),
                          rewritten, rewritten.Declarations[d]))
-                Reads(root.Node, analysis.Typed, root.Scope,
+                Reads(root.Node, analysis.Facts, root.Scope,
                     SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis), valueHeads, renames, edits);
         }
         return edits;
@@ -97,7 +98,7 @@ public static class ValueNameCaseRewriter
     }
 
     private static void Reads(
-        AstNode node, TypedModule typed, IReadOnlyDictionary<string, string> scope,
+        AstNode node, BoundFacts typed, IReadOnlyDictionary<string, string> scope,
         ISet<string> subjectFields, HashSet<SourceLocation> valueHeads, IReadOnlyDictionary<string, string> renames,
         List<(SourceLocation, string, string)> edits)
     {

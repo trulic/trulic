@@ -36,7 +36,7 @@ public static partial class LogicHasher
     }
 
     internal static ModuleAnalysisSet ReferenceAnalyses(IReadOnlyList<ModuleDecl> modules) =>
-        ModuleAnalysisSet.Build(RewriteForHashing(modules));
+        ModuleAnalysisSet.Build(Written(modules));
 
     internal static HashSet<string> BoundReferences(AstNode node, ModuleAnalysis analysis)
     {
@@ -50,7 +50,7 @@ public static partial class LogicHasher
     {
         if (value is AstNode node)
         {
-            AddType(analysis.Typed.TypeOf(node));
+            AddType(analysis.Facts.TypeOf(node));
             if (node is TypeRef type) AddType(analysis.BindType(type));
             if (node is FunctionDecl function)
                 foreach (var group in RejectionChannels.Of(function, analysis.RejectionDomains).Groups) AddDomain(group);
@@ -66,18 +66,25 @@ public static partial class LogicHasher
                 AddDomain(RejectionForms.WrittenOwner(form, RejectionScope.For(analysis.Module, analysis.BuiltOver)));
 
             if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr or ConstructExpr)
-                switch (analysis.Typed.SymbolOf(node))
-                {
-                    case Symbol.Declaration declaration: references.Add(declaration.Module + "." + declaration.Name); break;
-                    case Symbol.Variant variant: AddType(variant.Owner); break;
-                    case Symbol.Example example: AddType(example.Owner); break;
-                    case Symbol.Member member: AddType(member.Owner); break;
-                }
+                AddSymbol(analysis.Facts.SymbolOf(node));
+            if (node is QualifiedIdentifierExpr path) AddSymbol(analysis.Facts.PathHeadSymbolOf(path));
+            if (node is CallExpr call) AddSymbol(analysis.Facts.ReceiverFunctionOf(call));
             foreach (var property in propertiesOf(node.GetType()))
                 CollectBoundReferences(property.Get(node), analysis, references, propertiesOf);
         }
         else if (value is IEnumerable items && value is not string)
             foreach (var item in items) CollectBoundReferences(item, analysis, references, propertiesOf);
+
+        void AddSymbol(Symbol? symbol)
+        {
+            switch (symbol)
+            {
+                case Symbol.Declaration declaration: references.Add(declaration.Module + "." + declaration.Name); break;
+                case Symbol.Variant variant: AddType(variant.Owner); break;
+                case Symbol.Example example: AddType(example.Owner); break;
+                case Symbol.Member member: AddType(member.Owner); break;
+            }
+        }
 
         void AddDomain(VariantDomain? domain)
         {

@@ -116,16 +116,17 @@ internal sealed record BoundIndexedFieldUpdate(AstNode Syntax, BoundType? Type, 
 internal sealed record BoundWith(AstNode Syntax, BoundType? Type, BoundExpr Base, ImmutableArray<BoundExpr> Updates)
     : BoundExpr(Syntax, Type);
 
-/// <summary>A <c>match</c>. <see cref="Handling"/> is set when the subject is a call that rejects and the arms
-/// take its rejections.</summary>
+/// <summary>A <c>match</c> and what its typing decides about its arms. <see cref="Handled"/> is set when the subject
+/// is a call that rejects and the arms take its rejections.</summary>
 internal sealed record BoundMatch(
     AstNode Syntax,
     BoundType? Type,
     BoundExpr Subject,
     ImmutableArray<BoundMatchArm> Arms,
-    RejectionHandling? Handling,
-    bool SubjectIsBoolean,
-    bool SubjectIsScalar) : BoundExpr(Syntax, Type);
+    MatchArmSubsumption.MatchDecision Decision) : BoundExpr(Syntax, Type)
+{
+    public RejectionHandling? Handled => Decision.Handled;
+}
 
 internal sealed record BoundMatchArm(AstNode Syntax, BoundPattern Pattern, BoundExpr? Guard, BoundExpr Body) : BoundNode(Syntax);
 

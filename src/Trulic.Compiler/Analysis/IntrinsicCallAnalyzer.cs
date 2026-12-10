@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -12,10 +13,10 @@ public static class IntrinsicCallAnalyzer
         ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        var qualifiers = UfcsRewriter.ModuleQualifiers(module);
+        var qualifiers = ImportBindings.ModuleQualifiers(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+            foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
             {
                 if (CalledValueMember(site, analysis) is var (value, at)
                     && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
@@ -73,7 +74,7 @@ public static class IntrinsicCallAnalyzer
         };
         if (receiver is null || member is null) return null;
         if (!IntrinsicMemberCalls.ZeroArgument(member)) return null;
-        var type = ExpressionTypes.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        var type = HirReader.After.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (site.Node is CallExpr { Target: QualifiedIdentifierExpr called }
             && !QualifiedCallReadsAValue(called, site, analysis))
         {
@@ -96,7 +97,7 @@ public static class IntrinsicCallAnalyzer
         if (called.Parts.Count < 3)
             return false;
         var receiver = new QualifiedIdentifierExpr([.. called.Parts.Take(called.Parts.Count - 1)], called.Location);
-        return ExpressionTypes.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null;
+        return HirReader.After.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null;
     }
 
     private static bool NeedsParentheses(string name) =>
@@ -246,7 +247,7 @@ public static class IntrinsicCallAnalyzer
         if (receiver is not null && resolvedReceiver is null)
         {
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
-                + $"`{ExpressionTypes.DescribeInput(member.Object)}` {MapEntry.TypeClause(receiver)}."
+                + $"`{HirReader.DescribeInput(member.Object)}` {MapEntry.TypeClause(receiver)}."
                 + (signature.ReceiverKind == IntrinsicReceiverKind.StringList
                     ? " Render each element as text first, such as with `map(e => e.Text)`."
                     : ""));
@@ -281,9 +282,9 @@ public static class IntrinsicCallAnalyzer
         KeyedRow(BoundSite site, ModuleAnalysis analysis)
     {
         if (site.Node is not CallExpr call) return null;
-        var member = ExpressionTypes.ResolveMemberPath(call.Target, site.Scope, site.Types, analysis);
+        var member = HirReader.After.ResolveMemberPath(call.Target, site.Scope, site.Types, analysis);
         if (member is null || !IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
-        var receiver = ExpressionTypes.Read(
+        var receiver = HirReader.After.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (receiver is null
             || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
@@ -323,7 +324,7 @@ public static class IntrinsicCallAnalyzer
         ModuleDecl module, ModuleAnalysis analysis)
     {
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+        foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
         foreach (var (argument, slot, _) in ArgumentSlots(site, analysis))
         {
             if (argument is LiteralExpr literal
@@ -338,7 +339,7 @@ public static class IntrinsicCallAnalyzer
         BranchArgumentMismatches(AstNode argument, BoundType slot, ModuleAnalysis analysis)
     {
         if (!ResultFlow.Branches(argument)) yield break;
-        foreach (var result in analysis.Typed.ResultsAt(argument, slot, analysis))
+        foreach (var result in analysis.Facts.ResultsAt(argument, slot, analysis))
         {
             var resultNode = result.Node;
             var resultSlot = result.Slot;
@@ -349,7 +350,7 @@ public static class IntrinsicCallAnalyzer
             {
                 (resultNode, resultSlot) = (payload, payloadSlot);
             }
-            var judged = ReferenceEquals(resultSlot, result.Slot) ? result.Type : analysis.Typed.TypeOf(resultNode);
+            var judged = ReferenceEquals(resultSlot, result.Slot) ? result.Type : analysis.Facts.TypeOf(resultNode);
             if (judged is not { } resultType
                 || analysis.ValueFitsSlot(resultType, resultSlot)
                 || IntrinsicCallSignatures.ConstantSpellsSlot(resultNode, resultSlot, analysis))
@@ -382,7 +383,7 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        if (call.Target is MemberAccessExpr { Object: var receiver } && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
+        if (call.Target is MemberAccessExpr { Object: var receiver } && analysis.Facts.HasSiblingRefusalBelow(receiver, analysis))
             return;
 
         var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
@@ -395,8 +396,8 @@ public static class IntrinsicCallAnalyzer
             if (analysis.IsFoldStepItem(call.Arguments[i])) continue;
             var slot = IntrinsicCallSignatures.ArgumentSlot(
                 expected[i], element, mapKey, mapValue, analysis, call.Location);
-            if (analysis.Typed.HasSiblingRefusalBelow(call.Arguments[i], analysis)) continue;
-            var argument = ExpressionTypes.Read(
+            if (analysis.Facts.HasSiblingRefusalBelow(call.Arguments[i], analysis)) continue;
+            var argument = HirReader.After.Read(
                 call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (slot is not null && (argument is null || analysis.ValueFitsSlot(argument, slot))
                 && ResultFlow.Branches(call.Arguments[i]))
@@ -441,7 +442,7 @@ public static class IntrinsicCallAnalyzer
                 _ => $"{TypeProse.Describe(slot.Type.Name)} argument{position}",
             };
             var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
-                ? ExpressionTypes.DescribeInput(call.Arguments[i])
+                ? HirReader.DescribeInput(call.Arguments[i])
                 : TrulicExpressionFormatter.Format(call.Arguments[i]);
             var end = call.Arguments[i].End;
             var start = call.Arguments[i].Location;
@@ -476,7 +477,7 @@ public static class IntrinsicCallAnalyzer
             message = "`sort` with a collation requires a `List` or a `Map` receiver.";
         }
         else if (attempt.Arguments[0] is not LambdaExpr selector
-                 || ExpressionTypes.CollectionLambdaResult(selector, element, site, analysis) is not { } result
+                 || HirReader.After.CollectionLambdaResult(selector, element, site, analysis) is not { } result
                  || analysis.ResolveBaseType(result)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "String" })
         {
             message = "`sort` with a collation requires a selector that returns `String`.";
@@ -516,13 +517,13 @@ public static class IntrinsicCallAnalyzer
         if (!predicate && name != "sum") return;
         if (attempt.ResolvedCollectionReceiver?.Element is not { } element
             || attempt.Arguments[0] is not LambdaExpr callback
-            || ExpressionTypes.CollectionLambdaResult(callback, element, site, analysis) is not { } returned)
+            || HirReader.After.CollectionLambdaResult(callback, element, site, analysis) is not { } returned)
         {
             return;
         }
         var fits = predicate
             ? analysis.ResolveBaseType(returned)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Boolean" }
-            : ExpressionTypes.SumWidth(returned, analysis) is not null;
+            : HirReader.SumWidth(returned, analysis) is not null;
         if (fits) return;
         var requirement = predicate ? "a predicate that returns `Boolean`" : "a selector that returns a number";
         var end = site.Node.End;

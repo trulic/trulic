@@ -115,8 +115,11 @@ jobs:
             mutate: --mutate "**/Syntax/**/*.cs"
           - name: formatting
             mutate: --mutate "**/Formatting/**/*.cs"
+          # The binder: its typing pass, scope walk and node facts are ~10k lines on their own.
+          - name: hir
+            mutate: --mutate "**/Hir/**/*.cs"
           - name: misc
-            mutate: --mutate "**/Ast/**/*.cs" --mutate "**/Config/**/*.cs" --mutate "**/Diagnostics/**/*.cs" --mutate "**/Hir/**/*.cs" --mutate "**/CoreIr/**/*.cs"
+            mutate: --mutate "**/Ast/**/*.cs" --mutate "**/Config/**/*.cs" --mutate "**/Diagnostics/**/*.cs" --mutate "**/CoreIr/**/*.cs"
 
     steps:
       - uses: actions/checkout@v4

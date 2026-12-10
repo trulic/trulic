@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -86,7 +87,7 @@ public static class BytesMembers
 
     private static void Record(ExpressionRoot root, ModuleAnalysis analysis, Dictionary<Site, Found> sites)
     {
-        foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+        foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
             Record(site.Node, site.Scope, site.Types, analysis, sites);
     }
 
@@ -97,11 +98,13 @@ public static class BytesMembers
     }
 
     internal static bool ReceiverIsAByteString(
-        AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis);
-        return declared is not null && AliasHops(declared, analysis) >= 0;
-    }
+        AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        NamesAByteString(HirReader.After.TypeNameOf(receiver, scope, analysis), analysis);
+
+    /// <summary>Whether <paramref name="declared"/>, the type name a receiver is declared with, is
+    /// <c>ByteString</c> or an alias of it.</summary>
+    internal static bool NamesAByteString(string? declared, ModuleAnalysis analysis) =>
+        declared is not null && AliasHops(declared, analysis) >= 0;
 
     private static bool IsCandidate(AstNode node) =>
         node is MemberAccessExpr
@@ -192,7 +195,7 @@ public static class BytesMembers
         if (!IntrinsicMemberCalls.IsReserved(access.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(access.MemberName)) return;
         if (called && TemporalMembers.CallNames.Contains(access.MemberName)) return;
-        var declared = ExpressionTypes.Read(access.Object, scope, types, null, analysis);
+        var declared = HirReader.After.Read(access.Object, scope, types, null, analysis);
         var resolved = declared is null ? null : analysis.ResolveBaseType(declared);
         if (resolved?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Bytes" }) return;
         var hops = resolved.AliasHops;

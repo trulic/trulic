@@ -8,6 +8,7 @@ using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -1288,7 +1289,7 @@ internal sealed class ManifestEmitSession
                 provided.Add(named.Path[0]);
                 continue;
             }
-            var slot = Analysis.Binding.Typer.PositionalRowSlot(declName, entry, transitions, position++);
+            var slot = Hir.HirTyping.PositionalRowSlot(declName, entry, transitions, position++);
             if (slot is { Kind: Analysis.Binding.RowSlotKind.Capability } capability)
             {
                 arguments.Add(OwnedCapability(capability.Name, value));

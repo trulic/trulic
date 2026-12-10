@@ -969,7 +969,8 @@ internal sealed class TransitionEmitSession
         TransitionsBlock transitions,
         UnionDecl? stateUnion)
     {
-        var finals = stateUnion is null ? [] : TransitionGraph.Of(transitions, stateUnion).FinalStates;
+        var finals = stateUnion is null ? []
+            : TransitionGraph.Of(transitions, stateUnion, TransitionTargets.EnteredCasesOf(EmittingAnalysis())).FinalStates;
         var typeParamList = GenericParameterEmission.TypeParameterList(typeParams, declarationTypeParameterNames);
         var selfType = declName + typeParamList;
         var state = StateOf(selfType, fields, transitions.TargetField);

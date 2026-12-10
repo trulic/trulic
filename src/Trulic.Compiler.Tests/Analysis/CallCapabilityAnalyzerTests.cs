@@ -1644,6 +1644,28 @@ public class CallCapabilityAnalyzerTests
             }
             """, "A check of shape 'Item' calls");
 
+        // A field written as the receiver of the call: `N.Ready()` is `Ready(N)`.
+        data.Add("a shape's declaration check on a field receiver", """
+            module Probe
+
+            error ItemError {
+              NotReady
+            }
+
+            contextual Ready(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+
+            shape Item {
+              N: Integer
+
+              check N.Ready()
+                rejects ItemError.NotReady
+            }
+            """, "A check of shape 'Item' calls");
+
         data.Add("an entity's declaration check", """
             module Probe
 

@@ -2,23 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 
-namespace Trulic.Compiler.Analysis.Binding;
+namespace Trulic.Compiler.Hir;
 
-internal readonly record struct BoundSite(
-    AstNode Node,
-    IReadOnlyDictionary<string, string> Scope,
-    IReadOnlyDictionary<string, TypeRef> Types,
-    IReadOnlyDictionary<string, BoundType> BoundTypes,
-    IReadOnlyList<PathGuard> Guards,
-    IReadOnlyDictionary<string, AstNode> Lets,
-    IReadOnlyDictionary<string, AstNode> BindingInitializers,
-    AstNode Root,
-    ISet<string> Binders,
-    ISet<string> UntypedCallbacks,
-    bool UnrecordedCondition = false);
-
-internal static class BoundSites
+internal sealed partial class HirReader
 {
     private static readonly IReadOnlyDictionary<string, AstNode> EmptyLets =
         ImmutableDictionary<string, AstNode>.Empty.WithComparers(StringComparer.Ordinal);
@@ -26,7 +15,7 @@ internal static class BoundSites
     private static readonly ISet<string> EmptyUntypedCallbacks =
         ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
 
-    public static IReadOnlyList<BoundSite> BranchResults(
+    public IReadOnlyList<BoundSite> BranchResults(
         AstNode expression,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -53,24 +42,15 @@ internal static class BoundSites
             types);
     }
 
-    internal static IDisposable TypedLets(
-        ModuleAnalysis analysis,
-        IReadOnlyDictionary<(SourceLocation, string), TypeRef?> lets)
-    {
-        var outer = analysis.TypingLets;
-        analysis.TypingLets = lets;
-        return new RestoreTypedLets(analysis, outer);
-    }
-
-    private static bool TypedLet(LetStatement let, ModuleAnalysis analysis, out TypeRef? type)
+    private bool TypedLet(LetStatement let, ModuleAnalysis analysis, out TypeRef? type)
     {
         type = null;
-        if (analysis.TypingLets is { } typing)
+        if (LetsTo(analysis) is { } typing)
             return typing.TryGetValue((let.Location, let.Name), out type);
-        return !analysis.IsTyping && analysis.Typed.TryGetLetScope(let.Location, let.Name, out type);
+        return !TypingOf(analysis) && analysis.Facts.TryGetLetScope(let.Location, let.Name, out type);
     }
 
-    internal static IReadOnlyList<BoundSite> CollectFrom(
+    internal IReadOnlyList<BoundSite> CollectFrom(
         BoundSite seed, AstNode node, Dictionary<string, string> scope, Dictionary<string, TypeRef> types,
         ModuleAnalysis analysis, Func<AstNode, bool> select)
     {
@@ -83,15 +63,8 @@ internal static class BoundSites
         return sites;
     }
 
-    private sealed class RestoreTypedLets(
-        ModuleAnalysis analysis,
-        IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? outer) : IDisposable
-    {
-        public void Dispose() => analysis.TypingLets = outer;
-    }
-
-    private static bool CanCache(ModuleAnalysis analysis) =>
-        analysis.TypingLets is null && !analysis.IsTyping && analysis.TypingKnownTypes is null;
+    private bool CanCache(ModuleAnalysis analysis) =>
+        LetsTo(analysis) is null && !TypingOf(analysis) && KnownTo(analysis) is null;
 
     private static IReadOnlyList<BoundSite> FilterSites(BoundSite[] all, Func<AstNode, bool> select)
     {
@@ -107,7 +80,7 @@ internal static class BoundSites
         return matched is null ? Array.Empty<BoundSite>() : matched;
     }
 
-    public static IReadOnlyList<BoundSite> Collect(
+    public IReadOnlyList<BoundSite> Collect(
         CodeRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
     {
         if (CanCache(analysis))
@@ -123,7 +96,7 @@ internal static class BoundSites
         return Collect(root.Node, root.Scope, analysis, root.InitialGuards, select, null, root.Types);
     }
 
-    public static IReadOnlyList<BoundSite> Collect(
+    public IReadOnlyList<BoundSite> Collect(
         ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
     {
         if (CanCache(analysis))
@@ -143,13 +116,13 @@ internal static class BoundSites
         var types = root.Types is null ? new Dictionary<string, TypeRef>(StringComparer.Ordinal) : CopyMap(root.Types);
         foreach (var field in fields)
         {
-            scope[field.Key] = ExpressionTypes.ScopeName(field.Value, analysis);
+            scope[field.Key] = ScopeName(field.Value, analysis);
             types[field.Key] = field.Value;
         }
         return Collect(root.Node, scope, analysis, Array.Empty<PathGuard>(), select, null, types);
     }
 
-    private static BoundSite[] CollectExpressionRootAll(ExpressionRoot root, ModuleAnalysis analysis)
+    private BoundSite[] CollectExpressionRootAll(ExpressionRoot root, ModuleAnalysis analysis)
     {
         var fields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, analysis);
         if (fields.Count == 0)
@@ -158,13 +131,13 @@ internal static class BoundSites
         var types = root.Types is null ? new Dictionary<string, TypeRef>(StringComparer.Ordinal) : CopyMap(root.Types);
         foreach (var field in fields)
         {
-            scope[field.Key] = ExpressionTypes.ScopeName(field.Value, analysis);
+            scope[field.Key] = ScopeName(field.Value, analysis);
             types[field.Key] = field.Value;
         }
         return CollectAllArray(root.Node, scope, analysis, Array.Empty<PathGuard>(), types);
     }
 
-    private static BoundSite[] CollectAllArray(
+    private BoundSite[] CollectAllArray(
         AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> initialGuards, IReadOnlyDictionary<string, TypeRef>? baseTypes)
     {
@@ -176,7 +149,7 @@ internal static class BoundSites
         return result;
     }
 
-    public static IReadOnlyList<BoundSite> CollectEvaluated(
+    public IReadOnlyList<BoundSite> CollectEvaluated(
         ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
     {
         var sites = Collect(root, analysis, select);
@@ -217,11 +190,11 @@ internal static class BoundSites
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
-    public static IReadOnlyList<BoundSite> CollectMemberOperations(
+    public IReadOnlyList<BoundSite> CollectMemberOperations(
         CodeRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
         WithoutCallTargets(Collect(root, analysis, select));
 
-    public static IReadOnlyList<BoundSite> CollectMemberOperations(
+    public IReadOnlyList<BoundSite> CollectMemberOperations(
         ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
         WithoutCallTargets(Collect(root, analysis, select));
 
@@ -236,7 +209,7 @@ internal static class BoundSites
             .ToList();
     }
 
-    public static ISet<string> BindersUnder(
+    public ISet<string> BindersUnder(
         AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis)
     {
         var binders = new HashSet<string>(StringComparer.Ordinal);
@@ -244,7 +217,7 @@ internal static class BoundSites
         return binders;
     }
 
-    public static IReadOnlyList<BoundSite> CollectUnder(
+    public IReadOnlyList<BoundSite> CollectUnder(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -278,7 +251,7 @@ internal static class BoundSites
         return kept;
     }
 
-    public static IReadOnlyDictionary<AstNode, BoundSite> SitesUnder(
+    public IReadOnlyDictionary<AstNode, BoundSite> SitesUnder(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -294,7 +267,7 @@ internal static class BoundSites
         return sites;
     }
 
-    public static IReadOnlyList<BoundSite> Collect(
+    public IReadOnlyList<BoundSite> Collect(
         AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select,
         ISet<string>? binders = null, IReadOnlyDictionary<string, TypeRef>? baseTypes = null)
@@ -422,7 +395,7 @@ internal static class BoundSites
                 ? EmptyUntypedCallbacks : new HashSet<string>(untypedCallbacks, StringComparer.Ordinal));
     }
 
-    private static void Visit(
+    private void Visit(
         AstNode? node, Dictionary<string, string> scope, Dictionary<string, TypeRef> types,
         IReadOnlyDictionary<string, AstNode> lets,
         Dictionary<string, AstNode> bindingInitializers,
@@ -455,7 +428,7 @@ internal static class BoundSites
                 foreach (var iv in t.InputVars) Visit(iv, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 var colVars = new string?[t.InputVars.Count];
                 for (var j = 0; j < t.InputVars.Count; j++)
-                    colVars[j] = ExpressionTypes.PeelValueAccess(t.InputVars[j], scope, analysis) is IdentifierExpr cid
+                    colVars[j] = PeelValueAccess(t.InputVars[j], scope, analysis) is IdentifierExpr cid
                         ? cid.Name
                         : null;
                 var priorRows = new List<(List<(string Var, AstNode Pattern)> Pairs, bool Complete)>();
@@ -463,7 +436,7 @@ internal static class BoundSites
                 {
                     if (binders is not null)
                         foreach (var p in row.Patterns)
-                            foreach (var bound in ExpressionTypes.ArmBoundNames(p))
+                            foreach (var bound in ArmBoundNames(p))
                                 binders.Add(bound);
                     foreach (var p in row.Patterns) Visit(p, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                     var rowGuards = new List<PathGuard>(guards.Count + priorRows.Count + row.Patterns.Count);
@@ -479,7 +452,7 @@ internal static class BoundSites
                     var walk = Math.Min(row.Patterns.Count, colVars.Length);
                     for (var j = 0; j < walk; j++)
                     {
-                        if (ExpressionTypes.IsWildcard(row.Patterns[j])) continue; // matches all — no constraint
+                        if (IsWildcard(row.Patterns[j])) continue; // matches all — no constraint
                         if (colVars[j] is { } cv)
                         {
                             rowGuards.Add(new PathGuard(row.Patterns[j], Negated: false, SubjectVar: cv));
@@ -507,14 +480,14 @@ internal static class BoundSites
                         var columns = Math.Min(row.Patterns.Count, t.InputVars.Count);
                         for (var j = 0; j < columns; j++)
                         {
-                            var columnOwner = ExpressionTypes.TypeNameOf(
+                            var columnOwner = TypeNameOf(
                                 t.InputVars[j], scope, analysis);
-                            var columnUnion = ExpressionTypes.SubjectUnionTheNameMisses(
+                            var columnUnion = SubjectUnionTheNameMisses(
                                 t.InputVars[j], columnOwner, scope, types, analysis, binders);
                             var columnType = colVars[j] is { } columnVar && types.TryGetValue(columnVar, out var declaredColumn)
                                 ? declaredColumn
                                 : null;
-                            typed = ExpressionTypes.ExtendWithArmBindings(
+                            typed = ExtendWithArmBindings(
                                 row.Patterns[j], typed, analysis, columnOwner, columnType, columnUnion);
                             typedRefs = ExtendTypes(
                                 typedRefs, row.Patterns[j], columnType, columnOwner, analysis, columnUnion);
@@ -522,7 +495,7 @@ internal static class BoundSites
                         for (var j = columns; j < row.Patterns.Count; j++)
                         {
                             typedRefs = ExtendTypes(typedRefs, row.Patterns[j], null, null, analysis);
-                            foreach (var bound in ExpressionTypes.ArmBoundNames(row.Patterns[j]))
+                            foreach (var bound in ArmBoundNames(row.Patterns[j]))
                                 typed.Remove(bound);
                         }
                         rowScope = typed;
@@ -585,10 +558,10 @@ internal static class BoundSites
                         localInScope.Add(let.Name);
                         var inferredTypeRef = TypedLet(let, analysis, out var typedLet)
                             ? typedLet
-                            : ExpressionTypes.InferLetTypeRef(let, local, localTypes, analysis);
+                            : InferLetTypeRef(let, local, localTypes, analysis);
                         var inferred = inferredTypeRef is null
                             ? null
-                            : ExpressionTypes.ScopeName(inferredTypeRef, analysis);
+                            : ScopeName(inferredTypeRef, analysis);
                         if (inferred is not null)
                         {
                             local[let.Name] = inferred;
@@ -655,18 +628,19 @@ internal static class BoundSites
             case MatchExpr m:
             {
                 Visit(m.Subject, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                var subjectVar = ExpressionTypes.PeelValueAccess(m.Subject, scope, analysis) is IdentifierExpr sid
+                var subjectVar = PeelValueAccess(m.Subject, scope, analysis) is IdentifierExpr sid
                     ? sid.Name
                     : null;
                 var subjectResolved = false;
                 string? subjectOwner = null;
                 BoundType? subjectUnion = null;
                 TypeRef? subjectType = null;
+                RejectionHandling? handling = null;
                 var prior = new List<(AstNode Pattern, AstNode? Guard)>();
                 foreach (var arm in m.Arms)
                 {
                     HashSet<string>? armBound = null;
-                    foreach (var bound in ExpressionTypes.ArmBoundNames(m, arm))
+                    foreach (var bound in ArmBoundNames(m, arm))
                     {
                         armBound ??= new HashSet<string>(StringComparer.Ordinal);
                         armBound.Add(bound);
@@ -684,21 +658,22 @@ internal static class BoundSites
                         if (!subjectResolved)
                         {
                             subjectResolved = true;
-                            subjectOwner = RejectionSites.HandlingOf(m) is null
-                                ? ExpressionTypes.TypeNameOf(m.Subject, scope, analysis)
+                            handling = HandlingOf(m, analysis);
+                            subjectOwner = handling is null
+                                ? TypeNameOf(m.Subject, scope, analysis)
                                 : null;
-                            subjectUnion = RejectionSites.HandlingOf(m) is null
-                                ? ExpressionTypes.SubjectUnionTheNameMisses(m.Subject, subjectOwner, scope, types, analysis, binders)
+                            subjectUnion = handling is null
+                                ? SubjectUnionTheNameMisses(m.Subject, subjectOwner, scope, types, analysis, binders)
                                 : null;
                             subjectType = subjectVar is not null
                                 ? types.TryGetValue(subjectVar, out var declaredSubject) ? declaredSubject : null
-                                : ExpressionTypes.Read(m.Subject, scope, types, null, analysis, binders)?.Type;
+                                : Read(m.Subject, scope, types, null, analysis, binders)?.Type;
                         }
-                        armScope = ExpressionTypes.ExtendWithArmBindings(
-                            m, arm, scope, analysis, subjectOwner, subjectType, subjectUnion);
+                        armScope = ExtendWithArmBindings(
+                            handling, arm, scope, analysis, subjectOwner, subjectType, subjectUnion);
                         armTypes = ExtendTypes(
                             types, armBound,
-                            ExpressionTypes.ArmBindingTypeRefs(m, arm, subjectType, subjectOwner, analysis, subjectUnion));
+                            ArmBindingTypeRefs(handling, arm, subjectType, subjectOwner, analysis, subjectUnion));
                         if (binders is not null)
                             foreach (var bound in armBound) binders.Add(bound);
                         foreach (var bound in armBound)
@@ -746,7 +721,7 @@ internal static class BoundSites
                     var argument = c.Arguments[argumentIndex];
                     if (argument is LambdaExpr lambda)
                         VisitLambda(lambda,
-                            ExpressionTypes.CollectionLambdaParameterTypes(
+                            CollectionLambdaParameterTypes(
                                 c, argumentIndex, scope, types, analysis),
                             scope, types, lets, bindingInitializers, sites, analysis,
                             guards, select, binders, inScope, untypedCallbacks, unrecorded);
@@ -813,7 +788,7 @@ internal static class BoundSites
         return false;
     }
 
-    private static void VisitLambda(
+    private void VisitLambda(
         LambdaExpr lambda,
         IReadOnlyList<TypeRef?> parameterTypes,
         Dictionary<string, string> scope,
@@ -840,7 +815,7 @@ internal static class BoundSites
         }
         else
         {
-            inner[lambda.Parameter] = ExpressionTypes.ScopeName(parameterType, analysis);
+            inner[lambda.Parameter] = ScopeName(parameterType, analysis);
             innerTypes[lambda.Parameter] = parameterType;
         }
         var innerLets = DropLet(lets, lambda.Parameter);
@@ -867,8 +842,8 @@ internal static class BoundSites
         Dictionary<string, TypeRef> types, AstNode pattern, TypeRef? subjectType,
         string? subjectOwner, ModuleAnalysis analysis, BoundType? subjectUnion = null) =>
         ExtendTypes(
-            types, ExpressionTypes.ArmBoundNames(pattern),
-            ExpressionTypes.ArmBindingTypeRefs(pattern, subjectType, subjectOwner, analysis, subjectUnion));
+            types, ArmBoundNames(pattern),
+            ArmBindingTypeRefs(pattern, subjectType, subjectOwner, analysis, subjectUnion));
 
     private static Dictionary<string, TypeRef> ExtendTypes(
         Dictionary<string, TypeRef> types, IEnumerable<string> boundNames,
@@ -908,7 +883,7 @@ internal static class BoundSites
     {
         var names = new List<string>();
         foreach (var pattern in row.Patterns)
-            foreach (var bound in ExpressionTypes.ArmBoundNames(pattern))
+            foreach (var bound in ArmBoundNames(pattern))
                 names.Add(bound);
         return names;
     }
@@ -942,13 +917,13 @@ internal static class BoundSites
         return next;
     }
 
-    private static AstNode CaptureInitializer(
+    private AstNode CaptureInitializer(
         AstNode initializer,
         Dictionary<string, AstNode> initializers,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis)
     {
-        var current = ExpressionTypes.PeelValueAccess(initializer, scope, analysis);
+        var current = PeelValueAccess(initializer, scope, analysis);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         while (current is IdentifierExpr id
                && seen.Add(id.Name)

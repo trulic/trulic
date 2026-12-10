@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -327,14 +328,14 @@ public sealed partial class TypeChecker
         foreach (var root in BareVariantRoots(module))
         {
             var callTargets = new HashSet<SourceLocation>();
-            foreach (var site in BoundSites.CollectEvaluated(
+            foreach (var site in HirReader.After.CollectEvaluated(
                 root, analysis, node => BareVariantSpelling(node) is not null))
             {
                 if (site.Node is CallExpr { Target: IdentifierExpr target })
                     callTargets.Add(target.Location);
             }
 
-            foreach (var site in BoundSites.CollectEvaluated(
+            foreach (var site in HirReader.After.CollectEvaluated(
                 root, analysis, node => BareVariantSpelling(node) is not null))
             {
                 var key = BareVariantNameLocation(site.Node);
@@ -404,7 +405,7 @@ public sealed partial class TypeChecker
     {
         if (!MayHoldBareVariant(operand))
             return;
-        var otherType = ExpressionTypes.Read(other, site.Scope, site.Types, null, analysis)?.Type;
+        var otherType = HirReader.After.Read(other, site.Scope, site.Types, null, analysis)?.Type;
         if (otherType is null)
             return;
         WithBareOnly(() => CheckValueFlow(
@@ -429,7 +430,7 @@ public sealed partial class TypeChecker
         var scope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value, bool skipRoot = false)
         {
-            foreach (var site in BoundSites.Collect(value, scope, analysis, [], IsValuePositionSite))
+            foreach (var site in HirReader.After.Collect(value, scope, analysis, [], IsValuePositionSite))
                 if (!(skipRoot && ReferenceEquals(site.Node, value)))
                     CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
@@ -577,7 +578,7 @@ public sealed partial class TypeChecker
                     {
                         if (item.Predicate is not { } predicate)
                             continue;
-                        var bindings = SubjectMemberBindings.Collect(predicate, members, analysis, analysis.Typed);
+                        var bindings = SubjectMemberBindings.Collect(predicate, members, analysis, analysis.Facts);
                         AddMembers(predicate, bindings);
                     }
                 }

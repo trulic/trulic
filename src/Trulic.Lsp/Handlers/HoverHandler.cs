@@ -41,7 +41,8 @@ public static class HoverProvider
         Func<AstNode, string?> rejectedError = payload => sourceUri is null
             ? null
             : workspace.ReadHir(sourceUri, bound => bound.ValueErrorSpelling(payload));
-        var markdown = FormatSymbol(result.Symbol, rejectedError);
+        var cases = sourceUri is null ? null : workspace.ReadHir(sourceUri, bound => TransitionTargets.EnteredCasesOf(bound.Analysis));
+        var markdown = FormatSymbol(result.Symbol, rejectedError, cases);
         if (markdown is null)
             return InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
@@ -178,13 +179,14 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    private static string? FormatSymbol(SymbolEntry symbol, Func<AstNode, string?> rejectedError)
+    private static string? FormatSymbol(
+        SymbolEntry symbol, Func<AstNode, string?> rejectedError, TransitionTargets.EnteredCases? cases)
     {
         return symbol.Declaration switch
         {
             ShapeDecl s => FormatShape(s),
             EntityDecl e => FormatEntity(e),
-            UnionDecl u => FormatUnion(u, rejectedError),
+            UnionDecl u => FormatUnion(u, rejectedError, cases),
             EnumDecl en => FormatEnum(en),
             ErrorDecl e => FormatError(e),
             TraitDecl t => FormatTrait(t),
@@ -296,7 +298,7 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    private static string FormatUnion(UnionDecl u, Func<AstNode, string?> rejectedError)
+    private static string FormatUnion(UnionDecl u, Func<AstNode, string?> rejectedError, TransitionTargets.EnteredCases? cases)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\nunion ").AppendLine(u.Name);
@@ -311,7 +313,7 @@ public static class HoverProvider
         }
 
         if (u.Transitions is { } transitions)
-            AppendTransitions(sb, u, transitions, rejectedError);
+            AppendTransitions(sb, u, transitions, rejectedError, cases);
         else
             sb.Append("```");
         AppendDocComment(sb, u.Doc);
@@ -319,7 +321,8 @@ public static class HoverProvider
     }
 
     private static void AppendTransitions(
-        StringBuilder sb, UnionDecl union, TransitionsBlock transitions, Func<AstNode, string?> rejectedError)
+        StringBuilder sb, UnionDecl union, TransitionsBlock transitions, Func<AstNode, string?> rejectedError,
+        TransitionTargets.EnteredCases? cases)
     {
         sb.AppendLine("```");
         sb.AppendLine("Transitions, summarized (clauses left out):");
@@ -356,7 +359,7 @@ public static class HoverProvider
             sb.Append("- ").AppendLine(CodeSpan($"{(claim.Ever ? "never ever " : "never ")}{sources} => {claim.TargetVariant}"));
         }
 
-        var graph = TransitionGraph.Of(transitions, union);
+        var graph = TransitionGraph.Of(transitions, union, entered: null, cases);
         var parts = new List<string>();
         if (graph.StartStates.Count > 0)
             parts.Add("Starts as " + string.Join(", ", graph.StartStates.Select(state => $"`{state}`")));

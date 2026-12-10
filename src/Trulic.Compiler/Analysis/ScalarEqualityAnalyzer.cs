@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -26,16 +27,16 @@ public static class ScalarEqualityAnalyzer
         var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         foreach (var root in roots)
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is BinaryExpr binary
                     && !NumberBesideARoundedOrDividedValue(
-                        binary, site.Scope, ExpressionTypes.SiteTypes.Of(site), analysis))
+                        binary, site.Scope, HirReader.SiteTypes.Of(site), analysis))
                 {
                     var before = diagnostics.Count;
                     CheckBinary(
                         binary, site.Scope, analysis, diagnostics,
-                        ExpressionTypes.SiteTypes.Of(site));
+                        HirReader.SiteTypes.Of(site));
                     if (diagnostics.Count == before)
                         CheckAggregate(binary, site, analysis, diagnostics);
                 }
@@ -77,7 +78,7 @@ public static class ScalarEqualityAnalyzer
     private static bool IsCandidate(AstNode node) =>
         node is BinaryExpr binary && Operators.Contains(binary.Operator);
 
-    private static ExpressionTypes.SiteTypes SubjectSite(TypeRef subject) =>
+    private static HirReader.SiteTypes SubjectSite(TypeRef subject) =>
         new(
             new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
             {
@@ -92,7 +93,7 @@ public static class ScalarEqualityAnalyzer
         bool forall,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        ExpressionTypes.SiteTypes subject,
+        HirReader.SiteTypes subject,
         bool functionResult = false)
     {
         foreach (var assertion in assertions)
@@ -103,7 +104,7 @@ public static class ScalarEqualityAnalyzer
             if (expected.EqualityValue is null)
                 continue;
             if (functionResult && expected.ComparisonOp == "=="
-                && analysis.Typed.ConversionAt(expected.EqualityValue) is
+                && analysis.Facts.ConversionAt(expected.EqualityValue) is
                     Conversion.ToCase or Conversion.Path(_, Conversion.ToCase))
                 continue;
             CheckBinary(
@@ -116,15 +117,15 @@ public static class ScalarEqualityAnalyzer
     private static bool NumberBesideARoundedOrDividedValue(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         ModuleAnalysis analysis)
     {
-        return (ExpressionTypes.HoldsDivisionOrRounding(node.Left) || ExpressionTypes.HoldsDivisionOrRounding(node.Right))
+        return (HirReader.HoldsDivisionOrRounding(node.Left) || HirReader.HoldsDivisionOrRounding(node.Right))
             && EachResultIsANumber(node.Left) && EachResultIsANumber(node.Right);
 
         bool EachResultIsANumber(AstNode operand)
         {
-            var baseOf = ExpressionTypes.BuiltInBaseOfParts(
+            var baseOf = HirReader.After.BuiltInBaseOfParts(
                 operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
             return ResultFlow.Leaves(operand).All(leaf =>
                 baseOf(leaf) is not { } baseType
@@ -139,20 +140,20 @@ public static class ScalarEqualityAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         bool checkAliasOwner = false,
         bool landing = false,
         bool row = false)
     {
-        if (analysis.Typed.HasChildSiblingRefusal(node.Left, analysis) || analysis.Typed.HasChildSiblingRefusal(node.Right, analysis)) return;
-        if (analysis.Typed.JoinAt(node.Left)?.RefusedSiblings == true
-            || analysis.Typed.JoinAt(node.Right)?.RefusedSiblings == true
-            || analysis.Typed.DisagreementsBelow(node.Left).Any(disagreement => analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true)
-            || analysis.Typed.DisagreementsBelow(node.Right).Any(disagreement => analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true))
+        if (analysis.Facts.HasChildSiblingRefusal(node.Left, analysis) || analysis.Facts.HasChildSiblingRefusal(node.Right, analysis)) return;
+        if (analysis.Facts.JoinAt(node.Left)?.RefusedSiblings == true
+            || analysis.Facts.JoinAt(node.Right)?.RefusedSiblings == true
+            || analysis.Facts.DisagreementsBelow(node.Left).Any(disagreement => analysis.Facts.JoinAt(disagreement.Branch)?.RefusedSiblings == true)
+            || analysis.Facts.DisagreementsBelow(node.Right).Any(disagreement => analysis.Facts.JoinAt(disagreement.Branch)?.RefusedSiblings == true))
             return;
         if (NumberBesideARoundedOrDividedValue(node, scope, site, analysis))
             return;
-        var (left, right) = ExpressionTypes.OperandBaseTypes(
+        var (left, right) = HirReader.After.OperandBaseTypes(
             node, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (OptionPayloadOutsideElementRange(node, scope, site, analysis) is { } outside)
         {
@@ -169,8 +170,8 @@ public static class ScalarEqualityAnalyzer
                 node.Location));
             return;
         }
-        var leftDeclared = ExpressionTypes.Read(node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        var rightDeclared = ExpressionTypes.Read(node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        var leftDeclared = HirReader.After.Read(node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        var rightDeclared = HirReader.After.Read(node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(
                 leftDeclared, rightDeclared, analysis))
         {
@@ -203,14 +204,14 @@ public static class ScalarEqualityAnalyzer
     private static void CheckDeclaredPair(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         bool row)
     {
-        var left = ExpressionTypes.Read(
+        var left = HirReader.After.Read(
             node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        var right = ExpressionTypes.Read(
+        var right = HirReader.After.Read(
             node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (left is not null && right is not null)
         {
@@ -241,8 +242,8 @@ public static class ScalarEqualityAnalyzer
         }
         if ((left ?? right) is not { } typed)
         {
-            if (analysis.Typed.DisagreementsBelow(node.Left).Count > 0
-                || analysis.Typed.DisagreementsBelow(node.Right).Count > 0)
+            if (analysis.Facts.DisagreementsBelow(node.Left).Count > 0
+                || analysis.Facts.DisagreementsBelow(node.Right).Count > 0)
             {
                 return;
             }
@@ -258,9 +259,9 @@ public static class ScalarEqualityAnalyzer
             return;
         }
         var operand = left is null ? node.Left : node.Right;
-        foreach (var result in analysis.Typed.ResultsAt(operand, typed, analysis))
+        foreach (var result in analysis.Facts.ResultsAt(operand, typed, analysis))
         {
-            if (analysis.Typed.HasSiblingRefusalBelow(result.Node, analysis)) continue;
+            if (analysis.Facts.HasSiblingRefusalBelow(result.Node, analysis)) continue;
             if (result.Type is not { } resultType || ReferenceEquals(result.Node, operand))
                 continue;
             var (resultSide, slotSide) = (resultType, result.Slot);
@@ -276,7 +277,7 @@ public static class ScalarEqualityAnalyzer
 
     private static IEnumerable<(AstNode Node, BoundType Whole)> Wholes(AstNode operand, ModuleAnalysis analysis) =>
         ResultFlow.Results(operand)
-            .Select(result => (result, Type: analysis.Typed.TypeOf(result.Node)))
+            .Select(result => (result, Type: analysis.Facts.TypeOf(result.Node)))
             .Where(entry => entry.Type is not null)
             .Select(entry => (entry.result.Node, entry.result.Whole(entry.Type!, analysis)));
 
@@ -285,7 +286,7 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var (leftBase, rightBase) =
-            (ExpressionTypes.BuiltInBaseName(left, analysis), ExpressionTypes.BuiltInBaseName(right, analysis));
+            (HirReader.BuiltInBaseName(left, analysis), HirReader.BuiltInBaseName(right, analysis));
         if (leftBase is null || rightBase is null || (IsNumber(leftBase) && IsNumber(rightBase)))
             return;
         CheckPair(leftBase, rightBase, op, location, null, null, analysis, diagnostics);
@@ -293,7 +294,7 @@ public static class ScalarEqualityAnalyzer
 
     private static bool ForeignBareVariant(AstNode operand, BoundType other, ModuleAnalysis analysis) =>
         (operand is CallExpr { Target: IdentifierExpr target } ? target : operand) is IdentifierExpr name
-        && analysis.Typed.SymbolOf(name) is Symbol.Variant variant
+        && analysis.Facts.SymbolOf(name) is Symbol.Variant variant
         && analysis.VariantDomainOf(other, analysis.VariantInjectionScope()) is { } domain
         && !domain.Declares(variant.Name);
 
@@ -423,9 +424,9 @@ public static class ScalarEqualityAnalyzer
         OptionPayloadOutsideElementRange(
             BinaryExpr node,
             IReadOnlyDictionary<string, string> scope,
-            ExpressionTypes.SiteTypes site,
+            HirReader.SiteTypes site,
             ModuleAnalysis analysis) =>
-        ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
+        HirReader.After.OptionPayloadConstant(node, scope, site, analysis) is { } payload
             ? TransitionAnalyzer.LiteralOutsideHostRepresentation(payload.ElementBase, payload.Payload, out var range)
                 ? (payload.Payload, payload.Depth, payload.Compared, payload.Element, payload.ElementBase, range)
                 : null
@@ -435,7 +436,7 @@ public static class ScalarEqualityAnalyzer
         FoldedPayloadOutsideElementRange(
             BinaryExpr node,
             IReadOnlyDictionary<string, string> scope,
-            ExpressionTypes.SiteTypes site,
+            HirReader.SiteTypes site,
             ModuleAnalysis analysis)
     {
         if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator))
@@ -448,7 +449,7 @@ public static class ScalarEqualityAnalyzer
         if (some is null || other is null
             || ArithmeticPayload(some) is not var (payload, depth)
             || WholeNumberConstants.Fold(payload) is not { } value
-            || ExpressionTypes.Read(
+            || HirReader.After.Read(
                 other, scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } compared)
         {
             return null;
@@ -504,12 +505,12 @@ public static class ScalarEqualityAnalyzer
     private static void CheckContainerPair(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         bool row)
     {
-        BoundType? TypeOf(AstNode operand) => ExpressionTypes.Read(
+        BoundType? TypeOf(AstNode operand) => HirReader.After.Read(
             operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
 
         var left = TypeOf(node.Left);
@@ -687,7 +688,7 @@ public static class ScalarEqualityAnalyzer
         }
         if (value is IfExpr or MatchExpr or TableExpr)
         {
-            foreach (var branch in BoundSites.BranchResults(value, scope, types, analysis))
+            foreach (var branch in HirReader.After.BranchResults(value, scope, types, analysis))
             {
                 if (NoneOutsideOption(
                         branch.Node, target, branch.Scope, branch.Types, branch.BoundTypes,
@@ -783,8 +784,8 @@ public static class ScalarEqualityAnalyzer
         var left = Operand(node.Left);
         var right = Operand(node.Right);
         if (left is null || right is null) return;
-        var leftAggregate = ExpressionTypes.IsAggregateName(left);
-        if (leftAggregate == ExpressionTypes.IsAggregateName(right)) return;
+        var leftAggregate = HirReader.IsAggregateName(left);
+        if (leftAggregate == HirReader.IsAggregateName(right)) return;
         var scalar = leftAggregate ? right : left;
         if (!ConversionLattice.Governs(scalar, scalar)) return;
 
@@ -798,10 +799,10 @@ public static class ScalarEqualityAnalyzer
             node.Location));
 
         string? AliasName(AstNode operand) =>
-            ExpressionTypes.Read(
+            HirReader.After.Read(
                 operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is
             { Identity: BoundTypeIdentity.Declared } bound
-            && ExpressionTypes.NameHere(bound, operand, analysis) is { } name
+            && HirReader.NameHere(bound, operand, analysis) is { } name
             && analysis.IsAliasName(name)
                 ? name
                 : null;
@@ -815,7 +816,7 @@ public static class ScalarEqualityAnalyzer
             LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
             LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
             LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
-            _ => ExpressionTypes.ArithmeticOperand(operand, site, analysis),
+            _ => HirReader.After.ArithmeticOperand(operand, site, analysis),
         };
     }
 

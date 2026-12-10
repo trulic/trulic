@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -161,7 +162,7 @@ public static class DivisionGuardAnalyzer
         public static DivisorTypes Of(ExpressionRoot root, ModuleAnalysis analysis)
         {
             var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
-            var sites = BoundSites.Collect(root, analysis, IsDivision);
+            var sites = HirReader.After.Collect(root, analysis, IsDivision);
             foreach (var site in sites)
             {
                 var skipRemainder = site.Node is CallExpr && ShouldSkipRemainder(site, analysis);
@@ -206,7 +207,7 @@ public static class DivisionGuardAnalyzer
             var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
             foreach (var pair in site.Scope) scope[pair.Key] = pair.Value;
             foreach (var pair in site.BoundTypes)
-                if (ExpressionTypes.AggregateName(pair.Value, analysis) is { } aggregate)
+                if (HirReader.AggregateName(pair.Value, analysis) is { } aggregate)
                     scope[pair.Key] = aggregate;
             return scope;
         }
@@ -244,7 +245,7 @@ public static class DivisionGuardAnalyzer
             types.TryGetValue(name, out var declared) ? declared : null;
 
         private static bool IsGovernedNonNumeric(string? name) =>
-            ExpressionTypes.IsAggregateName(name)
+            HirReader.IsAggregateName(name)
             || name is not null
                && ConversionLattice.Governs(name, name)
                && !ConversionLattice.IsNumeric(name);

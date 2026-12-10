@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -72,7 +73,7 @@ internal static class GuardedPaths
     {
         var expansions = new Dictionary<SourceLocation, Expansion>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        foreach (var site in BoundSites.Collect(root, analysis, node =>
+        foreach (var site in HirReader.After.Collect(root, analysis, node =>
                      PathOf(node) is { } path
                      && candidates.TryGetValue(path.Location, out var candidate)
                      && candidate.PartCount == path.Parts.Count))
@@ -87,7 +88,7 @@ internal static class GuardedPaths
                 var prefix = index == 1
                     ? (AstNode)new IdentifierExpr(parts[0], path.Location)
                     : new QualifiedIdentifierExpr([.. parts.Take(index)], path.Location);
-                if (ExpressionTypes.Read(prefix, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
+                if (HirReader.After.Read(prefix, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
                         is not { } type
                     || analysis.ResolveBaseType(type) is not
                         { AliasHops: 0, Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } }
@@ -110,6 +111,6 @@ internal static class GuardedPaths
 
     private static bool Answers(BoundType payload, string member, ModuleAnalysis analysis) =>
         analysis.MemberTypeOf(payload, member) is not null
-        || ExpressionTypes.BuiltInBaseName(payload, analysis) is { } builtIn
+        || HirReader.BuiltInBaseName(payload, analysis) is { } builtIn
            && IntrinsicReceivers.MembersOf(builtIn).Contains(member, StringComparer.Ordinal);
 }

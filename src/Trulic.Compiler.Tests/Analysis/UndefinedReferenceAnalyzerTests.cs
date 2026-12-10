@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -738,7 +739,7 @@ public class UndefinedReferenceAnalyzerTests
     {
         // ADR-0013's named-record destructure binds payload values exactly as
         // the positional form does — `Rect { Width: w }` binds `w`. The binder
-        // (ExpressionTypes.ArmBoundNames) has always known that; this analyzer
+        // (HirReader.ArmBoundNames) has always known that; this analyzer
         // re-derived the bindings and handled only the positional form, so the
         // named form's bindings were invisible and every use raised a false
         // TRULIC2002 (#586).
@@ -1236,7 +1237,7 @@ public class UndefinedReferenceAnalyzerTests
 
     /// <summary>
     /// What may follow <c>self.</c> is a question about the HOST TYPE, and
-    /// <c>UfcsRewriter.MembersResolvingOn</c> owns it: the host's fields, plus
+    /// <c>ReceiverResolution.MembersResolvingOn</c> owns it: the host's fields, plus
     /// every function the UFCS spelling lowers (#658). Author source puts other
     /// things after the dot, and each of those emits the receiver verbatim into
     /// a class with no such member. They keep their head, and the walk's
@@ -1311,7 +1312,7 @@ public class UndefinedReferenceAnalyzerTests
     /// <summary>
     /// A member a transition parameter shadows is withheld, in every arrow
     /// position. The walk keeps the host's answer, but a second owner does not:
-    /// <c>Binding.ExpressionTypes.PeelValueAccess</c> peels the receiver to the
+    /// <c>HirReader.After.PeelValueAccess</c> peels the receiver to the
     /// bare name and resolves it through the arrow's scope, where the parameter
     /// has won — so admitting the spelling would ship a program whose equality
     /// rule reads one type and whose emitter reads another. Withholding keeps
@@ -1351,7 +1352,7 @@ public class UndefinedReferenceAnalyzerTests
     /// <summary>
     /// A FIELD is not callable, so <c>self.Note()</c> is the receiver used as
     /// something the host does not carry. The kinds
-    /// <c>UfcsRewriter.MembersResolvingOn</c> returns are what tells the two
+    /// <c>ReceiverResolution.MembersResolvingOn</c> returns are what tells the two
     /// positions apart; membership alone would pass this and reach CS1955.
     /// </summary>
     [Fact]
@@ -1857,7 +1858,7 @@ public class UndefinedReferenceAnalyzerTests
                 candidate => candidate.PredicateSubject is not null);
             Assert.Equal("Holder", candidateRoot.PredicateSubject!.Name);
             var candidateAnalysis = ModuleAnalysis.Build(candidateModule, [candidateModule]);
-            var site = Assert.Single(Trulic.Compiler.Analysis.Binding.BoundSites.Collect(
+            var site = Assert.Single(Trulic.Compiler.Hir.HirReader.After.Collect(
                 candidateRoot, candidateAnalysis, node => node is CallExpr));
             Assert.Equal("Marked", site.Types["V"].Name);
         }

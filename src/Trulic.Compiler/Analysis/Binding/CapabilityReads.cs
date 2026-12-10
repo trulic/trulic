@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -14,7 +15,7 @@ internal static class CapabilityReads
     {
         if (root is null || capabilities.Count == 0) yield break;
         var capSet = new HashSet<string>(capabilities, StringComparer.Ordinal);
-        var sites = BoundSites.Collect(
+        var sites = HirReader.After.Collect(
             root, NoScope, analysis, Array.Empty<PathGuard>(),
             node => node is IdentifierExpr or QualifiedIdentifierExpr);
         foreach (var site in sites)

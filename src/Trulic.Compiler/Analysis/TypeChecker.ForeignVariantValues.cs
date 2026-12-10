@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -46,7 +47,7 @@ public sealed partial class TypeChecker
                 ? IsValuePositionSite
                 : (Func<AstNode, bool>)(n => IsValuePositionSite(n) || annotatedLets.ContainsKey(n));
 
-            foreach (var site in BoundSites.Collect(root, analysis, select))
+            foreach (var site in HirReader.After.Collect(root, analysis, select))
             {
                 _siteBinders = site.Binders;
                 if (annotatedLets.TryGetValue(site.Node, out var let))
@@ -142,7 +143,7 @@ public sealed partial class TypeChecker
                         fieldOrigin);
                 }
 
-                foreach (var site in BoundSites.Collect(
+                foreach (var site in HirReader.After.Collect(
                     assignment.Value, emptyScope, analysis, [], IsValuePositionSite))
                 {
                     CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
@@ -279,7 +280,7 @@ public sealed partial class TypeChecker
 
                 foreach (var input in assertion.Inputs)
                 {
-                    var sites = BoundSites.Collect(
+                    var sites = HirReader.After.Collect(
                         input, emptyScope, analysis, [], IsValuePositionSite);
                     foreach (var site in sites)
                         CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
@@ -312,14 +313,14 @@ public sealed partial class TypeChecker
                 analysis, moduleFunctions, equalityValueChecked: true);
 
             foreach (var input in assertion.Inputs)
-                foreach (var site in BoundSites.Collect(
+                foreach (var site in HirReader.After.Collect(
                     input, emptyScope, analysis, [], IsValuePositionSite))
                     CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
     }
 
     private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, ModuleAnalysis analysis) =>
-        analysis.Typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null);
+        analysis.Facts.RowSlotsOf(assertion).Where(slot => slot.Declared is not null);
 
     private static string TransitionSlotPosition(
         RowSlot slot, string entryName, string declName) => slot.Kind switch
@@ -368,7 +369,7 @@ public sealed partial class TypeChecker
                         emptyScope);
                 }
 
-                foreach (var site in BoundSites.Collect(call, emptyScope, analysis, [], IsValuePositionSite))
+                foreach (var site in HirReader.After.Collect(call, emptyScope, analysis, [], IsValuePositionSite))
                 {
                     if (ReferenceEquals(site.Node, call))
                         continue; // the entry call itself is not a function/variant call
@@ -413,7 +414,7 @@ public sealed partial class TypeChecker
         foreach (var fact in sequence.Elements)
         {
             CheckValueAgainst(fact, group.Union, $"the row of facts of '{declName}'", closed);
-            foreach (var site in BoundSites.Collect(fact, closed, analysis, [], IsValuePositionSite))
+            foreach (var site in HirReader.After.Collect(fact, closed, analysis, [], IsValuePositionSite))
                 CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
     }
@@ -458,7 +459,7 @@ public sealed partial class TypeChecker
 
             case WithExpr with:
             {
-                var baseType = ExpressionTypes.TypeNameOf(with.Base, site.Scope, analysis);
+                var baseType = HirReader.After.TypeNameOf(with.Base, site.Scope, analysis);
                 if (baseType is null)
                     return;
                 foreach (var assignment in with.Assignments)
@@ -591,12 +592,12 @@ public sealed partial class TypeChecker
                 name = q.Parts[q.Parts.Count - 1];
                 qualifier = string.Join(".", q.Parts.Take(q.Parts.Count - 1));
                 break;
-            case ItExpr when analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration subject
+            case ItExpr when analysis.Facts.SymbolOf(call.Target) is Binding.Symbol.Declaration subject
                              && analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
                 WithRules(ValueRules.All, () =>
                 {
                     for (var i = 0; i < call.Arguments.Count; i++)
-                        if (Binding.Typer.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
+                        if (HirTyping.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
                             CheckValueAgainst(
                                 call.Arguments[i], type,
                                 Binding.RowSlot.SourceIn(kind, slotName, $"function '{underTest.Name}'"), scope);
@@ -676,7 +677,7 @@ public sealed partial class TypeChecker
                 foreach (var arm in match.Arms)
                 {
                     HashSet<string>? armBound = null;
-                    foreach (var bound in ExpressionTypes.ArmBoundNames(match, arm))
+                    foreach (var bound in HirReader.ArmBoundNames(match, arm))
                     {
                         armBound ??= CopyBound(boundNames);
                         armBound.Add(bound);
@@ -696,7 +697,7 @@ public sealed partial class TypeChecker
                     HashSet<string>? rowBound = null;
                     foreach (var pattern in row.Patterns)
                     {
-                        foreach (var bound in ExpressionTypes.ArmBoundNames(pattern))
+                        foreach (var bound in HirReader.ArmBoundNames(pattern))
                         {
                             rowBound ??= CopyBound(boundNames);
                             rowBound.Add(bound);
@@ -719,7 +720,7 @@ public sealed partial class TypeChecker
                     }
                     foreach (var crossed in returned.ArmsCrossed)
                     {
-                        foreach (var bound in ExpressionTypes.ArmBoundNames(crossed.Match, crossed.Arm))
+                        foreach (var bound in HirReader.ArmBoundNames(crossed.Match, crossed.Arm))
                         {
                             if (ReferenceEquals(merged, boundNames))
                                 merged = CopyBound(boundNames);
@@ -818,7 +819,7 @@ public sealed partial class TypeChecker
         }
         if (owner.SameAs(required))
             return;
-        if (_activeAnalysis?.Typed.ConversionAt(value) is Binding.Conversion.ToCase
+        if (_activeAnalysis?.Facts.ConversionAt(value) is Binding.Conversion.ToCase
             || required.TypeCaseOf(owner.Name) is not null)
             return;
 
@@ -1387,7 +1388,7 @@ public sealed partial class TypeChecker
             }
 
             var next = origin is null || ReferenceEquals(origin, _currentModule)
-                ? ExpressionTypes.ResolveMember(currentName, segment, analysis)
+                ? HirReader.ResolveMember(currentName, segment, analysis)
                 : null;
             if (next is null)
             {

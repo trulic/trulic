@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using ArithmeticPolicy = Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
-namespace Trulic.Compiler.Analysis.Binding;
+namespace Trulic.Compiler.Hir;
 
-internal static class ExpressionTypes
+internal sealed partial class HirReader
 {
-    private static bool IfResultTypes(
+    private bool IfResultTypes(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -43,19 +45,7 @@ internal static class ExpressionTypes
 
     public static bool IsWildcard(AstNode pattern) => PatternSyntax.IsWildcard(pattern);
 
-    internal static IDisposable KnownTypes(ModuleAnalysis analysis, Func<AstNode, BoundType?> known)
-    {
-        var outer = analysis.TypingKnownTypes;
-        analysis.TypingKnownTypes = known;
-        return new Restore(analysis, outer);
-    }
-
-    private sealed class Restore(ModuleAnalysis analysis, Func<AstNode, BoundType?>? outer) : IDisposable
-    {
-        public void Dispose() => analysis.TypingKnownTypes = outer;
-    }
-
-    internal static BoundType? Read(
+    internal BoundType? Read(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -63,14 +53,14 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
     {
-        if (analysis.IsTyping)
+        if (TypingOf(analysis))
             return Synthesize(node, scope, types, boundTypes, analysis, binders);
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         if (typed.TryGetType(node, out var type)) return type;
         return Synthesize(node, scope, types, boundTypes, analysis, binders, typed.TypeOf);
     }
 
-    internal static BoundType? Synthesize(
+    internal BoundType? Synthesize(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -79,7 +69,7 @@ internal static class ExpressionTypes
         ISet<string>? binders = null,
         Func<AstNode, BoundType?>? knownTypes = null)
     {
-        var lookupKnown = knownTypes ?? analysis.TypingKnownTypes;
+        var lookupKnown = knownTypes ?? KnownTo(analysis);
         if (lookupKnown?.Invoke(node) is { } known)
             return known;
         if (node is LiteralExpr literal)
@@ -113,7 +103,7 @@ internal static class ExpressionTypes
 
         if (node is MatchExpr or TableExpr)
         {
-            var branchSites = BoundSites.BranchResults(node, scope, types, analysis);
+            var branchSites = BranchResults(node, scope, types, analysis);
             var expected = node is MatchExpr match ? match.Arms.Count : ((TableExpr)node).Rows.Count;
             if (branchSites.Count != expected) return null;
             var candidates = new List<BoundType>(branchSites.Count);
@@ -289,7 +279,7 @@ internal static class ExpressionTypes
 
             if (BytesMembers.Of(calledMember.MemberName) is { } bytesMember
                 && bytesMember.Arity == call.Arguments.Count
-                && BytesMembers.ReceiverIsAByteString(calledMember.Object, scope, analysis)
+                && BytesMembers.NamesAByteString(TypeNameOf(calledMember.Object, scope, analysis), analysis)
                 && BytesMembers.ResultTypeOf(calledMember.MemberName, call.Location, analysis) is { } bytesResult)
                 return bytesResult;
 
@@ -476,15 +466,15 @@ internal static class ExpressionTypes
             || open > 0 && head == MapEntry.AggregateHead;
     }
 
-    internal static string? BaseOrAggregateName(
+    internal string? BaseOrAggregateName(
         AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         BaseTypeOf(operand, scope, analysis)
         ?? (BoundTypeOf(operand, scope, analysis) is { } bound ? AggregateName(bound, analysis) : null);
 
-    internal static string? ArithmeticOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
+    internal string? ArithmeticOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
         AggregateOperand(operand, site, analysis) ?? BaseTypeOf(operand, site.Scope, analysis);
 
-    internal static (string? Left, string? Right) ArithmeticOperands(
+    internal (string? Left, string? Right) ArithmeticOperands(
         BinaryExpr node, BoundSite site, ModuleAnalysis analysis)
     {
         var (left, right) = OperandBaseTypes(node, site.Scope, analysis);
@@ -492,10 +482,10 @@ internal static class ExpressionTypes
             AggregateOperand(node.Right, site, analysis) ?? right);
     }
 
-    internal static string? BoundBuiltInBase(AstNode node, BoundSite site, ModuleAnalysis analysis) =>
+    internal string? BoundBuiltInBase(AstNode node, BoundSite site, ModuleAnalysis analysis) =>
         BoundBuiltInBase(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
 
-    internal static string? BoundBuiltInBase(
+    internal string? BoundBuiltInBase(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -507,7 +497,7 @@ internal static class ExpressionTypes
             ? name
             : null;
 
-    private static string? AggregateOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
+    private string? AggregateOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
         Read(operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
             ? AggregateName(bound, analysis)
             : null;
@@ -530,7 +520,7 @@ internal static class ExpressionTypes
             ? builtIn.Name
             : null;
 
-    internal static ListComposition ComposeList(
+    internal ListComposition ComposeList(
         ListExpr list,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -575,7 +565,7 @@ internal static class ExpressionTypes
         return new ListComposition(ListCompositionKind.Conflict, null, elements);
     }
 
-    private static BoundType? CollectionIntrinsicBoundResult(
+    private BoundType? CollectionIntrinsicBoundResult(
         AstNode node,
         MemberAccessExpr member,
         IReadOnlyList<AstNode> arguments,
@@ -650,7 +640,7 @@ internal static class ExpressionTypes
             ? SumResult("+", name, name)
             : null;
 
-    private static BoundType? LambdaBoundResult(
+    private BoundType? LambdaBoundResult(
         LambdaExpr lambda,
         BoundType parameterType,
         IReadOnlyDictionary<string, string> scope,
@@ -674,7 +664,7 @@ internal static class ExpressionTypes
             lambda.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, analysis, lambdaBinders);
     }
 
-    internal static BoundType? FoldAccumulator(
+    internal BoundType? FoldAccumulator(
         IReadOnlyList<AstNode> arguments,
         CollectionOperationContract contract,
         BoundType? element,
@@ -699,7 +689,7 @@ internal static class ExpressionTypes
             : integer;
     }
 
-    internal static BoundType? FoldCallbackResult(
+    internal BoundType? FoldCallbackResult(
         IReadOnlyList<AstNode> arguments,
         CollectionOperationContract contract,
         BoundType accumulator,
@@ -728,7 +718,7 @@ internal static class ExpressionTypes
             : LambdaBoundResult(inner, element, outerScope, outerTypes, outerBound, analysis, outerBinders);
     }
 
-    internal static (BoundType Accumulator, FoldCallbackBody Step)? FoldStep(
+    internal (BoundType Accumulator, FoldCallbackBody Step)? FoldStep(
         CallExpr call,
         BoundType? target,
         IReadOnlyDictionary<string, string> scope,
@@ -789,7 +779,7 @@ internal static class ExpressionTypes
         IReadOnlyDictionary<string, BoundType> BoundTypes,
         ISet<string>? Binders);
 
-    public static IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
+    public IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
         CallExpr call,
         int argumentIndex,
         IReadOnlyDictionary<string, string> scope,
@@ -799,7 +789,7 @@ internal static class ExpressionTypes
             .Select(type => type?.Type)
             .ToList();
 
-    public static IReadOnlyList<BoundType?> CollectionLambdaParameterBoundTypes(
+    public IReadOnlyList<BoundType?> CollectionLambdaParameterBoundTypes(
         CallExpr call,
         int argumentIndex,
         IReadOnlyDictionary<string, string> scope,
@@ -834,7 +824,7 @@ internal static class ExpressionTypes
         };
     }
 
-    internal static BoundType? CollectionLambdaResult(
+    internal BoundType? CollectionLambdaResult(
         LambdaExpr lambda,
         BoundType parameterType,
         BoundSite site,
@@ -843,7 +833,7 @@ internal static class ExpressionTypes
             lambda, parameterType, site.Scope, site.Types, site.BoundTypes,
             analysis, site.Binders);
 
-    public static MemberAccessExpr? ResolveMemberPath(
+    public MemberAccessExpr? ResolveMemberPath(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -862,7 +852,7 @@ internal static class ExpressionTypes
             };
     }
 
-    private static bool ReadsDeclaredText(
+    private bool ReadsDeclaredText(
         QualifiedIdentifierExpr path, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (path.Parts.Count == 2 && !scope.ContainsKey(path.Parts[0]))
@@ -873,7 +863,7 @@ internal static class ExpressionTypes
         return DeclaredName(prefix, scope, analysis) is { } owner && ResolveMember(owner, "Text", analysis) is not null;
     }
 
-    private static string? DeclaredName(
+    private string? DeclaredName(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         switch (node)
@@ -888,7 +878,7 @@ internal static class ExpressionTypes
                 when BytesMembers.AsMemberPath(node, scope) is { } bytesMember
                      && BytesMembers.Of(bytesMember.MemberName) is { Arity: 0 }
                      && BytesMembers.ScalarResultOf(bytesMember.MemberName) is { } zeroResult
-                     && BytesMembers.ReceiverIsAByteString(bytesMember.Object, scope, analysis):
+                     && BytesMembers.NamesAByteString(TypeNameOf(bytesMember.Object, scope, analysis), analysis):
                 return Synthesised(zeroResult, analysis);
             case MemberAccessExpr m:
             {
@@ -971,7 +961,7 @@ internal static class ExpressionTypes
                      && BytesMembers.Of(bytesCall.MemberName) is { } bytesMember
                      && bytesMember.Arity == bytesMemberCall.Arguments.Count
                      && BytesMembers.ScalarResultOf(bytesCall.MemberName) is { } bytesResult
-                     && BytesMembers.ReceiverIsAByteString(bytesCall.Object, scope, analysis):
+                     && BytesMembers.NamesAByteString(TypeNameOf(bytesCall.Object, scope, analysis), analysis):
                 return Synthesised(bytesResult, analysis);
             case CallExpr keyedCall
                 when BytesMembers.AsMemberPath(keyedCall.Target, scope) is { } keyedMember
@@ -1101,14 +1091,14 @@ internal static class ExpressionTypes
         return analysis.Relocate(terminal, location);
     }
 
-    private static bool IsMemberCallOnAPath(
+    private bool IsMemberCallOnAPath(
         QualifiedIdentifierExpr target, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         target.Parts.Count >= 3
         && DeclaredName(
             new QualifiedIdentifierExpr([.. target.Parts.Take(target.Parts.Count - 1)], target.Location),
             scope, analysis) is not null;
 
-    private static string? KeyedResultName(
+    private string? KeyedResultName(
         CallExpr call, MemberAccessExpr member, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (call.Arguments.Count == 0 && IntrinsicMemberCalls.ZeroArgument(member.MemberName))
@@ -1123,7 +1113,7 @@ internal static class ExpressionTypes
             : null;
     }
 
-    public static string? BaseTypeOf(
+    public string? BaseTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (Tabled(node, analysis, out var tabled))
@@ -1138,7 +1128,7 @@ internal static class ExpressionTypes
         return null;
     }
 
-    internal static BoundType? SubjectUnionTheNameMisses(
+    internal BoundType? SubjectUnionTheNameMisses(
         AstNode subject, string? owner, IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types, ModuleAnalysis analysis, ISet<string>? binders)
     {
@@ -1157,20 +1147,20 @@ internal static class ExpressionTypes
             ? null
             : analysis.VariantDomainOf(subjectUnion, analysis.VariantInjectionScope())?.PayloadOf(variant);
 
-    internal static string? TypeNameOf(
+    internal string? TypeNameOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         Tabled(node, analysis, out var tabled)
             ? tabled is null ? DeclaredName(node, scope, analysis) : NameHere(tabled, node, analysis)
             : DeclaredName(node, scope, analysis)
               ?? (BoundTypeOf(node, scope, analysis) is { } bound ? NameHere(bound, node, analysis) : null);
 
-    private static bool Tabled(AstNode node, ModuleAnalysis analysis, out BoundType? type)
+    private bool Tabled(AstNode node, ModuleAnalysis analysis, out BoundType? type)
     {
         type = null;
-        return !analysis.IsTyping && analysis.Typed.TryGetType(node, out type);
+        return !TypingOf(analysis) && analysis.Facts.TryGetType(node, out type);
     }
 
-    internal static BoundType? BoundTypeOf(
+    internal BoundType? BoundTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         scope is TypedScope typed
             ? Read(node, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders)
@@ -1199,7 +1189,7 @@ internal static class ExpressionTypes
             : ClassifyScalarArithmetic(op, leftBase, rightBase).Result;
     }
 
-    public static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
+    public ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis)
@@ -1232,7 +1222,7 @@ internal static class ExpressionTypes
         return null;
     }
 
-    public static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
+    public ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -1266,7 +1256,7 @@ internal static class ExpressionTypes
         bool Spells,
         bool OnLeft);
 
-    internal static (BoundType Element, string ElementBase)? SpelledOptionPayloadElement(
+    internal (BoundType Element, string ElementBase)? SpelledOptionPayloadElement(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         SiteTypes site,
@@ -1278,7 +1268,7 @@ internal static class ExpressionTypes
             ? (payload.Element, payload.ElementBase)
             : null;
 
-    internal static (AstNode Payload, int Depth, string Compared, string Element, string ElementBase)?
+    internal (AstNode Payload, int Depth, string Compared, string Element, string ElementBase)?
         OptionPayloadConstant(
             BinaryExpr node,
             IReadOnlyDictionary<string, string> scope,
@@ -1291,7 +1281,7 @@ internal static class ExpressionTypes
                payload.Element.Type.Name, payload.ElementBase)
             : null;
 
-    private static OptionPayload? OptionPayloadLiteral(
+    private OptionPayload? OptionPayloadLiteral(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -1369,7 +1359,7 @@ internal static class ExpressionTypes
         || (side is UnaryExpr { Operator: "-", Operand: var inner }
             && ReferenceEquals(inner, literal));
 
-    private static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedString(
+    private ScalarLiteralOperands.TargetTypedLiteral? TargetTypedString(
         LiteralExpr literal, AstNode other,
         IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
@@ -1379,7 +1369,7 @@ internal static class ExpressionTypes
             : null;
     }
 
-    private static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedNumeric(
+    private ScalarLiteralOperands.TargetTypedLiteral? TargetTypedNumeric(
         LiteralExpr literal, AstNode other,
         IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
@@ -1390,7 +1380,7 @@ internal static class ExpressionTypes
             : null;
     }
 
-    public static (string? Left, string? Right) OperandBaseTypes(
+    public (string? Left, string? Right) OperandBaseTypes(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis)
@@ -1405,7 +1395,7 @@ internal static class ExpressionTypes
             : (left, hit.TypeName);
     }
 
-    public static (string? Left, string? Right) OperandBaseTypes(
+    public (string? Left, string? Right) OperandBaseTypes(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -1536,7 +1526,7 @@ internal static class ExpressionTypes
         return analysis.MemberDeclaredTypeRef(objType, member);
     }
 
-    public static AstNode PeelValueAccess(
+    public AstNode PeelValueAccess(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (node is MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } selfField
@@ -1570,13 +1560,13 @@ internal static class ExpressionTypes
         _ => "column",
     };
 
-    public static string? InferLetType(
+    public string? InferLetType(
         LetStatement let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (let.TypeAnnotation is not null) return let.TypeAnnotation.Name;
         if (HoldsDivisionOrRounding(let.Value))
         {
-            var sites = BoundSites.SitesUnder(
+            var sites = SitesUnder(
                 let.Value, scope, new Dictionary<string, TypeRef>(StringComparer.Ordinal), null, analysis);
             return Synthesised(ArithmeticResult(let.Value, leaf => BaseTypeOf(
                 leaf, sites.TryGetValue(leaf, out var site) ? site.Scope : scope, analysis)), analysis);
@@ -1584,7 +1574,7 @@ internal static class ExpressionTypes
         return DeclaredName(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
     }
 
-    public static TypeRef? InferLetTypeRef(
+    public TypeRef? InferLetTypeRef(
         LetStatement let,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -1602,7 +1592,7 @@ internal static class ExpressionTypes
             PeelValueAccess(let.Value, scope, analysis), scope, types, null, analysis)?.Type;
     }
 
-    internal static Func<AstNode, string?> BuiltInBaseOfParts(
+    internal Func<AstNode, string?> BuiltInBaseOfParts(
         AstNode value,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
@@ -1613,7 +1603,7 @@ internal static class ExpressionTypes
         string? Outer(AstNode part) => BoundBuiltInBase(part, scope, types, boundTypes, analysis, binders);
         if (!BindsInArms(value))
             return Outer;
-        var sites = BoundSites.SitesUnder(value, scope, types, boundTypes, analysis);
+        var sites = SitesUnder(value, scope, types, boundTypes, analysis);
         return part => sites.TryGetValue(part, out var site) ? BoundBuiltInBase(part, site, analysis) : Outer(part);
     }
 
@@ -1691,10 +1681,10 @@ internal static class ExpressionTypes
     }
 
     public static Dictionary<string, string> ExtendWithArmBindings(
-        MatchExpr match, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
+        RejectionHandling? handled, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
         string? subjectOwner, TypeRef? subjectType, BoundType? subjectUnion = null)
     {
-        if (RejectionSites.HandlingOf(match) is not { } handling)
+        if (handled is not { } handling)
             return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType, subjectUnion);
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
@@ -1712,10 +1702,10 @@ internal static class ExpressionTypes
     }
 
     public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
-        MatchExpr match, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
+        RejectionHandling? handled, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
         BoundType? subjectUnion = null)
     {
-        if (RejectionSites.HandlingOf(match) is not { } handling)
+        if (handled is not { } handling)
             return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis, subjectUnion);
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
             return [(value.Name, handling.Success)];
@@ -1745,10 +1735,10 @@ internal static class ExpressionTypes
     }
 
     public static IEnumerable<string> ArmBoundNames(MatchExpr match, MatchArm arm) =>
-        ArmBoundNames(arm.Pattern, RejectionSites.HandlingOf(match));
+        ArmBoundNames(arm.Pattern);
 
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(MatchExpr match, MatchArm arm) =>
-        ArmBindingIdentifiers(arm.Pattern, RejectionSites.HandlingOf(match));
+        ArmBindingIdentifiers(arm.Pattern);
 
     public static Dictionary<string, string> ExtendWithArmBindings(
         AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
@@ -1921,11 +1911,8 @@ internal static class ExpressionTypes
         }
     }
 
-    public static IEnumerable<string> ArmBoundNames(AstNode pattern, RejectionHandling? handling = null) =>
+    public static IEnumerable<string> ArmBoundNames(AstNode pattern) =>
         PatternSyntax.BoundNames(pattern);
-
-    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern, RejectionHandling? handling) =>
-        PatternSyntax.BindingIdentifiers(pattern);
 
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern) =>
         PatternSyntax.BindingIdentifiers(pattern);

@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Benchmarks;
 
@@ -12,7 +13,7 @@ namespace Trulic.Benchmarks;
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
-public class BoundSitesSnapshotBenchmarks
+public class ScopeSiteSnapshotBenchmarks
 {
     private CodeRoot _empty;
     private CodeRoot _typed;
@@ -37,10 +38,10 @@ public class BoundSitesSnapshotBenchmarks
     }
 
     [Benchmark]
-    public object Collect_EmptyLets64Sites() => BoundSites.Collect(_empty, _emptyAnalysis, static node => node is IdentifierExpr);
+    public object Collect_EmptyLets64Sites() => HirReader.After.Collect(_empty, _emptyAnalysis, static node => node is IdentifierExpr);
 
     [Benchmark]
-    public object Collect_TypedLets33Sites() => BoundSites.Collect(_typed, _typedAnalysis, static node => node is IdentifierExpr);
+    public object Collect_TypedLets33Sites() => HirReader.After.Collect(_typed, _typedAnalysis, static node => node is IdentifierExpr);
 
     private static void AssertSites(IReadOnlyList<BoundSite> sites, CodeRoot root, LetStatement[] declarations)
     {
@@ -115,7 +116,7 @@ public class BoundSitesSnapshotBenchmarks
     private static (CodeRoot Root, ModuleAnalysis Analysis) Prepare(string name, string body, int zeroResult, int oneResult)
     {
         var source = $$"""
-            module Bench.BoundSites{{name}}
+            module Bench.ScopeSites{{name}}
             pure Use(input: Integer): Integer
               verify "arithmetic" {
                 (0) == {{zeroResult}}
@@ -126,7 +127,7 @@ public class BoundSitesSnapshotBenchmarks
             }
             """;
         var (module, diagnostics) = TrulicParser.TryParse(source);
-        if (module is null || diagnostics.Count != 0 || module.Name != "Bench.BoundSites" + name
+        if (module is null || diagnostics.Count != 0 || module.Name != "Bench.ScopeSites" + name
             || module.IsExtern || module.Imports.Count != 0 || module.Declarations.Count != 1
             || module.Declarations[0] is not FunctionDecl function || function.Name != "Use"
             || function.Kind != FunctionKind.Pure || function.Params.Count != 1

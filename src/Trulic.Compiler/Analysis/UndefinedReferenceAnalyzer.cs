@@ -3,6 +3,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -20,20 +21,21 @@ public static class UndefinedReferenceAnalyzer
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules) =>
-        Analyze(module, symbols, allModules,
-            RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
-                module, symbols, allModules: allModules,
-                moduleLookup: ModuleVisibility.BuildModuleLookup(allModules),
-                calleeEmits: ModuleVisibility.BuildCalleeEmits(allModules))));
+        Analyze(module, symbols, allModules, HandlingInHir(module, allModules),
+            precomputedAnalysis: null, precomputedEmitContext: null);
 
-    public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms) =>
-        Analyze(module, symbols, allModules, handlingForms, precomputedAnalysis: null, precomputedEmitContext: null);
+    /// <summary>The rejection handling of each <c>match</c> of <paramref name="module"/>, read from its Typed HIR,
+    /// which is bound on the first match read.</summary>
+    private static Func<MatchExpr, RejectionHandling?> HandlingInHir(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var hir = new Lazy<Hir.BoundModule>(() => Hir.HirBinder.Bind(module, allModules));
+        return match => hir.Value.HandlingOf(match);
+    }
 
-    internal static IReadOnlyList<Diagnostic> Analyze(
+    internal static List<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
+        Func<MatchExpr, RejectionHandling?> handlingOf,
         ModuleAnalysis? precomputedAnalysis,
         Naming.EmitContext? precomputedEmitContext)
     {
@@ -43,7 +45,7 @@ public static class UndefinedReferenceAnalyzer
             module, symbols, ModuleVisibility.BuildModuleLookup(allModules), diagnostics,
             precomputedEmitContext ?? Naming.EmitContext.Build(allModules))
         {
-            HandlingForms = handlingForms,
+            HandlingOf = handlingOf,
         };
 
         var analysis = precomputedAnalysis ?? ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
@@ -128,7 +130,7 @@ public static class UndefinedReferenceAnalyzer
         var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver)
             .Concat(Binding.ExpressionRootEnumerator.ClaimRoots(module));
         foreach (var root in roots)
-        foreach (var site in Binding.BoundSites.CollectEvaluated(
+        foreach (var site in HirReader.After.CollectEvaluated(
                      root,
                      analysis,
                      static node => node is CallExpr { Target: IdentifierExpr }))
@@ -138,7 +140,7 @@ public static class UndefinedReferenceAnalyzer
             if (site.Binders.Contains(target.Name)
                 || context.IsFunction(target.Name)
                 || context.VariantNames.Contains(target.Name)
-                || context.Analysis?.Typed.SymbolOf(target) is Binding.Symbol.Variant
+                || context.Analysis?.Facts.SymbolOf(target) is Binding.Symbol.Variant
                 || ScalarLiteralConstructors.Classify(call, analysis) is not null)
                 continue;
 
@@ -158,11 +160,11 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
         var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
-        var qualifiers = UfcsRewriter.ModuleQualifiers(module);
+        var qualifiers = ImportBindings.ModuleQualifiers(module);
         var captured = new HashSet<(string, string)>(
             TransitionAnalyzer.CapturingParameters(module, analysis).Select(p => (p.Name, p.Type.Name)));
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-        foreach (var site in Binding.BoundSites.CollectEvaluated(
+        foreach (var site in HirReader.After.CollectEvaluated(
                      root,
                      analysis,
                      static node => node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } }))
@@ -216,7 +218,7 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
         foreach (var root in Binding.ExpressionRootEnumerator.ClaimValueRoots(module))
-        foreach (var site in Binding.BoundSites.CollectEvaluated(
+        foreach (var site in HirReader.After.CollectEvaluated(
                      root,
                      analysis,
                      static node => node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } }))
@@ -232,7 +234,7 @@ public static class UndefinedReferenceAnalyzer
         var reported = new HashSet<SourceLocation>();
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver)
                      .Concat(Binding.ExpressionRootEnumerator.ClaimValueRoots(module)))
-        foreach (var site in Binding.BoundSites.CollectEvaluated(
+        foreach (var site in HirReader.After.CollectEvaluated(
                      root,
                      analysis,
                      static node => node is QualifiedIdentifierExpr { Parts.Count: 2 }
@@ -262,7 +264,7 @@ public static class UndefinedReferenceAnalyzer
     {
         var reported = new HashSet<SourceLocation>();
         foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        foreach (var site in Binding.BoundSites.Collect(
+        foreach (var site in HirReader.After.Collect(
                      root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }
                          or MatchExpr))
         foreach (var path in site.Node is QualifiedIdentifierExpr qualified
@@ -301,17 +303,17 @@ public static class UndefinedReferenceAnalyzer
         var reported = new HashSet<SourceLocation>();
         var roots = Binding.ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         foreach (var root in roots)
-        foreach (var site in Binding.BoundSites.Collect(root, analysis, static node => node is MatchExpr or TableExpr))
+        foreach (var site in HirReader.After.Collect(root, analysis, static node => node is MatchExpr or TableExpr))
         {
             var cases = site.Node is MatchExpr match
-                ? match.Arms.Select(arm => (arm.Pattern, Subject: analysis.Typed.TypeOf(match.Subject)))
+                ? match.Arms.Select(arm => (arm.Pattern, Subject: analysis.Facts.TypeOf(match.Subject)))
                 : ((TableExpr)site.Node).Rows.SelectMany(row => row.Patterns.Select((pattern, column) =>
                     (pattern, Subject: column < ((TableExpr)site.Node).InputVars.Count
-                        ? analysis.Typed.TypeOf(((TableExpr)site.Node).InputVars[column])
+                        ? analysis.Facts.TypeOf(((TableExpr)site.Node).InputVars[column])
                         : null)));
             foreach (var (pattern, subject) in cases)
             {
-                var head = Binding.ExpressionTypes.CaseOf(pattern) is CallExpr call ? call.Target : Binding.ExpressionTypes.CaseOf(pattern);
+                var head = HirReader.CaseOf(pattern) is CallExpr call ? call.Target : HirReader.CaseOf(pattern);
                 foreach (var (path, operand) in PatternPaths(pattern, operand: false))
                 {
                     // A comparison's operand is a value: a value at the site heads it.
@@ -319,18 +321,18 @@ public static class UndefinedReferenceAnalyzer
                     {
                         if (!site.Binders.Contains(path.Parts[0]))
                             RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
-                        RefuseMemberACaseLacks(path, analysis.Typed.CaseMemberLackOf(path.Location), context, reported);
+                        RefuseMemberACaseLacks(path, analysis.Facts.CaseMemberLackOf(path.Location), context, reported);
                         continue;
                     }
-                    var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
+                    var slot = analysis.Facts.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
-                    if (analysis.Typed.SymbolOf(path) is not Binding.Symbol.Variant)
+                    if (analysis.Facts.SymbolOf(path) is not Binding.Symbol.Variant)
                         RefuseMemberACaseLacks(path, analysis.CaseMemberReadOf(path.Parts)?.Lacks, context, reported);
                 }
             }
         }
         foreach (var root in roots)
-        foreach (var site in Binding.BoundSites.CollectEvaluated(
+        foreach (var site in HirReader.After.CollectEvaluated(
                      root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }))
         {
             var path = (QualifiedIdentifierExpr)site.Node;
@@ -339,7 +341,7 @@ public static class UndefinedReferenceAnalyzer
                 RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
                 RefuseRejectionHolder(path, analysis, context, reported);
                 // A value's member is the one the binder refused it for.
-                RefuseMemberACaseLacks(path, analysis.Typed.CaseMemberLackOf(path.Location), context, reported);
+                RefuseMemberACaseLacks(path, analysis.Facts.CaseMemberLackOf(path.Location), context, reported);
             }
         }
     }
@@ -359,7 +361,7 @@ public static class UndefinedReferenceAnalyzer
     private static void RefuseRejectionHolder(
         QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
     {
-        if (analysis.Typed.IsRejectionHead(path.Location)
+        if (analysis.Facts.IsRejectionHead(path.Location)
             || analysis.RejectionReadThroughAHolder(path.Parts) is not { } holder || !reported.Add(path.Location))
             return;
         var written = string.Join(".", path.Parts);
@@ -468,9 +470,9 @@ public static class UndefinedReferenceAnalyzer
         List<Diagnostic> Diagnostics,
         Naming.EmitContext EmitContext)
     {
-        public IReadOnlyDictionary<string, UfcsRewriter.ReceiverMember>? SelfMembers { get; set; }
+        public IReadOnlyDictionary<string, ReceiverResolution.ReceiverMember>? SelfMembers { get; set; }
 
-        public IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms { get; init; }
+        public Func<MatchExpr, RejectionHandling?> HandlingOf { get; init; } = static _ => null;
 
         public HashSet<string> WithheldSelfMembers { get; set; } = new(StringComparer.Ordinal);
 
@@ -643,7 +645,7 @@ public static class UndefinedReferenceAnalyzer
         if (transitions is null)
             return;
 
-        var hostMembers = UfcsRewriter.MembersResolvingOn(
+        var hostMembers = ReceiverResolution.MembersResolvingOn(
             TypeRef.Simple(hostName, transitions.Location),
             hostTraits,
             fields,
@@ -670,11 +672,11 @@ public static class UndefinedReferenceAnalyzer
             var scope = Scope(fieldScope);
             scope.UnionWith(names);
 
-            Dictionary<string, UfcsRewriter.ReceiverMember>? selfMembers = null;
+            Dictionary<string, ReceiverResolution.ReceiverMember>? selfMembers = null;
             var withheld = Scope([]);
             if (!scope.Contains("self"))
             {
-                selfMembers = new Dictionary<string, UfcsRewriter.ReceiverMember>(
+                selfMembers = new Dictionary<string, ReceiverResolution.ReceiverMember>(
                     hostMembers, StringComparer.Ordinal);
                 foreach (var shadowing in names)
                 {
@@ -816,7 +818,7 @@ public static class UndefinedReferenceAnalyzer
 
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
                 when context.SelfMembers is { } members && !scope.Contains("self"):
-                CheckSelfMember(receiver, UfcsRewriter.ReceiverMember.Field, scope, context);
+                CheckSelfMember(receiver, ReceiverResolution.ReceiverMember.Field, scope, context);
                 break;
 
             case MemberAccessExpr member:
@@ -843,7 +845,7 @@ public static class UndefinedReferenceAnalyzer
                     AddPayloadBindings(arm.Pattern, armScope);
                     AddRefusedCaseSpellings(arm.Pattern, armScope, context);
                     if (RejectionSites.ValueBinding(
-                            RejectionSites.HandlingOf(match, context.HandlingForms), arm.Pattern) is { } value)
+                            context.HandlingOf(match), arm.Pattern) is { } value)
                         armScope.Add(value.Name);
                     if (arm.Guard is not null)
                         Walk(arm.Guard, armScope, context);
@@ -933,7 +935,7 @@ public static class UndefinedReferenceAnalyzer
 
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
                 when context.SelfMembers is { } members && !scope.Contains("self"):
-                CheckSelfMember(receiver, UfcsRewriter.ReceiverMember.Function, scope, context);
+                CheckSelfMember(receiver, ReceiverResolution.ReceiverMember.Function, scope, context);
                 foreach (var argument in call.Arguments)
                     Walk(argument, scope, context);
                 return;
@@ -954,7 +956,7 @@ public static class UndefinedReferenceAnalyzer
 
     private static void CheckSelfMember(
         MemberAccessExpr receiver,
-        UfcsRewriter.ReceiverMember required,
+        ReceiverResolution.ReceiverMember required,
         HashSet<string> scope,
         Context context)
     {
@@ -972,9 +974,9 @@ public static class UndefinedReferenceAnalyzer
                 + $"'{name}' of its own, and the receiver cannot reach the member while "
                 + "the name is taken";
         }
-        else if (resolved != UfcsRewriter.ReceiverMember.None)
+        else if (resolved != ReceiverResolution.ReceiverMember.None)
         {
-            message = required == UfcsRewriter.ReceiverMember.Function
+            message = required == ReceiverResolution.ReceiverMember.Function
                 ? $"'{name}' is a field of '{host}', not a function"
                 : $"'{name}' is a function of '{host}', not a value; call it";
         }
@@ -1107,7 +1109,7 @@ public static class UndefinedReferenceAnalyzer
             || context.ModuleHeads.Contains(head))
             return false;
         var hidden = context.HiddenBaseHeads.TryGetValue(head, out var aliases);
-        var variant = context.Analysis?.Typed.SymbolOf(typed) as Binding.Symbol.Variant;
+        var variant = context.Analysis?.Facts.SymbolOf(typed) as Binding.Symbol.Variant;
         if (!hidden && !construct && variant is null)
             return false;
         aliases ??= [];
@@ -1150,7 +1152,7 @@ public static class UndefinedReferenceAnalyzer
         if (scope.Contains(target.Name)
             || context.IsFunction(target.Name)
             || context.VariantNames.Contains(target.Name)
-            || context.Analysis?.Typed.SymbolOf(target) is Binding.Symbol.Variant
+            || context.Analysis?.Facts.SymbolOf(target) is Binding.Symbol.Variant
             || context.IsTypeName(target.Name))
             return;
         if (RefuseOmittedClaimParameter(target.Name, target.Location, context))
@@ -1263,7 +1265,7 @@ public static class UndefinedReferenceAnalyzer
 
     private static void AddPayloadBindings(AstNode pattern, HashSet<string> scope)
     {
-        foreach (var bound in Binding.ExpressionTypes.ArmBoundNames(pattern))
+        foreach (var bound in HirReader.ArmBoundNames(pattern))
             scope.Add(bound);
     }
 
@@ -1272,7 +1274,7 @@ public static class UndefinedReferenceAnalyzer
         switch (pattern)
         {
             case IdentifierExpr { Name: not "_" } id
-                when !Binding.ExpressionTypes.IsValueName(id.Name)
+                when !HirReader.IsValueName(id.Name)
                      && !context.VariantNames.Contains(id.Name)
                      && !context.IsFunction(id.Name)
                      && !context.IsTypeName(id.Name):

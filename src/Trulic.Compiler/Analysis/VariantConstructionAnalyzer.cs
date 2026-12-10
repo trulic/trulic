@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -251,7 +252,7 @@ public static class VariantConstructionAnalyzer
     /// <summary>
     /// Which case a payload construction names, read from the typed table
     /// (#1374). A construction's case is the one its head's typed owner
-    /// declares (<see cref="Binding.TypedModule.TypeOf"/> of the head: the
+    /// declares (<see cref="BoundFacts.TypeOf"/> of the head: the
     /// slot's union for a bare case, the owner a qualifier and type resolve to
     /// together for a qualified one, the case
     /// <see cref="RejectionHeads.JudgeUnclosed"/> resolves for a check's head no
@@ -265,7 +266,7 @@ public static class VariantConstructionAnalyzer
     /// the typed IR, which the emitters write from; the undefined-reference
     /// rule for a bare call target reads the same symbol
     /// (<c>UndefinedReferenceAnalyzer.CheckCallTarget</c>).
-    /// <c>Binding.Typer.PayloadCase</c> derives the case while it builds the
+    /// <c>HirTyping.PayloadCase</c> derives the case while it builds the
     /// table, which no reader of the table can do.
     /// </para>
     /// <para>
@@ -301,12 +302,12 @@ public static class VariantConstructionAnalyzer
             Named(construct) is { } found && UnionCases.TypeOf(found.Variant) is not null ? found : null;
 
         private PayloadCase? Named(ConstructExpr construct) =>
-            _analysis.Typed.TypeOf(construct.Type) is { } owner
+            _analysis.Facts.TypeOf(construct.Type) is { } owner
                 ? CaseOf(owner, RejectionForms.LastSegment(construct.Type.Name))
                 : null;
 
         public PayloadCase? Of(CallExpr call) =>
-            _analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Variant variant
+            _analysis.Facts.SymbolOf(call.Target) is Binding.Symbol.Variant variant
                 ? CaseOf(variant.Owner, variant.Name)
                 : null;
 
@@ -565,15 +566,15 @@ public static class VariantConstructionAnalyzer
         && string.Equals(named.Union.DeclaringModule, found.Union.DeclaringModule, StringComparison.Ordinal)
         && string.Equals(named.Owner, found.Owner, StringComparison.Ordinal)
         && string.Equals(named.Variant.Name, found.Variant.Name, StringComparison.Ordinal)
-        && SameInstance(found, analysis.Typed.TypeOf(call), retyped.Typed.TypeOf(brace));
+        && SameInstance(found, analysis.Facts.TypeOf(call), retyped.Facts.TypeOf(brace));
 
     /// <summary>The second half of <see cref="Holds"/>: no typing error inside
     /// the literal that the call did not have.</summary>
     private static bool AddsNoError(ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found)
     {
         var before = found.Union.TypeParameters.Count > 0 ? new List<(string, string)>()
-            : analysis.Typed.Diagnostics.Where(d => Within(d.Location, call)).Select(d => (d.Code, d.Message)).ToList();
-        return retyped.Typed.Diagnostics.Where(d => Within(d.Location, call))
+            : analysis.Facts.Diagnostics.Where(d => Within(d.Location, call)).Select(d => (d.Code, d.Message)).ToList();
+        return retyped.Facts.Diagnostics.Where(d => Within(d.Location, call))
             .GroupBy(d => (d.Code, d.Message)).All(after => after.Count() <= before.Count(key => key == after.Key));
     }
 

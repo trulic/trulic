@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -22,10 +23,10 @@ public static class ScalarLiteralOperands
         var seen = new HashSet<SourceLocation>();
         foreach (var root in roots)
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is not BinaryExpr binary) continue;
-                if (ExpressionTypes.TargetTypedLiteralOperand(
+                if (HirReader.After.TargetTypedLiteralOperand(
                         binary, site.Scope, site.Types, site.BoundTypes, analysis,
                         site.Binders) is not { } hit)
                 {

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -9,7 +10,7 @@ internal static class TransitionRejections
     internal const string NotAllowed = "NotAllowed";
 
     internal static IReadOnlyList<VariantDomain> BlockErrors(
-        TransitionsBlock block, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+        TransitionsBlock block, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         var errors = new List<VariantDomain>();
         void Add(VariantDomain? error)
@@ -33,9 +34,9 @@ internal static class TransitionRejections
     internal static VariantDomain? BlockError(TransitionsBlock block, ModuleAnalysis analysis) =>
         BlockErrors(block, analysis) is { Count: > 0 } errors ? errors[0] : null;
 
-    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
-        typed ??= analysis.Typed;
+        typed ??= analysis.Facts;
         if (ReadsAValue(payload, typed))
             return typed.TypeOf(payload) is { } value ? ValueError(value, analysis) : null;
         return RejectionForms.Resolve(payload) is { Owner: not null } form
@@ -44,16 +45,16 @@ internal static class TransitionRejections
             : null;
     }
 
-    internal static VariantDomain? FactError(HandlesGroup group, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+    internal static VariantDomain? FactError(HandlesGroup group, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
-        typed ??= analysis.Typed;
+        typed ??= analysis.Facts;
         return FactChannelPayload(group, typed) is { } payload ? ErrorOf(payload, analysis, typed) : null;
     }
 
     /// <summary>The declared type a fact group's rejection channel names, or null when the group names no error.</summary>
     internal static BoundType? FactChannelType(HandlesGroup group, ModuleAnalysis analysis)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         if (FactChannelPayload(group, typed) is not { } payload)
             return null;
         var bound = ReadsAValue(payload, typed) ? typed.TypeOf(payload)
@@ -63,7 +64,7 @@ internal static class TransitionRejections
         return bound is not null && FactError(group, analysis) is not null ? analysis.ResolveBaseType(bound)?.Base ?? bound : null;
     }
 
-    internal static AstNode? FactChannelPayload(HandlesGroup group, Binding.TypedModule typed) =>
+    internal static AstNode? FactChannelPayload(HandlesGroup group, BoundFacts typed) =>
         FactPayloads(group).FirstOrDefault(payload =>
             ReadsAValue(payload, typed) || RejectionForms.Resolve(payload) is { Owner: not null });
 
@@ -80,8 +81,8 @@ internal static class TransitionRejections
             : null;
 
     internal static string? ValueErrorSpelling(AstNode payload, ModuleAnalysis analysis) =>
-        ReadsAValue(payload, analysis.Typed)
-        && analysis.Typed.TypeOf(payload) is { } type
+        ReadsAValue(payload, analysis.Facts)
+        && analysis.Facts.TypeOf(payload) is { } type
         && ValueError(type, analysis) is { } error
             ? Spelling(error, analysis)
             : null;
@@ -113,11 +114,11 @@ internal static class TransitionRejections
 
     internal static string? FieldValueOf(TransitionsBlock block, VariantDomain error, ModuleAnalysis analysis) =>
         RejectionPayloads(block)
-            .Where(payload => ReadsAValue(payload, analysis.Typed) && ErrorOf(payload, analysis) is { } of && of.SameAs(error))
-            .Select(payload => FieldPath(payload, analysis.Typed))
+            .Where(payload => ReadsAValue(payload, analysis.Facts) && ErrorOf(payload, analysis) is { } of && of.SameAs(error))
+            .Select(payload => FieldPath(payload, analysis.Facts))
             .FirstOrDefault(path => path is not null);
 
-    private static string? FieldPath(AstNode value, Binding.TypedModule typed) => value switch
+    private static string? FieldPath(AstNode value, BoundFacts typed) => value switch
     {
         MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } access
             when typed.SymbolOf(self) is Binding.Symbol.Parameter => access.MemberName,
@@ -133,7 +134,7 @@ internal static class TransitionRejections
             ? error
             : null;
 
-    internal static bool ReadsAValue(AstNode payload, Binding.TypedModule typed) =>
+    internal static bool ReadsAValue(AstNode payload, BoundFacts typed) =>
         (payload is CallExpr call ? call.Target : payload) switch
         {
             MemberAccessExpr => true,
@@ -156,7 +157,7 @@ internal static class TransitionRejections
             ? new List<string> { lent }
             : new List<string>();
         foreach (var payload in RejectionPayloads(block))
-            if (!ReadsAValue(payload, analysis.Typed) && ErrorUnionOf(payload) is { } name && !names.Contains(name))
+            if (!ReadsAValue(payload, analysis.Facts) && ErrorUnionOf(payload) is { } name && !names.Contains(name))
                 names.Add(name);
         return names;
     }
@@ -203,7 +204,7 @@ internal static class TransitionRejections
     /// <summary>The error union a fact group's rejection channel spells by a written case such as
     /// <c>Error.Missing(...)</c>, or null when the channel reads a value or names no union.</summary>
     internal static string? FactChannelWrittenUnion(HandlesGroup group, ModuleAnalysis analysis) =>
-        FactChannelPayload(group, analysis.Typed) is { } decides && !ReadsAValue(decides, analysis.Typed)
+        FactChannelPayload(group, analysis.Facts) is { } decides && !ReadsAValue(decides, analysis.Facts)
             ? ErrorUnionOf(decides)
             : null;
 

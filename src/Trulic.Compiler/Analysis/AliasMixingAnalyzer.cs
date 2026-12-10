@@ -3,6 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Advice = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice;
 using HelpPolicy = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions;
 
@@ -25,12 +26,12 @@ public static class AliasMixingAnalyzer
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            var sites = BoundSites.Collect(root, analysis,
+            var sites = HirReader.After.Collect(root, analysis,
                 n => n is BinaryExpr { Operator: "==" or "!=" });
             foreach (var site in sites)
             {
                 CheckComparison(
-                    (BinaryExpr)site.Node, site.Scope, ExpressionTypes.SiteTypes.Of(site),
+                    (BinaryExpr)site.Node, site.Scope, HirReader.SiteTypes.Of(site),
                     analysis, diagnostics);
             }
         }
@@ -38,12 +39,12 @@ public static class AliasMixingAnalyzer
         foreach (var root in ExpressionRootEnumerator.EmittedSpecificationRoots(declaration))
         {
             if (root is not { Expectation: true, Node: FieldAssignment field }
-                || analysis.Typed.ComparisonSlotAt(field.Value) is not { } target)
+                || analysis.Facts.ComparisonSlotAt(field.Value) is not { } target)
                 continue;
 
             var comparison = new BinaryExpr(field, "==", field.Value, field.Location);
             var walk = new Walk(comparison, analysis, diagnostics, landing: false);
-            foreach (var result in analysis.Typed.ResultsAt(field.Value, target, analysis))
+            foreach (var result in analysis.Facts.ResultsAt(field.Value, target, analysis))
             {
                 if (Side.Of(result.Node, root.Scope, analysis, landing: false) is { } expected
                     && walk.Distinct(Side.Of(result.Slot, analysis), expected))
@@ -53,7 +54,7 @@ public static class AliasMixingAnalyzer
 
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            var sites = BoundSites.Collect(root, analysis, n => n is CallExpr);
+            var sites = HirReader.After.Collect(root, analysis, n => n is CallExpr);
             foreach (var site in sites)
                 CheckArguments((CallExpr)site.Node, site.Scope, analysis, symbols, diagnostics);
         }
@@ -63,11 +64,11 @@ public static class AliasMixingAnalyzer
 
     private static BoundType? OperandType(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
-        analysis.Typed.TryGetType(node, out var type) ? type : ExpressionTypes.BoundTypeOf(node, scope, analysis);
+        analysis.Facts.TryGetType(node, out var type) ? type : HirReader.After.BoundTypeOf(node, scope, analysis);
 
     private static string DisplayName(BoundType type, AstNode site, ModuleAnalysis analysis)
     {
-        var name = ExpressionTypes.NameHere(type, site, analysis)
+        var name = HirReader.NameHere(type, site, analysis)
             ?? (type.Identity is BoundTypeIdentity.Declared declared
                 ? $"{declared.ModuleName}.{declared.Name}"
                 : type.Type.Name);
@@ -84,18 +85,18 @@ public static class AliasMixingAnalyzer
     internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
+        HirReader.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         bool landing = false)
     {
-        if (analysis.Typed.HasChildSiblingRefusal(comparison.Left, analysis) || analysis.Typed.HasChildSiblingRefusal(comparison.Right, analysis)) return;
-        if (analysis.Typed.JoinAt(comparison.Left)?.RefusedSiblings == true || analysis.Typed.JoinAt(comparison.Right)?.RefusedSiblings == true) return;
+        if (analysis.Facts.HasChildSiblingRefusal(comparison.Left, analysis) || analysis.Facts.HasChildSiblingRefusal(comparison.Right, analysis)) return;
+        if (analysis.Facts.JoinAt(comparison.Left)?.RefusedSiblings == true || analysis.Facts.JoinAt(comparison.Right)?.RefusedSiblings == true) return;
         if (scope is not TypedScope)
             scope = new TypedScope(scope, site.Types,
                 site.BoundTypes ?? new Dictionary<string, BoundType>(), site.Binders ?? new HashSet<string>());
 
-        if (!landing && ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
+        if (!landing && HirReader.After.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
             && analysis.AliasChecksOf(payload.Element).Count > 0
             && ScalarEqualityAnalyzer.OptionPayloadOutsideElementRange(
                 comparison, scope, site, analysis) is null
@@ -158,13 +159,13 @@ public static class AliasMixingAnalyzer
 
         public bool Convert(Side form, Side declared, bool convertedIsLeft)
         {
-            if (landing && form.Builder is { } owner && analysis.Typed.HasSiblingRefusalBelow(owner, analysis)) return false;
+            if (landing && form.Builder is { } owner && analysis.Facts.HasSiblingRefusalBelow(owner, analysis)) return false;
             if (!form.Built)
             {
                 if (form.Head is not null)
                     return convertedIsLeft ? Compare(form, declared) : Compare(declared, form);
                 return form is { Type: { } source, Builder: { } builder } && declared is { Head: null, Type: { } target }
-                    && (!landing || !analysis.Typed.HasSiblingRefusalBelow(builder, analysis))
+                    && (!landing || !analysis.Facts.HasSiblingRefusalBelow(builder, analysis))
                     && JudgeConversion(comparison, source, target, builder, analysis, diagnostics, landing);
             }
             return Pairs(form, declared, (x, y) => Convert(x, y, convertedIsLeft));
@@ -463,7 +464,7 @@ public static class AliasMixingAnalyzer
         private static Side? Of(
             AstNode node, AstNode? builder, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, bool landing)
         {
-            if (landing && analysis.Typed.HasSiblingRefusalBelow(node, analysis) || NumericNarrowingAnalyzer.IsConstant(node)) return null;
+            if (landing && analysis.Facts.HasSiblingRefusalBelow(node, analysis) || NumericNarrowingAnalyzer.IsConstant(node)) return null;
             switch (node)
             {
                 case SomeExpr some:
@@ -530,17 +531,18 @@ public static class AliasMixingAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
-        if (ResolveCallee(call.Target, analysis.FunctionsByName, symbols) is not { } callee
-            || callee.Params.Count != call.Arguments.Count)
-        {
+        // A receiver call such as `m.Add(f)` passes its receiver as the first argument.
+        var (callee, arguments) = analysis.ReceiverCallOf(call) is { } receiverCall
+            ? (analysis.FunctionOf(receiverCall.Function), (IReadOnlyList<AstNode>)[receiverCall.Receiver, .. call.Arguments])
+            : (ResolveCallee(call.Target, analysis.FunctionsByName, symbols), call.Arguments);
+        if (callee is null || callee.Params.Count != arguments.Count)
             return;
-        }
 
-        for (var i = 0; i < call.Arguments.Count; i++)
+        for (var i = 0; i < arguments.Count; i++)
         {
             // Bind the parameter where its declaration writes it; a same-named caller alias is another type.
             var param = callee.Params[i];
-            if (OperandType(call.Arguments[i], scope, analysis) is not { } argBound
+            if (OperandType(arguments[i], scope, analysis) is not { } argBound
                 || analysis.BindType(param.Type) is not { } paramBound
                 || !OwnsDistinctAliasComparison(argBound, paramBound, analysis))
                 continue;
@@ -553,7 +555,7 @@ public static class AliasMixingAnalyzer
                 $"`{param.Name}` is declared `{paramType}` — distinct constrained aliases never " +
                 "coerce to each other",
                 DiagnosticSeverity.Error,
-                call.Arguments[i].Location)
+                arguments[i].Location)
             {
                 Help = ConversionHelp(argBound, paramBound, call, analysis, HelpPolicy.ArgumentAdvice),
             });

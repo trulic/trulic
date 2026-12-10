@@ -2,6 +2,7 @@ using System;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -47,10 +48,10 @@ public static class TaintAnalyzer
         var ctx = new TaintContext(module, symbols, allModuleTables, allModules, analysis, owner);
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))
-        foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
+        foreach (var site in HirReader.After.Collect(root, analysis, node => node is WithExpr))
         {
             var update = (WithExpr)site.Node;
-            var target = ExpressionTypes.Read(
+            var target = HirReader.After.Read(
                 update.Base, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (target?.Identity is BoundTypeIdentity.Declared declared)
                 ctx.UpdateTargets[(update.Location, update.End)] = (declared.ModuleName, declared.Name);
@@ -656,7 +657,7 @@ public static class TaintAnalyzer
         HashSet<string> Tags,
         HashSet<string> DirectTags,
         BoundType? Type,
-        RejectionHandling? Handling = null,
+        RejectionHandling? Handled = null,
         HashSet<string>? RejectionTags = null);
 
     private static MatchSubject InferMatchSubject(
@@ -665,7 +666,7 @@ public static class TaintAnalyzer
         TaintContext ctx,
         LocalScope locals)
     {
-        var handling = RejectionSites.HandlingOf(match);
+        var handling = ctx.Analysis?.HandlingOf(match);
         return new(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
             ResolveSubjectType(match.Subject, func, ctx, locals),
@@ -696,14 +697,14 @@ public static class TaintAnalyzer
         LocalScope locals)
     {
         var scope = new LocalScope(locals);
-        if (subject.Handling is { } handling)
+        if (subject.Handled is { } handling)
         {
             if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
                 scope.Bind(value.Name,
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
                     subject.Type ?? ctx.Bind(handling.Success));
-            else if (ExpressionTypes.CaseOf(arm.Pattern) is not IdentifierExpr)
+            else if (HirReader.CaseOf(arm.Pattern) is not IdentifierExpr)
             {
                 // A kind followed by a name binds the rejection whole (D16).
                 if (arm.Pattern is BindingPattern { Name: var kindValue })
@@ -712,7 +713,7 @@ public static class TaintAnalyzer
                         new HashSet<string>(),
                         ctx.Bind(handling.Errors));
                 BindVariantPattern(
-                    ExpressionTypes.CaseOf(arm.Pattern), subject.RejectionTags ?? new HashSet<string>(),
+                    HirReader.CaseOf(arm.Pattern), subject.RejectionTags ?? new HashSet<string>(),
                     ctx.Bind(handling.Errors), ctx, scope, ctx.Analysis?.ErrorDomainOf(handling));
             }
             return scope;
@@ -768,7 +769,7 @@ public static class TaintAnalyzer
             case IdentifierExpr id:
                 return DeclaredTypeOf(id.Name, func, ctx, locals);
 
-            case CallExpr call when ResolveCallee(call.Target, ctx) is { Declaration: FunctionDecl callee }:
+            case CallExpr call when AppliedCallee(call, ctx) is { Callee.Declaration: FunctionDecl callee }:
                 return ctx.Bind(callee.ReturnType);
 
             // An update yields its base's type, so a chained `with` resolves.
@@ -776,7 +777,7 @@ public static class TaintAnalyzer
                 return ResolveSubjectType(with.Base, func, ctx, locals);
 
             case CallExpr or ConstructExpr when ctx.Analysis is { } analysis:
-                return ExpressionTypes.Read(
+                return HirReader.After.Read(
                     subject, NoNames, NoTypes, null, analysis,
                     LeadingName(subject) is { } lead
                     && (locals.IsBound(lead) || func.Params.Any(p => p.Name == lead))
@@ -812,7 +813,7 @@ public static class TaintAnalyzer
             : ResolveSubjectType(let.Value, func, ctx, locals);
 
     private static BoundType? BinderType(AstNode binder, BoundType? fallback, TaintContext ctx) =>
-        ctx.Analysis?.Typed.TypeOf(binder) ?? fallback;
+        ctx.Analysis?.Facts.TypeOf(binder) ?? fallback;
 
     private static void BindArmPattern(
         AstNode pattern,
@@ -832,7 +833,7 @@ public static class TaintAnalyzer
                 BindArmPattern(binding.Case, subjectTags, subjectDirect, subjectType, ctx, scope);
                 break;
 
-            case IdentifierExpr id when ExpressionTypes.IsBinder(id):
+            case IdentifierExpr id when HirReader.IsBinder(id):
                 scope.Bind(id.Name,
                     new HashSet<string>(subjectTags),
                     new HashSet<string>(subjectDirect),
@@ -878,7 +879,7 @@ public static class TaintAnalyzer
         var declaringModule = domain?.DeclaringModule;
         if (errors is null
             && pattern is ConstructExpr { Type: var head }
-            && ctx.Analysis?.Typed.TypeOf(head) is { } read
+            && ctx.Analysis?.Facts.TypeOf(head) is { } read
             && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: ShapeDecl or EntityDecl } record)
         {
             fields = record.Declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)record.Declaration).Fields;
@@ -1127,11 +1128,10 @@ public static class TaintAnalyzer
                 break;
 
             case CallExpr call:
-                var calleeEntry = ResolveCallee(call.Target, ctx);
-                if (calleeEntry?.Declaration is FunctionDecl callee)
+                if (AppliedCallee(call, ctx) is { Callee: { Declaration: FunctionDecl callee } calleeEntry } applied)
                 {
                     var summary = InferCalleeOutputSummary(callee, ctx.ContextForModule(calleeEntry.ModuleName));
-                    tags.UnionWith(ExpandSummaryAtCallSite(summary, call, func, ctx, locals));
+                    tags.UnionWith(ExpandSummaryAtCallSite(summary, applied.Arguments, func, ctx, locals));
                 }
                 else
                 {
@@ -1263,6 +1263,19 @@ public static class TaintAnalyzer
         }
     }
 
+    /// <summary>The function <paramref name="call"/> applies, with the arguments it passes in the function's parameter
+    /// order: a receiver call such as <c>x.Mark()</c> passes its receiver first.</summary>
+    private static (SymbolEntry Callee, IReadOnlyList<AstNode> Arguments)? AppliedCallee(CallExpr call, TaintContext ctx)
+    {
+        if (ctx.Analysis?.ReceiverCallOf(call) is not { } receiverCall)
+            return ResolveCallee(call.Target, ctx) is { } named ? (named, call.Arguments) : null;
+        var function = receiverCall.Function;
+        var entry = ctx.ContextForModule(function.Module).Symbols.ResolveOwnFunction(function.Name)
+            ?? (ctx.Symbols.ResolveFunction(function.Name) is { } visible
+                && string.Equals(visible.ModuleName, function.Module, StringComparison.Ordinal) ? visible : null);
+        return entry is null ? null : (entry, [receiverCall.Receiver, .. call.Arguments]);
+    }
+
     private static SymbolEntry? ResolveCallee(AstNode target, TaintContext ctx)
     {
         var name = target switch
@@ -1339,7 +1352,7 @@ public static class TaintAnalyzer
 
     private static HashSet<string> ExpandSummaryAtCallSite(
         HashSet<string> summary,
-        CallExpr call,
+        IReadOnlyList<AstNode> arguments,
         FunctionDecl func,
         TaintContext ctx,
         LocalScope locals)
@@ -1349,8 +1362,8 @@ public static class TaintAnalyzer
         {
             if (TryParseParamMarker(entry, out var index))
             {
-                if (index >= 0 && index < call.Arguments.Count)
-                    tags.UnionWith(InferExpressionTags(call.Arguments[index], func, ctx, locals));
+                if (index >= 0 && index < arguments.Count)
+                    tags.UnionWith(InferExpressionTags(arguments[index], func, ctx, locals));
             }
             else
             {

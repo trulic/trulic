@@ -21,7 +21,7 @@ internal static class LandingSites
     public static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> ConversionLandingsAt(
         AstNode node, ModuleAnalysis analysis)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         if (typed.IsOperand(node) || typed.IsOwnTypeSeed(node) || typed.IsMappedResult(node))
             return [];
         if (LiteralTypedAsAlias(node, analysis) is { } literal)
@@ -71,9 +71,9 @@ internal static class LandingSites
     internal static BoundTypeConversion? LiteralTypedAsAlias(AstNode node, ModuleAnalysis analysis)
     {
         if (node is not (ListExpr or NoneExpr or SomeExpr or ConstructExpr { Type.Name: "Map" or "Set" or "List" })
-            || analysis.Typed.IsOperand(node)
-            || analysis.Typed.SlotAt(node) is not { } slot
-            || analysis.Typed.TypeOf(node) is not { } type
+            || analysis.Facts.IsOperand(node)
+            || analysis.Facts.SlotAt(node) is not { } slot
+            || analysis.Facts.TypeOf(node) is not { } type
             || !ModuleAnalysis.SameType(type, slot)
             || analysis.ResolveBaseType(type) is not { AliasHops: > 0 } resolution)
             return null;
@@ -118,12 +118,12 @@ internal static class LandingSites
     {
         if (node is SomeExpr or NoneExpr || Binding.ListBuilders.Builds(node)
             || node is ConstructExpr { Type: { Name: "Set" } or { Name: "Map" or "List", TypeArgs.Count: 0 } }
-            || analysis.Typed.IsOperand(node) || analysis.Typed.IsOwnTypeSeed(node)
-            || analysis.Typed.IsMappedResult(node)
-            || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot
-            || analysis.Typed.TypeOf(node) is not { } source
+            || analysis.Facts.IsOperand(node) || analysis.Facts.IsOwnTypeSeed(node)
+            || analysis.Facts.IsMappedResult(node)
+            || (analysis.Facts.SlotAt(node) ?? analysis.Facts.MisfitSlotAt(node)) is not { } slot
+            || analysis.Facts.TypeOf(node) is not { } source
             || Binding.ResultFlow.ElementCallbackBody(node) is null
-               && analysis.Typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
+               && analysis.Facts.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
             return null;
         return (source, slot);
     }
@@ -177,8 +177,8 @@ internal static class LandingSites
     {
         var built = node switch
         {
-            ConstructExpr { OptionAliasWrap: false } construct => analysis.Typed.TypeOf(construct),
-            WithExpr with => analysis.Typed.TypeOf(with.Base),
+            ConstructExpr { OptionAliasWrap: false } construct => analysis.Facts.TypeOf(construct),
+            WithExpr with => analysis.Facts.TypeOf(with.Base),
             _ => null,
         };
         return built is not null
@@ -191,7 +191,7 @@ internal static class LandingSites
     internal readonly record struct Rebuilt(WithExpr Value, CheckedType Record, ModuleDecl Declaring);
 
     public static IReadOnlyList<Rebuilt> RebuiltAt(AstNode node, ModuleAnalysis analysis) =>
-        node is WithExpr with && analysis.Typed.TypeOf(with.Base) is { } type
+        node is WithExpr with && analysis.Facts.TypeOf(with.Base) is { } type
             ? RebuiltBy(with.Assignments, (name, at) => Member(with.Base, name, at),
                 name => analysis.MemberTypeOf(type, name), analysis)
             : [];

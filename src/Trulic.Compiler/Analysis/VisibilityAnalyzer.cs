@@ -9,7 +9,7 @@ internal static class VisibilityAnalyzer
     public static IReadOnlyList<Diagnostic> PrivateReferences(
         ModuleDecl module, ModuleAnalysis analysis, HashSet<SourceLocation> refusedAt)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         var found = new Dictionary<SourceLocation, Diagnostic>();
         void Refuse(SourceLocation at, string declaringModule, string name, ReferenceKind kind = ReferenceKind.Type)
         {
@@ -196,7 +196,7 @@ internal static class VisibilityAnalyzer
                 yield return new(declaration, block, "transition rejection", lent);
             // A group's channel is the error its deciding check rejects with.
             foreach (var group in block.Handles)
-                if (TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } decides)
+                if (TransitionRejections.FactChannelPayload(group, analysis.Facts) is { } decides)
                     yield return new(declaration, decides, "fact rejection", TransitionRejections.FactError(group, analysis));
         }
     }

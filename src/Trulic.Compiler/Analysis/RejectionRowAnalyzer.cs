@@ -428,7 +428,7 @@ public static class RejectionRowAnalyzer
                     yield return new Row(
                         value,
                         factError is null
-                            ? TransitionRejections.FactChannelPayload(group, analysis.Value.Typed) is null ? null : UnresolvedChannel
+                            ? TransitionRejections.FactChannelPayload(group, analysis.Value.Facts) is null ? null : UnresolvedChannel
                             : TransitionRejections.Spelling(factError, analysis.Value),
                         $"the `{group.Union.Name}` facts in '{ownerName}'",
                         Channels: factError is null ? null : RejectionHeads.SingleChannel(factError),

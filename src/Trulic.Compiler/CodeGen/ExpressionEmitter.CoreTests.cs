@@ -26,7 +26,7 @@ internal sealed partial class ExpressionEmitSession
                     $"the decision at {decision.Origin.Location} binds {decision.Scrutinees.Length} values, not {scrutinees.Count}");
             for (var i = 0; i < scrutinees.Count; i++)
                 _scrutinees[decision.Scrutinees[i].Local] = scrutinees[i];
-            SubjectEmits = decision.Handling is { SubjectEmits: true };
+            SubjectEmits = decision.Handled is { SubjectEmits: true };
         }
 
         /// <summary>A scope over values a transition's arm tests: the state, and the fact a fact's case takes.</summary>

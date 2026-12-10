@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -95,7 +96,7 @@ public static class LetMatchRejectionRewriter
             return new RewriteResult(source, 0);
 
         var lineStarts = SourceRewriteSupport.LineStarts(source);
-        var symbols = PreRewriteCache.BuildSymbolTable(module, analysis.ModuleLookup);
+        var symbols = SymbolTable.ForModule(module, analysis.ModuleLookup);
         var flaggedArmLocations = new HashSet<SourceLocation>(
             ForeignVariantPatternAnalyzer.Analyze(module, symbols, allModules, analysis)
                 .Where(d => d.Code is DiagnosticCodes.ForeignUnionVariantPattern
@@ -110,7 +111,7 @@ public static class LetMatchRejectionRewriter
         var matchScopes = new Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>(
             RejectionSites.ReferenceComparer<MatchExpr>.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            foreach (var site in BoundSites.Collect(root, analysis, n => n is MatchExpr))
+            foreach (var site in HirReader.After.Collect(root, analysis, n => n is MatchExpr))
                 if (site.Node is MatchExpr match && !matchScopes.ContainsKey(match))
                     matchScopes[match] = site.Scope;
 
@@ -122,7 +123,7 @@ public static class LetMatchRejectionRewriter
             if (func.Body is null) continue;
             var uses = new Dictionary<LetStatement, int>(
                 RejectionSites.ReferenceComparer<LetStatement>.Instance);
-            CountLetReads(func.Body, analysis.Typed, uses);
+            CountLetReads(func.Body, analysis.Facts, uses);
 
             CollectBlockEdits(func.Body, source, lex, lineStarts, uses, matchScopes,
                 flaggedArmLocations, symbols, functions, conversions, analysis, edits, ref applied);
@@ -149,7 +150,7 @@ public static class LetMatchRejectionRewriter
     }
 
     private static void CountLetReads(
-        AstNode node, TypedModule typed, Dictionary<LetStatement, int> uses)
+        AstNode node, BoundFacts typed, Dictionary<LetStatement, int> uses)
     {
         if (node is IdentifierExpr or QualifiedIdentifierExpr && typed.LetReadBy(node) is { } binding)
             uses[binding] = uses.TryGetValue(binding, out var count) ? count + 1 : 1;
@@ -185,9 +186,9 @@ public static class LetMatchRejectionRewriter
                     continue;
                 if (TopMatchOf(next) is not { Subject: IdentifierExpr subjectId } match)
                     continue;
-                if (RejectionSites.HandlingOf(match) is not null)
+                if (analysis.HandlingOf(match) is not null)
                     continue;
-                if (!ReferenceEquals(analysis.Typed.LetReadBy(subjectId), letStmt))
+                if (!ReferenceEquals(analysis.Facts.LetReadBy(subjectId), letStmt))
                     continue;
                 if (!matchScopes.TryGetValue(match, out var scope))
                     continue;
@@ -198,7 +199,7 @@ public static class LetMatchRejectionRewriter
                 if (!match.Arms.Any(arm =>
                         origin.MatchesPattern(arm.Pattern, analysis)
                         && (flaggedArmLocations.Contains(arm.Pattern.Location)
-                            || flaggedArmLocations.Contains(ExpressionTypes.CaseOf(arm.Pattern).Location))))
+                            || flaggedArmLocations.Contains(HirReader.CaseOf(arm.Pattern).Location))))
                     continue;
 
                 if (!TryPlanEdit(source, lex, lineStarts, letStmt, subjectId,

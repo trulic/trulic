@@ -4,116 +4,33 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 
-namespace Trulic.Compiler.Analysis.Binding;
+namespace Trulic.Compiler.Hir;
 
-internal abstract record Conversion
+/// <summary>What the binder's typing pass decides at each node of a module: types, conversions, slots, symbols, joins
+/// and the holes it leaves. A fact is kept on the node the pass typed and, through <see cref="NodeTable{T}"/>, at that
+/// node's place, so a copy of the node that a decorating clause or a <c>self.</c> field read shares reads it too.</summary>
+internal sealed class BoundFacts
 {
-    private Conversion() { }
-
-    internal sealed record None : Conversion
-    {
-        public static readonly None Instance = new();
-    }
-
-    internal sealed record Widen(string From, string To) : Conversion;
-
-    internal sealed record ToBase(int Hops) : Conversion;
-
-    internal sealed record ToAlias(int Hops) : Conversion;
-
-    internal sealed record ToTrait(BoundType Trait) : Conversion;
-
-    internal sealed record ToCase(BoundType Union, string Case) : Conversion;
-
-    internal sealed record Path(Conversion First, Conversion Then) : Conversion;
-}
-
-internal abstract record Symbol
-{
-    private Symbol() { }
-
-    internal sealed record Parameter(string Name) : Symbol;
-
-    internal sealed record Let(string Name, LetStatement Statement) : Symbol;
-
-    internal sealed record LambdaParam(string Name, LambdaExpr Lambda) : Symbol;
-
-    internal sealed record ArmBinder(string Name, AstNode Binder) : Symbol;
-
-    internal sealed record ForallBinder(string Name, ForallBinding Binding) : Symbol;
-
-    internal sealed record Field(string Name) : Symbol;
-
-    internal sealed record Capability(string Name) : Symbol;
-
-    internal sealed record Declaration(string Module, string Name) : Symbol;
-
-    internal sealed record Variant(BoundType Owner, string Name) : Symbol;
-
-    internal sealed record Example(BoundType Owner, string Name) : Symbol;
-
-    internal sealed record Member(BoundType? Owner, string Name) : Symbol
-    {
-        public BoundType? ExampleOwner { get; init; }
-    }
-
-    internal sealed record Transition(BoundType? Owner, string Name) : Symbol;
-
-    internal sealed record BuiltIn(string Name) : Symbol;
-}
-
-internal sealed class TypedModule
-{
-    private readonly Dictionary<AstNode, BoundType?> _types = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, Conversion> _conversions = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, Symbol> _symbols = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, BoundType?> _typesAt = new();
-    private readonly Dictionary<SiteKey, Conversion> _conversionsAt = new();
-    private readonly Dictionary<AstNode, BoundType> _slots = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, BoundType> _slotsAt = new();
-    private readonly Dictionary<SiteKey, Symbol> _symbolsAt = new();
+    private readonly NodeTable<BoundType?> _types = new();
+    private readonly NodeTable<Conversion> _conversions = new();
+    private readonly NodeTable<Symbol> _symbols = new();
+    private readonly NodeTable<BoundType> _slots = new();
     private readonly Dictionary<SiteKey, Symbol> _pathHeadsAt = new();
-    private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
-    private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
+    private readonly NodeTable<BoundType?> _lambdaParameters = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
     private readonly Dictionary<SourceLocation, (int Parts, Symbol.Variant Case)> _pathPrefixCases = new();
     private readonly Dictionary<SourceLocation, int> _caseMemberLacks = new();
     private readonly HashSet<SourceLocation> _rejectionHeads = new();
     private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
-    private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
+    private readonly NodeTable<BoundType> _receivers = new();
     private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes, bool BesideJoins, AstNode? BranchJoin)> _holes = [];
-    private readonly Dictionary<AstNode, Hole> _holeNodes = new(ByReference.Instance);
+    private readonly NodeTable<Hole> _holeNodes = new();
     private readonly Dictionary<FieldAssignment, BoundType?> _fieldOwners = new(ByReference.Instance);
 
-    private readonly TypedModule? _primary;
-    private readonly TypedModule? _fallback;
-    private readonly HashSet<AstNode>? _primaryOnlyNodes;
-
-    internal TypedModule(ModuleDecl module) => Module = module;
-
-    private TypedModule(
-        ModuleDecl module,
-        TypedModule primary,
-        TypedModule fallback,
-        HashSet<AstNode>? primaryOnlyNodes)
-    {
-        Module = module;
-        _primary = primary;
-        _fallback = fallback;
-        _primaryOnlyNodes = primaryOnlyNodes;
-    }
-
-    internal static TypedModule CreateOverlay(
-        ModuleDecl module,
-        TypedModule primary,
-        TypedModule fallback,
-        HashSet<AstNode>? primaryOnlyNodes = null) =>
-        new(module, primary, fallback, primaryOnlyNodes);
-
-    private bool AllowsFallback(AstNode node) =>
-        _fallback is not null && (_primaryOnlyNodes is null || !_primaryOnlyNodes.Contains(node));
+    internal BoundFacts(ModuleDecl module) => Module = module;
 
     internal ModuleDecl Module { get; }
 
@@ -152,14 +69,14 @@ internal sealed class TypedModule
             CallExpr { Arguments.Count: > 1 } call when error.Code == DiagnosticCodes.IntegerCheckOutOfRange
                 => call.Arguments,
             _ when JoinEntry(node) is { } entry && DisagreementAt(node, entry.Disagreement) is { } disagreement
-                && errors.Any(other => other.Location == disagreement.Result.Location) => [.. Typer.BranchResults(node)],
+                && errors.Any(other => other.Location == disagreement.Result.Location) => [.. HirTyping.BranchResults(node)],
             _ => null,
         };
         IReadOnlyList<AstNode>? Disagreeing(AstNode branch)
         {
             if (!ResultFlow.Branches(branch)) return null;
-            var inner = Typer.BranchResults(branch).ToList();
-            var joined = Typer.JoinTypes(inner, TypeOf, this, analysis);
+            var inner = HirTyping.BranchResults(branch).ToList();
+            var joined = HirTyping.JoinTypes(inner, TypeOf, this, analysis);
             var types = inner.Select(result => joined is not null && joined.TryGetValue(result, out var type) ? type : TypeOf(result)).ToList();
             return types is [{ } first, _, ..] && types.All(type => type is not null)
                 && types.Any(type => !ModuleAnalysis.SameType(type!, first)) ? inner : null;
@@ -185,9 +102,7 @@ internal sealed class TypedModule
     internal sealed record Hole(bool Cascade, IReadOnlyList<AstNode> Causes);
 
     internal Hole? HoleAt(AstNode node) =>
-        _primary is not null
-            ? _primary.HoleAt(node) ?? (AllowsFallback(node) ? _fallback!.HoleAt(node) : null)
-            : _holeNodes.TryGetValue(node, out var hole) ? hole : null;
+        _holeNodes.TryGetValue(node, out var hole) ? hole : null;
 
     internal LetStatement? LetReadBy(AstNode node) =>
         (SymbolOf(node) as Symbol.Let
@@ -213,24 +128,15 @@ internal sealed class TypedModule
 
     internal void RecordHole(AstNode node, Hole hole)
     {
-        _holeNodes[node] = hole;
-        _holesAt[SiteKey.Of(node)] = hole;
+        _holeNodes.Set(node, hole);
     }
 
-    private readonly Dictionary<SiteKey, Hole> _holesAt = new();
 
     internal Hole? HoleAtPlace(AstNode node) =>
-        _primary is not null
-            ? _primary.HoleAtPlace(node) ?? (AllowsFallback(node) ? _fallback!.HoleAtPlace(node) : null)
-            : HoleAt(node) ?? (_holesAt.TryGetValue(SiteKey.Of(node), out var hole) ? hole : null);
+        HoleAt(node) ?? (_holeNodes.TryGetAt((node), out var hole) ? hole : null);
 
     internal bool TryGetFieldOwner(FieldAssignment field, out BoundType? owner)
     {
-        if (_primary is not null)
-        {
-            if (_primary.TryGetFieldOwner(field, out owner)) return true;
-            return AllowsFallback(field) && _fallback!.TryGetFieldOwner(field, out owner);
-        }
         return _fieldOwners.TryGetValue(field, out owner);
     }
 
@@ -247,48 +153,32 @@ internal sealed class TypedModule
 
     internal bool TryGetType(AstNode node, out BoundType? type)
     {
-        if (_primary is not null)
-        {
-            if (_primary.TryGetType(node, out type)) return true;
-            return AllowsFallback(node) && _fallback!.TryGetType(node, out type);
-        }
         if (_types.TryGetValue(node, out type)) return true;
-        return _typesAt.TryGetValue(SiteKey.Of(node), out type);
+        return _types.TryGetAt((node), out type);
     }
 
     internal BoundType? RecordedTypeOf(AstNode node) =>
-        _primary is not null
-            ? _primary.RecordedTypeOf(node) ?? (AllowsFallback(node) ? _fallback!.RecordedTypeOf(node) : null)
-            : _types.TryGetValue(node, out var type) ? type : null;
+        _types.TryGetValue(node, out var type) ? type : null;
 
     internal BoundType? TypeOf(AstNode node) =>
         TryGetType(node, out var type) ? type : null;
 
     internal Conversion ConversionAt(AstNode node)
     {
-        if (_primary is not null)
-        {
-            if (_primary.HasConversionEntry(node)) return _primary.ConversionAt(node);
-            return AllowsFallback(node) ? _fallback!.ConversionAt(node) : Conversion.None.Instance;
-        }
         return _conversions.TryGetValue(node, out var conversion)
             ? conversion
-            : _conversionsAt.TryGetValue(SiteKey.Of(node), out conversion)
+            : _conversions.TryGetAt((node), out conversion)
                 ? conversion
                 : Conversion.None.Instance;
     }
 
     internal Conversion? RecordedConversionOf(AstNode node) =>
-        _primary is not null
-            ? _primary.RecordedConversionOf(node) ?? (AllowsFallback(node) ? _fallback!.RecordedConversionOf(node) : null)
-            : _conversions.TryGetValue(node, out var conversion) ? conversion : null;
+        _conversions.TryGetValue(node, out var conversion) ? conversion : null;
 
     internal BoundType? SlotAt(AstNode node) =>
-        _primary is not null
-            ? _primary.SlotAt(node) ?? (AllowsFallback(node) ? _fallback!.SlotAt(node) : null)
-            : _slots.TryGetValue(node, out var slot)
-                ? slot
-                : _slotsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
+        _slots.TryGetValue(node, out var slot)
+              ? slot
+              : _slots.TryGetAt((node), out slot) ? slot : null;
 
     internal BoundType? ComparisonSlotAt(AstNode node) => SlotAt(node) ?? MisfitSlotAt(node);
 
@@ -352,63 +242,43 @@ internal sealed class TypedModule
     }
 
     internal bool HasConversionEntry(AstNode node) =>
-        _primary is not null
-            ? _primary.HasConversionEntry(node) || (AllowsFallback(node) && _fallback!.HasConversionEntry(node))
-            : _conversions.ContainsKey(node) || _conversionsAt.ContainsKey(SiteKey.Of(node));
+        _conversions.ContainsKey(node) || _conversions.ContainsAt((node));
 
     internal Symbol? SymbolOf(AstNode name) =>
-        _primary is not null
-            ? _primary.SymbolOf(name) ?? (AllowsFallback(name) ? _fallback!.SymbolOf(name) : null)
-            : _symbols.TryGetValue(name, out var symbol)
-                ? symbol
-                : _symbolsAt.TryGetValue(SiteKey.Of(name), out symbol) ? symbol : null;
+        _symbols.TryGetValue(name, out var symbol)
+              ? symbol
+              : _symbols.TryGetAt((name), out symbol) ? symbol : null;
 
     internal IEnumerable<(AstNode Node, Symbol Symbol)> ResolvedNames =>
-        _primary is not null
-            ? _primary.ResolvedNames.Concat(_fallback!.ResolvedNames)
-            : _symbols.Select(entry => (entry.Key, entry.Value));
+        _symbols.Select(entry => (entry.Key, entry.Value));
 
     internal IEnumerable<(ConstructExpr Node, BoundType Type)> TypedConstructions =>
-        _primary is not null
-            ? _primary.TypedConstructions.Concat(_fallback!.TypedConstructions)
-            : _types.Where(entry => entry.Key is ConstructExpr && entry.Value is not null)
-                .Select(entry => ((ConstructExpr)entry.Key, entry.Value!));
+        _types.Where(entry => entry.Key is ConstructExpr && entry.Value is not null)
+              .Select(entry => ((ConstructExpr)entry.Key, entry.Value!));
 
     internal IEnumerable<BoundType> ReferencedTypes =>
-        _primary is not null
-            ? _primary.ReferencedTypes.Concat(_fallback!.ReferencedTypes)
-            : _types.Values.OfType<BoundType>().Concat(_slots.Values)
-                .Concat(_patternSlots.Values.OfType<BoundType>()).Concat(_receivers.Values)
-                .Concat(_pathPrefixes.Values).Concat(_fieldOwners.Values.OfType<BoundType>())
-                .Concat(_symbols.Values.Concat(_pathHeadsAt.Values).Select(symbol => symbol switch
-                {
-                    Symbol.Variant variant => variant.Owner,
-                    Symbol.Example example => example.Owner,
-                    Symbol.Member member => member.Owner,
-                    Symbol.Transition transition => transition.Owner,
-                    _ => null,
-                }).OfType<BoundType>());
+        _types.Values.OfType<BoundType>().Concat(_slots.Values)
+              .Concat(_patternSlots.Values.OfType<BoundType>()).Concat(_receivers.Values)
+              .Concat(_pathPrefixes.Values).Concat(_fieldOwners.Values.OfType<BoundType>())
+              .Concat(_symbols.Values.Concat(_pathHeadsAt.Values).Select(symbol => symbol switch
+              {
+                  Symbol.Variant variant => variant.Owner,
+                  Symbol.Example example => example.Owner,
+                  Symbol.Member member => member.Owner,
+                  Symbol.Transition transition => transition.Owner,
+                  _ => null,
+              }).OfType<BoundType>());
 
     internal bool TryGetLambdaParameter(LambdaExpr lambda, out BoundType? type)
     {
-        if (_primary is not null)
-        {
-            if (_primary.TryGetLambdaParameter(lambda, out type)) return true;
-            return AllowsFallback(lambda) && _fallback!.TryGetLambdaParameter(lambda, out type);
-        }
-        return _lambdaParameters.TryGetValue((lambda, 0), out type)
-            || _lambdaParametersAt.TryGetValue(SiteKey.Of(lambda), out type);
+        return _lambdaParameters.TryGetValue(lambda, out type)
+            || _lambdaParameters.TryGetAt((lambda), out type);
     }
 
     internal void RecordLetScope(SourceLocation let, string name, TypeRef? type) => _letScopes[(let, name)] = type;
 
     internal bool TryGetLetScope(SourceLocation let, string name, out TypeRef? type)
     {
-        if (_primary is not null)
-        {
-            if (_primary.TryGetLetScope(let, name, out type)) return true;
-            return _fallback is not null && _fallback.TryGetLetScope(let, name, out type);
-        }
         return _letScopes.TryGetValue((let, name), out type);
     }
 
@@ -416,8 +286,7 @@ internal sealed class TypedModule
 
     internal void RecordType(AstNode node, BoundType? type)
     {
-        _types[node] = type;
-        _typesAt[SiteKey.Of(node)] = type;
+        _types.Set(node, type);
     }
 
     private readonly Dictionary<AstNode, RejectionHandling> _handlings = new(ByReference.Instance);
@@ -427,24 +296,17 @@ internal sealed class TypedModule
     internal void RecordHandling(MatchExpr match, RejectionHandling handling) => _handlings[match] = handling;
 
     internal RejectionHandling? HandlingOf(MatchExpr match) =>
-        _primary is not null
-            ? _primary.HandlingOf(match) ?? (AllowsFallback(match) ? _fallback!.HandlingOf(match) : null)
-            : _handlings.TryGetValue(match, out var handling) ? handling : null;
+        _handlings.TryGetValue(match, out var handling) ? handling : null;
 
-    private readonly Dictionary<AstNode, BoundType?> _patternSlots = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, BoundType?> _patternSlotsAt = new();
+    private readonly NodeTable<BoundType?> _patternSlots = new();
 
     internal BoundType? PatternSlotOf(AstNode node) =>
-        _primary is not null
-            ? _primary.PatternSlotOf(node) ?? (AllowsFallback(node) ? _fallback!.PatternSlotOf(node) : null)
-            : _patternSlots.TryGetValue(node, out var slot)
-                ? slot
-                : _patternSlotsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
+        _patternSlots.TryGetValue(node, out var slot)
+              ? slot
+              : _patternSlots.TryGetAt((node), out slot) ? slot : null;
 
     internal bool FollowsARefusedPattern(AstNode binder) =>
-        _primary is not null
-            ? _primary.FollowsARefusedPattern(binder) || (AllowsFallback(binder) && _fallback!.FollowsARefusedPattern(binder))
-            : _refusedPatternBinders.Contains(binder);
+        _refusedPatternBinders.Contains(binder);
 
     internal void RecordRefusedPatternBinder(AstNode binder) => _refusedPatternBinders.Add(binder);
 
@@ -452,8 +314,7 @@ internal sealed class TypedModule
 
     internal void RecordPatternSlot(AstNode node, BoundType? slot)
     {
-        _patternSlots[node] = slot;
-        _patternSlotsAt[SiteKey.Of(node)] = slot;
+        _patternSlots.Set(node, slot);
     }
 
     internal sealed record ScalarPatternMeaning(
@@ -461,20 +322,16 @@ internal sealed class TypedModule
         BoundType Position,
         IReadOnlyList<BoundType> AliasPath);
 
-    private readonly Dictionary<AstNode, ScalarPatternMeaning> _scalarPatterns = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, ScalarPatternMeaning> _scalarPatternsAt = new();
+    private readonly NodeTable<ScalarPatternMeaning> _scalarPatterns = new();
 
     internal ScalarPatternMeaning? ScalarPatternOf(AstNode pattern) =>
-        _primary is not null
-            ? _primary.ScalarPatternOf(pattern) ?? (AllowsFallback(pattern) ? _fallback!.ScalarPatternOf(pattern) : null)
-            : _scalarPatterns.TryGetValue(pattern, out var meaning)
-                ? meaning
-                : _scalarPatternsAt.TryGetValue(SiteKey.Of(pattern), out meaning) ? meaning : null;
+        _scalarPatterns.TryGetValue(pattern, out var meaning)
+              ? meaning
+              : _scalarPatterns.TryGetAt((pattern), out meaning) ? meaning : null;
 
     internal void RecordScalarPattern(AstNode pattern, ScalarPatternMeaning meaning)
     {
-        _scalarPatterns[pattern] = meaning;
-        _scalarPatternsAt[SiteKey.Of(pattern)] = meaning;
+        _scalarPatterns.Set(pattern, meaning);
     }
 
     internal void RecordTransient(AstNode node, BoundType type) => _types[node] = type;
@@ -484,164 +341,122 @@ internal sealed class TypedModule
     internal void RecordUsedAtTwoTypes(AstNode value) => _usedAtTwoTypes.Add(value);
 
     internal bool UsedAtTwoTypes(AstNode value) =>
-        _primary is not null
-            ? _primary.UsedAtTwoTypes(value) || (AllowsFallback(value) && _fallback!.UsedAtTwoTypes(value))
-            : _usedAtTwoTypes.Contains(value);
+        _usedAtTwoTypes.Contains(value);
 
-    private readonly HashSet<AstNode> _operands = new(ByReference.Instance);
-    private readonly HashSet<SiteKey> _operandsAt = new();
+    private readonly NodeSet _operands = new();
 
     internal void RecordOperand(AstNode operand)
     {
-        _operands.Add(operand);
-        _operandsAt.Add(SiteKey.Of(operand));
+        _operands.Include(operand);
     }
 
     internal bool IsOperand(AstNode node) =>
-        _primary is not null
-            ? _primary.IsOperand(node) || (AllowsFallback(node) && _fallback!.IsOperand(node))
-            : _operands.Contains(node) || _operandsAt.Contains(SiteKey.Of(node));
+        _operands.Contains(node) || _operands.ContainsAt((node));
 
-    private readonly HashSet<AstNode> _ownTypeSeeds = new(ByReference.Instance);
-    private readonly HashSet<SiteKey> _ownTypeSeedsAt = new();
+    private readonly NodeSet _ownTypeSeeds = new();
 
     internal void RecordOwnTypeSeed(AstNode seed)
     {
-        _ownTypeSeeds.Add(seed);
-        _ownTypeSeedsAt.Add(SiteKey.Of(seed));
+        _ownTypeSeeds.Include(seed);
     }
 
     internal bool IsOwnTypeSeed(AstNode node) =>
-        _primary is not null
-            ? _primary.IsOwnTypeSeed(node) || (AllowsFallback(node) && _fallback!.IsOwnTypeSeed(node))
-            : _ownTypeSeeds.Contains(node) || _ownTypeSeedsAt.Contains(SiteKey.Of(node));
+        _ownTypeSeeds.Contains(node) || _ownTypeSeeds.ContainsAt((node));
 
-    private readonly HashSet<AstNode> _mappedResults = new(ByReference.Instance);
-    private readonly HashSet<SiteKey> _mappedResultsAt = new();
+    private readonly NodeSet _mappedResults = new();
 
     internal void RecordMappedResult(AstNode result)
     {
-        _mappedResults.Add(result);
-        _mappedResultsAt.Add(SiteKey.Of(result));
+        _mappedResults.Include(result);
     }
 
     internal bool IsMappedResult(AstNode node) =>
-        _primary is not null
-            ? _primary.IsMappedResult(node) || (AllowsFallback(node) && _fallback!.IsMappedResult(node))
-            : _mappedResults.Contains(node) || _mappedResultsAt.Contains(SiteKey.Of(node));
+        _mappedResults.Contains(node) || _mappedResults.ContainsAt((node));
 
-    private readonly Dictionary<AstNode, BoundType> _pins = new(ByReference.Instance);
+    private readonly NodeTable<BoundType> _pins = new();
 
     internal void RecordPin(LetStatement let, BoundType type)
     {
-        _pins[let] = type;
-        _pinsAt[SiteKey.Of(let)] = type;
+        _pins.Set(let, type);
         _pinnedValues.Add(let.Value);
     }
 
-    private readonly Dictionary<SiteKey, BoundType> _pinsAt = [];
 
     private readonly HashSet<AstNode> _pinnedValues = new(ByReference.Instance);
 
     internal bool IsPinnedValue(AstNode value) =>
-        _primary is not null
-            ? _primary.IsPinnedValue(value) || (AllowsFallback(value) && _fallback!.IsPinnedValue(value))
-            : _pinnedValues.Contains(value);
+        _pinnedValues.Contains(value);
 
     internal BoundType? PinOf(LetStatement let) =>
-        _primary is not null
-            ? _primary.PinOf(let) ?? (AllowsFallback(let) ? _fallback!.PinOf(let) : null)
-            : _pins.TryGetValue(let, out var type) || _pinsAt.TryGetValue(SiteKey.Of(let), out type) ? type : null;
+        _pins.TryGetValue(let, out var type) || _pins.TryGetAt((let), out type) ? type : null;
 
     internal void ForgetTransient(AstNode node) => _types.Remove(node);
 
     internal void ForgetRound(AstNode node)
     {
-        _types.Remove(node);
-        _typesAt.Remove(SiteKey.Of(node));
+        _types.Forget(node);
         _unslottedLists.Remove(SiteKey.Of(node));
         ForgetJoin(node);
         _readMerges.Remove(SiteKey.Of(node));
         _usedAtTwoTypes.Remove(node);
         _refusedPatternBinders.Remove(node);
         if (node is not LetStatement let) return;
-        _pins.Remove(let);
-        _pinsAt.Remove(SiteKey.Of(let));
+        _pins.Forget(let);
         _pinnedValues.Remove(let.Value);
     }
 
-    private readonly HashSet<AstNode> _unwraps = new(ByReference.Instance);
-    private readonly HashSet<SiteKey> _unwrapsAt = new();
+    private readonly NodeSet _unwraps = new();
 
     internal bool Unwraps(AstNode node) =>
-        _primary is not null
-            ? _primary.Unwraps(node) || (AllowsFallback(node) && _fallback!.Unwraps(node))
-            : _unwraps.Contains(node) || _unwrapsAt.Contains(SiteKey.Of(node));
+        _unwraps.Contains(node) || _unwraps.ContainsAt((node));
 
     internal void RecordUnwrap(AstNode node, bool unwraps)
     {
         if (unwraps)
         {
-            _unwraps.Add(node);
-            _unwrapsAt.Add(SiteKey.Of(node));
+            _unwraps.Include(node);
         }
         else
         {
-            _unwraps.Remove(node);
-            _unwrapsAt.Remove(SiteKey.Of(node));
+            _unwraps.Forget(node);
         }
     }
 
     internal void RecordConversion(AstNode node, Conversion conversion, BoundType? slot = null)
     {
-        _conversions[node] = conversion;
-        _conversionsAt[SiteKey.Of(node)] = conversion;
+        _conversions.Set(node, conversion);
         if (slot is null)
         {
-            _slots.Remove(node);
-            _slotsAt.Remove(SiteKey.Of(node));
+            _slots.Forget(node);
             return;
         }
-        _slots[node] = slot;
-        _slotsAt[SiteKey.Of(node)] = slot;
+        _slots.Set(node, slot);
     }
 
     internal BoundType? MisfitSlotAt(AstNode node) =>
-        _primary is not null
-            ? _primary.MisfitSlotAt(node) ?? (AllowsFallback(node) ? _fallback!.MisfitSlotAt(node) : null)
-            : _misfits.TryGetValue(node, out var slot) ? slot
-                : _misfitsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
+        _misfits.TryGetValue(node, out var slot) ? slot
+              : _misfits.TryGetAt((node), out slot) ? slot : null;
 
     internal void RecordMisfit(AstNode node, BoundType slot)
     {
-        _misfits[node] = slot;
-        _misfitsAt[SiteKey.Of(node)] = slot;
+        _misfits.Set(node, slot);
     }
 
     internal void ForgetMisfit(AstNode node)
     {
-        _misfits.Remove(node);
-        _misfitsAt.Remove(SiteKey.Of(node));
+        _misfits.Forget(node);
     }
 
-    private readonly Dictionary<AstNode, BoundType> _misfits = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, BoundType> _misfitsAt = new();
+    private readonly NodeTable<BoundType> _misfits = new();
 
-    private readonly Dictionary<AstNode, IReadOnlyList<RowSlot>> _rows = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, IReadOnlyList<RowSlot>> _rowsAt = new();
-    private readonly Dictionary<AstNode, RowSlot> _rowArguments = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, RowSlot> _rowArgumentsAt = new();
+    private readonly NodeTable<IReadOnlyList<RowSlot>> _rows = new();
+    private readonly NodeTable<RowSlot> _rowArguments = new();
 
     internal IReadOnlyList<RowSlot> RowSlotsOf(VerifyAssertion assertion)
     {
-        if (_primary is not null)
-        {
-            var found = _primary.RowSlotsOf(assertion);
-            return found.Count > 0 ? found : (AllowsFallback(assertion) ? _fallback!.RowSlotsOf(assertion) : []);
-        }
         return _rows.TryGetValue(assertion, out var slots)
             ? slots
-            : _rowsAt.TryGetValue(SiteKey.Of(assertion), out slots) ? slots : [];
+            : _rows.TryGetAt((assertion), out slots) ? slots : [];
     }
 
     internal IReadOnlyList<RowSlot> WrittenRowSlotsOf(VerifyAssertion assertion)
@@ -662,11 +477,9 @@ internal sealed class TypedModule
     }
 
     internal RowSlot? RowSlotOf(AstNode argument) =>
-        _primary is not null
-            ? _primary.RowSlotOf(argument) ?? (AllowsFallback(argument) ? _fallback!.RowSlotOf(argument) : null)
-            : _rowArguments.TryGetValue(argument, out var slot)
-                ? slot
-                : _rowArgumentsAt.TryGetValue(SiteKey.Of(argument), out slot) ? slot : null;
+        _rowArguments.TryGetValue(argument, out var slot)
+              ? slot
+              : _rowArguments.TryGetAt((argument), out slot) ? slot : null;
 
     internal RowSlot? RowSlotOf(VerifyAssertion assertion, AstNode argument) =>
         RowSlotOf(argument) ?? (argument is FieldAssignment ? null
@@ -678,24 +491,19 @@ internal sealed class TypedModule
         foreach (var (argument, slot) in slots)
         {
             list.Add(slot);
-            _rowArguments[argument] = slot;
-            _rowArgumentsAt[SiteKey.Of(argument)] = slot;
+            _rowArguments.Set(argument, slot);
         }
-        _rows[assertion] = list;
-        _rowsAt[SiteKey.Of(assertion)] = list;
+        _rows.Set(assertion, list);
     }
 
-    private readonly Dictionary<AstNode, (BranchJoin Join, BranchDisagreement? Disagreement)> _joins = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, (BranchJoin Join, BranchDisagreement? Disagreement)> _joinsAt = new();
+    private readonly NodeTable<(BranchJoin Join, BranchDisagreement? Disagreement)> _joins = new();
 
     internal BranchJoin? JoinAt(AstNode branch) => JoinEntry(branch)?.Join;
 
     private (BranchJoin Join, BranchDisagreement? Disagreement)? JoinEntry(AstNode branch) =>
-        _primary is not null
-            ? _primary.JoinEntry(branch) ?? (AllowsFallback(branch) ? _fallback!.JoinEntry(branch) : null)
-            : _joins.TryGetValue(branch, out var entry)
-                ? entry
-                : _joinsAt.TryGetValue(SiteKey.Of(branch), out entry) ? entry : null;
+        _joins.TryGetValue(branch, out var entry)
+              ? entry
+              : _joins.TryGetAt((branch), out entry) ? entry : null;
 
     internal IReadOnlyList<BranchDisagreement> DisagreementsBelow(AstNode value) =>
         [.. ResultFlow.OutermostBranches(value)
@@ -703,28 +511,21 @@ internal sealed class TypedModule
             .OfType<BranchDisagreement>()];
 
     internal (BoundType Agreeing, BoundType FirstEvidence)? RefusedInstance(AstNode construct) =>
-        _primary is not null
-            ? _primary.RefusedInstance(construct) ?? (AllowsFallback(construct) ? _fallback!.RefusedInstance(construct) : null)
-            : _refusedInstances.TryGetValue(construct, out var instance) ? instance
-                : _refusedInstancesAt.TryGetValue(SiteKey.Of(construct), out instance) ? instance : null;
+        _refusedInstances.TryGetValue(construct, out var instance) ? instance
+              : _refusedInstances.TryGetAt((construct), out instance) ? instance : null;
 
     internal void RecordRefusedInstance(AstNode construct, BoundType agreeing, BoundType firstEvidence)
     {
-        _refusedInstances[construct] = (agreeing, firstEvidence);
-        _refusedInstancesAt[SiteKey.Of(construct)] = (agreeing, firstEvidence);
+        _refusedInstances.Set(construct, (agreeing, firstEvidence));
     }
 
     internal bool HasNoSlot(AstNode list) =>
-        _primary is not null
-            ? _primary.HasNoSlot(list) || (AllowsFallback(list) && _fallback!.HasNoSlot(list))
-            : _unslottedLists.Contains(SiteKey.Of(list)) && !IsReadMerge(list);
+        _unslottedLists.Contains(SiteKey.Of(list)) && !IsReadMerge(list);
 
     internal void RecordReadMerge(AstNode value) => _readMerges.Add(SiteKey.Of(value));
 
     internal bool IsReadMerge(AstNode value) =>
-        _primary is not null
-            ? _primary.IsReadMerge(value) || (AllowsFallback(value) && _fallback!.IsReadMerge(value))
-            : _readMerges.Contains(SiteKey.Of(value));
+        _readMerges.Contains(SiteKey.Of(value));
 
     private readonly HashSet<SiteKey> _readMerges = new();
 
@@ -736,13 +537,11 @@ internal sealed class TypedModule
 
     private readonly HashSet<SiteKey> _unslottedLists = new();
 
-    private readonly Dictionary<AstNode, (BoundType, BoundType)> _refusedInstances = new(ByReference.Instance);
-    private readonly Dictionary<SiteKey, (BoundType, BoundType)> _refusedInstancesAt = new();
+    private readonly NodeTable<(BoundType, BoundType)> _refusedInstances = new();
 
     internal void RecordJoin(AstNode branch, BranchJoin join, BranchDisagreement? disagreement)
     {
-        _joins[branch] = (join, disagreement);
-        _joinsAt[SiteKey.Of(branch)] = (join, disagreement);
+        _joins.Set(branch, (join, disagreement));
         _unjudged.Remove(SiteKey.Of(branch));
     }
 
@@ -759,96 +558,86 @@ internal sealed class TypedModule
 
     internal void ForgetJoin(AstNode branch)
     {
-        _joins.Remove(branch);
-        _joinsAt.Remove(SiteKey.Of(branch));
+        _joins.Forget(branch);
         _unjudged.Remove(SiteKey.Of(branch));
     }
 
     internal void RecordSymbol(AstNode node, Symbol symbol)
     {
-        _symbols[node] = symbol;
-        _symbolsAt[SiteKey.Of(node)] = symbol;
+        _symbols.Set(node, symbol);
     }
 
     internal Symbol? PathHeadSymbolOf(QualifiedIdentifierExpr path) =>
-        _primary is not null
-            ? _primary.PathHeadSymbolOf(path) ?? (AllowsFallback(path) ? _fallback!.PathHeadSymbolOf(path) : null)
-            : _pathHeadsAt.TryGetValue(SiteKey.Of(path), out var symbol) ? symbol : null;
+        _pathHeadsAt.TryGetValue(SiteKey.Of(path), out var symbol) ? symbol : null;
 
     internal void RecordPathHead(QualifiedIdentifierExpr path, Symbol head) =>
         _pathHeadsAt[SiteKey.Of(path)] = head;
 
     internal BoundType? ReceiverOf(AstNode call) =>
-        _primary is not null
-            ? _primary.ReceiverOf(call) ?? (AllowsFallback(call) ? _fallback!.ReceiverOf(call) : null)
-            : _receivers.TryGetValue(call, out var receiver)
-                ? receiver
-                : _receiversAt.TryGetValue(SiteKey.Of(call), out receiver) ? receiver : null;
+        _receivers.TryGetValue(call, out var receiver)
+              ? receiver
+              : _receivers.TryGetAt((call), out receiver) ? receiver : null;
 
     internal void RecordReceiver(AstNode call, BoundType receiver)
     {
-        _receivers[call] = receiver;
-        _receiversAt[SiteKey.Of(call)] = receiver;
+        _receivers.Set(call, receiver);
     }
 
     private readonly Dictionary<AstNode, Symbol.Declaration> _receiverFunctions = new(ByReference.Instance);
 
     /// <summary>The function a receiver call applies, with the receiver as its first argument.</summary>
     internal Symbol.Declaration? ReceiverFunctionOf(AstNode call) =>
-        _primary is not null
-            ? _primary.ReceiverFunctionOf(call) ?? (AllowsFallback(call) ? _fallback!.ReceiverFunctionOf(call) : null)
-            : _receiverFunctions.TryGetValue(call, out var function) ? function : null;
+        _receiverFunctions.TryGetValue(call, out var function) ? function : null;
 
     internal void RecordReceiverFunction(AstNode call, Symbol.Declaration function) => _receiverFunctions[call] = function;
 
     internal BoundType? PathPrefixTypeOf(SourceLocation at, int parts) =>
-        _primary is not null
-            ? _primary.PathPrefixTypeOf(at, parts) ?? _fallback?.PathPrefixTypeOf(at, parts)
-            : _pathPrefixes.TryGetValue((at, parts), out var type) ? type : null;
+        _pathPrefixes.TryGetValue((at, parts), out var type) ? type : null;
 
     internal void RecordPathPrefix(SourceLocation at, int parts, BoundType type) =>
         _pathPrefixes[(at, parts)] = type;
 
     internal (int Parts, Symbol.Variant Case)? PathPrefixCaseOf(SourceLocation at) =>
-        _primary is not null
-            ? _primary.PathPrefixCaseOf(at) ?? _fallback?.PathPrefixCaseOf(at)
-            : _pathPrefixCases.TryGetValue(at, out var prefix) ? prefix : null;
+        _pathPrefixCases.TryGetValue(at, out var prefix) ? prefix : null;
 
     internal void RecordPathPrefixCase(SourceLocation at, int parts, Symbol.Variant variant) =>
         _pathPrefixCases[at] = (parts, variant);
 
     internal int? CaseMemberLackOf(SourceLocation at) =>
-        _primary is not null
-            ? _primary.CaseMemberLackOf(at) ?? _fallback?.CaseMemberLackOf(at)
-            : _caseMemberLacks.TryGetValue(at, out var member) ? member : null;
+        _caseMemberLacks.TryGetValue(at, out var member) ? member : null;
 
     internal void RecordCaseMemberLack(SourceLocation at, int member) =>
         _caseMemberLacks[at] = member;
 
     internal bool IsRejectionHead(SourceLocation at) =>
-        _primary is not null
-            ? _primary.IsRejectionHead(at) || (_fallback?.IsRejectionHead(at) ?? false)
-            : _rejectionHeads.Contains(at);
+        _rejectionHeads.Contains(at);
 
     internal void RecordRejectionHead(SourceLocation at) => _rejectionHeads.Add(at);
 
     internal (int Parts, BoundTypeIdentity.Declared Owner)? PathPrefixRejectionOf(SourceLocation at) =>
-        _primary is not null
-            ? _primary.PathPrefixRejectionOf(at) ?? _fallback?.PathPrefixRejectionOf(at)
-            : _pathPrefixRejections.TryGetValue(at, out var prefix) ? prefix : null;
+        _pathPrefixRejections.TryGetValue(at, out var prefix) ? prefix : null;
 
     internal void RecordPathPrefixRejection(SourceLocation at, int parts, BoundTypeIdentity.Declared owner) =>
         _pathPrefixRejections[at] = (parts, owner);
 
     internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type)
     {
-        _lambdaParameters[(lambda, 0)] = type;
-        _lambdaParametersAt[SiteKey.Of(lambda)] = type;
+        _lambdaParameters.Set(lambda, type);
     }
 
     internal void ReportHole(Diagnostic diagnostic, AstNode root, IReadOnlyList<AstNode> causes, bool besideJoins = false,
         AstNode? branchJoin = null) =>
         _holes.Add((diagnostic, root, causes, besideJoins, branchJoin));
+
+    private readonly Dictionary<AstNode, IReadOnlyList<BoundSite>> _scopes = new(ByReference.Instance);
+
+    /// <summary>Keeps the sites of <paramref name="root"/> as the typing walk last saw them, so the scope at a node is
+    /// read without walking the root again.</summary>
+    internal void RecordScopes(AstNode root, IReadOnlyList<BoundSite> sites) => _scopes[root] = sites;
+
+    /// <summary>The sites the typing walk saw under <paramref name="root"/>; none when it typed no such root.</summary>
+    internal IReadOnlyList<BoundSite> ScopesOf(AstNode root) =>
+        _scopes.TryGetValue(root, out var sites) ? sites : [];
 
     internal void RetractHoles(AstNode root) => _holes.RemoveAll(hole => ReferenceEquals(hole.Root, root));
 
@@ -873,14 +662,65 @@ internal sealed class TypedModule
         public int GetHashCode(AstNode obj) => RuntimeHelpers.GetHashCode(obj);
     }
 
-    private sealed class LambdaKey : IEqualityComparer<(LambdaExpr Lambda, int Index)>
+    /// <summary>A fact per node, kept on the node itself and at its place. <see cref="Set"/> and
+    /// <see cref="Forget"/> write both; the indexer and <see cref="Remove"/> only the node.</summary>
+    private sealed class NodeTable<T> : IEnumerable<KeyValuePair<AstNode, T>>
     {
-        public static readonly LambdaKey Instance = new();
+        private readonly Dictionary<AstNode, T> _byNode = new(ByReference.Instance);
+        private readonly Dictionary<SiteKey, T> _bySite = new();
 
-        public bool Equals((LambdaExpr Lambda, int Index) x, (LambdaExpr Lambda, int Index) y) =>
-            ReferenceEquals(x.Lambda, y.Lambda) && x.Index == y.Index;
+        public T this[AstNode node] { set => _byNode[node] = value; }
 
-        public int GetHashCode((LambdaExpr Lambda, int Index) obj) =>
-            RuntimeHelpers.GetHashCode(obj.Lambda) ^ obj.Index;
+        public IEnumerable<T> Values => _byNode.Values;
+
+        public void Set(AstNode node, T value)
+        {
+            _byNode[node] = value;
+            _bySite[SiteKey.Of(node)] = value;
+        }
+
+        public void Forget(AstNode node)
+        {
+            _byNode.Remove(node);
+            _bySite.Remove(SiteKey.Of(node));
+        }
+
+        public bool Remove(AstNode node) => _byNode.Remove(node);
+
+        public bool TryGetValue(AstNode node, out T value) => _byNode.TryGetValue(node, out value!);
+
+        public bool TryGetAt(AstNode node, out T value) => _bySite.TryGetValue(SiteKey.Of(node), out value!);
+
+        public bool ContainsKey(AstNode node) => _byNode.ContainsKey(node);
+
+        public bool ContainsAt(AstNode node) => _bySite.ContainsKey(SiteKey.Of(node));
+
+        public IEnumerator<KeyValuePair<AstNode, T>> GetEnumerator() => _byNode.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>A mark per node, kept on the node itself and at its place.</summary>
+    private sealed class NodeSet
+    {
+        private readonly HashSet<AstNode> _byNode = new(ByReference.Instance);
+        private readonly HashSet<SiteKey> _bySite = new();
+
+        public void Include(AstNode node)
+        {
+            _byNode.Add(node);
+            _bySite.Add(SiteKey.Of(node));
+        }
+
+        public void Forget(AstNode node)
+        {
+            _byNode.Remove(node);
+            _bySite.Remove(SiteKey.Of(node));
+        }
+
+        public bool Contains(AstNode node) => _byNode.Contains(node);
+
+        public bool ContainsAt(AstNode node) => _bySite.Contains(SiteKey.Of(node));
     }
 }
+

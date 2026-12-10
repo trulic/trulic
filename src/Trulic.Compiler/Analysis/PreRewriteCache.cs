@@ -115,8 +115,8 @@ internal static class PreRewriteCache
                 BareVariants.None, BareConstructions.None, GuardedPaths.None);
         }
 
-        var table = existingTable ?? BuildSymbolTable(module, lookup);
-        var preAnalysis = baseModuleAnalysis?.WithRewrittenSingleFunction(module, scope, replacedFunction, paramsPermuted);
+        var table = existingTable ?? SymbolTable.ForModule(module, lookup);
+        var preAnalysis = baseModuleAnalysis?.WithSingleFunction(module, scope, replacedFunction, paramsPermuted);
         var firstRewritten = UfcsRewriter.RewriteModuleWithAnalysis(
             module, table, allModules: scope, moduleLookup: lookup,
             calleeEmits: calleeEmits,
@@ -125,7 +125,7 @@ internal static class PreRewriteCache
             out var firstCodeGenSensitive);
         var scopeWithFirst = ReplaceInScope(scope, module, firstRewritten);
         var firstAnalysis = baseModuleAnalysis is not null
-            ? baseModuleAnalysis.WithRewrittenSingleFunction(firstRewritten, scopeWithFirst, replacedFunction, paramsPermuted)
+            ? baseModuleAnalysis.WithSingleFunction(firstRewritten, scopeWithFirst, replacedFunction, paramsPermuted)
             : ModuleAnalysis.Build(firstRewritten, scopeWithFirst);
 
         var firstScanMod = onlyDeclarationIndex >= 0
@@ -159,7 +159,7 @@ internal static class PreRewriteCache
                 onlyDeclarationIndex: onlyDeclarationIndex);
             var scopeWithSecond = ReplaceInScope(scope, module, secondRewritten);
             var secondAnalysis = baseModuleAnalysis is not null
-                ? baseModuleAnalysis.WithRewrittenSingleFunction(secondRewritten, scopeWithSecond, replacedFunction, paramsPermuted)
+                ? baseModuleAnalysis.WithSingleFunction(secondRewritten, scopeWithSecond, replacedFunction, paramsPermuted)
                 : ModuleAnalysis.Build(secondRewritten, scopeWithSecond);
             var secondScanMod = onlyDeclarationIndex >= 0
                 ? secondRewritten with { Declarations = [secondRewritten.Declarations[onlyDeclarationIndex]] }
@@ -173,28 +173,6 @@ internal static class PreRewriteCache
         return new PreRewriteResolutions(
             bareVariants, bareConstructs, guarded, reusableFirst,
             reusableFirst is null || firstCodeGenSensitive);
-    }
-
-    internal static SymbolTable BuildSymbolTable(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? lookup)
-    {
-        var table = new SymbolTable(module.Name);
-        table.Register(module);
-        if (lookup is not null)
-        {
-            foreach (var import in module.Imports)
-            {
-                if (string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
-                    || !lookup.TryGetValue(import.ModulePath, out var imported))
-                {
-                    continue;
-                }
-                var source = new SymbolTable(imported.Name);
-                source.Register(imported);
-                table.ImportFrom(source, import);
-            }
-        }
-        return table;
     }
 
     private static ModuleDecl[] NormalizeScope(

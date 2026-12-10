@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -15,10 +16,10 @@ public static class TemporalScaling
         var shapes = new Dictionary<TemporalMembers.Site, string>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
                 var binary = (BinaryExpr)site.Node;
-                var (left, right) = ExpressionTypes.OperandBaseTypes(
+                var (left, right) = HirReader.After.OperandBaseTypes(
                     binary, site.Scope, analysis);
                 if (TemporalArithmetic.Classify("*", left, right)
                     is not { IsTemporal: true, Result: "Duration" })

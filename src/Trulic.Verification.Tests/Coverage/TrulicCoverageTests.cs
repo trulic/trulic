@@ -580,8 +580,8 @@ public class TrulicCoverageTests : IDisposable
     /// <summary>
     /// A guarded arm the emitter drops after a Boolean pair leaves no guard
     /// side that falls off the match: the emitted site records no such arm.
-    /// Asked of the written tree with no site, which lacks the Boolean
-    /// annotation, the arm is the last kept one, so its false side falls off.
+    /// Asked of the written tree with no site, the typing reads the subject as
+    /// a Boolean too, so the arm is dropped there as well.
     /// </summary>
     [Fact]
     public void FallOffOutcomes_ReadTheArmsTheEmittedSiteRecords()
@@ -606,10 +606,9 @@ public class TrulicCoverageTests : IDisposable
         var module = Assert.Single(run.Modules);
         var fn = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single();
         var analysis = Compiler.Analysis.ModuleAnalysis.Build(module, run.Modules);
-        var guard = new Compiler.Ast.SourceLocation(12, 12);
 
         Assert.Empty(FallOffOutcomes.Of(fn, analysis, run.BranchTables["Test.FallOff.Pick"]));
-        Assert.Equal(new[] { OutcomeKey.At(guard, Compiler.Lowering.BranchSiteKind.Guard, 0) }, FallOffOutcomes.Of(fn, analysis, []));
+        Assert.Empty(FallOffOutcomes.Of(fn, analysis, []));
     }
 
     /// <summary>
@@ -1814,8 +1813,8 @@ public class TrulicCoverageTests : IDisposable
                   ],
                   "CrossCheck": {
                     "Kind": "Confirmed",
-                    "Detail": "sampled 101 cases, seed 0x61A051AF6C0DBA3C, no counter-example",
-                    "Cases": 101
+                    "Detail": "sampled 89 cases, seed 0x604BEE372A65A0C, no counter-example",
+                    "Cases": 89
                   }
                 }
                 """.Replace("SOURCE_FILE", System.Text.Json.JsonEncodedText.Encode(path).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n"),

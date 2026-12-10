@@ -6,5 +6,5 @@ namespace Trulic.Compiler.Hir;
 internal static class HirNames
 {
     /// <summary>A name that starts lowercase names a value, so in a pattern it binds.</summary>
-    public static bool IsValueName(string name) => ExpressionTypes.IsValueName(name);
+    public static bool IsValueName(string name) => HirReader.IsValueName(name);
 }

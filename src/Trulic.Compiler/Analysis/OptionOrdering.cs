@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -73,7 +74,7 @@ internal static class OptionOrdering
             return "the payload types differ";
         if (Payload(leftPayload, analysis) is not null)
             return Refusal(leftPayload, rightPayload, analysis);
-        return ExpressionTypes.Orders(leftPayload, analysis)
+        return HirReader.Orders(leftPayload, analysis)
             ? null
             : $"{MapEntry.Spell(leftPayload)} has no order";
     }

@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -47,14 +48,14 @@ public static class GenericCheckVisibilityAnalyzer
         foreach (var root in CodeRootEnumerator.Enumerate(module, decl, analysis.BuiltOver))
         {
             if (root.Kind is not (CodeRootKind.CheckCondition or CodeRootKind.TransitionGuard or CodeRootKind.RejectionPayload)) continue;
-            foreach (var site in BoundSites.Collect(root, analysis, node => node is BinaryExpr binary
+            foreach (var site in HirReader.After.Collect(root, analysis, node => node is BinaryExpr binary
                          && (OrderingOperators.Contains(binary.Operator)
                              || ArithmeticOperators.Contains(binary.Operator))))
             {
                 var binary = (BinaryExpr)site.Node;
                 foreach (var operand in new[] { binary.Left, binary.Right })
                 {
-                    if (ExpressionTypes.Read(
+                    if (HirReader.After.Read(
                             operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
                         is { Identity: BoundTypeIdentity.TypeParameter parameter }
                         && parameter.DeclarationName == name)

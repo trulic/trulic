@@ -15,7 +15,6 @@ internal sealed class BoundModule
 {
     private readonly Dictionary<AstNode, BoundNode> _bySyntax;
     private readonly Dictionary<AstNode, BoundExpr> _slotted;
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<MatchExpr, MatchExpr> _decidedMatches = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, BoundModule> _foreign =
         new(ModuleIdentity.Instance);
     private readonly IReadOnlyDictionary<SourceLocation, BoundExpr> _rootValues;
@@ -41,15 +40,19 @@ internal sealed class BoundModule
         _diagnostics = new(diagnostics);
         ReferencedTypes = referencedTypes;
         Analysis = analysis;
+        Facts = analysis.Facts;
         _bySyntax = bySyntax;
         _slotted = slotted;
         _rootValues = rootValues;
         _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)]);
-        _scopes = new(() => BoundScopes.Of(analysis));
+        _scopes = new(() => BoundScopes.Of(Facts, analysis));
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
     }
 
     public ModuleDecl Syntax { get; }
+
+    /// <summary>What the binder's typing pass decided at each node of this module.</summary>
+    internal BoundFacts Facts { get; }
 
     public string Name => Syntax.Name;
 
@@ -138,7 +141,7 @@ internal sealed class BoundModule
     }
 
     /// <summary>The rejection handling of a <c>match</c> over a call that rejects, or null when its arms take values.</summary>
-    public RejectionHandling? HandlingOf(MatchExpr match) => (Node(match) as BoundMatch)?.Handling;
+    public RejectionHandling? HandlingOf(MatchExpr match) => (Node(match) as BoundMatch)?.Handled;
 
     /// <summary>The function a receiver call such as <c>n.Double()</c> names, with the arguments it passes in the
     /// function's parameter order, the receiver first; null when <paramref name="call"/> is not a receiver call of a
@@ -155,48 +158,26 @@ internal sealed class BoundModule
 
     /// <summary>The arms of <paramref name="match"/> a value can reach, each with its written index.</summary>
     public IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        MatchArmSubsumption.LiveArms(Decided(match), Analysis);
+        MatchArmSubsumption.LiveArms(match, Analysis);
 
     /// <summary>Whether the unguarded arms of <paramref name="match"/> take every value of its subject, given the cases
     /// of the union it meets.</summary>
     public bool ClosedByUnguardedArms(
-        MatchExpr match, IReadOnlyCollection<string>? subjectVariants, MatchArmSubsumption.CoverageDomain? subjectDomain = null)
+        MatchExpr match, IReadOnlyCollection<string>? subjectVariants, CoverageDomain? subjectDomain = null)
     {
-        var decided = Decided(match);
         return MatchArmSubsumption.ClosedByUnguardedArms(
-            decided, subjectVariants, decided.SubjectIsBoolean,
-            subjectDomain: subjectDomain ?? decided.CoverageDomain as MatchArmSubsumption.CoverageDomain, analysis: Analysis);
+            match, subjectVariants, subjectIsBoolean: false,
+            subjectDomain: subjectDomain ?? MatchArmSubsumption.DecisionOf(match, Analysis).Coverage, analysis: Analysis);
     }
 
     /// <summary>Whether the guards of <paramref name="match"/> decide which arm its subject takes.</summary>
     public bool GuardCoverOwns(MatchExpr match, GuardCoverSubject subject) =>
-        MatchArmSubsumption.GuardCoverOwns(Decided(match), subject, Analysis);
+        MatchArmSubsumption.GuardCoverOwns(match, subject, Analysis);
 
     /// <summary>The names other than the subject the guards of <paramref name="match"/> read at <paramref name="site"/>.</summary>
     public IReadOnlyList<string> GuardCoverOtherNames(
         MatchExpr match, GuardCoverSubject subject, BoundSite site) =>
-        MatchArmSubsumption.GuardCoverOtherNames(Decided(match), subject, site, Analysis);
-
-    /// <summary><paramref name="match"/> with what the typing decides about its arms, the form
-    /// <see cref="MatchArmSubsumption"/> reads: its rejection handling, whether its subject is a <c>Boolean</c> or a
-    /// scalar whose members its arms read, and the domain its subject's base type covers.</summary>
-    private MatchExpr Decided(MatchExpr match) =>
-        _decidedMatches.GetValue(match, written =>
-        {
-            var handling = HandlingOf(written);
-            var subject = Expression(written.Subject)?.Type;
-            var subjectBase = subject is null ? null : Analysis.ResolveBaseType(subject)?.Base;
-            return written with
-            {
-                Handling = handling,
-                SubjectIsBoolean = subjectBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" }, TypeArguments.Count: 0 },
-                SubjectIsScalar = handling is null && subjectBase is not null
-                    && ScalarMemberPatterns.ScalarOf(subjectBase, Analysis) is not null,
-                CoverageDomain = handling is null && subjectBase is not null
-                    ? TransitionAnalyzer.CoverageDomainOf(subjectBase, Analysis)
-                    : null,
-            };
-        });
+        MatchArmSubsumption.GuardCoverOtherNames(match, subject, site, Analysis);
 
     /// <summary>The typed IR of the module that declares <paramref name="syntax"/>: this module, or the module of
     /// another type whose check a value of this module enters.</summary>
@@ -214,19 +195,19 @@ internal sealed class BoundModule
     /// it establishes: the names in scope with their types, the conditions that hold on the path, and the values of
     /// the <c>let</c>s and binders above it.</summary>
     public IReadOnlyList<BoundSite> SitesIn(CodeRoot root, Func<AstNode, bool> select) =>
-        BoundSites.Collect(root, Analysis, select);
+        HirReader.After.Collect(root, Analysis, select);
 
     /// <summary>The names <paramref name="root"/> binds below itself: its <c>let</c>s, lambda parameters and pattern
     /// binders.</summary>
     public ISet<string> BindersUnder(AstNode root, IReadOnlyDictionary<string, string> scope) =>
-        BoundSites.BindersUnder(root, scope, Analysis);
+        HirReader.After.BindersUnder(root, scope, Analysis);
 
     /// <summary>A decision-table column <paramref name="input"/> read at a site with <paramref name="scope"/>: the type
     /// name it is declared with, and the column as written for a label. A <c>self.</c> field read names the field.</summary>
     public (string? TypeName, string Label) TableColumn(AstNode input, IReadOnlyDictionary<string, string> scope)
     {
-        var node = ExpressionTypes.PeelValueAccess(input, scope, Analysis);
-        return (ExpressionTypes.TypeNameOf(node, scope, Analysis), ExpressionTypes.DescribeInput(node));
+        var node = HirReader.After.PeelValueAccess(input, scope, Analysis);
+        return (HirReader.After.TypeNameOf(node, scope, Analysis), HirReader.DescribeInput(node));
     }
 
     public BoundPattern? Pattern(AstNode syntax) => Node(syntax) as BoundPattern;
@@ -240,7 +221,18 @@ internal sealed class BoundModule
     /// in scope, so two names written at one place, as a rewrite writes them, keep their own types.</summary>
     public BoundType? PathPrefixTypeOf(QualifiedIdentifierExpr path, int parts) =>
         (parts == 1 && ScopeAt(path) is { } scope ? NamedType(scope, path.Parts[0]) : null)
-        ?? Analysis.Typed.PathPrefixTypeOf(path.Location, parts);
+        ?? Facts.PathPrefixTypeOf(path.Location, parts);
+
+    /// <summary>The case the first parts of <paramref name="path"/> name, such as <c>Code.Low</c> in
+    /// <c>Code.Low.Message</c>, with the error that declares it; null when no prefix names a case.</summary>
+    public (int Parts, BoundVariantSymbol Case)? PathPrefixCaseOf(QualifiedIdentifierExpr path)
+    {
+        if (Facts.PathPrefixCaseOf(path.Location) is not { } prefix)
+            return null;
+        var @case = new BoundVariantSymbol(prefix.Case.Owner, prefix.Case.Name);
+        var named = new QualifiedIdentifierExpr([.. path.Parts.Take(prefix.Parts)], path.Location);
+        return (prefix.Parts, HirBinder.WrittenErrorOwner(@case, named, Analysis) is { } owner ? @case with { Owner = owner } : @case);
+    }
 
     private BoundType? NamedType(BoundScope scope, string name) =>
         scope.BoundTypes.TryGetValue(name, out var bound) ? bound
@@ -300,7 +292,7 @@ internal sealed class BoundModule
     /// <summary>The type of <paramref name="member"/> on a value of <paramref name="owner"/>, including the
     /// <c>Value</c> of an alias.</summary>
     public BoundType? MemberTypeOf(BoundType owner, string member) =>
-        Analysis.MemberTypeOf(owner, member) ?? ExpressionTypes.AliasValue(owner, member, Analysis);
+        Analysis.MemberTypeOf(owner, member) ?? HirReader.AliasValue(owner, member, Analysis);
 
     /// <summary>Every <c>let</c> written without a type, with the type it has, in source order.</summary>
     public IEnumerable<BoundLet> UnannotatedLets() =>

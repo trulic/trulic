@@ -223,7 +223,7 @@ internal static partial class LandingProofGenerator
                 ? hir.SymbolOf(path) ?? hir.PathHeadOf(path)
                 : hir.SymbolOf(guard);
             var local = symbol is BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
-                or BoundForallBinderSymbol or BoundFieldSymbol or BoundMemberSymbol;
+                or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol or BoundMemberSymbol;
             if (string.Equals(hir.Analysis.Module.Name, declaring.Name, StringComparison.Ordinal))
                 return !local;
             return symbol switch

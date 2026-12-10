@@ -7,8 +7,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Hir;
 
-/// <summary>The scope at each node of a module's expression roots, from one scope walk over the module the binder
-/// typed. Decorating clauses are that module's own nodes, so one walk reaches them.</summary>
+/// <summary>The scope at each node of a module's expression roots, as the binder's typing walk last saw it. Decorating
+/// clauses are that module's own nodes, so the walk reached them.</summary>
 internal sealed class BoundScopes
 {
     private readonly Dictionary<AstNode, BoundScope> _byNode = new(ByReference.Instance);
@@ -16,11 +16,11 @@ internal sealed class BoundScopes
 
     private BoundScopes() { }
 
-    public static BoundScopes Of(ModuleAnalysis analysis)
+    public static BoundScopes Of(BoundFacts facts, ModuleAnalysis analysis)
     {
         var scopes = new BoundScopes();
         foreach (var root in ExpressionRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver))
-            foreach (var site in BoundSites.Collect(root, analysis, static _ => true))
+            foreach (var site in facts.ScopesOf(root.Node))
             {
                 var scope = new BoundScope(site.Types, site.BoundTypes, site.Binders);
                 if (!scopes._byNode.ContainsKey(site.Node))

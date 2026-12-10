@@ -76,7 +76,7 @@ public static partial class DocSystemBuilder
                 .OrderBy(d => d.Target.Module, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)
                 .ThenBy(d => d.Target.Name, StringComparer.Ordinal)
                 .Select(d => new DocReferenceEdge(d.Target.Module, d.Target.Name, d.UsedBy, d.Target.Kind))],
-            [.. GovernanceViews.BuildRequirements(modules).Select(entry => Requirement(entry, built))],
+            [.. GovernanceViews.BuildRequirements(modules, module => context.EnteredOf(module)).Select(entry => Requirement(entry, built))],
             [.. GovernanceViews.BuildTagGovernance(modules).Select(TagGovernance)],
             context.Config.Trackers);
         return new DocBuild(system, diagnostics);
@@ -123,6 +123,9 @@ public static partial class DocSystemBuilder
         /// and relationship of the build reads.</summary>
         public BoundModule HirOf(ModuleDecl module) =>
             _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBinder.Bind(module, Modules);
+
+        /// <summary>The state each transition arrow of <paramref name="module"/> enters, as its typing reads it.</summary>
+        public TransitionTargets.EnteredCases EnteredOf(ModuleDecl module) => TransitionTargets.EnteredCasesOf(HirOf(module).Analysis);
 
         private static Dictionary<AstNode, BoundModule> HirByModule(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<BoundModule> hir)
         {

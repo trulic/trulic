@@ -20,13 +20,14 @@ public static partial class DocSystemBuilder
         var diagnostics = scope.DiagnosticsOf(host);
         var run = scope.Context.Run;
 
+        var entered = TransitionTargets.EnteredCasesOf(scope.Analysis);
         var states = TransitionFacts.StatesOf(statusUnion);
-        var graph = TransitionGraph.Of(transitions, statusUnion);
+        var graph = TransitionGraph.Of(transitions, statusUnion, entered);
 
         var shown = TransitionDecoration.Displayed(transitions, statusUnion);
         var drawn = TransitionDecoration.Displayed(transitions, statusUnion, creation: true);
 
-        ValidateStates(drawn, transitions, statusUnion, states, diagnostics);
+        ValidateStates(drawn, transitions, statusUnion, states, entered, diagnostics);
         CheckTransitionTrackers(scope.Context, shown, transitions, diagnostics);
 
         // On a union's own block a row's subject is a state of that union.
@@ -51,12 +52,12 @@ public static partial class DocSystemBuilder
                 group.Union.Format(),
                 scope.Context.Inferred.FactErrorOf(scope.Name, group),
                 TransitionFacts.VariantsNamed(group).ToList(),
-                FactMembers(scope.Context, group, factStates, $"{anchorBase}/handles/{group.Union.Name}", target, run.Claims?.UncertifiedArrows)))],
+                FactMembers(scope.Context, group, factStates, $"{anchorBase}/handles/{group.Union.Name}", target, run.Claims?.UncertifiedArrows, entered)))],
             transitions.InitRecord?.Select(PathValue).ToList(),
             transitions.WholeRecord,
             transitions.WholeRecord ? RecordCommands(scope.Context, transitions, anchorBase) : [],
             transitions.Capabilities.ToList(),
-            Edges(scope.Context, drawn, transitions, states, anchorBase),
+            Edges(scope.Context, drawn, transitions, states, anchorBase, entered),
             [.. shown.Entries
                 .Where(entry => entry.OtherwiseRejects is not null)
                 .SelectMany(entry => TransitionChains.OpenSources(entry).Select(source => new DocOtherwise(
@@ -72,23 +73,24 @@ public static partial class DocSystemBuilder
             foralls,
             TransitionDecoration.Decorates(transitions) ? statusUnion.Name : null,
             states,
-            transitions.StartState,
+            entered.StartStateOf(transitions),
             [.. transitions.Entries
                 .Where(entry => entry.Doc is not null)
                 .Select(entry => new DocTransitionNote(entry.Name, DocCommentNormalizer.Normalize(entry.Doc!.Text)))],
-            Rationale(shown),
+            Rationale(shown, entered),
             [.. shown.Entries.SelectMany(entry => entry.Arrows
                 .Where(arrow => arrow.Fulfills.Count > 0)
-                .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow), arrow.Fulfills.ToList())))]);
+                .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow, entered), arrow.Fulfills.ToList())))]);
 
-        return (docGraph, transitions.WholeRecord ? null : Coverage(scope.Context, shown, states, target, run, owner, anchorBase));
+        return (docGraph, transitions.WholeRecord ? null : Coverage(scope.Context, shown, states, target, run, owner, anchorBase, entered));
     }
 
     private static DocPathValue PathValue(FieldAssignment assignment) =>
         new(string.Join(".", assignment.Path), TrulicExpressionFormatter.Format(assignment.Value));
 
     private static List<DocTransitionEdge> Edges(
-        Context context, TransitionsBlock drawn, TransitionsBlock transitions, IReadOnlyList<string> states, string anchorBase)
+        Context context, TransitionsBlock drawn, TransitionsBlock transitions, IReadOnlyList<string> states, string anchorBase,
+        TransitionTargets.EnteredCases entered)
     {
         var edges = new List<DocTransitionEdge>();
         foreach (var entry in drawn.Entries)
@@ -98,7 +100,7 @@ public static partial class DocSystemBuilder
                 var sources = arrow.FromInit ? arrow.SourceVariants.Prepend(TransitionGraph.Entry) : arrow.SourceVariants;
                 foreach (var source in sources)
                 {
-                    var to = arrow.TargetVariant is { } entered ? EnteredState(arrow, entered) : source;
+                    var to = arrow.TargetVariant is { } target ? EnteredState(arrow, target, entered) : source;
                     edges.Add(new DocTransitionEdge(
                         source,
                         to,
@@ -109,7 +111,7 @@ public static partial class DocSystemBuilder
                         Docs(entry.Doc),
                         arrow.StatedRationale,
                         entry.StatedRationale,
-                        Checks(context, arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to)}", aliasName: null),
+                        Checks(context, arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to, entered)}", aliasName: null),
                         arrow.Fulfills.ToList()));
                 }
             }
@@ -118,13 +120,13 @@ public static partial class DocSystemBuilder
         {
             foreach (var arrow in fact.Arrows)
             {
-                if (arrow.TargetVariant is not { } entered)
+                if (arrow.TargetVariant is not { } target)
                     continue;
                 foreach (var source in TransitionChains.FactArmSources(group, fact.Name, arrow, states))
                 {
                     edges.Add(new DocTransitionEdge(
                         source,
-                        EnteredState(arrow, entered),
+                        EnteredState(arrow, target, entered),
                         false,
                         fact.Name,
                         TransitionCoverage.SourcePattern(arrow, source),
@@ -140,12 +142,12 @@ public static partial class DocSystemBuilder
         return edges;
     }
 
-    private static string EnteredState(TransitionArrow arrow, AstNode target) =>
-        arrow.EnteredCase ?? TransitionGraph.ResolveVariantName(target);
+    private static string EnteredState(TransitionArrow arrow, AstNode target, TransitionTargets.EnteredCases entered) =>
+        entered.Of(arrow) ?? TransitionGraph.ResolveVariantName(target);
 
     private static List<DocFact> FactMembers(
         Context context, HandlesGroup group, IReadOnlyList<string>? states, string anchorBase,
-        string target, IReadOnlyCollection<string>? uncertifiedArrows)
+        string target, IReadOnlyCollection<string>? uncertifiedArrows, TransitionTargets.EnteredCases entered)
     {
         var ordinal = new Dictionary<string, int>(StringComparer.Ordinal);
         var facts = new List<DocFact>();
@@ -171,7 +173,7 @@ public static partial class DocSystemBuilder
                     arrow.FromInit ? [TransitionGraph.Entry] : taken.ToList(),
                     arrow.FromAny,
                     patterns,
-                    arrow.TargetVariant is { } entered ? EnteredState(arrow, entered) : null,
+                    arrow.TargetVariant is { } written ? EnteredState(arrow, written, entered) : null,
                     arrow.TargetVariant is null && arrow.WithUpdates.Count == 0,
                     [.. arrow.WithUpdates.Select(PathValue)],
                     arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null,
@@ -245,7 +247,7 @@ public static partial class DocSystemBuilder
                 entry.OtherwiseRejects is { } otherwise ? DocRejections.Text(otherwise, context.RejectionErrors) : null);
         })];
 
-    private static List<DocTransitionRationale> Rationale(TransitionsBlock shown)
+    private static List<DocTransitionRationale> Rationale(TransitionsBlock shown, TransitionTargets.EnteredCases entered)
     {
         var lines = new List<DocTransitionRationale>();
         foreach (var entry in shown.Entries)
@@ -254,23 +256,24 @@ public static partial class DocSystemBuilder
                 lines.Add(new DocTransitionRationale(entry.Name, null, stated));
             foreach (var arrow in entry.Arrows)
                 if (arrow.StatedRationale is { } why)
-                    lines.Add(new DocTransitionRationale(entry.Name, GovernanceViews.FormatArrow(arrow), why));
+                    lines.Add(new DocTransitionRationale(entry.Name, GovernanceViews.FormatArrow(arrow, entered), why));
         }
         foreach (var group in shown.Handles)
             foreach (var fact in group.Facts)
                 foreach (var arrow in fact.Arrows)
                     if (arrow.StatedRationale is { } why)
-                        lines.Add(new DocTransitionRationale($"{group.Union.Name}.{fact.Name}", GovernanceViews.FormatArrow(arrow), why));
+                        lines.Add(new DocTransitionRationale($"{group.Union.Name}.{fact.Name}", GovernanceViews.FormatArrow(arrow, entered), why));
         return lines;
     }
 
     private static DocTransitionCoverage? Coverage(
-        Context context, TransitionsBlock shown, IReadOnlyList<string> states, string target, DocRunFacts run, (UnionDecl Decl, string Target)? owner, string anchorBase)
+        Context context, TransitionsBlock shown, IReadOnlyList<string> states, string target, DocRunFacts run, (UnionDecl Decl, string Target)? owner, string anchorBase,
+        TransitionTargets.EnteredCases entered)
     {
         var commands = TransitionCoverage.Commands(shown);
         if (commands.Count == 0 || states.Count == 0)
             return null;
-        var cells = TransitionCoverage.Cells(shown, states, target, run.Claims?.UncertifiedArrows, owner, run.Evidence, context.RejectionErrors)
+        var cells = TransitionCoverage.Cells(shown, states, target, entered, run.Claims?.UncertifiedArrows, owner, run.Evidence, context.RejectionErrors)
             .Select(cell => new DocCoverageCell(
                 cell.State,
                 cell.Command,
@@ -286,7 +289,7 @@ public static partial class DocSystemBuilder
 
     private static void ValidateStates(
         TransitionsBlock drawn, TransitionsBlock transitions, UnionDecl statusUnion, IReadOnlyList<string> states,
-        List<Diagnostic> diagnostics)
+        TransitionTargets.EnteredCases entered, List<Diagnostic> diagnostics)
     {
         if (drawn.WholeRecord
             || (drawn.Entries.Count == 0 && drawn.Never.Count == 0 && drawn.Handles.Count == 0)
@@ -303,19 +306,19 @@ public static partial class DocSystemBuilder
                     location));
         }
 
-        if (drawn.StartState is not null && drawn.InitState is { } init)
+        if (drawn.InitState is { } init)
             Validate(init, "start", drawn.InitLocation ?? drawn.Location);
         foreach (var arrow in drawn.Entries.SelectMany(entry => entry.Arrows))
         {
             if (arrow.TargetVariant is not { } target)
                 continue;
-            Validate(EnteredState(arrow, target), "target", arrow.Location);
+            Validate(EnteredState(arrow, target, entered), "target", arrow.Location);
             foreach (var source in arrow.SourceVariants)
                 Validate(source, "source", arrow.Location);
         }
         foreach (var arrow in drawn.Handles.SelectMany(group => group.Facts).SelectMany(fact => fact.Arrows))
             if (arrow.TargetVariant is { } target)
-                Validate(EnteredState(arrow, target), "target", arrow.Location);
+                Validate(EnteredState(arrow, target, entered), "target", arrow.Location);
         foreach (var claim in drawn.Never)
         {
             Validate(claim.TargetVariant, "target", claim.Location);

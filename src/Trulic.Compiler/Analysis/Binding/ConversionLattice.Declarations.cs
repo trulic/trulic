@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -177,7 +178,7 @@ internal static partial class ConversionLattice
             return null;
         }
         if (depth == 0 || ElementCase(value, slot, analysis) is not null
-            || ExpressionTypes.OpenContainer(valueBase))
+            || HirReader.OpenContainer(valueBase))
             return null;
         return IsDeclaredKind(valueBase, analysis) && IsJudgedBuiltIn(slotBase)
             || IsJudgedBuiltIn(valueBase) && IsDeclaredKind(slotBase, analysis)

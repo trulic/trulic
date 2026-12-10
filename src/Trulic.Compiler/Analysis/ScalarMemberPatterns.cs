@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -50,7 +51,7 @@ public static class ScalarMemberPatterns
     {
         const string receiver = "__scalar";
         var access = new MemberAccessExpr(new IdentifierExpr(receiver, location), member, location);
-        return Binding.ExpressionTypes.Read(
+        return HirReader.After.Read(
             access,
             new Dictionary<string, string>(StringComparer.Ordinal) { [receiver] = scalar.Type.Name },
             new Dictionary<string, TypeRef>(StringComparer.Ordinal),
@@ -58,11 +59,11 @@ public static class ScalarMemberPatterns
             analysis);
     }
 
-    internal static bool MatchesEveryValue(AstNode pattern, Binding.TypedModule typed) =>
+    internal static bool MatchesEveryValue(AstNode pattern, BoundFacts typed) =>
         typed.ScalarPatternOf(pattern) is not null
         && ((ConstructExpr)pattern).Assignments.All(assignment =>
             assignment is FieldAssignment { Value: IdentifierExpr id }
-            && (id.Name == "_" || Binding.ExpressionTypes.IsValueName(id.Name)));
+            && (id.Name == "_" || HirReader.IsValueName(id.Name)));
 
     internal static string Refusal(string scalar, string member) =>
         TakesArguments(scalar, member)

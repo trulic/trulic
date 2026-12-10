@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -28,7 +29,7 @@ internal static class MemberSurfaceAnalyzer
             ImportQualifiers.BuildImportedTypesByQualifier(module, moduleLookup);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+            foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
             {
                 if (refusedHeads?.Contains(site.Node.Location) == true) continue;
                 if (followsARefusedPattern is not null && followsARefusedPattern(ReceiverRoot(site.Node))) continue;
@@ -37,17 +38,17 @@ internal static class MemberSurfaceAnalyzer
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
                 var receiver = ReceiverRoot(site.Node);
-                var typelessLet = analysis.Typed.SymbolOf(receiver) is Symbol.Let { Statement: var let }
-                    && analysis.Typed.TypeOf(receiver) is null && analysis.Typed.FollowsARefusedPattern(let)
+                var typelessLet = analysis.Facts.SymbolOf(receiver) is Symbol.Let { Statement: var let }
+                    && analysis.Facts.TypeOf(receiver) is null && analysis.Facts.FollowsARefusedPattern(let)
                     ? let : null;
                 var undeclared = typelessLet is not null && UndeclaredOffTheName(
                     site, receiver, typelessLet, refusal.Value.Member, refusal.Value.Location, analysis);
                 if (typelessLet is not null && !undeclared) continue;
                 if (ReadsAnUnimportedType(receiver, refusal.Value, site, module, symbols, allModules, analysis)) continue;
-                var binding = analysis.Typed.LetReadBy(receiver);
-                if (analysis.Typed.TypeOf(binding ?? receiver) is null
+                var binding = analysis.Facts.LetReadBy(receiver);
+                if (analysis.Facts.TypeOf(binding ?? receiver) is null
                     && !(undeclared && NamesItsHolder(typelessLet!.Value))
-                    && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
+                    && analysis.Facts.HasSiblingRefusalBelow(receiver, analysis))
                     continue;
                 if (MemberSpellings.ReadsAfterASpellingReport(
                         site.Node, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, site, analysis)))
@@ -101,7 +102,7 @@ internal static class MemberSurfaceAnalyzer
     }
 
     private static bool NamesItsHolder(AstNode value) => value is ListExpr or SomeExpr or ConstructExpr
-        || ResultFlow.Branches(value) && Typer.BranchResults(value).All(NamesItsHolder);
+        || ResultFlow.Branches(value) && HirTyping.BranchResults(value).All(NamesItsHolder);
 
     private static bool StandsOn(ISet<SourceLocation> reported, AstNode node, SourceLocation at) =>
         reported.Contains(at)
@@ -135,7 +136,7 @@ internal static class MemberSurfaceAnalyzer
             _ => null,
         };
         return receiver is not null
-            && ExpressionTypes.Read(
+            && HirReader.After.Read(
                 receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
                 ? analysis.ResolveBaseType(bound)
                 : null;
@@ -175,9 +176,9 @@ internal static class MemberSurfaceAnalyzer
         };
         if (Made(receiver))
             return true;
-        if (analysis.Typed.LetReadBy(receiver) is { } let)
+        if (analysis.Facts.LetReadBy(receiver) is { } let)
             return Written(let.TypeAnnotation) || Made(let.Value);
-        if (analysis.Typed.TypeOf(receiver)?.Identity is BoundTypeIdentity.Declared { } owner
+        if (analysis.Facts.TypeOf(receiver)?.Identity is BoundTypeIdentity.Declared { } owner
             && string.Equals(owner.ModuleName, module.Name, StringComparison.Ordinal)
             && module.Declarations.Any(declaration => declaration switch
             {
@@ -246,7 +247,7 @@ internal static class MemberSurfaceAnalyzer
         if (target is not MemberAccessExpr member) return null;
         if (IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
 
-        var receiver = ExpressionTypes.Read(
+        var receiver = HirReader.After.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (called)
         {
@@ -272,11 +273,11 @@ internal static class MemberSurfaceAnalyzer
             return null;
         if (EmitterUsesMappedBuiltInOwner(receiver, analysis, builtInNamesOwnedInCSharp))
             return (member.MemberName, MemberLocation(member));
-        if (ExpressionTypes.Read(member, site.Scope, site.Types, null, analysis) is not null)
+        if (HirReader.After.Read(member, site.Scope, site.Types, null, analysis) is not null)
             return null;
         // The inner member is also a selected site. Report the first bad hop once.
         if (receiver is null
-            && ExpressionTypes.ResolveMemberPath(member.Object, site.Scope, site.Types, analysis) is not null)
+            && HirReader.After.ResolveMemberPath(member.Object, site.Scope, site.Types, analysis) is not null)
             return null;
         return (member.MemberName, MemberLocation(member));
     }
@@ -333,7 +334,7 @@ internal static class MemberSurfaceAnalyzer
         if (MappedReceiverRefusal(
                 path, site, analysis, temporalMembers, builtInNamesOwnedInCSharp, mappedMemberCount) is { } refusal)
             return refusal;
-        if (ExpressionTypes.Read(
+        if (HirReader.After.Read(
                 path, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null)
             return null;
         if (IntrinsicMemberCalls.IsReserved(path.Parts[^1])) return null;
@@ -357,7 +358,7 @@ internal static class MemberSurfaceAnalyzer
                 var receiverPath = count == 2
                     ? (AstNode)new IdentifierExpr(path.Parts[0], path.Location)
                     : new QualifiedIdentifierExpr([.. path.Parts.Take(count - 1)], path.Location);
-                var receiver = ExpressionTypes.Read(
+                var receiver = HirReader.After.Read(
                     receiverPath, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
                 return receiver is not null
                        && ResolvesFunction(function, arguments.Count, receiver, analysis, emitContext)
@@ -369,15 +370,15 @@ internal static class MemberSurfaceAnalyzer
             if (path.Parts.Take(count - 1).Skip(firstValueCount).Any(IntrinsicMemberCalls.IsReserved))
             {
                 var before = new QualifiedIdentifierExpr([.. path.Parts.Take(count - 1)], path.Location);
-                if (ExpressionTypes.Read(
+                if (HirReader.After.Read(
                         before, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is null)
                     continue;
-                if (ExpressionTypes.Read(
+                if (HirReader.After.Read(
                         prefix, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is null)
                     return (path.Parts[count - 1], SegmentLocation(path, count - 1));
                 continue;
             }
-            if (ExpressionTypes.Read(prefix, site.Scope, site.Types, null, analysis) is null)
+            if (HirReader.After.Read(prefix, site.Scope, site.Types, null, analysis) is null)
                 return (path.Parts[count - 1], SegmentLocation(path, count - 1));
         }
         return null;
@@ -391,7 +392,7 @@ internal static class MemberSurfaceAnalyzer
         for (var count = 2; count <= path.Parts.Count; count++)
         {
             var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
-            if (ExpressionTypes.Read(
+            if (HirReader.After.Read(
                     prefix, site.Scope, site.Types, null, analysis) is not null)
                 return count;
         }
@@ -431,7 +432,7 @@ internal static class MemberSurfaceAnalyzer
             var receiver = index == 1
                 ? (AstNode)new IdentifierExpr(path.Parts[0], path.Location)
                 : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location);
-            var receiverType = ExpressionTypes.Read(
+            var receiverType = HirReader.After.Read(
                 receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (path.Parts[index] == "Value"
                 && receiverType is not null
@@ -542,7 +543,7 @@ internal static class MemberSurfaceAnalyzer
         }
         return null;
 
-        BoundType? Typed(int count) => ExpressionTypes.Read(
+        BoundType? Typed(int count) => HirReader.After.Read(
             new QualifiedIdentifierExpr([.. path.Parts.Take(sourceOffset + count)], path.Location),
             site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
     }
@@ -577,6 +578,6 @@ internal static class MemberSurfaceAnalyzer
         var ownedMatch = ModuleAnalysis.SameType(receiver, slot)
             || traits.Select(analysis.BindType).Any(trait => trait is not null && ModuleAnalysis.SameType(trait, slot));
         return ownedMatch
-            && UfcsRewriter.ResolvesOnReceiver(function, receiver.Type, traits, emitContext);
+            && ReceiverResolution.ResolvesOnReceiver(function, receiver.Type, traits, emitContext);
     }
 }

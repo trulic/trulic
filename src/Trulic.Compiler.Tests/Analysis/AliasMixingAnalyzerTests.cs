@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -26,6 +27,47 @@ public class AliasMixingAnalyzerTests
         foreach (var op in new[] { "==", "!=" })
         foreach (var carrier in new[] { "scalar", "List", "Option", "Map", "MapKey", "Nested" })
             yield return new object[] { alias, raw, reverse, op, carrier };
+    }
+
+    /// <summary>A receiver call passes its receiver as the first argument, so <c>m.Add(f)</c> refuses <c>f</c> as
+    /// argument 2 of <c>Add</c>, as <c>Add(m, f)</c> does.</summary>
+    [Theory]
+    [InlineData("Add(m, f)", 17)]
+    [InlineData("m.Add(f)", 16)]
+    public void AReceiverCallsArgument_IsJudgedAgainstTheFunctionsParameter(string call, int column)
+    {
+        var source = $$"""
+            module Probe
+
+            type Meters: Integer
+            type Feet: Integer
+
+            pure Add(a: Meters, b: Meters): Integer
+              verify "adds" {
+                (1, 1) == 2
+              }
+            {
+              return a + b;
+            }
+
+            pure Host(m: Meters, f: Feet): Integer
+              verify "host" {
+                (1, 1) == 2
+              }
+            {
+              return {{call}};
+            }
+            """;
+
+        var error = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, error.Code);
+        Assert.Equal(
+            "argument 2 of `Add` has type `Feet`, but parameter `b` is declared `Meters` — distinct constrained "
+            + "aliases never coerce to each other",
+            error.Message);
+        Assert.Equal(new SourceLocation(19, column), error.Location);
     }
 
     [Theory]
@@ -57,7 +99,7 @@ public class AliasMixingAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         var function = Assert.Single(a.Declarations.OfType<FunctionDecl>());
         var location = body
-            ? Assert.Single(BoundSites.Collect(Assert.Single(CodeRootEnumerator.Enumerate(a, [c, b, a])),
+            ? Assert.Single(HirReader.After.Collect(Assert.Single(CodeRootEnumerator.Enumerate(a, [c, b, a])),
                 ModuleAnalysis.Build(a, [c, b, a]), n => n is BinaryExpr)).Node.Location
             : function.VerifyBlocks[0].Assertions[0].Location;
         Assert.Equal(location, diagnostic.Location);
@@ -219,11 +261,11 @@ public class AliasMixingAnalyzerTests
         var result = SemanticAnalyzer.Analyze(modules);
         var analysis = ModuleAnalysis.Build(a, modules);
         var root = Assert.Single(CodeRootEnumerator.Enumerate(a, modules));
-        var sites = BoundSites.Collect(root, analysis,
+        var sites = HirReader.After.Collect(root, analysis,
             n => n is MemberAccessExpr);
         foreach (var site in sites)
         {
-            var bound = analysis.Typed.TypeOf(site.Node);
+            var bound = analysis.Facts.TypeOf(site.Node);
             Assert.NotNull(bound);
             while (bound.TypeArguments.Count > 0) bound = bound.TypeArguments[carrier == "MapKey" ? 0 : bound.TypeArguments.Count - 1];
             var member = (MemberAccessExpr)site.Node;
@@ -239,7 +281,7 @@ public class AliasMixingAnalyzerTests
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         var siteNode = carrier == "call" ? sites[0].Node
-            : Assert.Single(BoundSites.Collect(root, analysis,
+            : Assert.Single(HirReader.After.Collect(root, analysis,
                 n => n is BinaryExpr)).Node;
         Assert.Equal(siteNode.Location, diagnostic.Location);
         var userName = direct ? "UserId" : "C.UserId";

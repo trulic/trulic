@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
-internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name);
+/// <summary>A call of a function by <paramref name="Name"/>; <paramref name="OnReceiver"/> when the call is written on
+/// the function's first argument, such as <c>n.Risky()</c>.</summary>
+internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name, bool OnReceiver = false);
 
 public enum NoHandlingForm
 {
@@ -31,10 +34,10 @@ internal static class RejectionSites
             .Concat(function.Body is null ? [] : new AstNode[] { function.Body });
 
     public static UnhandledSites UnhandledInFunction(
-        FunctionDecl function, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        FunctionDecl function, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
     {
         var roots = CallRootsOf(function);
-        var sites = roots.Select(root => Unhandled(root, conversions)).ToList();
+        var sites = roots.Select(root => Unhandled(root, conversions, analysis)).ToList();
         return new UnhandledSites(sites.SelectMany(s => s.Calls).ToList(), sites.SelectMany(s => s.Conversions).ToList());
     }
 
@@ -47,48 +50,54 @@ internal static class RejectionSites
                 yield return nested;
     }
 
-    public static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node)
+    public static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node, ModuleAnalysis? analysis)
     {
-        if (node is MatchExpr { Subject: CallExpr subjectCall, Handling: not null })
+        if (node is MatchExpr { Subject: CallExpr subjectCall } match && analysis?.HandlingOf(match) is not null)
             yield return subjectCall;
         foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindMatchSubjectCallSites(child))
+            foreach (var site in FindMatchSubjectCallSites(child, analysis))
                 yield return site;
     }
 
     public static UnhandledSites Unhandled(
-        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
     {
         if (root is null) return new UnhandledSites([], []);
         var handled = NewCallSiteSet();
-        foreach (var subject in FindMatchSubjectCallSites(root))
+        foreach (var subject in FindMatchSubjectCallSites(root, analysis))
             handled.Add(subject);
         return new UnhandledSites(
-            FindCallSites(root).Where(site => !handled.Contains(site.Call)).ToList(),
+            FindCallSites(root, analysis).Where(site => !handled.Contains(site.Call)).ToList(),
             TemporalRejectionSites.Under(root, conversions).Where(site => !handled.Contains(site.Call)).ToList());
     }
 
-    public static IEnumerable<RejectionCallSite> FindCallSites(AstNode node)
+    /// <summary>The calls under <paramref name="node"/> that can reject: each call of a function by name, and each
+    /// receiver call the typing of <paramref name="analysis"/> resolves to a declared function.</summary>
+    public static IEnumerable<RejectionCallSite> FindCallSites(AstNode node, ModuleAnalysis? analysis)
     {
-        if (node is CallExpr call)
-        {
-            switch (call.Target)
-            {
-                case IdentifierExpr id:
-                    yield return new RejectionCallSite(call, null, id.Name);
-                    break;
-                case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                    yield return new RejectionCallSite(
-                        call,
-                        string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
-                        qid.Parts[qid.Parts.Count - 1]);
-                    break;
-            }
-        }
+        if (node is CallExpr call && CallSiteOf(call, analysis) is { } site)
+            yield return site;
 
         foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindCallSites(child))
-                yield return site;
+            foreach (var found in FindCallSites(child, analysis))
+                yield return found;
+    }
+
+    /// <summary>The function <paramref name="call"/> calls: for a receiver call, the function the typing of
+    /// <paramref name="analysis"/> resolves; otherwise the function its spelling names.</summary>
+    public static RejectionCallSite? CallSiteOf(CallExpr call, ModuleAnalysis? analysis)
+    {
+        if (analysis?.ReceiverCallOf(call) is { Function: var function })
+            return new RejectionCallSite(
+                call, string.Equals(function.Module, analysis.Module.Name, StringComparison.Ordinal) ? null : function.Module,
+                function.Name, OnReceiver: true);
+        return call.Target switch
+        {
+            IdentifierExpr id => new RejectionCallSite(call, null, id.Name),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } qid => new RejectionCallSite(
+                call, string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[qid.Parts.Count - 1]),
+            _ => null,
+        };
     }
 
     public static RejectionHandling? HandlingFormOf(
@@ -320,33 +329,17 @@ internal static class RejectionSites
         return variants.Where(v => seen.Add(v.Name)).ToList();
     }
 
-    public static RejectionHandling? HandlingOf(
-        MatchExpr match, IReadOnlyDictionary<SourceLocation, RejectionHandling>? byLocation = null) =>
-        match.Handling
-        ?? (byLocation is not null && byLocation.TryGetValue(match.Location, out var handling) ? handling : null);
-
-    public static IReadOnlyDictionary<SourceLocation, RejectionHandling> HandlingFormsByLocation(ModuleDecl rewritten)
-    {
-        var forms = new Dictionary<SourceLocation, RejectionHandling>();
-        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(rewritten))
-            Collect(root.Node);
-        return forms;
-
-        void Collect(AstNode node)
-        {
-            if (node is MatchExpr { Handling: { } handling } match)
-                forms[match.Location] = handling;
-            foreach (var child in AstWalk.Children(node))
-                Collect(child);
-        }
-    }
+    /// <summary>The rejection handling the typing of <paramref name="analysis"/> decides for <paramref name="match"/>;
+    /// none while the typing pass runs.</summary>
+    public static RejectionHandling? HandlingOf(MatchExpr match, ModuleAnalysis? analysis) =>
+        analysis is { IsTyping: false } ? analysis.Facts.HandlingOf(match) : null;
 
     public static IdentifierExpr? ValueBinding(RejectionHandling? handling, AstNode pattern) =>
-        handling is not null && Binding.ExpressionTypes.TopBinder(pattern) is { } binder ? binder : null;
+        handling is not null && HirReader.TopBinder(pattern) is { } binder ? binder : null;
 
     public static bool IsValueArm(RejectionHandling handling, AstNode pattern, ModuleAnalysis? analysis) =>
-        Binding.ExpressionTypes.CaseOf(pattern) is var matched
-        && (Binding.ExpressionTypes.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
+        HirReader.CaseOf(pattern) is var matched
+        && (HirReader.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
         && !(MatchArmSubsumption.VariantName(matched) is { } kind
              && (Binding.WrittenOwners.PatternUnionOwner(matched, analysis) is null
                  ? handling.Kinds.Contains(kind)

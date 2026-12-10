@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -62,17 +63,14 @@ internal sealed class ModuleAnalysis
 
     internal ModuleDecl Module => _module;
 
-    private Binding.TypedModule? _typed;
+    private BoundFacts? _typed;
 
     private readonly object _typingGate = new();
 
     private int _typingThread;
 
-    internal Func<AstNode, BoundType?>? TypingKnownTypes { get; set; }
-
-    internal IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? TypingLets { get; set; }
-
-    internal Binding.TypedModule Typed
+    /// <summary>The facts the binder's typing pass decides for this module, typed once on first read.</summary>
+    internal BoundFacts Facts
     {
         get
         {
@@ -82,42 +80,33 @@ internal sealed class ModuleAnalysis
             lock (_typingGate)
             {
                 if (_typed is not null) return _typed;
-                if (Binding.TypedTables.Find(this) is { } shared)
-                {
-                    AdoptBoundTypes(shared.BoundTypes);
-                    System.Threading.Volatile.Write(ref _typed, shared.Table);
-                    return shared.Table;
-                }
                 _typingThread = Environment.CurrentManagedThreadId;
                 try
                 {
-                    var typed = Binding.Typer.Type(_module, this);
-                    var kept = Binding.TypedTables.Keep(this, new(typed, BoundTypesSnapshot()));
-                    if (!ReferenceEquals(kept.Table, typed))
-                        AdoptBoundTypes(kept.BoundTypes);
-                    typed = kept.Table;
+                    var typed = HirTyping.Type(_module, this);
                     System.Threading.Volatile.Write(ref _typed, typed);
                     return typed;
                 }
                 finally
                 {
-                    TypingKnownTypes = null;
-                    TypingLets = null;
                     _typingThread = 0;
                 }
             }
         }
     }
 
-    internal Binding.TypedModule TypedWithout(LetStatement let)
+    /// <summary>The rejection handling the typing decides for <paramref name="match"/>; null while the typing pass runs.</summary>
+    internal RejectionHandling? HandlingOf(MatchExpr match) => IsTyping ? null : Facts.HandlingOf(match);
+
+    internal BoundFacts TypedWithout(LetStatement let)
     {
-        _ = Typed;
+        _ = Facts;
         lock (_typingGate)
         {
             _typingThread = Environment.CurrentManagedThreadId;
             try
             {
-                return Binding.Typer.Type(_module, this, let);
+                return HirTyping.Type(_module, this, let);
             }
             finally
             {
@@ -126,34 +115,11 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    internal IReadOnlyCollection<BoundType> BoundTypesSnapshot() => [.. _boundTypes.Values];
-
-    private void AdoptBoundTypes(IReadOnlyCollection<BoundType> boundTypes)
-    {
-        foreach (var bound in boundTypes)
-            _boundTypes.TryAdd(bound.Type, bound);
-    }
-
     internal IReadOnlyList<ModuleDecl> BuiltOver { get; private init; } = [];
 
     internal bool WithCallReturnTypes { get; private init; }
 
     internal bool IsTyping => System.Threading.Volatile.Read(ref _typingThread) == Environment.CurrentManagedThreadId;
-
-    private IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
-
-    internal IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms
-    {
-        get => _handlingForms;
-        set
-        {
-            if (_typed is not null)
-                throw new InvalidOperationException("The handling forms must be known before the module is typed.");
-            _handlingForms = value;
-            _exprRootSites?.Clear();
-            _codeRootSites?.Clear();
-        }
-    }
 
     private ConcurrentDictionary<ExprRootCacheKey, BoundSite[]>? _exprRootSites;
     private ConcurrentDictionary<CodeRootCacheKey, BoundSite[]>? _codeRootSites;
@@ -298,18 +264,18 @@ internal sealed class ModuleAnalysis
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, VariantDomainIndex> _domainsByModule =
         new(StringComparer.Ordinal);
 
-    internal ModuleAnalysis WithRewrittenSingleFunction(
-        ModuleDecl rewrittenModule,
+    internal ModuleAnalysis WithSingleFunction(
+        ModuleDecl module,
         IReadOnlyList<ModuleDecl> allModules,
         FunctionDecl? replacedFunction = null,
         bool paramsPermuted = false,
-        Binding.TypedModule? prebuiltTyped = null)
+        BoundFacts? prebuiltTyped = null)
     {
         if (paramsPermuted && replacedFunction is { Capabilities.Count: > 0 })
-            return Build(rewrittenModule, allModules, WithCallReturnTypes);
+            return Build(module, allModules, WithCallReturnTypes);
 
         var functions = new Dictionary<string, FunctionDecl>(FunctionsByName.Count, StringComparer.Ordinal);
-        foreach (var decl in rewrittenModule.Declarations)
+        foreach (var decl in module.Declarations)
         {
             if (decl is FunctionDecl fn && !functions.ContainsKey(fn.Name))
                 functions[fn.Name] = fn;
@@ -318,7 +284,7 @@ internal sealed class ModuleAnalysis
         var byName = new Dictionary<string, ModuleDecl>(_moduleLookup.Count, StringComparer.Ordinal);
         foreach (var kv in _moduleLookup)
             byName[kv.Key] = kv.Value;
-        byName[rewrittenModule.Name] = rewrittenModule;
+        byName[module.Name] = module;
 
         var callParameterSlots = _callParameterSlots;
         var declaredCallParameters = _declaredCallParameters;
@@ -333,7 +299,7 @@ internal sealed class ModuleAnalysis
             for (var i = 0; i < paramArray.Length; i++) paramArray[i] = replacedFunction.Params[i];
             if (newSlots.ContainsKey(replacedFunction.Name)) newSlots[replacedFunction.Name] = paramArray;
             if (newDeclared.ContainsKey(replacedFunction.Name)) newDeclared[replacedFunction.Name] = paramArray;
-            var qual = rewrittenModule.Name + "." + replacedFunction.Name;
+            var qual = module.Name + "." + replacedFunction.Name;
             if (newSlots.ContainsKey(qual)) newSlots[qual] = paramArray;
             if (newDeclared.ContainsKey(qual)) newDeclared[qual] = paramArray;
             callParameterSlots = newSlots;
@@ -346,7 +312,7 @@ internal sealed class ModuleAnalysis
         var sharedInjectionScope = VariantInjectionScope();
 
         return new ModuleAnalysis(
-            rewrittenModule, byName, _typeScopes, _typeParameters,
+            module, byName, _typeScopes, _typeParameters,
             functions, AliasesByName, _fieldTypes, _exampleTypes, _fieldAliasBase, _allAliasesByName, _ambiguousFieldAliases,
             _variantPositionalFieldTypes, _variantNamedFieldTypes, _ownerPositionalFieldTypes, _ownerNamedFieldTypes, _ownerEffectiveVariants,
             _equalityModels, _ambiguousAggregates, _declaredAggregates, _declaredNonAggregates,
@@ -890,7 +856,7 @@ internal sealed class ModuleAnalysis
             _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
             BuiltOver = allModules.ToArray(),
             WithCallReturnTypes = withCallReturnTypes,
-            _receiverCallees = UfcsRewriter.VisibleReceiverCallees(module, allModules, byName),
+            _receiverCallees = ReceiverResolution.VisibleReceiverCallees(module, allModules, byName),
             _emittingCallSpellings = emitting.Spellings,
             _emittingFunctions = emitting.Functions,
         };
@@ -1048,6 +1014,38 @@ internal sealed class ModuleAnalysis
             new CalleeCapabilities(member.MemberName, ufcs),
         _ => null,
     };
+
+    /// <summary>The function <paramref name="call"/> applies and the capabilities it requires. A receiver call such as
+    /// <c>N.Read()</c> applies the function the typing resolves, whatever function its dotted spelling would name.</summary>
+    internal CalleeCapabilities? CalleeOf(CallExpr call) =>
+        ReceiverCallOf(call) is { } receiverCall
+            ? FunctionOf(receiverCall.Function) is { } function
+                ? new CalleeCapabilities(function.Name,
+                    function.Kind == FunctionKind.Contextual ? function.Capabilities : Array.Empty<string>())
+                : null
+            : CallCallee(call.Target);
+
+    /// <summary>The declared function a receiver call such as <c>n.Risky()</c> applies, and the receiver it passes as
+    /// the function's first argument. Null while the typing pass runs, and for any other call.</summary>
+    internal (Symbol.Declaration Function, AstNode Receiver)? ReceiverCallOf(CallExpr call)
+    {
+        AstNode? receiver = call.Target switch
+        {
+            MemberAccessExpr member => member.Object,
+            QualifiedIdentifierExpr { Parts.Count: 2 } path => new IdentifierExpr(path.Parts[0], path.Location),
+            QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
+                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+            _ => null,
+        };
+        return receiver is null || IsTyping || Facts.ReceiverFunctionOf(call) is not { } function
+            ? null
+            : (function, receiver);
+    }
+
+    /// <summary>The declaration of <paramref name="function"/> in the module that declares it.</summary>
+    internal FunctionDecl? FunctionOf(Symbol.Declaration function) =>
+        ModuleNamed(function.Module)?.Declarations.OfType<FunctionDecl>()
+            .FirstOrDefault(declared => string.Equals(declared.Name, function.Name, StringComparison.Ordinal));
 
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
                     Dictionary<string, IReadOnlyList<ParamDecl?>> DeclaredSlots,
@@ -1334,7 +1332,7 @@ internal sealed class ModuleAnalysis
         if (IntrinsicMemberCalls.IsReserved(target.MemberName)
             || !_callParameterSlots.TryGetValue(target.MemberName, out var slots)
             || slots.Count != explicitArgumentCount + 1
-            || slots[0] is not { } receiverSlot
+            || (slots[0] ?? DeclaredReceiverSlot(target.MemberName, slots.Count)) is not { } receiverSlot
             || BindType(receiverSlot.Type) is not { } declaredReceiver
             || !SameType(receiver, declaredReceiver)
             || !_callReturnTypes.TryGetValue(target.MemberName, out var result)
@@ -1345,6 +1343,11 @@ internal sealed class ModuleAnalysis
 
         return Relocate(boundResult, location);
     }
+
+    /// <summary>The receiver parameter of the one function <paramref name="name"/> names, as declared: a type the
+    /// caller spells another way still binds in the declaring module.</summary>
+    private ParamDecl? DeclaredReceiverSlot(string name, int arity) =>
+        _declaredCallParameters.TryGetValue(name, out var declared) && declared.Count == arity ? declared[0] : null;
 
     public string? CallReturnTypeName(AstNode target) =>
         CallReturnTypeRef(target) is { TypeArgs.Count: 0 } type ? type.Name : null;
@@ -1989,7 +1992,7 @@ internal sealed class ModuleAnalysis
                     : MemberTypeOf(receiver, parts[member]))
                 ?? (intrinsic && !(rejection && member == caseIndex + 1) ? IntrinsicOn(receiver, parts[member]) : null)
                 ?? (intrinsic && rejection && member == caseIndex + 1
-                    ? Binding.ExpressionTypes.Read(
+                    ? HirReader.After.Read(
                         new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
                         new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
                     : null);
@@ -2026,7 +2029,7 @@ internal sealed class ModuleAnalysis
     private BoundType? IntrinsicOn(BoundType receiver, string member)
     {
         const string name = "__receiver";
-        return Binding.ExpressionTypes.Read(
+        return HirReader.After.Read(
             new MemberAccessExpr(new IdentifierExpr(name, new SourceLocation(0, 0)), member, new SourceLocation(0, 0)),
             new Dictionary<string, string>(), new Dictionary<string, TypeRef>(),
             new Dictionary<string, BoundType> { [name] = receiver }, this, new HashSet<string>(StringComparer.Ordinal) { name });

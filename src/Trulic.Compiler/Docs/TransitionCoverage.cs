@@ -32,6 +32,7 @@ internal static class TransitionCoverage
         string state,
         string command,
         string target,
+        TransitionTargets.EnteredCases entered,
         IReadOnlyCollection<string>? uncertifiedArrows,
         (UnionDecl Decl, string Target)? union = null,
         DocEvidenceReport? evidence = null,
@@ -57,16 +58,16 @@ internal static class TransitionCoverage
                 .ToList();
             foreach (var arrow in chain)
             {
-                var to = arrow.EnteredCase ?? (arrow.TargetVariant is { } entered ? TransitionGraph.ResolveVariantName(entered) : state);
+                var to = entered.Of(arrow) ?? (arrow.TargetVariant is { } written ? TransitionGraph.ResolveVariantName(written) : state);
                 steps.Add(new Step(
                     to,
                     arrow.IsUnchanged,
                     arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null,
-                    fromInit ? null : SourcePattern(arrow, state), TransitionChains.IsPlain(arrow))
+                    fromInit ? null : SourcePattern(arrow, state), TransitionChains.IsPlain(arrow, cases: entered))
                 {
                     References = evidence?.At(owner, arrow.Location.Line, arrow.Location.Column) ?? [],
                     Checks = arrow.Checks,
-                    CheckScope = CheckAnchor.TransitionScope(block, entry, arrow, state, to),
+                    CheckScope = CheckAnchor.TransitionScope(block, entry, arrow, state, to, entered),
                 });
                 uncertified |= uncertifiedArrows is not null
                     && uncertifiedArrows.Contains(DocVerificationStatus.KeyFor(
@@ -90,6 +91,7 @@ internal static class TransitionCoverage
         TransitionsBlock block,
         IReadOnlyList<string> states,
         string target,
+        TransitionTargets.EnteredCases entered,
         IReadOnlyCollection<string>? uncertifiedArrows,
         (UnionDecl Decl, string Target)? union = null,
         DocEvidenceReport? evidence = null,
@@ -97,7 +99,7 @@ internal static class TransitionCoverage
     {
         foreach (var state in Rows(block, states))
             foreach (var command in Commands(block))
-                if (CellOf(block, state, command, target, uncertifiedArrows, union, evidence, rejectionErrorOf) is { } cell)
+                if (CellOf(block, state, command, target, entered, uncertifiedArrows, union, evidence, rejectionErrorOf) is { } cell)
                     yield return cell;
     }
 

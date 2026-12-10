@@ -104,12 +104,7 @@ internal sealed partial class CoreLowerer
             case BoundParameterReference or BoundLocalReference or BoundBinderReference:
                 return ResolveLocal(reference) is { } local
                     ? new CoreLocalRef(origin, type ?? local.Type, local)
-                    : _scope.Capabilities.Contains(reference.Name)
-                        ? new CoreCapabilityRef(origin, type, reference.Name)
-                    // A record's check reads its fields as parameters of the check.
-                    : reference is BoundParameterReference && _scope.Self is { } owner
-                        ? new CoreMember(origin, type, owner(origin), reference.Name)
-                        : new CoreUnresolved(origin, type, $"`{reference.Name}` names no local in scope", []);
+                    : new CoreUnresolved(origin, type, $"`{reference.Name}` names no local in scope", []);
             case BoundFieldReference field:
                 return _scope.Self is { } self
                     ? new CoreMember(origin, type, self(origin), field.Name)
@@ -124,7 +119,7 @@ internal sealed partial class CoreLowerer
                     : new CoreUnresolved(origin, type, $"`{unresolved.Name}` resolves to nothing", []);
             default:
                 return reference.Symbol is { } symbol
-                    ? LowerSymbol(origin, type, reference.Name, symbol, reference.Syntax)
+                    ? LowerSymbol(origin, type, reference.Name, symbol)
                     : new CoreUnresolved(origin, type, $"`{reference.Name}` resolves to nothing", []);
         }
     }
@@ -133,12 +128,10 @@ internal sealed partial class CoreLowerer
     /// binds the name.</summary>
     private CoreLocal? ResolveLocal(BoundReference reference) => LocalOf(reference.Symbol, reference.Name);
 
-    private CoreExpr LowerSymbol(CoreOrigin origin, BoundType? type, string name, BoundSymbol symbol, AstNode? written = null) => symbol switch
+    private CoreExpr LowerSymbol(CoreOrigin origin, BoundType? type, string name, BoundSymbol symbol) => symbol switch
     {
         BoundVariantSymbol variant when IsEnumOwner(variant.Owner) =>
             new CoreSymbolRef(origin, type, CoreSymbolKind.EnumMember, name, symbol),
-        BoundVariantSymbol variant when AliasOwnerOf(variant, written) is { } alias =>
-            new CoreCaseConstruct(origin, type ?? variant.Owner, alias, variant.Name, []),
         BoundVariantSymbol variant => new CoreCaseConstruct(origin, type ?? variant.Owner, variant.Owner, variant.Name, []),
         BoundDeclarationSymbol declaration => new CoreSymbolRef(
             origin, type, VisibleFunction(declaration.Module, declaration.Name) ? CoreSymbolKind.Function : CoreSymbolKind.TypeName,
@@ -149,28 +142,6 @@ internal sealed partial class CoreLowerer
         BoundIntrinsicSymbol => new CoreSymbolRef(origin, type, CoreSymbolKind.Intrinsic, name, symbol),
         _ => new CoreUnresolved(origin, type, $"`{name}` names a {symbol.GetType().Name} in a value position", []),
     };
-
-    /// <summary>The owner the written name of a rejection kind qualifies it by, when the typing pass types the kind as a
-    /// case of the built-in <c>ValidationError</c>: the error that declares it, such as <c>Bad.Worse</c> a check
-    /// rejects with, or the alias whose checks reject with it, such as <c>Code.Low</c>.</summary>
-    private BoundType? AliasOwnerOf(BoundVariantSymbol variant, AstNode? written)
-    {
-        var parts = written switch
-        {
-            QualifiedIdentifierExpr qualified => qualified.Parts,
-            _ => null,
-        };
-        if (parts is not { Count: >= 2 }
-            || variant.Owner.Identity is not BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
-            return null;
-        var owner = parts[parts.Count - 2];
-        var domain = _analysis.RejectionDomains.DomainOf(owner) is { } declared && declared.Declares(variant.Name)
-            ? declared
-            : _analysis.RejectionDomains.AliasRejectionsOf(owner) is { } alias && alias.Declares(variant.Name) ? alias : null;
-        return domain is null
-            ? null
-            : _analysis.BindTypeIn(TypeRef.Simple(domain.Name), domain.DeclaringModule ?? _analysis.Module.Name);
-    }
 
     private CoreExpr LowerPath(BoundPath path)
     {
@@ -188,10 +159,7 @@ internal sealed partial class CoreLowerer
                 BoundCapabilitySymbol capability => new CoreCapabilityRef(origin, PrefixType(1, null), capability.Name),
                 _ => LocalOf(path.Head, path.Parts[0]) is { } local
                     ? new CoreLocalRef(origin, local.Type ?? PrefixType(1, null), local)
-                    // A record's check reads its fields as parameters of the check.
-                    : path.Head is BoundParameterSymbol && _scope.Self is { } owner
-                        ? FieldOf(origin, owner(origin), path.Parts[0], null)
-                        : new CoreUnresolved(origin, null, $"`{path.Parts[0]}` names no local in scope", []),
+                    : new CoreUnresolved(origin, null, $"`{path.Parts[0]}` names no local in scope", []),
             };
             var guarded = GuardedSegments(path);
             var current = Present(head, PrefixType(1, null), guarded.Contains(1));
@@ -209,10 +177,9 @@ internal sealed partial class CoreLowerer
         if (path.Symbol is BoundMemberSymbol && path.Syntax is QualifiedIdentifierExpr dotted && path.Parts.Length >= 3)
         {
             var member = path.Parts[path.Parts.Length - 1];
-            if (_analysis.Typed.PathPrefixCaseOf(dotted.Location) is { } prefix && prefix.Parts == path.Parts.Length - 1)
+            if (_module.PathPrefixCaseOf(dotted) is { } prefix && prefix.Parts == path.Parts.Length - 1)
             {
-                var named = new QualifiedIdentifierExpr([.. dotted.Parts.Take(prefix.Parts)], dotted.Location);
-                var @case = LowerSymbol(origin, null, prefix.Case.Name, new BoundVariantSymbol(prefix.Case.Owner, prefix.Case.Name), named);
+                var @case = LowerSymbol(origin, null, prefix.Case.Name, prefix.Case);
                 return new CoreMember(origin, path.Type, @case, member);
             }
             // A field of an example, such as `Subject.Sample.Items` or `D.Subject.Sample.Items` through an import's
@@ -237,7 +204,7 @@ internal sealed partial class CoreLowerer
                 return new CoreMember(origin, path.Type, new CoreCaseConstruct(origin, null, alias, domain.CaseName(kind), []), member);
         }
         return path.Symbol is { } symbol
-            ? LowerSymbol(origin, path.Type, path.Parts[path.Parts.Length - 1], symbol, path.Syntax)
+            ? LowerSymbol(origin, path.Type, path.Parts[path.Parts.Length - 1], symbol)
             : new CoreUnresolved(origin, path.Type, $"`{string.Join(".", path.Parts)}` resolves to nothing", []);
     }
 
@@ -437,7 +404,7 @@ internal sealed partial class CoreLowerer
         {
             case BoundVariantSymbol variant:
             {
-                var owner = AliasOwnerOf(variant, HirBinder.Unwrap(call.Callee).Syntax) ?? variant.Owner;
+                var owner = variant.Owner;
                 var fields = VariantFields(owner, variant.Name);
                 return new CoreCaseConstruct(origin, type, owner, variant.Name, [.. call.AllArguments.Select((argument, i) =>
                 {
@@ -459,6 +426,14 @@ internal sealed partial class CoreLowerer
                 {
                     Callee = CalleeOf(declaration),
                 };
+            case BoundIntrinsicSymbol intrinsic when HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Symbol: BoundIntrinsicSymbol } method:
+            {
+                // A built-in method of the receiver's type, such as `text.startsWith("x")`.
+                var receiver = LowerExpr(method.Object);
+                return Intrinsic(
+                    call, intrinsic.Name, call.ReceiverType ?? receiver.Type, [receiver, .. call.Arguments.Select(LowerExpr)],
+                    CoreCallForm.Receiver);
+            }
             case BoundIntrinsicSymbol intrinsic:
                 return Intrinsic(call, intrinsic.Name, call.ReceiverType, PresentReceiver(call, [.. call.AllArguments.Select(LowerExpr)]), form);
             case BoundMemberSymbol member:
@@ -467,14 +442,6 @@ internal sealed partial class CoreLowerer
                 return new CoreTransitionCall(origin, type, transition.Owner, transition.Name, [.. call.AllArguments.Select(LowerExpr)]);
             case BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol or BoundForallBinderSymbol:
                 return new CoreIndirectCall(origin, type, LowerExpr(call.Callee), [.. call.Arguments.Select(LowerExpr)]);
-            case null when HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Symbol: null } method:
-            {
-                // A built-in method of the receiver's type, such as `text.startsWith("x")`.
-                var receiver = LowerExpr(method.Object);
-                return Intrinsic(
-                    call, method.Member, call.ReceiverType ?? receiver.Type, [receiver, .. call.Arguments.Select(LowerExpr)],
-                    CoreCallForm.Receiver);
-            }
             default:
                 return new CoreUnresolved(origin, type, "a call whose target resolves to nothing", [.. call.AllArguments.Select(LowerExpr)]);
         }
@@ -520,7 +487,7 @@ internal sealed partial class CoreLowerer
             || member.Arity != call.Arguments.Length
             || call.Syntax is not CallExpr written)
             return null;
-        var failure = TemporalRejectionSites.RulesOut(member, written, _analysis.Typed) ? CoreCheckFailure.None
+        var failure = TemporalRejectionSites.RulesOut(member, written, _module.Facts) ? CoreCheckFailure.None
             : ReferenceEquals(_scope.HandlingSubject, call.Syntax) ? CoreCheckFailure.Handled
             : _scope.Channels is not null && _scope.LambdaDepth == 0 ? CoreCheckFailure.RejectsToCaller
             : CoreCheckFailure.Throws;

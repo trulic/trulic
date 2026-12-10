@@ -111,25 +111,30 @@ public sealed class TransitionGraph
         return seen;
     }
 
-    public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) => Of(block, stateUnion, null);
+    public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) => Of(block, stateUnion, entered: null);
 
-    internal static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion, Func<AstNode, string?>? entered) =>
+    internal static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion, TransitionTargets.EnteredCases cases) =>
+        Of(block, stateUnion, entered: null, cases);
+
+    internal static TransitionGraph Of(
+        TransitionsBlock block, UnionDecl stateUnion, Func<AstNode, string?>? entered,
+        TransitionTargets.EnteredCases? cases = null) =>
         Of(block, TransitionFacts.StatesOf(stateUnion),
             TransitionDecoration.Decorates(block) && stateUnion.Transitions is { } own && !ReferenceEquals(own, block)
                 ? own.Entries.Where(entry => entry.IsCreation)
                 : [],
-            entered);
+            entered, cases);
 
-    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, [], null);
+    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, [], null, null);
 
     private static TransitionGraph Of(
         TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation,
-        Func<AstNode, string?>? entered)
+        Func<AstNode, string?>? entered, TransitionTargets.EnteredCases? cases)
     {
         string? Entered(TransitionArrow arrow, AstNode target)
         {
-            if (arrow.EnteredCase is { } annotated)
-                return annotated;
+            if (cases?.Of(arrow) is { } read)
+                return read;
             var named = TargetName(target);
             if (named is not null && states.Contains(named, StringComparer.Ordinal))
                 return named;
@@ -145,7 +150,7 @@ public sealed class TransitionGraph
                 targets.Add(to);
         }
 
-        var start = block.StartStateOf(entered);
+        var start = cases?.StartStateOf(block) ?? block.StartStateOf(entered);
         if (start is not null)
             Add(Entry, start);
 

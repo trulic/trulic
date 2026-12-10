@@ -3844,4 +3844,48 @@ public class TaintAnalyzerTests
     [InlineData("return match a {\n    Account { Handle: h } => h\n    _ => \"\"\n  };")]
     public void ATypeCasesDestructuredUntaggedField_StaysClean(string body) =>
         Assert.Empty(DestructureLeaks(body));
+
+    // A receiver call applies the function its receiver is the first
+    // argument of: `x.Mark()` returns what `Mark` declares, and
+    // `secret.Constant()` returns what `Constant` returns, not its receiver.
+    [Theory]
+    [InlineData("Mark(x)", "Constant(secret)")]
+    [InlineData("x.Mark()", "secret.Constant()")]
+    public void AReceiverCall_CarriesTheTagsOfTheFunctionItApplies(string mark, string constant)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Mark(n: Integer): @PII Integer
+            {
+              return n;
+            }
+
+            pure Constant(n: Integer): Integer
+            {
+              return 0;
+            }
+
+            pure Leak(x: Integer): @Public Integer
+            {
+              return {{mark}};
+            }
+
+            pure Clean(secret: @PII Integer): @Public Integer
+            {
+              return {{constant}};
+            }
+            """);
+
+        var leak = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.TagDeclassificationViolation, leak.Code);
+        Assert.Equal(
+            "Propagating tag '@PII' on the returned value violates the declassification contract of "
+            + "function 'Leak': its return type is not annotated with '@PII'",
+            leak.Message);
+        Assert.Equal(18, leak.Location.Line);
+    }
 }

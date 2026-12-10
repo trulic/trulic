@@ -60,7 +60,7 @@ internal sealed partial class CoreLowerer
 
     private CoreFunction LowerFunction(BoundFunctionDecl function)
     {
-        using var body = Enter(new BodyScope(CallerChannels(function.Written), self: null, function.Capabilities));
+        using var body = Enter(new BodyScope(CallerChannels(function.Written), self: null));
         var parameters = function.Parameters
             .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter.Syntax))
             .ToImmutableArray();
@@ -298,15 +298,11 @@ internal sealed partial class CoreLowerer
         private readonly Dictionary<object, CoreLocal> _byDeclaration = new(ByReference.Instance);
         private readonly List<Dictionary<string, CoreLocal>> _frames = [new(StringComparer.Ordinal)];
 
-        public BodyScope(ChannelSet? channels, Func<CoreOrigin, CoreExpr>? self, IEnumerable<string>? capabilities = null)
+        public BodyScope(ChannelSet? channels, Func<CoreOrigin, CoreExpr>? self)
         {
             Channels = channels;
             Self = self;
-            Capabilities = [.. capabilities ?? []];
         }
-
-        /// <summary>The capabilities a body may read by name.</summary>
-        public ImmutableHashSet<string> Capabilities { get; }
 
         /// <summary>The channels a landing in this body may reject through, outside a lambda.</summary>
         public ChannelSet? Channels { get; }

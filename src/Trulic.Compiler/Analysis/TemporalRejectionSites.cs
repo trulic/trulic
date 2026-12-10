@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -42,7 +43,7 @@ internal static class TemporalRejectionSites
     internal static IEnumerable<(CallExpr Call, SiteDecision Decision)> InRoot(
         ExpressionRoot root, ModuleAnalysis analysis)
     {
-        foreach (var site in BoundSites.Collect(root, analysis, IsMemberCall))
+        foreach (var site in HirReader.After.Collect(root, analysis, IsMemberCall))
         {
             var call = (CallExpr)site.Node;
             if (Decide(call, site.Scope, analysis) is { } decision)
@@ -55,29 +56,29 @@ internal static class TemporalRejectionSites
         RejectingMember(call, scope, analysis, typed: null);
 
     internal static TemporalMembers.Member? RejectingMember(
-        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, Binding.TypedModule? typed) =>
+        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, BoundFacts? typed) =>
         Decide(call, scope, analysis, typed) is { NarrowedBy: null } decision ? decision.Member : null;
 
     private static SiteDecision? Decide(
-        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         if (!IsMemberCall(call)) return null;
         if (TemporalMembers.CalledMember(call, scope, analysis) is not { } target) return null;
-        var receiver = ExpressionTypes.BaseTypeOf(target.Object, scope, analysis);
+        var receiver = HirReader.After.BaseTypeOf(target.Object, scope, analysis);
         if (TemporalMembers.Of(receiver, target.MemberName) is not { Rejects: not null } member)
             return null;
         if (member.Arity != call.Arguments.Count) return null;
         return analysis.MemberDeclaredTypeName(receiver!, target.MemberName) is null
-            ? new SiteDecision(member, NarrowingConstructor(member, call.Arguments[0], typed ?? analysis.Typed))
+            ? new SiteDecision(member, NarrowingConstructor(member, call.Arguments[0], typed ?? analysis.Facts))
             : null;
     }
 
     /// <summary>Whether the argument of <paramref name="call"/> names a constructor that rules out every kind
     /// <paramref name="member"/> rejects with.</summary>
-    internal static bool RulesOut(TemporalMembers.Member member, CallExpr call, TypedModule typed) =>
+    internal static bool RulesOut(TemporalMembers.Member member, CallExpr call, BoundFacts typed) =>
         call.Arguments.Count > 0 && NarrowingConstructor(member, call.Arguments[0], typed) is not null;
 
-    internal static AstNode InitializerOf(AstNode argument, TypedModule typed)
+    internal static AstNode InitializerOf(AstNode argument, BoundFacts typed)
     {
         while (argument is IdentifierExpr && typed.LetReadBy(argument) is { } binding)
             argument = binding.Value;
@@ -86,7 +87,7 @@ internal static class TemporalRejectionSites
 
     internal static string Explain(CallExpr call, TemporalMembers.Member member, ModuleAnalysis analysis)
     {
-        var typed = analysis.Typed;
+        var typed = analysis.Facts;
         var argument = InitializerOf(call.Arguments[0], typed);
         if (NarrowingConstructor(member, argument, typed) is { } constructor)
             return $"`{constructor}` rules out every kind of `{member.Rejects}` at this call.";
@@ -108,7 +109,7 @@ internal static class TemporalRejectionSites
         return $"This call can reject with `{member.Rejects}`. {reason} {forms}";
     }
 
-    private static string? NarrowingConstructor(TemporalMembers.Member member, AstNode argument, TypedModule typed)
+    private static string? NarrowingConstructor(TemporalMembers.Member member, AstNode argument, BoundFacts typed)
     {
         argument = InitializerOf(argument, typed);
         var constructor = argument is CallExpr call ? call.Target : argument;

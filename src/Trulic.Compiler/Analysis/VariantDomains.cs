@@ -162,6 +162,16 @@ internal sealed class ImportBindings
         _moduleByPrefix = moduleByPrefix ?? [];
     }
 
+    /// <summary>The qualifiers a name in <paramref name="module"/> can be written with: the module's own name and the
+    /// names its imports bind.</summary>
+    internal static HashSet<string> ModuleQualifiers(ModuleDecl module)
+    {
+        var qualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        foreach (var import in module.Imports)
+            qualifiers.UnionWith(QualifiersOf(import));
+        return qualifiers;
+    }
+
     internal static IReadOnlyList<string> QualifiersOf(ImportDecl import)
     {
         if (import is null) throw new ArgumentNullException(nameof(import));

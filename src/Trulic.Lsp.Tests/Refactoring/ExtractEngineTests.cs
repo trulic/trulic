@@ -357,6 +357,48 @@ public class ExtractEngineTests
         Assert.DoesNotContain("using [", combined);
     }
 
+    private const string RejectingMatchModule = """
+        module Ex.Risk
+
+        error E {
+          Bad
+        }
+
+        pure Risk(n: Integer): Integer
+          rejects E
+        {
+          if (n < 0) {
+            reject E.Bad;
+          }
+          return n;
+        }
+
+        pure Score(n: Integer): Integer
+        {
+          return match Risk(n) {
+            E.Bad => 0
+            value => value + 1
+          };
+        }
+        """;
+
+    [Fact]
+    public void ExtractFunction_InARejectingMatchsSuccessArm_TakesTheBinderAtTheSuccessType()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///risk.trulic", RejectingMatchModule);
+
+        // Select "value + 1" on line 20 (cols 14-22)
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///risk.trulic", 20, 14, 20, 23, "Next");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+        Assert.Contains("pure Next(value: Integer)", combined);
+        Assert.Contains("Next(value)", combined);
+    }
+
     [Fact]
     public void ExtractFunction_NameConflict_Refused()
     {

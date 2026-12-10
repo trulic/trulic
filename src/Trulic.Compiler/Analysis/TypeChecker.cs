@@ -229,6 +229,7 @@ public sealed partial class TypeChecker
             _typeParamsInScope.Add(typeParam);
 
         var seen = new HashSet<AstNode>(NodeIdentityComparer.Instance);
+        var handledKinds = new HashSet<AstNode>(NodeIdentityComparer.Instance);
         var pending = new Stack<(AstNode Node, bool InPattern)>(
             Binding.ExpressionRootEnumerator.Enumerate(module).Select(r => (r.Node, false)));
         while (pending.Count > 0)
@@ -245,8 +246,14 @@ public sealed partial class TypeChecker
                     foreach (var argument in path.HeadTypeArguments)
                         CheckTypeRef(argument);
                     break;
-                case ConstructExpr construct:
+                case ConstructExpr construct when !handledKinds.Contains(construct):
                     CheckConstruction(module, construct, inPattern);
+                    break;
+                case MatchExpr match when HandlingOf(match) is { } handling:
+                    foreach (var arm in match.Arms)
+                        if (PatternSyntax.CaseOf(arm.Pattern) is ConstructExpr kind
+                            && handling.Kinds.Contains(kind.Type.Name, System.StringComparer.Ordinal))
+                            handledKinds.Add(kind);
                     break;
             }
             var evaluated = new HashSet<AstNode>(AstWalk.EvaluatedChildren(node), NodeIdentityComparer.Instance);
@@ -1129,7 +1136,7 @@ public sealed partial class TypeChecker
     private void CheckWithExpr(WithExpr withExpr)
     {
         if (_activeAnalysis is { } analysis
-            && analysis.Typed.TypeOf(withExpr.Base) is { } baseType
+            && analysis.Facts.TypeOf(withExpr.Base) is { } baseType
             && analysis.ResolveBaseType(baseType) is { AliasHops: > 0 } aliased
             && analysis.DeclarationOf(aliased.Base)?.Declaration is (ShapeDecl or EntityDecl) and var record)
         {
@@ -1148,7 +1155,7 @@ public sealed partial class TypeChecker
         }
 
         if (_activeAnalysis is { } typed
-            && typed.Typed.TypeOf(withExpr.Base) is { } valueType
+            && typed.Facts.TypeOf(withExpr.Base) is { } valueType
             && typed.ResolveBaseType(valueType) is { } resolvedValue
             && FieldlessKind(typed, resolvedValue.Base) is { } fieldless)
         {
@@ -1433,9 +1440,11 @@ public sealed partial class TypeChecker
         }
     }
 
+    private RejectionHandling? HandlingOf(MatchExpr match) => _activeAnalysis?.HandlingOf(match);
+
     private void ReportUnhandledAliasMatch(MatchExpr match)
     {
-        if (RejectionSites.HandlingOf(match) is not { Owners: not null } handling)
+        if (HandlingOf(match) is not { Owners: not null } handling)
             return;
         foreach (var (arm, i) in match.Arms.Select((arm, i) => (arm, i)))
         {
@@ -1654,7 +1663,7 @@ public sealed partial class TypeChecker
             foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
                 CheckWrittenOwners($"fact '{fact.Name}'",
                     fact.Arrows.SelectMany(arrow => arrow.Checks).Select(check => check.RejectsExpr)
-                        .Where(payload => TransitionRejections.ReadsAValue(payload, analysis.Typed)),
+                        .Where(payload => TransitionRejections.ReadsAValue(payload, analysis.Facts)),
                     valueRejects: true);
         foreach (var entry in transitions.Entries)
         {
@@ -1679,7 +1688,7 @@ public sealed partial class TypeChecker
         {
             var analysis = _activeAnalysis ?? _analysis;
             if ((fields is not null || valueRejects) && analysis is not null
-                && TransitionRejections.ReadsAValue(head, analysis.Typed))
+                && TransitionRejections.ReadsAValue(head, analysis.Facts))
             {
                 if (ValueRejection(subject, head, analysis, valueRejects) is { } refused
                     && (_ownerReported ??= []).Add(head.Location))
@@ -1714,13 +1723,13 @@ public sealed partial class TypeChecker
 
     private static Diagnostic? ValueRejection(string subject, AstNode head, ModuleAnalysis analysis, bool transition)
     {
-        if (analysis.Typed.TypeOf(head) is not { } value)
+        if (analysis.Facts.TypeOf(head) is not { } value)
             return null;
         var spelled = RejectionForms.Resolve(head)?.Spelling ?? Syntax.TrulicExpressionFormatter.Format(head);
         var field = (head is CallExpr call ? call.Target : head) switch
         {
-            QualifiedIdentifierExpr path when analysis.Typed.PathHeadSymbolOf(path) is Analysis.Binding.Symbol.Field => path.Parts[0],
-            IdentifierExpr name when analysis.Typed.SymbolOf(name) is Analysis.Binding.Symbol.Field => name.Name,
+            QualifiedIdentifierExpr path when analysis.Facts.PathHeadSymbolOf(path) is Analysis.Binding.Symbol.Field => path.Parts[0],
+            IdentifierExpr name when analysis.Facts.SymbolOf(name) is Analysis.Binding.Symbol.Field => name.Name,
             _ => null,
         };
         var reads = field is null ? "reads a value" : $"reads its field '{field}', a value";
@@ -1768,7 +1777,7 @@ public sealed partial class TypeChecker
         foreach (var head in forms)
         {
             if (RejectionForms.Resolve(head) is not { Owner: null } bare
-                || analysis is not null && TransitionRejections.ReadsAValue(head, analysis.Typed))
+                || analysis is not null && TransitionRejections.ReadsAValue(head, analysis.Facts))
                 continue;
             var owners = index.CaseCandidates(bare.Variant).Domains
                 .Where(e => e.IsError && !index.IsForeignPrivate(e))
@@ -1880,7 +1889,7 @@ public sealed partial class TypeChecker
             string? refusedType = judged switch
             {
                 { Verdict: HeadVerdict.Resolved, Kind.Group: { IsError: false, IsAliasRejection: false } group } => group.Name,
-                null when analysis.Typed.TypeOf(head) is { } type
+                null when analysis.Facts.TypeOf(head) is { } type
                     && TransitionRejections.ValueError(type, analysis) is null => type.Type.Format(),
                 _ => null,
             };
@@ -1921,7 +1930,7 @@ public sealed partial class TypeChecker
 
         foreach (var func in functions)
         {
-            var unhandled = RejectionSites.UnhandledInFunction(func, _conversions);
+            var unhandled = RejectionSites.UnhandledInFunction(func, _conversions, _activeAnalysis);
             foreach (var site in unhandled.Calls)
             {
                 var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out var calleeModule);
@@ -2095,8 +2104,8 @@ public sealed partial class TypeChecker
                 });
             }
             if (_activeAnalysis is not { } analysis
-                || TransitionRejections.FactChannelPayload(group, analysis.Typed) is not { } payload
-                || TransitionRejections.ReadsAValue(payload, analysis.Typed)
+                || TransitionRejections.FactChannelPayload(group, analysis.Facts) is not { } payload
+                || TransitionRejections.ReadsAValue(payload, analysis.Facts)
                 || TransitionRejections.ErrorUnionOf(payload) is not { } owner)
                 continue;
             var rejects = TypeRef.Simple(owner, payload.Location);

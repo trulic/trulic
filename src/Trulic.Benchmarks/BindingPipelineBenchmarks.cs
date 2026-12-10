@@ -4,13 +4,14 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Benchmarks;
 
 /// <summary>Parse, analyze and emit two existing fixtures with executable roots wider than three bindings.</summary>
 [MemoryDiagnoser]
 [ShortRunJob]
-public class BoundSitesPipelineBenchmarks
+public class BindingPipelineBenchmarks
 {
     private const string ParserPath = "src/Trulic.Compiler.Tests/CodeGen/Snapshots/parser.trulic";
     private const string OrdersPath = "examples/Orders.trulic";
@@ -93,7 +94,7 @@ public class BoundSitesPipelineBenchmarks
         var owner = ModuleAnalysis.Build(module);
         foreach (var root in roots)
         {
-            var sites = BoundSites.Collect(root, owner, static _ => true);
+            var sites = HirReader.After.Collect(root, owner, static _ => true);
             if (sites.Count == 0 || sites.Any(site => site.Scope.Count != root.Scope.Count
                 || site.Types.Count != root.Types!.Count || site.BoundTypes.Count != root.Types!.Count))
                 throw new InvalidOperationException("An executable root lost its complete typed binding scope.");

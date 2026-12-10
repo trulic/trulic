@@ -1,6 +1,7 @@
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -242,7 +243,7 @@ public static class EntityIdentityAnalyzer
         void CollectBindings(AstNode? node)
         {
             if (node is not null)
-                names.UnionWith(Binding.BoundSites.BindersUnder(node, noScope, analysis));
+                names.UnionWith(HirReader.After.BindersUnder(node, noScope, analysis));
         }
 
         foreach (var check in entity.Checks)

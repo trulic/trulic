@@ -37,7 +37,7 @@ internal static class GovernanceViews
         string? Field);         // field name for field, Variant.Field for variantField, param name for param, verify-block name for assertion; null for shape/entity/return
 
     internal static IReadOnlyList<RequirementEntry> BuildRequirements(
-        IReadOnlyList<ModuleDecl> modules)
+        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, TransitionTargets.EnteredCases> enteredOf)
     {
         var byId = new Dictionary<string, List<Anchor>>(StringComparer.Ordinal);
 
@@ -63,13 +63,13 @@ internal static class GovernanceViews
                         Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, null, null, alias.Name));
 
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-                CollectTransitionFulfils(byId, module.Name, shape.Name, shape.Transitions);
+                CollectTransitionFulfils(byId, module.Name, shape.Name, shape.Transitions, enteredOf(module));
 
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
-                CollectTransitionFulfils(byId, module.Name, entity.Name, entity.Transitions);
+                CollectTransitionFulfils(byId, module.Name, entity.Name, entity.Transitions, enteredOf(module));
 
             foreach (var union in module.Declarations.OfType<UnionDecl>())
-                CollectTransitionFulfils(byId, module.Name, union.Name, union.Transitions);
+                CollectTransitionFulfils(byId, module.Name, union.Name, union.Transitions, enteredOf(module));
         }
 
         return byId
@@ -179,7 +179,8 @@ internal static class GovernanceViews
         Dictionary<string, List<Anchor>> byId,
         string module,
         string owner,
-        TransitionsBlock? transitions)
+        TransitionsBlock? transitions,
+        TransitionTargets.EnteredCases entered)
     {
         if (transitions is null) return;
         foreach (var vb in transitions.VerifyBlocks)
@@ -194,19 +195,19 @@ internal static class GovernanceViews
             foreach (var arrow in entry.Arrows)
             {
                 if (arrow.Fulfills.Count == 0) continue;
-                var label = $"{entry.Name}: {FormatArrow(arrow)}";
+                var label = $"{entry.Name}: {FormatArrow(arrow, entered)}";
                 foreach (var req in arrow.Fulfills)
                     Add(byId, req, new Anchor(module, "transition", string.Empty, null, owner, label));
             }
         }
     }
 
-    internal static string FormatArrow(TransitionArrow arrow)
+    internal static string FormatArrow(TransitionArrow arrow, TransitionTargets.EnteredCases entered)
     {
         var sources = arrow.FromAny ? "_"
             : string.Join("|", arrow.FromInit ? arrow.SourceVariants.Prepend("init") : arrow.SourceVariants);
         // A value that enters a type case (#744 with #1241, D8) names the case.
-        var target = arrow.TargetVariant is { } written ? arrow.EnteredCase ?? TransitionGraph.ResolveVariantName(written)
+        var target = arrow.TargetVariant is { } written ? entered.Of(arrow) ?? TransitionGraph.ResolveVariantName(written)
             : arrow.WithUpdates.Count > 0
                 ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
                     $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"

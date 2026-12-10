@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -245,7 +246,7 @@ public static class IntrinsicReceivers
         var callTargets = new HashSet<BytesMembers.Site>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
                     callTargets.Add(new BytesMembers.Site(call.Target.Location, call.Target.End));
@@ -296,8 +297,16 @@ public static class IntrinsicReceivers
         var spelled = BytesMembers.AsMemberPath(target, scope)
             ?? (target is QualifiedIdentifierExpr { Parts.Count: > 2 } path ? PathMembers(path).LastOrDefault() : null);
         if (spelled is null) return;
-        RecordMember(node, spelled, called, scope, types, analysis, sites);
+        RecordMember(node, spelled, called, scope, types, analysis, sites, DottedReceiverOf(target, analysis));
     }
+
+    /// <summary>The value the receiver of the dotted name <paramref name="target"/> holds as the typing reads it, such
+    /// as the <c>String</c> an option holds where a presence test guards <c>N.Length</c>; null for another target.</summary>
+    internal static BoundType? DottedReceiverOf(AstNode target, ModuleAnalysis analysis) =>
+        target is QualifiedIdentifierExpr dotted && !analysis.IsTyping
+        && analysis.Facts.SymbolOf(dotted) is Symbol.Member { Owner: { } read }
+            ? read
+            : null;
 
     private static IEnumerable<MemberAccessExpr> PathMembers(QualifiedIdentifierExpr path)
     {
@@ -322,7 +331,8 @@ public static class IntrinsicReceivers
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
-        Dictionary<BytesMembers.Site, Refusal> sites)
+        Dictionary<BytesMembers.Site, Refusal> sites,
+        BoundType? owner = null)
     {
         if (!IntrinsicMemberCalls.IsReserved(spelled.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(spelled.MemberName)) return;
@@ -336,7 +346,7 @@ public static class IntrinsicReceivers
             return;
         }
 
-        if (ReceiverKind(spelled.Object, scope, types, analysis) is not { } receiver) return;
+        if (ReceiverKind(spelled.Object, scope, types, analysis, owner) is not { } receiver) return;
         if (Carries(receiver.Kind, spelled.MemberName)) return;
 
         sites[new BytesMembers.Site(node.Location, node.End)] =
@@ -349,18 +359,19 @@ public static class IntrinsicReceivers
         AstNode receiver,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        BoundType? owner = null)
     {
-        var bound = ExpressionTypes.Read(receiver, scope, types, null, analysis);
+        var bound = owner ?? HirReader.After.Read(receiver, scope, types, null, analysis);
         if (bound is not null
-            && ExpressionTypes.ScopeName(bound).Length == 0
+            && HirReader.ScopeName(bound).Length == 0
             && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }
             && Judged.Contains(unnamed))
         {
             return new Receiver(unnamed, MapEntry.SpellAggregate(bound));
         }
-        var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis)
-            ?? (bound is null ? null : ExpressionTypes.NameHere(bound, receiver, analysis));
+        var declared = (owner is null ? HirReader.After.TypeNameOf(receiver, scope, analysis) : null)
+            ?? (bound is null ? null : HirReader.NameHere(bound, receiver, analysis));
         if (declared is null) return null;
         var name = BaseName(declared, analysis);
         return name is not null

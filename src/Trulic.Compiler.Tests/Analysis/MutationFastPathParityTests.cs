@@ -156,7 +156,7 @@ public class MutationFastPathParityTests
                     continue;
 
                 if (!SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(
-                        context, modIdx, variant.Module, out var fastDiags, out _))
+                        context, modIdx, variant.Module, out var fastDiags))
                 {
                     continue;
                 }
@@ -223,11 +223,66 @@ public class MutationFastPathParityTests
             var fullErrors = ErrorSignature(SemanticAnalyzer.Analyze([variantMod]).Diagnostics);
             Assert.NotEmpty(fullErrors);
 
-            if (SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(context, 0, variantMod, out var fastDiags, out _))
+            if (SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(context, 0, variantMod, out var fastDiags))
             {
                 Assert.Equal(fullErrors, ErrorSignature(fastDiags));
             }
         }
+    }
+
+    /// <summary>
+    /// The fast analysis of a mutated function reads a receiver call as the function it applies, as the full analysis
+    /// does: <c>x.Risky()</c> in a conditional position is refused as <c>Risky(x)</c> is.
+    /// </summary>
+    [Theory]
+    [InlineData("return if (x > 0) { Risky(x) } else { 0 };")]
+    [InlineData("return if (x > 0) { x.Risky() } else { 0 };")]
+    public void SingleFunctionFastAnalysis_ReadsAReceiverCallAsTheFunctionItApplies(string body)
+    {
+        const string baseSource = """
+            module FastParity.Receiver
+
+            error E {
+              Bad
+            }
+
+            pure Risky(n: Integer): Integer
+              rejects E
+              verify "risky" {
+                (2) == 2
+                (-1) rejects E.Bad
+              }
+            {
+              if (n < 0) {
+                reject E.Bad;
+              }
+              return n;
+            }
+
+            pure Host(x: Integer): Integer
+              rejects E
+              verify "host" {
+                (2) == 2
+              }
+            {
+              return x;
+            }
+            """;
+        var baseMod = TrulicParser.Parse(baseSource);
+        var context = SemanticAnalyzer.CreateScopeMutationContext([baseMod], config: null, modulePaths: null, configDirectory: null);
+        var mutatedFn = TrulicParser.Parse(baseSource.Replace("  return x;", "  " + body, StringComparison.Ordinal))
+            .Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Host");
+        var baseFn = baseMod.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Host");
+        var variantMod = baseMod with
+        {
+            Declarations = baseMod.Declarations.Select(d => ReferenceEquals(d, baseFn)
+                ? mutatedFn with { VerifyBlocks = baseFn.VerifyBlocks, ForallBlocks = baseFn.ForallBlocks }
+                : d).ToList(),
+        };
+
+        Assert.True(SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(context, 0, variantMod, out var fastDiags));
+        Assert.Equal([DiagnosticCodes.EffectfulCallInConditionalPosition], ErrorSignature(fastDiags));
+        Assert.Equal(ErrorSignature(SemanticAnalyzer.Analyze([variantMod]).Diagnostics), ErrorSignature(fastDiags));
     }
 
     private static string[] ErrorSignature(IReadOnlyList<Diagnostic> diagnostics) =>
