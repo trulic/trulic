@@ -1,87 +1,134 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
-internal static class CheckOwnerEmitter
+/// <summary>A check of a type alias, a shape or an entity: its core IR, the clause it lowers, its position, and the
+/// parameters of the owner its condition reads.</summary>
+internal sealed record OwnedCheck(int Index, CoreCheck Core, CheckClause Written, ImmutableHashSet<string> Reads);
+
+/// <summary>The checks a type alias, a shape or an entity owns, from its core IR. A check reads the alias's value or the
+/// record's fields as parameters of a <c>__Check{i}</c> member when a module is emitted; otherwise its condition is written
+/// inline.</summary>
+internal sealed class CheckOwnerEmitter
 {
-    internal static string Condition(
-        CodeGenSession session,
-        CheckClause check,
-        int index,
-        IReadOnlyList<(string Name, string Type)> parameters) =>
-        session.Expressions.EmittingModuleName is null ? session.Expressions.Emit(check.Condition)
-            : $"__Check{index}({string.Join(", ", Parameters(session, check, parameters).Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))})";
+    private readonly CodeGenSession _session;
 
-    internal static HashSet<string> References(AstNode condition, IEnumerable<string> names)
+    private CheckOwnerEmitter(
+        CodeGenSession session, string name, IReadOnlyList<(string Name, string Type)> parameters,
+        IReadOnlyList<OwnedCheck> checks)
     {
-        var heads = new HashSet<string>(StringComparer.Ordinal);
-        FreeIdentifiers.CollectEvaluatedHeads(condition, heads);
-        heads.IntersectWith(names);
-        return heads;
+        _session = session;
+        Name = name;
+        Parameters = parameters;
+        Checks = checks;
     }
 
-    private static IEnumerable<(string Name, string Type)> Parameters(
-        CodeGenSession session,
-        CheckClause check,
-        IReadOnlyList<(string Name, string Type)> parameters)
+    public string Name { get; }
+
+    /// <summary>The values a check may read, in declaration order: the alias's <c>value</c>, or the record's fields.</summary>
+    public IReadOnlyList<(string Name, string Type)> Parameters { get; }
+
+    public IReadOnlyList<OwnedCheck> Checks { get; }
+
+    /// <summary>The checks of the alias <paramref name="decl"/>, which read its value as <c>value</c>.</summary>
+    public static CheckOwnerEmitter OfAlias(CodeGenSession session, TypeAliasDecl decl, string baseType)
     {
-        if (session.KeepAllCheckParameters)
-            return parameters;
-        var references = References(check.Condition, parameters.Select(p => p.Name.TrimStart('@')));
-        return parameters.Where(p => references.Contains(p.Name.TrimStart('@')));
+        var core = CoreOf<CoreTypeAlias>(session, decl.Name);
+        return new CheckOwnerEmitter(session, decl.Name, [("value", baseType)], Pair(decl.Name, core.Checks, decl.Checks,
+            check => Reads(check, node => node is CoreLocalRef { Local.Id: var id } && id == core.Value.Id ? "value" : null)));
     }
 
-    internal static void Emit(
-        CodeGenSession session,
-        StringBuilder sb,
-        string name,
-        IReadOnlyList<(string Name, string Type)> parameters,
-        IReadOnlyList<CheckClause> checks)
+    /// <summary>The checks of the shape or entity <paramref name="name"/>, which read its <paramref name="fields"/>.</summary>
+    public static CheckOwnerEmitter OfRecord(
+        CodeGenSession session, string name, IReadOnlyList<CheckClause> checks, IReadOnlyList<(string Name, string Type)> fields)
     {
-        if (session.Expressions.EmittingModuleName is not { } module || checks.Count == 0) return;
-        if (session.IsProductionEmit)
+        var core = CoreOf<CoreRecordDecl>(session, name);
+        return new CheckOwnerEmitter(session, name, fields, Pair(name, core.Checks, checks,
+            check => Reads(check, node => node is CoreMember { Object: CoreSelf, Member: var field } ? field : null)));
+    }
+
+    /// <summary>The C# condition of <paramref name="check"/>: a call of its <c>__Check{i}</c> member in a module, else
+    /// the condition itself.</summary>
+    public string Condition(OwnedCheck check) =>
+        _session.Expressions.EmittingModuleName is null
+            ? _session.Expressions.Emit(check.Written.Condition)
+            : $"__Check{check.Index}({string.Join(", ", ParametersOf(check).Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))})";
+
+    /// <summary>The parameters <paramref name="check"/>'s member takes: those it reads, or every one when the session
+    /// keeps them all.</summary>
+    public IEnumerable<(string Name, string Type)> ParametersOf(OwnedCheck check) =>
+        _session.KeepAllCheckParameters
+            ? Parameters
+            : Parameters.Where(p => check.Reads.Contains(p.Name.TrimStart('@')));
+
+    /// <summary>Writes the <c>__Check{i}</c> member of each check when a module is emitted. A verification emit records
+    /// each condition's branches and the check call around it.</summary>
+    public void WriteMembers(IndentedCodeWriter writer)
+    {
+        if (_session.Expressions.EmittingModuleName is not { } module || Checks.Count == 0) return;
+        string Signature(OwnedCheck check) =>
+            string.Join(", ", ParametersOf(check).Select(p => $"{p.Type} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}"));
+        if (_session.IsProductionEmit)
         {
-            for (var i = 0; i < checks.Count; i++)
-            {
-                var check = checks[i];
-                var signature = string.Join(", ", Parameters(session, check, parameters).Select(p => $"{p.Type} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}"));
-                sb.AppendLine($"    private static bool __Check{i}({signature}) => {session.Expressions.Emit(check.Condition)};");
-            }
+            foreach (var check in Checks)
+                writer.WriteRenderedLine($"private static bool __Check{check.Index}({Signature(check)}) => {_session.Expressions.Emit(check.Written.Condition)};");
             return;
         }
-        var tracking = session.Expressions.BranchTrackingEnabled;
-        session.Expressions.SetBranchTrackingEnabled(true);
-        session.Branches.BeginFunction();
+        var expressions = _session.Expressions;
+        var tracking = expressions.BranchTrackingEnabled;
+        expressions.SetBranchTrackingEnabled(true);
+        _session.Branches.BeginFunction();
+        var target = Analysis.CheckOwners.CheckTarget(module, Name);
         try
         {
             var vc = EmittedTypeNames.VerificationContext;
-            for (var i = 0; i < checks.Count; i++)
+            foreach (var check in Checks)
             {
-                var check = checks[i];
-                var condition = session.Expressions.EmitCheckCondition(check.Condition);
-                var signature = string.Join(", ", Parameters(session, check, parameters).Select(p => $"{p.Type} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}"));
-                sb.AppendLine($"    private static bool __Check{i}({signature})");
-                sb.AppendLine("    {");
-                sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCheckCall(\"{CSharpSpelling.EscapeStringLiteral(Analysis.CheckOwners.CheckTarget(module, name))}\", {i}) : -1;");
-                sb.AppendLine("        try");
-                sb.AppendLine("        {");
-                sb.AppendLine($"            return {vc}.Exited<bool>(__call, 0, {check.Condition.End?.Line ?? check.Condition.Location.Line}, {condition});");
-                sb.AppendLine("        }");
-                sb.AppendLine($"        catch (global::System.Exception __thrown) when ({vc}.Threw(__call, 0, {check.Condition.Location.Line}, __thrown))");
-                sb.AppendLine("        { throw; }");
-                sb.AppendLine("    }");
+                var condition = expressions.EmitCheckCondition(check.Written.Condition);
+                var origin = check.Core.Condition.Origin;
+                using (writer.Block($"private static bool __Check{check.Index}({Signature(check)})"))
+                {
+                    writer.WriteLine($"long __call = {vc}.IsActive ? {vc}.EnterCheckCall(\"{CSharpSpelling.EscapeStringLiteral(target)}\", {check.Index}) : -1;");
+                    using (writer.Block("try"))
+                        writer.WriteRenderedLine($"return {vc}.Exited<bool>(__call, 0, {origin.End?.Line ?? origin.Location.Line}, {condition});");
+                    writer.WriteLine($"catch (global::System.Exception __thrown) when ({vc}.Threw(__call, 0, {origin.Location.Line}, __thrown))");
+                    writer.WriteLine("{ throw; }");
+                }
             }
         }
         finally
         {
-            session.Branches.EndFunction(Analysis.CheckOwners.CheckTarget(module, name));
-            session.Expressions.SetBranchTrackingEnabled(tracking);
+            _session.Branches.EndFunction(target);
+            expressions.SetBranchTrackingEnabled(tracking);
         }
     }
+
+    private static T CoreOf<T>(CodeGenSession session, string name) where T : CoreDecl =>
+        session.Core?.DeclarationsOf<T>().FirstOrDefault(decl => string.Equals(decl.Name, name, StringComparison.Ordinal))
+        ?? throw new InvalidOperationException($"'{name}' has no core IR in the module being emitted");
+
+    private static List<OwnedCheck> Pair(
+        string owner, ImmutableArray<CoreCheck> core, IReadOnlyList<CheckClause> written,
+        Func<CoreCheck, ImmutableHashSet<string>> reads)
+    {
+        if (core.Length != written.Count)
+            throw new InvalidOperationException($"'{owner}' declares {written.Count} checks and lowers {core.Length}");
+        var checks = new List<OwnedCheck>(core.Length);
+        for (var i = 0; i < core.Length; i++)
+        {
+            if (core[i].Origin.Location != written[i].Location)
+                throw new InvalidOperationException($"the check of '{owner}' at {written[i].Location} lowers to the check at {core[i].Origin.Location}");
+            checks.Add(new OwnedCheck(i, core[i], written[i], reads(core[i])));
+        }
+        return checks;
+    }
+
+    private static ImmutableHashSet<string> Reads(CoreCheck check, Func<CoreNode, string?> read) =>
+        CoreWalk.DescendantsAndSelf(check.Condition).Select(read).OfType<string>().ToImmutableHashSet(StringComparer.Ordinal);
 }

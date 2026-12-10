@@ -975,6 +975,101 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    /// <summary>A <c>match</c> or a <c>table</c> that a <c>let</c> holds or a body returns takes the first arm or row
+    /// whose test and guard hold, over every column of the table.</summary>
+    [Fact]
+    public void HeldAndReturnedDecisions_TakeTheFirstArmThatHolds()
+    {
+        var source = """
+            module Test.HeldDecisions
+
+            pure Fee(kind: Integer, amount: Integer): Integer
+              verify "small" { (kind: 1, amount: 5) == 12 }
+              verify "large" { (kind: 1, amount: 500) == 4 }
+              verify "other" { (kind: 2, amount: 5) == 9 }
+              verify "guarded" { (kind: 7, amount: 5) == 77 }
+            {
+              let base = table (kind, amount) {
+                (1, >= 100) => 2
+                (1, _)      => 10
+                (_, _)      => 7
+              };
+              let bonus = match kind {
+                k when k > 5 => k * 10
+                _            => 2
+              };
+              return base + bonus;
+            }
+
+            pure Band(amount: Integer, strict: Boolean): String
+              verify "high" { (amount: 150, strict: false) == "high" }
+              verify "strict" { (amount: 150, strict: true) == "strict-high" }
+              verify "low" { (amount: 5, strict: true) == "low" }
+            {
+              return table (amount, strict) {
+                (>= 100, true) => "strict-high"
+                (>= 100, _)    => "high"
+                (_, _)         => "low"
+              };
+            }
+
+            pure Sign(n: Integer): String
+              verify "positive" { (n: 3) == "positive" }
+              verify "zero" { (n: 0) == "zero" }
+              verify "negative" { (n: -3) == "negative" }
+            {
+              return match n {
+                0 => "zero"
+                x when x > 0 => "positive"
+                _ => "negative"
+              };
+            }
+            """;
+
+        Assert.Equal(
+            ["small: Pass", "large: Pass", "other: Pass", "guarded: Pass",
+             "high: Pass", "strict: Pass", "low: Pass",
+             "positive: Pass", "zero: Pass", "negative: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    /// <summary>Each check of a shape reads the fields its condition reads, by name or inside a lambda, and a
+    /// construction in a function that rejects takes the first check its fields fail.</summary>
+    [Fact]
+    public void ShapeChecks_ReadTheFieldsTheirConditionsRead()
+    {
+        var source = """
+            module Test.RecordChecks
+
+            error Bad {
+              Inverted
+              OverLimit
+            }
+
+            shape Window {
+              Low: Integer
+              High: Integer
+              Limit: Integer
+              Marks: List<Integer>
+              check Low <= High rejects Bad.Inverted
+              check Marks.all(m => m <= Limit) rejects Bad.OverLimit
+            }
+
+            pure Open(low: Integer, high: Integer, limit: Integer, marks: List<Integer>): Window
+              rejects Bad
+              verify "valid" { (low: 1, high: 3, limit: 5, marks: [2, 5]) is { High: 3 } }
+              verify "inverted" { (low: 4, high: 3, limit: 5, marks: [2]) rejects Bad.Inverted }
+              verify "over" { (low: 1, high: 3, limit: 4, marks: [2, 5]) rejects Bad.OverLimit }
+            {
+              return Window { Low: low, High: high, Limit: limit, Marks: marks };
+            }
+            """;
+
+        Assert.Equal(
+            ["valid: Pass", "inverted: Pass", "over: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
     /// <summary>The members of one fact share one switch: an arrow of a later member from a state an earlier
     /// member's unguarded arrow leaves takes nothing, and C# refuses the arm it would write (CS8510).</summary>
     [Fact]

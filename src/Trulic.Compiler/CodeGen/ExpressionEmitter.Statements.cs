@@ -6,8 +6,9 @@ using Trulic.Compiler.Naming;
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Writes the statements of a body on the writer of its <see cref="CoreEmitContext"/>. The body's core IR
-/// decides each statement's form, the C# name of each <c>let</c>, and the blocks that an <c>if</c> and the arms of a
-/// statement <c>match</c> run. Values are written from the syntax that each core node lowers.</summary>
+/// decides each statement's form, the C# name of each <c>let</c>, the blocks that an <c>if</c> and the arms of a
+/// statement <c>match</c> run, and the arms that a <c>match</c> or a <c>table</c> a <c>let</c> holds or the body returns
+/// takes. Values are written from the syntax that each core node lowers.</summary>
 internal sealed partial class ExpressionEmitSession
 {
     /// <summary>What the returns of one body build: the success and error types of its result, the functions whose
@@ -66,7 +67,7 @@ internal sealed partial class ExpressionEmitSession
             if (trailing is MatchExpr statementMatch && BlockReturnSemantics.IsStatementShaped(statementMatch))
                 WriteMatchStatement(body, DecisionOf(core, trailing), statementMatch, frame);
             else if (trailing is MatchExpr valueMatch && !propagated)
-                writer.WriteRendered(EmitMatchReturn(valueMatch, writer.CurrentIndent, frame.ReturnType, frame.ErrorType));
+                WriteDecisionReturn(writer, DecisionOf(core, valueMatch), valueMatch, frame);
             else if (propagated)
                 writer.WriteRenderedLine($"return {ReturnOperand(Emit(trailing))};");
             else
@@ -116,8 +117,8 @@ internal sealed partial class ExpressionEmitSession
             case (CoreLet let, LetStatement written):
                 WriteLet(body, let, written, frame);
                 break;
-            case (CoreReturn, ReturnStatement written):
-                WriteReturn(writer, written.Value, frame);
+            case (CoreReturn ret, ReturnStatement written):
+                WriteReturn(writer, ret.Value, written.Value, frame);
                 break;
             case (CoreReject, RejectStatement written):
                 WriteReject(writer, written.Error, frame);
@@ -196,7 +197,7 @@ internal sealed partial class ExpressionEmitSession
                 var stagedName = $"@__trulic_m{frame.Temps++}";
                 writer.WriteLine($"{letType} {stagedName} = default!;");
                 var join = let.TypeAnnotation is null ? UntargetedJoinOf(letMatch) : null;
-                writer.WriteRendered(EmitMatchAssignment(letMatch, stagedName, writer.CurrentIndent, BranchValue(join)));
+                WriteDecisionAssignment(writer, DecisionOf(core.Value, letMatch), letMatch, stagedName, BranchValue(join));
                 writer.WriteLine($"{letType} {letName} = {stagedName};");
             }
             else if (let.Value is TableExpr letTable
@@ -205,7 +206,7 @@ internal sealed partial class ExpressionEmitSession
                 var stagedName = $"@__trulic_m{frame.Temps++}";
                 writer.WriteLine($"{letType} {stagedName} = default!;");
                 var join = let.TypeAnnotation is null ? UntargetedJoinOf(letTable) : null;
-                writer.WriteRendered(EmitTableAssignment(letTable, stagedName, writer.CurrentIndent, BranchValue(join)));
+                WriteDecisionAssignment(writer, DecisionOf(core.Value, letTable), letTable, stagedName, BranchValue(join));
                 writer.WriteLine($"{letType} {letName} = {stagedName};");
             }
             else
@@ -219,16 +220,16 @@ internal sealed partial class ExpressionEmitSession
         writer.WriteRendered(EmitBindingRecord(letName, letType, let.Name, pii: false, writer.CurrentIndent));
     }
 
-    private void WriteReturn(IndentedCodeWriter writer, AstNode value, StatementFrame frame)
+    private void WriteReturn(IndentedCodeWriter writer, CoreExpr core, AstNode value, StatementFrame frame)
     {
         var propagates = Propagates(value, frame);
         if (value is MatchExpr returnMatch && !propagates && !CanEmitDirectBooleanSwitch(returnMatch, LiveArms(returnMatch)))
         {
-            writer.WriteRendered(EmitMatchReturn(returnMatch, writer.CurrentIndent, frame.ReturnType, frame.ErrorType));
+            WriteDecisionReturn(writer, DecisionOf(core, returnMatch), returnMatch, frame);
         }
         else if (value is TableExpr returnTable && !propagates && !CanEmitDirectBooleanTable(returnTable, LiveRows(returnTable)))
         {
-            writer.WriteRendered(EmitTableReturn(returnTable, writer.CurrentIndent, frame.ReturnType, frame.ErrorType));
+            WriteDecisionReturn(writer, DecisionOf(core, returnTable), returnTable, frame);
         }
         else if (propagates)
         {
@@ -308,7 +309,7 @@ internal sealed partial class ExpressionEmitSession
         var subjectName = NextMatchTemp("subject");
         var matchedName = NextMatchTemp("matched");
         writer.WriteRenderedLine($"{MatchSubjectType(match)} {subjectName} = {subject};");
-        if (HandlingIntentMergeStatement(match, subjectName) is { } merge)
+        if (HandlingIntentMergeStatement(decision.Handling is { SubjectEmits: true }, subjectName) is { } merge)
             writer.WriteRenderedLine(merge);
         writer.WriteLine($"bool {matchedName} = false;");
         foreach (var (arm, armIndex) in liveArms)
@@ -357,11 +358,13 @@ internal sealed partial class ExpressionEmitSession
         WriteStatement(body, statement, written, frame);
     }
 
-    /// <summary>The <c>match</c> that <paramref name="core"/> lowers <paramref name="written"/> to.</summary>
+    /// <summary>The decision that <paramref name="core"/> lowers the <c>match</c> or <c>table</c>
+    /// <paramref name="written"/> to.</summary>
     private static CoreDecision DecisionOf(CoreExpr core, AstNode written) =>
         Unwrapped(core) switch
         {
-            CoreDecision { Kind: CoreDecisionKind.Match } decision => decision,
+            CoreDecision { Kind: CoreDecisionKind.Match } decision when written is MatchExpr => decision,
+            CoreDecision { Kind: CoreDecisionKind.Table } decision when written is TableExpr => decision,
             CoreBlock { Statements.Length: 0, Result: { } value } => DecisionOf(value, written),
             _ => throw Unpaired(written, core),
         };

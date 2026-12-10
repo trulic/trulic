@@ -4161,33 +4161,6 @@ internal sealed partial class ExpressionEmitSession
         return $"{path[0]} = {RewrapAlias(replacement, resolution)}";
     }
 
-    private string EmitMatchReturn(
-        MatchExpr match, string indent, string? resultReturnType, string? resultErrorType)
-    {
-        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
-        var liveArms = LiveArms(match);
-        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
-        var subjectName = NextMatchTemp("subject");
-        var subject = new OrderedSubject(
-            MatchSubjectType(match), subjectName, EmitMatchSubject(match), HandlingIntentMergeStatement(match, subjectName));
-        return EmitOrderedReturn(
-            [subject], MatchArms(match, liveArms, subjectName), indent, matchBranchId, resultReturnType, resultErrorType);
-    }
-
-    private string EmitMatchAssignment(
-        MatchExpr match, string target, string indent, Func<AstNode, string> emitArm)
-    {
-        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
-        var liveArms = LiveArms(match);
-        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
-        var subjectName = NextMatchTemp("subject");
-        var matchedName = NextMatchTemp("matched");
-        var subject = new OrderedSubject(
-            MatchSubjectType(match), subjectName, EmitMatchSubject(match), HandlingIntentMergeStatement(match, subjectName));
-        return EmitOrderedAssignment(
-            [subject], MatchArms(match, liveArms, subjectName), target, matchedName, indent, matchBranchId, emitArm);
-    }
-
     private Analysis.BoundType? _branchSlot;
 
     private Analysis.BoundType? TakeBranchSlot()
@@ -4299,12 +4272,15 @@ internal sealed partial class ExpressionEmitSession
             ? Common.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
             : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]));
         return EmitOrderedValue(
-            [new OrderedSubject(MatchSubjectType(match), subjectName, subject, HandlingIntentMergeStatement(match, subjectName))],
+            [new OrderedSubject(MatchSubjectType(match), subjectName, subject,
+                HandlingIntentMergeStatement(Analysis.RejectionSites.HandlingOf(match) is { SubjectEmits: true }, subjectName))],
             MatchArms(match, liveArms, subjectName), resultType, matchBranchId, emitArm);
     }
 
-    private string? HandlingIntentMergeStatement(MatchExpr match, string subjectName) =>
-        _intentsBagInScope && Analysis.RejectionSites.HandlingOf(match) is { SubjectEmits: true }
+    /// <summary>The statement that adds the events a handled subject emitted, when <paramref name="subjectEmits"/>
+    /// holds and the body collects events.</summary>
+    private string? HandlingIntentMergeStatement(bool subjectEmits, string subjectName) =>
+        _intentsBagInScope && subjectEmits
             ? $"if (!{subjectName}.IsError) __intents.AddRange({subjectName}.Value.Intents);"
             : null;
 
