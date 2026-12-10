@@ -116,7 +116,7 @@ internal static class PreRewriteCache
         }
 
         var table = existingTable ?? SymbolTable.ForModule(module, lookup);
-        var preAnalysis = baseModuleAnalysis?.WithRewrittenSingleFunction(module, scope, replacedFunction, paramsPermuted);
+        var preAnalysis = baseModuleAnalysis?.WithSingleFunction(module, scope, replacedFunction, paramsPermuted);
         var firstRewritten = UfcsRewriter.RewriteModuleWithAnalysis(
             module, table, allModules: scope, moduleLookup: lookup,
             calleeEmits: calleeEmits,
@@ -125,7 +125,7 @@ internal static class PreRewriteCache
             out var firstCodeGenSensitive);
         var scopeWithFirst = ReplaceInScope(scope, module, firstRewritten);
         var firstAnalysis = baseModuleAnalysis is not null
-            ? baseModuleAnalysis.WithRewrittenSingleFunction(firstRewritten, scopeWithFirst, replacedFunction, paramsPermuted)
+            ? baseModuleAnalysis.WithSingleFunction(firstRewritten, scopeWithFirst, replacedFunction, paramsPermuted)
             : ModuleAnalysis.Build(firstRewritten, scopeWithFirst);
 
         var firstScanMod = onlyDeclarationIndex >= 0
@@ -159,7 +159,7 @@ internal static class PreRewriteCache
                 onlyDeclarationIndex: onlyDeclarationIndex);
             var scopeWithSecond = ReplaceInScope(scope, module, secondRewritten);
             var secondAnalysis = baseModuleAnalysis is not null
-                ? baseModuleAnalysis.WithRewrittenSingleFunction(secondRewritten, scopeWithSecond, replacedFunction, paramsPermuted)
+                ? baseModuleAnalysis.WithSingleFunction(secondRewritten, scopeWithSecond, replacedFunction, paramsPermuted)
                 : ModuleAnalysis.Build(secondRewritten, scopeWithSecond);
             var secondScanMod = onlyDeclarationIndex >= 0
                 ? secondRewritten with { Declarations = [secondRewritten.Declarations[onlyDeclarationIndex]] }

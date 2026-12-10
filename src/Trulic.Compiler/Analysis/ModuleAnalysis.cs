@@ -264,18 +264,18 @@ internal sealed class ModuleAnalysis
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, VariantDomainIndex> _domainsByModule =
         new(StringComparer.Ordinal);
 
-    internal ModuleAnalysis WithRewrittenSingleFunction(
-        ModuleDecl rewrittenModule,
+    internal ModuleAnalysis WithSingleFunction(
+        ModuleDecl module,
         IReadOnlyList<ModuleDecl> allModules,
         FunctionDecl? replacedFunction = null,
         bool paramsPermuted = false,
         BoundFacts? prebuiltTyped = null)
     {
         if (paramsPermuted && replacedFunction is { Capabilities.Count: > 0 })
-            return Build(rewrittenModule, allModules, WithCallReturnTypes);
+            return Build(module, allModules, WithCallReturnTypes);
 
         var functions = new Dictionary<string, FunctionDecl>(FunctionsByName.Count, StringComparer.Ordinal);
-        foreach (var decl in rewrittenModule.Declarations)
+        foreach (var decl in module.Declarations)
         {
             if (decl is FunctionDecl fn && !functions.ContainsKey(fn.Name))
                 functions[fn.Name] = fn;
@@ -284,7 +284,7 @@ internal sealed class ModuleAnalysis
         var byName = new Dictionary<string, ModuleDecl>(_moduleLookup.Count, StringComparer.Ordinal);
         foreach (var kv in _moduleLookup)
             byName[kv.Key] = kv.Value;
-        byName[rewrittenModule.Name] = rewrittenModule;
+        byName[module.Name] = module;
 
         var callParameterSlots = _callParameterSlots;
         var declaredCallParameters = _declaredCallParameters;
@@ -299,7 +299,7 @@ internal sealed class ModuleAnalysis
             for (var i = 0; i < paramArray.Length; i++) paramArray[i] = replacedFunction.Params[i];
             if (newSlots.ContainsKey(replacedFunction.Name)) newSlots[replacedFunction.Name] = paramArray;
             if (newDeclared.ContainsKey(replacedFunction.Name)) newDeclared[replacedFunction.Name] = paramArray;
-            var qual = rewrittenModule.Name + "." + replacedFunction.Name;
+            var qual = module.Name + "." + replacedFunction.Name;
             if (newSlots.ContainsKey(qual)) newSlots[qual] = paramArray;
             if (newDeclared.ContainsKey(qual)) newDeclared[qual] = paramArray;
             callParameterSlots = newSlots;
@@ -312,7 +312,7 @@ internal sealed class ModuleAnalysis
         var sharedInjectionScope = VariantInjectionScope();
 
         return new ModuleAnalysis(
-            rewrittenModule, byName, _typeScopes, _typeParameters,
+            module, byName, _typeScopes, _typeParameters,
             functions, AliasesByName, _fieldTypes, _exampleTypes, _fieldAliasBase, _allAliasesByName, _ambiguousFieldAliases,
             _variantPositionalFieldTypes, _variantNamedFieldTypes, _ownerPositionalFieldTypes, _ownerNamedFieldTypes, _ownerEffectiveVariants,
             _equalityModels, _ambiguousAggregates, _declaredAggregates, _declaredNonAggregates,

@@ -433,7 +433,7 @@ public sealed class SemanticAnalyzer
 
         var skelVarFn = (FunctionDecl)skelMod.Declarations[changedDeclIdx];
         var analysis = context.GetBaselineAnalysis(changedModuleIndex)
-            .WithRewrittenSingleFunction(skelMod, skelModules, skelVarFn, paramsPermuted);
+            .WithSingleFunction(skelMod, skelModules, skelVarFn, paramsPermuted);
 
         AddDiagnostics(BytesConstructorAnalyzer.Analyze(onlyRawMod, skelModules, (_, _) => analysis));
         AddDiagnostics(BuiltInConstructorAnalyzer.Analyze(onlyRawMod, skelModules, analysis));

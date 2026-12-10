@@ -197,24 +197,24 @@ public class LogicHasherTests
         Assert.NotEqual(0UL, hashes["Test.H.Add"]);
     }
 
-    [Fact]
-    public void ComputeTargetHashes_ChangingCallee_ChangesCallerTransitiveHash()
+    [Theory]
+    [InlineData("Add(x, x)")]
+    [InlineData("x.Add(x)")]
+    [InlineData("Lib.Add(x, x)")]
+    public void ComputeTargetHashes_ChangingCallee_ChangesCallerTransitiveHash(string call)
     {
-        var before = LogicHasher.ComputeTargetHashes(Parse("""
+        IReadOnlyDictionary<string, ulong> Hashes(string op) => LogicHasher.ComputeTargetHashes(Parse($$"""
+            module Test.Lib
+            pure Add(a: Integer, b: Integer): Integer { return a {{op}} b; }
+            """, $$"""
             module Test.H
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
-            pure Double(x: Integer): Integer { return Add(x, x); }
-            """));
-
-        var after = LogicHasher.ComputeTargetHashes(Parse("""
-            module Test.H
-            pure Add(a: Integer, b: Integer): Integer { return a - b; }
-            pure Double(x: Integer): Integer { return Add(x, x); }
+            import Test.Lib
+            pure Double(x: Integer): Integer { return {{call}}; }
             """));
 
         // Double's body is byte-for-byte identical, but its callee Add changed,
         // so the transitive hash must differ.
-        Assert.NotEqual(before["Test.H.Double"], after["Test.H.Double"]);
+        Assert.NotEqual(Hashes("+")["Test.H.Double"], Hashes("-")["Test.H.Double"]);
     }
 
     [Fact]

@@ -1813,8 +1813,8 @@ public class TrulicCoverageTests : IDisposable
                   ],
                   "CrossCheck": {
                     "Kind": "Confirmed",
-                    "Detail": "sampled 101 cases, seed 0x61A051AF6C0DBA3C, no counter-example",
-                    "Cases": 101
+                    "Detail": "sampled 89 cases, seed 0x604BEE372A65A0C, no counter-example",
+                    "Cases": 89
                   }
                 }
                 """.Replace("SOURCE_FILE", System.Text.Json.JsonEncodedText.Encode(path).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n"),
