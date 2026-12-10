@@ -134,7 +134,7 @@ internal sealed partial class CoreLowerer
             new CoreSymbolRef(origin, type, CoreSymbolKind.EnumMember, name, symbol),
         BoundVariantSymbol variant => new CoreCaseConstruct(origin, type ?? variant.Owner, variant.Owner, variant.Name, []),
         BoundDeclarationSymbol declaration => new CoreSymbolRef(
-            origin, type, DeclarationNamed(declaration.Module, declaration.Name) is FunctionDecl ? CoreSymbolKind.Function : CoreSymbolKind.TypeName,
+            origin, type, DeclaresFunction(declaration.Module, declaration.Name) ? CoreSymbolKind.Function : CoreSymbolKind.TypeName,
             name, symbol),
         BoundExampleSymbol => new CoreSymbolRef(origin, type, CoreSymbolKind.Example, name, symbol),
         BoundMemberSymbol => new CoreSymbolRef(origin, type, CoreSymbolKind.Member, name, symbol),
@@ -311,8 +311,16 @@ internal sealed partial class CoreLowerer
         }
     }
 
+    /// <summary>The alias <paramref name="declaration"/> names. A function of its module that shares the name owns
+    /// the spelling, so the name then names no alias.</summary>
     private TypeAliasDecl? AliasNamed(BoundDeclarationSymbol declaration) =>
-        DeclarationNamed(declaration.Module, declaration.Name) as TypeAliasDecl;
+        DeclaresFunction(declaration.Module, declaration.Name)
+            ? null
+            : DeclarationNamed(declaration.Module, declaration.Name) as TypeAliasDecl;
+
+    private bool DeclaresFunction(string module, string name) =>
+        (_analysis.ModuleNamed(module) ?? (module == _analysis.Module.Name ? _analysis.Module : null))?.Declarations
+            .Any(declaration => declaration is FunctionDecl function && function.Name == name) == true;
 
     private AstNode? DeclarationNamed(string module, string name) =>
         (_analysis.ModuleNamed(module) ?? (module == _analysis.Module.Name ? _analysis.Module : null))?.Declarations

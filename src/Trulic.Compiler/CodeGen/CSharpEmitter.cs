@@ -40,9 +40,8 @@ public static class CSharpEmitter
         internal required IReadOnlyDictionary<string, string> DocCrefs { get; init; }
         internal required ModuleAnalysis SourceAnalysis { get; init; }
         internal required IReadOnlyDictionary<IntrinsicOperations.Site, IntrinsicOperations.Found> SourceIntrinsicOperations { get; init; }
-        internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> SourceNumericListTargets { get; init; }
-        internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> SourceExpressionTypes { get; init; }
-        internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall> SourceAliasCalls { get; init; }
+        /// <summary>The typed IR of the written module, which the emitters read each written value's type from.</summary>
+        internal required Hir.BoundModule Hir { get; init; }
         /// <summary>The module lowered to the core IR, from the written module.</summary>
         internal required CoreIr.CoreModule Core { get; init; }
         internal required CoreLocalNames LocalNames { get; init; }
@@ -55,7 +54,6 @@ public static class CSharpEmitter
         internal required IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents { get; init; }
         internal required IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections { get; init; }
         internal required IReadOnlyDictionary<BytesMembers.Site, string> BytesMembers { get; init; }
-        internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> EmissionExpressionTypes { get; init; }
         internal required IReadOnlyCollection<string> OwnedInCSharp { get; init; }
         internal required IReadOnlyCollection<string> MemberNames { get; init; }
     }
@@ -134,11 +132,8 @@ public static class CSharpEmitter
         var sourceAnalysis = Analysis.ModuleAnalysis.Build(source, allModules ?? [source]);
         sourceAnalysis.HandlingForms = Analysis.RejectionSites.HandlingFormsByLocation(module);
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
-        var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
-            source, sourceAnalysis);
-        var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(source, sourceAnalysis);
-        var sourceAliasCalls = Analysis.Binding.ExpressionTypes.AliasCallsForEmission(source, sourceAnalysis);
-        var core = CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(source, allModules ?? [source]));
+        var hir = Hir.HirBinder.Bind(source, allModules ?? [source]);
+        var core = CoreIr.CoreLowerer.Lower(hir);
         var emissionScope = (allModules ?? [module])
             .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
             .Prepend(module)
@@ -163,7 +158,6 @@ public static class CSharpEmitter
         }
         var (spellings, operands, timeComponents, timeRejections, bytesMembers, _) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, emissionAnalysis);
-        var emissionExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, emissionAnalysis);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
             module, lookupForNamespaces ?? Analysis.ModuleVisibility.BuildModuleLookup([module]));
         var memberNames = EmittedMemberNames(module, allModules);
@@ -181,9 +175,7 @@ public static class CSharpEmitter
             DocCrefs = docCrefs,
             SourceAnalysis = sourceAnalysis,
             SourceIntrinsicOperations = sourceIntrinsicOperations,
-            SourceNumericListTargets = sourceNumericListTargets,
-            SourceExpressionTypes = sourceExpressionTypes,
-            SourceAliasCalls = sourceAliasCalls,
+            Hir = hir,
             Core = core,
             LocalNames = CoreLocalNames.Of(core),
             EmissionAnalysis = emissionAnalysis,
@@ -195,7 +187,6 @@ public static class CSharpEmitter
             TimeComponents = timeComponents,
             TimeRejections = timeRejections,
             BytesMembers = bytesMembers,
-            EmissionExpressionTypes = emissionExpressionTypes,
             OwnedInCSharp = ownedInCSharp,
             MemberNames = memberNames,
         };
@@ -258,10 +249,7 @@ public static class CSharpEmitter
         session.Expressions.SetTemporalMemberRejections(prepared.TimeRejections);
         session.Expressions.SetBytesMemberShapes(prepared.BytesMembers);
         session.Expressions.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
-        session.Expressions.SetNumericListElementTargets(prepared.SourceNumericListTargets);
-        session.Expressions.SetExpressionTypes(
-            prepared.SourceAnalysis, prepared.SourceExpressionTypes, prepared.EmissionExpressionTypes);
-        session.Expressions.SetAliasCalls(prepared.SourceAliasCalls);
+        session.Expressions.SetTypes(prepared.SourceAnalysis, prepared.Hir);
         session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
         session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
@@ -390,10 +378,7 @@ public static class CSharpEmitter
         session.Expressions.SetTemporalMemberRejections(prepared.TimeRejections);
         session.Expressions.SetBytesMemberShapes(prepared.BytesMembers);
         session.Expressions.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
-        session.Expressions.SetNumericListElementTargets(prepared.SourceNumericListTargets);
-        session.Expressions.SetExpressionTypes(
-            prepared.SourceAnalysis, prepared.SourceExpressionTypes, prepared.EmissionExpressionTypes);
-        session.Expressions.SetAliasCalls(prepared.SourceAliasCalls);
+        session.Expressions.SetTypes(prepared.SourceAnalysis, prepared.Hir);
         session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
         session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);

@@ -69,6 +69,20 @@ internal sealed partial class ExpressionEmitSession
         }
     }
 
+    /// <summary>The alias <paramref name="call"/> builds and the type its one argument fills, from the alias
+    /// construction the core IR lowers it to.</summary>
+    private BoundAliasCall? AliasCallOf(CallExpr call)
+    {
+        if (!_session.HasCore || _typeAnalysis is not { } analysis
+            || _session.Nodes.AliasCreateOf(call) is not { Alias: var alias }
+            || analysis.ModuleNamed(alias.Module)?.Declarations.OfType<TypeAliasDecl>()
+                .FirstOrDefault(declared => declared.Name == alias.Alias) is not { } declaration
+            || analysis.BindTypeIn(TypeRef.Simple(alias.Alias, call.Target.Location), alias.Module) is not { } aliasType
+            || analysis.BindTypeIn(declaration.BaseType, alias.Module) is not { } parameter)
+            return null;
+        return new BoundAliasCall(aliasType, analysis.Relocate(parameter, call.Target.Location), aliasType);
+    }
+
     private string EmitAliasCall(CallExpr call, BoundType aliasType, string argument)
     {
         if (ReferenceEquals(call, _handlingSubject))

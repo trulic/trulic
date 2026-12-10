@@ -348,7 +348,7 @@ internal static class RejectionSites
         Binding.ExpressionTypes.CaseOf(pattern) is var matched
         && (Binding.ExpressionTypes.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
         && !(MatchArmSubsumption.VariantName(matched) is { } kind
-             && (Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is null
+             && (Binding.WrittenOwners.PatternUnionOwner(matched, analysis) is null
                  ? handling.Kinds.Contains(kind)
                  : QualifiedByTheErrors(handling, matched, analysis))
              && matched is not (SomeExpr or NoneExpr or ConstructExpr { Bare: true }));
@@ -379,7 +379,7 @@ internal static class RejectionSites
         {
             if (EmittedQualifierOwner(matched) is var (emittedModule, emittedOwner))
                 return MatchesEmittedError(handling, emittedModule, emittedOwner);
-            names = Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner ? [owner] : [];
+            names = Binding.WrittenOwners.PatternUnionOwner(matched, analysis) is { } owner ? [owner] : [];
         }
         return names.Any(name => NamesOwner(handling, name)
             || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, name)));

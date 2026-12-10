@@ -50,10 +50,9 @@ internal sealed class ManifestEmitSession
             ?? IntrinsicOperations.ForEmission(module, rewriteScope ?? [module]);
         var sourceAnalysis = prepared?.SourceAnalysis
             ?? ModuleAnalysis.Build(module, rewriteScope ?? [module]);
-        var sourceExpressionTypes = prepared?.SourceExpressionTypes
-            ?? Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
+        var hir = prepared?.Hir ?? Hir.HirBinder.Bind(module, rewriteScope ?? [module]);
         var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
-        _session.Core = prepared?.Core ?? CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(module, rewriteScope ?? [module]));
+        _session.Core = prepared?.Core ?? CoreIr.CoreLowerer.Lower(hir);
         _authoredPredicates = AuthoredPredicates(module);
         _emittedCases = EmittedCases(module, sourceAnalysis);
         var declaringNamespaces = prepared?.BoundTypeNamespaces
@@ -78,14 +77,7 @@ internal sealed class ManifestEmitSession
             .ToList();
         _names = RejectionScope.For(module, emissionImports);
         _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
-        var emittedExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, _aliases)
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
-        foreach (var pair in sourceExpressionTypes)
-            if (Analysis.Binding.ConversionLattice.HasNumericComparisonValue(pair.Value, _aliases))
-                emittedExpressionTypes[pair.Key] = pair.Value;
-        Expressions.SetExpressionTypes(_aliases, emittedExpressionTypes);
-        Expressions.SetAliasCalls(
-            Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, _aliases));
+        Expressions.SetTypes(_aliases, hir);
         Expressions.SetValueHeadedQualifiedNames(
             Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, _aliases));
         Expressions.SetBuiltInHeadedQualifiedNames(
@@ -208,7 +200,8 @@ internal sealed class ManifestEmitSession
         sb.AppendLine("    {");
 
         var siblingCalls = SiblingCallQualifier.Context.For(
-            module, variantIndex, functionsClass, _aliases is { } typed ? Analysis.TransitionTargets.CallsBy(typed) : null);
+            module, variantIndex, functionsClass, _session.Nodes.BinderNamesOf,
+            _aliases is { } typed ? Analysis.TransitionTargets.CallsBy(typed) : null);
 
         var targetHashes = precomputedTargetHashes ?? LogicHasher.ComputeTargetHashes(importedModules);
 
@@ -1418,7 +1411,8 @@ internal sealed class ManifestEmitSession
                     subjectVar,
                     localFunctions,
                     EmittedTypeNames.FunctionsClass(module.Name),
-                    subjectBindings);
+                    subjectBindings,
+                    _session.Nodes.BinderNamesOf);
                 var rooted = RootSubjectMembers(item.Predicate!, rewrite);
                 var rootedScope = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
@@ -1430,8 +1424,8 @@ internal sealed class ManifestEmitSession
                 };
                 var rootedExpression = new Analysis.Binding.ExpressionRoot(
                     rooted, rootedScope, rootedTypes);
-                Expressions.AddExpressionTypes(
-                    Analysis.Binding.ExpressionTypes.ForEmission(rootedExpression, analysis));
+                if (analysis.BindType(subjectType) is { } rootedSubject)
+                    Expressions.AddRootedHead(subjectVar, rootedSubject);
                 Expressions.AddTemporalMemberShapes(rootedExpression, analysis);
                 Expressions.AddIntrinsicOperations(
                     Analysis.IntrinsicOperations.Collect(rootedExpression, analysis));
@@ -1544,10 +1538,9 @@ internal sealed class ManifestEmitSession
                 return match with
                 {
                     Subject = RootSubjectMembers(match.Subject, ctx),
-                    Arms = match.Arms.Select(arm =>
+                    Arms = match.Arms.Select((arm, index) =>
                     {
-                        var armCtx = ShadowBindings(
-                            ctx, Analysis.Binding.ExpressionTypes.ArmBoundNames(match, arm));
+                        var armCtx = ShadowBindings(ctx, ctx.ArmBinders(match, index));
                         return arm with
                         {
                             Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, armCtx),
@@ -1560,10 +1553,9 @@ internal sealed class ManifestEmitSession
                 return table with
                 {
                     InputVars = table.InputVars.Select(v => RootSubjectMembers(v, ctx)).ToList(),
-                    Rows = table.Rows.Select(row =>
+                    Rows = table.Rows.Select((row, index) =>
                     {
-                        var rowCtx = ShadowBindings(ctx, row.Patterns
-                            .SelectMany(pattern => Analysis.Binding.ExpressionTypes.ArmBoundNames(pattern)));
+                        var rowCtx = ShadowBindings(ctx, ctx.ArmBinders(table, index));
                         return row with { Result = RootSubjectMembers(row.Result, rowCtx) };
                     }).ToList(),
                 };
@@ -1819,8 +1811,8 @@ internal sealed class ManifestEmitSession
             {
                 [subjectVar] = subjectType,
             });
-        Expressions.AddExpressionTypes(
-            Analysis.Binding.ExpressionTypes.ForEmission(root, analysis));
+        if (analysis.BindType(subjectType) is { } rootedSubject)
+            Expressions.AddRootedHead(subjectVar, rootedSubject);
         Expressions.AddTemporalMemberShapes(root, analysis);
         Expressions.AddBytesMemberShapes(Analysis.BytesMembers.Collect(root, analysis));
         Expressions.AddValueHeadedQualifiedName(

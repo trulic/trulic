@@ -626,6 +626,27 @@ public sealed class CoreLowererTests
         Assert.Equal(["RadiusError.NotPositive"], Assert.IsType<CoreRecordUpdate>(Returned(Function(Landings, "Grows"))).Recheck.AcceptedKinds.ToArray());
     }
 
+    /// <summary>A function owns a call spelled like an alias of its module, so the call is no alias construction.</summary>
+    [Fact]
+    public void ACallOfAFunctionNamedLikeAnAlias_LowersToTheFunctionCall()
+    {
+        const string source = """
+            module Core.Spelling
+            type Marker: String
+
+            pure Marker(value: String): String
+              verify "function" { ("x") == "function:x" }
+            { return "function:" + value; }
+
+            pure Use(): String
+              verify "call" { () == "function:x" }
+            { return Marker("x"); }
+            """;
+
+        var call = Assert.IsType<CoreCall>(Returned(Function(source, "Use")));
+        Assert.Equal(("Marker", "Core.Spelling"), (call.Name, call.Target!.Module));
+    }
+
     [Fact]
     public void LocalIds_AreUniqueAndDense_InEveryBodyAndOperation()
     {

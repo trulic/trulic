@@ -866,7 +866,7 @@ public static class TaintAnalyzer
         VariantDomain? errors = null)
     {
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var owner = ExpressionTypes.PatternUnionOwner(pattern, ctx.Analysis) is { } written
+        var owner = WrittenOwners.PatternUnionOwner(pattern, ctx.Analysis) is { } written
             ? ctx.Analysis?.BindPatternQualifier(pattern)
               ?? (subjectType?.Identity is BoundTypeIdentity.Declared { Name: var subjectName }
                   && string.Equals(written, subjectName, StringComparison.Ordinal)

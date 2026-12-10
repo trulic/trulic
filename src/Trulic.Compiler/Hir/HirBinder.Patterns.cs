@@ -64,7 +64,7 @@ internal sealed partial class HirBinder
             Binders = [.. ExpressionTypes.ArmBindingIdentifiers(pattern)],
             BindingPositions = [.. ExpressionTypes.ArmBindingPositions(pattern)
                 .Select(position => new BoundBindingPosition(position.Name, position.Positional, position.Field))],
-            UnionOwner = ExpressionTypes.PatternUnionOwner(pattern, _analysis),
+            UnionOwner = WrittenOwners.PatternUnionOwner(pattern, _analysis),
             PayloadBindings = handling is null ? [] : [.. ExpressionTypes.KindPayloadBindings(pattern, handling, _analysis)],
         });
     }

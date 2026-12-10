@@ -7,30 +7,6 @@ namespace Trulic.Compiler.Analysis.Binding;
 
 internal static class ExpressionTypes
 {
-    internal static BoundType? BranchJoin(BoundType first, BoundType other, ModuleAnalysis analysis) =>
-        ConversionLattice.Siblings(first, other, analysis) is null
-        && DeclarationJoin(first, analysis) is { } joined
-        && DeclarationJoin(other, analysis) is { } otherJoined
-        && ModuleAnalysis.SameType(joined, otherJoined)
-            ? joined
-            : null;
-
-    internal static BoundType? CommonType(IReadOnlyList<BoundType> results, ModuleAnalysis analysis)
-    {
-        if (results.Count == 0 || ConversionLattice.SiblingsAmong(results, analysis) is not null)
-            return null;
-        if (results.All(result => ModuleAnalysis.SameType(result, results[0])))
-            return results[0];
-        if (DeclarationJoin(results[0], analysis) is { } joined
-            && results.All(result => DeclarationJoin(result, analysis) is { } other && ModuleAnalysis.SameType(other, joined)))
-        {
-            return joined;
-        }
-        return results.FirstOrDefault(candidate =>
-            TraitConformance.TraitOf(candidate, analysis) is not null
-            && results.All(result => analysis.ValueFitsSlot(result, candidate)));
-    }
-
     private static bool IfResultTypes(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
@@ -52,42 +28,6 @@ internal static class ExpressionTypes
         return true;
     }
 
-    internal static BoundType? DeclarationJoin(BoundType type, ModuleAnalysis analysis) =>
-        Unaliased(type, analysis, 0) is { } unaliased && Innermost(unaliased).Identity is BoundTypeIdentity.Declared
-            ? unaliased
-            : null;
-
-    internal static BoundType? UnaliasedType(BoundType type, ModuleAnalysis analysis) =>
-        Unaliased(type, analysis, 0);
-
-    internal static bool IsStoredContainer(BoundType type, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(type)?.Base is { } resolved
-        && ConversionLattice.IsStoredContainer(resolved);
-
-    private static BoundType Innermost(BoundType type) =>
-        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" }, TypeArguments: [var argument] }
-            ? Innermost(argument)
-            : type;
-
-    private static BoundType? Unaliased(BoundType type, ModuleAnalysis analysis, int depth)
-    {
-        if (depth > 16 || analysis.ResolveBaseType(type)?.Base is not { } baseType)
-            return null;
-        if (baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" } container, TypeArguments: [var argument] })
-        {
-            return Unaliased(argument, analysis, depth + 1) is { } inner
-                ? analysis.BuiltInType(container.Name, [inner], baseType.Type.Location)
-                : null;
-        }
-        if (baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var key, var value] })
-        {
-            return Unaliased(key, analysis, depth + 1) is { } innerKey && Unaliased(value, analysis, depth + 1) is { } innerValue
-                ? analysis.BuiltInType("Map", [innerKey, innerValue], baseType.Type.Location)
-                : null;
-        }
-        return baseType;
-    }
-
     internal enum ListCompositionKind
     {
         Unknown,
@@ -100,9 +40,6 @@ internal static class ExpressionTypes
         ListCompositionKind Kind,
         BoundType? ElementType,
         IReadOnlyList<BoundType> ElementTypes);
-
-    internal readonly record struct ExpressionSite(
-        SourceLocation Location, SourceLocation? End, int ReceiverSegment = 0);
 
     public static bool IsWildcard(AstNode pattern) =>
         pattern is IdentifierExpr { Name: "_" };
@@ -147,7 +84,7 @@ internal static class ExpressionTypes
         if (lookupKnown?.Invoke(node) is { } known)
             return known;
         if (node is LiteralExpr literal)
-            return DefaultLiteralTypeName(literal.Kind) is { } name
+            return LiteralShapes.DefaultLiteralTypeName(literal.Kind) is { } name
                 ? analysis.BuiltInType(name, literal.Location)
                 : null;
 
@@ -190,14 +127,14 @@ internal static class ExpressionTypes
                 }
                 candidates.Add(candidate);
             }
-            return CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
+            return ConversionLattice.CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
         }
 
         if (node is IfExpr conditional)
         {
             var results = new List<BoundType>();
             return IfResultTypes(conditional, scope, types, boundTypes, analysis, binders, results)
-                   && CommonType(results, analysis) is { } join
+                   && ConversionLattice.CommonType(results, analysis) is { } join
                 ? analysis.Relocate(join, conditional.Location)
                 : null;
         }
@@ -628,12 +565,8 @@ internal static class ExpressionTypes
                 elements);
         }
 
-        if (elements.All(type => type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" or "Decimal" or "Rational" }))
+        if (ConversionLattice.MixedNumericListElement(elements) is { } result)
         {
-            var result = elements.Any(type => type.Identity is BoundTypeIdentity.BuiltIn { Name: "Rational" }) ? "Rational" : elements.Any(type =>
-                type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" })
-                ? "Decimal"
-                : "Integer";
             return new ListComposition(
                 ListCompositionKind.BuiltInNumeric,
                 analysis.BuiltInType(result, list.Location),
@@ -642,107 +575,6 @@ internal static class ExpressionTypes
 
         return new ListComposition(ListCompositionKind.Conflict, null, elements);
     }
-
-    internal static IReadOnlyDictionary<ExpressionSite, BoundType> NumericListElementTargets(
-        ModuleDecl module,
-        ModuleAnalysis analysis)
-    {
-        var results = new Dictionary<ExpressionSite, BoundType>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        {
-            foreach (var site in BoundSites.Collect(root, analysis, node => node is ListExpr))
-            {
-                var list = (ListExpr)site.Node;
-                var composition = ComposeList(
-                    list, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-                if (composition.Kind == ListCompositionKind.BuiltInNumeric
-                    && composition.ElementType is { } element)
-                {
-                    results[new ExpressionSite(list.Location, list.End)] = element;
-                }
-            }
-        }
-        return results;
-    }
-
-    internal static IReadOnlyDictionary<ExpressionSite, BoundType> ForEmission(
-        ModuleDecl module,
-        ModuleAnalysis analysis)
-    {
-        var results = new Dictionary<ExpressionSite, BoundType>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            RecordEmissionTypes(root, analysis, results);
-        return results;
-    }
-
-    internal static IReadOnlyDictionary<ExpressionSite, BoundType> ForEmission(
-        ExpressionRoot root,
-        ModuleAnalysis analysis)
-    {
-        var results = new Dictionary<ExpressionSite, BoundType>();
-        RecordEmissionTypes(root, analysis, results);
-        return results;
-    }
-
-    private static void RecordEmissionTypes(
-        ExpressionRoot root,
-        ModuleAnalysis analysis,
-        Dictionary<ExpressionSite, BoundType> results)
-    {
-        foreach (var site in BoundSites.Collect(root, analysis, IsExpression))
-        {
-            var type = Read(
-                site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-            var key = new ExpressionSite(site.Node.Location, site.Node.End);
-            if (type is not null && !results.ContainsKey(key))
-                results.Add(key, type);
-            if (site.Node is QualifiedIdentifierExpr path)
-            {
-                for (var index = 1; index < path.Parts.Count; index++)
-                {
-                    AstNode receiver = index == 1
-                        ? new IdentifierExpr(path.Parts[0], path.Location)
-                        : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location);
-                    RecordReceiver(receiver, index);
-                }
-            }
-            else if (site.Node is MemberAccessExpr member)
-            {
-                RecordReceiver(member.Object, 1);
-            }
-
-            void RecordReceiver(AstNode receiver, int segment)
-            {
-                var receiverType = Read(
-                    receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-                if (receiverType is not null)
-                    results[new ExpressionSite(site.Node.Location, site.Node.End, segment)] = receiverType;
-            }
-        }
-    }
-
-    internal static IReadOnlyDictionary<ExpressionSite, BoundAliasCall> AliasCallsForEmission(
-        ModuleDecl module,
-        ModuleAnalysis analysis)
-    {
-        var results = new Dictionary<ExpressionSite, BoundAliasCall>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        {
-            foreach (var site in BoundSites.CollectEvaluated(root, analysis, node => node is CallExpr))
-            {
-                var call = (CallExpr)site.Node;
-                if (analysis.AliasCall(call.Target, site.Binders) is { } plan)
-                    results[new ExpressionSite(call.Location, call.End)] = plan;
-            }
-        }
-        return results;
-    }
-
-    private static bool IsExpression(AstNode node) => node is
-        LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or BinaryExpr
-        or UnaryExpr or CallExpr or MemberAccessExpr or IndexExpr or WithExpr
-        or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
-        or IfExpr or ListExpr or RoundedExpr or LambdaExpr or ExprStatement;
 
     private static BoundType? CollectionIntrinsicBoundResult(
         AstNode node,
@@ -857,7 +689,7 @@ internal static class ExpressionTypes
         if (contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= arguments.Count)
             return null;
         var seed = arguments[contract.SeedArgumentIndex];
-        if (!IsIntegerLiteralSeed(seed))
+        if (!LiteralShapes.IsIntegerLiteralSeed(seed))
             return Read(seed, scope, types, boundTypes, analysis, binders);
         if (target is not null)
             return target;
@@ -911,7 +743,7 @@ internal static class ExpressionTypes
                 { ResultKind: CollectionResultKind.FoldSeed } contract
             || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
             || contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= call.Arguments.Count
-            || IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
+            || LiteralShapes.IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
             || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= call.Arguments.Count
             || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer
             || (target ?? analysis.FoldSlotOf(call) ?? Read(
@@ -950,13 +782,6 @@ internal static class ExpressionTypes
             : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter, inner.Parameter };
         return new FoldCallbackBody(inner.Body, callbackScope, callbackTypes, callbackBound, callbackBinders);
     }
-
-    internal static bool IsIntegerLiteralSeed(AstNode node) => node switch
-    {
-        LiteralExpr { Kind: LiteralKind.Integer } => true,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } } => true,
-        _ => false,
-    };
 
     internal sealed record FoldCallbackBody(
         AstNode Body,
@@ -1163,7 +988,7 @@ internal static class ExpressionTypes
                     ? ctor.Type.Name
                     : null;
             case LiteralExpr lit:
-                return Synthesised(DefaultLiteralTypeName(lit.Kind), analysis);
+                return Synthesised(LiteralShapes.DefaultLiteralTypeName(lit.Kind), analysis);
             default:
                 return null;
         }
@@ -1222,14 +1047,14 @@ internal static class ExpressionTypes
         if (head is null
             || scope.ContainsKey(head)
             || MatchArmSubsumption.VariantName(value) is not { } variant
-            || PatternUnionOwner(value, analysis) is not { } owner
+            || WrittenOwners.PatternUnionOwner(value, analysis) is not { } owner
             || value is CallExpr { Target: QualifiedIdentifierExpr callee } && analysis.CallReturnTypeName(callee) is not null)
         {
             return null;
         }
         // A module prefix (`Right.Box.Full`) binds the owner in its module.
         return VariantValueBoundType(
-            PatternOwnerPrefix(value, analysis) is { } prefix ? [.. prefix.Split('.'), owner, variant] : [owner, variant],
+            WrittenOwners.PatternOwnerPrefix(value, analysis) is { } prefix ? [.. prefix.Split('.'), owner, variant] : [owner, variant],
             analysis, value.Location);
     }
 
@@ -1329,7 +1154,7 @@ internal static class ExpressionTypes
 
     private static IReadOnlyList<FieldDecl>? SubjectUnionPayload(
         AstNode pattern, string? variant, BoundType? subjectUnion, ModuleAnalysis? analysis) =>
-        subjectUnion is null || variant is null || analysis is null || PatternOwnerSpelling(pattern, analysis) is not null
+        subjectUnion is null || variant is null || analysis is null || WrittenOwners.PatternOwnerSpelling(pattern, analysis) is not null
             ? null
             : analysis.VariantDomainOf(subjectUnion, analysis.VariantInjectionScope())?.PayloadOf(variant);
 
@@ -1398,13 +1223,13 @@ internal static class ExpressionTypes
             return TargetTypedString(rightStr, node.Left, scope, analysis);
         }
 
-        if (AsNumericLiteral(node.Left) is { } leftNum
-            && AsNumericLiteral(node.Right) is null)
+        if (LiteralShapes.AsNumericLiteral(node.Left) is { } leftNum
+            && LiteralShapes.AsNumericLiteral(node.Right) is null)
         {
             return TargetTypedNumeric(leftNum, node.Right, scope, analysis);
         }
-        if (AsNumericLiteral(node.Right) is { } rightNum
-            && AsNumericLiteral(node.Left) is null)
+        if (LiteralShapes.AsNumericLiteral(node.Right) is { } rightNum
+            && LiteralShapes.AsNumericLiteral(node.Left) is null)
         {
             return TargetTypedNumeric(rightNum, node.Left, scope, analysis);
         }
@@ -1518,7 +1343,7 @@ internal static class ExpressionTypes
             return SomePayload(some.Value) is { } inner
                 ? (inner.Literal, inner.Payload, inner.Depth + 1)
                 : null;
-        var literal = AsNumericLiteral(some.Value)
+        var literal = LiteralShapes.AsNumericLiteral(some.Value)
             ?? AsStringLiteral(some.Value)
             ?? (some.Value switch
             {
@@ -1529,13 +1354,7 @@ internal static class ExpressionTypes
         return literal is null ? null : (literal, some.Value, 1);
     }
 
-    private static string OwnBase(LiteralExpr literal) => DefaultLiteralTypeName(literal.Kind) ?? "";
-
-    internal static string? DefaultLiteralTypeName(LiteralKind kind)
-    {
-        var name = TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType(kind.ToString());
-        return name.Length == 0 ? null : name;
-    }
+    private static string OwnBase(LiteralExpr literal) => LiteralShapes.DefaultLiteralTypeName(literal.Kind) ?? "";
 
     public static bool LiteralSpellsBase(LiteralExpr literal, string slotBase) =>
         literal.Kind switch
@@ -1549,14 +1368,6 @@ internal static class ExpressionTypes
 
     private static LiteralExpr? AsStringLiteral(AstNode node) =>
         node is LiteralExpr { Kind: LiteralKind.String } lit ? lit : null;
-
-    internal static LiteralExpr? AsNumericLiteral(AstNode node) => node switch
-    {
-        LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit => lit,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit } =>
-            lit,
-        _ => null,
-    };
 
     private static bool SideHostsLiteral(AstNode side, LiteralExpr literal) =>
         ReferenceEquals(side, literal)
@@ -1972,7 +1783,7 @@ internal static class ExpressionTypes
                      pattern, subjectType, subjectOwner, analysis, subjectUnion))
             byTypeRef[name] = type;
 
-        var spelledOwner = PatternOwnerSpelling(pattern, analysis);
+        var spelledOwner = WrittenOwners.PatternOwnerSpelling(pattern, analysis);
         var owner = spelledOwner ?? subjectOwner;
         var readsSubjectUnion = spelledOwner is null && subjectUnion is not null;
 
@@ -2049,7 +1860,7 @@ internal static class ExpressionTypes
         }
 
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var spelledOwner = PatternOwnerSpelling(pattern, analysis);
+        var spelledOwner = WrittenOwners.PatternOwnerSpelling(pattern, analysis);
         if (spelledOwner is null && subjectUnion is not null)
         {
             if (SubjectUnionPayload(pattern, variant, subjectUnion, analysis) is not { } payload) yield break;
@@ -2129,49 +1940,6 @@ internal static class ExpressionTypes
                 }
                 break;
         }
-    }
-
-    public static string? PatternUnionOwner(AstNode pattern, ModuleAnalysis? analysis) => pattern switch
-    {
-        BindingPattern binding => PatternUnionOwner(binding.Case, analysis),
-        CallExpr { Target: { } target } => PatternUnionOwner(target, analysis),
-        ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.'), ctor.HolderWrittenByTheRewrite ? null : analysis),
-        QualifiedIdentifierExpr q => QualifiedOwner(q.Parts, q.ReRootedOnTheSubjectUnion ? null : analysis),
-        _ => null,
-    };
-
-    public static string? PatternOwnerPrefix(AstNode pattern, ModuleAnalysis? analysis) => pattern switch
-    {
-        BindingPattern binding => PatternOwnerPrefix(binding.Case, analysis),
-        CallExpr { Target: { } target } => PatternOwnerPrefix(target, analysis),
-        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.'), ctor.HolderWrittenByTheRewrite ? null : analysis),
-        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts, q.ReRootedOnTheSubjectUnion ? null : analysis),
-        _ => null,
-    };
-
-    public static string? PatternOwnerSpelling(AstNode pattern, ModuleAnalysis? analysis) =>
-        PatternUnionOwner(pattern, analysis) is not { } owner
-            ? null
-            : PatternOwnerPrefix(pattern, analysis) is { } prefix ? prefix + "." + owner : owner;
-
-    internal static string? QualifiedOwner(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
-    {
-        var index = OwnerIndex(parts, analysis);
-        return index < 0 ? null : parts[index];
-    }
-
-    private static string? QualifiedPrefix(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
-    {
-        var index = OwnerIndex(parts, analysis);
-        return index <= 0 ? null : string.Join(".", parts.Take(index));
-    }
-
-    private static int OwnerIndex(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
-    {
-        if (parts.Count < 2) return -1;
-        if (parts[parts.Count - 2] == "Variants" && analysis?.ReadsTheHolder(parts) != false)
-            return parts.Count >= 3 ? parts.Count - 3 : -1;
-        return parts.Count - 2;
     }
 
     public static IEnumerable<string> ArmBoundNames(AstNode pattern, RejectionHandling? handling = null)

@@ -110,7 +110,7 @@ public static class ForeignVariantPatternAnalyzer
                 var cased = ExpressionTypes.CaseOf(pattern);
                 if (MatchArmSubsumption.VariantName(cased) is not { } variant)
                     return;
-                if (ExpressionTypes.PatternUnionOwner(cased, analysis) is null && !union.Declares(variant))
+                if (WrittenOwners.PatternUnionOwner(cased, analysis) is null && !union.Declares(variant))
                     return;
                 var binders = new HashSet<string>(
                     TransitionPatterns.Binders(pattern).Select(binder => binder.Name), StringComparer.Ordinal);
@@ -158,7 +158,7 @@ public static class ForeignVariantPatternAnalyzer
             var impossible = matchSite.Arms
                 .Select(arm => (Arm: arm, Kind: MatchArmSubsumption.VariantName(arm.Pattern)))
                 .Where(pair => pair.Kind is { } kind && kinds.Contains(kind)
-                    && (ExpressionTypes.PatternUnionOwner(pair.Arm.Pattern, analysis) is null
+                    && (WrittenOwners.PatternUnionOwner(pair.Arm.Pattern, analysis) is null
                         || analysis.PatternQualifierNames(pair.Arm.Pattern, member.Rejects!, VariantDomains.BuiltInModule)))
                 .ToList();
             var remaining = matchSite.Arms.Except(impossible.Select(pair => pair.Arm)).ToList();
@@ -176,7 +176,7 @@ public static class ForeignVariantPatternAnalyzer
                 });
             }
             var checkable = remaining.Where(arm =>
-                ExpressionTypes.PatternOwnerPrefix(arm.Pattern, analysis) is null
+                WrittenOwners.PatternOwnerPrefix(arm.Pattern, analysis) is null
                 || analysis.BindPatternQualifier(arm.Pattern) is not null).ToList();
             if (checkable.Count == 0) return;
             node = matchSite with { Arms = checkable };
@@ -1019,7 +1019,7 @@ public static class ForeignVariantPatternAnalyzer
         var verdict = Classify(pattern, variant, subjectUnion, symbols, analysis, injectionScope);
         if (verdict.Kind == VerdictKind.Silent)
         {
-            var namesSubjectUnion = ExpressionTypes.PatternUnionOwner(pattern, analysis) is null
+            var namesSubjectUnion = WrittenOwners.PatternUnionOwner(pattern, analysis) is null
                 || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
             if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
                 CheckSubPatterns(
@@ -1245,7 +1245,7 @@ public static class ForeignVariantPatternAnalyzer
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope)
     {
-        var qualifier = ExpressionTypes.PatternUnionOwner(pattern, analysis);
+        var qualifier = WrittenOwners.PatternUnionOwner(pattern, analysis);
         if (qualifier is not null)
         {
             var bound = analysis.BindPatternQualifier(pattern);

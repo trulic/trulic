@@ -1872,17 +1872,18 @@ public class UndefinedReferenceAnalyzerTests
             root.Node, fields, analysis);
         var rooted = ManifestEmitter.RootSubjectMembers(
             root.Node,
-            new ManifestEmitter.PredicateRewrite("__value", new HashSet<string>(), "Functions", bindings));
+            new ManifestEmitter.PredicateRewrite("__value", new HashSet<string>(), "Functions", bindings, static (_, _) => []));
         var subject = root.PredicateSubject!;
         var rootedRoot = new Trulic.Compiler.Analysis.Binding.ExpressionRoot(
             rooted,
             new Dictionary<string, string>(StringComparer.Ordinal) { ["__value"] = subject.Name },
             new Dictionary<string, TypeRef>(StringComparer.Ordinal) { ["__value"] = subject });
-        var types = Trulic.Compiler.Analysis.Binding.ExpressionTypes.ForEmission(rootedRoot, analysis);
         var rootedCall = Assert.IsType<CallExpr>(rooted);
         var rootedTarget = Assert.IsType<MemberAccessExpr>(rootedCall.Target);
-        var receiver = types[new Trulic.Compiler.Analysis.Binding.ExpressionTypes.ExpressionSite(
-            rootedTarget.Location, rootedTarget.End, 1)];
+        var rootedSite = Assert.Single(Trulic.Compiler.Analysis.Binding.BoundSites.Collect(
+            rootedRoot, analysis, node => ReferenceEquals(node, rootedTarget)));
+        var receiver = Trulic.Compiler.Analysis.Binding.ExpressionTypes.Synthesize(
+            rootedTarget.Object, rootedSite.Scope, rootedSite.Types, rootedSite.BoundTypes, analysis, rootedSite.Binders)!;
         Assert.Equal("Marked", receiver.Type.Name);
         Assert.Equal(2, analysis.ResolveBaseType(receiver)!.AliasHops);
     }
@@ -1910,7 +1911,7 @@ public class UndefinedReferenceAnalyzerTests
             root.Node, fields, analysis);
         var rooted = ManifestEmitter.RootSubjectMembers(
             root.Node,
-            new ManifestEmitter.PredicateRewrite("__value", new HashSet<string>(), "Functions", bindings));
+            new ManifestEmitter.PredicateRewrite("__value", new HashSet<string>(), "Functions", bindings, static (_, _) => []));
         var subject = root.PredicateSubject!;
         var rootedRoot = new Trulic.Compiler.Analysis.Binding.ExpressionRoot(
             rooted,

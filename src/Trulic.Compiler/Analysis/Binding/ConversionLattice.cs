@@ -80,6 +80,19 @@ internal static partial class ConversionLattice
     public static string? NumericJoin(string left, string right) =>
         Policy.ConversionLatticePolicyFunctions.NumericJoin(left, right) is { Length: > 0 } join ? join : null;
 
+    /// <summary>The built-in number a list of <paramref name="elements"/> widens each element to when they are built-in
+    /// numbers of more than one kind: <c>Rational</c> over any rational, else <c>Decimal</c> over any decimal, else
+    /// <c>Integer</c>. Null when the elements share one type or one is not a built-in number.</summary>
+    internal static string? MixedNumericListElement(IReadOnlyList<BoundType> elements)
+    {
+        if (elements.Count == 0 || elements.Skip(1).All(candidate => ModuleAnalysis.SameType(elements[0], candidate))
+            || !elements.All(type => type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" or "Decimal" or "Rational" }))
+            return null;
+        return elements.Any(type => type.Identity is BoundTypeIdentity.BuiltIn { Name: "Rational" }) ? "Rational"
+            : elements.Any(type => type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" }) ? "Decimal"
+            : "Integer";
+    }
+
     private static (Policy.Relation? Relation, int Hops) Relate(
         BoundType value, BoundType slot, ModuleAnalysis analysis)
     {

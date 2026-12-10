@@ -7,11 +7,15 @@ namespace Trulic.Compiler.CodeGen;
 
 public static class ManifestEmitter
 {
+    /// <summary>How a row's predicate roots its subject's members at <see cref="SubjectVar"/>.
+    /// <see cref="ArmBinders"/> gives the names the arm or row at an index of a <c>match</c> or <c>table</c> binds, which
+    /// shadow a sibling function of the same name.</summary>
     internal readonly record struct PredicateRewrite(
         string SubjectVar,
         ISet<string> LocalFunctions,
         string FunctionsClass,
-        Analysis.Binding.SubjectMemberBindings SubjectBindings);
+        Analysis.Binding.SubjectMemberBindings SubjectBindings,
+        Func<AstNode, int, IEnumerable<string>> ArmBinders);
 
     public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module) =>
         Emit(Analysis.TransitionDecoration.Expand([module])[0], Array.Empty<ModuleDecl>(), sourceFile: string.Empty);

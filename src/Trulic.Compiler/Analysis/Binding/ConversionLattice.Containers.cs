@@ -25,8 +25,8 @@ internal static partial class ConversionLattice
         StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true, wholePayload: false);
 
     internal static bool IsStoredTraitBesideItsShape(BoundType trait, BoundType shape, ModuleAnalysis analysis) =>
-        ExpressionTypes.IsStoredContainer(trait, analysis)
-        && ExpressionTypes.IsStoredContainer(shape, analysis)
+        ConversionLattice.IsStoredContainer(trait, analysis)
+        && ConversionLattice.IsStoredContainer(shape, analysis)
         && Judge(trait, shape, analysis, resultArms: true) is { IsTraitBesideAShape: true }
         && StoredCompares(shape, trait, analysis);
 
@@ -122,8 +122,8 @@ internal static partial class ConversionLattice
         return depth == 0
             || TraitConformance.Declares(type, join, analysis)
             || converts && Widens(Between(type, join, analysis))
-            || ExpressionTypes.UnaliasedType(type, analysis) is { } plain
-               && ExpressionTypes.UnaliasedType(join, analysis) is { } plainJoin
+            || ConversionLattice.UnaliasedType(type, analysis) is { } plain
+               && ConversionLattice.UnaliasedType(join, analysis) is { } plainJoin
                && ModuleAnalysis.SameType(plain, plainJoin);
     }
 

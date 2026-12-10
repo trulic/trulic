@@ -76,9 +76,9 @@ internal sealed partial class Typer
             return new BranchJoin(true, null, unknown, read);
         }
         var candidates = new List<BoundType>();
-        if (ExpressionTypes.CommonType(typed, analysis) is { } common)
+        if (ConversionLattice.CommonType(typed, analysis) is { } common)
             candidates.Add(common);
-        candidates.AddRange(typed.Select(type => ExpressionTypes.UnaliasedType(type, analysis)).OfType<BoundType>());
+        candidates.AddRange(typed.Select(type => ConversionLattice.UnaliasedType(type, analysis)).OfType<BoundType>());
         candidates.AddRange(typed);
         if (LayerJoin(typed, analysis) is { } layered)
             candidates.Add(layered);
@@ -204,7 +204,7 @@ internal sealed partial class Typer
         if (depth > 16 || ResultFlow.Branches(node))
             return null;
         if (node is LiteralExpr { Kind: var kind } literal
-            && ExpressionTypes.DefaultLiteralTypeName(kind) is { } name)
+            && LiteralShapes.DefaultLiteralTypeName(kind) is { } name)
             return analysis.BuiltInType(name, literal.Location);
         if (typeOf(node) is { } type)
             return type;
@@ -387,8 +387,8 @@ internal sealed partial class Typer
         BoundType? joined = null;
         foreach (var type in types)
         {
-            if (!ExpressionTypes.IsStoredContainer(type, analysis)
-                || ExpressionTypes.UnaliasedType(type, analysis) is not { } plain)
+            if (!ConversionLattice.IsStoredContainer(type, analysis)
+                || ConversionLattice.UnaliasedType(type, analysis) is not { } plain)
                 return null;
             joined = joined is null ? plain : ConversionLattice.ComparisonJoin(joined, plain, analysis);
             if (joined is null)
@@ -408,8 +408,8 @@ internal sealed partial class Typer
 
     private static string? BuiltInReason(BoundType earlier, BoundType other, ModuleAnalysis analysis)
     {
-        if (ExpressionTypes.UnaliasedType(earlier, analysis) is not { } left
-            || ExpressionTypes.UnaliasedType(other, analysis) is not { } right)
+        if (ConversionLattice.UnaliasedType(earlier, analysis) is not { } left
+            || ConversionLattice.UnaliasedType(other, analysis) is not { } right)
         {
             return null;
         }
@@ -424,7 +424,7 @@ internal sealed partial class Typer
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
         var numbers = ConversionLattice.IsNumeric(left.Type.Name) && ConversionLattice.IsNumeric(right.Type.Name);
         if (numbers && (Aliased(earlier, analysis) ?? Aliased(other, analysis)) is { } alias)
-            return $"`{alias.Type.Format()}` lands only at its base `{ExpressionTypes.UnaliasedType(alias, analysis)!.Type.Format()}` where no slot widens it";
+            return $"`{alias.Type.Format()}` lands only at its base `{ConversionLattice.UnaliasedType(alias, analysis)!.Type.Format()}` where no slot widens it";
         if ((left.Type.Name, right.Type.Name) is ("LocalDateTime", "Instant") or ("Instant", "LocalDateTime"))
             return "the conversion lattice has no step between a `LocalDateTime` and an `Instant` (§3.15.1): "
                 + TypeProse.Remedy("LocalDateTime", "Instant");
@@ -432,7 +432,7 @@ internal sealed partial class Typer
     }
 
     private static BoundType? Aliased(BoundType type, ModuleAnalysis analysis) =>
-        type.Identity is BoundTypeIdentity.Declared && ExpressionTypes.UnaliasedType(type, analysis) is { Identity: BoundTypeIdentity.BuiltIn }
+        type.Identity is BoundTypeIdentity.Declared && ConversionLattice.UnaliasedType(type, analysis) is { Identity: BoundTypeIdentity.BuiltIn }
             ? type
             : null;
 

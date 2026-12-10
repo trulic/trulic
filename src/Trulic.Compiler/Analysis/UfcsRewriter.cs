@@ -2068,7 +2068,7 @@ internal sealed class UfcsRewriter
     private IReadOnlyList<FieldDecl>? VariantFieldsFor(AstNode pattern, TypeRef? type)
     {
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var owner = ExpressionTypes.PatternUnionOwner(pattern, _moduleAnalysis) ?? type?.Name;
+        var owner = WrittenOwners.PatternUnionOwner(pattern, _moduleAnalysis) ?? type?.Name;
         return owner is null || variant is null ? null : LookupVariantFields(owner, variant);
     }
 

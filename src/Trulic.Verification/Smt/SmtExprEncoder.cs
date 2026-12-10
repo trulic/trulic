@@ -571,7 +571,7 @@ internal sealed class SmtExprEncoder
     private Expr EncodeTerm(AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
     {
         if ((expectedBaseType ?? TableBase?.Invoke(node)) == "Decimal"
-            && ExpressionTypes.AsNumericLiteral(node) is { } literal)
+            && LiteralShapes.AsNumericLiteral(node) is { } literal)
         {
             var sign = node is UnaryExpr { Operator: "-" } ? "-" : "";
             var value = _ctx.MkReal(sign + literal.RawValue);

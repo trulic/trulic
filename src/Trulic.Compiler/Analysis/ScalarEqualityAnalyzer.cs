@@ -337,7 +337,7 @@ public static class ScalarEqualityAnalyzer
             return;
         }
         if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch
-            || ExpressionTypes.IsStoredContainer(left, analysis) && ExpressionTypes.IsStoredContainer(right, analysis)
+            || ConversionLattice.IsStoredContainer(left, analysis) && ConversionLattice.IsStoredContainer(right, analysis)
                && compares(right, left, analysis))
         {
             if (DeclaredBesideBuiltIn(left, right, analysis) || DeclaredBesideBuiltIn(right, left, analysis))

@@ -246,33 +246,28 @@ internal sealed partial class ExpressionEmitSession
         IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found> operations) =>
         _intrinsicOperations = Merged(_intrinsicOperations, operations.Select(pair => (pair.Key, pair.Value)));
 
-    private IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
-        _numericListElementTargets;
-
-    private IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
-        _expressionTypes;
-
     private Analysis.ModuleAnalysis? _typeAnalysis;
 
-    internal void SetNumericListElementTargets(
-        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
-        _numericListElementTargets = targets;
+    /// <summary>The typed IR the written values are read from, by the span the written node and its rewrite share.</summary>
+    private Hir.BoundModule? _hir;
 
-    private IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? _patternExpressionTypes;
+    /// <summary>The dotted names a lowering roots at a value of its own, such as a verify row's subject, with that
+    /// value's type.</summary>
+    private Dictionary<string, Analysis.BoundType>? _rootedHeads;
 
-    internal void SetExpressionTypes(
-        Analysis.ModuleAnalysis? analysis,
-        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? types,
-        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? patternTypes = null)
+    /// <summary>Reads the type of each written value from <paramref name="hir"/>, and resolves types with
+    /// <paramref name="analysis"/>.</summary>
+    internal void SetTypes(Analysis.ModuleAnalysis? analysis, Hir.BoundModule? hir)
     {
-        _patternExpressionTypes = patternTypes;
         _typeAnalysis = analysis;
-        _expressionTypes = types;
+        _hir = hir;
+        _rootedHeads = null;
     }
 
-    internal void AddExpressionTypes(
-        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> types) =>
-        _expressionTypes = Merged(_expressionTypes, types.Select(pair => (pair.Key, pair.Value)));
+    /// <summary>Types a dotted name headed by <paramref name="head"/>, which a lowering writes at the root of a value of
+    /// <paramref name="type"/>, as that value's receiver.</summary>
+    internal void AddRootedHead(string head, Analysis.BoundType type) =>
+        (_rootedHeads ??= new(StringComparer.Ordinal))[head] = type;
 
     private IReadOnlyDictionary<string, string>? _boundTypeNamespaces;
 
@@ -355,13 +350,6 @@ internal sealed partial class ExpressionEmitSession
                     ? Common.ResolveEmissionTypeName(declaringModule, name)
                     : Common.ResolveTypeName(name),
                 StringComparer.Ordinal);
-
-    private IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall>?
-        _aliasCalls;
-
-    internal void SetAliasCalls(
-        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall>? calls) =>
-        _aliasCalls = calls;
 
     private IReadOnlyDictionary<string, string>? _declaredTypeNames;
 
@@ -498,7 +486,7 @@ internal sealed partial class ExpressionEmitSession
             if (!Analysis.Binding.ConversionLattice.StoredLands(common, resolved.Base, _typeAnalysis))
                 return null;
             if (!IsListBuilder(value)
-                && Analysis.Binding.ExpressionTypes.IsStoredContainer(source, _typeAnalysis)
+                && Analysis.Binding.ConversionLattice.IsStoredContainer(source, _typeAnalysis)
                 && !Analysis.Binding.ConversionLattice.StoredLands(source, resolved.Base, _typeAnalysis))
                 widened = EmitComparisonValue(value, source, resolved.Base);
         }
@@ -628,7 +616,7 @@ internal sealed partial class ExpressionEmitSession
                 if (resolved.AliasHops == 0)
                     return Stage(EmitCoerced(value, target, typeUntypedNone: true), Common.ResolveType(target));
 
-                if (Analysis.Binding.ExpressionTypes.AsNumericLiteral(value) is not null
+                if (Analysis.Binding.LiteralShapes.AsNumericLiteral(value) is not null
                     && resolved.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var number }
                     && Analysis.Binding.ConversionLattice.IsNumeric(number))
                 {
@@ -1302,28 +1290,36 @@ internal sealed partial class ExpressionEmitSession
 
     internal Analysis.BoundType? SourceTypeOf(AstNode value) => SourceTypeOf(value, 0);
 
-    private Analysis.BoundType? SourceTypeOf(AstNode value, int segment)
+    /// <summary>The type of <paramref name="value"/>, or with a <paramref name="segment"/> the type of the receiver its
+    /// first <paramref name="segment"/> parts name: the parts of a dotted name, or the object of a member read.</summary>
+    private Analysis.BoundType? SourceTypeOf(AstNode value, int segment) => value switch
     {
-        if (_expressionTypes is not { } expressionTypes)
+        IdentifierExpr { Name: var name } when segment == 0 && _rootedHeads?.TryGetValue(name, out var head) == true => head,
+        QualifiedIdentifierExpr path when RootedPrefixType(path, segment == 0 ? path.Parts.Count : segment) is { } rooted => rooted,
+        _ when segment == 0 => _hir?.TypeAt(value),
+        QualifiedIdentifierExpr path => _hir?.PathPrefixTypeOf(path, segment),
+        MemberAccessExpr member when segment == 1 => _hir?.TypeAt(member.Object),
+        _ => null,
+    };
+
+    /// <summary>The type of the first <paramref name="parts"/> parts of a dotted name headed by a value a lowering
+    /// roots, read member by member from that value.</summary>
+    private Analysis.BoundType? RootedPrefixType(QualifiedIdentifierExpr path, int parts)
+    {
+        if (_rootedHeads is null || !_rootedHeads.TryGetValue(path.Parts[0], out var type))
             return null;
-        return expressionTypes.TryGetValue(
-            new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End, segment), out var exact)
-            ? exact
-            : null;
+        for (var i = 1; i < parts && type is not null; i++)
+            type = _typeAnalysis?.MemberTypeOf(type, path.Parts[i]);
+        return type;
     }
 
-    private Analysis.BoundType? PatternSubjectTypeOf(AstNode value)
-    {
-        var site = new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End);
-        if (_patternExpressionTypes?.TryGetValue(site, out var rewritten) == true) return rewritten;
-        return _expressionTypes?.TryGetValue(site, out var original) == true ? original : null;
-    }
+    private Analysis.BoundType? PatternSubjectTypeOf(AstNode value) => SourceTypeOf(value);
 
     private static string? ExactLiteralText(AstNode value)
     {
         if (Analysis.Binding.WholeNumberConstants.TryLiteral(value, out var whole))
             return whole.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return Analysis.Binding.ExpressionTypes.AsNumericLiteral(value) is { } literal
+        return Analysis.Binding.LiteralShapes.AsNumericLiteral(value) is { } literal
             ? (value is UnaryExpr { Operator: "-" } ? "-" : "") + literal.RawValue
             : null;
     }
@@ -2063,7 +2059,7 @@ internal sealed partial class ExpressionEmitSession
             || _variantOwnerCSharpNames is null
             || parts[^2] != "Variants"
                && _variantOwnerCSharpNames.TryGetValue(
-                   Analysis.Binding.ExpressionTypes.QualifiedOwner(parts, analysis) ?? parts[0], out var visible)
+                   Analysis.Binding.WrittenOwners.QualifiedOwner(parts, analysis) ?? parts[0], out var visible)
                && string.Equals(visible, Common.ResolveEmissionTypeName(module, domain.Name), StringComparison.Ordinal))
             return null;
         var spelled = owner.TypeArguments.Count > 0
@@ -2233,12 +2229,9 @@ internal sealed partial class ExpressionEmitSession
               ?? (node is LiteralExpr literal ? LiteralType(literal, analysis) : null);
 
     private static Analysis.BoundType? LiteralType(LiteralExpr literal, Analysis.ModuleAnalysis analysis) =>
-        Analysis.Binding.ExpressionTypes.Read(
-            literal,
-            new Dictionary<string, string>(),
-            new Dictionary<string, TypeRef>(),
-            null,
-            analysis);
+        Analysis.Binding.LiteralShapes.DefaultLiteralTypeName(literal.Kind) is { } name
+            ? analysis.BuiltInType(name, literal.Location)
+            : null;
 
     private string EmitOperand(AstNode operand)
     {
@@ -2336,7 +2329,7 @@ internal sealed partial class ExpressionEmitSession
             || Analysis.Binding.ResultFlow.Branches(value)
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
-            || !Analysis.Binding.ExpressionTypes.IsStoredContainer(source, analysis) && !InstancesOfOneDeclaration(source, target, analysis)
+            || !Analysis.Binding.ConversionLattice.IsStoredContainer(source, analysis) && !InstancesOfOneDeclaration(source, target, analysis)
             || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis)
             || value is CallExpr { Target: MemberAccessExpr { MemberName: var member } } call
                && LandedStoredElement(member, call.Arguments, target) is not null
@@ -2446,7 +2439,7 @@ internal sealed partial class ExpressionEmitSession
         && !Analysis.ModuleAnalysis.SameType(checkedAt, entry.Target)
         && entry.Analysis.Typed.TypeOf(entry.Node) is { } own
         && Analysis.ModuleAnalysis.SameType(own, entry.Source)
-        && Analysis.Binding.ExpressionTypes.UnaliasedType(checkedAt, entry.Analysis) is { } bare
+        && Analysis.Binding.ConversionLattice.UnaliasedType(checkedAt, entry.Analysis) is { } bare
         && Analysis.ModuleAnalysis.SameType(bare, entry.Target);
 
     internal string? ConvertComparisonValue(string value, Analysis.BoundType source, Analysis.BoundType target) =>
@@ -2746,9 +2739,7 @@ internal sealed partial class ExpressionEmitSession
         && EmitSomeAt(some, tableType, tableAnalysis) is { } tabled
             ? tabled
             : _typeAnalysis is { } analysis
-              && _expressionTypes is { } expressionTypes
-              && expressionTypes.TryGetValue(
-                  new Analysis.Binding.ExpressionTypes.ExpressionSite(some.Location, some.End), out var type)
+              && SourceTypeOf(some) is { } type
               && EmitSomeAt(some, type, analysis) is { } typed
                 ? typed
                 : $"{EmittedTypeNames.Option}.Some{TypeArgumentOf(some.Value)}({Emit(some.Value)})";
@@ -3101,10 +3092,7 @@ internal sealed partial class ExpressionEmitSession
             && EmitCallReceiver(call.Target, unwrapAliases: true) is { } memberReceiver
                 ? $"{memberReceiver}.{CSharpSpelling.EscapeCSharpIdentifier(memberName)}"
                 : EmitCallTarget(call.Target);
-        if (_aliasCalls is { } aliasCalls
-            && aliasCalls.TryGetValue(
-                new Analysis.Binding.ExpressionTypes.ExpressionSite(call.Location, call.End),
-                out var aliasCall))
+        if (AliasCallOf(call) is { } aliasCall)
         {
             var aliasArgs = string.Join(", ", call.Arguments.Select(
                 argument => EmitCoerced(argument, aliasCall.ParameterType)));
@@ -3332,7 +3320,7 @@ internal sealed partial class ExpressionEmitSession
         && arguments[^1] is LambdaExpr callback
         && LandedCallbackElement(callback, resultSlot) is { } element
         && SourceTypeOf(callback.Body is ExprStatement { Expression: var body } ? body : callback.Body) is { } own
-        && Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis)
+        && Analysis.Binding.ConversionLattice.IsStoredContainer(own, analysis)
         && !Analysis.ModuleAnalysis.SameType(own, element)
             ? element
             : null;
@@ -3389,7 +3377,7 @@ internal sealed partial class ExpressionEmitSession
         {
             return null;
         }
-        if (Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis))
+        if (Analysis.Binding.ConversionLattice.IsStoredContainer(own, analysis))
             return ConvertContainerValue(value, own, slot, analysis, depth: 0);
         if (LandingAt(call, own, slot, analysis) is not { } conversion)
             return null;
@@ -3409,7 +3397,7 @@ internal sealed partial class ExpressionEmitSession
         && (value is SomeExpr or ListExpr || Analysis.Binding.ListBuilders.IsRepeat(value)
             ? BuildsAnotherType(value, slot, depth: 0)
             : analysis.Typed.TypeOf(value) is { } own
-               && Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis)
+               && Analysis.Binding.ConversionLattice.IsStoredContainer(own, analysis)
                && !Analysis.ModuleAnalysis.SameType(own, slot));
 
     private bool BuildsAnotherType(AstNode value, Analysis.BoundType slot, int depth)
@@ -3447,7 +3435,7 @@ internal sealed partial class ExpressionEmitSession
                     && OptionPayloadOf(resolved) is { } payload =>
                     HoldsStoredOfAnotherType(some.Value, payload, depth + 1),
                 _ => SourceTypeOf(leaf) is { } own
-                    && (Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis) || InstancesOfOneDeclaration(own, slot, analysis))
+                    && (Analysis.Binding.ConversionLattice.IsStoredContainer(own, analysis) || InstancesOfOneDeclaration(own, slot, analysis))
                     && !Analysis.ModuleAnalysis.SameType(own, slot),
             };
             if (held) return true;
@@ -3589,7 +3577,7 @@ internal sealed partial class ExpressionEmitSession
 
     private string? EmitNumericAliasLiteral(AstNode value, Analysis.ResolvedBoundType? target) =>
         target is { AliasHops: > 0 }
-        && Analysis.Binding.ExpressionTypes.AsNumericLiteral(value) is not null
+        && Analysis.Binding.LiteralShapes.AsNumericLiteral(value) is not null
         && Analysis.Binding.ConversionLattice.IsNumeric(target.Base.Type.Name)
             ? LandUpThePath(EmitCoercedCore(value, target.Base.Type, typeUntypedNone: true), target)
             : null;
@@ -3944,7 +3932,7 @@ internal sealed partial class ExpressionEmitSession
             .OfType<Analysis.BoundType>()
             .ToList();
         return armTypes.Count == bodies.Count
-               && Analysis.Binding.ExpressionTypes.CommonType(armTypes, analysis) is { } common
+               && Analysis.Binding.ConversionLattice.CommonType(armTypes, analysis) is { } common
             ? Common.SpellBoundType(MatchLocalResultType(common), BoundTypeNamespace)
             : contextual is { } typed
                 ? Common.SpellBoundType(MatchLocalResultType(typed), BoundTypeNamespace)
@@ -4032,7 +4020,7 @@ internal sealed partial class ExpressionEmitSession
         _ when EmitNumericPattern(pattern, target) is { } numericPattern => numericPattern,
         IdentifierExpr { Name: "_" } => "_",
         // A lowercase name binds the value at its position (#1241, D16).
-        IdentifierExpr id when Analysis.Binding.ExpressionTypes.IsBinder(id) =>
+        IdentifierExpr { Name: not "_" } id when Hir.HirNames.IsValueName(id.Name) =>
             BinderPattern(id),
         IdentifierExpr id => id.Name,
         BindingPattern binding => EmitBindingPattern(binding, target),
@@ -4229,7 +4217,7 @@ internal sealed partial class ExpressionEmitSession
         if (PatternNumericType(target) is not { } numericType) return null;
         var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
         var operand = comparison?.Operand ?? pattern;
-        var literal = Analysis.Binding.ExpressionTypes.AsNumericLiteral(operand)
+        var literal = Analysis.Binding.LiteralShapes.AsNumericLiteral(operand)
             ?? (operand is LiteralExpr { Kind: LiteralKind.HexByte } hex ? hex : null);
         if (literal is null)
         {
@@ -4314,7 +4302,7 @@ internal sealed partial class ExpressionEmitSession
     private string? EmitPositionalVariantPattern(CallExpr call, Analysis.BoundType? subject = null)
     {
         if (PatternTargetVariantName(call.Target) is not { } simpleName) return null;
-        var owner = Analysis.Binding.ExpressionTypes.PatternUnionOwner(call.Target, _typeAnalysis);
+        var owner = Analysis.Binding.WrittenOwners.PatternUnionOwner(call.Target, _typeAnalysis);
         var variant = owner is not null
             ? ResolveVariantFactory($"{owner}.{simpleName}")
             : AmbiguousBareVariantNames.Contains(simpleName)
@@ -4397,7 +4385,7 @@ internal sealed partial class ExpressionEmitSession
             try
             {
                 pattern = assignment.Value is IdentifierExpr binder
-                          && Analysis.Binding.ExpressionTypes.IsBinder(binder)
+                          && binder.Name != "_" && Hir.HirNames.IsValueName(binder.Name)
                     ? BinderPattern(binder)
                     : EmitPattern(assignment.Value,
                         Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
@@ -4616,10 +4604,7 @@ internal sealed partial class ExpressionEmitSession
 
     private string EmitList(ListExpr list)
     {
-        if (_numericListElementTargets is { } targets
-            && targets.TryGetValue(
-                new Analysis.Binding.ExpressionTypes.ExpressionSite(list.Location, list.End),
-                out var target))
+        if (_hir?.NumericListElementAt(list) is { } target)
         {
             var type = Common.ResolveType(target.Type);
             var coerced = string.Join(", ", list.Elements.Select(element =>
@@ -4635,7 +4620,7 @@ internal sealed partial class ExpressionEmitSession
     }
 
     private static bool IsIntegerLiteralShaped(AstNode element) =>
-        Analysis.Binding.ExpressionTypes.IsIntegerLiteralSeed(element);
+        Analysis.Binding.LiteralShapes.IsIntegerLiteralSeed(element);
 
     private static string MapRoundingMode(string mode) => mode switch
     {
@@ -4654,9 +4639,7 @@ internal sealed partial class ExpressionEmitSession
     }
 
     private string? EmittedBaseName(AstNode node) =>
-        _expressionTypes is { } types
-        && types.TryGetValue(
-            new Analysis.Binding.ExpressionTypes.ExpressionSite(node.Location, node.End), out var type)
+        SourceTypeOf(node) is { } type
         && _typeAnalysis?.ResolveBaseType(type)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var name } }
             ? name
             : null;
