@@ -315,8 +315,7 @@ internal static class ShapeEmitter
         }
     }
 
-    /// <summary>Writes the cached member of an example: each field its core IR names takes the value of the assignment
-    /// it lowers.</summary>
+    /// <summary>Writes the cached member of an example: each field its core IR names takes its core IR value.</summary>
     private static void WriteExample(CodeGenSession session, IndentedCodeWriter writer, string shapeName, CoreExample core,
         ExampleBlock example, IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string>? crefs)
     {
@@ -334,10 +333,7 @@ internal static class ShapeEmitter
             var path = string.Join(".", written.Path);
             if (!string.Equals(field.Field, path, StringComparison.Ordinal))
                 throw new InvalidOperationException($"the field '{path}' of the example '{core.Name}' lowers to '{field.Field}'");
-            var fieldType = written.Path.Count == 1
-                ? fields.FirstOrDefault(f => f.Name == written.Path[0])?.Type
-                : null;
-            return $"{field.Field}: {session.Expressions.EmitCoerced(written.Value, fieldType)}";
+            return $"{field.Field}: {session.Expressions.Value(field.Value)}";
         });
         if (core.Fields.Length == 0)
             writer.WriteLine();

@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
@@ -19,14 +20,19 @@ internal sealed class CheckOwnerEmitter
 {
     private readonly CodeGenSession _session;
 
+    private readonly ImmutableArray<CoreLocal> _locals;
+    private readonly CoreLocal? _value;
+
     private CheckOwnerEmitter(
         CodeGenSession session, string name, IReadOnlyList<(string Name, string Type)> parameters,
-        IReadOnlyList<OwnedCheck> checks)
+        IReadOnlyList<OwnedCheck> checks, ImmutableArray<CoreLocal> locals, CoreLocal? value)
     {
         _session = session;
         Name = name;
         Parameters = parameters;
         Checks = checks;
+        _locals = locals;
+        _value = value;
     }
 
     public string Name { get; }
@@ -41,7 +47,8 @@ internal sealed class CheckOwnerEmitter
     {
         var core = CoreOf<CoreTypeAlias>(session, decl.Name);
         return new CheckOwnerEmitter(session, decl.Name, [("value", baseType)], Pair(decl.Name, core.Checks, decl.Checks,
-            check => Reads(check, node => node is CoreLocalRef { Local.Id: var id } && id == core.Value.Id ? "value" : null)));
+            check => Reads(check, node => node is CoreLocalRef { Local.Id: var id } && id == core.Value.Id ? "value" : null)),
+            core.Locals, core.Value);
     }
 
     /// <summary>The checks of the shape or entity <paramref name="name"/>, which read its <paramref name="fields"/>.</summary>
@@ -50,15 +57,31 @@ internal sealed class CheckOwnerEmitter
     {
         var core = CoreOf<CoreRecordDecl>(session, name);
         return new CheckOwnerEmitter(session, name, fields, Pair(name, core.Checks, checks,
-            check => Reads(check, node => node is CoreMember { Object: CoreSelf, Member: var field } ? field : null)));
+            check => Reads(check, node => node is CoreMember { Object: CoreSelf, Member: var field } ? field : null)),
+            core.Locals, value: null);
     }
 
     /// <summary>The C# condition of <paramref name="check"/>: a call of its <c>__Check{i}</c> member in a module, else
     /// the condition itself.</summary>
     public string Condition(OwnedCheck check) =>
         _session.Expressions.EmittingModuleName is null
-            ? _session.Expressions.Emit(check.Written.Condition)
+            ? Written(() => _session.Expressions.Value(check.Core.Condition))
             : $"__Check{check.Index}({string.Join(", ", ParametersOf(check).Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))})";
+
+    /// <summary>The value <paramref name="check"/> rejects with, from its core IR.</summary>
+    public string Rejection(OwnedCheck check) => Written(() => _session.Expressions.Value(check.Core.Rejects));
+
+    /// <summary>Writes a value of a check: the alias's value reads as <c>value</c>, and a record's field as the parameter
+    /// or the member of its name.</summary>
+    private string Written(Func<string> write)
+    {
+        var expressions = _session.Expressions;
+        using var body = expressions.InBody(CoreLocalNames.ForOperation(
+            new CoreEmitContext(_session.Core!, new IndentedCodeWriter()), _locals, Checks.Select(check => (CoreNode)check.Core), []));
+        using var self = expressions.ReadingSelf(CSharpSpelling.EscapeCSharpIdentifier);
+        using var value = expressions.ReadingLocals(_value is null ? [] : [new KeyValuePair<CoreLocal, string>(_value, "value")]);
+        return write();
+    }
 
     /// <summary>The parameters <paramref name="check"/>'s member takes: those it reads, or every one when the session
     /// keeps them all.</summary>
@@ -77,7 +100,7 @@ internal sealed class CheckOwnerEmitter
         if (_session.IsProductionEmit)
         {
             foreach (var check in Checks)
-                writer.WriteRenderedLine($"private static bool __Check{check.Index}({Signature(check)}) => {_session.Expressions.Emit(check.Written.Condition)};");
+                writer.WriteRenderedLine($"private static bool __Check{check.Index}({Signature(check)}) => {Written(() => _session.Expressions.Value(check.Core.Condition))};");
             return;
         }
         var expressions = _session.Expressions;
@@ -90,7 +113,7 @@ internal sealed class CheckOwnerEmitter
             var vc = EmittedTypeNames.VerificationContext;
             foreach (var check in Checks)
             {
-                var condition = expressions.EmitCheckCondition(check.Written.Condition);
+                var condition = Written(() => expressions.CoreGuard(check.Core.Condition, BranchSiteKind.Check));
                 var origin = check.Core.Condition.Origin;
                 using (writer.Block($"private static bool __Check{check.Index}({Signature(check)})"))
                 {

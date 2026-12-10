@@ -315,6 +315,9 @@ internal sealed record CoreBranch(
 {
     /// <summary>A branch that takes every value: no test and no guard.</summary>
     public bool IsDefault => Test is CoreTrue && Guard is null;
+
+    /// <summary>An earlier branch already takes every value this branch takes, so it never runs.</summary>
+    public bool Shadowed { get; init; }
 }
 
 internal sealed record CoreBinding(CoreOrigin Origin, CoreLocal Local, CoreExpr Value) : CoreNode(Origin);

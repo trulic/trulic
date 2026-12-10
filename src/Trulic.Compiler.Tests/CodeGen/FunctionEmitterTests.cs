@@ -13,7 +13,7 @@ public class FunctionEmitterTests
         var module = TrulicParser.Parse(source);
         var decl = module.Declarations.OfType<FunctionDecl>().Single();
         var inferredEmits = IntentInferrer.InferEmits(module);
-        return FunctionEmitter.Emit(decl, inferredEmits: inferredEmits);
+        return FunctionEmitter.Emit(decl, inferredEmits: inferredEmits, module: module);
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class FunctionEmitterTests
             }
             """);
         var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        var code = FunctionEmitter.Emit(decl, context: EmitContext.Build([module]));
+        var code = FunctionEmitter.Emit(decl, context: EmitContext.Build([module]), module: module);
 
         // First (and only) parameter is trait-typed, so it is also the `this`
         // extension receiver — but the type must be the interface, not `Billable`.
@@ -262,7 +262,7 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("string @event", code);
-        Assert.Contains("var @lock = @event;", code);
+        Assert.Contains("string @lock = @event;", code);
         Assert.Contains("return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, @lock);", code);
     }
 
@@ -277,7 +277,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("var y = ", code);
+        Assert.Contains("long y = global::Trulic.Runtime.Internal.TrulicMath.AddInteger(x, 1);", code);
     }
 
     [Fact]
@@ -371,7 +371,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("+", code);
+        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.AddInteger(a, b)", code);
     }
 
     [Fact]

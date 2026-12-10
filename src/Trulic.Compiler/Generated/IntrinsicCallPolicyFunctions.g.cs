@@ -23,71 +23,71 @@ public static class IntrinsicCallPolicyFunctions
         string @__trulic_match_subject0 = name;
         {
             if (@__trulic_match_subject0 is "startsWith")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith")));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith")));
         }
         {
             if (@__trulic_match_subject0 is "endsWith")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith")));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith")));
         }
         {
             if (@__trulic_match_subject0 is "equalsIgnoringCase")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality));
         }
         {
             if (@__trulic_match_subject0 is "slice")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
         }
         {
             if (@__trulic_match_subject0 is "Trim")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
         }
         {
             if (@__trulic_match_subject0 is "replace")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
         }
         {
             if (@__trulic_match_subject0 is "join")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver));
         }
         {
             if (@__trulic_match_subject0 is "Last")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead));
         }
         {
             if (@__trulic_match_subject0 is "Head")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last")));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last")));
         }
         {
             if (@__trulic_match_subject0 is "FirstOrNone")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last")));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last")));
         }
         {
             if (@__trulic_match_subject0 is "Distinct")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver));
         }
         {
             if (@__trulic_match_subject0 is "Flatten")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult));
         }
         {
             if (@__trulic_match_subject0 is "remove")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
         }
         {
             if (@__trulic_match_subject0 is "toDecimalExact")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
         }
         {
             if (@__trulic_match_subject0 is "toIntegerExact")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
         }
         {
             if (@__trulic_match_subject0 is "mod")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem")));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem")));
         }
         {
             if (@__trulic_match_subject0 is "rem")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("mod")));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("mod")));
         }
         {
             if (true)
@@ -230,147 +230,147 @@ public static class IntrinsicCallPolicyFunctions
         string @__trulic_match_column3 = member;
         {
             if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "toDecimalExact")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>());
         }
         {
             if (@__trulic_match_column2 is "Decimal" && @__trulic_match_column3 is "toDecimalExact")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>());
         }
         {
             if (@__trulic_match_column2 is "Rational" && @__trulic_match_column3 is "toDecimalExact")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>());
         }
         {
             if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "toIntegerExact")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>());
         }
         {
             if (@__trulic_match_column2 is "Decimal" && @__trulic_match_column3 is "toIntegerExact")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>());
         }
         {
             if (@__trulic_match_column2 is "Rational" && @__trulic_match_column3 is "toIntegerExact")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>());
         }
         {
             if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "mod")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "rem")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "contains")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "startsWith")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "endsWith")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "slice")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "replace")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "equalsIgnoringCase")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "split")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "take")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "drop")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "toLower")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Locale")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Locale")));
         }
         {
             if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "toUpper")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Locale")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Locale")));
         }
         {
             if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "add")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Element));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Element));
         }
         {
             if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "contains")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Element));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Element));
         }
         {
             if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "get")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "set")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Element));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Element));
         }
         {
             if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "take")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "drop")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "join")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")));
         }
         {
             if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "containsKey")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey));
         }
         {
             if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "get")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey));
         }
         {
             if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "set")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey, ArgumentContract.MapValue));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey, ArgumentContract.MapValue));
         }
         {
             if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "remove")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey));
         }
         {
             if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "take")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "drop")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")));
         }
         {
             if (@__trulic_match_column2 is "Instant" && @__trulic_match_column3 is "add")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")));
         }
         {
             if (@__trulic_match_column2 is "LocalDateTime" && @__trulic_match_column3 is "add")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")));
         }
         {
             if (@__trulic_match_column2 is "Time" && @__trulic_match_column3 is "add")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")));
         }
         {
             if (@__trulic_match_column2 is "Duration" && @__trulic_match_column3 is "add")
-                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration")));
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")));
         }
         {
             if (true)
@@ -491,7 +491,7 @@ public static class IntrinsicCallPolicyFunctions
         #line 948 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column6 = name;
         string @__trulic_match_column7 = comparison;
-        long @__trulic_match_column8 = arguments;
+        long @__trulic_match_column8 = ((long)(arguments));
         bool @__trulic_match_column9 = onString;
         {
             if (@__trulic_match_column6 is "Select")

@@ -125,11 +125,11 @@ public static class TypeEmitter
             ? form
             : null;
 
-    internal static string RejectionValueOf(CodeGenSession session, CheckClause check, string name) =>
-        check.RejectsExpr is not ConstructExpr && RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+    internal static string RejectionValueOf(CodeGenSession session, CheckOwnerEmitter owner, OwnedCheck check, string name) =>
+        check.Written.RejectsExpr is not ConstructExpr && RejectionForms.Resolve(check.Written.RejectsExpr) is { Owner: null } form
             ? $"{(session.Common.MemberHides(name) ? session.Expressions.QualifiedInEmittingModule(name) : name)}"
               + $".{CSharpSpelling.EscapeCSharpIdentifier(form.Variant)}"
-            : session.Expressions.OwnedAliasRejectionWithMessage(check.RejectsExpr) ?? session.Expressions.Emit(check.RejectsExpr);
+            : session.Expressions.OwnedAliasRejectionWithMessage(check.Written.RejectsExpr) ?? owner.Rejection(check);
 
     private static string? WriteRejectionTypes(CodeGenSession session, IndentedCodeWriter writer, CheckOwnerEmitter owner)
     {
@@ -263,7 +263,7 @@ public static class TypeEmitter
             {
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
                 using (writer.Indent())
-                    writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Error<{name}, {createError}>({AsCreateError(createError, RejectionValueOf(session, check.Written, name))});");
+                    writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Error<{name}, {createError}>({AsCreateError(createError, RejectionValueOf(session, owner, check, name))});");
             }
             writer.WriteLine($"return {EmittedTypeNames.Result}.Ok<{name}, {createError}>(new {name}(value, __checked: true));");
         }
@@ -308,7 +308,7 @@ public static class TypeEmitter
                         writer.WriteLine($"new {EmittedTypeNames.ValidationError}(\"value\", \"{CSharpSpelling.EscapeStringLiteral(failure.Code)}\", {message}),");
                         writer.WriteLine($"\"{CSharpSpelling.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
                         writer.WriteLine($"$\"Value '{{value}}' is not a valid {name}{said}\",");
-                        writer.WriteRenderedLine($"rejection: {(RejectionForms.Resolve(check.Written.RejectsExpr) is null ? "null" : RejectionValueOf(session, check.Written, name))});");
+                        writer.WriteRenderedLine($"rejection: {(RejectionForms.Resolve(check.Written.RejectsExpr) is null ? "null" : RejectionValueOf(session, owner, check, name))});");
                     }
                 }
             }

@@ -29,6 +29,44 @@ internal sealed partial class ExpressionEmitSession
 
         public Func<AstNode, AstNode, BoundType?, string> Value { get; }
 
+        /// <summary>Writes a value an update sets straight from the core IR, or null when the update rebuilds it.</summary>
+        private Func<CoreExpr, CoreNode, BoundType?, string?>? _coreLeaf;
+
+        private Func<CoreExpr, BoundType?, string>? _coreIndex;
+
+        /// <summary>A scope that writes every value from the core IR: a value an update sets has an origin of its own,
+        /// while a value the update rebuilds shares the origin of the field or the item it rebuilds.</summary>
+        public static UpdateScope ForCore(Func<CoreExpr, BoundType?, string> write) =>
+            new((_, _, _) => throw new InvalidOperationException("a core update scope writes no syntax"))
+            {
+                _coreLeaf = (value, container, slot) => value.Origin == container.Origin && Rebuilds(value) ? null : write(value, slot),
+                _coreIndex = write,
+            };
+
+        /// <summary>Whether <paramref name="value"/> has the form of a value an update rebuilds: a record, a list item or a
+        /// map entry it updates in place, under the alias layers it re-enters.</summary>
+        private static bool Rebuilds(CoreExpr value) => value switch
+        {
+            CoreRecordUpdate or CoreListUpdate or CoreMapUpdate => true,
+            CoreBlock { Result: { } result } block => block.Statements.All(statement => statement is CoreLet) && Rebuilds(result),
+            CoreLanding landing => Rebuilds(landing.Operand),
+            CoreConversion { Conversion: BoundConversionKind.ToAlias } conversion => Rebuilds(conversion.Operand),
+            _ => false,
+        };
+
+        /// <summary>The C# value an update sets at <paramref name="value"/>, or null when the update rebuilds it.</summary>
+        public string? Leaf(CoreExpr value, CoreNode container, BoundType? slot) =>
+            _coreLeaf is { } leaf ? leaf(value, container, slot)
+            : TryValue(value, out var written) ? Value(written.Owner, written.Value, slot)
+            : null;
+
+        /// <summary>The C# index or key <paramref name="core"/>, through <paramref name="syntax"/> when the scope writes
+        /// syntax.</summary>
+        public string Index(CoreExpr core, BoundType? key, Func<AstNode, BoundType?, string> syntax) =>
+            _coreIndex is { } index ? index(Held(core), key)
+            : IndexOf(Held(core)) is { } written ? syntax(written, key)
+            : throw Unpaired(core);
+
         /// <summary>A scope for the updates <paramref name="assignments"/> write.</summary>
         public static UpdateScope Of(IEnumerable<AstNode> assignments, Func<AstNode, AstNode, BoundType?, string> value)
         {
@@ -127,9 +165,8 @@ internal sealed partial class ExpressionEmitSession
     private string EmitUpdatedField(CoreFieldValue field, UpdateScope scope, BoundType? owner)
     {
         var slot = owner is null || field.Field is null ? null : _typeAnalysis?.MemberTypeOf(owner, field.Field);
-        return scope.TryValue(field.Value, out var written)
-            ? scope.Value(written.Owner, written.Value, slot)
-            : EmitRebuilt(field.Value, field.Field ?? throw Unpaired(field.Value), scope);
+        return scope.Leaf(field.Value, field, slot)
+            ?? EmitRebuilt(field.Value, field.Field ?? throw Unpaired(field.Value), scope);
     }
 
     /// <summary>The value a field takes when an update rebuilds it rather than setting it: a nested record, the items
@@ -184,11 +221,8 @@ internal sealed partial class ExpressionEmitSession
 
     /// <summary>The index or key <paramref name="core"/> an update writes, coerced to <paramref name="key"/> when
     /// given.</summary>
-    private string EmitUpdateIndex(CoreExpr core, UpdateScope scope, BoundType? key)
-    {
-        var written = scope.IndexOf(scope.Held(core)) ?? throw Unpaired(core);
-        return key is null ? Emit(written) : EmitCoerced(written, key);
-    }
+    private string EmitUpdateIndex(CoreExpr core, UpdateScope scope, BoundType? key) =>
+        scope.Index(core, key, (written, slot) => slot is null ? Emit(written) : EmitCoerced(written, slot));
 
     /// <summary>The items of a list, or the entries of a map, an update replaces in written order. Each item it
     /// rebuilds reads the collection the update starts from.</summary>
@@ -213,7 +247,8 @@ internal sealed partial class ExpressionEmitSession
                 CoreMapUpdate map => (map.Key, map.Value),
                 _ => throw Unpaired(link),
             };
-            var leaf = scope.TryValue(value, out var written);
+            var set = scope.Leaf(value, link, null);
+            var leaf = set is not null;
             switch (link, collection)
             {
                 case (CoreMapUpdate, { TypeArguments: [var keyType, var entryType] }):
@@ -221,7 +256,7 @@ internal sealed partial class ExpressionEmitSession
                     var key = EmitUpdateIndex(index, scope, keyType);
                     if (!leaf)
                         scope.Bind(ItemRead(value, start, index), $"{receiver}.Get({key}).Value");
-                    updated += $".Set({key}, {(leaf ? scope.Value(written.Owner, written.Value, entryType) : EmitRebuilt(value, field, scope))})";
+                    updated += $".Set({key}, {(leaf ? scope.Leaf(value, link, entryType) : EmitRebuilt(value, field, scope))})";
                     break;
                 }
                 case (CoreListUpdate, { TypeArguments: [var element] }):
@@ -229,7 +264,7 @@ internal sealed partial class ExpressionEmitSession
                     var position = EmitUpdateIndex(index, scope, key: null);
                     if (leaf)
                     {
-                        updated += $".SetItem({position}, {scope.Value(written.Owner, written.Value, element)})";
+                        updated += $".SetItem({position}, {scope.Leaf(value, link, element)})";
                         break;
                     }
                     if (links.Count == 1)
@@ -249,7 +284,7 @@ internal sealed partial class ExpressionEmitSession
                     var position = EmitUpdateIndex(index, scope, key: null);
                     if (leaf)
                     {
-                        updated += $".SetItem({position}, {scope.Value(written.Owner, written.Value, null)})";
+                        updated += $".SetItem({position}, {set})";
                         break;
                     }
                     var parameter = $"__{field.ToLowerInvariant()}";
@@ -271,6 +306,13 @@ internal sealed partial class ExpressionEmitSession
 
     private static bool SameValue(CoreExpr a, CoreExpr b) =>
         ReferenceEquals(a, b) || a is CoreLocalRef { Local: var left } && b is CoreLocalRef { Local: var right } && left == right;
+
+    /// <summary><c>receiver with { … }</c>, written from its core IR alone.</summary>
+    private string UpdateValue(CoreRecordUpdate update)
+    {
+        var scope = UpdateScope.ForCore((value, _) => Value(value));
+        return EmitRecordUpdate(update, ReceiverValue(update.Receiver), scope, update.Type, parenthesize: true);
+    }
 
     private static InvalidOperationException Unpaired(CoreNode core) =>
         new($"the {core.GetType().Name} at {core.Origin.Location} has no form a record update writes");

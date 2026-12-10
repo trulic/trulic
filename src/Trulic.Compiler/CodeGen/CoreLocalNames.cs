@@ -99,6 +99,17 @@ internal sealed class CoreLocalNames
             context, function.Locals, [.. FunctionRoots(function).SelectMany(CoreWalk.DescendantsAndSelf)],
             CapabilityNames(function.Capabilities));
 
+    /// <summary>The context of one operation of a <c>transitions</c> block, or of the <c>init</c> it seeds, whose
+    /// <paramref name="roots"/> declare <paramref name="locals"/>, named as <see cref="Of"/> records them.</summary>
+    public static CoreEmitContext ForOperation(
+        CoreEmitContext context, ImmutableArray<CoreLocal> locals, IEnumerable<CoreNode> roots, IEnumerable<string> reserved) =>
+        BodyOf(context, locals, [.. roots.SelectMany(CoreWalk.DescendantsAndSelf)], reserved);
+
+    /// <summary>The names a body of <paramref name="machine"/> reserves: the state, the owner's type parameters and the
+    /// block's capabilities.</summary>
+    public static string[] MachineReserved(CoreStateMachine machine, IEnumerable<string> typeParameters) =>
+        [Lowering.TransitionSurface.StateParameterName, .. typeParameters, .. CapabilityNames(machine.Capabilities)];
+
     private static IEnumerable<CoreNode> FunctionRoots(CoreFunction function) => [.. function.Checks, .. Optional(function.Body)];
 
     /// <summary>A body context for <paramref name="locals"/>, whose <paramref name="nodes"/> are every node of the body:

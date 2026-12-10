@@ -19,8 +19,6 @@ internal sealed partial class ExpressionEmitSession
 
     internal bool IsProductionEmit => _session.IsProductionEmit;
 
-    internal void SetProductionEmit(bool enabled) => _session.IsProductionEmit = enabled;
-
     public void ResetBranchCounter() => Branches.BranchIdCounter = 0;
 
     public bool BranchIdSessionActive => Branches.BranchIdSessionActive;
@@ -38,8 +36,6 @@ internal sealed partial class ExpressionEmitSession
             [new BranchOutcome(0, node.Location, node.End)]));
         return id;
     }
-
-    internal string EmitTransitionGuard(AstNode guard) => EmitGuard(guard);
 
     private void RecordMatchSite(int branchId, MatchExpr match, IReadOnlyList<(MatchArm Arm, int Index)> liveArms) =>
         Branches.Record(new EmittedBranchSite(branchId, BranchSiteKind.Match, match.Location,
@@ -85,8 +81,6 @@ internal sealed partial class ExpressionEmitSession
         _emitBranchTracking
             ? $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.RecordBranch({branchId}, {outcomeId});\n"
             : string.Empty;
-
-    internal string EmitCheckCondition(AstNode condition) => EmitGuard(condition, BranchSiteKind.Check);
 
     private string EmitCondition(AstNode condition) =>
         condition is BinaryExpr { Operator: "&&" or "||" }
@@ -299,13 +293,6 @@ internal sealed partial class ExpressionEmitSession
             new IdentifierExpr(qualified.Parts[0], qualified.Location),
         _ => null,
     };
-
-    private string? TemporalRejectsOf(AstNode node) =>
-        _temporalRejects is { } unions
-        && unions.TryGetValue(
-            new Analysis.TemporalMembers.Site(node.Location, node.End, 0), out var union)
-            ? union
-            : null;
 
     private string? _rejectsSourceName;
 
@@ -538,8 +525,6 @@ internal sealed partial class ExpressionEmitSession
 
         string Value(AstNode value, TypeRef? target)
         {
-            if (HoistedTextOf(value) is { } hoistedValue)
-                return hoistedValue;
             if (value is ConstructExpr nested)
                 return EmitConstruct(nested, Value);
             var buildsAList = target is not null && IsListBuilder(value);
@@ -925,11 +910,6 @@ internal sealed partial class ExpressionEmitSession
             index < factory.Fields.Count
                 ? emitValue(argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))
                 : Emit(argument)));
-
-    internal string EmitVariantArguments(CallExpr call, string target) =>
-        ResolveVariantFactory(target, call) is { } factory
-            ? VariantArguments(call, factory)
-            : string.Join(", ", call.Arguments.Select(Emit));
 
     private ExpressionEmitter.VariantFactory? ResolveVariantFactory(string typeName, AstNode? node = null)
     {
@@ -1510,8 +1490,6 @@ internal sealed partial class ExpressionEmitSession
     {
         var read = node switch
         {
-            // A call the statement's prelude hoisted reads as its temp (#694).
-            { } hoisted when HoistedTextOf(hoisted) is { } hoistedText => hoistedText,
             LiteralExpr { Kind: LiteralKind.String } lit
                 when _literalOperandTypes is { } typed
                      && typed.TryGetValue(lit.Location, out var scalarType)
@@ -1685,121 +1663,6 @@ internal sealed partial class ExpressionEmitSession
     /// <summary>The C# name of the local <paramref name="name"/> declared or read at <paramref name="at"/>.</summary>
     private string LocalName(SourceLocation at, string name) => _localNames.NameOf(at, name);
 
-    private bool IsSameTypeRejectingCall(AstNode value,
-        string? currentErrorType, IReadOnlyDictionary<string, string>? rejectingFunctions)
-    {
-        if (currentErrorType is null)
-            return false;
-        var currentErrorName = _rejectsSourceName ?? currentErrorType;
-        if (value is CallExpr { Target: MemberAccessExpr } conversion
-            && TemporalRejectsOf(conversion) is { } union)
-        {
-            return _callerChannels is { } channels
-                ? Analysis.TemporalRejection.IsCarriedBy(union, channels)
-                : string.Equals(union, currentErrorName, StringComparison.Ordinal);
-        }
-        if (rejectingFunctions is null)
-            return false;
-        if (value is not CallExpr call)
-            return false;
-        var calleeName = RejectingCalleeName(call);
-        if (calleeName is null)
-            return false;
-        return CarriesTheCallersChannel(call.Target, calleeName, currentErrorName, rejectingFunctions);
-    }
-
-    private bool CarriesTheCallersChannel(
-        AstNode target, string calleeName, string currentErrorType,
-        IReadOnlyDictionary<string, string> rejectingFunctions)
-    {
-        if (_visibleRejects is null)
-        {
-            return target is not QualifiedIdentifierExpr
-                   && rejectingFunctions.TryGetValue(calleeName, out var projectWide)
-                   && projectWide == currentErrorType;
-        }
-
-        if (!_visibleRejects.TryGetValue(calleeName, out var callee))
-            return false;
-        if (CalleeChannelsIncluded(calleeName) is { } included)
-            return included;
-        if (callee.TypeName != currentErrorType)
-            return false;
-
-        if (Analysis.VariantDomains.IsBuiltInErrorName(currentErrorType)
-            || string.Equals(currentErrorType, "ExternFault", StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        var callerOwner = _emittingDomains?.DomainOf(currentErrorType)?.DeclaringModule;
-        return callee.DeclaringModule is not null
-               && callerOwner is not null
-               && string.Equals(callee.DeclaringModule, callerOwner, StringComparison.Ordinal);
-    }
-
-    private string? RejectingCalleeName(CallExpr call)
-    {
-        var target = call.Target;
-        var name = target switch
-        {
-            IdentifierExpr id => id.Name,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified
-                => qualified.Parts[qualified.Parts.Count - 1],
-            _ => null,
-        };
-        if (name is null)
-            return null;
-        if (IsIntrinsicallyLowered(call))
-            return null;
-        if (IsVariantConstruction(target))
-            return null;
-        if (_calleeParams is not null)
-            return _calleeParams.ContainsKey(name) ? name : null;
-        return target is IdentifierExpr ? name : null;
-    }
-
-    private string EmitResultOk(AstNode valueExpr, string? resultReturnType, string? resultErrorType)
-    {
-        var value = EmitCoerced(valueExpr, _successReturnType);
-        if (resultReturnType is not null && resultErrorType is not null)
-            return $"{EmittedTypeNames.Result}.Ok<{resultReturnType}, {resultErrorType}>({value})";
-        return value;
-    }
-
-    internal string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
-    {
-        var error = (_callerIsUnion && resultErrorType is not null ? EmitMixedRejectionWithAliases(errorExpr) : null)
-            ?? AliasRejectionValue(errorExpr) ?? EmitResolvedReceiver(errorExpr);
-        error = PropagatedError(error, resultErrorType);
-        if (resultReturnType is not null && resultErrorType is not null)
-            return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
-        // Without a Result context, as where codegen runs without analysis, the rejection is thrown.
-        return Unexpected(error);
-    }
-
-    private string? EmitMixedRejectionWithAliases(AstNode head)
-    {
-        if (!Analysis.Binding.ResultFlow.Branches(head)
-            || SourceTypeOf(head)?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
-            return null;
-
-        // From(object) needs the carried error type before the branch boxes its result.
-        foreach (var leaf in Analysis.Binding.ResultFlow.Leaves(head))
-            if (ErrorAliasOf(leaf) is not null)
-                return EmitRejectionResults(head, EmittedTypeOf(head), EmitResolvedReceiver);
-        return null;
-    }
-
-    internal string EmitUnclosedCheckRejection(AstNode head)
-    {
-        var exception = Analysis.Binding.ResultFlow.Branches(head)
-            && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf => UnclosedAliasRejectionValue(leaf) is not null)
-                ? EmitRejectionResults(head, EmittedFrameworkTypeNames.InvalidOperationException, EmitThrowingCheckException)
-                : EmitThrowingCheckException(head);
-        return $"throw {exception}";
-    }
-
     private string EmitRejectionResults(AstNode result, string resultType, Func<AstNode, string> emitLeaf)
     {
         string EmitBranch(AstNode branch) => EmitRejectionResults(branch, resultType, emitLeaf);
@@ -1818,18 +1681,6 @@ internal sealed partial class ExpressionEmitSession
         SourceTypeOf(node) is { } source && _typeAnalysis?.ResolveBaseType(source) is { AliasHops: > 0 } resolved
             ? (source, resolved.AliasHops)
             : null;
-
-    private string EmitThrowingCheckException(AstNode result)
-    {
-        const string throwingCheck = EmittedTypeNames.VerificationContext + ".ThrowingCheck";
-        if (UnclosedAliasRejectionValue(result) is { } owned)
-            return $"{throwingCheck}(__checkSubject, {owned})";
-        var value = Emit(result);
-        if (ErrorAliasOf(result) is not { } alias)
-            return $"{throwingCheck}(__checkSubject, {value})";
-        var type = Common.ResolveType(alias.Source);
-        return $"{throwingCheck}<{type}>(__checkSubject, {value}, ({type} __errorAlias) => {UnwrapAlias("__errorAlias", alias.Hops)})";
-    }
 
     private static string Unexpected(string error) =>
         $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
@@ -3012,8 +2863,6 @@ internal sealed partial class ExpressionEmitSession
 
     private string EmitCall(CallExpr call, IntrinsicCallSlots slots = default)
     {
-        if (HoistedTextOf(call) is { } hoisted)
-            return hoisted;
         slots = slots with { FoldSeedWidth = BoundFoldWidth(call) ?? slots.FoldSeedWidth };
         if (IntrinsicConstructorFor(call) is { } intrinsic)
         {
@@ -3345,31 +3194,6 @@ internal sealed partial class ExpressionEmitSession
             .All(leaf => Analysis.Binding.WholeNumberConstants.Fold(leaf) is not null)
             ? analysis.BuiltInType("Integer", body.Location)
             : null;
-
-    private string? LandPropagated(string value, AstNode call, Analysis.BoundType? slot)
-    {
-        if (_typeAnalysis is not { } analysis || slot is null
-            || SourceTypeOf(call) is not { } own
-            || Analysis.ModuleAnalysis.SameType(own, slot)
-            || string.Equals(Common.SpellBoundType(own, BoundTypeNamespace),
-                Common.SpellBoundType(slot, BoundTypeNamespace), StringComparison.Ordinal))
-        {
-            return null;
-        }
-        if (Analysis.Binding.ConversionLattice.IsStoredContainer(own, analysis))
-            return ConvertContainerValue(value, own, slot, analysis, depth: 0);
-        if (LandingAt(call, own, slot, analysis) is not { } conversion)
-            return null;
-        var read = conversion.SourceResolution.AliasPath[conversion.SourceUnwrapHops];
-        var linkFrom = conversion.TargetResolution.AliasPath[conversion.TargetLandings.Count];
-        var landed = UnwrapAlias(value, conversion.SourceUnwrapHops);
-        if (!Analysis.ModuleAnalysis.SameType(read, linkFrom)
-            && NumericPayloadConversion(landed, read, linkFrom) is { } widened)
-            landed = widened;
-        foreach (var landing in conversion.TargetLandings)
-            landed = LandAt(landing, landed);
-        return landed;
-    }
 
     private bool IsContainerOfAnotherType(AstNode value, Analysis.BoundType slot) =>
         _typeAnalysis is { } analysis
@@ -3957,9 +3781,6 @@ internal sealed partial class ExpressionEmitSession
             ? $"global::{handling.Errors.Name}"
             : $"global::{ns}.{handling.Errors.Name}";
     }
-
-    internal string EmitTransitionPattern(AstNode pattern) =>
-        EmitPattern(pattern, _typeAnalysis?.Typed.PatternSlotOf(pattern));
 
     private string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch
     {

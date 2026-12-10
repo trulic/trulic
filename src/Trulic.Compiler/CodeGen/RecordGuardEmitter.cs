@@ -49,7 +49,7 @@ internal static class RecordGuardEmitter
                     : ": " + CSharpSpelling.EscapeStringLiteral(failure.Message);
                 var rejection = TypeEmitter.NamedRejectionOf(session, check.Written) is null
                     ? "null"
-                    : TypeEmitter.RejectionValueOf(session, check.Written, name);
+                    : TypeEmitter.RejectionValueOf(session, owner, check, name);
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
                 using (writer.Indent())
                 {
@@ -75,7 +75,7 @@ internal static class RecordGuardEmitter
             {
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
                 using (writer.Indent())
-                    writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(session, check.Written, name))});");
+                    writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(session, owner, check, name))});");
             }
             writer.WriteLine("__unguarded++;");
             writer.WriteLine($"try {{ return {EmittedTypeNames.Result}.Ok<{type}, {createError}>(new {type}({arguments})); }}");
@@ -121,12 +121,13 @@ internal static class RecordGuardEmitter
         }
     }
 
-    private static string CreateValueOf(CodeGenSession session, CheckClause check, string name)
+    private static string CreateValueOf(CodeGenSession session, CheckOwnerEmitter owner, OwnedCheck owned, string name)
     {
+        var check = owned.Written;
         if (TypeEmitter.NamedRejectionOf(session, check) is not null)
-            return TypeEmitter.RejectionValueOf(session, check, name);
+            return TypeEmitter.RejectionValueOf(session, owner, owned, name);
         if (RejectionForms.Resolve(check.RejectsExpr) is not { } undeclared)
-            return session.Expressions.Emit(check.RejectsExpr);
+            return owner.Rejection(owned);
         var text = AliasRejectionKinds.MessageOf(check) ?? $"{undeclared.Owner}.{undeclared.Variant}";
         return $"\"{CSharpSpelling.EscapeStringLiteral(text)}\"";
     }
