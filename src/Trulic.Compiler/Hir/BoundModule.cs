@@ -108,11 +108,14 @@ internal sealed class BoundModule
     };
 
     /// <summary>What the head of a dotted name resolves to.</summary>
-    public BoundSymbol? PathHeadOf(QualifiedIdentifierExpr syntax) => Node(syntax) switch
+    public BoundSymbol? PathHeadOf(QualifiedIdentifierExpr syntax) => PathHeadOf(Node(syntax));
+
+    private static BoundSymbol? PathHeadOf(BoundNode? node) => node switch
     {
         BoundPath path => path.Head,
         BoundFieldReference field => field.PathHead,
-        BoundMemberAccess { Object: var receiver } => SymbolOf(HirBinder.Unwrap(receiver)),
+        BoundMemberAccess { Object: var receiver } when HirBinder.Unwrap(receiver) is var unwrapped =>
+            PathHeadOf(unwrapped) ?? SymbolOf(unwrapped),
         _ => null,
     };
 

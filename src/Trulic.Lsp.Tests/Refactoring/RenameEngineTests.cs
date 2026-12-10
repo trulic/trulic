@@ -2027,4 +2027,39 @@ public class RenameEngineTests
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
         Assert.Equal(function, outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
+
+    [Fact]
+    public void Rename_EntityFieldInThreePartDottedReceiverCallInsideTransition_RenamesAllOccurrences()
+    {
+        const string source = """
+            module Rn.TransitionDottedReceiver
+
+            union Phase {
+              Draft
+              Active
+            }
+
+            entity Doc {
+              DocId: Uuid
+              Title: String
+              Phase: Phase
+
+              transitions on Phase {
+                Approve {
+                  Draft => Active when Title.Length.mod(2) == 0 && Title.Length > 0
+                }
+              }
+            }
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///doc.trulic", source);
+        var expected = Occurrences(source, "Title").ToList();
+        Assert.Equal(3, expected.Count);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///doc.trulic", expected[0].Line, expected[0].Column, "Heading");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(expected, outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
 }
