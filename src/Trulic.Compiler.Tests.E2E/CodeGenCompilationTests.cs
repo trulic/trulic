@@ -3002,4 +3002,52 @@ public class CodeGenCompilationTests
             }
             """);
     }
+
+    [Fact]
+    public void WholeUnionTransition_TargetingAParameterOrFactBinder_MovesToThatValue()
+    {
+        var source = """
+            module Test.WholeUnionTargetParam
+
+            union Event {
+              Moved(To: Phase)
+            }
+
+            union Phase {
+              Open
+              Closed
+              Archived
+
+              transitions {
+                init Open
+                Close: Open => Closed
+                Jump(next: Phase): [Open, Closed] => next
+                Move(target: Phase): Open => target
+
+                Event {
+                  Moved(dest): _ => dest
+                }
+
+                verify "jump" {
+                  Jump(Open, Archived) == Archived
+                  Jump(Closed, Open) == Open
+                  Move(Open, Archived) == Archived
+                  Close(Open) == Closed
+                  [Event.Moved(Archived)] == Archived
+                }
+              }
+            }
+            """;
+
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true, fullNames: true);
+        Assert.Equal(
+            [
+                "Phase_jump_Case1: Pass",
+                "Phase_jump_Case2: Pass",
+                "Phase_jump_Case3: Pass",
+                "Phase_jump_Case4: Pass",
+                "Phase_jump_Case5: Pass",
+            ],
+            rows);
+    }
 }

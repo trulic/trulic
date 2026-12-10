@@ -619,7 +619,7 @@ internal sealed class TransitionEmitSession
                             scrutinees, narrowed, [head, new ExpressionEmitSession.ArmTest(arm.Source, arm.Bindings)], guard);
                         writer.WriteRenderedText($"{(condition is null ? "_" : $"_ when ({condition})")} => ");
                         using (writer.Indent())
-                            WriteFactOutcome(writer, arrow, arm, shared ??= Success(arm, state), selfType, errorType);
+                            WriteFactOutcome(writer, arrow, arm, shared ??= Success(arm, handler.Operation.State), selfType, errorType);
                         writer.WriteLine(",");
                         if (any && arm.Guard is null)
                         {
@@ -1136,7 +1136,7 @@ internal sealed class TransitionEmitSession
                 // `_` (#744, a whole record's one state) leaves every state.
                 var any = arm.SourceCase == TransitionChains.Any;
                 var pattern = ArmPattern(state, operation, arm, stateUnion);
-                var success = shared ??= Success(arm, state);
+                var success = shared ??= Success(arm, operation.State);
                 if (arm.Checks.Length > 0)
                 {
                     writer.WriteRenderedLine($"{pattern} =>");
@@ -1193,7 +1193,7 @@ internal sealed class TransitionEmitSession
         var own = entry.Arrows[operation.Arms[0].ArrowIndex];
         using var moved = Expressions.ReadingLocals([new KeyValuePair<CoreLocal, string>(delegation.Moved, "__moved.Value")]);
         writer.Write("return ");
-        WriteOutcome(writer, own, operation.Arms[0], Success(operation.Arms[0], state), selfType, errorType);
+        WriteOutcome(writer, own, operation.Arms[0], Success(operation.Arms[0], operation.State), selfType, errorType);
         writer.WriteLine(";");
     }
 
@@ -1206,7 +1206,7 @@ internal sealed class TransitionEmitSession
         foreach (var arm in operation.Arms)
         {
             var arrow = entry.Arrows[arm.ArrowIndex];
-            var success = Success(arm, state);
+            var success = Success(arm, operation.State);
             if (arm.Guard is null)
             {
                 WriteOutcome(writer, arrow, arm, success, selfType, errorType);
@@ -1244,10 +1244,10 @@ internal sealed class TransitionEmitSession
     /// <summary>The state an arm moves to, from its core IR: the state itself, the target the state becomes, or the
     /// state with its fields moved and updated, re-checked when the owner checks its fields. Each value a target or an
     /// update writes records its line.</summary>
-    private string Success(CoreTransitionArm arm, StateAccess state)
+    private string Success(CoreTransitionArm arm, CoreLocal? stateLocal)
     {
         var next = arm.NextState;
-        if (next is CoreLocalRef or CoreSelf)
+        if (next is CoreSelf || (next is CoreLocalRef { Local: var local } && stateLocal is not null && local == stateLocal))
             return "self";
         if (next is not CoreRecordUpdate update)
             return LineValue(Expressions.Value(next), next.Origin.Location);
