@@ -19,105 +19,197 @@ internal static class SelfFieldNormalizer
                 return new QualifiedIdentifierExpr(parts, q.Location);
             }
             case BinaryExpr b:
-                return b with { Left = Normalize(b.Left), Right = Normalize(b.Right) };
+            {
+                var left = Normalize(b.Left);
+                var right = Normalize(b.Right);
+                return Same(left, b.Left) && Same(right, b.Right) ? b : b with { Left = left, Right = right };
+            }
             case UnaryExpr u:
-                return u with { Operand = Normalize(u.Operand) };
+            {
+                var operand = Normalize(u.Operand);
+                return Same(operand, u.Operand) ? u : u with { Operand = operand };
+            }
             case IfExpr ife:
-                return ife with
-                {
-                    Condition = Normalize(ife.Condition),
-                    ThenBranch = Normalize(ife.ThenBranch),
-                    ElseBranch = Normalize(ife.ElseBranch),
-                };
+            {
+                var condition = Normalize(ife.Condition);
+                var then = Normalize(ife.ThenBranch);
+                var otherwise = Normalize(ife.ElseBranch);
+                return Same(condition, ife.Condition) && Same(then, ife.ThenBranch) && Same(otherwise, ife.ElseBranch)
+                    ? ife
+                    : ife with { Condition = condition, ThenBranch = then, ElseBranch = otherwise };
+            }
             case MemberAccessExpr m2:
-                return m2 with { Object = Normalize(m2.Object) };
+            {
+                var obj = Normalize(m2.Object);
+                return Same(obj, m2.Object) ? m2 : m2 with { Object = obj };
+            }
             case IndexExpr ix:
-                return ix with { Collection = Normalize(ix.Collection), Index = Normalize(ix.Index) };
+            {
+                var collection = Normalize(ix.Collection);
+                var index = Normalize(ix.Index);
+                return Same(collection, ix.Collection) && Same(index, ix.Index)
+                    ? ix
+                    : ix with { Collection = collection, Index = index };
+            }
             case RoundedExpr rounded:
-                return rounded with
-                {
-                    Operand = Normalize(rounded.Operand),
-                    Increment = rounded.Increment is null ? null : Normalize(rounded.Increment),
-                };
+            {
+                var operand = Normalize(rounded.Operand);
+                var increment = rounded.Increment is null ? null : Normalize(rounded.Increment);
+                return Same(operand, rounded.Operand) && Same(increment, rounded.Increment)
+                    ? rounded
+                    : rounded with { Operand = operand, Increment = increment };
+            }
             case CallExpr c:
-                return c with { Target = Normalize(c.Target), Arguments = NormalizeList(c.Arguments) };
+            {
+                var target = Normalize(c.Target);
+                var arguments = NormalizeList(c.Arguments);
+                return Same(target, c.Target) && arguments is null ? c : c with { Target = target, Arguments = arguments ?? c.Arguments };
+            }
             case SomeExpr se:
-                return se with { Value = Normalize(se.Value) };
+            {
+                var value = Normalize(se.Value);
+                return Same(value, se.Value) ? se : se with { Value = value };
+            }
             case BindingPattern bp:
-                return bp with { Case = Normalize(bp.Case) };
+            {
+                var matched = Normalize(bp.Case);
+                return Same(matched, bp.Case) ? bp : bp with { Case = matched };
+            }
             case ListExpr le:
-                return le with { Elements = NormalizeList(le.Elements) };
+            {
+                var elements = NormalizeList(le.Elements);
+                return elements is null ? le : le with { Elements = elements };
+            }
             case WithExpr we:
-                return we with { Base = Normalize(we.Base), Assignments = NormalizeList(we.Assignments) };
+            {
+                var target = Normalize(we.Base);
+                var assignments = NormalizeList(we.Assignments);
+                return Same(target, we.Base) && assignments is null ? we : we with { Base = target, Assignments = assignments ?? we.Assignments };
+            }
             case FieldAssignment fa:
-                return fa with { Value = Normalize(fa.Value) };
+            {
+                var value = Normalize(fa.Value);
+                return Same(value, fa.Value) ? fa : fa with { Value = value };
+            }
             case IndexedFieldAssignment ifa:
             {
                 var segments = new List<PathSegment>(ifa.Segments.Count);
+                var changed = false;
                 foreach (var seg in ifa.Segments)
-                    segments.Add(seg.Index is null ? seg : seg with { Index = Normalize(seg.Index) });
-                return ifa with { Segments = segments, Value = Normalize(ifa.Value) };
+                {
+                    var index = seg.Index is null ? null : Normalize(seg.Index);
+                    changed |= !Same(index, seg.Index);
+                    segments.Add(Same(index, seg.Index) ? seg : seg with { Index = index });
+                }
+                var value = Normalize(ifa.Value);
+                return !changed && Same(value, ifa.Value) ? ifa : ifa with { Segments = segments, Value = value };
             }
             case ConstructExpr ce:
             {
                 var assignments = new List<FieldAssignment>(ce.Assignments.Count);
+                var changed = false;
                 foreach (var asn in ce.Assignments)
-                    assignments.Add(asn with { Value = Normalize(asn.Value) });
-                return ce with { Assignments = assignments };
+                {
+                    var value = Normalize(asn.Value);
+                    changed |= !Same(value, asn.Value);
+                    assignments.Add(Same(value, asn.Value) ? asn : asn with { Value = value });
+                }
+                return changed ? ce with { Assignments = assignments } : ce;
             }
             case MatchExpr me:
             {
                 var arms = new List<MatchArm>(me.Arms.Count);
+                var changed = false;
                 foreach (var arm in me.Arms)
-                    arms.Add(arm with
-                    {
-                        Guard = arm.Guard is null ? null : Normalize(arm.Guard),
-                        Body = Normalize(arm.Body),
-                    });
-                return me with { Subject = Normalize(me.Subject), Arms = arms };
+                {
+                    var guard = arm.Guard is null ? null : Normalize(arm.Guard);
+                    var body = Normalize(arm.Body);
+                    var same = Same(guard, arm.Guard) && Same(body, arm.Body);
+                    changed |= !same;
+                    arms.Add(same ? arm : arm with { Guard = guard, Body = body });
+                }
+                var subject = Normalize(me.Subject);
+                return !changed && Same(subject, me.Subject) ? me : me with { Subject = subject, Arms = arms };
             }
             case TableExpr te:
             {
                 // Row patterns skipped — binder-position rule, see MatchExpr.
                 var rows = new List<TableRow>(te.Rows.Count);
+                var changed = false;
                 foreach (var row in te.Rows)
-                    rows.Add(row with { Result = Normalize(row.Result) });
-                return te with { InputVars = NormalizeList(te.InputVars), Rows = rows };
+                {
+                    var result = Normalize(row.Result);
+                    changed |= !Same(result, row.Result);
+                    rows.Add(Same(result, row.Result) ? row : row with { Result = result });
+                }
+                var inputs = NormalizeList(te.InputVars);
+                return !changed && inputs is null ? te : te with { InputVars = inputs ?? te.InputVars, Rows = rows };
             }
             case LambdaExpr la:
-                return la with { Body = Normalize(la.Body) };
+            {
+                var body = Normalize(la.Body);
+                return Same(body, la.Body) ? la : la with { Body = body };
+            }
             case Block bl:
-                return bl with
-                {
-                    Statements = NormalizeList(bl.Statements),
-                    TrailingExpr = bl.TrailingExpr is null ? null : Normalize(bl.TrailingExpr),
-                };
+            {
+                var statements = NormalizeList(bl.Statements);
+                var trailing = bl.TrailingExpr is null ? null : Normalize(bl.TrailingExpr);
+                return statements is null && Same(trailing, bl.TrailingExpr)
+                    ? bl
+                    : bl with { Statements = statements ?? bl.Statements, TrailingExpr = trailing };
+            }
             case LetStatement let:
-                return let with { Value = Normalize(let.Value) };
+            {
+                var value = Normalize(let.Value);
+                return Same(value, let.Value) ? let : let with { Value = value };
+            }
             case ReturnStatement r:
-                return r with { Value = Normalize(r.Value) };
+            {
+                var value = Normalize(r.Value);
+                return Same(value, r.Value) ? r : r with { Value = value };
+            }
             case ExprStatement es:
-                return es with { Expression = Normalize(es.Expression) };
+            {
+                var expression = Normalize(es.Expression);
+                return Same(expression, es.Expression) ? es : es with { Expression = expression };
+            }
             case RejectStatement rj:
-                return rj with { Error = Normalize(rj.Error) };
+            {
+                var error = Normalize(rj.Error);
+                return Same(error, rj.Error) ? rj : rj with { Error = error };
+            }
             case EmitStatement em:
-                return em with { Event = Normalize(em.Event) };
+            {
+                var emitted = Normalize(em.Event);
+                return Same(emitted, em.Event) ? em : em with { Event = emitted };
+            }
             case IfStatement ifs:
-                return ifs with
-                {
-                    Condition = Normalize(ifs.Condition),
-                    ThenBlock = (Block)Normalize(ifs.ThenBlock),
-                    ElseBlock = ifs.ElseBlock is null ? null : (Block)Normalize(ifs.ElseBlock),
-                };
+            {
+                var condition = Normalize(ifs.Condition);
+                var then = (Block)Normalize(ifs.ThenBlock);
+                var otherwise = ifs.ElseBlock is null ? null : (Block)Normalize(ifs.ElseBlock);
+                return Same(condition, ifs.Condition) && Same(then, ifs.ThenBlock) && Same(otherwise, ifs.ElseBlock)
+                    ? ifs
+                    : ifs with { Condition = condition, ThenBlock = then, ElseBlock = otherwise };
+            }
             default:
                 return node;
         }
     }
 
-    private static List<AstNode> NormalizeList(IReadOnlyList<AstNode> nodes)
+    /// <summary>The nodes normalized, or null when none changes, so an unchanged node keeps its identity.</summary>
+    private static List<AstNode>? NormalizeList(IReadOnlyList<AstNode> nodes)
     {
         var result = new List<AstNode>(nodes.Count);
-        foreach (var n in nodes) result.Add(Normalize(n));
-        return result;
+        var changed = false;
+        foreach (var n in nodes)
+        {
+            var normalized = Normalize(n);
+            changed |= !Same(normalized, n);
+            result.Add(normalized);
+        }
+        return changed ? result : null;
     }
+
+    private static bool Same(AstNode? normalized, AstNode? written) => ReferenceEquals(normalized, written);
 }

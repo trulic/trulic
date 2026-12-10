@@ -64,7 +64,7 @@ public static class ProofDischargeEngine
         ModuleDecl module,
         bool collectProofEvidence = false)
         => Discharge(
-            proof, enclosingFunction, NormalizedModules.Bind(module),
+            proof, enclosingFunction, EngineModules.Bind(module),
             collectProofEvidence: collectProofEvidence,
             captureVerifiedQuery: null);
 

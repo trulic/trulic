@@ -47,7 +47,6 @@ public static class ModuleVcGenerator
         IReadOnlySet<ModuleVcClaim>? claimFilter,
         bool proveOnly = false,
         Func<string, bool>? rootFilter = null,
-        ModuleAnalysisSet? precomputedAnalyses = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -61,24 +60,12 @@ public static class ModuleVcGenerator
         bool Wants(ModuleVcClaim claim) => claimFilter is null || claimFilter.Contains(claim);
 
         var subjects = new List<ModuleVcSubject>();
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null;
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null;
         for (int i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
-            BoundModule hir;
-            if (precomputedAnalyses?.TryForName(modules[i].Name) is { } precomputed)
-            {
-                hir = HirBinder.BindOver(precomputed.Module, precomputed);
-            }
-            else
-            {
-                moduleLookup ??= ModuleVisibility.BuildModuleLookup(modules);
-                calleeEmits ??= NormalizedModules.CalleeEmits(modules);
-                hir = NormalizedModules.Bind(NormalizedModules.Rewrite(modules[i], modules, moduleLookup, calleeEmits), modules);
-            }
+            var hir = EngineModules.Bind(modules[i], modules);
             var module = hir.Syntax;
             var sourceFile = modulePaths[i];
 

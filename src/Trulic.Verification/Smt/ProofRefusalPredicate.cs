@@ -26,7 +26,7 @@ public static class ProofRefusalPredicate
         IReadOnlyList<VerifyAssertion> proofAssertions,
         FunctionDecl enclosingFunction,
         ModuleDecl module)
-        => Check(proofWhere, proofAssertions, enclosingFunction, NormalizedModules.Bind(module));
+        => Check(proofWhere, proofAssertions, enclosingFunction, EngineModules.Bind(module));
 
     internal static Refusal? Check(
         AstNode? proofWhere,
@@ -175,7 +175,7 @@ public static class ProofRefusalPredicate
                 case MatchExpr or TableExpr:
                     AstNode kept = _taintOnly ? node : node switch
                     {
-                        MatchExpr match => match with { Arms = [.. MatchArmSubsumption.LiveArms(match, _analysis).Select(live => live.Arm)] },
+                        MatchExpr match => match with { Arms = [.. _hir.Owning(match).LiveArms(match).Select(live => live.Arm)] },
                         TableExpr table => table with { Rows = [.. MatchArmSubsumption.LiveRows(table, _analysis).Select(live => live.Row)] },
                         _ => node,
                     };

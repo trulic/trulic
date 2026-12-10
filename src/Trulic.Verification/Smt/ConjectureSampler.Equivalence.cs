@@ -35,33 +35,32 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        public object Evaluate(Interpreter caller, FunctionDecl owner, CallExpr call,
-            Dictionary<string, object> env, ModuleDecl? checkOwner)
+        /// <summary>A call of the function <paramref name="name"/>, named through <paramref name="qualifier"/> when
+        /// the call qualifies it, with <paramref name="arguments"/> in its parameter order.</summary>
+        public object Evaluate(Interpreter caller, FunctionDecl owner, string? qualifier, string name,
+            IReadOnlyList<AstNode> arguments, Dictionary<string, object> env, ModuleDecl? checkOwner)
         {
-            var (qualifier, name) = call.Target switch
-            {
-                IdentifierExpr identifier => ((string?)null, identifier.Name),
-                QualifiedIdentifierExpr qualified => (string.Join(".", qualified.Parts.Take(qualified.Parts.Count - 1)), qualified.Parts[^1]),
-                _ => throw new InterpreterUnknownException("equivalence call target"),
-            };
             var callerModule = checkOwner?.Name ?? (_owners.TryGetValue(owner, out var declared) ? declared
                 : throw new InterpreterUnknownException("equivalence call has no declaring module"));
-            var target = _graph.Resolve(qualifier, name, callerModule);
+            var declaredTarget = qualifier is null ? null : $"{qualifier}.{name}";
+            var target = declaredTarget is not null && _functions.ContainsKey(declaredTarget)
+                ? declaredTarget
+                : _graph.Resolve(qualifier, name, callerModule);
             if (target is null || !_functions.TryGetValue(target, out var callee) || callee.Body is null || callee.Kind == FunctionKind.Extern)
                 throw new InterpreterUnknownException($"equivalence call `{name}` has no executable pure target");
             var hir = HirOf(callee);
-            if (call.Arguments.Count != callee.Params.Count) throw new InterpreterUnknownException("equivalence call arity");
-            var arguments = callee.Params.Select((parameter, index) => (parameter.Name, Value: caller.Eval(call.Arguments[index], env)))
+            if (arguments.Count != callee.Params.Count) throw new InterpreterUnknownException("equivalence call arity");
+            var values = callee.Params.Select((parameter, index) => (parameter.Name, Value: caller.Eval(arguments[index], env)))
                 .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
             foreach (var capability in callee.Capabilities)
-                if (env.TryGetValue(capability, out var value)) arguments[capability] = value;
+                if (env.TryGetValue(capability, out var value)) values[capability] = value;
             if (!_active.Add(callee)) throw new InterpreterUnknownException("recursive equivalence call");
             try
             {
                 var interpreter = new Interpreter(callee, hir.Analysis.FunctionsByName, hir, equivalence: true, equivalenceCalls: this);
                 interpreter.Enter(callee);
-                Interpreter.RequireChecksPass(callee, arguments, interpreter);
-                return interpreter.EvalBlock(callee.Body, arguments);
+                Interpreter.RequireChecksPass(callee, values, interpreter);
+                return interpreter.EvalBlock(callee.Body, values);
             }
             finally { _active.Remove(callee); }
         }
@@ -531,7 +530,7 @@ public sealed partial class ConjectureSampler
             evaluationModules = evaluationModules.Select(visible => visible.Name == module.Name ? evaluationModule : visible).ToArray();
             checkedResultModule = evaluationModule;
         }
-        return new(checkedAssertion, checkedFunction, NormalizedModules.Bind(checkedResultModule, evaluationModules));
+        return new(checkedAssertion, checkedFunction, EngineModules.Bind(checkedResultModule, evaluationModules));
     }
 
     private static VerifyBlock NoncollidingEquivalenceBlock(

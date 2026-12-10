@@ -45,20 +45,15 @@ internal static class MatchExhaustivenessGenerator
         var subjectType = modeled.TypeName;
         var subjectVariants = modeled.Variants;
 
-        if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match,
-                subjectVariants?.Select(v => v.Name).ToList(),
-                subjectIsBoolean: false,
-                subjectDomain: modeled.Coverage,
-                analysis: hir.Analysis))
+        if (hir.ClosedByUnguardedArms(match, subjectVariants?.Select(v => v.Name).ToList(), modeled.Coverage))
             return;
 
-        if (!MatchArmSubsumption.GuardCoverOwns(match, modeled, hir.Analysis)) return;
+        if (!hir.GuardCoverOwns(match, modeled)) return;
 
         var unmodelledContext = MatchArmSubsumption.GuardCoverContextDecline(
             match, modeled, site, root.ContextName, hir.Analysis);
 
-        var otherNames = MatchArmSubsumption.GuardCoverOtherNames(match, modeled, site, hir.Analysis)
+        var otherNames = hir.GuardCoverOtherNames(match, modeled, site)
             .Select(name => (Name: name, DeclaredTypeName: site.Scope[name]))
             .ToList();
 

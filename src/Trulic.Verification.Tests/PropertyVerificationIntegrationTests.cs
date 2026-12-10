@@ -1135,7 +1135,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
         // `n.Double()` is UFCS sugar for `Double(n)` and parses as
         // `CallExpr` with a `MemberAccessExpr` target. The encoder only
         // recognises `IdentifierExpr` / `QualifiedIdentifierExpr` call
-        // targets, so without the UFCS rewrite the claim's body would
+        // targets, so unless the typed IR names the function the call
+        // reaches, with its receiver first, the claim's body would
         // surface as Unverified even though the same call discharges
         // fine when written in direct form.
         WriteSource("test.trulic", """

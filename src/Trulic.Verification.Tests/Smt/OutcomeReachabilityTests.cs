@@ -1412,19 +1412,18 @@ public class OutcomeReachabilityTests
           Has(v) => v
           Empty => 0
         };
-        """)]
+        """, "Match1 Match2 Guard0", "Guard1 Match0")]
     [InlineData("""
         return match a {
           Has(v) => if (v < 0) { -1 } else { v }
           Empty => 0
         };
-        """)]
-    public void DecisionOverAUnionPayload_IsNotRead_SoItIsNeitherCreditedNorDead(string body)
+        """, "Match0 Match1 If0", "If1")]
+    public void DecisionOverAUnionPayload_IsRead_AndThePayloadsAliasCheckHolds(string body, string reachedKeys, string deadKeys)
     {
-        // A payload's alias (`Qty`) is a fact of every value; the encoder
-        // does not read a payload, so it credits and kills nothing there.
-        // Should it start to, this goes red: the payload's alias checks then
-        // belong in the domain.
+        // A payload's alias (`Qty`) holds where the payload is read, as a
+        // field's alias does: the encoder reads the written `Has(v)` arm, so
+        // the payload's check is in the domain and `v < 0` is dead.
         var source = """
             module Test.Reach
 
@@ -1452,10 +1451,12 @@ public class OutcomeReachabilityTests
             BODY
             }
             """.Replace("BODY", body, System.StringComparison.Ordinal);
-        var (module, fn, hir) = Parse(source);
+        var (_, fn, hir) = Parse(source);
 
-        Assert.Equal([], OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir));
-        Assert.Empty(Dead(source));
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, hir);
+        Assert.NotNull(reached);
+        Assert.Equal(reachedKeys, string.Join(" ", reached.Select(k => $"{k.Kind}{k.OutcomeId}")));
+        Assert.Equal(deadKeys, string.Join(" ", Dead(source).Select(d => $"{d.Key.Kind}{d.Key.OutcomeId}")));
     }
 
     [Fact]

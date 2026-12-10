@@ -144,18 +144,10 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         declarations.AddRange(extra);
         var synthetic = originalModule with { Declarations = declarations };
 
-        var rewriteScope = allModules
-            .Select(m => ReferenceEquals(m, originalModule) ? synthetic : m)
-            .ToList();
-        var rewritten = NormalizedModules.Rewrite(
-            synthetic,
-            rewriteScope,
-            ModuleVisibility.BuildModuleLookup(rewriteScope),
-            NormalizedModules.CalleeEmits(rewriteScope));
-        var enclosing = FunctionNamed(rewritten, subjectName);
-        if (enclosing is null) return Refused("the rewritten target function cannot be resolved");
+        var enclosing = FunctionNamed(synthetic, subjectName);
+        if (enclosing is null) return Refused("the synthesized target function cannot be resolved");
         var where = edited is { Index: var checkIndex }
-            ? Conjoin(FunctionNamed(rewritten, targetName)!.Checks.Take(checkIndex).Select(c => c.Condition).ToList(), location)
+            ? Conjoin(FunctionNamed(synthetic, targetName)!.Checks.Take(checkIndex).Select(c => c.Condition).ToList(), location)
             : null;
 
         var bindings = original.Params
@@ -183,8 +175,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             Fulfills: Array.Empty<string>(),
             Location: location);
 
-        var dischargeModules = Substitute(allModules, originalModule, rewritten);
-        var hir = NormalizedModules.Bind(rewritten, dischargeModules);
+        var dischargeModules = Substitute(allModules, originalModule, synthetic);
+        var hir = EngineModules.Bind(synthetic, dischargeModules);
         var analysis = hir.Analysis;
         var externTaint = ExternTaintAnalyzer.Analyze(dischargeModules);
         var result = ProofDischargeEngine.Discharge(
@@ -200,7 +192,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         {
             ProofDischargeEngine.Outcome.Verified => EquivalenceAssessment.Proved(),
             ProofDischargeEngine.Outcome.Failed => Disproved(
-                FunctionNamed(rewritten, targetName)!, analysis, result.Witness),
+                FunctionNamed(synthetic, targetName)!, analysis, result.Witness),
             ProofDischargeEngine.Outcome.Refused => EquivalenceAssessment.Refused(
                 result.Reason == VerificationFailureReason.DefectFreedomUnproven
                     ? DiagnosticCodes.ProofRefusedDefectReachable

@@ -602,11 +602,12 @@ internal sealed class SmtExprEncoder
                 return EncodeLiteral(lit, expectedBaseType
                     ?? TableBase?.Invoke(lit));
             case IdentifierExpr id:
-                if (!env.TryGetValue(id.Name, out var bound))
-                {
-                    throw new EncoderUnknownException($"identifier `{id.Name}` is not bound");
-                }
-                return bound;
+                if (env.TryGetValue(id.Name, out var bound))
+                    return bound;
+                if (VariantValueNamed(id, env) is var (bareUnion, bareCase)
+                    && TryEncodeVariantValue(bareUnion, bareCase) is { } bareValue)
+                    return bareValue;
+                throw new EncoderUnknownException($"identifier `{id.Name}` is not bound");
             case BinaryExpr b:
                 return EncodeBinary(b, env, expectedBaseType);
             case UnaryExpr u:
@@ -1049,7 +1050,8 @@ internal sealed class SmtExprEncoder
         if (!env.TryGetValue(qualified.Parts[0], out var current)
             || (count == qualified.Parts.Count && ReadsVariant?.Invoke(qualified) == true))
         {
-            if (count == qualified.Parts.Count && TryEncodeVariantValue(qualified) is { } variantValue) return variantValue;
+            if (count == qualified.Parts.Count && VariantValueNamed(qualified, env) is var (union, variant)
+                && TryEncodeVariantValue(union, variant) is { } variantValue) return variantValue;
             throw new EncoderUnknownException(
                 $"qualified name `{string.Join(".", qualified.Parts.Take(count))}` is not a bound value projection");
         }
@@ -1395,12 +1397,9 @@ internal sealed class SmtExprEncoder
             RecordVariantAxioms(subject, union, variants);
         }
 
-        if (!MatchArmSubsumption.ClosedByUnguardedArms(
-                match,
-                variants is null ? null : variants.Select(v => v.Name).ToList(),
-                match.SubjectIsBoolean,
-                subjectDomain: match.CoverageDomain as MatchArmSubsumption.CoverageDomain,
-                analysis: Hir?.Owning(match).Analysis))
+        var variantNames = variants is null ? null : variants.Select(v => v.Name).ToList();
+        if (!(Hir?.Owning(match).ClosedByUnguardedArms(match, variantNames)
+                ?? MatchArmSubsumption.ClosedByUnguardedArms(match, variantNames, subjectIsBoolean: false)))
         {
             throw new EncoderUnknownException(
                 "match arms do not close the subject's domain, so the value of an unmatched "
@@ -1597,23 +1596,21 @@ internal sealed class SmtExprEncoder
         return child;
     }
 
-    internal static void RefuseHandlingForm(MatchExpr match)
+    internal void RefuseHandlingForm(MatchExpr match)
     {
-        if (RejectionSites.HandlingOf(match) is { } handling)
+        if (Hir?.Owning(match).HandlingOf(match) is { } handling)
             throw new EncoderUnknownException(HandlingFormRefusal(handling));
     }
 
     private IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        Hir?.Owning(match) is { } owner
-            ? MatchArmSubsumption.LiveArms(match, owner.Analysis)
-            : MatchArmSubsumption.LiveArms(match);
+        Hir?.Owning(match).LiveArms(match) ?? MatchArmSubsumption.LiveArms(match);
 
     private static string HandlingFormRefusal(RejectionHandling handling) =>
         $"match over `{handling.Errors.Name}` kinds and a success value of type `{handling.Success.Name}` "
         + "(a match over a rejecting call) is not encoded by the SMT expression encoder: the "
         + "subject is the call's outcome, which this tier has no sort for";
 
-    private static string? UnionNamedByArms(IReadOnlyList<(MatchArm Arm, int Index)> arms)
+    private string? UnionNamedByArms(IReadOnlyList<(MatchArm Arm, int Index)> arms)
     {
         string? union = null;
         foreach (var (arm, _) in arms)
@@ -1632,7 +1629,29 @@ internal sealed class SmtExprEncoder
         return union;
     }
 
-    private static bool TryReadVariantPattern(
+    /// <summary>The union and case <paramref name="pattern"/> tests, with its payload patterns as written. A case the
+    /// engine builds is spelled <c>Union.Variants.Case</c>; a written case is read from the typed IR, and only when it
+    /// names a case of the union of the value it meets.</summary>
+    private bool TryReadVariantPattern(
+        AstNode pattern, out string union, out string variant, out IReadOnlyList<AstNode> payload)
+    {
+        if (TryReadBuiltVariantPattern(pattern, out union, out variant, out payload))
+            return true;
+        if (Hir?.Owning(pattern) is not { } hir
+            || WrittenCases.OfPattern(pattern, hir, name => _variants?.VariantsOf(name)) is not var (owner, name))
+            return false;
+        union = owner;
+        variant = name;
+        payload = pattern switch
+        {
+            CallExpr call => call.Arguments,
+            ConstructExpr construct => construct.Assignments,
+            _ => Array.Empty<AstNode>(),
+        };
+        return true;
+    }
+
+    private static bool TryReadBuiltVariantPattern(
         AstNode pattern, out string union, out string variant, out IReadOnlyList<AstNode> payload)
     {
         union = string.Empty;
@@ -2019,10 +2038,8 @@ internal sealed class SmtExprEncoder
     {
         foreach (var (value, named) in new[] { (b.Left, b.Right), (b.Right, b.Left) })
         {
-            if (named is not QualifiedIdentifierExpr { Parts.Count: >= 2 } q || env.ContainsKey(q.Parts[0]))
+            if (VariantValueNamed(named, env) is not var (union, variant))
                 continue;
-            var variant = q.Parts[^1];
-            var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
             if (_variants?.VariantsOf(union) is not { } variants
                 || !variants.Any(v => v.Name == variant && v.IsPayloadFree))
                 continue;
@@ -2221,11 +2238,21 @@ internal sealed class SmtExprEncoder
         || _caseConstructors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
         || _projections.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal));
 
-    private Expr? TryEncodeVariantValue(QualifiedIdentifierExpr q)
+    /// <summary>The union and case a name spells as a value: <c>Union.Variants.Case</c> as the engine builds it, a
+    /// written <c>Active</c> or <c>Status.Active</c> as the typed IR resolves it, or a qualified <c>Union.Case</c>.</summary>
+    private (string Union, string Variant)? VariantValueNamed(AstNode node, IReadOnlyDictionary<string, Expr> env)
     {
-        if (q.Parts.Count < 2) return null;
-        var variant = q.Parts[^1];
-        var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
+        if (Hir?.Owning(node) is { } hir && WrittenCases.OfValue(node, hir) is { } named)
+            return named;
+        if (node is QualifiedIdentifierExpr { Parts: [.., var builtUnion, "Variants", var builtCase] })
+            return (builtUnion, builtCase);
+        return node is QualifiedIdentifierExpr { Parts.Count: >= 2 } q && !env.ContainsKey(q.Parts[0])
+            ? (q.Parts[^2], q.Parts[^1])
+            : null;
+    }
+
+    private Expr? TryEncodeVariantValue(string union, string variant)
+    {
         if (_variants?.VariantsOf(union) is not { } variants
             || !variants.Any(v => v.Name == variant && v.IsPayloadFree))
         {

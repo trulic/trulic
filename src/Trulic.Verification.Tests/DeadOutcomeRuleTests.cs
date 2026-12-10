@@ -504,8 +504,8 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
     }
 
-    /// <summary>The same after a Boolean pair, which only the rewritten tree
-    /// closes: the claim over the dropped guard is proved, not sampled.</summary>
+    /// <summary>The same after a Boolean pair, which only the typing of its
+    /// subject closes: the claim over the dropped guard is proved, not sampled.</summary>
     [Theory]
     [InlineData("")]
     [InlineData("|_ when Some(n) > None => 3")]

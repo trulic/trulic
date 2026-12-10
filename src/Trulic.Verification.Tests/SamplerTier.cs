@@ -26,11 +26,10 @@ internal static class SamplerTier
     public static VerificationResult Answer(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> modulePaths, string entryName)
     {
-        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
         var targetHashes = LogicHasher.ComputeTargetHashes(modules);
         for (var i = 0; i < modules.Count; i++)
         {
-            var hir = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var hir = ProofClaimKeys.Normalize(modules, i);
             var module = hir.Syntax;
             foreach (var fn in module.Declarations.OfType<FunctionDecl>())
             {

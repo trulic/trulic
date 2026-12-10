@@ -60,7 +60,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private int _bodyDepth;
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
-        : this(function, module, NormalizedModules.Bind(module)) { }
+        : this(function, module, EngineModules.Bind(module)) { }
 
     internal bool ResolveRecordWitnesses { get; init; }
 
@@ -1847,6 +1847,9 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private Expr EncodeCall(CallExpr call, Environment env)
     {
+        if (_hir.Owning(call).ReceiverFunctionCall(call) is var (function, receiverArguments))
+            return EncodeFunctionCall(call, function.Name, receiverArguments, env);
+
         if (call.Target is MemberAccessExpr memberTarget)
             return EncodeMemberIntrinsic(memberTarget, call.Arguments, env);
 
@@ -1856,11 +1859,18 @@ internal sealed partial class SmtEncoder : IDisposable
             QualifiedIdentifierExpr q => q.Parts[^1],
             _ => throw new EncoderUnknownException("call target is not a name"),
         };
+        return EncodeFunctionCall(call, name, call.Arguments, env);
+    }
+
+    /// <summary>A call of the function named <paramref name="name"/> with <paramref name="arguments"/> in its
+    /// parameter order, its body inlined over them.</summary>
+    private Expr EncodeFunctionCall(CallExpr call, string name, IReadOnlyList<AstNode> arguments, Environment env)
+    {
 
         var foreign = _analysis.ForeignCheckOwner(call);
-        if (call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan
+        if (arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan
             && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasPlan.AliasType, foreign)))
-            return Encode(call.Arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType.Type));
+            return Encode(arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType.Type));
 
         if (_functionsByName.ContainsKey(name) && foreign is not null)
         {
@@ -1876,18 +1886,18 @@ internal sealed partial class SmtEncoder : IDisposable
                 + "this module answers that name");
         }
 
-        if (callee.Params.Count != call.Arguments.Count)
+        if (callee.Params.Count != arguments.Count)
         {
             throw new EncoderUnknownException(
-                $"call to `{name}` has {call.Arguments.Count} arg(s); expected {callee.Params.Count}");
+                $"call to `{name}` has {arguments.Count} arg(s); expected {callee.Params.Count}");
         }
 
         var callEnv = new Environment();
         for (int i = 0; i < callee.Params.Count; i++)
         {
             var argSlot = _analysis.BaseTypeName(callee.Params[i].Type);
-            var argExpr = Encode(call.Arguments[i], env, argSlot);
-            RefuseSlotMismatch(argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`", call.Arguments[i]);
+            var argExpr = Encode(arguments[i], env, argSlot);
+            RefuseSlotMismatch(argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`", arguments[i]);
             BindIntoSlot(argExpr, callee.Params[i].Type, callee.Params[i].Name);
             callEnv.Bind(callee.Params[i].Name, argExpr);
         }

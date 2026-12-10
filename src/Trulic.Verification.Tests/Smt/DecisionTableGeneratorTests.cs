@@ -1090,14 +1090,14 @@ pure Route(e: Email): Integer {
     }
 
     // ------------------------------------------------------------------
-    // A transition arrow `check` is UFCS-rewritten to `self.<field>`, but
+    // A transition arrow `check` reads a field as `self.<field>`, but
     // the transition scope holds bare field names; the check precondition must
     // still narrow a table over that field in the arrow's target / rejects /
     // with-update roots (not be dropped → a false open/gap).
     // ------------------------------------------------------------------
 
     // The arrow check compares a transition PARAM (a lowercase table column) to a
-    // refined FIELD (`Cap: NonNeg`, value > 0). The field ref is UFCS-rewritten to
+    // refined FIELD (`Cap: NonNeg`, value > 0). The field ref reads as
     // `self.Cap`, so the precondition only narrows the param once `self.Cap` is
     // normalized back to the bare field (and `Cap`'s refinement is asserted).
     // Shared shape header; each test appends the transitions + `}`.
@@ -1201,7 +1201,7 @@ error TxErr {
     public void TransitionArrowCheck_ShadowedByArmBinder_IsDropped_NotFalseUnreachable()
     {
         // The arrow check `Cap <= 100` references the FIELD `Cap`, so it is
-        // UFCS-rewritten to `self.Cap <= 100`. Inside the target payload a
+        // read as `self.Cap <= 100`. Inside the target payload a
         // match arm binds the payload as `cap` (`Closed(cap)`, over the Fee
         // field, full Integer domain; a binder starts lowercase, #1241, D16,
         // so it can no longer be spelled `Cap` and the guard and the binder

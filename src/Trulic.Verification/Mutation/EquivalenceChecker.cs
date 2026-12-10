@@ -318,8 +318,6 @@ internal sealed class EquivalenceChecker(
         if (ExternTaintAnalyzer.Analyze(originalScope).ReachesExtern(variant.TargetFqn)
             || ExternTaintAnalyzer.Analyze(candidateScope).ReachesExtern(variant.TargetFqn)) return (null, true);
         var name = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
-        originalScope = LowerClosure(originalModule, originalScope);
-        candidateScope = LowerClosure(variant.Module, candidateScope);
         var original = originalScope.Single(module => module.Name == originalModule.Name);
         var candidate = candidateScope.Single(module => module.Name == variant.Module.Name);
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
@@ -343,15 +341,15 @@ internal sealed class EquivalenceChecker(
             candidate = candidate with { Declarations = candidate.Declarations.Concat(new AstNode[] { rightProjection }).ToArray() };
             originalScope = originalScope.Select(module => module.Name == original.Name ? original : module).ToArray();
             candidateScope = candidateScope.Select(module => module.Name == candidate.Name ? candidate : module).ToArray();
-            var originalAliasHir = NormalizedModules.Bind(original, originalScope);
-            var candidateAliasHir = NormalizedModules.Bind(candidate, candidateScope);
+            var originalAliasHir = EngineModules.Bind(original, originalScope);
+            var candidateAliasHir = EngineModules.Bind(candidate, candidateScope);
             var aliasLiterals = leftProjection.Checks.SelectMany(check => Walk(check.Condition))
                 .Concat(rightProjection.Checks.SelectMany(check => Walk(check.Condition))).ToArray();
             return (new Pair(leftProjection, rightProjection, originalAliasHir, candidateAliasHir, aliasLiterals,
                 AliasOwner: name), false);
         }
-        var originalHir = NormalizedModules.Bind(original, originalScope);
-        var candidateHir = NormalizedModules.Bind(candidate, candidateScope);
+        var originalHir = EngineModules.Bind(original, originalScope);
+        var candidateHir = EngineModules.Bind(candidate, candidateScope);
         var left = original.Declarations.OfType<FunctionDecl>().SingleOrDefault(function => function.Name == name);
         var right = candidate.Declarations.OfType<FunctionDecl>().SingleOrDefault(function => function.Name == name);
         if (left is null || right is null || left.Kind != FunctionKind.Pure || right.Kind != FunctionKind.Pure
@@ -388,36 +386,6 @@ internal sealed class EquivalenceChecker(
             }
         }
         return allModules.Where(m => closureNames.Contains(m.Name)).ToArray();
-    }
-
-    private static ModuleDecl[] LowerClosure(ModuleDecl root, ModuleDecl[] scope)
-    {
-        var moduleLookup = ModuleVisibility.BuildModuleLookup(scope);
-        var closureNames = new HashSet<string>(StringComparer.Ordinal) { root.Name };
-        var queue = new Queue<ModuleDecl>();
-        queue.Enqueue(root);
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            foreach (var import in current.Imports)
-            {
-                if (closureNames.Add(import.ModulePath)
-                    && moduleLookup.TryGetValue(import.ModulePath, out var target))
-                {
-                    queue.Enqueue(target);
-                }
-            }
-        }
-        var closureModules = scope.Where(m => closureNames.Contains(m.Name)).ToList();
-        var calleeEmits = NormalizedModules.CalleeEmits(closureModules);
-        var lowered = new ModuleDecl[scope.Length];
-        for (var i = 0; i < scope.Length; i++)
-        {
-            lowered[i] = closureNames.Contains(scope[i].Name)
-                ? NormalizedModules.Rewrite(scope[i], scope, moduleLookup, calleeEmits)
-                : scope[i];
-        }
-        return lowered;
     }
 
     private static IEnumerable<LiteralExpr> Literals(IReadOnlyList<ModuleDecl> modules, string target)

@@ -952,7 +952,6 @@ internal sealed class MutationRunner : IMutationRunner
 
         bool analysisRejected;
         IReadOnlyList<ModuleDecl> analyzedModules;
-        ModuleAnalysisSet? landingAnalyses;
         ModuleAnalysisSet? directAnalyses;
         PreRewriteResolutions? preResolutions = null;
         FunctionDecl? rewrittenFn = null;
@@ -964,7 +963,6 @@ internal sealed class MutationRunner : IMutationRunner
         {
             analysisRejected = Internal.VerificationPipeline.TheBuildRejects(fastDiagnostics, variantConfig);
             analyzedModules = scoped;
-            landingAnalyses = null;
             directAnalyses = fastAnalyses;
             preResolutions = fastPre;
             rewrittenFn = fastRewrittenFn;
@@ -1032,7 +1030,6 @@ internal sealed class MutationRunner : IMutationRunner
                 foreach (var m in scoped)
                     merged.Add(analyzedByName.TryGetValue(m.Name, out var am) ? am : m);
                 analyzedModules = merged;
-                landingAnalyses = analysis.Analyses;
                 directAnalyses = analysis.Analyses;
             }
             else
@@ -1041,7 +1038,6 @@ internal sealed class MutationRunner : IMutationRunner
                     scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
                 analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
                 analyzedModules = analysis.Modules;
-                landingAnalyses = analysis.Analyses;
                 directAnalyses = analysis.Analyses;
             }
         }
@@ -1051,7 +1047,6 @@ internal sealed class MutationRunner : IMutationRunner
                 scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
             analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
             analyzedModules = analysis.Modules;
-            landingAnalyses = analysis.Analyses;
             directAnalyses = analysis.Analyses;
         }
 
@@ -1063,7 +1058,7 @@ internal sealed class MutationRunner : IMutationRunner
                 landingZ3Gate.Wait(cancellationToken);
                 try
                 {
-                    landingFailed = !TargetLandingsProve(scoped, scope.ModulePaths, variant, baselineHashState, landingAnalyses, cancellationToken);
+                    landingFailed = !TargetLandingsProve(scoped, scope.ModulePaths, variant, baselineHashState, cancellationToken);
                 }
                 finally
                 {
@@ -1072,7 +1067,7 @@ internal sealed class MutationRunner : IMutationRunner
             }
             else
             {
-                landingFailed = !TargetLandingsProve(scoped, scope.ModulePaths, variant, baselineHashState, landingAnalyses, cancellationToken);
+                landingFailed = !TargetLandingsProve(scoped, scope.ModulePaths, variant, baselineHashState, cancellationToken);
             }
         }
 
@@ -1499,7 +1494,6 @@ internal sealed class MutationRunner : IMutationRunner
     private static bool TargetLandingsProve(
         List<ModuleDecl> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
         LogicHasher.BaselineHashState? baselineHashState,
-        ModuleAnalysisSet? precomputedAnalyses,
         CancellationToken cancellationToken)
     {
         if (!HasAnyCheckedType(modules))
@@ -1538,7 +1532,6 @@ internal sealed class MutationRunner : IMutationRunner
                 claimFilter: typeTarget ? LandingAndInvariantClaims : LandingClaimsOnly,
                 proveOnly: true,
                 rootFilter: rootFilter,
-                precomputedAnalyses: precomputedAnalyses,
                 cancellationToken: cancellationToken)
             .Where(subject => subject.Claim == ModuleVcClaim.AliasLanding
                     && (typeTarget || string.Equals(subject.TargetFunction, target, StringComparison.Ordinal))

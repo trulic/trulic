@@ -36,7 +36,6 @@ public static class RowSuggestion
         var losses = new Dictionary<string, string>(StringComparer.Ordinal);
         if (untaken.Count == 0) return new RowBatch(rows);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
-        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
         for (var i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -46,7 +45,7 @@ public static class RowSuggestion
                 .Select(f => CheckOwners.Target(modules[i], f))
                 .ToHashSet(StringComparer.Ordinal);
             if (asked.Count == 0) continue;
-            var hir = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var hir = ProofClaimKeys.Normalize(modules, i);
             var normalized = hir.Syntax;
             var analysis = hir.Analysis;
             var functions = RowOwners(normalized)

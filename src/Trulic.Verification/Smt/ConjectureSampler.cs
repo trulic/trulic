@@ -54,7 +54,7 @@ public sealed partial class ConjectureSampler
         ulong seed,
         int caseCount = DefaultCaseCount)
         => Sample(
-            conjecture, enclosingFunction, NormalizedModules.Bind(module), seed, caseCount);
+            conjecture, enclosingFunction, EngineModules.Bind(module), seed, caseCount);
 
     internal static Result Sample(
         ForallBlock conjecture,
@@ -1341,11 +1341,23 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        private VariantValue? VariantValueOf(QualifiedIdentifierExpr q, Dictionary<string, object> env)
+        /// <summary>The union and case a payload-free case pattern tests.</summary>
+        private (string Union, string Case)? CaseOfPattern(AstNode pattern) =>
+            pattern is QualifiedIdentifierExpr { Parts: [.., var union, "Variants", var name] }
+                ? (union, name)
+                : _hir is not null && _analysis is not null
+                    ? WrittenCases.OfPattern(pattern, _hir.Owning(pattern), _analysis.EffectiveVariantsOf)
+                    : null;
+
+        private VariantValue? VariantValueOf(AstNode node, Dictionary<string, object> env)
         {
-            if (q.Parts.Count < 2 || env.ContainsKey(q.Parts[0])) return null;
-            var variant = q.Parts[^1];
-            var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
+            string union, variant;
+            if (_hir is not null && WrittenCases.OfValue(node, _hir.Owning(node)) is var (named, @case))
+                (union, variant) = (named, @case);
+            else if (node is QualifiedIdentifierExpr q && q.Parts.Count >= 2 && !env.ContainsKey(q.Parts[0]))
+                (union, variant) = (q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2], q.Parts[^1]);
+            else
+                return null;
             return _analysis?.EffectiveVariantsOf(union) is { } variants
                 && variants.Any(v => v.Name == variant && v.IsPayloadFree)
                 ? new VariantValue(union, variant)
@@ -1479,7 +1491,7 @@ public sealed partial class ConjectureSampler
 
         private object EvalMatch(MatchExpr match, Dictionary<string, object> env)
         {
-            var handled = (match.Handling ?? _hir?.HandlingOf(match))?.Errors;
+            var handled = _hir?.Owning(match).HandlingOf(match)?.Errors;
             if (handled is not null)
                 throw new InterpreterUnknownException(
                     $"match over a rejecting call, whose arms name the kinds of `{handled.Name}`");
@@ -1539,8 +1551,9 @@ public sealed partial class ConjectureSampler
 
             if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
 
-            if (pattern is QualifiedIdentifierExpr { Parts: [.., var union, "Variants", var name] }
-                && subject is VariantValue value)
+            if (pattern is IdentifierExpr or QualifiedIdentifierExpr
+                && subject is VariantValue value
+                && CaseOfPattern(pattern) is var (union, name))
             {
                 return value.Union == union && value.Variant == name;
             }
@@ -1671,7 +1684,9 @@ public sealed partial class ConjectureSampler
             }
             return env.TryGetValue(name, out var value)
                 ? value
-                : throw new InterpreterUnknownException($"unbound `{name}`");
+                : node is IdentifierExpr && VariantValueOf(node, env) is { } variant
+                    ? variant
+                    : throw new InterpreterUnknownException($"unbound `{name}`");
         }
 
         private object EvalQualifiedPath(QualifiedIdentifierExpr path, Dictionary<string, object> env, int partCount)
@@ -1730,14 +1745,28 @@ public sealed partial class ConjectureSampler
             if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasCall
                 && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasCall.AliasType, foreign)))
                 return Eval(call.Arguments[0], env);
+            var receiverCall = _hir?.Owning(call).ReceiverFunctionCall(call);
+            IReadOnlyList<AstNode> arguments = receiverCall is var (_, receiverArguments) ? receiverArguments : call.Arguments;
             if (_equivalenceCalls is not null)
-                return _equivalenceCalls.Evaluate(this, _frames.LastOrDefault() ?? _enclosing, call, env, foreign);
-            var name = call.Target switch
             {
-                IdentifierExpr i => i.Name,
-                QualifiedIdentifierExpr q => q.Parts[^1],
-                _ => throw new InterpreterUnknownException("call target not name"),
-            };
+                var (qualifier, calleeName) = receiverCall is var (function, _)
+                    ? (function.Module, function.Name)
+                    : call.Target switch
+                    {
+                        IdentifierExpr identifier => ((string?)null, identifier.Name),
+                        QualifiedIdentifierExpr qualified => (string.Join(".", qualified.Parts.Take(qualified.Parts.Count - 1)), qualified.Parts[^1]),
+                        _ => throw new InterpreterUnknownException("equivalence call target"),
+                    };
+                return _equivalenceCalls.Evaluate(this, _frames.LastOrDefault() ?? _enclosing, qualifier, calleeName, arguments, env, foreign);
+            }
+            var name = receiverCall is var (receiverFunction, _)
+                ? receiverFunction.Name
+                : call.Target switch
+                {
+                    IdentifierExpr i => i.Name,
+                    QualifiedIdentifierExpr q => q.Parts[^1],
+                    _ => throw new InterpreterUnknownException("call target not name"),
+                };
             if (!_functionsByName.TryGetValue(name, out var callee))
             {
                 throw new InterpreterUnknownException($"call to `{name}` not in module");
@@ -1751,15 +1780,15 @@ public sealed partial class ConjectureSampler
             {
                 throw new InterpreterUnknownException($"`{name}` has no body");
             }
-            if (callee.Params.Count != call.Arguments.Count)
+            if (callee.Params.Count != arguments.Count)
             {
                 throw new InterpreterUnknownException(
-                    $"call to `{name}` has {call.Arguments.Count} arg(s); expected {callee.Params.Count}");
+                    $"call to `{name}` has {arguments.Count} arg(s); expected {callee.Params.Count}");
             }
             var callEnv = new Dictionary<string, object>(StringComparer.Ordinal);
             for (int i = 0; i < callee.Params.Count; i++)
             {
-                callEnv[callee.Params[i].Name] = Eval(call.Arguments[i], env);
+                callEnv[callee.Params[i].Name] = Eval(arguments[i], env);
             }
             foreach (var capability in callee.Capabilities)
             {

@@ -128,8 +128,6 @@ public static class ProofConjectureDispatcher
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
-        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
-
         ulong ClaimKey(string moduleName, string fnName, AstNode block) =>
             ProofClaimKeys.For(moduleName, fnName, block, targetHashes);
 
@@ -146,7 +144,7 @@ public static class ProofConjectureDispatcher
                 moduleKeys.Add((modules[i].Name, new HashSet<ulong>(0)));
                 continue;
             }
-            var hir = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var hir = ProofClaimKeys.Normalize(modules, i);
             var module = hir.Syntax;
             var sourceFile = modulePaths[i];
 

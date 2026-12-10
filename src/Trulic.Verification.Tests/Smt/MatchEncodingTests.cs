@@ -6,6 +6,7 @@ using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
@@ -710,28 +711,21 @@ public class MatchEncodingTests
     [Fact]
     public void ATotalIntervalMatch_IsEncoded_NotRefusedForCoverage()
     {
-        var location = new SourceLocation(1, 1);
-        var subject = new IdentifierExpr("n", location);
-        AstNode Comparison(string op, string value) => new BinaryExpr(
-            new IdentifierExpr("_", location),
-            op,
-            new LiteralExpr(LiteralKind.Integer, value, location),
-            location);
-        var totalMatch = new MatchExpr(
-            subject,
-            [
-                new MatchArm(Comparison(">=", "0"), null,
-                    new ExprStatement(new LiteralExpr(LiteralKind.Boolean, "true", location), location), location),
-                new MatchArm(Comparison("<", "0"), null,
-                    new ExprStatement(new LiteralExpr(LiteralKind.Boolean, "false", location), location), location),
-            ],
-            location)
-        {
-            CoverageDomain = MatchArmSubsumption.CoverageDomain.Integer,
-        };
+        const string source =
+            "module Match.Interval\n\n"
+            + "pure Sign(n: Integer): Boolean {\n"
+            + "  return match n {\n"
+            + "    >= 0 => true\n"
+            + "    < 0 => false\n"
+            + "  };\n"
+            + "}\n";
+        var parsed = TrulicParser.Parse(source);
+        var hir = EngineModules.Bind(parsed, [parsed]);
+        var totalMatch = Assert.IsType<MatchExpr>(Assert.IsType<ReturnStatement>(
+            Assert.Single(parsed.Declarations.OfType<FunctionDecl>().Single().Body!.Statements)).Value);
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-        var encoder = new SmtExprEncoder(ctx);
+        var encoder = new SmtExprEncoder(ctx) { Hir = hir };
         var env = new Dictionary<string, Expr> { ["n"] = ctx.MkIntConst("n") };
 
         // The two intervals close the Integer domain, so the match encodes
@@ -818,12 +812,12 @@ public class MatchEncodingTests
             + "    Fail => false\n"
             + "  } rejects \"no grade is accepted\"\n";
 
-        var (analysis, alias) = AliasUnderTest(source, "Nothing");
+        var (hir, analysis, alias) = AliasUnderTest(source, "Nothing");
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis)) { Hir = hir };
 
         var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
@@ -868,12 +862,12 @@ public class MatchEncodingTests
             + "    Fail => false\n"
             + "  } rejects \"a failing grade is not accepted\"\n";
 
-        var (analysis, alias) = AliasUnderTest(source, "Accepted");
+        var (hir, analysis, alias) = AliasUnderTest(source, "Accepted");
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis)) { Hir = hir };
 
         var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
@@ -920,12 +914,12 @@ public class MatchEncodingTests
             + "    _ => true\n"
             + "  } rejects \"no fault\"\n";
 
-        var (analysis, alias) = AliasUnderTest(source, "Fault");
+        var (hir, analysis, alias) = AliasUnderTest(source, "Fault");
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis)) { Hir = hir };
 
         var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
@@ -1116,13 +1110,13 @@ public class MatchEncodingTests
             + "    Deep => false\n"
             + "  } rejects \"a deep shade is not light\"\n";
 
-        var (analysis, alias) = AliasUnderTest(source, "Light");
+        var (hir, analysis, alias) = AliasUnderTest(source, "Light");
         var match = Assert.IsType<MatchExpr>(Assert.Single(alias.Checks).Condition);
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis)) { Hir = hir };
 
         var subject = ctx.MkConst("value", SmtTypeMapping.SortFor(ctx, "Colour"));
         var env = new Dictionary<string, Expr> { ["value"] = subject };
@@ -1140,18 +1134,18 @@ public class MatchEncodingTests
     }
 
     /// <summary>
-    /// The analysis and the alias declaration a direct-encoding test works over,
-    /// normalized the way <c>ModuleVcGenerator</c> normalizes before discharge
-    /// so the variant patterns carry their owner.
+    /// The typed IR, the analysis and the alias declaration a direct-encoding
+    /// test works over, bound the way <c>ModuleVcGenerator</c> binds a module
+    /// so the encoder reads what each case pattern names from the typed IR.
     /// </summary>
-    private static (ModuleAnalysis Analysis, TypeAliasDecl Alias) AliasUnderTest(
+    private static (BoundModule Hir, ModuleAnalysis Analysis, TypeAliasDecl Alias) AliasUnderTest(
         string source, string aliasName)
     {
         var parsed = TrulicParser.Parse(source.ReplaceLineEndings("\n"));
         var modules = new[] { parsed };
-        var hir = NormalizedModules.Bind(NormalizedModules.Rewrite(parsed, modules), modules);
+        var hir = EngineModules.Bind(parsed, modules);
         var alias = hir.Syntax.Declarations.OfType<TypeAliasDecl>()
             .Single(a => a.Name == aliasName);
-        return (hir.Analysis, alias);
+        return (hir, hir.Analysis, alias);
     }
 }

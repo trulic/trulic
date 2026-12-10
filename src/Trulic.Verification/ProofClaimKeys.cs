@@ -27,14 +27,8 @@ public static class ProofClaimKeys
         return LogicHasher.Combine(contextHash, LogicHasher.NodeHash(block));
     }
 
-    /// <summary>The typed IR of <c>modules[index]</c> with its subject applications lowered for the property tiers
-    /// and normalized for the SMT engine (<see cref="NormalizedModules"/>), analyzed against <paramref name="modules"/>.</summary>
-    internal static BoundModule Normalize(
-        IReadOnlyList<ModuleDecl> modules,
-        int index,
-        IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits)
-    {
-        var lowered = SubjectApplicationLowerer.LowerModuleForProperties(modules[index]);
-        return NormalizedModules.Bind(NormalizedModules.RewriteInPlaceOf(modules, index, lowered, calleeEmits), modules);
-    }
+    /// <summary>The typed IR of <c>modules[index]</c> with its subject applications lowered for the property tiers,
+    /// analyzed against <paramref name="modules"/>.</summary>
+    internal static BoundModule Normalize(IReadOnlyList<ModuleDecl> modules, int index) =>
+        EngineModules.Bind(SubjectApplicationLowerer.LowerModuleForProperties(modules[index]), modules);
 }

@@ -50,7 +50,6 @@ public static class DeadOutcomeRule
         modules = TransitionDecoration.Expand(modules);
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
-        var calleeEmits = ModuleVisibility.BuildCalleeEmits(modules);
         var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
         var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, BoundModule Hir, TransitionOutcomeFunctions.Projection? Transition)>();
         for (var i = 0; i < modules.Count; i++)
@@ -62,14 +61,13 @@ public static class DeadOutcomeRule
             if (!CheckOwners.Functions(modules[i]).Any(f => f.Body is not null && Asked(f))
                 && !TransitionOwners.Of(modules[i]).Any(AskedOwner))
                 continue;
-            var hir = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var hir = ProofClaimKeys.Normalize(modules, i);
             var normalized = hir.Syntax;
             var projections = TransitionOutcomeFunctions.Build(hir, moduleLookup).ToList();
             if (projections.Count > 0)
             {
                 normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.SelectMany(p => p.Dependencies.Append(p.Function))] };
-                normalized = NormalizedModules.RewriteInPlaceOf(modules, i, normalized, calleeEmits);
-                hir = NormalizedModules.Bind(normalized, modules);
+                hir = EngineModules.Bind(normalized, modules);
             }
             var written = CheckOwners.Functions(modules[i])
                 .GroupBy(f => CheckOwners.Target(modules[i], f), StringComparer.Ordinal)
@@ -80,7 +78,7 @@ public static class DeadOutcomeRule
                     work.Add((i, original, fn, hir, null));
             if (projections.Count > 0)
             {
-                var transitionSources = TransitionOutcomeFunctions.Build(NormalizedModules.Bind(modules[i], modules), moduleLookup)
+                var transitionSources = TransitionOutcomeFunctions.Build(EngineModules.Bind(modules[i], modules), moduleLookup)
                     .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
                     .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
                 foreach (var projection in projections)
@@ -167,7 +165,7 @@ public static class DeadOutcomeRule
     }
 
     private static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, BoundModule hir) =>
-        MatchArmSubsumption.LiveArms(match, hir.Analysis);
+        hir.Owning(match).LiveArms(match);
 
     public static ulong Fingerprint(FunctionDecl function)
     {

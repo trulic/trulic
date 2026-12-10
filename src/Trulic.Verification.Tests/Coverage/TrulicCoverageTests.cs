@@ -534,7 +534,7 @@ public class TrulicCoverageTests : IDisposable
     /// no outcome, no line and no complexity: no TRULIC3022, Cobertura leaves
     /// no line uncovered, and the ceiling (TRULIC3023 at a maximum of 2), the
     /// docs, the evidence and coverage count the match as the two arms it runs.
-    /// Only the rewritten tree carries the annotations that close these matches.
+    /// The typing of each subject, not its written arms alone, closes these matches.
     /// </summary>
     [Theory]
     [InlineData("Boolean", "true => 7\n    false => 8", "(true) == 7\n    (false) == 8", "\n    _ => 99")]
