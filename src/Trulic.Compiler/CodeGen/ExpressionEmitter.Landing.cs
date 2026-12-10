@@ -54,7 +54,7 @@ internal sealed partial class ExpressionEmitSession
             var subject = Emit(match.Subject);
             if (match.EmissionSubjectAliasHops > 0)
                 return UnwrapAlias(subject, match.EmissionSubjectAliasHops);
-            return PatternSubjectTypeOf(match.Subject) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } }
+            return (match.EmissionSubjectType as BoundType ?? PatternSubjectTypeOf(match.Subject)) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } }
                 ? $"((long)({subject}))" : subject;
         }
         var outer = _handlingSubject;

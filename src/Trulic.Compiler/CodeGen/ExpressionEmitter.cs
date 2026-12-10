@@ -679,25 +679,22 @@ internal sealed partial class ExpressionEmitSession
     {
         var decision = _session.Nodes.DecisionOf(match);
         var liveArms = LiveArms(match);
-        foreach (var (arm, index) in liveArms)
-            if (!decision.Branches.Any(branch => branch.SourceIndex == index))
-                throw Unpaired(arm, decision);
         var subject = EmitMatchSubject(match);
         if (CanEmitDirectBooleanSwitch(match, liveArms))
         {
             var arms = liveArms.Select(live =>
-                $"{EmitArmPattern(match, live.Arm.Pattern)} => {live.Index}");
+                $"{DirectPattern(BranchOf(decision, live.Index, live.Arm))} => {live.Index}");
             return $"({subject} switch {{ {string.Join(", ", arms)} }})";
         }
 
         var subjectName = NextMatchTemp("subject");
+        var scope = MatchScope(match, decision, subjectName);
         var sb = new StringBuilder();
         sb.Append("((global::System.Func<int>)(() => { ").Append(MatchSubjectType(match)).Append(' ').Append(subjectName)
             .Append(" = ").Append(subject).Append("; ");
         foreach (var (arm, index) in liveArms)
         {
-            var (pattern, when) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
-            sb.Append("{ if (").Append(IndependentArmTest(match, arm.Pattern, subjectName, pattern, when))
+            sb.Append("{ if (").Append(BranchCondition(BranchOf(decision, index, arm), scope, arm.Guard))
                 .Append(") return ").Append(index).Append("; } ");
         }
         sb.Append("return -1; }))()");
@@ -717,13 +714,6 @@ internal sealed partial class ExpressionEmitSession
             .Where(literal => literal.Kind == LiteralKind.Boolean)
             .Select(literal => literal.RawValue), StringComparer.Ordinal);
         return values.SetEquals(["true", "false"]);
-    }
-
-    private static string IndependentArmTest(
-        MatchExpr match, AstNode sourcePattern, string subject, string pattern, string when)
-    {
-        var test = IndependentTest(match.Handling is not null, sourcePattern, subject, pattern);
-        return when.Length == 0 ? test : $"{test} && ({when[6..]})";
     }
 
     private IReadOnlyDictionary<string, ExpressionEmitter.VariantFactory>? _variantFactories;
@@ -2857,36 +2847,6 @@ internal sealed partial class ExpressionEmitSession
             ? "long.MinValue"
             : null;
 
-    private string EmitPatternOver(
-        AstNode pattern, AstNode? subject, Analysis.BoundType? recordedSubjectType = null)
-    {
-        if (subject is null)
-            return EmitPattern(pattern);
-        var subjectType = recordedSubjectType ?? PatternSubjectTypeOf(subject);
-        if (EmitNumericPattern(pattern, subjectType) is { } numeric) return numeric;
-        var width = subjectType is { } recorded && _typeAnalysis is { } analysis
-                    && analysis.ResolveBaseType(recorded)?.Base.Identity is
-                        Analysis.BoundTypeIdentity.BuiltIn { Name: var name }
-            ? name
-            : ScalarWidthOf(subject);
-        var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
-        var operand = comparison?.Operand ?? pattern;
-        var spelled = operand is UnaryExpr { Operator: "-", Operand: var negated }
-            && LongMinimumOf(negated) is { } minimum
-                ? minimum
-                : WideDecimalConstant(operand, width);
-        return comparison is { } leading
-            ? $"{leading.Operator} {spelled ?? EmitPattern(leading.Operand, subjectType)}"
-            : spelled ?? EmitPattern(pattern, subjectType);
-    }
-
-    private string? ScalarWidthOf(AstNode value) =>
-        SourceTypeOf(value) is { } bound
-        && _typeAnalysis is { } analysis
-        && analysis.ResolveBaseType(bound)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var name }
-            ? name
-            : null;
-
     internal enum MemberLoweringRoute
     {
         Native,
@@ -3979,38 +3939,6 @@ internal sealed partial class ExpressionEmitSession
             : $"global::{ns}.{handling.Errors.Name}";
     }
 
-    private string EmitArmPattern(MatchExpr match, AstNode pattern)
-    {
-        if (Analysis.RejectionSites.HandlingOf(match) is not { } handling
-            || pattern is IdentifierExpr { Name: "_" })
-            return EmitPatternOver(
-                pattern, match.Subject, match.EmissionSubjectType as Analysis.BoundType);
-        var valueMember = handling.SubjectEmits ? "Value.Result" : "Value";
-        if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
-            return $"{{ IsError: false, {valueMember}: {BinderPattern(binding)} }}";
-        if (!Analysis.RejectionSites.IsValueArm(handling, pattern, _typeAnalysis))
-            return handling.Owners is null
-                ? $"{{ IsError: true, Error: {EmitPattern(pattern)} }}"
-                : $"{{ IsError: true, Error: {{ Kind: {EmitPattern(pattern)} }} }}";
-        var success = _typeAnalysis?.BindType(handling.Success);
-        var primitive = success is null ? null : _typeAnalysis?.ResolveBaseType(success)?.Base;
-        if (handling.SuccessAliasHops > 0
-            && pattern is BindingPattern { Case: ConstructExpr caseCtor } recordBinding
-            && primitive is not null && _typeAnalysis?.IsRecord(primitive) == true
-            && _typeAnalysis.Typed.ScalarPatternOf(caseCtor) is null)
-        {
-            var inner = EmitPattern(caseCtor, primitive);
-            for (var i = 0; i < handling.SuccessAliasHops; i++)
-                inner = $"{{ Value: {inner} }}";
-            var bound = BinderPattern(recordBinding.Name);
-            return $"{{ IsError: false, {valueMember}: {bound} and {inner} }}";
-        }
-        var value = EmitPattern(pattern, primitive);
-        for (var i = 0; i < handling.SuccessAliasHops; i++)
-            value = $"{{ Value: {value} }}";
-        return $"{{ IsError: false, {valueMember}: {value} }}";
-    }
-
     internal string EmitTransitionPattern(AstNode pattern) =>
         EmitPattern(pattern, _typeAnalysis?.Typed.PatternSlotOf(pattern));
 
@@ -4045,7 +3973,7 @@ internal sealed partial class ExpressionEmitSession
         BinaryExpr { Operator: "<" } bin => $"< {EmitPattern(bin.Right, target)}",
         CallExpr call when EmitPositionalVariantPattern(call, target) is { } positional => positional,
         CallExpr call => $"{Emit(call.Target)}({string.Join(", ", call.Arguments.Select(Emit))})",
-        ConstructExpr ctor when EmitScalarMemberPattern(ctor, target) is { } scalar => scalar,
+        ConstructExpr ctor when EmitScalarMemberPattern(ctor) is { } scalar => scalar,
         ConstructExpr ctor => EmitVariantPropertyPattern(ctor),
         SomeExpr some => $"{{ IsSome: true, Value: {OptionPayloadPattern(some.Value, OptionPayloadTarget(target))} }}",
         NoneExpr => "{ IsSome: false }",
@@ -4212,39 +4140,23 @@ internal sealed partial class ExpressionEmitSession
         };
     }
 
+    /// <summary>A whole-number literal or comparison pattern at an <c>Integer</c>, as a <c>long</c> constant pattern;
+    /// null for any other number, which a transition pattern does not write.</summary>
     private string? EmitNumericPattern(AstNode pattern, Analysis.BoundType? target)
     {
-        if (PatternNumericType(target) is not { } numericType) return null;
+        if (PatternNumericType(target) is not "Integer") return null;
         var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
         var operand = comparison?.Operand ?? pattern;
-        var literal = Analysis.Binding.LiteralShapes.AsNumericLiteral(operand)
-            ?? (operand is LiteralExpr { Kind: LiteralKind.HexByte } hex ? hex : null);
-        if (literal is null)
-        {
-            if (_armMemberTests is not { } computedTests
-                || operand is not BinaryExpr { Operator: "+" or "-" or "*" or "/" }) return null;
-            var computedName = $"__m{_scalarPatternCounter++}";
-            var computedHops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
-            computedTests.Add($"((global::Trulic.Runtime.Rational)({UnwrapAlias(computedName, computedHops)})) {comparison?.Operator ?? "=="} ((global::Trulic.Runtime.Rational)({Emit(operand)}))");
-            return Common.ResolveType(target!) + " " + computedName;
-        }
-        var isWhole = Analysis.Binding.WholeNumberConstants.TryLiteral(operand, out var whole);
+        if (Analysis.Binding.LiteralShapes.AsNumericLiteral(operand) is null && operand is not LiteralExpr { Kind: LiteralKind.HexByte }
+            || !Analysis.Binding.WholeNumberConstants.TryLiteral(operand, out var whole)
+            || whole < long.MinValue || whole > long.MaxValue)
+            return null;
         var hops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
-        if (numericType == "Integer" && isWhole && whole >= long.MinValue && whole <= long.MaxValue)
-        {
-            var longLiteral = FormatLongPatternLiteral(whole);
-            var direct = comparison is { } op ? $"{op.Operator} {longLiteral}" : longLiteral;
-            for (var hop = 0; hop < hops; hop++)
-                direct = $"{{ Value: {direct} }}";
-            return direct;
-        }
-        if (_armMemberTests is not { } tests) return null;
-        var digits = isWhole ? whole.ToString(System.Globalization.CultureInfo.InvariantCulture) : literal.RawValue;
-        var sign = !isWhole && operand is UnaryExpr { Operator: "-" } ? "-" : "";
-        var name = $"__m{_scalarPatternCounter++}";
-        var actual = UnwrapAlias(name, hops);
-        tests.Add($"((global::Trulic.Runtime.Rational)({actual})) {comparison?.Operator ?? "=="} global::Trulic.Runtime.Rational.ParseExact(\"{sign}{digits}\")");
-        return Common.ResolveType(target!) + " " + name;
+        var longLiteral = FormatLongPatternLiteral(whole);
+        var direct = comparison is { } op ? $"{op.Operator} {longLiteral}" : longLiteral;
+        for (var hop = 0; hop < hops; hop++)
+            direct = $"{{ Value: {direct} }}";
+        return direct;
     }
 
     private static string FormatLongPatternLiteral(System.Numerics.BigInteger value) =>
@@ -4276,8 +4188,7 @@ internal sealed partial class ExpressionEmitSession
         var declared = BinderPattern(binding.Name);
         if (binding.Case is IdentifierExpr { Name: "_" })
             return declared;
-        if (binding.Case is ConstructExpr scalarCase
-            && EmitScalarMemberPattern(scalarCase, target, binding.Name) is { } scalar)
+        if (binding.Case is ConstructExpr scalarCase && EmitScalarMemberPattern(scalarCase) is { } scalar)
             return scalar;
         var matched = EmitPattern(binding.Case, target);
         var type = EmittedTypeOf(binding.Name);
@@ -4332,73 +4243,14 @@ internal sealed partial class ExpressionEmitSession
         _ => null,
     };
 
-    private List<string>? _armMemberTests;
     private int _scalarPatternCounter;
 
-    private (string Pattern, string When) EmitArm(Func<string> emit, AstNode? guard)
-    {
-        var outer = _armMemberTests;
-        _armMemberTests = [];
-        try
-        {
-            var pattern = emit();
-            var tests = _armMemberTests;
-            if (guard is not null)
-                tests.Add(tests.Count == 0 ? EmitGuard(guard) : $"({EmitGuard(guard)})");
-            return (pattern, tests.Count == 0 ? "" : $" when {string.Join(" && ", tests)}");
-        }
-        finally
-        {
-            _armMemberTests = outer;
-        }
-    }
-
-    private string? EmitScalarMemberPattern(
-        ConstructExpr ctor, Analysis.BoundType? target, IdentifierExpr? wholeName = null)
-    {
-        if (_typeAnalysis is not { } analysis
-            || analysis.Typed.ScalarPatternOf(ctor) is not { } meaning)
-            return null;
-        var tests = _armMemberTests
-            ?? throw new InvalidOperationException($"a field pattern over `{ctor.Type.Name}` outside a match arm");
-        var written = target ?? meaning.Position;
-        var scalar = meaning.Scalar;
-        var value = $"__m{_scalarPatternCounter++}";
-        var writtenHops = analysis.ResolveBaseType(written)?.AliasHops ?? 0;
-        var receiver = UnwrapAlias(value, writtenHops);
-        if (wholeName is not null)
-        {
-            var nameHops = analysis.Typed.TypeOf(wholeName) is { } named
-                ? analysis.ResolveBaseType(named)?.AliasHops ?? 0
-                : writtenHops;
-            tests.Add($"{UnwrapAlias(value, Math.Max(0, writtenHops - nameHops))} is "
-                + BinderPattern(wholeName));
-        }
-        foreach (var assignment in ctor.Assignments)
-        {
-            if (assignment.Value is IdentifierExpr { Name: "_" })
-                continue;
-            var member = assignment.Path[^1];
-            var read = EmitScalarMember(receiver, scalar, member);
-            var nested = _armMemberTests = [];
-            string pattern;
-            try
-            {
-                pattern = assignment.Value is IdentifierExpr binder
-                          && binder.Name != "_" && Hir.HirNames.IsValueName(binder.Name)
-                    ? BinderPattern(binder)
-                    : EmitPattern(assignment.Value,
-                        Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
-            }
-            finally
-            {
-                _armMemberTests = tests;
-            }
-            tests.Add($"{read} is {pattern}");
-            tests.AddRange(nested);
-        }
-        return $"{Common.ResolveType(written)} {value}";
-    }
+    /// <summary>Refuses a field pattern over a built-in scalar outside a <c>match</c> or <c>table</c> arm, whose
+    /// tests the arm's branch writes.</summary>
+    private string? EmitScalarMemberPattern(ConstructExpr ctor) =>
+        _typeAnalysis?.Typed.ScalarPatternOf(ctor) is null
+            ? null
+            : throw new InvalidOperationException($"a field pattern over `{ctor.Type.Name}` outside a match arm");
 
     private string EmitScalarMember(string receiver, Analysis.BoundType scalar, string member) =>
         Analysis.TemporalMembers.Of(scalar.Type.Name, member) is { Arity: 0 } temporal

@@ -63,11 +63,11 @@ public static class ConfigSeverityPolicyFunctions
         #line 73 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject1 = o;
         {
-            if (@__trulic_match_subject1 is ConfigSeverity.Variants.Error)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Error)
                 return RenderedSeverity.Error;
         }
         {
-            if (@__trulic_match_subject1 is ConfigSeverity.Variants.Warning)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Warning)
                 return RenderedSeverity.Warning;
         }
         {
@@ -87,7 +87,7 @@ public static class ConfigSeverityPolicyFunctions
         #line 89 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject2 = o;
         {
-            if (@__trulic_match_subject2 is ConfigSeverity.Variants.Suppressed)
+            if (@__trulic_match_subject2 is global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Suppressed)
                 return OverrideEffect.Dropped;
         }
         {

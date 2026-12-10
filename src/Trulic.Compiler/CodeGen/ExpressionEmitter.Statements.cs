@@ -312,12 +312,11 @@ internal sealed partial class ExpressionEmitSession
         if (HandlingIntentMergeStatement(decision.Handling is { SubjectEmits: true }, subjectName) is { } merge)
             writer.WriteRenderedLine(merge);
         writer.WriteLine($"bool {matchedName} = false;");
+        var scope = MatchScope(match, decision, subjectName);
         foreach (var (arm, armIndex) in liveArms)
         {
-            var branch = decision.Branches.FirstOrDefault(candidate => candidate.SourceIndex == armIndex)
-                ?? throw Unpaired(arm, decision);
-            var (pattern, when) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
-            var test = IndependentArmTest(match, arm.Pattern, subjectName, pattern, when);
+            var branch = BranchOf(decision, armIndex, arm);
+            var test = BranchCondition(branch, scope, arm.Guard);
             using (writer.Block())
             {
                 writer.WriteRenderedLine($"if (!{matchedName} && ({test}))");

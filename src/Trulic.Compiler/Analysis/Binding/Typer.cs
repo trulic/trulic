@@ -5188,10 +5188,15 @@ internal sealed partial class Typer
                 return aliasForm;
 
             var site = sites.Find(call) ?? _current;
-            var namedScope = site is { } found
-                ? found.Types.ToDictionary(
-                    pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _analysis), StringComparer.Ordinal)
-                : new Dictionary<string, string>(StringComparer.Ordinal);
+            var namedScope = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (site is { } found)
+            {
+                // A fact binder has a scope name and no written type.
+                foreach (var pair in found.Scope)
+                    namedScope[pair.Key] = pair.Value;
+                foreach (var pair in found.Types)
+                    namedScope[pair.Key] = ExpressionTypes.ScopeName(pair.Value, _analysis);
+            }
             return TemporalRejectionSites.RejectingMember(call, namedScope, _analysis, _typed) is { } member
                 ? RejectionSites.HandlingFormOf(member, call.Location)
                 : null;

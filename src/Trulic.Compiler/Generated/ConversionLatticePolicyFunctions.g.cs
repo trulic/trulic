@@ -91,31 +91,31 @@ public static class ConversionLatticePolicyFunctions
         #line 113 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation @__trulic_match_subject1 = relation;
         {
-            if (@__trulic_match_subject1 is Relation.Variants.SameType)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.SameType)
                 return Step.Identity;
         }
         {
-            if (@__trulic_match_subject1 is Relation.Variants.Scalars { Value: string value, Slot: string slot })
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars __m0 && __m0.Value is var value && __m0.Slot is var slot)
                 return ScalarStep(value, slot);
         }
         {
-            if (@__trulic_match_subject1 is Relation.Variants.AlongAliasChain)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.AlongAliasChain)
                 return Step.ToBase;
         }
         {
-            if (@__trulic_match_subject1 is Relation.Variants.IntoAliasChain)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.IntoAliasChain)
                 return Step.ToAlias;
         }
         {
-            if (@__trulic_match_subject1 is Relation.Variants.DeclaredTrait)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.DeclaredTrait)
                 return Step.ToTrait;
         }
         {
-            if (@__trulic_match_subject1 is Relation.Variants.CaseOfUnion)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.CaseOfUnion)
                 return Step.ToCase;
         }
         {
-            if (@__trulic_match_subject1 is Relation.Variants.Unrelated)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Unrelated)
                 return Step.Refused;
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
@@ -131,7 +131,7 @@ public static class ConversionLatticePolicyFunctions
         #line 136 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step @__trulic_match_subject2 = step;
         {
-            if (@__trulic_match_subject2 is Step.Variants.Refused)
+            if (@__trulic_match_subject2 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Refused)
                 return false;
         }
         {
@@ -248,11 +248,11 @@ public static class ConversionLatticePolicyFunctions
         #line 244 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step @__trulic_match_subject3 = step;
         {
-            if (@__trulic_match_subject3 is Step.Variants.Identity)
+            if (@__trulic_match_subject3 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Identity)
                 return true;
         }
         {
-            if (@__trulic_match_subject3 is Step.Variants.ToBase)
+            if (@__trulic_match_subject3 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToBase)
                 return true;
         }
         {
@@ -275,19 +275,19 @@ public static class ConversionLatticePolicyFunctions
         #line 266 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step @__trulic_match_subject4 = step;
         {
-            if (@__trulic_match_subject4 is Step.Variants.Identity)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Identity)
                 return true;
         }
         {
-            if (@__trulic_match_subject4 is Step.Variants.ToBase)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToBase)
                 return true;
         }
         {
-            if (@__trulic_match_subject4 is Step.Variants.Widen)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Widen)
                 return true;
         }
         {
-            if (@__trulic_match_subject4 is Step.Variants.ToCase)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToCase)
                 return true;
         }
         {

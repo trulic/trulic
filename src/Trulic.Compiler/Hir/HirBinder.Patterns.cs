@@ -44,7 +44,7 @@ internal sealed partial class HirBinder
                 head: call.Target is IdentifierExpr or QualifiedIdentifierExpr ? Register(BindCore(call.Target)) : BindExpr(call.Target),
                 payload: [.. call.Arguments.Select(Child)]),
             ConstructExpr construct => new BoundRecordPattern(
-                pattern, type, slot, construct.Bare ? null : BindWrittenType(construct.Type),
+                pattern, type, slot, construct.Bare ? null : RecordHead(construct.Type),
                 [.. construct.Assignments.Select(assignment => Register(new BoundRecordPatternField(
                     assignment, [.. assignment.Path], Child(assignment.Value))))]),
             SomeExpr some => new BoundSomePattern(pattern, type, slot, Child(some.Value)),
@@ -67,6 +67,25 @@ internal sealed partial class HirBinder
             UnionOwner = WrittenOwners.PatternUnionOwner(pattern, _analysis),
             PayloadBindings = handling is null ? [] : [.. ExpressionTypes.KindPayloadBindings(pattern, handling, _analysis)],
         });
+    }
+
+    /// <summary>The head of a record pattern: the type the typing gives it, or the case it names when the typing gives
+    /// it the union that declares the case, as for <c>Rect { W: w, H: h }</c> over a <c>Shape</c> or
+    /// <c>Unexpected { … }</c> over the built-in <c>ExternFault</c>.</summary>
+    private BoundTypeRef RecordHead(TypeRef head)
+    {
+        var typed = _typed.TypeOf(head);
+        var named = head.Name.Split('.')[^1];
+        if (typed is null || string.Equals(typed.Type.Name, named, System.StringComparison.Ordinal))
+            return Register(new BoundTypeRef(head, typed));
+        var scope = _analysis.VariantInjectionScope();
+        var caseType = _analysis.CaseTypeOf(typed, named, scope) is { Identity: BoundTypeIdentity.Case } declared
+            ? declared
+            : typed.Identity is BoundTypeIdentity.BuiltIn { Name: var union }
+              && _analysis.VariantDomainOf(typed, scope)?.Declares(named) == true
+                ? typed with { Identity = new BoundTypeIdentity.Case(VariantDomains.BuiltInModule, union, named) }
+                : typed;
+        return Register(new BoundTypeRef(head, caseType));
     }
 
     /// <summary>A value inside a pattern, bound without registering the pattern's own syntax as a value.</summary>

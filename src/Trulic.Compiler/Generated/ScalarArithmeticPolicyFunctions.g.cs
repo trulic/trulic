@@ -58,7 +58,7 @@ public static class ScalarArithmeticPolicyFunctions
         #line 64 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject1 = WidthOf(name);
         {
-            if (@__trulic_match_subject1 is NumericWidth.Variants.NotNumeric)
+            if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric)
                 return false;
         }
         {
@@ -317,7 +317,7 @@ public static class ScalarArithmeticPolicyFunctions
         #line 259 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject8 = WidthOf(factor);
         {
-            if (@__trulic_match_subject8 is NumericWidth.Variants.Whole)
+            if (@__trulic_match_subject8 is global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole)
                 return ArithmeticResult.Denotes("Duration");
         }
         {

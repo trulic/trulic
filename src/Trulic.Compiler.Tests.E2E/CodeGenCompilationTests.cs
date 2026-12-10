@@ -1326,8 +1326,8 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
         var emitted = CSharpEmitter.Emit(TrulicParser.Parse(source))
             .Single(file => file.HintName.Contains("Ledger", StringComparison.Ordinal)).SourceText;
-        Assert.DoesNotContain("Value: long c }", emitted, StringComparison.Ordinal);
-        Assert.Contains("Value: long c__", emitted, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Value is var c)", emitted, StringComparison.Ordinal);
+        Assert.Contains(".Value is var c__", emitted, StringComparison.Ordinal);
     }
 
     [Fact]

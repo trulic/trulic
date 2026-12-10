@@ -626,6 +626,184 @@ public sealed class CoreLowererTests
         Assert.Equal(["RadiusError.NotPositive"], Assert.IsType<CoreRecordUpdate>(Returned(Function(Landings, "Grows"))).Recheck.AcceptedKinds.ToArray());
     }
 
+    /// <summary>A record pattern that names a case of the union it meets tests the case before it reads the case's
+    /// fields, bare, below <c>Some</c>, and over an instance of a generic union.</summary>
+    [Fact]
+    public void RecordPatternOfACase_TestsTheCase_BeforeItReadsThePayload()
+    {
+        const string source = """
+            module Core.CaseRecords
+
+            union Shape {
+              Circle(Radius: Integer)
+              Rect(W: Integer, H: Integer)
+            }
+
+            union Box<T> {
+              Wide(W: T)
+              Empty
+            }
+
+            pure Area(s: Shape): Integer
+              verify "area" {
+                (Shape.Rect { W: 2, H: 3 }) == 6
+                (Shape.Circle(2)) == 2
+              }
+            {
+              return match s {
+                Rect { W: w, H: h } => w * h
+                Circle(r) => r
+              };
+            }
+
+            pure Big(s: Option<Shape>): Integer
+              verify "big" {
+                (Some(Shape.Circle(20))) == 1
+                (Some(Shape.Rect { W: 2, H: 3 })) == 2
+                (None) == 0
+              }
+            {
+              return match s {
+                Some(Circle { Radius: >= 10 }) => 1
+                Some(_) => 2
+                None => 0
+              };
+            }
+
+            pure Unbox(b: Box<Integer>): Integer
+              verify "unbox" {
+                (Box.Wide(4)) == 1
+                (Box.Empty) == 0
+              }
+            {
+              return match b {
+                Wide { W: > 3 } => 1
+                _ => 0
+              };
+            }
+            """;
+
+        string FirstBranch(string name) =>
+            CoreText.Of(((CoreDecision)Returned(Function(source, name))).Branches[0]);
+
+        Assert.Equal(
+            "match#1 is Shape.Rect let w#2 = match#1.Rect[0:W] let h#3 = match#1.Rect[1:H] => { (w#2 * h#3) }",
+            FirstBranch("Area"));
+        Assert.Equal(
+            "match#1 is Some && match#1.value is Shape.Circle && match#1.value.Circle[0:Radius] >= 10 => { 1 }",
+            FirstBranch("Big"));
+        Assert.Equal("match#1 is Box.Wide && match#1.Wide[0:W] > 3 => { 1 }", FirstBranch("Unbox"));
+    }
+
+    /// <summary>A <c>match</c> over a civil conversion takes its rejections in a fact handler as in a function: its
+    /// decision tests the result before the kind, and its binder takes the success value.</summary>
+    [Theory]
+    [InlineData("function")]
+    [InlineData("fact")]
+    public void MatchOverACivilConversion_TakesItsRejections_InEveryHost(string host)
+    {
+        const string arms = """
+            SkippedByDaylightSaving => Instant("1999-01-01T00:00:00Z")
+                    AmbiguousByDaylightSaving => Instant("1999-01-01T00:00:00Z")
+                    v => v
+            """;
+        var source = host == "function"
+            ? $$"""
+                module Core.Civil
+
+                pure Seen(at: LocalDateTime): Instant
+                  verify "answers" {
+                    (LocalDateTime("2026-01-15T10:00:00")) == Instant("2026-01-15T09:00:00Z")
+                  }
+                {
+                  return match at.at(Zone.Of("Europe/Stockholm")) {
+                    {{arms}}
+                  };
+                }
+                """
+            : $$"""
+                module Core.Civil
+
+                shape Seen {
+                  Last: Instant
+
+                  transitions {
+                    init { Last: Instant("1999-01-01T00:00:00Z") }
+
+                    Ev {
+                      Tick evt: _ => with {
+                        Last: match evt.At.at(Zone.Of("Europe/Stockholm")) {
+                          {{arms}}
+                        }
+                      }
+                    }
+
+                    verify "answers" {
+                      [Ev.Tick { At: LocalDateTime("2026-01-15T10:00:00") }] is { Last: Instant("2026-01-15T09:00:00Z") }
+                    }
+                  }
+                }
+
+                union Ev {
+                  Tick(At: LocalDateTime)
+                }
+                """;
+
+        var decision = Assert.Single(CoreWalk.DescendantsAndSelf(Lower(source)).OfType<CoreDecision>());
+
+        Assert.NotNull(decision.Handling);
+        Assert.Equal(
+            [
+                "match#{0} is error && match#{0}.error is DaylightSavingFault.SkippedByDaylightSaving",
+                "match#{0} is error && match#{0}.error is DaylightSavingFault.AmbiguousByDaylightSaving",
+                "match#{0} is ok",
+            ],
+            decision.Branches.Select(branch => CoreText.Of(branch.Test).Replace(
+                $"match#{decision.Scrutinees[0].Local.Id}", "match#{0}", StringComparison.Ordinal)));
+        Assert.Equal("v", Assert.Single(decision.Branches[2].Bindings).Local.SourceName);
+        Assert.IsType<CoreResultValue>(decision.Branches[2].Bindings[0].Value);
+    }
+
+    /// <summary>A record pattern over a kind of a built-in error union, such as the <c>Unexpected</c> fault an extern
+    /// call answers, tests the kind before it reads the kind's fields.</summary>
+    [Fact]
+    public void RecordPatternOfABuiltInKind_TestsTheKind_BeforeItReadsItsFields()
+    {
+        const string library = """
+            extern module Core.Ext impl "Ext.impl.cs"
+
+            /// Doubles a number in the host.
+            public extern Plain(n: Integer): Integer
+            """;
+        const string app = """
+            module Core.App
+
+            import Core.Ext
+
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == 4
+              }
+            {
+              return match Plain(n) {
+                Unexpected { Extern: ext, ExceptionType: kind, Detail: detail } => -9
+                v => v
+              };
+            }
+            """;
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(app)]);
+        Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        var host = CoreLowerer.Lower(result.Hir[1]).DeclarationsOf<CoreFunction>().Single();
+        var decision = Assert.IsType<CoreDecision>(Returned(host));
+
+        Assert.Equal(
+            "match#1 is error && match#1.error is ExternFault.Unexpected",
+            CoreText.Of(decision.Branches[0].Test));
+        Assert.Equal(
+            ["match#1.error.Unexpected[-1:Extern]", "match#1.error.Unexpected[-1:ExceptionType]", "match#1.error.Unexpected[-1:Detail]"],
+            decision.Branches[0].Bindings.Select(binding => CoreText.Of(binding.Value)));
+    }
+
     /// <summary>A function owns a call spelled like an alias of its module, so the call is no alias construction.</summary>
     [Fact]
     public void ACallOfAFunctionNamedLikeAnAlias_LowersToTheFunctionCall()

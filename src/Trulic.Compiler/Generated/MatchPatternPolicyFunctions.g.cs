@@ -175,31 +175,31 @@ public static class MatchPatternPolicyFunctions
         ScalarClass @__trulic_match_column2 = literal;
         ScalarClass @__trulic_match_column3 = subject;
         {
-            if (@__trulic_match_column2 is ScalarClass.Variants.Unclassified)
+            if (@__trulic_match_column2 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified)
                 return LiteralPatternFit.Undetermined;
         }
         {
-            if (@__trulic_match_column3 is ScalarClass.Variants.Unclassified)
+            if (@__trulic_match_column3 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified)
                 return LiteralPatternFit.Undetermined;
         }
         {
-            if (@__trulic_match_column2 is ScalarClass.Variants.Bool && @__trulic_match_column3 is ScalarClass.Variants.Bool)
+            if (@__trulic_match_column2 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool && @__trulic_match_column3 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool)
                 return LiteralPatternFit.Compatible;
         }
         {
-            if (@__trulic_match_column2 is ScalarClass.Variants.Integral && @__trulic_match_column3 is ScalarClass.Variants.Integral)
+            if (@__trulic_match_column2 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral && @__trulic_match_column3 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral)
                 return LiteralPatternFit.Compatible;
         }
         {
-            if (@__trulic_match_column2 is ScalarClass.Variants.Integral && @__trulic_match_column3 is ScalarClass.Variants.Fractional)
+            if (@__trulic_match_column2 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral && @__trulic_match_column3 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional)
                 return LiteralPatternFit.Compatible;
         }
         {
-            if (@__trulic_match_column2 is ScalarClass.Variants.Fractional && @__trulic_match_column3 is ScalarClass.Variants.Fractional)
+            if (@__trulic_match_column2 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional && @__trulic_match_column3 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional)
                 return LiteralPatternFit.Compatible;
         }
         {
-            if (@__trulic_match_column2 is ScalarClass.Variants.Text && @__trulic_match_column3 is ScalarClass.Variants.Text)
+            if (@__trulic_match_column2 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text && @__trulic_match_column3 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text)
                 return LiteralPatternFit.Compatible;
         }
         {
@@ -231,27 +231,27 @@ public static class MatchPatternPolicyFunctions
         #line 242 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject4 = subject;
         {
-            if (@__trulic_match_subject4 is ScalarClass.Variants.Bool)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool)
                 return true;
         }
         {
-            if (@__trulic_match_subject4 is ScalarClass.Variants.Integral)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral)
                 return true;
         }
         {
-            if (@__trulic_match_subject4 is ScalarClass.Variants.Fractional)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional)
                 return true;
         }
         {
-            if (@__trulic_match_subject4 is ScalarClass.Variants.Text)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text)
                 return true;
         }
         {
-            if (@__trulic_match_subject4 is ScalarClass.Variants.Opaque)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque)
                 return true;
         }
         {
-            if (@__trulic_match_subject4 is ScalarClass.Variants.Unclassified)
+            if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified)
                 return false;
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
@@ -271,27 +271,27 @@ public static class MatchPatternPolicyFunctions
         #line 267 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject5 = subject;
         {
-            if (@__trulic_match_subject5 is ScalarClass.Variants.Integral)
+            if (@__trulic_match_subject5 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral)
                 return LiteralRemedy.LiteralOrComparison;
         }
         {
-            if (@__trulic_match_subject5 is ScalarClass.Variants.Fractional)
+            if (@__trulic_match_subject5 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional)
                 return LiteralRemedy.LiteralOrComparison;
         }
         {
-            if (@__trulic_match_subject5 is ScalarClass.Variants.Bool)
+            if (@__trulic_match_subject5 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool)
                 return LiteralRemedy.LiteralOnly;
         }
         {
-            if (@__trulic_match_subject5 is ScalarClass.Variants.Text)
+            if (@__trulic_match_subject5 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text)
                 return LiteralRemedy.LiteralOnly;
         }
         {
-            if (@__trulic_match_subject5 is ScalarClass.Variants.Opaque)
+            if (@__trulic_match_subject5 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque)
                 return LiteralRemedy.NoLiteral;
         }
         {
-            if (@__trulic_match_subject5 is ScalarClass.Variants.Unclassified)
+            if (@__trulic_match_subject5 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified)
                 return LiteralRemedy.NoLiteral;
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
@@ -321,19 +321,19 @@ public static class MatchPatternPolicyFunctions
         #line 312 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner @__trulic_match_subject6 = owner;
         {
-            if (@__trulic_match_subject6 is CaseOwner.Variants.Variant)
+            if (@__trulic_match_subject6 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant)
                 return "variant";
         }
         {
-            if (@__trulic_match_subject6 is CaseOwner.Variants.Member)
+            if (@__trulic_match_subject6 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Member)
                 return "member";
         }
         {
-            if (@__trulic_match_subject6 is CaseOwner.Variants.TypeCase)
+            if (@__trulic_match_subject6 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.TypeCase)
                 return "case";
         }
         {
-            if (@__trulic_match_subject6 is CaseOwner.Variants.Kind)
+            if (@__trulic_match_subject6 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Kind)
                 return "kind";
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
