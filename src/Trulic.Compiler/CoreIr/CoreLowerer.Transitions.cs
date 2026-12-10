@@ -53,7 +53,7 @@ internal sealed partial class CoreLowerer
             init, transitions.CapabilitiesInForce, operations, facts,
             [.. transitions.Never.Select(never => new CoreNever(
                 CoreOrigin.Of(never), never.Sources, never.Target, never.Because, never.Ever, never.FromInit))],
-            LowerVerifyBlocks(transitions.Verify), LowerForallBlocks(transitions.Forall));
+            LowerVerifyBlocks(transitions.Verify, ownerType), LowerForallBlocks(transitions.Forall, ownerType));
     }
 
     /// <summary>The block as the analysis typed it, with a decorating <c>transitions on</c> block folded into the

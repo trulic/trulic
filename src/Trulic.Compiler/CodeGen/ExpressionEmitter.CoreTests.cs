@@ -214,6 +214,8 @@ internal sealed partial class ExpressionEmitSession
                     return new Held($"{Read(kind.Rejection).Code}.Kind", emitter.Unaliased(kind.Type));
                 case CoreMember member:
                     return emitter.MemberRead(Read(member.Object), member.Member, member.Type);
+                case CoreIntrinsicCall { Form: CoreCallForm.Property, Arguments: [var receiver] } read:
+                    return emitter.MemberRead(Read(receiver), read.Name, read.Type);
                 default:
                     throw new InvalidOperationException($"a {value.GetType().Name} is no value an arm test reads");
             }

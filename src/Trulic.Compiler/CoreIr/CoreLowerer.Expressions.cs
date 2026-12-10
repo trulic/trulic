@@ -24,10 +24,15 @@ internal sealed partial class CoreLowerer
                 return new CoreLanding(
                     origin, type, LowerExpr(landing.Operand), aliases, FailureOf(aliases), landing.ContainerElements);
             }
+            case BoundPresentRead read:
+            {
+                var option = LowerExpr(read.Operand);
+                return new CoreOptionValue(origin, type, option with { Type = read.OptionType });
+            }
             case BoundLiteral literal:
                 return new CoreLiteral(origin, type, literal.Kind, literal.Value);
             case BoundIt it:
-                return new CoreIt(origin, type, it.Applied);
+                return new CoreIt(origin, type ?? (it.Applied is null ? _scope.Subject : null), it.Applied);
             case BoundReference reference:
                 return LowerReference(reference);
             case BoundPath path:
@@ -148,25 +153,31 @@ internal sealed partial class CoreLowerer
         var origin = CoreOrigin.Of(path);
         if (IsValueSymbol(path.Head))
         {
+            var written = path.Syntax as QualifiedIdentifierExpr;
+            BoundType? PrefixType(int parts, CoreExpr? owner) =>
+                (written is null ? null : _module.PathPrefixTypeOf(written, parts))
+                ?? (owner?.Type is { } ownerType ? _module.MemberTypeOf(ownerType, path.Parts[parts - 1]) : null);
             var head = path.Head switch
             {
                 BoundFieldSymbol when path.Parts[0] == "self" && _scope.Self is { } self => self(origin),
-                BoundFieldSymbol field when _scope.Self is { } self => (CoreExpr)new CoreMember(origin, null, self(origin), field.Name),
-                BoundCapabilitySymbol capability => new CoreCapabilityRef(origin, null, capability.Name),
+                BoundFieldSymbol field when _scope.Self is { } self => FieldOf(origin, self(origin), field.Name, null),
+                BoundCapabilitySymbol capability => new CoreCapabilityRef(origin, PrefixType(1, null), capability.Name),
                 _ => LocalOf(path.Head, path.Parts[0]) is { } local
-                    ? new CoreLocalRef(origin, local.Type, local)
+                    ? new CoreLocalRef(origin, local.Type ?? PrefixType(1, null), local)
                     // A record's check reads its fields as parameters of the check.
                     : path.Head is BoundParameterSymbol && _scope.Self is { } owner
-                        ? new CoreMember(origin, null, owner(origin), path.Parts[0])
+                        ? FieldOf(origin, owner(origin), path.Parts[0], null)
                         : new CoreUnresolved(origin, null, $"`{path.Parts[0]}` names no local in scope", []),
             };
-            var current = head;
+            var guarded = GuardedSegments(path);
+            var current = Present(head, PrefixType(1, null), guarded.Contains(1));
             for (var i = 1; i < path.Parts.Length; i++)
             {
-                var memberType = i == path.Parts.Length - 1
-                    ? path.Type
-                    : current.Type is { } owner ? _module.MemberTypeOf(owner, path.Parts[i]) : null;
-                current = new CoreMember(origin, memberType, current, path.Parts[i]);
+                var last = i == path.Parts.Length - 1;
+                var declared = current.Type is { } owner ? _module.MemberTypeOf(owner, path.Parts[i]) : null;
+                current = MemberRead(origin, last ? path.Type : declared ?? PrefixType(i + 1, current), current, path.Parts[i]);
+                if (!last)
+                    current = Present(current, PrefixType(i + 1, null), guarded.Contains(i + 1));
             }
             return current;
         }
@@ -195,8 +206,66 @@ internal sealed partial class CoreLowerer
         var receiver = HirBinder.Unwrap(member.Object);
         if (member.Symbol is { } symbol && receiver is BoundTypeNameReference or BoundPath { Head: BoundDeclarationSymbol })
             return LowerSymbol(origin, member.Type, member.Member, symbol);
-        return new CoreMember(origin, member.Type, LowerExpr(member.Object), member.Member);
+        return MemberRead(origin, member.Type, LowerExpr(member.Object), member.Member);
     }
+
+    /// <summary>The value <paramref name="option"/> holds when a presence test narrows it to <paramref name="narrowed"/>,
+    /// the type the typed IR gives that part of a dotted name; any other value as it is.</summary>
+    private static CoreExpr Present(CoreExpr option, BoundType? narrowed, bool guarded) =>
+        option.Type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }
+        && (guarded || narrowed is not null && ModuleAnalysis.SameType(payload, narrowed))
+            ? new CoreOptionValue(option.Origin, payload, option)
+            : option;
+
+    private Dictionary<SourceLocation, GuardedPaths.Expansion>? _guarded;
+
+    /// <summary>The number of leading parts of each prefix of <paramref name="path"/> that names an option a presence
+    /// test proves holds a value, such as <c>N</c> in <c>N != None &amp;&amp; N.Length &gt; 0</c>.</summary>
+    private HashSet<int> GuardedSegments(BoundPath path)
+    {
+        _guarded ??= GuardedPaths.Typed(
+            _analysis.Module, _analysis,
+            GuardedPaths.FindCandidates(_analysis.Module, _analysis.BuiltOver.Count > 0 ? _analysis.BuiltOver : [_analysis.Module]));
+        return _guarded.TryGetValue(path.Location, out var expansion) && expansion.PartCount == path.Parts.Length
+            ? [.. expansion.At.Select((at, inserted) => at - inserted)]
+            : [];
+    }
+
+    /// <summary>A field of the value <paramref name="owner"/> names, typed as the field.</summary>
+    private CoreMember FieldOf(CoreOrigin origin, CoreExpr owner, string field, BoundType? type) =>
+        new(origin, type ?? (owner.Type is { } ownerType ? _module.MemberTypeOf(ownerType, field) : null), owner, field);
+
+    /// <summary>The read of <paramref name="member"/> on <paramref name="receiver"/>: a field of a declared type, read
+    /// through the aliases the receiver's type adds; the <c>Value</c> of an alias; or a built-in operation of the base
+    /// type, such as <c>Length</c> of a text or <c>Year</c> of a date.</summary>
+    private CoreExpr MemberRead(CoreOrigin origin, BoundType? type, CoreExpr receiver, string member)
+    {
+        if (BuiltInRead(origin, type, receiver, member) is { } builtIn)
+            return builtIn;
+        return receiver.Type is { } owner && _analysis.DeclaresMember(owner, member) && _analysis.ResolveBaseType(owner) is { } resolved
+            ? new CoreMember(origin, type, ToBase(receiver, resolved), member)
+            : new CoreMember(origin, type, receiver, member);
+    }
+
+    /// <summary>The read of <paramref name="member"/> as a built-in operation of the base type of
+    /// <paramref name="receiver"/>, or null when the member is a field or the <c>Value</c> of an alias.</summary>
+    private CoreIntrinsicCall? BuiltInRead(CoreOrigin origin, BoundType? type, CoreExpr receiver, string member)
+    {
+        if (receiver.Type is not { } owner || _analysis.ResolveBaseType(owner) is not { } resolved
+            || resolved.Base.Identity is not BoundTypeIdentity.BuiltIn
+            || (resolved.AliasHops > 0 && member == "Value")
+            || _analysis.DeclaresMember(owner, member))
+            return null;
+        return new CoreIntrinsicCall(
+            origin, type ?? ScalarMemberPatterns.MemberTypeOf(resolved.Base, member, origin.Location, _analysis), member, resolved.Base,
+            [IntrinsicReceiver(receiver, resolved, member, 0)], CoreCallForm.Property);
+    }
+
+    /// <summary><paramref name="value"/> past the alias layers of its type, down to <paramref name="resolved"/>'s base.</summary>
+    private static CoreExpr ToBase(CoreExpr value, ResolvedBoundType resolved) =>
+        resolved.AliasHops > 0
+            ? new CoreConversion(value.Origin, resolved.Base, value, new BoundConversionKind.ToBase(resolved.AliasHops))
+            : value;
 
     private CoreExpr LowerBinary(BoundBinary binary)
     {
@@ -205,6 +274,9 @@ internal sealed partial class CoreLowerer
         var right = LowerExpr(binary.Right);
         if (OperatorOf(binary.Operator) is not { } op)
             return new CoreUnresolved(origin, binary.Type, $"binary operator `{binary.Operator}`", [left, right]);
+        if (op is CoreBinaryOperator.Equal or CoreBinaryOperator.NotEqual or CoreBinaryOperator.Less
+            or CoreBinaryOperator.LessOrEqual or CoreBinaryOperator.Greater or CoreBinaryOperator.GreaterOrEqual)
+            (left, right) = (Compared(left, right), Compared(right, left));
         var mode = op switch
         {
             CoreBinaryOperator.And or CoreBinaryOperator.Or => CoreNumericMode.None,
@@ -214,6 +286,31 @@ internal sealed partial class CoreLowerer
         };
         return new CoreBinary(origin, binary.Type, op, left, right, mode);
     }
+
+    /// <summary>A number literal compared with a wider number, typed as that number; any other operand as it is.</summary>
+    private static CoreExpr Compared(CoreExpr operand, CoreExpr other) => operand switch
+    {
+        CoreLiteral literal when WidenedTo(literal.Type, other.Type) is { } wider => literal with { Type = wider },
+        CoreUnary { Operator: CoreUnaryOperator.Negate, Operand: CoreLiteral literal } negated
+            when WidenedTo(literal.Type, other.Type) is { } wider =>
+            negated with { Type = wider, Operand = literal with { Type = wider }, Mode = ModeOfNumber(wider) },
+        _ => operand,
+    };
+
+    private static BoundType? WidenedTo(BoundType? own, BoundType? other) =>
+        own?.Identity is BoundTypeIdentity.BuiltIn { Name: var from } && other?.Identity is BoundTypeIdentity.BuiltIn { Name: var to }
+        && ModeOfNumber(own) is var narrow and not CoreNumericMode.None && ModeOfNumber(other) > narrow
+        && from != to
+            ? other
+            : null;
+
+    private static CoreNumericMode ModeOfNumber(BoundType type) => type.Identity switch
+    {
+        BoundTypeIdentity.BuiltIn { Name: "Integer" } => CoreNumericMode.Integer,
+        BoundTypeIdentity.BuiltIn { Name: "Decimal" } => CoreNumericMode.Decimal,
+        BoundTypeIdentity.BuiltIn { Name: "Rational" } => CoreNumericMode.Rational,
+        _ => CoreNumericMode.None,
+    };
 
     internal static CoreBinaryOperator? OperatorOf(string written) => written switch
     {
@@ -289,11 +386,14 @@ internal sealed partial class CoreLowerer
                 return new CoreAliasCreate(origin, type, aliasRef, argument, handled ? CoreCheckFailure.Handled : FailureOf([aliasRef]));
             }
             case BoundDeclarationSymbol declaration:
-                return new CoreCall(origin, type, declaration, declaration.Name, [.. call.AllArguments.Select(LowerExpr)], form);
+                return new CoreCall(origin, type, declaration, declaration.Name, [.. call.AllArguments.Select(LowerExpr)], form)
+                {
+                    Callee = CalleeOf(declaration),
+                };
             case BoundIntrinsicSymbol intrinsic:
-                return new CoreIntrinsicCall(origin, type, intrinsic.Name, call.ReceiverType, [.. call.AllArguments.Select(LowerExpr)], form);
+                return Intrinsic(call, intrinsic.Name, call.ReceiverType, [.. call.AllArguments.Select(LowerExpr)], form);
             case BoundMemberSymbol member:
-                return new CoreIntrinsicCall(origin, type, member.Name, member.Owner ?? call.ReceiverType, [.. call.AllArguments.Select(LowerExpr)], form);
+                return Intrinsic(call, member.Name, member.Owner ?? call.ReceiverType, [.. call.AllArguments.Select(LowerExpr)], form);
             case BoundTransitionSymbol transition:
                 return new CoreTransitionCall(origin, type, transition.Owner, transition.Name, [.. call.AllArguments.Select(LowerExpr)]);
             case BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol or BoundForallBinderSymbol:
@@ -302,13 +402,98 @@ internal sealed partial class CoreLowerer
             {
                 // A built-in method of the receiver's type, such as `text.startsWith("x")`.
                 var receiver = LowerExpr(method.Object);
-                return new CoreIntrinsicCall(
-                    origin, type, method.Member, call.ReceiverType ?? receiver.Type, [receiver, .. call.Arguments.Select(LowerExpr)],
+                return Intrinsic(
+                    call, method.Member, call.ReceiverType ?? receiver.Type, [receiver, .. call.Arguments.Select(LowerExpr)],
                     CoreCallForm.Receiver);
             }
             default:
                 return new CoreUnresolved(origin, type, "a call whose target resolves to nothing", [.. call.AllArguments.Select(LowerExpr)]);
         }
+    }
+
+    /// <summary>A call of a built-in operation. A receiver leaves the alias layers its type adds, and the operation says
+    /// what it can reject with.</summary>
+    private CoreIntrinsicCall Intrinsic(
+        BoundCall call, string name, BoundType? owner, ImmutableArray<CoreExpr> arguments, CoreCallForm form)
+    {
+        if (form == CoreCallForm.Receiver && arguments.Length > 0
+            && arguments[0].Type is { } receiverType && _analysis.ResolveBaseType(receiverType) is { } resolved)
+        {
+            arguments = arguments.SetItem(0, IntrinsicReceiver(arguments[0], resolved, name, call.Arguments.Length));
+            owner = resolved.Base;
+        }
+        return new CoreIntrinsicCall(CoreOrigin.Of(call), call.Type, name, owner, arguments, form)
+        {
+            Rejection = form == CoreCallForm.Receiver ? TemporalRejection(call, owner, name) : null,
+        };
+    }
+
+    /// <summary>The receiver of the built-in operation <paramref name="name"/> past the alias layers of its type, and,
+    /// for an operation over the elements of a list of aliases, past the alias layers of each element.</summary>
+    private CoreExpr IntrinsicReceiver(CoreExpr receiver, ResolvedBoundType resolved, string name, int arity)
+    {
+        var unwrapped = ToBase(receiver, resolved);
+        if (IntrinsicCallSignatures.Named(name).FirstOrDefault(signature => signature.Arity == arity) is not { } signature
+            || IntrinsicCallSignatures.ResolveReceiver(signature, resolved.Declared, _analysis) is not
+                { ElementAliasHops: > 0, Element: { } element }
+            || _analysis.ResolveBaseType(element) is not { } elementBase)
+            return unwrapped;
+        var contents = _analysis.BuiltInType("List", [elementBase.Base], receiver.Origin.Location);
+        return new CoreConversion(receiver.Origin, contents, unwrapped, new BoundConversionKind.Contents());
+    }
+
+    /// <summary>What a temporal operation of <paramref name="owner"/> can reject with at <paramref name="call"/>: nothing
+    /// when its argument rules every kind out, else the kinds, taken by a <c>match</c> over the call or by the caller.</summary>
+    private CoreIntrinsicRejection? TemporalRejection(BoundCall call, BoundType? owner, string name)
+    {
+        if (owner?.Identity is not BoundTypeIdentity.BuiltIn { Name: var receiver }
+            || TemporalMembers.Of(receiver, name) is not { Rejects: { } error } member
+            || member.Arity != call.Arguments.Length
+            || call.Syntax is not CallExpr written)
+            return null;
+        var failure = TemporalRejectionSites.RulesOut(member, written, _analysis.Typed) ? CoreCheckFailure.None
+            : ReferenceEquals(_scope.HandlingSubject, call.Syntax) ? CoreCheckFailure.Handled
+            : _scope.Channels is not null && _scope.LambdaDepth == 0 ? CoreCheckFailure.RejectsToCaller
+            : CoreCheckFailure.Throws;
+        return new CoreIntrinsicRejection(error, failure);
+    }
+
+    /// <summary>What the function <paramref name="target"/> names takes and answers.</summary>
+    private CoreCallee? CalleeOf(BoundDeclarationSymbol target)
+    {
+        if (ModuleOf(target.Module) is not { } module
+            || module.Declarations.OfType<FunctionDecl>().FirstOrDefault(function => function.Name == target.Name) is not { } function)
+            return null;
+        var channels = RejectionChannels.Of(function, DomainsOf(module));
+        var rejects = channels.Groups
+            .Select(group => _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule ?? module.Name))
+            .OfType<BoundType>()
+            .ToImmutableArray();
+        return new CoreCallee(
+            function.Kind, [.. function.Capabilities], rejects, [.. channels.Kinds.Select(kind => kind.Spelling)],
+            EmitsOf(module).ContainsKey(function.Name));
+    }
+
+    private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _emits = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, VariantDomainIndex> _domains = new(StringComparer.Ordinal);
+
+    /// <summary>The unions and errors visible in <paramref name="module"/>, which its rejection channels resolve in.</summary>
+    private VariantDomainIndex DomainsOf(ModuleDecl module)
+    {
+        if (module.Name == _analysis.Module.Name)
+            return _analysis.RejectionDomains;
+        if (!_domains.TryGetValue(module.Name, out var domains))
+            _domains[module.Name] = domains = VariantDomains.BuildIndex(module, _analysis.BuiltOver.Count > 0 ? _analysis.BuiltOver : [module]);
+        return domains;
+    }
+
+    /// <summary>The functions of <paramref name="module"/> that emit events.</summary>
+    private IReadOnlyDictionary<string, string> EmitsOf(ModuleDecl module)
+    {
+        if (!_emits.TryGetValue(module.Name, out var emits))
+            _emits[module.Name] = emits = IntentInferrer.InferEmits(module, _analysis.BuiltOver.Count > 0 ? _analysis.BuiltOver : [module]);
+        return emits;
     }
 
     /// <summary>The alias <paramref name="declaration"/> names. A visible function of its module that shares the name
@@ -388,7 +573,8 @@ internal sealed partial class CoreLowerer
     {
         using var frame = _scope.Push();
         var statements = block.Statements.Select(LowerStatement).ToImmutableArray();
-        return new CoreBlock(CoreOrigin.Of(block), block.Type, statements, block.Result is null ? null : LowerExpr(block.Result));
+        var result = block.Result is null ? null : LowerExpr(block.Result);
+        return new CoreBlock(CoreOrigin.Of(block), block.Type ?? result?.Type, statements, result);
     }
 
     private CoreStmt LowerStatement(BoundStmt statement)

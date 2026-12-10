@@ -240,6 +240,9 @@ internal static class HirWalk
             case BoundConversion conversion:
                 yield return conversion.Operand;
                 break;
+            case BoundPresentRead read:
+                yield return read.Operand;
+                break;
             case BoundLanding landing:
                 yield return landing.Operand;
                 break;

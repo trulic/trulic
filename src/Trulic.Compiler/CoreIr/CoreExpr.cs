@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
@@ -147,24 +148,55 @@ internal enum CoreCallForm
 
     /// <summary><c>x.F(y)</c>: the receiver is the first argument.</summary>
     Receiver,
+
+    /// <summary><c>x.P</c>: a member read written without arguments; the receiver is the only argument.</summary>
+    Property,
 }
+
+/// <summary>What a called function takes and answers: its kind, the capabilities a call passes on to it, the error
+/// type of each channel it rejects through (a member channel such as <c>rejects E.Bad</c> names its owner
+/// <c>E</c>), each kind those channels carry as <c>Owner.Case</c>, and whether it emits events.</summary>
+internal sealed record CoreCallee(
+    FunctionKind Kind, ImmutableArray<string> Capabilities, ImmutableArray<BoundType> Rejects, ImmutableArray<string> Kinds, bool Emits)
+{
+    public bool Equals(CoreCallee? other) =>
+        other is not null && Kind == other.Kind && Capabilities.SequenceEqual(other.Capabilities)
+        && Rejects.Length == other.Rejects.Length && Rejects.Zip(other.Rejects, ModuleAnalysis.SameType).All(same => same)
+        && Kinds.SequenceEqual(other.Kinds) && Emits == other.Emits;
+
+    public override int GetHashCode() => (Kind, Capabilities.Length, Rejects.Length, Kinds.Length, Emits).GetHashCode();
+}
+
+/// <summary>The rejection a built-in operation can answer with: the kinds of the built-in error union
+/// <see cref="Error"/>. <see cref="Failure"/> is <see cref="CoreCheckFailure.None"/> when an argument rules every kind
+/// out, <see cref="CoreCheckFailure.Handled"/> when a <c>match</c> over the call takes them, and
+/// <see cref="CoreCheckFailure.RejectsToCaller"/> otherwise.</summary>
+internal sealed record CoreIntrinsicRejection(string Error, CoreCheckFailure Failure);
 
 /// <summary>A call of a declared function. <see cref="Arguments"/> holds every argument, a receiver first.</summary>
 internal sealed record CoreCall(
     CoreOrigin Origin, BoundType? Type, BoundDeclarationSymbol? Target, string Name, ImmutableArray<CoreExpr> Arguments, CoreCallForm Form)
-    : CoreExpr(Origin, Type);
+    : CoreExpr(Origin, Type)
+{
+    /// <summary>What the called function takes and answers, or null when the target declares no function.</summary>
+    public CoreCallee? Callee { get; init; }
+}
 
 /// <summary>A call whose target is no declared function: a value of function type, such as a lambda parameter.</summary>
 internal sealed record CoreIndirectCall(CoreOrigin Origin, BoundType? Type, CoreExpr Callee, ImmutableArray<CoreExpr> Arguments)
     : CoreExpr(Origin, Type);
 
-/// <summary>A call of a built-in operation. <see cref="Owner"/> is the type the operation belongs to when it is a
-/// member, such as <c>List</c> for <c>xs.Count()</c>; <see cref="IsTemporal"/> holds for an operation of the time
-/// model.</summary>
+/// <summary>A call of a built-in operation, or a read of a member of a built-in type such as <c>s.Length</c> in
+/// <see cref="CoreCallForm.Property"/> form. <see cref="Owner"/> is the type the operation belongs to when it is a
+/// member, such as <c>List</c> for <c>xs.Count()</c>, past any alias of the receiver; <see cref="IsTemporal"/> holds for
+/// an operation of the time model.</summary>
 internal sealed record CoreIntrinsicCall(
     CoreOrigin Origin, BoundType? Type, string Name, BoundType? Owner, ImmutableArray<CoreExpr> Arguments, CoreCallForm Form)
     : CoreExpr(Origin, Type)
 {
+    /// <summary>What the operation can reject with, or null when it is total.</summary>
+    public CoreIntrinsicRejection? Rejection { get; init; }
+
     public bool IsTemporal => CoreTemporal.IsTemporal(Owner) || (Owner is null && CoreTemporal.IsConstructorName(Name));
 }
 

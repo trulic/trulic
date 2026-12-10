@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.CoreIr;
 
 /// <summary>The core IR of analysis-clean modules: each domain construct lowered to explicit tests, bindings,
 /// constructions and control flow, with every local a body binds unique by id.</summary>
-public sealed class CoreLowererTests
+public sealed partial class CoreLowererTests
 {
     private const string Decisions = """
         module Core.Lowering
@@ -594,7 +594,7 @@ public sealed class CoreLowererTests
         var outer = Declaration<CoreShape>(Lower(source), "Outer");
 
         Assert.Equal(
-            ["(self.Name.Length > 0)", "(!mod(self.Count, 2) == 0)", "(!mod(self.Name.Length, 2) == 0)", "(!mod(self.Inner.Value, 3) == 0)"],
+            ["(self.Name.!Length > 0)", "(!mod(self.Count, 2) == 0)", "(!mod(self.Name.!Length, 2) == 0)", "(!mod(self.Inner.Value, 3) == 0)"],
             outer.Checks.Select(check => CoreText.Of(check.Condition)));
     }
 

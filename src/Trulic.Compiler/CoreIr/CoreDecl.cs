@@ -142,7 +142,12 @@ internal sealed record CoreVerifyRow(
     CoreExpectation Expectation,
     bool SubjectExplicit,
     bool StartsFromState,
-    ImmutableArray<CoreLocal> Locals) : CoreNode(Origin);
+    ImmutableArray<CoreLocal> Locals) : CoreNode(Origin)
+{
+    /// <summary>Every slot the row fills, in declaration order: each parameter, the receiver, and each capability,
+    /// whether an input is written for it or not.</summary>
+    public ImmutableArray<BoundRowSlot> Slots { get; init; } = [];
+}
 
 internal sealed record CoreRowInput(CoreOrigin Origin, BoundRowSlot? Slot, CoreExpr Value) : CoreNode(Origin);
 

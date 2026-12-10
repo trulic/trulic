@@ -177,5 +177,11 @@ internal sealed record BoundLanding(
     bool ContainerElements = false)
     : BoundExpr(Syntax, Type);
 
+/// <summary>A read of an option that a presence test has narrowed, such as <c>o</c> in <c>if (o != None) { o + 1 }</c>:
+/// the value the option holds. <see cref="BoundExpr.Type"/> is that value's type, and <see cref="OptionType"/> the
+/// option's.</summary>
+internal sealed record BoundPresentRead(AstNode Syntax, BoundType? Type, BoundExpr Operand, BoundType OptionType)
+    : BoundExpr(Syntax, Type);
+
 /// <summary>Syntax in a value position that is not a value, such as a pattern written where an expression goes.</summary>
 internal sealed record BoundErrorExpr(AstNode Syntax, BoundType? Type, ImmutableArray<BoundExpr> Children) : BoundExpr(Syntax, Type);
