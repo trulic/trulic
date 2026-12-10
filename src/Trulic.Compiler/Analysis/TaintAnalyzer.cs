@@ -657,7 +657,7 @@ public static class TaintAnalyzer
         HashSet<string> Tags,
         HashSet<string> DirectTags,
         BoundType? Type,
-        RejectionHandling? Handling = null,
+        RejectionHandling? Handled = null,
         HashSet<string>? RejectionTags = null);
 
     private static MatchSubject InferMatchSubject(
@@ -697,7 +697,7 @@ public static class TaintAnalyzer
         LocalScope locals)
     {
         var scope = new LocalScope(locals);
-        if (subject.Handling is { } handling)
+        if (subject.Handled is { } handling)
         {
             if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
                 scope.Bind(value.Name,

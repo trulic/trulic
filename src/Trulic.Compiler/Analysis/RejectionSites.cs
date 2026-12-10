@@ -330,10 +330,10 @@ internal static class RejectionSites
         return variants.Where(v => seen.Add(v.Name)).ToList();
     }
 
-    /// <summary>The rejection handling the typing of <paramref name="analysis"/> decides for <paramref name="match"/>.
-    /// While the typing pass runs, the form a lowering recorded on the node.</summary>
+    /// <summary>The rejection handling the typing of <paramref name="analysis"/> decides for <paramref name="match"/>;
+    /// none while the typing pass runs.</summary>
     public static RejectionHandling? HandlingOf(MatchExpr match, ModuleAnalysis? analysis) =>
-        analysis is { IsTyping: false } ? analysis.Facts.HandlingOf(match) : match.Handling;
+        analysis is { IsTyping: false } ? analysis.Facts.HandlingOf(match) : null;
 
     public static IdentifierExpr? ValueBinding(RejectionHandling? handling, AstNode pattern) =>
         handling is not null && HirReader.TopBinder(pattern) is { } binder ? binder : null;

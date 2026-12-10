@@ -252,7 +252,7 @@ public sealed class HirBinderTests
         Assert.Equal(("r", "Integer"), (payload.Name, payload.Type?.Type.Format()));
         Assert.Equal("Radius", Assert.Single(circle.Positions).Field?.Name);
         Assert.Equal(["edge"], match.Arms[1].Pattern.Binders.Select(binder => binder.Name));
-        Assert.Null(match.Handling);
+        Assert.Null(match.Handled);
     }
 
     [Fact]
@@ -630,8 +630,8 @@ public sealed class HirBinderTests
     {
         var size = Declaration<BoundFunctionDecl>(BindParsed(Decorated), "Size");
         var match = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(size)));
-        Assert.Equal("ParseError", match.Handling?.Errors.Name);
-        Assert.Equal(["Empty"], match.Handling!.Kinds);
+        Assert.Equal("ParseError", match.Handled?.Errors.Name);
+        Assert.Equal(["Empty"], match.Handled!.Kinds);
         Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(match.Subject).Type?.Type.Format());
         Assert.Equal("ParseError", match.Arms[0].Pattern.Type?.Type.Format());
     }
@@ -700,21 +700,21 @@ public sealed class HirBinderTests
         var module = BindParsed(source);
 
         var receiverMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromReceiver"))));
-        Assert.Equal("ParseError", receiverMatch.Handling?.Errors.Name);
-        Assert.Equal(["Empty"], receiverMatch.Handling!.Kinds);
+        Assert.Equal("ParseError", receiverMatch.Handled?.Errors.Name);
+        Assert.Equal(["Empty"], receiverMatch.Handled!.Kinds);
         Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(receiverMatch.Subject).Type?.Type.Format());
         Assert.Equal("ParseError", receiverMatch.Arms[0].Pattern.Type?.Type.Format());
 
         var aliasMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromAlias"))));
-        Assert.Equal("NumError", aliasMatch.Handling?.Errors.Name);
-        Assert.Equal(["NotPositive"], aliasMatch.Handling!.Kinds);
+        Assert.Equal("NumError", aliasMatch.Handled?.Errors.Name);
+        Assert.Equal(["NotPositive"], aliasMatch.Handled!.Kinds);
         Assert.Equal("Result<PositiveInt, NumError>", HirBinder.Unwrap(aliasMatch.Subject).Type?.Type.Format());
         Assert.Equal("NumError", aliasMatch.Arms[0].Pattern.Type?.Type.Format());
 
         var temporalMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromTemporal"))));
-        Assert.Equal("DaylightSavingFault", temporalMatch.Handling?.Errors.Name);
-        Assert.Contains("AmbiguousByDaylightSaving", temporalMatch.Handling!.Kinds);
-        Assert.Contains("SkippedByDaylightSaving", temporalMatch.Handling!.Kinds);
+        Assert.Equal("DaylightSavingFault", temporalMatch.Handled?.Errors.Name);
+        Assert.Contains("AmbiguousByDaylightSaving", temporalMatch.Handled!.Kinds);
+        Assert.Contains("SkippedByDaylightSaving", temporalMatch.Handled!.Kinds);
         Assert.Equal("DaylightSavingFault", temporalMatch.Arms[0].Pattern.Type?.Type.Format());
     }
 

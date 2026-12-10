@@ -49,15 +49,15 @@ public static class TransitionOwners
 
     public static string FactTarget(string host, HandlesGroup group) => host + ".handles:" + group.Union.Name;
 
-    public static bool IsPlain(TransitionArrow arrow) => arrow.Inherited
+    internal static bool IsPlain(TransitionArrow arrow, TransitionTargets.EnteredCases? cases = null) => arrow.Inherited
         ? arrow.Checks.Count == 0 && arrow.WithUpdates.Count == 0
-        : TransitionChains.IsPlain(arrow);
+        : TransitionChains.IsPlain(arrow, cases: cases);
 
     internal static TransitionArrow ProjectedArrow(TransitionsBlock block, TransitionEntry entry, TransitionArrow arrow) =>
         !arrow.Inherited ? arrow : arrow with
         {
             Location = TransitionDecoration.SiteOf(block, entry, arrow), End = IsPlain(arrow) ? null : entry.End,
-            TargetVariant = null, EnteredCase = null, Guard = null,
+            TargetVariant = null, Guard = null,
         };
 
     public static IEnumerable<Owner> Of(ModuleDecl module)

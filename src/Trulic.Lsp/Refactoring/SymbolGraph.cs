@@ -1434,7 +1434,7 @@ internal sealed class DocumentSymbolWalker
     {
         WalkExpr(match.Subject);
         var subjectType = InferType(match.Subject);
-        var handling = (_hir.Node(match) as BoundMatch)?.Handling;
+        var handling = (_hir.Node(match) as BoundMatch)?.Handled;
         var errors = handling is null ? null : _analysis.ErrorDomainOf(handling);
 
         foreach (var arm in match.Arms)

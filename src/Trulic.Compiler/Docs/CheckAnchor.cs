@@ -12,14 +12,16 @@ internal static class CheckAnchor
         return $"#{anchorBase}/check/{leaf}";
     }
 
-    internal static string TransitionScope(TransitionsBlock block, TransitionEntry entry, TransitionArrow arrow, string source, string target)
+    internal static string TransitionScope(
+        TransitionsBlock block, TransitionEntry entry, TransitionArrow arrow, string source, string target,
+        TransitionTargets.EnteredCases entered)
     {
         var route = $"transitions/{entry.Name}/{source}-{target}";
         var chainSource = source == TransitionGraph.Entry ? TransitionChains.Init : source;
         var peers = block.Entries.Where(candidate => candidate.Name == entry.Name)
             .SelectMany(candidate => TransitionChains.Chain(candidate, chainSource))
-            .Where(candidate => (candidate.EnteredCase
-                ?? (candidate.TargetVariant is { } entered ? TransitionGraph.ResolveVariantName(entered) : source)) == target)
+            .Where(candidate => (entered.Of(candidate)
+                ?? (candidate.TargetVariant is { } written ? TransitionGraph.ResolveVariantName(written) : source)) == target)
             .ToList();
         return peers.Count < 2 ? route
             : route + "/arrow/" + (peers.FindIndex(candidate => ReferenceEquals(candidate, arrow)) + 1).ToString(CultureInfo.InvariantCulture);

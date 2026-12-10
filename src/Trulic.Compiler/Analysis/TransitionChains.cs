@@ -44,10 +44,11 @@ internal static class TransitionChains
     internal static string FactChainOwner(string owner, HandlesGroup group, string variant) =>
         $"{owner}.{group.Union.Name}.{variant}";
 
-    internal static bool IsPlain(TransitionArrow arrow, Func<AstNode, string?>? entered = null) =>
+    internal static bool IsPlain(
+        TransitionArrow arrow, Func<AstNode, string?>? entered = null, TransitionTargets.EnteredCases? cases = null) =>
         arrow.Guard is null && arrow.WithUpdates.Count == 0 && arrow.Checks.Count == 0
         && arrow.TargetVariant is not (CallExpr or ConstructExpr or IfExpr or MatchExpr)
-        && (arrow.TargetVariant is not { } target || (arrow.EnteredCase ?? entered?.Invoke(target)) is null);
+        && (arrow.TargetVariant is not { } target || (cases?.Of(arrow) ?? entered?.Invoke(target)) is null);
 
     internal static bool IsGuarded(TransitionEntry entry) =>
         entry.Arrows.Any(arrow => arrow.Guard is not null);

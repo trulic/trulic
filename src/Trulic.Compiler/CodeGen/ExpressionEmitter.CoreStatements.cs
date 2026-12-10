@@ -148,9 +148,9 @@ internal sealed partial class ExpressionEmitSession
     {
         foreach (var child in UnconditionalChildren(node))
             CoreHoist(writer, root, child, frame, exempt, registered,
-                subjectPosition: node is CoreDecision { Handling: not null });
+                subjectPosition: node is CoreDecision { Handled: not null });
 
-        if (node is CoreDecision { Handling.SubjectEmits: true } handled && _intentsBagInScope && !ReferenceEquals(node, root))
+        if (node is CoreDecision { Handled.SubjectEmits: true } handled && _intentsBagInScope && !ReferenceEquals(node, root))
         {
             var temp = $"@__trulic_r{frame.Temps++}";
             var text = DecisionValue(handled);
@@ -484,7 +484,7 @@ internal sealed partial class ExpressionEmitSession
     private static bool DirectBoolean(CoreDecision decision)
     {
         var live = LiveBranches(decision);
-        if (decision.Handling is not null || decision.Scrutinees.Length != 1 || decision.Branches.Length != 2 || live.Count != 2
+        if (decision.Handled is not null || decision.Scrutinees.Length != 1 || decision.Branches.Length != 2 || live.Count != 2
             || decision.Scrutinees[0].Local.Type?.Identity is not BoundTypeIdentity.BuiltIn { Name: "Boolean" })
             return false;
         var values = new HashSet<string>(StringComparer.Ordinal);
@@ -510,7 +510,7 @@ internal sealed partial class ExpressionEmitSession
         foreach (var scrutinee in decision.Scrutinees)
         {
             var name = NextMatchTemp(decision.Kind == CoreDecisionKind.Match ? "subject" : "column");
-            var heldType = decision.Handling is null ? scrutinee.Local.Type : null;
+            var heldType = decision.Handled is null ? scrutinee.Local.Type : null;
             var value = Value(scrutinee.Value);
             // A scalar of an alias every branch tests below the alias is held as the scalar.
             if (heldType is not null && _typeAnalysis?.ResolveBaseType(heldType) is { AliasHops: > 0, Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar } resolved
@@ -520,13 +520,13 @@ internal sealed partial class ExpressionEmitSession
                     value = Unwrapped(value);
                 heldType = scalar;
             }
-            var type = decision.Handling is { } handling ? HandledSubjectType(handling)
+            var type = decision.Handled is { } handling ? HandledSubjectType(handling)
                 : heldType is { } own ? Spelled(own)
                 : UntypedFragment;
-            if (decision.Handling is null && scrutinee.Local.Type?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
+            if (decision.Handled is null && scrutinee.Local.Type?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
                 value = $"((long)({value}))";
             subjects.Add(new OrderedSubject(type, name, value,
-                HandlingIntentMergeStatement(decision.Handling is { SubjectEmits: true }, name)));
+                HandlingIntentMergeStatement(decision.Handled is { SubjectEmits: true }, name)));
             held.Add(new Held(name, heldType));
         }
         return new CoreStaged(branchId, subjects, live, new DecisionScope(decision, held));

@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 /// <para><strong>Rationale:</strong></para>
 /// <para>What an operator over two built-in scalars denotes, and which names are
 /// numbers. Which scalar fills which slot is the conversion lattice&apos;s
-/// (ConversionLatticePolicy), which the typing pass reads. ExpressionTypes
+/// (ConversionLatticePolicy), which the typing pass reads. The typing pass
 /// keeps the questions it shares with the rest of the compiler (which names
 /// are temporal, which are aggregates) and asks this policy for the answer
 /// once a pair is known to be its business. The prose of every refusal stays

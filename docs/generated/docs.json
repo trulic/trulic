@@ -162044,7 +162044,7 @@
           "outcomes": 5
         }
       ],
-      "rationale": "What an operator over two built-in scalars denotes, and which names are\nnumbers. Which scalar fills which slot is the conversion lattice's\n(ConversionLatticePolicy), which the typing pass reads. ExpressionTypes\nkeeps the questions it shares with the rest of the compiler (which names\nare temporal, which are aggregates) and asks this policy for the answer\nonce a pair is known to be its business. The prose of every refusal stays\nin C#; this module decides only which type an operator denotes. Compiled\ninto Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
+      "rationale": "What an operator over two built-in scalars denotes, and which names are\nnumbers. Which scalar fills which slot is the conversion lattice's\n(ConversionLatticePolicy), which the typing pass reads. The typing pass\nkeeps the questions it shares with the rest of the compiler (which names\nare temporal, which are aggregates) and asks this policy for the answer\nonce a pair is known to be its business. The prose of every refusal stays\nin C#; this module decides only which type an operator denotes. Compiled\ninto Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
       "imports": [],
       "tags": [],
       "types": [],

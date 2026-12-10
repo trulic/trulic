@@ -13,7 +13,7 @@ internal sealed partial class CoreLowerer
     {
         var origin = CoreOrigin.Of(match);
         var outer = _scope.HandlingSubject;
-        _scope.HandlingSubject = match.Handling is null ? null : HirBinder.Unwrap(match.Subject).Syntax;
+        _scope.HandlingSubject = match.Handled is null ? null : HirBinder.Unwrap(match.Subject).Syntax;
         CoreExpr subject;
         try
         {
@@ -23,7 +23,7 @@ internal sealed partial class CoreLowerer
         {
             _scope.HandlingSubject = outer;
         }
-        var handling = match.Handling is { } written ? HandlingOf(written) : null;
+        var handling = match.Handled is { } written ? HandlingOf(written) : null;
         var scrutinee = Declare("match", subject.Type, CoreLocalKind.Scrutinee, key: null);
         var value = new CoreLocalRef(origin, scrutinee.Type, scrutinee);
         var live = match.Syntax is MatchExpr writtenMatch
@@ -32,7 +32,7 @@ internal sealed partial class CoreLowerer
         var branches = match.Arms.Select((arm, index) =>
         {
             using var frame = _scope.Push();
-            var (test, bindings) = match.Handling is { } form && handling is not null
+            var (test, bindings) = match.Handled is { } form && handling is not null
                 ? HandledArm(arm.Pattern, value, form, handling)
                 : Test(arm.Pattern, value);
             var guard = arm.Guard is null ? null : LowerExpr(arm.Guard);

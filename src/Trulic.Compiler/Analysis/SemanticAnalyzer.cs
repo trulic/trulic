@@ -1491,11 +1491,10 @@ public sealed class SemanticAnalyzer
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
             : new SymbolTable("");
-        var annotated = TransitionTargets.Annotate(modules, modules, writtenAnalyses);
         if (config?.Complexity?.Max is { } maximum)
-            for (var i = 0; i < annotated.Count; i++)
+            for (var i = 0; i < modules.Count; i++)
             {
-                var module = annotated[i];
+                var module = modules[i];
                 if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
                     AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ComplexityCeiling(
@@ -1525,7 +1524,7 @@ public sealed class SemanticAnalyzer
         }
 
         analysed = new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
-            moduleDiagnostics, annotated) { Analyses = writtenAnalyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir };
+            moduleDiagnostics, modules) { Analyses = writtenAnalyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir };
         return analysed;
     }
 

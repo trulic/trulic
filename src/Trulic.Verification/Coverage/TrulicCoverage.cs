@@ -362,7 +362,8 @@ public static class TrulicCoverage
                         CallRuns: (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)calls
                             .Select(item => (item.Call, row.CallTaken[item.Index])).ToArray());
                 }).Where(r => r.Calls.Count > 0).ToList();
-                var plain = owner.Arrows.Where(TransitionOwners.IsPlain).Select(a => a.Location).ToHashSet();
+                var cases = TransitionTargets.EnteredCasesOf(analysis);
+                var plain = owner.Arrows.Where(arrow => TransitionOwners.IsPlain(arrow, cases)).Select(a => a.Location).ToHashSet();
                 var lines = new LineAccumulator();
                 foreach (var site in decisions)
                     foreach (var outcome in site.Outcomes)

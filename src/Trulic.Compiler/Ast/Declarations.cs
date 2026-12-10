@@ -247,10 +247,8 @@ public record TransitionsBlock(
             ? InitRecord?.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed)?.Value
             : null;
 
-    internal string? SeededCase { get; init; }
-
     public string? StartStateOf(Func<AstNode, string?>? entered) =>
-        InitState ?? SeededCase ?? (SeedValue() is { } value ? entered?.Invoke(value) ?? SpelledCase(value) : null);
+        InitState ?? (SeedValue() is { } value ? entered?.Invoke(value) ?? SpelledCase(value) : null);
 
     internal static string? SpelledCase(AstNode value) => value switch
     {

@@ -411,7 +411,7 @@ public sealed partial class CoreLowererTests
 
         Assert.Equal("match (match#1 = n#0) { match#1 == 0 => { zero }; match#1 == 1 => { one }; _ => { many } }", CoreText.Of(decision));
         Assert.Equal([false, false, true], decision.Branches.Select(branch => branch.IsDefault));
-        Assert.Null(decision.Handling);
+        Assert.Null(decision.Handled);
     }
 
     [Fact]
@@ -425,7 +425,7 @@ public sealed partial class CoreLowererTests
             + "match#1 is error && match#1.error is MathError.Bad let why#2 = match#1.error.Bad[0:Why] => { (-2) }; "
             + "match#1 is ok let v#3 = match#1.ok => { v#3 } }",
             CoreText.Of(decision));
-        var handling = Assert.IsType<CoreHandling>(decision.Handling);
+        var handling = Assert.IsType<CoreHandling>(decision.Handled);
         Assert.Equal("Integer", handling.Success?.Type.Format());
         Assert.Equal("MathError", handling.Errors?.Type.Format());
         Assert.Equal(["DivideByZero", "Bad"], handling.Kinds.ToArray());
@@ -751,7 +751,7 @@ public sealed partial class CoreLowererTests
 
         var decision = Assert.Single(CoreWalk.DescendantsAndSelf(Lower(source)).OfType<CoreDecision>());
 
-        Assert.NotNull(decision.Handling);
+        Assert.NotNull(decision.Handled);
         Assert.Equal(
             [
                 "match#{0} is error && match#{0}.error is DaylightSavingFault.SkippedByDaylightSaving",
@@ -1096,9 +1096,9 @@ public sealed partial class CoreLowererTests
             }
             """;
         var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Clamp")));
-        Assert.NotNull(decision.Handling);
-        Assert.Equal(2, decision.Handling!.Owners.Length);
-        Assert.Equal<string?>(["LowError", "HighError"], decision.Handling.Owners.Select(o => o.Errors?.Type.Name));
+        Assert.NotNull(decision.Handled);
+        Assert.Equal(2, decision.Handled!.Owners.Length);
+        Assert.Equal<string?>(["LowError", "HighError"], decision.Handled.Owners.Select(o => o.Errors?.Type.Name));
 
         var lowAll = Assert.IsType<CoreAll>(decision.Branches[0].Test);
         var lowCase = Assert.IsType<CoreCaseTest>(lowAll.Tests[1]);

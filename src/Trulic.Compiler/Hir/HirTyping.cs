@@ -51,12 +51,6 @@ internal sealed partial class HirTyping
 
     private readonly Dictionary<AstNode, string> _conditions = new(ByReference.Instance);
 
-    private bool? _unmarked;
-
-    private bool Unmarked => _unmarked ??= !ExpressionRootEnumerator.Enumerate(_module, _analysis.BuiltOver).Any(root => Marked(root.Node));
-
-    private static bool Marked(AstNode node) =>
-        node is MatchExpr { Handling: not null } || AstWalk.Children(node).Any(Marked);
     private readonly Dictionary<AstNode, Dictionary<string, BoundType?>> _rootNames = new(ByReference.Instance);
 
     private readonly Dictionary<AstNode, (FunctionDecl Function, ForallBlock Block)> _forallRoots = new(ByReference.Instance);
@@ -5174,19 +5168,11 @@ internal sealed partial class HirTyping
             var outerDead = _deadArm;
             typer._keepsOption.Add(match.Subject);
             var subject = Value(match.Subject, env, null);
-            var form = match.Handling;
-            var errors = form is not null
-                ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule)
-                : null;
+            var form = HandlingOf(match);
+            var errors = form is not null ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule) : null;
             if (form is not null)
-                _typed.RecordHandling(match, form);
-            if (form is not null && subject is not null && errors is not null)
-                _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, errors], match.Subject.Location));
-            else if (form is null && typer.Unmarked && UnmarkedHandling(match) is { } unmarked)
             {
-                form = unmarked;
-                errors = _analysis.BindTypeIn(unmarked.Errors, unmarked.ErrorsModule);
-                _typed.RecordHandling(match, unmarked);
+                _typed.RecordHandling(match, form);
                 if (subject is not null && errors is not null)
                     _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, errors], match.Subject.Location));
             }
@@ -5255,7 +5241,7 @@ internal sealed partial class HirTyping
                 MapsAtJoin(typedBodies, match, expected);
         }
 
-        private RejectionHandling? UnmarkedHandling(MatchExpr match)
+        private RejectionHandling? HandlingOf(MatchExpr match)
         {
             if (match.Subject is not (CallExpr or ItExpr))
                 return null;

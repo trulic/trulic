@@ -356,14 +356,15 @@ internal sealed partial class HirBinder
     private BoundMatch BindMatch(MatchExpr match, BoundType? type)
     {
         var subject = BindExpr(match.Subject);
-        var handling = _facts.HandlingOf(match) ?? match.Handling;
+        var decision = MatchArmSubsumption.DecisionOf(match, _analysis);
+        var handling = decision.Handled;
         var subjectType = Unwrap(subject).Type;
         var arms = match.Arms.Select(arm => Register(new BoundMatchArm(
             arm,
             BindPattern(arm.Pattern, subjectType, handling),
             arm.Guard is null ? null : BindExpr(arm.Guard),
             BindExpr(arm.Body)))).ToImmutableArray();
-        return new BoundMatch(match, type, subject, arms, handling, match.SubjectIsBoolean, match.SubjectIsScalar);
+        return new BoundMatch(match, type, subject, arms, decision);
     }
 
     private BoundBlock BindBlock(Block block) => (BoundBlock)Unwrap(BindExpr(block));

@@ -292,7 +292,7 @@ internal sealed record CoreDecision(
     CoreDecisionKind Kind,
     ImmutableArray<CoreScrutinee> Scrutinees,
     ImmutableArray<CoreBranch> Branches,
-    CoreHandling? Handling) : CoreExpr(Origin, Type);
+    CoreHandling? Handled) : CoreExpr(Origin, Type);
 
 internal enum CoreDecisionKind
 {

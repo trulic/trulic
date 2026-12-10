@@ -369,7 +369,7 @@ internal sealed partial class HirBinder
             arrow.TargetVariant is null ? null : BindExpr(arrow.TargetVariant),
             arrow.Guard is null ? null : BindExpr(arrow.Guard),
             BindChecks(arrow.Checks), BindFieldInits(arrow.WithUpdates), [.. arrow.Fulfills],
-            arrow.StatedRationale, arrow.EnteredCase, arrow.FromInit, arrow.FromAny));
+            arrow.StatedRationale, arrow.FromInit, arrow.FromAny));
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>

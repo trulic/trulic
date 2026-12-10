@@ -1084,6 +1084,7 @@ internal static class MutationVariantGenerator
         var targetFqn = $"{ctx.Module.Name}.{name}";
         var domain = stateUnion is null ? null : SingleDomainNamed(ctx, stateUnion);
 
+        var cases = TransitionTargets.EnteredCasesOf(ctx.Analysis);
         var chained = new HashSet<TransitionEntry>();
         foreach (var entry in transitions.Entries)
             if (TransitionChains.IsGuarded(entry) || entry.OtherwiseRejects is not null)
@@ -1102,7 +1103,7 @@ internal static class MutationVariantGenerator
             {
                 var arrow = entry.Arrows[i];
                 if (domain is not null && arrow.TargetVariant is { } target
-                    && (chained.Contains(entry) || !TransitionChains.IsPlain(arrow)))
+                    && (chained.Contains(entry) || !TransitionChains.IsPlain(arrow, cases: cases)))
                     AddArrowTargetSwap(ctx, domain, arrow, target, targetFqn);
 
                 if (arrow.Guard is { } guard)
@@ -1120,7 +1121,7 @@ internal static class MutationVariantGenerator
                 {
                     if (!ShareASource(entry.Arrows[j], arrow))
                         continue;
-                    if (TransitionChains.IsPlain(arrow) && TransitionChains.IsPlain(entry.Arrows[j]))
+                    if (TransitionChains.IsPlain(arrow, cases: cases) && TransitionChains.IsPlain(entry.Arrows[j], cases: cases))
                         break;
                     var arrows = new List<TransitionArrow>(entry.Arrows);
                     (arrows[i], arrows[j]) = (arrows[j], arrows[i]);

@@ -141,7 +141,7 @@ internal sealed class BoundModule
     }
 
     /// <summary>The rejection handling of a <c>match</c> over a call that rejects, or null when its arms take values.</summary>
-    public RejectionHandling? HandlingOf(MatchExpr match) => (Node(match) as BoundMatch)?.Handling;
+    public RejectionHandling? HandlingOf(MatchExpr match) => (Node(match) as BoundMatch)?.Handled;
 
     /// <summary>The function a receiver call such as <c>n.Double()</c> names, with the arguments it passes in the
     /// function's parameter order, the receiver first; null when <paramref name="call"/> is not a receiver call of a
@@ -163,7 +163,7 @@ internal sealed class BoundModule
     /// <summary>Whether the unguarded arms of <paramref name="match"/> take every value of its subject, given the cases
     /// of the union it meets.</summary>
     public bool ClosedByUnguardedArms(
-        MatchExpr match, IReadOnlyCollection<string>? subjectVariants, MatchArmSubsumption.CoverageDomain? subjectDomain = null)
+        MatchExpr match, IReadOnlyCollection<string>? subjectVariants, CoverageDomain? subjectDomain = null)
     {
         return MatchArmSubsumption.ClosedByUnguardedArms(
             match, subjectVariants, subjectIsBoolean: false,

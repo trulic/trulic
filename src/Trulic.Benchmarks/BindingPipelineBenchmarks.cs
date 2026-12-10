@@ -11,7 +11,7 @@ namespace Trulic.Benchmarks;
 /// <summary>Parse, analyze and emit two existing fixtures with executable roots wider than three bindings.</summary>
 [MemoryDiagnoser]
 [ShortRunJob]
-public class BoundSitesPipelineBenchmarks
+public class BindingPipelineBenchmarks
 {
     private const string ParserPath = "src/Trulic.Compiler.Tests/CodeGen/Snapshots/parser.trulic";
     private const string OrdersPath = "examples/Orders.trulic";
