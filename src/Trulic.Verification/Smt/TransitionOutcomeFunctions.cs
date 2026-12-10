@@ -85,6 +85,14 @@ internal static class TransitionOutcomeFunctions
         if (owner.Command is { } command) parameters.AddRange(command.Params);
         else parameters.Add(new ParamDecl("__fact", owner.Facts!.Union, [], at));
 
+        // A guard, check or update reads a host field bare, as `Cap`, and the projection takes the host as
+        // `self`: each field a parameter does not shadow is bound to the field of `self`, so the written node
+        // reads the field in the encoder and in the typed IR alike.
+        List<AstNode> HostFields() => owner.Command?.IsCreation == true ? [] : [.. fields
+            .Where(field => parameters.All(parameter => !string.Equals(parameter.Name, field.Name, StringComparison.Ordinal)))
+            .Select(field => (AstNode)new LetStatement(field.Name, null,
+                new MemberAccessExpr(new IdentifierExpr("self", Synthetic()), field.Name, Synthetic()), Synthetic()))];
+
         var dependencies = new List<FunctionDecl>();
         FunctionDecl? delegated = null;
         if (owner.Command is { } decorated && decorated.Arrows.Any(arrow => arrow.Inherited))
@@ -159,7 +167,7 @@ internal static class TransitionOutcomeFunctions
                 [state, .. owner.Command!.Params.Take(delegated.Params.Count - 1)
                     .Select(parameter => (AstNode)new IdentifierExpr(parameter.Name, Synthetic()))], Synthetic()), body, False(), Synthetic());
         var function = new FunctionDecl(FunctionKind.Pure, owner.Target[(module.Name.Length + 1)..], parameters,
-            TypeRef.Simple("Boolean"), null, [], [], [], new Block([], body, at), null, [], at);
+            TypeRef.Simple("Boolean"), null, [], [], [], new Block(HostFields(), body, at), null, [], at);
         return new Projection(owner, function, keys, conditions, dependencies);
     }
 

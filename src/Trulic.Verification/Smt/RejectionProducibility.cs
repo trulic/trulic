@@ -34,7 +34,7 @@ internal static class RejectionProducibility
 
         var allCheckConds = new List<AstNode>(fn.Checks.Count);
         var targetCheckIndices = new List<int>();
-        var constructions = RejectionConstructions.For(fn, hir.Analysis.RejectionScope);
+        var constructions = RejectionConstructions.For(fn, hir.Analysis.RejectionScope, hir);
         bool Constructs(AstNode? node) => constructions.IdentityOf(node) == target.Identity;
         for (var i = 0; i < fn.Checks.Count; i++)
         {

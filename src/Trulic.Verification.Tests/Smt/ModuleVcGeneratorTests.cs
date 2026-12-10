@@ -485,6 +485,50 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.Contains("symbolic", rcVcs[0].Message);
     }
 
+    /// <summary>
+    /// A rejection head written bare, as `ZeroDivisor` or `Bad(b)`, names the
+    /// case of the function's channel as the qualified head does: with no row
+    /// witnessing it, its path condition still makes it producible, never a
+    /// dead member.
+    /// </summary>
+    [Theory]
+    [InlineData("check b != 0 rejects ZeroDivisor", "")]
+    [InlineData("check b != 0 rejects DivError.ZeroDivisor", "")]
+    [InlineData("", "if (b == 0) {\n    reject ZeroDivisor;\n  }")]
+    [InlineData("", "if (b == 0) {\n    reject DivError.ZeroDivisor;\n  }")]
+    [InlineData("check b != 0 rejects Bad(b)", "")]
+    [InlineData("check b != 0 rejects DivError.Bad(b)", "")]
+    public void RejectionCompleteness_ABareHead_IsProducible_NotDead(string check, string body)
+    {
+        var source = $$"""
+            module Test.Rejection
+
+            error DivError {
+              ZeroDivisor
+              Bad(Code: Integer)
+            }
+
+            pure SafeDiv(a: Integer, b: Integer): Integer
+              rejects DivError
+              {{check}}
+            {
+              {{body}}
+              return a + b;
+            }
+            """;
+        // No row witnesses the member, which the build reports (TRULIC3002);
+        // the claim is still decided from the path that constructs it.
+        var module = TrulicParser.Parse(source);
+        var written = check.Contains("Bad", System.StringComparison.Ordinal) ? "Bad" : "ZeroDivisor";
+
+        var output = ModuleVcGenerator.Run([module], ["t.trulic"]);
+
+        var member = Assert.Single(output.Results, r => r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.Message?.Contains($"`{written}`", System.StringComparison.Ordinal) == true);
+        Assert.Equal(VerificationState.Verified, member.State);
+        Assert.Contains("symbolic", member.Message, System.StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RejectionCompleteness_DeadVariant_Fails()
     {

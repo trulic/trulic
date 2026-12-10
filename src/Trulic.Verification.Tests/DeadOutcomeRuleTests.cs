@@ -194,6 +194,52 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         Assert.EndsWith("Make the last `if` unconditional, then remove the dead code.", diagnostic.Help);
     }
 
+    /// <summary>
+    /// A transition guard reads a host field bare, as <c>Cap</c>, or through
+    /// <c>self</c>; either way it is the field, so the guard that compares
+    /// the field with itself never fails, and the `otherwise` it guards is
+    /// never taken.
+    /// </summary>
+    [Theory]
+    [InlineData("Cap")]
+    [InlineData("self.Cap")]
+    public void TransitionGuard_ReadingAHostField_HasItsDeadOutcomeReported(string cap)
+    {
+        var source = $$"""
+            module Test.Dead
+
+            error E {
+              Bad
+            }
+
+            union St {
+              Open
+              Closed
+            }
+
+            shape Acct {
+              Cap: Integer
+              Status: St
+
+              transitions on Status {
+                Close {
+                  Open => Closed when {{cap}} == {{cap}}
+                  otherwise rejects E.Bad
+                }
+              }
+            }
+            """.ReplaceLineEndings("\n");
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+
+        var findings = DeadOutcomeRule.Run([module]).Findings;
+
+        Assert.All(findings, finding => Assert.True(finding.IsTransitionOwner));
+        Assert.Equal("Guard0@18:27 Otherwise0@19:7",
+            string.Join(" ", findings.Select(f => $"{f.Key.Kind}{f.Key.OutcomeId}@{f.Key.Line}:{f.Key.Column}")));
+    }
+
     [Fact]
     public void Cleanup_AcceptsAnAlreadyRemovedDirectory()
     {

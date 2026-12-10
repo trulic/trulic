@@ -1749,15 +1749,15 @@ public sealed partial class ConjectureSampler
             IReadOnlyList<AstNode> arguments = receiverCall is var (_, receiverArguments) ? receiverArguments : call.Arguments;
             if (_equivalenceCalls is not null)
             {
-                var (qualifier, calleeName) = receiverCall is var (function, _)
-                    ? (function.Module, function.Name)
+                var (declaringModule, qualifier, calleeName) = receiverCall is var (function, _)
+                    ? (function.Module, (string?)null, function.Name)
                     : call.Target switch
                     {
-                        IdentifierExpr identifier => ((string?)null, identifier.Name),
-                        QualifiedIdentifierExpr qualified => (string.Join(".", qualified.Parts.Take(qualified.Parts.Count - 1)), qualified.Parts[^1]),
+                        IdentifierExpr identifier => ((string?)null, (string?)null, identifier.Name),
+                        QualifiedIdentifierExpr qualified => (null, string.Join(".", qualified.Parts.Take(qualified.Parts.Count - 1)), qualified.Parts[^1]),
                         _ => throw new InterpreterUnknownException("equivalence call target"),
                     };
-                return _equivalenceCalls.Evaluate(this, _frames.LastOrDefault() ?? _enclosing, qualifier, calleeName, arguments, env, foreign);
+                return _equivalenceCalls.Evaluate(this, _frames.LastOrDefault() ?? _enclosing, declaringModule, qualifier, calleeName, arguments, env, foreign);
             }
             var name = receiverCall is var (receiverFunction, _)
                 ? receiverFunction.Name

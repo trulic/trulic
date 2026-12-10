@@ -35,16 +35,17 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        /// <summary>A call of the function <paramref name="name"/>, named through <paramref name="qualifier"/> when
-        /// the call qualifies it, with <paramref name="arguments"/> in its parameter order.</summary>
-        public object Evaluate(Interpreter caller, FunctionDecl owner, string? qualifier, string name,
-            IReadOnlyList<AstNode> arguments, Dictionary<string, object> env, ModuleDecl? checkOwner)
+        /// <summary>A call of the function <paramref name="name"/> with <paramref name="arguments"/> in its parameter
+        /// order. The typed IR names the module that declares it as <paramref name="declaringModule"/> for a receiver
+        /// call; otherwise the call names it as written, through <paramref name="qualifier"/> when it qualifies it,
+        /// and the caller's imports resolve that name.</summary>
+        public object Evaluate(Interpreter caller, FunctionDecl owner, string? declaringModule, string? qualifier,
+            string name, IReadOnlyList<AstNode> arguments, Dictionary<string, object> env, ModuleDecl? checkOwner)
         {
             var callerModule = checkOwner?.Name ?? (_owners.TryGetValue(owner, out var declared) ? declared
                 : throw new InterpreterUnknownException("equivalence call has no declaring module"));
-            var declaredTarget = qualifier is null ? null : $"{qualifier}.{name}";
-            var target = declaredTarget is not null && _functions.ContainsKey(declaredTarget)
-                ? declaredTarget
+            var target = declaringModule is not null
+                ? $"{declaringModule}.{name}"
                 : _graph.Resolve(qualifier, name, callerModule);
             if (target is null || !_functions.TryGetValue(target, out var callee) || callee.Body is null || callee.Kind == FunctionKind.Extern)
                 throw new InterpreterUnknownException($"equivalence call `{name}` has no executable pure target");

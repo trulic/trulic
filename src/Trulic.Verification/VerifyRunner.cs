@@ -471,9 +471,9 @@ public static class VerifyRunner
         {
             if (input.Slot is not { Kind: BoundRowSlotKind.Parameter, Declared: { } declared } slot
                 || !string.Equals(declared.Name.Split('.')[^1], alias, StringComparison.Ordinal)
-                || LandingConstantJudge.ConstantOf(input.Value.Syntax, isDecimal: false) is not null)
+                || LandingConstantJudge.ConstantOf(input.Written, isDecimal: false) is not null)
                 continue;
-            return (input.Value.Syntax, slot.Name);
+            return (input.Written, slot.Name);
         }
         return null;
     }

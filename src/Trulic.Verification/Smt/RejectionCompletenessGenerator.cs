@@ -32,7 +32,7 @@ internal static class RejectionCompletenessGenerator
         {
             // An extern's channel is its host's, which no body produces.
             if (decl is not FunctionDecl { Rejects: not null } fn) continue;
-            var constructions = RejectionConstructions.For(fn, hir.Analysis.RejectionScope);
+            var constructions = RejectionConstructions.For(fn, hir.Analysis.RejectionScope, hir);
             var family = new List<(ModuleVcSubject Subject, string Identity)>();
             foreach (var entry in constructions.Channels.Entries)
             {
@@ -215,7 +215,7 @@ internal static class RejectionCompletenessGenerator
         if (node is null)
             return;
 
-        if ((node is QualifiedIdentifierExpr { Parts.Count: >= 2 }
+        if ((node is QualifiedIdentifierExpr { Parts.Count: >= 2 } or IdentifierExpr
                 || node is ConstructExpr construct
                     && (construct.Type.Name.Contains('.') || !shapeEntityNames.Contains(construct.Type.Name)))
             && constructions.IdentityOf(node) is { } identity)
