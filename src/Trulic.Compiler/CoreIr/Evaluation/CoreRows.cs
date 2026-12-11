@@ -672,6 +672,8 @@ internal sealed partial class CoreInterpreter
         {
             if (CoreEvaluationRefusal.Within(refusal) is { } inner)
                 throw inner;
+            if (IsEvaluatorFault(refusal))
+                throw new CoreEvaluationRefusal($"the evaluator failed with {refusal.GetType().Name}: {refusal.Message}");
             ctx.Unverified($"{label} states a value the slot refused: " + refusal.Message);
             return false;
         }
