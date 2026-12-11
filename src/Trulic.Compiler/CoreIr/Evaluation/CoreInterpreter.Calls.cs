@@ -41,7 +41,8 @@ internal sealed partial class CoreInterpreter
                     : throw Refuse(call, $"a call that passes the capability {capability} its caller does not hold");
             }
         }
-        return InvokeBody(function, arguments, capabilities);
+        var returned = InvokeBody(function, arguments, capabilities);
+        return frame.UnwrapsCalls ? SuccessOf(function, returned, call) : returned;
     }
 
     /// <summary>A call through the function's public entry: an entry-checked function walks its parameters first.</summary>
@@ -328,11 +329,7 @@ internal sealed partial class CoreInterpreter
                 check, syntax.Name, syntax.BaseType, allowInference: true,
                 rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, syntax.Name, scope)))
             .ToList();
-        var inline = syntax.Checks
-            .Select(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form && check.RejectsExpr is not ConstructExpr ? form.Variant : null)
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+        var inline = InlineVariantsOf(syntax.Checks);
         var stringBase = module.Analysis.BindType(syntax.BaseType) is { } baseType
             && Resolve(baseType, module.Analysis)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" } };
         var info = new AliasInfo
@@ -433,6 +430,28 @@ internal sealed partial class CoreInterpreter
     private static EvaluatedInlineRejection InlineRejection(AliasInfo alias, string variant) =>
         new(alias.Key, variant, alias.InlineVariants.ToList().IndexOf(variant), $"{alias.FullName}+Variants+{variant}", message: null);
 
+    /// <summary>A kind a record's check declares inline, as its emitted nested <c>Rejection</c> type holds it.</summary>
+    private static EvaluatedInlineRejection InlineRejection(RecordInfo record, string variant) =>
+        new(record.Key, variant, record.InlineVariants.ToList().IndexOf(variant), $"{record.FullName}+Variants+{variant}", message: null);
+
+    /// <summary>The kinds <paramref name="checks"/> declare inline: a bare name no owner qualifies, in the order they
+    /// first appear.</summary>
+    private static List<string> InlineVariantsOf(IEnumerable<CheckClause> checks) =>
+        checks
+            .Select(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form && check.RejectsExpr is not ConstructExpr ? form.Variant : null)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>The record <paramref name="owner"/> names when it declares <paramref name="variant"/> inline.</summary>
+    private RecordInfo? RecordDeclaringInline(BoundType owner, string variant, Frame frame, CoreNode at) =>
+        (BaseOf(owner, frame.Analysis) ?? owner) is { Identity: BoundTypeIdentity.Declared declared, TypeArguments.Count: 0 }
+        && _program.Declaration(declared.ModuleName, declared.Name) is { Decl: CoreRecordDecl }
+        && RecordOf(owner, frame.Analysis, at) is { } record
+        && record.InlineVariants.Contains(variant)
+            ? record
+            : null;
+
     /// <summary>The kinds the body's function takes through its channels where a landing is made.</summary>
     private static IReadOnlyList<RejectionKind> AcceptedAt(Frame frame, CheckedType? type, ModuleDecl module)
     {
@@ -511,6 +530,9 @@ internal sealed partial class CoreInterpreter
 
         public required IReadOnlyList<string> FieldNames { get; init; }
 
+        /// <summary>The kinds the record's checks declare inline, in the order they first appear.</summary>
+        public IReadOnlyList<string> InlineVariants { get; init; } = [];
+
         public required IReadOnlyList<CheckFailureDescriptor> Failures { get; init; }
 
         /// <summary>An entity's identity fields as indices, when it declares or infers any (<c>EntityIdentityAnalyzer</c>).</summary>
@@ -524,14 +546,16 @@ internal sealed partial class CoreInterpreter
     internal RecordInfo RecordOf(BoundType type, ModuleAnalysis analysis, CoreNode at)
     {
         var resolved = BaseOf(type, analysis) ?? type;
-        if (resolved.Identity is not BoundTypeIdentity.Declared declared || resolved.TypeArguments.Count > 0)
-            throw Refuse(at, $"the record {type.Type.Name} is no declared record of no type arguments");
+        if (resolved.Identity is not BoundTypeIdentity.Declared declared)
+            throw Refuse(at, $"the record {type.Type.Name} is no declared record");
         var key = $"{declared.ModuleName}.{declared.Name}";
         if (_records.TryGetValue(key, out var known))
-            return known;
+            return known.Core.TypeParameters.Length == resolved.TypeArguments.Count
+                ? known
+                : throw Refuse(at, $"{key} is no record of {resolved.TypeArguments.Count} type parameter(s)");
         var (module, decl) = _program.Declaration(declared.ModuleName, declared.Name) ?? throw Refuse(at, $"the record {key} has no core IR");
-        if (decl is not CoreRecordDecl core || core.TypeParameters.Length > 0)
-            throw Refuse(at, $"{key} is no record of no type parameters");
+        if (decl is not CoreRecordDecl core || core.TypeParameters.Length != resolved.TypeArguments.Count)
+            throw Refuse(at, $"{key} is no record of {resolved.TypeArguments.Count} type parameter(s)");
         AstNode syntax = module.Syntax.Declarations.FirstOrDefault(each => each switch
         {
             ShapeDecl shape => shape.Name == core.Name,
@@ -560,6 +584,7 @@ internal sealed partial class CoreInterpreter
             Identity = syntax is EntityDecl identified && EntityIdentityAnalyzer.IdentityFieldsOf(identified) is { Count: > 0 } identity
                 ? identity.Select(name => core.Fields.ToList().FindIndex(field => field.Name == name)).ToList()
                 : null,
+            InlineVariants = InlineVariantsOf(checks),
             Failures = checks
                 .Select(check => CheckFailureDescriptor.Of(check, core.Name, subjectType: null, allowInference: true,
                     rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, core.Name, scope)))
@@ -568,6 +593,15 @@ internal sealed partial class CoreInterpreter
         _records[key] = info;
         return info;
     }
+
+    /// <summary>The type of field <paramref name="index"/> of the record <paramref name="type"/>, which
+    /// <paramref name="info"/> describes: the declared type, or for a generic record the type its type arguments give,
+    /// read where <paramref name="type"/> is.</summary>
+    internal (BoundType? Type, ModuleAnalysis Analysis) FieldTypeOf(RecordInfo info, BoundType type, int index, ModuleAnalysis analysis) =>
+        info.Core.TypeParameters.Length > 0 && BaseOf(type, analysis) is { } generic
+            && analysis.MemberTypeOf(generic, info.FieldNames[index]) is { } given
+            ? (given, analysis)
+            : (info.Core.Fields[index].Type, info.Module.Analysis);
 
     private object? RecordValue(CoreRecord record, Frame frame)
     {
@@ -592,7 +626,8 @@ internal sealed partial class CoreInterpreter
                     ? Eval(fallback, new Frame(info.Module, CoreProgram.FrameSizeOf(info.Core.Locals)))
                     : throw Refuse(record, $"the record {info.Key} is built without {info.FieldNames[i]}");
             }
-            values[i] = Settle(values[i], info.Core.Fields[i].Type, info.Module.Analysis);
+            var (fieldType, fieldAnalysis) = FieldTypeOf(info, type, i, frame.Analysis);
+            values[i] = Settle(values[i], fieldType, fieldAnalysis);
         }
         object? built;
         var accepted = record.Recheck.Failure == CoreCheckFailure.RejectsToCaller
@@ -607,7 +642,7 @@ internal sealed partial class CoreInterpreter
             catch (RecordValidationException failed) when (failed.Rejection is { } kind && Accepts(accepted, kind))
             {
                 _observer?.ValueCheckCarried(failed);
-            throw new LandingRejectionException(kind, failed);
+                throw new LandingRejectionException(kind, failed);
             }
         }
         else
@@ -662,7 +697,7 @@ internal sealed partial class CoreInterpreter
         if (RejectionForms.Resolve(written.RejectsExpr) is not { } form)
             return null;
         if (written.RejectsExpr is not ConstructExpr && form.Owner is null)
-            throw Refuse(info.Core.Checks[index], $"the record {info.Key} rejects with a kind of its own");
+            return InlineRejection(info, form.Variant);
         return Eval(info.Core.Checks[index].Rejects, RecordCheckFrame(info, values));
     }
 
@@ -673,7 +708,8 @@ internal sealed partial class CoreInterpreter
     {
         var receiver = Eval(update.Receiver, frame) as EvaluatedRecord
             ?? throw Refuse(update, "an update of a value that is no record");
-        var info = RecordOf(update.Type ?? update.Receiver.Type ?? throw Refuse(update, "an update of no type"), frame.Analysis, update);
+        var updated = update.Type ?? update.Receiver.Type ?? throw Refuse(update, "an update of no type");
+        var info = RecordOf(updated, frame.Analysis, update);
         var values = (object?[])receiver.Values.Clone();
         foreach (var field in update.Updates)
         {
@@ -691,7 +727,8 @@ internal sealed partial class CoreInterpreter
             {
                 value = Rebuilt(field.Value, frame, linesAtLeaves);
             }
-            values[index] = Settle(value, info.Core.Fields[index].Type, info.Module.Analysis);
+            var (fieldType, fieldAnalysis) = FieldTypeOf(info, updated, index, frame.Analysis);
+            values[index] = Settle(value, fieldType, fieldAnalysis);
         }
         var built = receiver.With(values);
         switch (update.Recheck.Failure)
@@ -709,7 +746,7 @@ internal sealed partial class CoreInterpreter
                 catch (RecordValidationException failed) when (failed.Rejection is { } kind && Accepts(accepted, kind))
                 {
                     _observer?.ValueCheckCarried(failed);
-            throw new LandingRejectionException(kind, failed);
+                    throw new LandingRejectionException(kind, failed);
                 }
                 return built;
             default:
@@ -836,6 +873,8 @@ internal sealed partial class CoreInterpreter
             return InlineRejection(AliasOf(owner, construct), construct.Case);
         if (construct.Payload.Length == 0 && BuiltInCase(owner, construct.Case, frame) is { } builtIn)
             return builtIn;
+        if (construct.Payload.Length == 0 && RecordDeclaringInline(owner, construct.Case, frame, construct) is { } record)
+            return InlineRejection(record, construct.Case);
         var union = UnionOf(owner, frame.Analysis, construct) ?? throw Refuse(construct, $"the case {construct.Case} of a built-in owner");
         var index = union.Variants.ToList().FindIndex(variant => variant.Name == construct.Case);
         if (index < 0)
@@ -898,6 +937,8 @@ internal sealed partial class CoreInterpreter
             throw Refuse(at, $"the member {name} has no owner");
         if (Resolve(owner, frame.Analysis) is { AliasHops: > 0, Base.Identity: BoundTypeIdentity.BuiltIn })
             return InlineRejection(AliasOf(owner, at), name);
+        if (RecordDeclaringInline(owner, name, frame, at) is { } record)
+            return InlineRejection(record, name);
         var resolved = BaseOf(owner, frame.Analysis) ?? owner;
         if (resolved.Identity is BoundTypeIdentity.Declared declared
             && _program.Declaration(declared.ModuleName, declared.Name) is { Decl: CoreEnum @enum } found)

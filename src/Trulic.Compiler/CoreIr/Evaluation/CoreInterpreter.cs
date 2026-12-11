@@ -43,7 +43,7 @@ internal sealed partial class CoreInterpreter
     internal static CoreEvaluationRefusal Refuse(string reason) => new(reason);
 
     internal static CoreEvaluationRefusal Refuse(CoreNode node, string reason) =>
-        new($"{reason} at {node.Origin.Location}");
+        new($"{reason} at line {node.Origin.Location.Line}, column {node.Origin.Location.Column}");
 
     // ── Frames ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -106,6 +106,10 @@ internal sealed partial class CoreInterpreter
 
         /// <summary>Whether the body is a row's: calls go through each function's entry.</summary>
         public bool InRow { get; set; }
+
+        /// <summary>Whether a call this frame makes gives its success value: a <c>forall</c> block reads a call of a
+        /// rejecting function as the value it returns, and a rejection says nothing about the binding.</summary>
+        public bool UnwrapsCalls { get; set; }
 
         public Dictionary<CoreExpr, object?>? Hoisted { get; set; }
 

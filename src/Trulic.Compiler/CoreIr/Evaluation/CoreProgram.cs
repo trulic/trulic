@@ -105,8 +105,10 @@ internal sealed class CoreProgram
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
             foreach (var declaration in module.Core.Declarations)
             {
-                _declarations[$"{module.Name}.{declaration.Name}"] = (module, declaration);
-                if (declaration is CoreFunction function && functionsByName.TryGetValue(function.Name, out var syntaxDecl))
+                // A type and a function can share a name, so the two live in tables of their own.
+                if (declaration is not CoreFunction function)
+                    _declarations[$"{module.Name}.{declaration.Name}"] = (module, declaration);
+                else if (functionsByName.TryGetValue(function.Name, out var syntaxDecl))
                     _functions[$"{module.Name}.{function.Name}"] = Describe(module, function, syntaxDecl);
             }
         }
@@ -156,6 +158,8 @@ internal sealed class CoreProgram
 
     public IEnumerable<CoreProgramFunction> Functions => _functions.Values;
 
+    /// <summary>The type declaration <paramref name="module"/> names <paramref name="name"/>; functions are under
+    /// <see cref="Function"/>.</summary>
     public (CoreProgramModule Module, CoreDecl Decl)? Declaration(string module, string name) =>
         _declarations.TryGetValue($"{module}.{name}", out var found) ? found : null;
 

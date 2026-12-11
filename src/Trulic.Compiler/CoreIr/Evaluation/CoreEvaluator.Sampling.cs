@@ -68,9 +68,8 @@ internal sealed partial class CoreEvaluator
     public object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at) =>
         _interpreter.Member(owner, name, module, at);
 
-    /// <inheritdoc cref="CoreInterpreter.DeclaringModule"/>
-    public CoreProgramModule? DeclaringModule(BoundType type, CoreProgramModule module) =>
-        _interpreter.DeclaringModule(type, module);
+    /// <inheritdoc cref="CoreInterpreter.SettleTo"/>
+    public object? Settle(object? value, BoundType? type, CoreProgramModule module) => _interpreter.SettleTo(value, type, module);
 }
 
 /// <summary>One binding of a <c>forall</c> block's binders: its <c>where</c> and its rows.</summary>

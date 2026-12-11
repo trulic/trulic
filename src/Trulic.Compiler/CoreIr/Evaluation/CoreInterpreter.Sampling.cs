@@ -34,6 +34,21 @@ internal interface ICoreRunObserver
 internal sealed record CoreValueCheckFailure(
     CheckedType Type, CheckClause Check, object? Value, CoreNode? Site, CoreProgramFunction? Function, Exception Thrown);
 
+/// <summary>A function a <c>forall</c> block calls rejected: the binding says nothing about the block.</summary>
+internal sealed class CoreForallRejectionException : Exception
+{
+    public CoreForallRejectionException(CoreProgramFunction function, object? rejection)
+        : base($"the function {function.Target} rejects")
+    {
+        Function = function;
+        Rejection = rejection;
+    }
+
+    public CoreProgramFunction Function { get; }
+
+    public object? Rejection { get; }
+}
+
 /// <summary>A <c>forall</c> block of a function: the function, the block's core IR, and its syntax.</summary>
 internal sealed class CoreForallScope
 {
@@ -98,7 +113,7 @@ internal sealed partial class CoreInterpreter
     {
         if (binders.Count != scope.Block.Binders.Length)
             throw Refuse(scope.Block, $"the block binds {scope.Block.Binders.Length} values, and {binders.Count} are given");
-        var frame = new Frame(scope.Function.Module, CoreProgram.FrameSizeOf(scope.Block.Locals));
+        var frame = new Frame(scope.Function.Module, CoreProgram.FrameSizeOf(scope.Block.Locals)) { UnwrapsCalls = true };
         for (var i = 0; i < binders.Count; i++)
             frame.Bind(scope.Block.Binders[i], binders[i]);
         return frame;
@@ -164,6 +179,9 @@ internal sealed partial class CoreInterpreter
             var verdict = new RowVerdict();
             var subjectType = function.Module.Analysis.BindType(
                 returnsResult ? ExternContracts.GetSuccessType(function.Syntax) : function.Syntax.ReturnType);
+            // The emitted body returns its value converted to the declared type, as C# widens a Decimal it returns
+            // as a Rational.
+            result = SettleTo(result, subjectType, function.Module);
             if (expectation.Value is { } expected)
                 Comparison(verdict, expected, written.EqualityValue, subjectType, expectation.Comparison, result, frame);
             else if (expectation.Items is { } items)
@@ -182,6 +200,21 @@ internal sealed partial class CoreInterpreter
             foreach (var collation in owned)
                 collation.Dispose();
         }
+    }
+
+    /// <summary>The success value of a call of <paramref name="function"/> a <c>forall</c> block makes: the value a
+    /// rejecting function returns, and the result an emitting one gives. A rejection throws
+    /// <see cref="CoreForallRejectionException"/>.</summary>
+    private static object? SuccessOf(CoreProgramFunction function, object? returned, CoreNode at)
+    {
+        if (function.Rejects)
+        {
+            var outcome = ResultOf(returned, at);
+            if (outcome.IsError)
+                throw new CoreForallRejectionException(function, outcome.Error);
+            returned = outcome.Value;
+        }
+        return function.Emits ? OutcomeOf(returned).Result : returned;
     }
 
     /// <summary>The verdict a row's expectation gives.</summary>
@@ -276,8 +309,9 @@ internal sealed partial class CoreInterpreter
         var values = new object?[info.FieldNames.Count];
         for (var i = 0; i < values.Length; i++)
         {
-            var fieldType = info.Core.Fields[i].Type;
-            values[i] = Settle(field(info.FieldNames[i], fieldType, info.Module), fieldType, info.Module.Analysis);
+            var (fieldType, fieldAnalysis) = FieldTypeOf(info, type, i, module.Analysis);
+            var fieldModule = ReferenceEquals(fieldAnalysis, info.Module.Analysis) ? info.Module : module;
+            values[i] = Settle(field(info.FieldNames[i], fieldType, fieldModule), fieldType, fieldAnalysis);
         }
         return Construct(info, values, at: at);
     }
@@ -287,9 +321,12 @@ internal sealed partial class CoreInterpreter
     internal object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at) =>
         MemberOfOwner(owner, name, at, new Frame(module, 1));
 
-    /// <summary>The module that declares <paramref name="type"/>'s base, as the program indexes it.</summary>
-    internal CoreProgramModule? DeclaringModule(BoundType type, CoreProgramModule module) =>
-        BaseOf(type, module.Analysis) is { Identity: BoundTypeIdentity.Declared declared }
-            ? _program.Module(declared.ModuleName)
-            : null;
+    /// <summary><paramref name="value"/> as a value of <paramref name="type"/>: a whole number or a decimal widened
+    /// to the number type <paramref name="type"/> names, as C# converts a value it returns or passes. A rational a
+    /// <c>Decimal</c> slot gets narrows exactly, or throws, as <c>toDecimalExact</c> does: only a program the checker
+    /// refuses (TRULIC2115) puts one there, and a sample of it reads the value as the slot's type.</summary>
+    internal object? SettleTo(object? value, BoundType? type, CoreProgramModule module) =>
+        value is Rational exact && BuiltInNameOf(type, module.Analysis) == "Decimal" && AliasHopsOf(type, module.Analysis) == 0
+            ? exact.ToDecimalExact()
+            : Settle(value, type, module.Analysis);
 }
