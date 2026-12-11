@@ -632,6 +632,7 @@ internal sealed partial class CoreInterpreter
         (long l, long r) => l.CompareTo(r),
         (decimal l, decimal r) => l.CompareTo(r),
         (Rational l, Rational r) => l.CompareTo(r),
+        (DateTimeOffset l, DateTimeOffset r) => l.CompareTo(r),
         (string l, string r) => TrulicOrdering.Compare(l, r),
         (EvaluatedObject l, _) => l.CompareTo(right),
         _ => throw Refuse(at, $"an ordering of a {Kind(left)} and a {Kind(right)}"),
