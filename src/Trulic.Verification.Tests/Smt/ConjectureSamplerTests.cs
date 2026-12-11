@@ -746,15 +746,14 @@ pure Zero(n: Integer): Integer
     }
 
     // ----------------------------------------------------------------------
-    // Unverified: interpreter cannot evaluate an unsupported construct.
+    // Unverified: the evaluator cannot run an unsupported construct.
     // ----------------------------------------------------------------------
 
     [Fact]
     public void Unverified_WhenBodyCallsUnknownFunction()
     {
-        // The interpreter throws InterpreterUnknownException when a call
-        // target isn't an in-module function. Routes through the outer
-        // try/catch and produces Unverified.
+        // The Core-IR evaluator refuses a call that runs host code. The
+        // refusal routes through the outer try/catch and produces Unverified.
         var r = Sample(@"
 module T
 
@@ -773,7 +772,7 @@ pure Bad(n: Integer): Integer
 
     // ----------------------------------------------------------------------
     // Multiple bindings, multiple assertions — exercises the per-binding
-    // sampling loop and the per-assertion EvaluateAssertion loop.
+    // sampling loop and the per-assertion loop.
     // ----------------------------------------------------------------------
 
     [Fact]
@@ -1252,16 +1251,13 @@ pure NegD(x: Decimal): Rational
     }
 
     // ----------------------------------------------------------------------
-    // Unverified: body has only a let-statement and no trailing expression
-    // — exercises the `block has no trailing value` path.
+    // A body that rejects every input leaves each row without a value to
+    // compare, so no sample reaches a row and the claim is refused.
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Unverified_OnUnsupportedStatementForm()
+    public void Refused_WhenTheBodyRejectsEveryInput()
     {
-        // `reject` is not handled by the interpreter — the conjecture
-        // sampler routes it to InterpreterUnknownException → Unverified.
-        // Note: the function rejects so we add the union.
         var r = Sample(@"
 module T
 
@@ -1278,16 +1274,17 @@ pure F(n: Integer): Integer
   reject F_Error.Bad;
 }
 ");
-        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Equal(ConjectureSampler.Decline.NoSampleReached, r.Declined);
     }
 
     // ----------------------------------------------------------------------
-    // Unverified: expression form not supported (e.g., a list literal in
-    // the conjecture body, which the interpreter doesn't evaluate).
+    // A list literal in the body runs on the Core-IR evaluator, as every form
+    // the emitted program runs does.
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Unverified_OnListExpressionInBody()
+    public void Verified_OnListExpressionInBody()
     {
         var r = Sample(@"
 module T
@@ -1300,7 +1297,7 @@ pure F(n: Integer): List<Integer>
   return [n];
 }
 ");
-        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
     }
 
     // ----------------------------------------------------------------------

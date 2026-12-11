@@ -43,7 +43,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     [InlineData("First + Second != total", VerificationState.Failed, CrossCheckKind.Confirmed)]
     [InlineData("First + Second == total, First < total", VerificationState.Verified, CrossCheckKind.Confirmed)]
     [InlineData("First + Second == total, First >= total", VerificationState.Failed, CrossCheckKind.Confirmed)]
-    [InlineData("First: total - 1, First + Second == total", VerificationState.Verified, CrossCheckKind.NotRun)]
+    [InlineData("First: total - 1, First + Second == total", VerificationState.Verified, CrossCheckKind.Confirmed)]
     public void ForallPredicate_CrossChecksTheResult(string pattern, VerificationState expected, CrossCheckKind expectedCheck)
     {
         WriteSource("split.trulic", $$"""
@@ -220,7 +220,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         41, 18, VerificationState.Failed)]
     [InlineData("First > 0", "",
         "(n) is { First: Consume(Positive { First: 1 }) }",
-        41, 25, VerificationState.Refused)]
+        41, 25, VerificationState.Verified)]
     [InlineData("First > 0", " where n == 0",
         "(n) is { First == 1 && FirstOf(n) == 7 }",
         17, 11, VerificationState.Refused)]
@@ -229,10 +229,10 @@ public class PropertyVerificationIntegrationTests : IDisposable
         23, 17, VerificationState.Verified)]
     [InlineData("IsPositive(First)", " where n == 1",
         "(n) is { First == 1 && FirstOf(n) == 1 }",
-        17, 11, VerificationState.Refused)]
+        17, 11, VerificationState.Verified)]
     [InlineData("Helper { V: First }.V > 0", "",
         "(n) is { First == 1 && Consume(Positive { First: 1 }) == 1 }",
-        41, 32, VerificationState.Refused)]
+        41, 32, VerificationState.Verified)]
     [InlineData("First > 0", "",
         "(n) is { First == 1 && Echo(Output { First: n }) == n }",
         0, 0, VerificationState.Verified)]
@@ -599,7 +599,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.NotNull(claim.Witness);
         Assert.Equal(
             new CrossCheck(CrossCheckKind.Confirmed,
-                "Z3's counterexample fails when run: defect (arithmetic overflow): result 9223372036854775808 exceeds the Integer range; n = 1", 1),
+                "Z3's counterexample fails when run: defect (arithmetic overflow): the result exceeds the Integer range; n = 1", 1),
             claim.CrossCheck);
         Assert.Contains("arithmetic overflow is reachable", claim.Message, StringComparison.Ordinal);
         Assert.Equal(3, run.Results.Count(r => r.State == VerificationState.Verified));

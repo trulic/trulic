@@ -2516,7 +2516,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
-    public void Equivalence_ClassifyBoundaryVariants_CarryThePreciseUnsupportedQualifiedExampleRefusal()
+    public void Equivalence_ClassifyBoundaryVariants_AreEquivalentBySamplingPastTheQualifiedExampleRefusal()
     {
         var baseline = Baseline("""
             module Probe.MrrClassification
@@ -2565,25 +2565,21 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var boundaryVariants = report.Variants
             .Where(v => v.Variant.TargetFqn.EndsWith(".Classify", StringComparison.Ordinal)
                 && v.Variant.Op == MutationOp.RelationalSwap
-                && (v.Outcome is MutationVariantOutcome.Indistinguishable
-                    or MutationVariantOutcome.EquivalentProved)
-                && (v.Variant.Original == "<=" || v.Variant.Original == ">"))
+                && (v.Variant.Original == "<=" || v.Variant.Original == ">")
+                && v.EquivalenceAssessment?.Verdict == EquivalenceVerdict.EquivalentBySampling)
             .ToList();
 
         Assert.Equal(2, boundaryVariants.Count);
         Assert.All(boundaryVariants, variant =>
         {
-            Assert.NotNull(variant.EquivalenceAssessment);
-            Assert.Equal(EquivalenceVerdict.Refused, variant.EquivalenceAssessment.Verdict);
-            Assert.Equal("TRULIC3006", variant.EquivalenceAssessment.DiagnosticCode);
-            Assert.NotNull(variant.EquivalenceAssessment.Sampling);
-            Assert.Equal(1, variant.EquivalenceAssessment.Sampling.Lost);
-            Assert.Equal(0, variant.EquivalenceAssessment.Sampling.Compared);
-            Assert.Equal("TRULIC3007", variant.EquivalenceAssessment.Sampling.ProverDiagnosticCode);
+            var sampling = variant.EquivalenceAssessment!.Sampling;
+            Assert.NotNull(sampling);
+            Assert.Equal(0, sampling.Lost);
+            Assert.True(sampling.Compared > 0);
+            Assert.Equal("TRULIC3007", sampling.ProverDiagnosticCode);
             Assert.Equal(
                 "encoder could not translate construct: qualified name `MrrMovement.NoMovement` is not a bound value projection",
-                variant.EquivalenceAssessment.Sampling.ProverCause);
-            Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
+                sampling.ProverCause);
         });
     }
 }
