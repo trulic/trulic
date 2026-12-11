@@ -4,7 +4,7 @@ using System.Numerics;
 namespace Trulic.Runtime;
 
 /// <summary>An immutable exact fraction. Operations never round or impose a numeric size limit.</summary>
-public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
+public readonly struct Rational : IComparable<Rational>, IComparable, IEquatable<Rational>
 {
     private sealed class BigPayload
     {
@@ -370,6 +370,16 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
         return BigIntegerAllocation.Multiply(Numerator, other.Denominator)
             .CompareTo(BigIntegerAllocation.Multiply(other.Numerator, Denominator));
     }
+
+    /// <summary>The order against a boxed value, as <see cref="CompareTo(Rational)"/> gives it. An untyped comparer
+    /// (<c>Comparer&lt;object&gt;.Default</c>, which <c>TrulicOrdering.Compare</c> takes for an object pair) reaches a
+    /// Rational only through this; without it, two boxed Rationals do not order. A null is below every value.</summary>
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        Rational other => CompareTo(other),
+        _ => throw new ArgumentException($"A Rational does not order against a {obj.GetType().Name}.", nameof(obj)),
+    };
 
     public static Rational operator +(Rational a, Rational b)
     {
