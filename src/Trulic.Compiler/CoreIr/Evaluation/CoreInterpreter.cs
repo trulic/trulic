@@ -258,7 +258,7 @@ internal sealed partial class CoreInterpreter
             case CoreOptionValue option:
                 return AsOption(Eval(option.Option, frame), option).Value;
             case CoreResultValue result:
-                return UnwrapAlias(ResultOf(Eval(result.Result, frame), result).Value, result.AliasHops);
+                return ResultOf(Eval(result.Result, frame), result).Value;
             case CoreResultError error:
                 return ResultOf(Eval(error.Result, frame), error).Error;
             case CoreRejectionKind kind:
