@@ -40,13 +40,20 @@ internal abstract class EvaluatedObject : IEvaluatedValue, IComparable
 /// <summary>A value of a shape or an entity: its fields in declaration order.</summary>
 internal sealed class EvaluatedRecord : EvaluatedObject
 {
-    public EvaluatedRecord(string declaration, string name, string fullName, IReadOnlyList<string> fieldNames, object?[] values)
+    public EvaluatedRecord(
+        string declaration, string name, string fullName, IReadOnlyList<string> fieldNames, object?[] values,
+        IReadOnlyList<int>? identity = null)
         : base(name, fullName)
     {
         Declaration = declaration;
         FieldNames = fieldNames;
         Values = values;
+        Identity = identity;
     }
+
+    /// <summary>The indices of an entity's identity fields, which alone decide its equality and hash as the emitted
+    /// entity's do; null for a value compared field by field.</summary>
+    public IReadOnlyList<int>? Identity { get; }
 
     /// <summary>The declaration's identity, <c>Module.Name</c>.</summary>
     public string Declaration { get; }
@@ -71,7 +78,7 @@ internal sealed class EvaluatedRecord : EvaluatedObject
         return -1;
     }
 
-    public EvaluatedRecord With(object?[] values) => new(Declaration, HostTypeName, HostTypeFullName, FieldNames, values);
+    public EvaluatedRecord With(object?[] values) => new(Declaration, HostTypeName, HostTypeFullName, FieldNames, values, Identity);
 
     public override bool Equals(object? obj)
     {
@@ -79,6 +86,13 @@ internal sealed class EvaluatedRecord : EvaluatedObject
             return false;
         if (ReferenceEquals(this, other))
             return true;
+        if (Identity is { } identity)
+        {
+            foreach (var i in identity)
+                if (!ValuesEqual(Values[i], other.Values[i]))
+                    return false;
+            return true;
+        }
         for (var i = 0; i < Values.Length; i++)
             if (!ValuesEqual(Values[i], other.Values[i]))
                 return false;
@@ -88,6 +102,12 @@ internal sealed class EvaluatedRecord : EvaluatedObject
     public override int GetHashCode()
     {
         var hash = 17;
+        if (Identity is { } identity)
+        {
+            foreach (var i in identity)
+                hash = unchecked((hash * 31) + HashOf(Values[i]));
+            return hash;
+        }
         foreach (var value in Values)
             hash = unchecked((hash * 31) + HashOf(value));
         return hash;

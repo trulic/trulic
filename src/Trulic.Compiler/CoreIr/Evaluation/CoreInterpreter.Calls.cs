@@ -481,6 +481,11 @@ internal sealed partial class CoreInterpreter
         public required IReadOnlyList<string> FieldNames { get; init; }
 
         public required IReadOnlyList<CheckFailureDescriptor> Failures { get; init; }
+
+        /// <summary>An entity's identity fields as indices, when it declares or infers any (<c>EntityIdentityAnalyzer</c>).</summary>
+        public IReadOnlyList<int>? Identity { get; init; }
+
+        public EvaluatedRecord New(object?[] values) => new(Key, Core.Name, FullName, FieldNames, values, Identity);
     }
 
     private readonly Dictionary<string, RecordInfo> _records = new(StringComparer.Ordinal);
@@ -521,6 +526,9 @@ internal sealed partial class CoreInterpreter
             FullName = Qualified(module, core.Name),
             CheckTarget = CheckOwners.CheckTarget(module.Name, core.Name),
             FieldNames = core.Fields.Select(field => field.Name).ToList(),
+            Identity = syntax is EntityDecl identified && EntityIdentityAnalyzer.IdentityFieldsOf(identified) is { Count: > 0 } identity
+                ? identity.Select(name => core.Fields.ToList().FindIndex(field => field.Name == name)).ToList()
+                : null,
             Failures = checks
                 .Select(check => CheckFailureDescriptor.Of(check, core.Name, subjectType: null, allowInference: true,
                     rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, core.Name, scope)))
@@ -581,7 +589,7 @@ internal sealed partial class CoreInterpreter
     private EvaluatedRecord Construct(RecordInfo info, object?[] values)
     {
         Guard(info, values);
-        return new EvaluatedRecord(info.Key, info.Core.Name, info.FullName, info.FieldNames, values);
+        return info.New(values);
     }
 
     private void Guard(RecordInfo info, object?[] values)
@@ -896,7 +904,7 @@ internal sealed partial class CoreInterpreter
         }
         if (given.Any(set => !set))
             throw Refuse(at, $"the example {key} leaves a field to its default");
-        var built = new EvaluatedRecord(info.Key, info.Core.Name, info.FullName, info.FieldNames, values);
+        var built = info.New(values);
         _examples[key] = built;
         return built;
     }
