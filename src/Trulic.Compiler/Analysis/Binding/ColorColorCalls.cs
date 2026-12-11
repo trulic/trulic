@@ -20,8 +20,7 @@ internal static class ColorColorCalls
         if (ValueHeadedQualifiedNames.IsColorColorVariant([head, member], headType, analysis))
             return StaticMember.Variant;
         if (headType?.Name != head) return StaticMember.None;
-        if (IntrinsicConstructorTable.IntrinsicValueDenotes(head, member) is not null
-            || BuiltInConstructors.Named(head, member) is { IsValue: true })
+        if (IntrinsicConstructorTable.BuiltInValueDenotes(head, member) is not null)
             return StaticMember.Value;
         return IntrinsicConstructorTable.IntrinsicConstructorNames.Contains((head, member))
             ? StaticMember.Constructor

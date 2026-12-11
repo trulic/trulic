@@ -214,6 +214,7 @@
 | TRULIC2191 | TableRowWidthMismatch |
 | TRULIC2192 | ReservedTransitionReceiverParameter |
 | TRULIC2193 | RecursiveGenericGrowth |
+| TRULIC2194 | ReservedEmitNamespace |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

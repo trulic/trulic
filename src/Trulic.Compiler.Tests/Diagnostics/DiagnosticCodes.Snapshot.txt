@@ -197,6 +197,7 @@ TRULIC2190	BinderSpellsCase
 TRULIC2191	TableRowWidthMismatch
 TRULIC2192	ReservedTransitionReceiverParameter
 TRULIC2193	RecursiveGenericGrowth
+TRULIC2194	ReservedEmitNamespace
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

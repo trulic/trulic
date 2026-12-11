@@ -179,7 +179,8 @@ internal sealed partial class HirTyping
             {
                 case FunctionDecl function:
                 {
-                    var result = _analysis.BindType(function.ReturnType);
+                    // A row checks the value a call answers: the success value of an extern that answers `Result<T, E>`.
+                    var result = _analysis.BindType(ExternContracts.GetSuccessType(function));
                     var rejects = function.Rejects is null ? null : _analysis.BindType(function.Rejects);
                     foreach (var block in function.VerifyBlocks)
                         FunctionRows(block.Assertions, function, result, rejects);
@@ -5120,12 +5121,16 @@ internal sealed partial class HirTyping
         private (string Name, BoundType? Receiver)? IntrinsicMember(AstNode target) => target switch
         {
             MemberAccessExpr member => (member.MemberName, _typed.TypeOf(member.Object)),
-            QualifiedIdentifierExpr { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member { Owner: var owner } =>
+            QualifiedIdentifierExpr { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member { Owner: { } owner } =>
                 (path.Parts[^1], owner),
-            QualifiedIdentifierExpr { Parts.Count: > 2 } path when _typed.SymbolOf(path) is Symbol.BuiltIn =>
+            // The receiver of a member read off a case or a built-in value, such as `Color.Red.Text.contains("R")`.
+            QualifiedIdentifierExpr { Parts.Count: > 2 } path when _typed.SymbolOf(path) is Symbol.BuiltIn
+                || _typed.SymbolOf(path) is Symbol.Member && _typed.PathPrefixCaseOf(path.Location) is not null =>
                 (path.Parts[^1], typer.Reader.Synthesize(
                     new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
                     new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis)),
+            QualifiedIdentifierExpr { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member =>
+                (path.Parts[^1], null),
             _ => null,
         };
 

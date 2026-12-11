@@ -986,6 +986,18 @@ internal sealed partial class HirReader
     private static string? Synthesised(string? builtIn, ModuleAnalysis analysis) =>
         builtIn is not null && analysis.RebindsBuiltInName(builtIn) ? null : builtIn;
 
+    /// <summary>The type of the built-in value a two-part name names, such as <c>Zone.Utc</c> or <c>Bytes.Empty</c>;
+    /// null for any other name or when the head is an import qualifier of this module.</summary>
+    internal static BoundType? BuiltInValueOf(QualifiedIdentifierExpr path, ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count != 2) return null;
+        if (analysis.Module.Imports.Any(import => ImportBindings.QualifiersOf(import).Contains(path.Parts[0])))
+            return null;
+        return (BuiltInConstructed(path, analysis) ?? IntrinsicValueConstructed(path, analysis)) is { } name
+            ? analysis.BuiltInType(name, path.Location)
+            : null;
+    }
+
     private static string? BuiltInConstructed(
         QualifiedIdentifierExpr path, ModuleAnalysis analysis)
     {

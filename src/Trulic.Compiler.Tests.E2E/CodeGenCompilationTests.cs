@@ -3068,4 +3068,28 @@ public class CodeGenCompilationTests
             ],
             rows);
     }
+
+    /// <summary>A module beside the runtime's namespace, not in it, analyzes clean and compiles (TRULIC2194).</summary>
+    [Theory]
+    [InlineData("Trulic.RuntimeExtras", "Internal")]
+    [InlineData("Acme.Trulic.Runtime", "Internal")]
+    [InlineData("Trulic", "Runtimes")]
+    public void AModuleBesideTheRuntimeNamespace_Compiles(string module, string shape)
+    {
+        var source = $$"""
+            module {{module}}
+
+            shape {{shape}} {
+              X: Integer
+            }
+
+            pure Size(s: String): Integer
+              verify "size" { ("ab") == 2 }
+            {
+              return s.Length;
+            }
+            """;
+
+        Assert.Equal(["Size_size: Pass"], ListSlotElementGridTests.RunRows([source], fullNames: true));
+    }
 }

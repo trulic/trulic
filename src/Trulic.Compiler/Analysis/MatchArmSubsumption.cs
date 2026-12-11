@@ -572,8 +572,7 @@ internal static class MatchArmSubsumption
 
     private static bool SuccessIsBoolean(MatchDecision decided, RejectionHandling handling) =>
         decided.BooleanSubject
-        || (handling.SuccessAliasHops == 0
-            && string.Equals(handling.Success.Name, "Boolean", System.StringComparison.Ordinal));
+        || string.Equals(handling.Success.Name, "Boolean", System.StringComparison.Ordinal);
 
     private static int ComputeClosingArmIndex(
         MatchExpr match, MatchDecision decided, ModuleAnalysis? analysis, BoundFacts? typed)

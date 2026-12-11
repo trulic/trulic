@@ -7,8 +7,6 @@ namespace Trulic.Compiler.Hir;
 internal sealed record RejectionHandling(
     TypeRef Success, TypeRef Errors, string? ErrorsModule, IReadOnlyList<string> Kinds)
 {
-    public int SuccessAliasHops { get; init; }
-
     public string? ErrorsNamespace { get; init; }
 
     public bool SubjectEmits { get; init; }
@@ -22,7 +20,6 @@ internal sealed record RejectionHandling(
         && string.Equals(ErrorsModule, other.ErrorsModule, System.StringComparison.Ordinal)
         && string.Equals(ErrorsNamespace, other.ErrorsNamespace, System.StringComparison.Ordinal)
         && System.Linq.Enumerable.SequenceEqual(Kinds, other.Kinds)
-        && SuccessAliasHops == other.SuccessAliasHops
         && SubjectEmits == other.SubjectEmits
         && (Owners is null
             ? other.Owners is null

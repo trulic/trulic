@@ -219,4 +219,235 @@ public sealed class CoreWrittenValueExecutionTests
         Assert.Equal(["Item_two: Pass", "Run_four: Pass", "Other_one: Pass"],
             ListSlotElementGridTests.RunRows([unrelated, right, use], withActual: true, fullNames: true));
     }
+
+    /// <summary>A dotted name whose head is a type reads members off the value its first parts name, a built-in value
+    /// or a case, as it reads them off any value: each member after it, and a built-in operation that takes
+    /// arguments.</summary>
+    [Fact]
+    public void MembersReadOffABuiltInValueOrACase_RunAsOnAValue()
+    {
+        var source = """
+            module Test.ValueRoots
+
+            enum Color {
+              Red
+              Green
+            }
+
+            union Box<T> {
+              Full(Item: T)
+              Empty
+            }
+
+            pure Utc(): Zone
+              verify "utc" { () == Zone.Of("UTC") }
+            {
+              return Zone.Utc;
+            }
+
+            pure UtcLength(): Integer
+              verify "utc" { () == 3 }
+            {
+              return Zone.Utc.Text.Length;
+            }
+
+            pure UtcContains(): Boolean
+              verify "utc" { () == true }
+            {
+              return Zone.Utc.Text.contains("T");
+            }
+
+            pure UuidLength(): Integer
+              verify "uuid" { () == 36 }
+            {
+              return Uuid.Empty.Text.Length;
+            }
+
+            pure RedLength(): Integer
+              verify "red" { () == 3 }
+            {
+              return Color.Red.Text.Length;
+            }
+
+            pure RedContains(): Boolean
+              verify "red" { () == true }
+            {
+              return Color.Red.Text.contains("R");
+            }
+
+            pure EmptyLength(): Integer
+              verify "empty" { () == 5 }
+            {
+              return Box<String>.Empty.Text.Length;
+            }
+            """;
+
+        Assert.Equal(
+            "Utc_utc: Pass|UtcLength_utc: Pass|UtcContains_utc: Pass|UuidLength_uuid: Pass|RedLength_red: Pass|"
+            + "RedContains_red: Pass|EmptyLength_empty: Pass",
+            string.Join("|", ListSlotElementGridTests.RunRows([source], withActual: true, fullNames: true)));
+    }
+
+    /// <summary>A <c>match</c> over a call that rejects reads a success value of an alias type as the alias, one hop or
+    /// more, in a binder, a literal arm, a record pattern and a field read.</summary>
+    [Fact]
+    public void AnAliasedSuccessValue_ReachesTheArmsOfAMatchOverTheRejectingCall()
+    {
+        var source = """
+            module Test.AliasedSuccess
+
+            error E {
+              Bad
+            }
+
+            type Positive: Integer
+              check value > 0 rejects NotPositive("np")
+
+            type Birthday: Date
+            type Born: Birthday
+
+            type Flag: Boolean
+
+            shape Pair {
+              A: Integer
+              B: Integer
+            }
+
+            type Couple: Pair
+
+            pure RiskP(x: Integer): Positive
+              rejects E
+              verify "ok" { (2) == Positive(2) }
+              verify "bad" { (0) rejects E.Bad }
+            {
+              if (x == 0) { reject E.Bad; }
+              return Positive(x);
+            }
+
+            pure RiskB(d: Date): Born
+              rejects E
+              verify "ok" { (Date("2000-01-02")) == Born(Birthday(Date("2000-01-02"))) }
+              verify "bad" { (Date("1900-01-02")) rejects E.Bad }
+            {
+              if (d.Year == 1900) { reject E.Bad; }
+              return Born(Birthday(d));
+            }
+
+            pure RiskF(x: Integer): Flag
+              rejects E
+              verify "ok" { (2) == Flag(true) }
+              verify "bad" { (0) rejects E.Bad }
+            {
+              if (x == 0) { reject E.Bad; }
+              return Flag(x > 1);
+            }
+
+            pure RiskC(x: Integer): Couple
+              rejects E
+              verify "ok" { (2) == Couple(Pair { A: 2, B: 3 }) }
+              verify "bad" { (0) rejects E.Bad }
+            {
+              if (x == 0) { reject E.Bad; }
+              return Couple(Pair { A: x, B: 3 });
+            }
+
+            pure Next(x: Integer): Integer
+              verify "ok" { (2) == 3 }
+              verify "bad" { (0) == 0 }
+            {
+              return match RiskP(x) {
+                E.Bad => 0
+                p => p + 1
+              };
+            }
+
+            pure Year(d: Date): Integer
+              verify "ok" { (Date("2000-01-02")) == 2000 }
+              verify "bad" { (Date("1900-01-02")) == 0 }
+            {
+              return match RiskB(d) {
+                E.Bad => 0
+                b => b.Year
+              };
+            }
+
+            pure Day(d: Date): Integer
+              verify "ok" { (Date("2000-01-02")) == 2 }
+              verify "other" { (Date("1999-01-03")) == 0 }
+              verify "bad" { (Date("1900-01-02")) == 0 }
+            {
+              return match RiskB(d) {
+                E.Bad => 0
+                Date b { Year: 2000 } => b.Day
+                _ => 0
+              };
+            }
+
+            pure Pick(x: Integer): Integer
+              verify "yes" { (2) == 1 }
+              verify "no" { (1) == 2 }
+              verify "bad" { (0) == 0 }
+            {
+              return match RiskF(x) {
+                E.Bad => 0
+                true => 1
+                false => 2
+              };
+            }
+
+            pure Sum(x: Integer): Integer
+              verify "ok" { (2) == 5 }
+              verify "one" { (1) == 100 }
+              verify "bad" { (0) == 0 }
+            {
+              return match RiskC(x) {
+                E.Bad => 0
+                Pair { A: 1 } => 100
+                c => c.A + c.B
+              };
+            }
+            """;
+
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true, fullNames: true);
+
+        Assert.Equal(
+            ["Next_ok: Pass", "Next_bad: Pass", "Year_ok: Pass", "Year_bad: Pass", "Day_ok: Pass", "Day_other: Pass",
+                "Day_bad: Pass", "Pick_yes: Pass", "Pick_no: Pass", "Pick_bad: Pass", "Sum_ok: Pass", "Sum_one: Pass",
+                "Sum_bad: Pass"],
+            rows.Where(row => !row.StartsWith("Risk", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AnImportQualifierSpelledLikeABuiltIn_ReadsItsImportedExample_NotTheBuiltIn()
+    {
+        const string lib = """
+            module Probe.Lib
+
+            shape Empty {
+              S: String
+              example Sample { S: "abc" }
+            }
+            """;
+
+        const string use = """
+            module Probe.Use
+            import Probe.Lib as Uuid
+
+            pure UuidLen(): Integer
+              verify "len" { () == 3 }
+            {
+              return Uuid.Empty.Sample.S.Length;
+            }
+
+            pure UuidHas(): Boolean
+              verify "has" { () == true }
+            {
+              return Uuid.Empty.Sample.S.contains("b");
+            }
+            """;
+
+        var rows = ListSlotElementGridTests.RunRows([lib, use], withActual: true, fullNames: true);
+
+        Assert.Equal(["UuidLen_len: Pass", "UuidHas_has: Pass"], rows);
+    }
 }

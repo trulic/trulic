@@ -749,13 +749,16 @@ public class CallerRowGatingTests
         await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
         await coordinator.OnDocumentChangedAsync("app.trulic", app);
         await WaitUntilAsync(() => Owed(coordinator).Length == 2);
+        // The first runs refresh lib.trulic too: let each finish before the edit is watched.
+        await SettledAsync(coordinator);
 
         // Price's row now takes `n > 100` instead of `n < 0`.
         refreshed.Clear();
         await coordinator.OnDocumentChangedAsync(
             "app.trulic", Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal)));
 
-        await WaitUntilAsync(() => refreshed.Contains("lib.trulic"));
+        await SettledAsync(coordinator);
+        Assert.Contains("lib.trulic", refreshed);
         var owed = Owed(coordinator);
         var rows = AssertLowOwed(owed, "Gate.App.Price: Price \"price\" row at 7:5");
         Assert.Equal(owed, Owed(coordinator));
@@ -850,6 +853,15 @@ public class CallerRowGatingTests
         AssertIntegerSuggestion(Assert.Single(Owed(coordinator)),
             "TRULIC3005 (8,14): Ok: then branch of `if (n > 1)` (line 8) is reached by no verify row. Previously reached through Gate.Door.Door: Door \"locking\" row at 29:7. ",
             "n", n => n > 1);
+    }
+
+    /// <summary>Waits until no run of <paramref name="coordinator"/> is left: a run can start another before it
+    /// ends, so a snapshot of the work is awaited until one is already complete.</summary>
+    private static async Task SettledAsync(LiveVerificationCoordinator coordinator)
+    {
+        Task idle;
+        while (!(idle = coordinator.WorkIdle).IsCompleted)
+            await idle.WaitAsync(HangGuard.Bound);
     }
 
     private static async Task WaitUntilAsync(System.Func<bool> condition, System.TimeSpan? bound = null)

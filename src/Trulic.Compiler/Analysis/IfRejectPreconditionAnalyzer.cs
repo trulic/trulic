@@ -124,7 +124,9 @@ public static class IfRejectPreconditionAnalyzer
             return TrySingleReject(branch.ElseBlock, out _);
         }
 
-        var conditionRoots = new HashSet<string>(CollectIdentifiers(ifs.Condition), System.StringComparer.Ordinal);
+        var conditionRoots = new HashSet<string>(
+            CollectIdentifiers(ifs.Condition).Concat(ReceiverFunctions(boundIf.Condition, analysis)),
+            System.StringComparer.Ordinal);
         var letNames = new HashSet<string>(lets.Select(l => l.Name), System.StringComparer.Ordinal);
 
         foreach (var root in conditionRoots)
@@ -386,6 +388,18 @@ public static class IfRejectPreconditionAnalyzer
             default:
                 return node;
         }
+    }
+
+    /// <summary>The function each receiver call under <paramref name="node"/> applies, such as <c>Twice</c> in
+    /// <c>n.Twice()</c>: a root of the condition, as the head of <c>Twice(n)</c> is.</summary>
+    private static IEnumerable<string> ReceiverFunctions(AstNode node, ModuleAnalysis analysis)
+    {
+        if (node is CallExpr call && analysis.Facts.ReceiverFunctionOf(call) is { } function)
+            yield return function.Name;
+
+        foreach (var child in AstWalk.Children(node))
+            foreach (var name in ReceiverFunctions(child, analysis))
+                yield return name;
     }
 
     private static IEnumerable<string> CollectIdentifiers(AstNode node)

@@ -49,6 +49,12 @@ internal static class IntrinsicConstructorTable
     internal static string? IntrinsicValueDenotes(string head, string member) =>
         Values.TryGetValue((head, member), out var denotes) ? denotes : null;
 
+    /// <summary>The type the built-in value <paramref name="head"/>.<paramref name="member"/> denotes, such as
+    /// <c>Bytes.Empty</c> or <c>Zone.Utc</c>, or null.</summary>
+    internal static string? BuiltInValueDenotes(string head, string member) =>
+        IntrinsicValueDenotes(head, member)
+        ?? (Analysis.BuiltInConstructors.Named(head, member) is { IsValue: true } ? head : null);
+
     /// <summary>The constructor <paramref name="head"/>.<paramref name="member"/> names when it takes
     /// <paramref name="arguments"/> arguments, or null.</summary>
     internal static Signature? SignatureOf(string head, string member, int arguments) =>

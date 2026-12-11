@@ -293,4 +293,63 @@ public class ManifestCoreRowE2ETests
 
         Assert.Equal([VerifyOutcome.Pass, VerifyOutcome.Fail], rows.Select(row => row.Outcome));
     }
+
+    /// <summary>A row of an extern that answers <c>Result&lt;Pair, E&gt;</c> checks the success value: an <c>is { … }</c>
+    /// field item names a field of <c>Pair</c>, as a predicate item and an expected value do.</summary>
+    [Fact]
+    public void AFieldItemOfAnExternRow_ReadsTheSuccessValue()
+    {
+        var shapes = TrulicParser.Parse("""
+            module Probe.Shapes
+
+            shape Pair {
+              A: Integer
+              B: Integer
+            }
+            """);
+        var remote = TrulicParser.Parse("""
+            extern module Probe.Remote impl "Remote.impl.cs"
+
+            import Probe.Shapes
+
+            error FetchError {
+              Missing
+            }
+
+            public extern Fetch(): Result<Pair, FetchError>
+              because "the host builds the pair"
+              verify "pair" {
+                () is { A: 1 }
+                () is { A: 2 }
+                () is { A + B == 3 }
+                () == Pair { A: 1, B: 2 }
+              }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([shapes, remote]);
+        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}"));
+        var emitted = Trulic.Compiler.CodeGen.CodeGenPipeline
+            .EmitProject(analysis.Modules, ["Shapes.trulic", "Remote.trulic"], config: null).ToList();
+        var trees = emitted.Select(e => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .Append(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText("""
+                using Trulic.Runtime;
+                using Probe.Shapes;
+                namespace Probe.Remote;
+                public static partial class RemoteFunctions
+                {
+                    private static partial Result<Pair, FetchError> Fetch__Impl() => Result.Ok<Pair, FetchError>(new Pair(1, 2));
+                }
+                """, path: "Remote.impl.cs"));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(RoslynReferences.CreateCompilation(trees), pe, emitted, "The extern did not compile");
+
+        var outcomes = RoslynReferences.RunInCollectible(pe, assembly => EmittedManifest.EntriesIn(assembly).Select(entry =>
+        {
+            var context = new RecordingRunContext();
+            entry.Run(context);
+            return context.Outcome;
+        }).ToList());
+
+        Assert.Equal([VerifyOutcome.Pass, VerifyOutcome.Fail, VerifyOutcome.Pass, VerifyOutcome.Pass], outcomes);
+    }
 }
