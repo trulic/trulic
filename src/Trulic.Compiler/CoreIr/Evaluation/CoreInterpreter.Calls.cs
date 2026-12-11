@@ -906,11 +906,15 @@ internal sealed partial class CoreInterpreter
         if (_examples.TryGetValue(key, out var known))
             return known;
         var example = info.Core.Examples.FirstOrDefault(each => each.Name == name) ?? throw Refuse(at, $"{info.Key} has no example {name}");
-        if (info.Core.Checks.Length > 0)
-            throw Refuse(at, $"the example {key} is checked when its type is first used");
+        // The emitted example is a cached property, `X => __example_X ??= new(...)`: its fields run, and the record's
+        // checks with them, inside whichever row first reads it, and a failure leaves it to run again. Branches,
+        // lambdas and a check that rejects to a caller would need a function's context the property does not have.
         if (example.Fields.SelectMany(field => CoreWalk.DescendantsAndSelf(field.Value))
-            .Any(node => node is CoreCall or CoreLanding or CoreAliasCreate or CoreRecord or CoreConversion { Conversion: BoundConversionKind.ToAlias or BoundConversionKind.Path }))
-            throw Refuse(at, $"the example {key} runs code when its type is first used");
+            .Any(node => node is CoreIf or CoreConditional or CoreDecision or CoreLambda
+                or CoreLanding { Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }
+                or CoreAliasCreate { Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }
+                or CoreRecord { Recheck.Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }))
+            throw Refuse(at, $"the example {key} needs a function's context when it is first read");
         var exampleFrame = new Frame(info.Module, 1);
         var values = new object?[info.FieldNames.Count];
         var given = new bool[values.Length];
@@ -924,7 +928,7 @@ internal sealed partial class CoreInterpreter
         }
         if (given.Any(set => !set))
             throw Refuse(at, $"the example {key} leaves a field to its default");
-        var built = info.New(values);
+        var built = Construct(info, values);
         _examples[key] = built;
         return built;
     }
