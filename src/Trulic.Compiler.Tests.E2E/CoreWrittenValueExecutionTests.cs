@@ -416,4 +416,38 @@ public sealed class CoreWrittenValueExecutionTests
                 "Sum_bad: Pass"],
             rows.Where(row => !row.StartsWith("Risk", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public void AnImportQualifierSpelledLikeABuiltIn_ReadsItsImportedExample_NotTheBuiltIn()
+    {
+        const string lib = """
+            module Probe.Lib
+
+            shape Empty {
+              S: String
+              example Sample { S: "abc" }
+            }
+            """;
+
+        const string use = """
+            module Probe.Use
+            import Probe.Lib as Uuid
+
+            pure UuidLen(): Integer
+              verify "len" { () == 3 }
+            {
+              return Uuid.Empty.Sample.S.Length;
+            }
+
+            pure UuidHas(): Boolean
+              verify "has" { () == true }
+            {
+              return Uuid.Empty.Sample.S.contains("b");
+            }
+            """;
+
+        var rows = ListSlotElementGridTests.RunRows([lib, use], withActual: true, fullNames: true);
+
+        Assert.Equal(["UuidLen_len: Pass", "UuidHas_has: Pass"], rows);
+    }
 }

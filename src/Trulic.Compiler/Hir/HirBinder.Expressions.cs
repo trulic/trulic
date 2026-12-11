@@ -319,6 +319,12 @@ internal sealed partial class HirBinder
                 @case = @case with { Owner = owner };
             return (named.Parts, @case, @case.Owner);
         }
+        if (analysis.ExampleRoot(path.Parts) is { } example
+            && example.Length < path.Parts.Count
+            && analysis.BindType(example.Type) is { } exampleOwner)
+        {
+            return (example.Length, new BoundExampleSymbol(exampleOwner, path.Parts[example.Length - 1]), exampleOwner);
+        }
         return path.Parts.Count >= 3
             && HirReader.BuiltInValueOf(new QualifiedIdentifierExpr([path.Parts[0], path.Parts[1]], path.Location), analysis) is { } value
                 ? (2, new BoundIntrinsicSymbol(path.Parts[0] + "." + path.Parts[1]), value)
