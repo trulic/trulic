@@ -19,6 +19,7 @@ internal sealed class IncrementalAnalysis
     private readonly Lazy<CallGraph> _calls;
     private readonly Lazy<Naming.EmitContext> _emitContext;
     private readonly Lazy<NumericNarrowingAnalyzer.VisibleAliases>[] _visibleAliases;
+    private readonly Lazy<string?>[] _entryRaising;
 
     private IncrementalAnalysis(
         IReadOnlyList<ModuleDecl> written, Config.TrulicProjectConfig? config, AnalysisResult baseline, string? unavailable)
@@ -32,6 +33,27 @@ internal sealed class IncrementalAnalysis
         _emitContext = new Lazy<Naming.EmitContext>(() => Naming.EmitContext.Build(baseline.Modules));
         _visibleAliases = [.. baseline.Modules.Select(module => new Lazy<NumericNarrowingAnalyzer.VisibleAliases>(
             () => NumericNarrowingAnalyzer.VisibleAliases.For(module, baseline.Modules)))];
+        _entryRaising = [.. baseline.Modules.Select(module => new Lazy<string?>(() => EntryRaising(module, baseline)))];
+    }
+
+    /// <summary>The first function of <paramref name="module"/> whose parameters' alias checks raise a kind it declares,
+    /// or null. Whether such a function hands that kind on to its callers depends on its body (ContractValidator's
+    /// alias-entry rule), so a change to it, or to a function of its module whose analysis reads its body, changes what
+    /// another function reports.</summary>
+    private static string? EntryRaising(ModuleDecl module, AnalysisResult baseline)
+    {
+        if (baseline.Analyses is null)
+            return null;
+        var analysis = baseline.Analyses.For(module);
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        {
+            if (function.Body is null || function.Params.Count == 0 || ExternContracts.GetEffectiveRejects(function) is null)
+                continue;
+            var channels = RejectionChannels.Of(function, analysis.RejectionDomains);
+            if (Lowering.CheckCarriers.EntryRejections(function, channels, analysis, includeRecordChecks: false).Count > 0)
+                return function.Name;
+        }
+        return null;
     }
 
     /// <summary>The full analysis of the program as written, which every change is analyzed against.</summary>
@@ -124,6 +146,11 @@ internal sealed class IncrementalAnalysis
         if (declarationIndex < 0)
             return null;
         var function = (FunctionDecl)changed.Declarations[declarationIndex];
+        if (_entryRaising[moduleIndex].Value is { } raising)
+        {
+            fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
+            return null;
+        }
         if (function.End is null)
         {
             fullBecause = "the changed function has no end position";
@@ -147,7 +174,15 @@ internal sealed class IncrementalAnalysis
         bool InChange(ModuleDiagnostic report) =>
             string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
             && TransitionDecoration.Within(report.Diagnostic.Location, span);
-        var diagnostics = _baseline.ModuleDiagnostics.Where(report => !InChange(report))
+        // A module with an error below TRULIC3000 reports no complexity ceiling (SemanticAnalyzer.AnalyzeCore).
+        var ceilingDropped = _config?.Complexity?.Max is not null
+            && analysis.ModuleDiagnostics.Any(report => InChange(report) && report.Diagnostic.Severity == DiagnosticSeverity.Error
+                && string.CompareOrdinal(report.Diagnostic.Code, "TRULIC3000") < 0);
+        bool Kept(ModuleDiagnostic report) =>
+            !InChange(report)
+            && !(ceilingDropped && report.Diagnostic.Code == DiagnosticCodes.ComplexityCeilingExceeded
+                && string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal));
+        var diagnostics = _baseline.ModuleDiagnostics.Where(Kept)
             .Concat(analysis.ModuleDiagnostics.Where(InChange))
             .Select(report => report.Diagnostic)
             .ToList();
