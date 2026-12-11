@@ -28,6 +28,8 @@ ADR-0037 rejected an interpreter for the rows because row execution cost 0.05 s.
 2. If any row's evidence differs, no variant of the scope runs on the evaluator. A row the evaluator refuses is out alone: a variant that selects it runs as compiled C#, and the scope's other variants do not.
 3. Each other variant runs on an evaluator built over the variant's own analysis. The evaluator binds over the typing that analysis did, so the variant is typed once. If the evaluator refuses a selected row of the variant, or a budget runs out, the variant runs as compiled C# (`ExecutionStage.IncrementalVariantRunner`, or one load when its group has one variant).
 
+An evaluator run goes to the outcome cache of ADR-0037 under the same key as a compiled run, and a variant found there runs on neither. The wall clock of a compiled run (`VariantWallClock`) does not bound an evaluator run; its step and call-depth budgets and the cancellation token do.
+
 A scope with host code runs as compiled C# in a collectible load context, through `IncrementalVariantRunner`. The outcome cache, the wall clock and the classification do not change.
 
 **What the run reports.** `MutationRunReport.Evaluator` counts the variants that ran on the evaluator, and lists each variant that fell back, each baseline row the evaluator refused, and each baseline difference. `trulic compile -v` prints them after the phase times, at most ten lines of each list. A difference is not an error: the scope still gets compiled-C# verdicts. Tests read the same counts.

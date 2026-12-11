@@ -189,6 +189,8 @@ internal sealed class MutationRunner : IMutationRunner
             });
         }
         var evaluatorFallbacks = new ConcurrentQueue<string>();
+        var pendingCacheWrites = cache is not null ? new ConcurrentBag<(string Key, byte[] Bytes)>() : null;
+        var executedRows = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         progress?.PhaseStarted(MutationPhase.Prepare, ordered.Count, cached: 0);
         var prepared = new object[ordered.Count];
         var checkedList = new List<int>();
@@ -259,11 +261,23 @@ internal sealed class MutationRunner : IMutationRunner
             var gate = scopePriority[moduleIndex].HasRoundingCheck != 0 ? roundingZ3Gate : null;
             prepared[index] = Prepare(
                 baseline, scope, fscope, baselineHashState, options, oracle, references, variantConfig, moduleIndex, variant,
-                trust.GetValueOrDefault(scope.Key), cancellationToken, gate);
+                trust.GetValueOrDefault(scope.Key), cache, cancellationToken, gate);
             if (prepared[index] is Pending { EvaluatorRefusal: { } refusal } refused)
             {
                 evaluatorFallbacks.Enqueue(
                     $"{refused.Variant.TargetFqn} {refused.Variant.Op} at {refused.Variant.Location.Line}:{refused.Variant.Location.Column}: {refusal}");
+            }
+            else if (prepared[index] is Pending { Evaluated: { } ran, EvaluatedFromCache: false } evaluated)
+            {
+                // A run the evaluator finished goes to the outcome cache as a compiled run does, also when the
+                // build is cancelled after it.
+                foreach (var r in ran.Results)
+                    executedRows.TryAdd($"{r.TargetFunction}::{r.EntryName}", 0);
+                if (evaluated.CacheKey is { } key && pendingCacheWrites is not null
+                    && MutationOutcomeCache.SerializeForPut(evaluated.Selected, ran) is { } bytes)
+                {
+                    pendingCacheWrites.Add((key, bytes));
+                }
             }
             spent[index] = _timestamp() - started;
             if (reportProgress)
@@ -286,7 +300,6 @@ internal sealed class MutationRunner : IMutationRunner
 
         Task? cacheFlushTask = null;
         Task? hostExecTask = null;
-        var pendingCacheWrites = cache is not null ? new ConcurrentBag<(string Key, byte[] Bytes)>() : null;
         try
         {
             var z3Workers = checkedOrder.Length == 0 ? 0 : Math.Min(roundingGateCapacity, Math.Min(maxWorkers, checkedOrder.Length));
@@ -314,6 +327,7 @@ internal sealed class MutationRunner : IMutationRunner
             var pending = new List<int>();
             var fragments = new ExecutionStage.RunFragment?[ordered.Count];
             var evaluatorVariants = 0;
+            var evaluatorCached = 0;
             for (var i = 0; i < prepared.Length; i++)
             {
                 if (deferredSet.Contains(i)) continue;
@@ -321,14 +335,15 @@ internal sealed class MutationRunner : IMutationRunner
                 else pending.Add(i);
             }
 
-            // A variant the evaluator ran in its preparation needs no lookup and no run.
+            // A variant the evaluator ran, or found in the outcome cache, in its preparation needs no lookup and no run.
             var toLookUp = new List<int>(pending.Count);
             foreach (var i in pending)
             {
                 if (((Pending)prepared[i]).Evaluated is { } evaluated)
                 {
                     fragments[i] = evaluated;
-                    evaluatorVariants++;
+                    if (((Pending)prepared[i]).EvaluatedFromCache) evaluatorCached++;
+                    else evaluatorVariants++;
                 }
                 else
                 {
@@ -363,13 +378,6 @@ internal sealed class MutationRunner : IMutationRunner
             cancellationToken.ThrowIfCancellationRequested();
 
             var compiledModules = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
-            var executedRows = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
-            foreach (var i in pending)
-            {
-                if (((Pending)prepared[i]).Evaluated is { } evaluated)
-                    foreach (var r in evaluated.Results)
-                        executedRows.TryAdd($"{r.TargetFunction}::{r.EntryName}", 0);
-            }
             var knownModuleNames = baseline.Modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
             var hostRemaining = new List<int>();
             var pureRemaining = toRun;
@@ -452,7 +460,7 @@ internal sealed class MutationRunner : IMutationRunner
                 }
             }
 
-            progress?.PhaseStarted(MutationPhase.Execute, toRun.Count, cached: toLookUp.Count - toRun.Count);
+            progress?.PhaseStarted(MutationPhase.Execute, toRun.Count, cached: toLookUp.Count - toRun.Count + evaluatorCached);
             ForEachVariant(roslynPure, parallelOptions, _variantScheduler, async i =>
             {
                 var started = _timestamp();
@@ -483,12 +491,13 @@ internal sealed class MutationRunner : IMutationRunner
             // Flush remaining cache writes in parallel overlapped with Assess.
             if (pendingCacheWrites is { IsEmpty: false })
             {
-                var toWrite = pendingCacheWrites.ToArray();
+                var writers = Math.Min(8, Math.Max(1, parallelOptions.MaxDegreeOfParallelism));
                 cacheFlushTask = Task.Run(() =>
                 {
-                    Parallel.For(0, toWrite.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, Math.Max(1, parallelOptions.MaxDegreeOfParallelism)) }, idx =>
+                    Parallel.For(0, writers, new ParallelOptions { MaxDegreeOfParallelism = writers }, _ =>
                     {
-                        cache!.WriteBytes(toWrite[idx].Key, toWrite[idx].Bytes);
+                        while (pendingCacheWrites.TryTake(out var write))
+                            cache!.WriteBytes(write.Key, write.Bytes);
                     });
                 }, CancellationToken.None);
             }
@@ -521,7 +530,7 @@ internal sealed class MutationRunner : IMutationRunner
                         ? null
                         : cache.Key(baselineHashState, p.ModuleIndex, p.Variant.Module, p.Variant.TargetFqn, p.Selected);
                     var fragment = p.Evaluated ?? (key is not null ? cache!.TryGet(key, p.Selected) : null);
-                    if (p.Evaluated is not null)
+                    if (p.Evaluated is not null && !p.EvaluatedFromCache)
                         evaluatorVariants++;
                     if (fragment is null)
                     {
@@ -570,14 +579,12 @@ internal sealed class MutationRunner : IMutationRunner
                 try { hostExecTask.GetAwaiter().GetResult(); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
             }
-            if (cacheFlushTask is not null)
+            cacheFlushTask?.GetAwaiter().GetResult();
+            // Writes a deferred preparation added after the flush started, or all of them when the build stopped early.
+            if (pendingCacheWrites is not null)
             {
-                cacheFlushTask.GetAwaiter().GetResult();
-            }
-            else if (pendingCacheWrites is { IsEmpty: false })
-            {
-                foreach (var (key, bytes) in pendingCacheWrites)
-                    cache!.WriteBytes(key, bytes);
+                while (pendingCacheWrites.TryTake(out var write))
+                    cache!.WriteBytes(write.Key, write.Bytes);
             }
         }
     }
@@ -867,6 +874,7 @@ internal sealed class MutationRunner : IMutationRunner
         int moduleIndex,
         MutationVariant variant,
         MutationEvaluatorStage.ScopeTrust? trust,
+        MutationOutcomeCache? cache,
         CancellationToken cancellationToken,
         SemaphoreSlim? landingZ3Gate = null)
     {
@@ -1030,6 +1038,18 @@ internal sealed class MutationRunner : IMutationRunner
         var runModules = scope.ForRun(analyzedModules, baseline.Modules);
         if (trust is not null && trust.Admits(selected))
         {
+            // An evaluator run is keyed in the outcome cache as a compiled run is, so a later build reuses it.
+            var key = cache is null || baselineHashState is null
+                ? null
+                : cache.Key(baselineHashState, moduleIndex, variant.Module, variant.TargetFqn, selected);
+            if (key is not null && cache!.TryGet(key, selected) is { } stored)
+            {
+                return new Pending(moduleIndex, variant, scope, substituted, runModules, selected, qualified.Count, disqualifiedCount)
+                {
+                    Evaluated = stored,
+                    EvaluatedFromCache = true,
+                };
+            }
             // The evaluator binds over the typing this analysis did, so a variant costs no second typing (ADR-0049).
             var evaluated = MutationEvaluatorStage.RunVariant(
                 runModules, scope.RunModulePaths, variantConfig, typed, selected, out var refusal, cancellationToken);
@@ -1037,6 +1057,7 @@ internal sealed class MutationRunner : IMutationRunner
             {
                 Evaluated = evaluated,
                 EvaluatorRefusal = refusal,
+                CacheKey = key,
             };
         }
         return new Pending(moduleIndex, variant, scope, substituted, runModules, selected,
@@ -1061,6 +1082,12 @@ internal sealed class MutationRunner : IMutationRunner
 
         /// <summary>Why the evaluator refused the variant, which then runs as compiled C#.</summary>
         public string? EvaluatorRefusal { get; init; }
+
+        /// <summary>Whether <see cref="Evaluated"/> came from the outcome cache rather than an evaluator run.</summary>
+        public bool EvaluatedFromCache { get; init; }
+
+        /// <summary>The outcome-cache key of the evaluator run, if the run has one.</summary>
+        public string? CacheKey { get; init; }
     }
 
     private static void ForEachVariant(
