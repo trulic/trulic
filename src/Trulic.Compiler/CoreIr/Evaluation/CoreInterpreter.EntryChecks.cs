@@ -146,6 +146,9 @@ internal sealed partial class CoreInterpreter
     /// <summary>A union's <c>__Verify</c>: the payload of the case the value holds.</summary>
     private void WalkUnion(BoundType type, UnionDecl union, object? value, ModuleAnalysis analysis, CoreNode at)
     {
+        // A union with type cases holds each value, named cases too, in its wrapper.
+        if (value is EvaluatedTypeUnion wrapped)
+            value = wrapped.Value;
         foreach (var @case in CheckCarriers.CasesOf(type, union, analysis))
         {
             if (@case.TypeCase)
