@@ -202,7 +202,9 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         Assert.All(editBatches, r => Assert.True(r.UsedWarmDriver));
         Assert.All(editBatches, r => Assert.Equal(1, r.BaselineLoadCount));
         var activeEditBatch = Assert.Single(editBatches, r => r.Targets.Contains("Editor.Active.Passes"));
-        Assert.Equal(["Editor.Active", "Editor.Caller"], activeEditBatch.CompiledModules);
+        // The scope is pure, so its variant runs on the Core-IR evaluator and compiles no module (ADR-0049); the rows
+        // below still come from the scope alone.
+        Assert.Empty(activeEditBatch.CompiledModules);
         Assert.Equal(
             [
                 "Editor.Active.Passes::Passes_boundary_Case1",
@@ -241,9 +243,10 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         Assert.Empty(callsRun.CompiledModules);
         Assert.Empty(callsRun.ExecutedRows);
 
-        // Passes compiles strictly its scope (Active + Caller) and runs strictly the covering rows.
+        // Passes runs on the Core-IR evaluator over its scope (Active + Caller), so it compiles no module, and runs strictly
+        // the covering rows.
         var passesRun = Assert.Single(callerRuns, r => r.Targets.Contains("Editor.Active.Passes"));
-        Assert.Equal(["Editor.Active", "Editor.Caller"], passesRun.CompiledModules);
+        Assert.Empty(passesRun.CompiledModules);
         Assert.Equal(
             [
                 "Editor.Active.Passes::Passes_boundary_Case1",

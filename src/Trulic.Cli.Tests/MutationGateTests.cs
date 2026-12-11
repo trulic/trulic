@@ -284,8 +284,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.False(File.Exists(BaselinePath));
     }
 
-    /// <summary>Cancels the build at the first variant the step runs, as Ctrl+C
-    /// does, and records each Execute phase it sees.</summary>
+    /// <summary>Cancels the build as the step starts to run the variants the evaluator did not run in their
+    /// preparation, as Ctrl+C does, and records each Execute phase it sees.</summary>
     private sealed class CancelAtFirstRun(CancellationTokenSource? cancellation) : IMutationProgress
     {
         public List<(int Items, int Cached)> Executes { get; } = [];
@@ -296,13 +296,12 @@ public sealed class MutationGateTests : IDisposable
 
         public void PhaseStarted(MutationPhase phase, int items, int cached)
         {
-            if (phase == MutationPhase.Execute) lock (Executes) Executes.Add((items, cached));
+            if (phase != MutationPhase.Execute) return;
+            lock (Executes) Executes.Add((items, cached));
+            cancellation?.Cancel();
         }
 
-        public void Advanced(MutationPhase phase)
-        {
-            if (phase == MutationPhase.Execute) cancellation?.Cancel();
-        }
+        public void Advanced(MutationPhase phase) { }
 
         public void Assessed(MutationVariantResult result, TimeSpan spent) { }
     }

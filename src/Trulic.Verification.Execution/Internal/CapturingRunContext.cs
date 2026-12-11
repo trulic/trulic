@@ -87,7 +87,7 @@ internal sealed class CapturingRunContext
         {
             case Trulic.Runtime.AliasValidationException aliasEx:
             {
-                var owner = aliasEx.TargetSite?.DeclaringType?.Name;
+                var owner = aliasEx.EvaluatedOwner ?? aliasEx.TargetSite?.DeclaringType?.Name;
                 if (!string.IsNullOrEmpty(owner))
                 {
                     var tick = owner.IndexOf('`');
@@ -249,7 +249,8 @@ internal sealed class CapturingRunContext
         {
             try
             {
-                return (value is Trulic.Runtime.Internal.IRejectionUnion union ? union.Kind : value)?.GetType().FullName;
+                return Trulic.Runtime.Internal.HostTypeNames.FullNameOf(
+                    value is Trulic.Runtime.Internal.IRejectionUnion union ? union.Kind : value);
             }
             catch (Exception) { return null; }
         }

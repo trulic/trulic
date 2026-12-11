@@ -29,7 +29,7 @@ public abstract record TransitionRejection<TState, TError>
     {
         /// <summary>Renders <c>NotAllowed(Draft, Ship)</c>.</summary>
         public override string ToString() =>
-            $"NotAllowed({State?.GetType().Name}, {Command})";
+            $"NotAllowed({Internal.HostTypeNames.NameOf(State)}, {Command})";
     }
 
     /// <summary>An arrow's <c>check … rejects</c> refused the move with <see cref="Error"/>.</summary>

@@ -42,12 +42,26 @@ internal sealed class ModuleAnalysisSet
         return new ModuleAnalysisSet(modules, byModule);
     }
 
+    /// <summary>A set over <paramref name="modules"/> that holds the analyses <paramref name="analyses"/> pairs with
+    /// their modules, such as ones another set built.</summary>
+    internal static ModuleAnalysisSet Compose(
+        IReadOnlyList<ModuleDecl> modules, IEnumerable<(ModuleDecl Module, ModuleAnalysis Analysis)> analyses)
+    {
+        var byModule = new Dictionary<ModuleDecl, ModuleAnalysis>(ModuleIdentityComparer.Instance);
+        foreach (var (module, analysis) in analyses)
+            byModule[module] = analysis;
+        return new ModuleAnalysisSet(modules, byModule);
+    }
+
     public ModuleAnalysis For(ModuleDecl module)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (_byModule.TryGetValue(module, out var analysis)) return analysis;
         throw new ArgumentException("The module does not belong to this analysis run.", nameof(module));
     }
+
+    /// <summary>The analysis of <paramref name="module"/>, the same instance, if this run analyzed it.</summary>
+    internal ModuleAnalysis? TryFor(ModuleDecl module) => _byModule.TryGetValue(module, out var analysis) ? analysis : null;
 
     internal ModuleAnalysis? TryForName(string moduleName)
     {

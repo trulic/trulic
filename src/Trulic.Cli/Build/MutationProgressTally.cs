@@ -35,6 +35,21 @@ internal sealed class MutationProgressTally(TimeProvider time) : IMutationProgre
     private int _killed;
     private int _survived;
     private int _equivalent;
+    private MutationEvaluatorUse? _evaluator;
+
+    /// <summary>How the run used the Core-IR evaluator, once its variants have run.</summary>
+    public MutationEvaluatorUse? Evaluator
+    {
+        get
+        {
+            lock (_gate) return _evaluator;
+        }
+    }
+
+    public void EvaluatorUsed(MutationEvaluatorUse use)
+    {
+        lock (_gate) _evaluator = use;
+    }
 
     public void Planned(IReadOnlyList<MutationVariant> variants)
     {

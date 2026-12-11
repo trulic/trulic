@@ -80,8 +80,8 @@ public sealed class MutationProgressDisplayTests : IDisposable
 
         _time.Advance(TimeSpan.FromSeconds(1));
         display.Tick();
-        _tally.PhaseStarted(MutationPhase.Compile, 1, cached: 0);
-        _tally.Advanced(MutationPhase.Compile);
+        _tally.PhaseStarted(MutationPhase.Check, 1, cached: 0);
+        _tally.Advanced(MutationPhase.Check);
         _tally.PhaseStarted(MutationPhase.Execute, 6, cached: 2);
         display.Tick();
         Advance(MutationPhase.Execute, 2);
@@ -107,7 +107,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
             "Mutation: measuring 8 variant(s) in 2 declaration(s), reusing 5 from 2 unchanged declaration(s).",
             "Mutation: preparing 8/8 variant(s) (100%); 5s elapsed.",
             // Compile started and ended between two refreshes; it still gets its line.
-            "Mutation: compiling 1/1 batch(es) (100%); 5s elapsed.",
+            "Mutation: checking 1/1 scope(s) (100%); 5s elapsed.",
             "Mutation: running 2/6 variant(s) (33%), 2 cached; 11s elapsed, about 12s left in this phase.",
             "Mutation: running 2/6 variant(s) (33%), 2 cached; 41s elapsed, about 1m12s left in this phase.",
             "Mutation: assessing 3/8 variant(s) (37%); 1 killed, 1 survived, 1 equivalent; 42s elapsed.",
@@ -302,7 +302,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     {
         var verbs = Enum.GetValues<MutationPhase>().Select(MutationProgressDisplay.Verb).ToList();
 
-        Assert.Equal(["preparing", "looking up", "compiling", "running", "assessing"], verbs);
+        Assert.Equal(["preparing", "looking up", "checking", "running", "assessing"], verbs);
     }
 
     [Fact]

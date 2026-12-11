@@ -1,5 +1,5 @@
 ---
-status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037; editor-only mutation projection superseded in part by ADR-0046)
+status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037, and the execution of pure-scope variants by ADR-0049; editor-only mutation projection superseded in part by ADR-0046)
 date: 2026-08-05
 amended: 2026-12-10
 ---

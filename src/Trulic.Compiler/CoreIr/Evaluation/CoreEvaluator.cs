@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Lowering;
+
+namespace Trulic.Compiler.CoreIr.Evaluation;
+
+/// <summary>The Core-IR evaluator of a program: it runs pure Trulic over the lowered core IR, with the evidence the
+/// emitted C# records. One evaluator runs on one thread at a time; each run is bound by the budget it was built with.
+/// <para>A construct the evaluator does not run, or a run past its budget, throws <see cref="CoreEvaluationRefusal"/>;
+/// a refused row (<see cref="CoreRowEntry.Refusal"/>) says nothing about the row, and the caller runs the emitted C#
+/// instead.</para></summary>
+internal sealed class CoreEvaluator
+{
+    private readonly CoreInterpreter _interpreter;
+    private IReadOnlyList<CoreRowEntry>? _rows;
+    private readonly IReadOnlyDictionary<string, ulong>? _targetHashes;
+
+    private CoreEvaluator(CoreProgram program, CoreEvaluationBudget budget, IReadOnlyDictionary<string, ulong>? targetHashes)
+    {
+        Program = program;
+        Budget = budget;
+        Sites = CoreBranchSites.Of(program);
+        _interpreter = new CoreInterpreter(program, budget, Sites);
+        _targetHashes = targetHashes;
+    }
+
+    /// <summary>Lowers <paramref name="modules"/>, each read from the path at the same index of
+    /// <paramref name="modulePaths"/>, into an evaluator. <paramref name="targetHashes"/> gives each row's entry the
+    /// logic hash of its target, as the emitted manifest does; without it the hash is 0. A module that
+    /// <paramref name="typed"/> holds, such as one of the analysis that checked <paramref name="modules"/>, is bound over
+    /// that typing instead of typed again.</summary>
+    public static CoreEvaluator Build(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        CoreEvaluationBudget? budget = null,
+        IReadOnlyDictionary<string, ulong>? targetHashes = null,
+        Analysis.ModuleAnalysisSet? typed = null) =>
+        new(CoreProgram.Build(modules, modulePaths, config, typed), budget ?? new CoreEvaluationBudget(), targetHashes);
+
+    /// <summary>The lowered program the evaluator runs.</summary>
+    public CoreProgram Program { get; }
+
+    /// <summary>The step and call-depth budget each run is bound by.</summary>
+    public CoreEvaluationBudget Budget { get; }
+
+    /// <summary>The branch sites of the program, numbered as the evaluator records them.</summary>
+    public CoreBranchSites Sites { get; }
+
+    /// <summary>Each branch site table keyed by its target, as <c>EmittedBranchSite</c> tables of the emitted C# are:
+    /// the branch ids a run's evidence records index these.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables => Sites.Tables;
+
+    /// <summary>One entry per verify row and value judgement of the program, named and placed as the emitted manifest
+    /// names and places it. Run them with the verification executor; read each entry's refusal after its run.</summary>
+    public IReadOnlyList<CoreRowEntry> Rows => _rows ??= _interpreter.RowEntries(_targetHashes);
+
+    /// <summary>Calls <c>module.function</c> through its public entry with <paramref name="arguments"/>, as values of
+    /// the evaluator's value model (runtime scalars and containers, and evaluated declared values). The call records
+    /// its evidence on the active run, if any.</summary>
+    /// <exception cref="CoreEvaluationRefusal">The call runs a construct the evaluator does not run, or exceeds the
+    /// budget.</exception>
+    public object? Call(string module, string function, object?[] arguments, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var target = Program.Function(module, function)
+            ?? throw new CoreEvaluationRefusal($"the function {module}.{function} has no core IR");
+        Budget.Reset();
+        Budget.CancellationToken = cancellationToken;
+        return _interpreter.InvokeEntry(target, arguments, caller: null);
+    }
+}

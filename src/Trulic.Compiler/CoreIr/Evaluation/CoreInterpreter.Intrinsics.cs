@@ -1,0 +1,344 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
+using Trulic.Runtime;
+using Trulic.Runtime.Internal;
+
+namespace Trulic.Compiler.CoreIr.Evaluation;
+
+/// <summary>The built-in operations the evaluator runs: members of built-in types and operations of collections,
+/// through the same runtime helpers the emitted C# calls. Temporal values, bytes, text projections and collations it
+/// refuses.</summary>
+internal sealed partial class CoreInterpreter
+{
+    private object? IntrinsicValue(CoreIntrinsicCall call, Frame frame)
+    {
+        if (call.Rejection is { Failure: not CoreCheckFailure.None })
+            throw Refuse(call, $"the built-in {call.Name}, which rejects");
+        if (call.IsTemporal)
+            throw Refuse(call, $"the temporal built-in {call.Name}");
+        if (call.Form == CoreCallForm.Direct)
+            return IntrinsicConstructorValue(call, frame);
+        var analysis = frame.Analysis;
+        var receiverNode = call.Arguments[0];
+        var arguments = call.Arguments.RemoveAt(0);
+        var owner = BuiltInNameOf(call.Owner, analysis) ?? BuiltInNameOf(receiverNode.Type, analysis);
+        if (owner == "Bytes")
+            return BytesMemberValue(call, receiverNode, arguments, frame);
+        if (owner is not null && TemporalMembers.Of(owner, call.Name) is not null)
+            throw Refuse(call, $"the temporal built-in {call.Name}");
+        switch (call.Name)
+        {
+            case "Length" when arguments.Length == 0:
+                return Eval(receiverNode, frame) switch
+                {
+                    string text => TrulicString.Length(text),
+                    TrulicList<object?> list => (long)list.Length,
+                    TrulicMap<object, object?> map => TrulicString.Length(map),
+                    var other => throw Refuse(call, $"the Length of a {Kind(other)}"),
+                };
+            case "Text" when arguments.Length == 0:
+                throw Refuse(call, "the Text projection");
+            case "Key" or "Value" when owner is MapEntry.TypeName or "Option" && arguments.Length == 0:
+            {
+                var receiver = Eval(receiverNode, frame);
+                return (receiver, call.Name) switch
+                {
+                    (KeyValuePair<object, object?> entry, "Key") => entry.Key,
+                    (KeyValuePair<object, object?> entry, "Value") => entry.Value,
+                    (Option<object?> option, "Value") => option.Value,
+                    _ => throw Refuse(call, $"the {call.Name} of a {Kind(receiver)}"),
+                };
+            }
+            case "Value" when arguments.Length == 0:
+            {
+                var below = receiverNode is CoreConversion { Conversion: BoundConversionKind.ToBase or BoundConversionKind.Contents } conversion
+                    ? conversion.Operand
+                    : receiverNode;
+                return ReadMember(Eval(below, frame), "Value", call);
+            }
+        }
+        var value = Eval(receiverNode, frame);
+        switch (call.Name)
+        {
+            case "toDecimalExact":
+                return ToRational(value, call).ToDecimalExact();
+            case "toIntegerExact":
+                return ToRational(value, call).ToIntegerExact();
+            case "mod":
+                return TrulicMath.ModInteger(AsLong(value, call), AsLong(Eval(arguments[0], frame), call));
+            case "rem":
+                return TrulicMath.RemInteger(AsLong(value, call), AsLong(Eval(arguments[0], frame), call));
+            case "startsWith":
+                return TrulicString.StartsWith(Text(value, call), Text(Eval(arguments[0], frame), call));
+            case "endsWith":
+                return TrulicString.EndsWith(Text(value, call), Text(Eval(arguments[0], frame), call));
+            case "slice":
+            {
+                var start = AsLong(Eval(arguments[0], frame), call);
+                var count = AsLong(Eval(arguments[1], frame), call);
+                return TrulicString.Slice(Text(value, call), start, count);
+            }
+            case "Trim":
+                return TrulicString.Trim(Text(value, call));
+            case "replace":
+            {
+                var old = Text(Eval(arguments[0], frame), call);
+                var replacement = Text(Eval(arguments[1], frame), call);
+                return TrulicString.Replace(Text(value, call), old, replacement);
+            }
+            case "equalsIgnoringCase":
+                return TrulicString.EqualsIgnoringCase(Text(value, call), Text(Eval(arguments[0], frame), call));
+            case "join":
+                return TrulicString.Join(Sequence(value, call).Select(item => Text(item, call)), Text(Eval(arguments[0], frame), call));
+            case "Head" or "FirstOrNone":
+            {
+                var items = Sequence(value, call).ToList();
+                return items.Count > 0 ? Option.Some(items[0]) : default;
+            }
+            case "Last":
+            {
+                var items = Sequence(value, call).ToList();
+                return items.Count > 0 ? Option.Some(items[items.Count - 1]) : default;
+            }
+            case "Flatten":
+                return TrulicList.From(AsList(value, call).SelectMany(inner => AsList(inner, call)).ToList());
+            case "toLower" or "toUpper" when arguments.Length == 1:
+            {
+                var text = Text(value, call);
+                if (Eval(arguments[0], frame) is not Locale locale)
+                    throw Refuse(call, $"the {call.Name} of a locale the evaluator does not hold");
+                return call.Name == "toLower" ? TrulicCase.ToLower(text, locale) : TrulicCase.ToUpper(text, locale);
+            }
+            case "split":
+            {
+                if (arguments.Length != 1)
+                    throw Refuse(call, "a split of other than one separator");
+                var separator = Eval(arguments[0], frame);
+                return separator is string text
+                    ? TrulicList.From<object?>(Text(value, call).Split(new[] { text }, StringSplitOptions.None))
+                    : throw Refuse(call, $"a split by a {Kind(separator)}");
+            }
+            case "contains" when owner == "String":
+                return Text(value, call).Contains(Text(Eval(arguments[0], frame), call));
+        }
+        return CollectionOperation(call, value, arguments, frame);
+    }
+
+    private static string Text(object? value, CoreNode at) => value switch
+    {
+        string text => text,
+        IStringAlias alias => alias.Text,
+        _ => throw Refuse(at, $"a {Kind(value)} where text goes"),
+    };
+
+    /// <summary>The elements a callback of a collection operation takes, as <c>TrulicSequence.Elements</c> gives
+    /// them.</summary>
+    private static IEnumerable<object?> Sequence(object? value, CoreNode at) => value switch
+    {
+        TrulicList<object?> list => list,
+        TrulicMap<object, object?> map => map.Select(entry => (object?)entry),
+        string text => TrulicSequence.Elements(text),
+        _ => throw Refuse(at, $"a {Kind(value)} where a collection goes"),
+    };
+
+    private object? CollectionOperation(CoreIntrinsicCall call, object? receiver, ImmutableArray<CoreExpr> arguments, Frame frame)
+    {
+        object? Argument(int i) => Eval(arguments[i], frame);
+        EvaluatedFunction Callback(int i) => Argument(i) as EvaluatedFunction ?? throw Refuse(call, $"the callback of {call.Name} is no function");
+        switch (call.Name)
+        {
+            case "add":
+                return AsList(receiver, call).Add(Argument(0));
+            case "contains":
+                return AsList(receiver, call).Contains(Argument(0));
+            case "containsKey":
+                return AsMap(receiver, call).ContainsKey(Argument(0)!);
+            case "get":
+                return receiver switch
+                {
+                    TrulicList<object?> list => list.Get(AsLong(Argument(0), call)),
+                    TrulicMap<object, object?> map => map.Get(Argument(0)!),
+                    _ => throw Refuse(call, $"a get of a {Kind(receiver)}"),
+                };
+            case "set":
+                return receiver switch
+                {
+                    TrulicList<object?> list => list.Set(AsLong(Argument(0), call), Argument(1)),
+                    TrulicMap<object, object?> map => map.Set(Argument(0)!, Argument(1)),
+                    _ => throw Refuse(call, $"a set of a {Kind(receiver)}"),
+                };
+            case "remove":
+                return AsMap(receiver, call).Remove(Argument(0)!);
+            case "Distinct":
+                return AsList(receiver, call).Distinct();
+            case "map":
+            {
+                var f = Callback(0);
+                var items = new List<object?>();
+                foreach (var item in Sequence(receiver, call))
+                    items.Add(f.Invoke([item]));
+                return TrulicList.From(items);
+            }
+            case "filter":
+            {
+                var f = Callback(0);
+                var items = new List<object?>();
+                foreach (var item in Sequence(receiver, call))
+                {
+                    if (AsBool(f.Invoke([item]), call))
+                        items.Add(item);
+                }
+                return TrulicList.From(items);
+            }
+            case "sort":
+            {
+                var f = Callback(0);
+                if (arguments.Length == 2)
+                {
+                    // A text key in the order of the collation the call passes, through the runtime's own sort.
+                    var collation = Argument(1) as Collation ?? throw Refuse(call, "a sort by a collation of no collation value");
+                    return TrulicList.From(Sequence(receiver, call)
+                        .TrulicSortBy(item => f.Invoke([item]) as string ?? throw Refuse(call, "a sort by a collation of a key that is no text"), collation)
+                        .ToList());
+                }
+                if (arguments.Length != 1)
+                    throw Refuse(call, $"a sort by {arguments.Length} arguments");
+                return TrulicList.From(Sequence(receiver, call).OrderBy(item => f.Invoke([item]), TrulicOrdering.ComparerOf<object?>()).ToList());
+            }
+            case "take":
+                return receiver is string text
+                    ? TrulicSequence.Take(text, AsLong(Argument(0), call))
+                    : TrulicSequence.Take(Sequence(receiver, call), AsLong(Argument(0), call));
+            case "drop":
+                return receiver is string dropped
+                    ? TrulicSequence.Drop(dropped, AsLong(Argument(0), call))
+                    : TrulicSequence.Drop(Sequence(receiver, call), AsLong(Argument(0), call));
+            case "Reverse":
+                return receiver is string reversed
+                    ? TrulicSequence.Reverse(reversed)
+                    : TrulicSequence.Reverse(Sequence(receiver, call));
+            case "Keys":
+                return TrulicList.From(AsMap(receiver, call).TrulicKeys().Select(key => (object?)key).ToList());
+            case "Values":
+                return TrulicList.From(AsMap(receiver, call).TrulicValues().ToList());
+            case "fold":
+            {
+                if (arguments.Length != 2)
+                    throw Refuse(call, "a fold of other than a seed and a step");
+                var seed = FoldSeed(arguments[0], call.Type, frame);
+                var step = Callback(1);
+                return Sequence(receiver, call).Aggregate(seed, (accumulated, item) => step.Invoke([accumulated, item]));
+            }
+            case "reduce":
+            {
+                var step = Callback(0);
+                return Sequence(receiver, call).Aggregate((accumulated, item) => step.Invoke([accumulated, item]));
+            }
+            case "any" or "exists" or "some":
+            {
+                var f = Callback(0);
+                return Sequence(receiver, call).Any(item => AsBool(f.Invoke([item]), call));
+            }
+            case "all" or "forall" or "every":
+            {
+                var f = Callback(0);
+                return Sequence(receiver, call).All(item => AsBool(f.Invoke([item]), call));
+            }
+            case "sum":
+            {
+                var f = Callback(0);
+                var produced = arguments[0] is CoreLambda { Body.Type: { } body } ? BuiltInNameOf(body, frame.Analysis) : null;
+                var items = Sequence(receiver, call);
+                return produced switch
+                {
+                    "Integer" => (object)items.TrulicSum(item => AsLong(f.Invoke([item]), call)),
+                    "Rational" => items.TrulicSum(item => ToRational(f.Invoke([item]), call)),
+                    "Decimal" => items.TrulicSum(item => (decimal)CastNumber(f.Invoke([item]), "Decimal", call)!),
+                    _ => throw Refuse(call, $"a sum of {produced ?? "an unknown number"}"),
+                };
+            }
+            case "count":
+            {
+                var f = Callback(0);
+                return Sequence(receiver, call).TrulicCount(item => AsBool(f.Invoke([item]), call));
+            }
+            case "min" or "max":
+            {
+                var f = Callback(0);
+                var items = Sequence(receiver, call);
+                return call.Name == "min"
+                    ? items.TrulicMinBy(item => f.Invoke([item]))
+                    : items.TrulicMaxBy(item => f.Invoke([item]));
+            }
+            default:
+                throw Refuse(call, $"the built-in {call.Name}");
+        }
+    }
+
+    private object? FoldSeed(CoreExpr seed, BoundType? accumulator, Frame frame)
+    {
+        if (accumulator is null)
+            return Eval(seed, frame);
+        var analysis = frame.Analysis;
+        if (seed is CoreConversion { Conversion: BoundConversionKind.Contents, Operand: var operand } && operand.Type is { } own)
+        {
+            if (ModuleAnalysis.SameType(own, accumulator))
+                return Eval(operand, frame);
+            if (ContainerLiteralAt(operand, accumulator, frame, out var literal))
+                return literal;
+            var value = Eval(operand, frame);
+            return ConvertContainer(value, own, accumulator, frame, depth: 0, seed) is { } converted ? converted.Value : value;
+        }
+        if (seed is CoreLiteral { Kind: LiteralKind.Integer } or CoreUnary { Operand: CoreLiteral { Kind: LiteralKind.Integer } }
+            && BuiltInNameOf(accumulator, analysis) is "Integer" or "Decimal" && BuiltInNameOf(seed.Type, analysis) is "Integer" or null)
+            return CastNumber(Eval(seed, frame), BuiltInNameOf(accumulator, analysis)!, seed);
+        if (seed is CoreLiteral { Kind: LiteralKind.Integer, Value: var whole } && BuiltInNameOf(accumulator, analysis) == "Rational"
+            && !whole.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return (Rational)(long)ParseWhole(whole, seed);
+        return Eval(seed, frame);
+    }
+
+    private object? IntrinsicConstructorValue(CoreIntrinsicCall call, Frame frame)
+    {
+        switch (call.Name, call.Arguments.Length)
+        {
+            case ("List.Repeat", 2):
+            {
+                var item = Eval(call.Arguments[0], frame);
+                var count = AsLong(Eval(call.Arguments[1], frame), call);
+                return TrulicList.Repeat(item, count);
+            }
+            case ("Bytes.FromHex", 1):
+                return TrulicBytes.FromHex(Text(Eval(call.Arguments[0], frame), call));
+            case ("Bytes.FromString", 1):
+                return TrulicBytes.FromUtf8(Text(Eval(call.Arguments[0], frame), call));
+            default:
+                throw Refuse(call, $"the built-in constructor {call.Name}");
+        }
+    }
+
+    /// <summary>A member of <c>Bytes</c>, as <see cref="BytesMembers"/> lists them.</summary>
+    private object? BytesMemberValue(CoreIntrinsicCall call, CoreExpr receiverNode, ImmutableArray<CoreExpr> arguments, Frame frame)
+    {
+        if (BytesMembers.Of(call.Name) is not { } member || member.Arity != arguments.Length)
+            throw Refuse(call, $"the Bytes built-in {call.Name}");
+        if (Eval(receiverNode, frame) is not TrulicBytes bytes)
+            throw Refuse(call, $"the Bytes built-in {call.Name} of a value that is not Bytes");
+        long Argument() => AsLong(ScalarValue(arguments[0], frame), call);
+        return call.Name switch
+        {
+            "Length" => (long)bytes.Length,
+            "get" => bytes.Get(Argument()),
+            "contains" => bytes.Contains(Argument()),
+            "take" => bytes.Take(Argument()),
+            "drop" => bytes.Drop(Argument()),
+            "Reverse" => bytes.Reverse(),
+            _ => throw Refuse(call, $"the Bytes built-in {call.Name}"),
+        };
+    }
+}

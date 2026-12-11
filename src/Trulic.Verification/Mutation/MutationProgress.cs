@@ -10,7 +10,8 @@ internal enum MutationPhase
 
     Lookup,
 
-    Compile,
+    /// <summary>Runs each pure scope's baseline rows on the Core-IR evaluator and compares them with the emitted C# (ADR-0049).</summary>
+    Check,
 
     Execute,
 
@@ -26,4 +27,9 @@ internal interface IMutationProgress
     void Advanced(MutationPhase phase);
 
     void Assessed(MutationVariantResult result, TimeSpan spent);
+
+    /// <summary>Reports how the run used the Core-IR evaluator, once its variants have run.</summary>
+    void EvaluatorUsed(MutationEvaluatorUse use)
+    {
+    }
 }

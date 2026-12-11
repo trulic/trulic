@@ -206,6 +206,11 @@ internal sealed class MutationProgressDisplay
         }
         if (!_verbose || snapshot.Planned is not > 0) return;
         _console.MarkupLine(Markup.Escape(PhaseTimesLine(snapshot)));
+        if (_tally.Evaluator is { } evaluator)
+        {
+            foreach (var line in EvaluatorLines(evaluator))
+                _console.MarkupLine(Markup.Escape(line));
+        }
         _console.MarkupLine("Slowest declarations:");
         foreach (var (target, spent, variants) in Slowest())
             _console.MarkupLine(Markup.Escape($"  {Duration(spent),7}  {target}, {variants} variant(s)"));
@@ -222,13 +227,13 @@ internal sealed class MutationProgressDisplay
     {
         MutationPhase.Prepare => "preparing",
         MutationPhase.Lookup => "looking up",
-        MutationPhase.Compile => "compiling",
+        MutationPhase.Check => "checking",
         MutationPhase.Execute => "running",
         MutationPhase.Assess => "assessing",
         _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, null),
     };
 
-    private static string Unit(MutationPhase phase) => phase == MutationPhase.Compile ? "batch(es)" : "variant(s)";
+    private static string Unit(MutationPhase phase) => phase == MutationPhase.Check ? "scope(s)" : "variant(s)";
 
     internal static string HeartbeatLine(MutationProgressSnapshot snapshot, MutationPhaseProgress phase)
     {
@@ -288,6 +293,35 @@ internal sealed class MutationProgressDisplay
             + (snapshot.Assessed > 0 ? $" ({Tally(snapshot)})" : "")
             + ". The outcome cache keeps the finished runs it can key for the next build.";
     }
+
+    /// <summary>How the run used the Core-IR evaluator (ADR-0049): one summary line, then each baseline row whose evidence
+    /// differed from the emitted C#, each baseline row the evaluator refused, and each variant that fell back to compiled
+    /// C#.</summary>
+    internal static IReadOnlyList<string> EvaluatorLines(MutationEvaluatorUse use)
+    {
+        var lines = new List<string>
+        {
+            $"Mutation evaluator: {use.Variants} variant(s) ran on the Core-IR evaluator, "
+            + $"{use.Fallbacks.Count} fell back to compiled C#; {use.Refusals.Count} baseline row(s) refused, "
+            + $"{use.Disagreements.Count} difference(s) from the emitted C#.",
+        };
+        Add("differs", use.Disagreements);
+        Add("refused", use.Refusals);
+        Add("fell back", use.Fallbacks);
+        lines.Add($"Mutation analysis: {use.IncrementalAnalyses} variant(s) analyzed over their changed function only, "
+            + $"the others in full.");
+        Add("in full", use.FullAnalyses);
+        return lines;
+
+        void Add(string label, IReadOnlyList<string> items)
+        {
+            lines.AddRange(items.Take(EvaluatorLinesShown).Select(item => $"  {label}: {item}"));
+            if (items.Count > EvaluatorLinesShown)
+                lines.Add($"  {label}: {items.Count - EvaluatorLinesShown} more");
+        }
+    }
+
+    private const int EvaluatorLinesShown = 10;
 
     internal static string PhaseTimesLine(MutationProgressSnapshot snapshot) =>
         "Mutation phases: " + string.Join(", ", snapshot.Phases.Select(p => $"{Verb(p.Phase)} {Duration(p.Elapsed)}")) + ".";

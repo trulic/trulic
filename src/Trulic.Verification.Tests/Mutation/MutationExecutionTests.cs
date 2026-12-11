@@ -16,20 +16,17 @@ using Xunit;
 namespace Trulic.Verification.Tests.Mutation;
 
 /// <summary>
-/// The batch path of <see cref="MutationRunner"/> (ADR-0037) against the
-/// per-variant path it replaces: the same results on real baselines, a
-/// negative control that shows the comparison can fail, the wall clock on a
-/// batch run, the batch lifecycle under cancel and dispose, and the variant
-/// outcome cache (hits, the edits that must miss, and each kind of corrupt
-/// entry).
+/// How <see cref="MutationRunner"/> runs variants: pure scopes on the Core-IR
+/// evaluator (ADR-0049) with the results of compiled C#, a negative control
+/// that shows the comparison can fail, the fallback of a scope the evaluator
+/// refuses, the scopes variants run over, and the variant outcome cache (hits,
+/// the edits that must miss, and each kind of corrupt entry).
 /// </summary>
-public sealed class MutationBatchTests : IDisposable
+public sealed class MutationExecutionTests : IDisposable
 {
-    private static readonly TimeSpan WaitBudget = HangGuard.Bound;
-
     private readonly string _tempDir;
 
-    public MutationBatchTests()
+    public MutationExecutionTests()
     {
         _tempDir = Path.Combine(Path.GetTempPath(), "trulic-mutbatch-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDir);
@@ -135,23 +132,18 @@ public sealed class MutationBatchTests : IDisposable
             _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
     }
 
-    /// <summary>The production stage with counters on both paths. With
-    /// <c>dispatch</c> false its batch never sets the switch.</summary>
-    private sealed class CountingStage(bool dispatch = true) : IVariantExecutionStage, IVariantBatchStage
+    /// <summary>The production compiled-C# stage with a counter. It is not the production stage itself, so the runner
+    /// runs every variant on it, never on the evaluator.</summary>
+    private sealed class CountingStage : IVariantExecutionStage
     {
         private readonly ExecutionStageAdapter _inner = new();
         private readonly System.Collections.Concurrent.ConcurrentBag<string> _moduleSets = [];
-        private int _perVariant;
-        private int _batched;
+        private int _runs;
 
-        /// <summary>The module names of each per-variant run and each batch, joined.</summary>
+        /// <summary>The module names of each run, joined.</summary>
         public IReadOnlyList<string> ModuleSets => _moduleSets.Order(StringComparer.Ordinal).ToList();
 
-        public int PerVariantRuns => Volatile.Read(ref _perVariant);
-
-        public int BatchRuns => Volatile.Read(ref _batched);
-
-        public int Executions => PerVariantRuns + BatchRuns;
+        public int Executions => Volatile.Read(ref _runs);
 
         public ExecutionStage.RunFragment Run(
             IReadOnlyList<ModuleDecl> modules,
@@ -161,37 +153,9 @@ public sealed class MutationBatchTests : IDisposable
             Func<VerifyEntry, bool>? entryFilter,
             CancellationToken cancellationToken)
         {
-            Interlocked.Increment(ref _perVariant);
+            Interlocked.Increment(ref _runs);
             _moduleSets.Add("run " + string.Join(",", modules.Select(m => m.Name)));
             return _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
-        }
-
-        public IVariantBatch Prepare(
-            MutationScope scope,
-            Trulic.Compiler.Config.TrulicProjectConfig? config,
-            MetadataReference[] references,
-            IReadOnlyList<VariantBatchRequest> requests,
-            ParallelOptions parallelOptions,
-            CancellationToken cancellationToken)
-        {
-            _moduleSets.Add("batch " + string.Join(",", scope.Modules.Select(m => m.Name)));
-            return new CountingBatch(
-                MutationSchemaStage.Prepare(
-                    scope, config, references, requests, parallelOptions, cancellationToken, dispatch),
-                this);
-        }
-
-        private sealed class CountingBatch(IVariantBatch inner, CountingStage owner) : IVariantBatch
-        {
-            public bool Contains(int id) => inner.Contains(id);
-
-            public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
-            {
-                Interlocked.Increment(ref owner._batched);
-                return inner.Run(id, cancellationToken);
-            }
-
-            public void Dispose() => inner.Dispose();
         }
     }
 
@@ -217,15 +181,11 @@ public sealed class MutationBatchTests : IDisposable
         }
     }
 
-    /// <summary>The production stage, batched, keeping every row a variant
-    /// run gave.</summary>
-    private sealed class BatchRowKeepingStage : IVariantExecutionStage, IVariantBatchStage
+    /// <summary>A control: the production stage, given the baseline's modules in place of each variant's, so every
+    /// variant runs unchanged.</summary>
+    private sealed class BaselineStage(MutationBaseline baseline) : IVariantExecutionStage
     {
         private readonly ExecutionStageAdapter _inner = new();
-
-        public System.Collections.Concurrent.ConcurrentBag<VerificationResult> Rows { get; } = new();
-
-        public int PerVariantRuns;
 
         public ExecutionStage.RunFragment Run(
             IReadOnlyList<ModuleDecl> modules,
@@ -235,82 +195,169 @@ public sealed class MutationBatchTests : IDisposable
             Func<VerifyEntry, bool>? entryFilter,
             CancellationToken cancellationToken)
         {
-            Interlocked.Increment(ref PerVariantRuns);
-            return _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
-        }
-
-        public IVariantBatch Prepare(
-            MutationScope scope,
-            Trulic.Compiler.Config.TrulicProjectConfig? config,
-            MetadataReference[] references,
-            IReadOnlyList<VariantBatchRequest> requests,
-            ParallelOptions parallelOptions,
-            CancellationToken cancellationToken) =>
-            new KeepingBatch(_inner.Prepare(scope, config, references, requests, parallelOptions, cancellationToken), this);
-
-        private sealed class KeepingBatch(IVariantBatch inner, BatchRowKeepingStage owner) : IVariantBatch
-        {
-            public bool Contains(int id) => inner.Contains(id);
-
-            public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
-            {
-                var fragment = inner.Run(id, cancellationToken);
-                foreach (var row in fragment.Results) owner.Rows.Add(row);
-                return fragment;
-            }
-
-            public void Dispose() => inner.Dispose();
+            var unchanged = modules.Select(m => baseline.Modules.Single(b => b.Name == m.Name)).ToList();
+            return _inner.Run(unchanged, modulePaths, config, references, entryFilter, cancellationToken);
         }
     }
 
     [Fact]
-    public void AVariantRun_RecordsNoCalls_OnEitherPath()
+    public void AVariantRun_RecordsNoCalls()
     {
         // Review N10: a variant's rows are scored, and nothing reads their call
-        // records, so neither the per-variant stage nor the batch records any.
-        // The baseline's rows of the same function do.
+        // records, so a variant run records none. The baseline's rows of the
+        // same function do.
         var baseline = Baseline(Grade);
         Assert.All(baseline.Results, row => Assert.NotNull(row.Calls));
 
         var perVariant = new RowKeepingStage();
         using (var runner = new MutationRunner(perVariant))
             runner.Run(baseline, Options());
-        var batched = new BatchRowKeepingStage();
-        using (var runner = new MutationRunner(batched))
-            runner.Run(baseline, Options());
 
         Assert.NotEmpty(perVariant.Rows);
-        Assert.NotEmpty(batched.Rows);
-        Assert.Equal(0, batched.PerVariantRuns);
-        Assert.Equal(
-            ["per-variant: 0 rows with calls", "batch: 0 rows with calls"],
-            new[] { ("per-variant", perVariant.Rows), ("batch", batched.Rows) }
-                .Select(path => $"{path.Item1}: {path.Item2.Count(row => row.Calls is not null)} rows with calls"));
+        Assert.All(perVariant.Rows, row => Assert.Null(row.Calls));
     }
 
     [Fact]
-    public void TheBatch_GivesThePerVariantResults_AndTheControlWithoutDispatchDoesNot()
+    public void TheEvaluator_GivesTheCompiledResults_AndAControlThatRunsTheBaselineDoesNot()
     {
         var baseline = Baseline(Grade, Share, Step);
 
-        using var perVariant = new MutationRunner(new PerVariantStage());
-        var expected = Render(perVariant.Run(baseline, Options()));
+        using var compiled = new MutationRunner();
+        var expected = Render(compiled.Run(baseline, Options() with { UseEvaluator = false }));
 
-        var batchStage = new CountingStage();
-        using var batch = new MutationRunner(batchStage);
-        var actual = Render(batch.Run(baseline, Options()));
+        using var evaluated = new MutationRunner();
+        var report = evaluated.Run(baseline, Options());
+        var actual = Render(report);
 
-        using var control = new MutationRunner(new CountingStage(dispatch: false));
+        using var control = new MutationRunner(new BaselineStage(baseline));
         var controlled = Render(control.Run(baseline, Options()));
 
         Assert.True(expected.Count >= 6, string.Join("\n", expected));
         Assert.Equal(expected, actual);
-        Assert.Equal(0, batchStage.PerVariantRuns);
-        Assert.True(batchStage.BatchRuns > 0);
-        // Without dispatch every variant runs the baseline, so no row tells one apart.
+        Assert.Equal(report.Variants.Count(v => v.ExecutedRowCount > 0), report.Evaluator.Variants);
+        Assert.Empty(report.Evaluator.Fallbacks);
+        Assert.Empty(report.Evaluator.Disagreements);
+        Assert.Empty(report.Evaluator.Refusals);
+        // Unchanged, every variant passes its rows, so no row tells one apart.
         Assert.NotEqual(expected, controlled);
         Assert.DoesNotContain(controlled, line => line.Contains("|DistinguishedByRowFailure|", StringComparison.Ordinal));
         Assert.Contains(expected, line => line.Contains("|DistinguishedByRowFailure|", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ARowTheEvaluatorRefuses_SendsItsVariantsToCompiledCSharp_AndTheRunSaysWhy()
+    {
+        // The evaluator holds no Date (its host has none), so it refuses the scope's rows, and their variants run as
+        // compiled C#.
+        const string lower = """
+            module Probe.EvalLower
+
+            pure Size(day: Date): Integer
+              verify "size" {
+                ("2026-01-02") == 2
+                ("2026-01-03") == 3
+              }
+            {
+              if (day.Day == 3) {
+                return 3;
+              }
+              return 2;
+            }
+            """;
+        var baseline = Baseline(lower, Grade);
+
+        using var compiled = new MutationRunner();
+        var expected = Render(compiled.Run(baseline, Options() with { UseEvaluator = false }));
+        using var evaluated = new MutationRunner();
+        var report = evaluated.Run(baseline, Options());
+
+        Assert.Equal(expected, Render(report));
+        Assert.Contains(report.Evaluator.Refusals, line => line.Contains("Probe.EvalLower.Size", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Evaluator.Refusals, line => line.Contains("Probe.BatchGrade", StringComparison.Ordinal));
+        Assert.Empty(report.Evaluator.Disagreements);
+        Assert.Equal(
+            report.Variants.Count(v => v.ExecutedRowCount > 0 && v.Variant.TargetFqn.StartsWith("Probe.BatchGrade.", StringComparison.Ordinal)),
+            report.Evaluator.Variants);
+    }
+
+    [Fact]
+    public void AVariantThatReachesWhatTheEvaluatorRefuses_FallsBackToCompiledCSharp_AndTheRunSaysWhich()
+    {
+        // The baseline rows of Late never reach the Date, so the scope's rows run on the evaluator. The variant that
+        // deletes the guard reaches it, the evaluator refuses that variant's run, and the variant runs as compiled C#.
+        const string late = """
+            module Probe.EvalFallback
+
+            pure DayOf(day: Date): Integer
+              verify "day" {
+                ("2026-01-03") == 3
+              }
+            {
+              return day.Day;
+            }
+
+            pure Late(n: Integer): Integer
+              verify "late" {
+                (1) == 1
+                (5) == 1
+              }
+            {
+              if (n < 9) {
+                return 1;
+              }
+              return DayOf("2026-01-03");
+            }
+            """;
+        var baseline = Baseline(late);
+
+        using var compiled = new MutationRunner();
+        var expected = Render(compiled.Run(baseline, Options() with { UseEvaluator = false }));
+        using var evaluated = new MutationRunner();
+        var report = evaluated.Run(baseline, Options());
+
+        Assert.Equal(expected, Render(report));
+        Assert.True(
+            report.Evaluator.Fallbacks.Any(line => line.StartsWith("Probe.EvalFallback.Late ", StringComparison.Ordinal)),
+            string.Join("\n", [.. expected, "refusals:", .. report.Evaluator.Refusals, "fallbacks:", .. report.Evaluator.Fallbacks, $"variants: {report.Evaluator.Variants}"]));
+        Assert.Empty(report.Evaluator.Disagreements);
+        Assert.True(report.Evaluator.Variants > 0, "no variant of Late ran on the evaluator");
+    }
+
+    [Fact]
+    public void ABaselineRowTheEvaluatorDisagreesWith_KeepsTheWholeScopeOnCompiledCSharp_AndTheRunSaysWhich()
+    {
+        // A baseline whose recorded rows of Grade carry a message the evaluator does not give: the scope's evidence
+        // differs, so none of its variants run on the evaluator. Step's scope still does.
+        var paths = new List<string>();
+        var directory = Path.Combine(_tempDir, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        foreach (var (name, source) in new[] { ("grade.trulic", Grade), ("step.trulic", Step) })
+        {
+            File.WriteAllText(Path.Combine(directory, name), source);
+            paths.Add(Path.Combine(directory, name));
+        }
+        var run = VerifyRunner.RunFiles(paths, cacheRoot: null, config: null, configDirectory: null, CancellationToken.None);
+        var tampered = run with
+        {
+            Results = run.Results
+                .Select(r => r.TargetFunction?.StartsWith("Probe.BatchGrade.", StringComparison.Ordinal) == true ? r with { Message = "tampered" } : r)
+                .ToList(),
+        };
+        var created = MutationBaseline.From(tampered, config: null);
+        Assert.True(created.IsOk, created.IsError ? created.Error.ToString() : "");
+        var baseline = created.Value;
+
+        using var compiled = new MutationRunner();
+        var expected = Render(compiled.Run(baseline, Options() with { UseEvaluator = false }));
+        using var evaluated = new MutationRunner();
+        var report = evaluated.Run(baseline, Options());
+
+        Assert.Equal(expected, Render(report));
+        Assert.Contains(report.Evaluator.Disagreements, line => line.Contains("Probe.BatchGrade.Grade", StringComparison.Ordinal) && line.Contains("Message:", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Evaluator.Disagreements, line => line.Contains("Probe.BatchStep", StringComparison.Ordinal));
+        Assert.Equal(
+            report.Variants.Count(v => v.ExecutedRowCount > 0 && v.Variant.TargetFqn.StartsWith("Probe.BatchStep.", StringComparison.Ordinal)),
+            report.Evaluator.Variants);
     }
 
     private const string Lib = """
@@ -348,15 +395,15 @@ public sealed class MutationBatchTests : IDisposable
     public void AVariant_IsAnalyzedAndRunOverTheModulesThatImportItsModule_AndTheirImports()
     {
         var baseline = Baseline(Lib, App, Grade);
-        using var perVariant = new MutationRunner(new PerVariantStage());
-        var expected = Render(perVariant.Run(baseline, Options()));
-
         var stage = new CountingStage();
-        using var runner = new MutationRunner(stage);
-        var actual = Render(runner.Run(baseline, Options()));
+        using var compiled = new MutationRunner(stage);
+        var expected = Render(compiled.Run(baseline, Options()));
+
+        using var evaluated = new MutationRunner();
+        var actual = Render(evaluated.Run(baseline, Options()));
 
         Assert.Equal(expected, actual);
-        // Pinned on its own, not only against the per-variant run, which uses the
+        // Pinned on its own, not only against the compiled run, which uses the
         // same scope: each Limit variant meets its two "limit" rows and App's two
         // "fee" rows, since Fee calls Limit.
         Assert.Equal(
@@ -370,7 +417,10 @@ public sealed class MutationBatchTests : IDisposable
             actual);
         // Lib's variants share App's scope, which holds both; Grade imports neither.
         Assert.Equal(
-            ["batch Probe.BatchGrade", "batch Probe.ScopeLib,Probe.ScopeApp"],
+            [
+                "run Probe.BatchGrade", "run Probe.BatchGrade",
+                "run Probe.ScopeLib,Probe.ScopeApp", "run Probe.ScopeLib,Probe.ScopeApp", "run Probe.ScopeLib,Probe.ScopeApp",
+            ],
             stage.ModuleSets);
     }
 
@@ -611,8 +661,9 @@ public sealed class MutationBatchTests : IDisposable
         // Host code can keep state across rows, so an outcome can depend on their order.
         var cacheRoot = Path.Combine(_tempDir, "cache");
         var stage = new CountingStage();
+        MutationRunReport compiled;
         using (var runner = new MutationRunner(stage))
-            runner.Run(result.Value, Options(cacheRoot));
+            compiled = runner.Run(result.Value, Options(cacheRoot));
         var again = new CountingStage();
         using (var runner = new MutationRunner(again))
             runner.Run(result.Value, Options(cacheRoot));
@@ -620,78 +671,18 @@ public sealed class MutationBatchTests : IDisposable
         // A scope with host code runs over the whole system.
         var hostRuns = stage.ModuleSets.Count(set => set == "run Probe.Ext,Probe.UsesExt,Probe.BatchGrade");
         Assert.True(hostRuns > 0);
-        Assert.Equal(stage.PerVariantRuns, hostRuns);
-        Assert.True(stage.BatchRuns > 0);
+        var pureRuns = stage.ModuleSets.Count(set => set == "run Probe.BatchGrade");
+        Assert.True(pureRuns > 0);
+        Assert.Equal(hostRuns + pureRuns, stage.Executions);
         Assert.Equal(hostRuns, again.Executions);
-        Assert.Equal(0, again.BatchRuns);
-        Assert.Equal(
-            stage.BatchRuns,
-            Directory.GetFiles(Path.Combine(cacheRoot, ".trulic", "mutation-cache"), "*.json").Length);
-    }
+        Assert.Equal(pureRuns, Directory.GetFiles(Path.Combine(cacheRoot, ".trulic", "mutation-cache"), "*.json").Length);
 
-    /// <summary>A batch that holds every variant run until released.</summary>
-    private sealed class GatedBatchStage : IVariantExecutionStage, IVariantBatchStage
-    {
-        public ManualResetEventSlim Entered { get; } = new(false);
-
-        public ManualResetEventSlim Release { get; } = new(false);
-
-        public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
-            IReadOnlyList<string> modulePaths,
-            Trulic.Compiler.Config.TrulicProjectConfig? config,
-            MetadataReference[] references,
-            Func<VerifyEntry, bool>? entryFilter,
-            CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("Every variant belongs to the batch.");
-
-        public IVariantBatch Prepare(
-            MutationScope scope,
-            Trulic.Compiler.Config.TrulicProjectConfig? config,
-            MetadataReference[] references,
-            IReadOnlyList<VariantBatchRequest> requests,
-            ParallelOptions parallelOptions,
-            CancellationToken cancellationToken) => new Gated(this);
-
-        private sealed class Gated(GatedBatchStage owner) : IVariantBatch
-        {
-            public bool Contains(int id) => true;
-
-            public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
-            {
-                owner.Entered.Set();
-                owner.Release.Wait(CancellationToken.None);
-                throw new InvalidOperationException("Released after the wall clock; the result is discarded.");
-            }
-
-            public void Dispose() { }
-        }
-    }
-
-    [Fact]
-    public async Task ANonReturningBatchRun_CostsTheVariantItsAssessment_NotTheRun()
-    {
-        var baseline = Baseline(Grade);
-        var stage = new GatedBatchStage();
-        using var runner = new MutationRunner(stage);
-
-        var run = Task.Run(() => runner.Run(
-            baseline, Options() with { VariantWallClock = TimeSpan.FromMilliseconds(200) }));
-        Assert.True(stage.Entered.Wait(WaitBudget), "the batch was never entered");
-        try
-        {
-            var winner = await Task.WhenAny(run, Task.Delay(WaitBudget));
-            Assert.True(ReferenceEquals(winner, run), "the runner hung on a non-returning batch run");
-            var report = await run;
-            Assert.Contains(report.Variants, v => v.Outcome == MutationVariantOutcome.Unassessed);
-            Assert.All(report.Variants, v => Assert.True(
-                v.Outcome == MutationVariantOutcome.Unassessed || v.ExecutedRowCount == 0,
-                $"{v.Variant.Op} executed rows without the batch"));
-        }
-        finally
-        {
-            stage.Release.Set();
-        }
+        // On the production stage the pure scope runs on the evaluator; the scope with host code never does.
+        using var production = new MutationRunner();
+        var report = production.Run(result.Value, Options());
+        Assert.Equal(Render(compiled), Render(report));
+        Assert.Equal(pureRuns, report.Evaluator.Variants);
+        Assert.Empty(report.Evaluator.Disagreements);
     }
 
     [Fact]
@@ -881,109 +872,5 @@ public sealed class MutationBatchTests : IDisposable
         MissingRow,
         OtherRow,
         DuplicateRow,
-    }
-
-    /// <summary>A batch the test holds mid-flight, which records when each run
-    /// returns and when the batch is disposed.</summary>
-    private sealed class ObservedBatchStage : IVariantExecutionStage, IVariantBatchStage
-    {
-        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _events = new();
-
-        public ManualResetEventSlim Entered { get; } = new(false);
-
-        public ManualResetEventSlim Release { get; } = new(false);
-
-        /// <summary>Set when a held run's token is cancelled: the moment the
-        /// runner's <c>Dispose</c> has asked the run to stop.</summary>
-        public ManualResetEventSlim Cancelled { get; } = new(false);
-
-        public IReadOnlyList<string> Events => _events.ToList();
-
-        public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
-            IReadOnlyList<string> modulePaths,
-            Trulic.Compiler.Config.TrulicProjectConfig? config,
-            MetadataReference[] references,
-            Func<VerifyEntry, bool>? entryFilter,
-            CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("Every variant belongs to the batch.");
-
-        public IVariantBatch Prepare(
-            MutationScope scope,
-            Trulic.Compiler.Config.TrulicProjectConfig? config,
-            MetadataReference[] references,
-            IReadOnlyList<VariantBatchRequest> requests,
-            ParallelOptions parallelOptions,
-            CancellationToken cancellationToken) => new Observed(this);
-
-        private sealed class Observed(ObservedBatchStage owner) : IVariantBatch
-        {
-            public bool Contains(int id) => true;
-
-            public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
-            {
-                using var cancelled = cancellationToken.Register(owner.Cancelled.Set);
-                owner.Entered.Set();
-                owner.Release.Wait(CancellationToken.None);
-                owner._events.Enqueue("returned");
-                cancellationToken.ThrowIfCancellationRequested();
-                return new ExecutionStage.RunFragment(
-                    [], [], new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>(), Executed: true);
-            }
-
-            public void Dispose() => owner._events.Enqueue("disposed");
-        }
-    }
-
-    private static void AssertDisposedOnceAfterEveryRun(ObservedBatchStage stage)
-    {
-        var events = stage.Events;
-        Assert.Equal("disposed", events[^1]);
-        Assert.Single(events, e => e == "disposed");
-        Assert.Contains("returned", events);
-    }
-
-    [Fact]
-    public async Task CancelMidBatchRun_PropagatesCancellation_AndDisposesTheBatchAfterTheRun()
-    {
-        var baseline = Baseline(Grade);
-        var stage = new ObservedBatchStage();
-        using var runner = new MutationRunner(stage);
-        using var cts = new CancellationTokenSource();
-
-        var run = Task.Run(() => runner.Run(baseline, Options(), cts.Token));
-        Assert.True(stage.Entered.Wait(WaitBudget), "the batch was never entered");
-        cts.Cancel();
-        await Task.Delay(TimeSpan.FromMilliseconds(200));
-        Assert.DoesNotContain("disposed", stage.Events);
-
-        stage.Release.Set();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(WaitBudget));
-        AssertDisposedOnceAfterEveryRun(stage);
-    }
-
-    [Fact]
-    public async Task DisposingTheRunner_DrainsTheBatchRun_BeforeTheBatchIsDisposed()
-    {
-        var baseline = Baseline(Grade);
-        var stage = new ObservedBatchStage();
-        var runner = new MutationRunner(stage);
-
-        var run = Task.Run(() => runner.Run(baseline, Options()));
-        Assert.True(stage.Entered.Wait(WaitBudget), "the batch was never entered");
-        var dispose = Task.Run(runner.Dispose);
-        // Task.Run only queues Dispose: on a busy pool it can start after the
-        // run is released, and a run that finishes before Dispose cancels it
-        // returns its report, as it should. So wait until Dispose has asked the
-        // held run to stop; only then is the run in flight under a Dispose.
-        Assert.True(stage.Cancelled.Wait(WaitBudget), "Dispose never cancelled the batch run");
-        var winner = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromMilliseconds(200)));
-        Assert.False(ReferenceEquals(winner, dispose), "Dispose returned while a batch run was in flight");
-        Assert.DoesNotContain("disposed", stage.Events);
-
-        stage.Release.Set();
-        await dispose.WaitAsync(WaitBudget);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(WaitBudget));
-        AssertDisposedOnceAfterEveryRun(stage);
     }
 }

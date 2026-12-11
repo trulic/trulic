@@ -1,0 +1,962 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Hir;
+using Trulic.Runtime;
+using Trulic.Runtime.Internal.Verification;
+
+namespace Trulic.Compiler.CoreIr.Evaluation;
+
+/// <summary>Calls of declared functions, the checks of aliases and records, landings, and values of declared types,
+/// as the emitted C# runs them: a call records its entry and exit, a check its clause, and a failed check throws the
+/// exception, or lands the rejection, the emitted code does.</summary>
+internal sealed partial class CoreInterpreter
+{
+    // ── Function calls ──────────────────────────────────────────────────────────────────────────────────────────
+
+    private object? CallValue(CoreCall call, Frame frame)
+    {
+        if (call.Target is not { } target)
+            throw Refuse(call, $"the call of {call.Name} names no function");
+        if (frame.InRow)
+            return RowCallValue(call, target, frame);
+        var function = _program.Function(target.Module, target.Name)
+            ?? throw Refuse(call, $"the function {target.Module}.{target.Name} has no core IR");
+        var arguments = new object?[call.Arguments.Length];
+        for (var i = 0; i < arguments.Length; i++)
+            arguments[i] = Eval(call.Arguments[i], frame);
+        Dictionary<string, object?>? capabilities = null;
+        if (call.Callee is { Capabilities.Length: > 0 } callee)
+        {
+            // The emitted call passes the caller's own capabilities after the arguments.
+            capabilities = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var written in callee.Capabilities)
+            {
+                var capability = Capabilities.Resolve(written) ?? written;
+                capabilities[capability] = frame.Capabilities is { } held && held.TryGetValue(capability, out var value)
+                    ? value
+                    : throw Refuse(call, $"a call that passes the capability {capability} its caller does not hold");
+            }
+        }
+        return InvokeBody(function, arguments, capabilities);
+    }
+
+    /// <summary>A call through the function's public entry: an entry-checked function walks its parameters first.</summary>
+    internal object? InvokeEntry(
+        CoreProgramFunction function, object?[] arguments, Frame? caller, IReadOnlyDictionary<string, object?>? capabilities = null)
+    {
+        return function.EntryChecked ? InvokeCheckedEntry(function, arguments, capabilities) : InvokeBody(function, arguments, capabilities);
+    }
+
+    /// <summary>The binding id of each parameter and <c>let</c> of a function whose rows record bindings.</summary>
+    private readonly Dictionary<CoreProgramFunction, IReadOnlyDictionary<CoreLocal, int>?> _bindingIds = new(ReferenceComparer<CoreProgramFunction>.Instance);
+
+    private IReadOnlyDictionary<CoreLocal, int>? BindingIdsOf(CoreProgramFunction function)
+    {
+        if (_bindingIds.TryGetValue(function, out var known))
+            return known;
+        Dictionary<CoreLocal, int>? ids = null;
+        if (function.Core.Verify.Length > 0 && function.Core.Body is { } body)
+        {
+            ids = new Dictionary<CoreLocal, int>(ReferenceComparer<CoreLocal>.Instance);
+            foreach (var parameter in function.Core.Parameters)
+                ids[parameter] = ids.Count;
+            void Walk(CoreBlock block)
+            {
+                foreach (var statement in block.Statements)
+                    WalkStatement(statement);
+                if (block.Result is { } result)
+                    WalkArm(result);
+            }
+            void WalkStatement(CoreStmt statement)
+            {
+                switch (statement)
+                {
+                    case CoreLet let:
+                        ids[let.Local] = ids.Count;
+                        break;
+                    case CoreIf @if:
+                        Walk(@if.Then);
+                        if (@if.Else is { } otherwise)
+                            Walk(otherwise);
+                        break;
+                    case CoreExprStatement { Expression: var expression }:
+                        WalkArm(expression);
+                        break;
+                }
+            }
+            void WalkArm(CoreExpr expression)
+            {
+                if (Stripped(expression) is not CoreDecision { Kind: CoreDecisionKind.Match } match)
+                    return;
+                foreach (var branch in match.Branches.Where(branch => !branch.Shadowed))
+                {
+                    var lowered = Stripped(branch.Body);
+                    if (lowered is CoreBlock block)
+                        Walk(block);
+                }
+            }
+            Walk(body.Block);
+        }
+        _bindingIds[function] = ids;
+        return ids;
+    }
+
+    /// <summary>Runs a function's body, as its emitted <c>__Body</c> (or its method, when no entry walk precedes it)
+    /// runs: it records its call, runs its checks, then its statements, and records how it left.</summary>
+    internal object? InvokeBody(
+        CoreProgramFunction function, object?[] arguments, IReadOnlyDictionary<string, object?>? capabilities = null)
+    {
+        var core = function.Core;
+        if (core.Body is not { } body || core.Kind == FunctionKind.Extern)
+            throw Refuse($"the function {function.Target} runs host code");
+        var takes = core.Kind == FunctionKind.Contextual ? core.Capabilities : [];
+        var held = takes.Length > 0 ? NormalizedCapabilities(capabilities ?? new Dictionary<string, object?>()) : null;
+        var capabilityValues = new object?[takes.Length];
+        for (var i = 0; i < takes.Length; i++)
+        {
+            capabilityValues[i] = held!.TryGetValue(Capabilities.Resolve(takes[i]) ?? takes[i], out var given)
+                ? given
+                : throw Refuse($"the function {function.Target} is called without its capability {takes[i]}");
+        }
+        if (arguments.Length != core.Parameters.Length)
+            throw Refuse($"the function {function.Target} is called with {arguments.Length} arguments");
+        _budget.Enter();
+        try
+        {
+            var frame = new Frame(function.Module, function.FrameSize)
+            {
+                Function = function,
+                HasErrorType = function.Rejects,
+                Intents = function.Emits ? new List<IDomainIntent>() : null,
+                BranchTarget = function.Target,
+                Bindings = BindingIdsOf(function),
+                Capabilities = held,
+            };
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                arguments[i] = Settle(arguments[i], core.Parameters[i].Type, frame.Analysis);
+                frame.Bind(core.Parameters[i], arguments[i]);
+            }
+            var checkSubject = !function.Rejects && core.Checks.Length > 0
+                ? VerificationContext.EnterThrowingCheck(function.Target)
+                : null;
+            frame.Call = !VerificationContext.IsActive ? -1
+                : takes.Length > 0 ? VerificationContext.EnterCall(function.Target, core.Checks.Length, arguments, [.. takes], capabilityValues)
+                : VerificationContext.EnterCall(function.Target, core.Checks.Length, arguments);
+            try
+            {
+                return RunFunction(function, body, frame, checkSubject);
+            }
+            catch (Exception thrown) when (thrown is not CoreEvaluationRefusal)
+            {
+                VerificationContext.Threw(frame.Call, frame.Stage, frame.Line, thrown);
+                throw;
+            }
+        }
+        finally
+        {
+            _budget.Exit();
+        }
+    }
+
+    private static object? Leave(object? value, Frame frame)
+    {
+        if (frame.Call < 0)
+            return value;
+        return value is Result<object?, object?> result
+            ? VerificationContext.Exited(frame.Call, frame.Stage, frame.Line, result)
+            : VerificationContext.Exited(frame.Call, frame.Stage, frame.Line, value);
+    }
+
+    private object? RunFunction(CoreProgramFunction function, CoreBody body, Frame frame, object? checkSubject)
+    {
+        var core = function.Core;
+        for (var i = 0; i < core.Parameters.Length; i++)
+        {
+            var parameter = function.Syntax.Params.Count > i ? function.Syntax.Params[i] : null;
+            var pii = parameter?.Tags.Any(tag => string.Equals(tag.Name, "PII", StringComparison.Ordinal)) == true;
+            RecordBinding(core.Parameters[i], frame.Locals[core.Parameters[i].Id], frame, pii);
+        }
+
+        // The checks: each clause's condition, then its rejection.
+        var checksLeft = WithLandingCatch(core.ChecksNeedLandingCatch && function.Rejects, frame, emitsOk: function.Emits, () =>
+        {
+            for (var clause = 0; clause < core.Checks.Length; clause++)
+            {
+                var check = core.Checks[clause];
+                if (clause > 0)
+                    frame.Stage = clause;
+                if (Guard(check.Condition, frame))
+                    continue;
+                if (!function.Rejects)
+                    throw UnclosedCheckRejection(check.Rejects, frame, checkSubject);
+                var hoisted = new List<CoreExpr>();
+                try
+                {
+                    if (HoistPrelude(check.Rejects, frame, exempt: null, hoisted) is { } early)
+                        return early;
+                    return ExecReject(check.Rejects, frame);
+                }
+                finally
+                {
+                    Release(hoisted, frame);
+                }
+            }
+            if (core.Checks.Length > 0)
+                frame.Stage = core.Checks.Length;
+            return null;
+        });
+        if (checksLeft is { } rejected)
+            return Leave(WrapOutcome(rejected.Value, function, intents: null), frame);
+
+        frame.RecordsLines = true;
+        if (function.Emits)
+        {
+            var inner = WithLandingCatch(body.NeedsLandingCatch && function.Rejects, frame, emitsOk: false, () => ExecBlock(body.Block, frame))
+                ?? throw Refuse(body, $"the body of {function.Target} ends with no value");
+            return Leave(WrapOutcome(inner.Value, function, frame.Intents!), frame);
+        }
+        var done = WithLandingCatch(body.NeedsLandingCatch && function.Rejects, frame, emitsOk: false, () => ExecBlock(body.Block, frame))
+            ?? throw Refuse(body, $"the body of {function.Target} ends with no value");
+        return Leave(done.Value, frame);
+    }
+
+    /// <summary>The value an emitting function returns: its result and the events gathered, inside the result of a
+    /// rejecting function. A rejection the checks return passes through as it is.</summary>
+    private static object? WrapOutcome(object? value, CoreProgramFunction function, List<IDomainIntent>? intents)
+    {
+        if (!function.Emits || intents is null)
+            return value;
+        if (!function.Rejects)
+            return new DomainOutcome<object?>(value, intents);
+        var result = ResultOf(value, function.Core);
+        return result.IsOk
+            ? Result.Ok<object?, object?>(new DomainOutcome<object?>(result.Value, intents))
+            : Result.Error<object?, object?>(result.Error);
+    }
+
+    /// <summary>Runs <paramref name="run"/>, a landing's rejection returning the function's error when
+    /// <paramref name="catches"/>.</summary>
+    private static Completion? WithLandingCatch(bool catches, Frame frame, bool emitsOk, Func<Completion?> run)
+    {
+        if (!catches)
+            return run();
+        try
+        {
+            return run();
+        }
+        catch (LandingRejectionException landing)
+        {
+            return new Completion(ResultError(landing.Kind, frame));
+        }
+    }
+
+    /// <summary>The exception a failed check throws in a function that declares no rejection.</summary>
+    private InvalidOperationException UnclosedCheckRejection(CoreExpr rejects, Frame frame, object? subject)
+    {
+        var value = Eval(rejects, frame)!;
+        if (rejects.Type is not { } source || IsAliasRejection(rejects, frame.Analysis) || AliasHopsOf(source, frame.Analysis) == 0)
+            return VerificationContext.ThrowingCheck(subject, value);
+        var hops = AliasHopsOf(source, frame.Analysis);
+        return VerificationContext.ThrowingCheck(subject, value, (object alias) => UnwrapAlias(alias, hops)!);
+    }
+
+    // ── Checks of aliases and records ───────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Runs clause <paramref name="index"/> of a check owner: its call record, then its condition.</summary>
+    private bool RunCheck(string ownerTarget, int index, CoreCheck check, Frame frame)
+    {
+        var call = VerificationContext.IsActive ? VerificationContext.EnterCheckCall(ownerTarget, index) : -1;
+        var origin = check.Condition.Origin;
+        try
+        {
+            var holds = Guard(check.Condition, frame);
+            return VerificationContext.Exited(call, 0, origin.End?.Line ?? origin.Location.Line, holds);
+        }
+        catch (Exception thrown) when (thrown is not CoreEvaluationRefusal)
+        {
+            VerificationContext.Threw(call, 0, origin.Location.Line, thrown);
+            throw;
+        }
+    }
+
+    internal sealed class AliasInfo
+    {
+        public required CoreProgramModule Module { get; init; }
+
+        public required CoreTypeAlias Core { get; init; }
+
+        public required TypeAliasDecl Syntax { get; init; }
+
+        public required string Key { get; init; }
+
+        public required string FullName { get; init; }
+
+        public required string CheckTarget { get; init; }
+
+        public required bool StringAlias { get; init; }
+
+        public required IReadOnlyList<CheckFailureDescriptor> Failures { get; init; }
+
+        public required IReadOnlyList<string> InlineVariants { get; init; }
+    }
+
+    private readonly Dictionary<string, AliasInfo> _aliases = new(StringComparer.Ordinal);
+
+    internal AliasInfo AliasOf(BoundType alias, CoreNode at)
+    {
+        if (alias.Identity is not BoundTypeIdentity.Declared declared || alias.TypeArguments.Count > 0)
+            throw Refuse(at, $"the alias {alias.Type.Name} is no declared alias");
+        var key = $"{declared.ModuleName}.{declared.Name}";
+        if (_aliases.TryGetValue(key, out var known))
+            return known;
+        var (module, decl) = _program.Declaration(declared.ModuleName, declared.Name) ?? throw Refuse(at, $"the alias {key} has no core IR");
+        if (decl is not CoreTypeAlias core)
+            throw Refuse(at, $"{key} is no alias");
+        var syntax = module.Syntax.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(each => each.Name == core.Name)
+            ?? throw Refuse(at, $"the alias {key} has no syntax");
+        if (core.Checks.Length != syntax.Checks.Count)
+            throw Refuse(at, $"the alias {key} lowers {core.Checks.Length} of {syntax.Checks.Count} checks");
+        var scope = RejectionScope.For(module.Syntax, _program.Syntax.Where(other => !ReferenceEquals(other, module.Syntax)).ToList());
+        var failures = syntax.Checks
+            .Select(check => CheckFailureDescriptor.Of(
+                check, syntax.Name, syntax.BaseType, allowInference: true,
+                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, syntax.Name, scope)))
+            .ToList();
+        var inline = syntax.Checks
+            .Select(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form && check.RejectsExpr is not ConstructExpr ? form.Variant : null)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var stringBase = module.Analysis.BindType(syntax.BaseType) is { } baseType
+            && Resolve(baseType, module.Analysis)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" } };
+        var info = new AliasInfo
+        {
+            Module = module,
+            Core = core,
+            Syntax = syntax,
+            Key = key,
+            FullName = Qualified(module, core.Name),
+            CheckTarget = CheckOwners.CheckTarget(module.Name, core.Name),
+            StringAlias = stringBase,
+            Failures = failures,
+            InlineVariants = inline,
+        };
+        _aliases[key] = info;
+        return info;
+    }
+
+    internal static string Qualified(CoreProgramModule module, string name) =>
+        string.IsNullOrEmpty(module.Namespace) ? name : $"{module.Namespace}.{name}";
+
+    /// <summary><c>(Alias)(value)</c>: the alias's checks run over the value, the first that fails throws.</summary>
+    internal object? CastToAlias(BoundType aliasType, object? value, Frame frame, CoreNode at)
+    {
+        var alias = AliasOf(aliasType, at);
+        if (value is EvaluatedAlias same && same.Declaration == alias.Key)
+            return value;
+        var baseType = alias.Core.Base ?? throw Refuse(at, $"the alias {alias.Key} has no base type");
+        object? inner;
+        if (Resolve(baseType, alias.Module.Analysis) is { AliasHops: > 0 })
+            inner = CastToAlias(baseType, value, frame, at);
+        else
+            inner = Settle(value is EvaluatedAlias other ? UnwrapAlias(other, AliasHopsOf(TypeOfAlias(other), alias.Module.Analysis)) : value,
+                baseType, alias.Module.Analysis);
+        for (var i = 0; i < alias.Core.Checks.Length; i++)
+        {
+            if (AliasCheckHolds(alias, i, inner))
+                continue;
+            throw AliasFailure(alias, i, inner);
+        }
+        return NewAlias(alias, inner);
+    }
+
+    private BoundType? TypeOfAlias(EvaluatedAlias alias)
+    {
+        var dot = alias.Declaration.LastIndexOf('.');
+        var module = _program.Module(alias.Declaration.Substring(0, dot));
+        return module?.Analysis.BindTypeIn(TypeRef.Simple(alias.Declaration.Substring(dot + 1)), module.Name);
+    }
+
+    private static EvaluatedAlias NewAlias(AliasInfo alias, object? value) =>
+        alias.StringAlias
+            ? new EvaluatedStringAlias(alias.Key, alias.Core.Name, alias.FullName, value)
+            : new EvaluatedAlias(alias.Key, alias.Core.Name, alias.FullName, value);
+
+    private bool AliasCheckHolds(AliasInfo alias, int index, object? value)
+    {
+        var frame = new Frame(alias.Module, CoreProgram.FrameSizeOf(alias.Core.Locals.Append(alias.Core.Value)))
+        {
+            BranchTarget = alias.CheckTarget,
+        };
+        frame.Bind(alias.Core.Value, value);
+        return RunCheck(alias.CheckTarget, index, alias.Core.Checks[index], frame);
+    }
+
+    private AliasValidationException AliasFailure(AliasInfo alias, int index, object? value)
+    {
+        var failure = alias.Failures[index];
+        var said = failure.Message is null ? string.Empty : ": " + failure.Message;
+        var rejection = AliasRejection(alias, index, value);
+        return new AliasValidationException(
+            new ValidationError("value", failure.Code, failure.Message),
+            failure.RejectionKind, failure.Label, nameof(value),
+            $"Value '{EvaluatedText.Interpolated(value)}' is not a valid {alias.Core.Name}{said}",
+            rejection)
+        {
+            EvaluatedOwner = alias.Core.Name,
+        };
+    }
+
+    /// <summary>The rejection a failed alias check names: the alias's own inline kind, or the value the check
+    /// rejects with.</summary>
+    private object? AliasRejection(AliasInfo alias, int index, object? value)
+    {
+        var written = alias.Syntax.Checks[index];
+        if (RejectionForms.Resolve(written.RejectsExpr) is not { } form)
+            return null;
+        if (written.RejectsExpr is not ConstructExpr && form.Owner is null)
+            return InlineRejection(alias, form.Variant);
+        var frame = new Frame(alias.Module, CoreProgram.FrameSizeOf(alias.Core.Locals.Append(alias.Core.Value)));
+        frame.Bind(alias.Core.Value, value);
+        return Eval(alias.Core.Checks[index].Rejects, frame);
+    }
+
+    private static EvaluatedInlineRejection InlineRejection(AliasInfo alias, string variant) =>
+        new(alias.Key, variant, alias.InlineVariants.ToList().IndexOf(variant), $"{alias.FullName}+Variants+{variant}", message: null);
+
+    /// <summary>The kinds the body's function takes through its channels where a landing is made.</summary>
+    private static IReadOnlyList<RejectionKind> AcceptedAt(Frame frame, CheckedType? type, ModuleDecl module)
+    {
+        if (frame.LambdaDepth > 0 || type is null || frame.Function?.Channels is not { Kinds.Count: > 0 } channels)
+            return [];
+        return RejectionChannels.AcceptedAt(channels, type, module, frame.Analysis);
+    }
+
+    private static bool Accepts(IReadOnlyList<RejectionKind> accepted, object? kind) =>
+        kind switch
+        {
+            EvaluatedCase @case => accepted.Any(each => each.Variant.Name == @case.CaseName && OwnedBy(each.Group, @case.Owner)),
+            EvaluatedInlineRejection inline => accepted.Any(each => each.Variant.Name == inline.Variant && OwnedBy(each.Group, inline.Owner)),
+            _ => false,
+        };
+
+    /// <summary>A value entering an alias where a failed check rejects through the caller when its channels take the
+    /// alias's kinds, and throws otherwise.</summary>
+    internal object? LandAt(BoundType aliasType, object? value, Frame frame, CoreNode at)
+    {
+        var alias = AliasOf(aliasType, at);
+        var accepted = AcceptedAt(frame, CheckedType.Of(alias.Syntax), alias.Module.Syntax);
+        if (accepted.Count == 0)
+            return CastToAlias(aliasType, value, frame, at);
+        // The emitted landing takes the value down to the alias's root base and casts it up again, so a value that
+        // already holds an alias of the chain passes that alias's checks once more.
+        if (value is EvaluatedAlias held)
+            value = UnwrapAlias(held, AliasHopsOf(TypeOfAlias(held), alias.Module.Analysis));
+        try
+        {
+            return CastToAlias(aliasType, value, frame, at);
+        }
+        catch (AliasValidationException failed) when (failed.Rejection is { } kind && Accepts(accepted, kind))
+        {
+            throw new LandingRejectionException(kind, failed);
+        }
+    }
+
+    private object? AliasCreateValue(CoreAliasCreate create, Frame frame)
+    {
+        var aliasType = frame.Analysis.BindTypeIn(TypeRef.Simple(create.Alias.Alias), create.Alias.Module) ?? create.Type
+            ?? throw Refuse(create, $"the alias {create.Alias.Alias} has no type");
+        var argument = Eval(create.Argument, frame);
+        if (create.Failure != CoreCheckFailure.Handled)
+            return LandAt(aliasType, argument, frame, create);
+        var alias = AliasOf(aliasType, create);
+        if (alias.Core.Checks.Length == 0)
+            return NewAlias(alias, Settle(argument, alias.Core.Base, alias.Module.Analysis));
+        var value = Settle(argument, alias.Core.Base, alias.Module.Analysis);
+        for (var i = 0; i < alias.Core.Checks.Length; i++)
+        {
+            if (!AliasCheckHolds(alias, i, value))
+                return Result.Error<object?, object?>(AliasRejection(alias, i, value) ?? throw Refuse(create, "an alias check that names no rejection"));
+        }
+        return Result.Ok<object?, object?>(NewAlias(alias, value));
+    }
+
+    // ── Records ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    internal sealed class RecordInfo
+    {
+        public required CoreProgramModule Module { get; init; }
+
+        public required CoreRecordDecl Core { get; init; }
+
+        public required AstNode Syntax { get; init; }
+
+        public required IReadOnlyList<CheckClause> Checks { get; init; }
+
+        public required string Key { get; init; }
+
+        public required string FullName { get; init; }
+
+        public required string CheckTarget { get; init; }
+
+        public required IReadOnlyList<string> FieldNames { get; init; }
+
+        public required IReadOnlyList<CheckFailureDescriptor> Failures { get; init; }
+
+        /// <summary>An entity's identity fields as indices, when it declares or infers any (<c>EntityIdentityAnalyzer</c>).</summary>
+        public IReadOnlyList<int>? Identity { get; init; }
+
+        public EvaluatedRecord New(object?[] values) => new(Key, Core.Name, FullName, FieldNames, values, Identity);
+    }
+
+    private readonly Dictionary<string, RecordInfo> _records = new(StringComparer.Ordinal);
+
+    internal RecordInfo RecordOf(BoundType type, ModuleAnalysis analysis, CoreNode at)
+    {
+        var resolved = BaseOf(type, analysis) ?? type;
+        if (resolved.Identity is not BoundTypeIdentity.Declared declared || resolved.TypeArguments.Count > 0)
+            throw Refuse(at, $"the record {type.Type.Name} is no declared record of no type arguments");
+        var key = $"{declared.ModuleName}.{declared.Name}";
+        if (_records.TryGetValue(key, out var known))
+            return known;
+        var (module, decl) = _program.Declaration(declared.ModuleName, declared.Name) ?? throw Refuse(at, $"the record {key} has no core IR");
+        if (decl is not CoreRecordDecl core || core.TypeParameters.Length > 0)
+            throw Refuse(at, $"{key} is no record of no type parameters");
+        AstNode syntax = module.Syntax.Declarations.FirstOrDefault(each => each switch
+        {
+            ShapeDecl shape => shape.Name == core.Name,
+            EntityDecl entity => entity.Name == core.Name,
+            _ => false,
+        }) ?? throw Refuse(at, $"the record {key} has no syntax");
+        IReadOnlyList<CheckClause> checks = syntax switch
+        {
+            ShapeDecl shape => shape.Checks,
+            EntityDecl entity => entity.Checks,
+            _ => [],
+        };
+        if (checks.Count != core.Checks.Length)
+            throw Refuse(at, $"the record {key} lowers {core.Checks.Length} of {checks.Count} checks");
+        var scope = RejectionScope.For(module.Syntax, _program.Syntax);
+        var info = new RecordInfo
+        {
+            Module = module,
+            Core = core,
+            Syntax = syntax,
+            Checks = checks,
+            Key = key,
+            FullName = Qualified(module, core.Name),
+            CheckTarget = CheckOwners.CheckTarget(module.Name, core.Name),
+            FieldNames = core.Fields.Select(field => field.Name).ToList(),
+            Identity = syntax is EntityDecl identified && EntityIdentityAnalyzer.IdentityFieldsOf(identified) is { Count: > 0 } identity
+                ? identity.Select(name => core.Fields.ToList().FindIndex(field => field.Name == name)).ToList()
+                : null,
+            Failures = checks
+                .Select(check => CheckFailureDescriptor.Of(check, core.Name, subjectType: null, allowInference: true,
+                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, core.Name, scope)))
+                .ToList(),
+        };
+        _records[key] = info;
+        return info;
+    }
+
+    private object? RecordValue(CoreRecord record, Frame frame)
+    {
+        if (record.Type is not { } type)
+            throw Refuse(record, "a record of no type");
+        var info = RecordOf(type, frame.Analysis, record);
+        var values = new object?[info.FieldNames.Count];
+        var given = new bool[values.Length];
+        foreach (var field in record.Fields)
+        {
+            var index = field.Field is null ? -1 : info.FieldNames.ToList().IndexOf(field.Field);
+            if (index < 0)
+                throw Refuse(field, $"the record {info.Key} has no field {field.Field}");
+            values[index] = Eval(field.Value, frame);
+            given[index] = true;
+        }
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (!given[i])
+            {
+                values[i] = info.Core.Fields[i].Default is { } fallback
+                    ? Eval(fallback, new Frame(info.Module, CoreProgram.FrameSizeOf(info.Core.Locals)))
+                    : throw Refuse(record, $"the record {info.Key} is built without {info.FieldNames[i]}");
+            }
+            values[i] = Settle(values[i], info.Core.Fields[i].Type, info.Module.Analysis);
+        }
+        object? built;
+        var accepted = record.Recheck.Failure == CoreCheckFailure.RejectsToCaller
+            ? AcceptedAt(frame, CheckedType.OfRecord(info.Syntax), info.Module.Syntax)
+            : [];
+        if (accepted.Count > 0)
+        {
+            try
+            {
+                built = Construct(info, values);
+            }
+            catch (RecordValidationException failed) when (failed.Rejection is { } kind && Accepts(accepted, kind))
+            {
+                throw new LandingRejectionException(kind, failed);
+            }
+        }
+        else
+        {
+            built = Construct(info, values);
+        }
+        return Resolve(type, frame.Analysis) is { AliasHops: > 0 } aliased ? LandUpThePath(built, aliased, frame, record) : built;
+    }
+
+    /// <summary>A record built through its validating constructor: the first check its fields fail throws.</summary>
+    private EvaluatedRecord Construct(RecordInfo info, object?[] values)
+    {
+        Guard(info, values);
+        return info.New(values);
+    }
+
+    private void Guard(RecordInfo info, object?[] values)
+    {
+        for (var i = 0; i < info.Core.Checks.Length; i++)
+        {
+            if (RecordCheckHolds(info, i, values))
+                continue;
+            var failure = info.Failures[i];
+            var said = failure.Message is null ? string.Empty : ": " + failure.Message;
+            throw new RecordValidationException(
+                new ValidationError(info.Core.Name, failure.Code, failure.Message),
+                failure.RejectionKind, failure.Label, null,
+                $"Not a valid {info.Core.Name}{said}",
+                RecordRejection(info, i, values));
+        }
+    }
+
+    private static Frame RecordCheckFrame(RecordInfo info, object?[] values) =>
+        new(info.Module, CoreProgram.FrameSizeOf(info.Core.Locals))
+        {
+            BranchTarget = info.CheckTarget,
+            SelfField = name => info.FieldNames.ToList().IndexOf(name) is >= 0 and var i
+                ? values[i]
+                : throw Refuse($"the record {info.Key} has no field {name}"),
+        };
+
+    private bool RecordCheckHolds(RecordInfo info, int index, object?[] values) =>
+        RunCheck(info.CheckTarget, index, info.Core.Checks[index], RecordCheckFrame(info, values));
+
+    private object? RecordRejection(RecordInfo info, int index, object?[] values)
+    {
+        var written = info.Checks[index];
+        if (RejectionForms.Resolve(written.RejectsExpr) is not { } form)
+            return null;
+        if (written.RejectsExpr is not ConstructExpr && form.Owner is null)
+            throw Refuse(info.Core.Checks[index], $"the record {info.Key} rejects with a kind of its own");
+        return Eval(info.Core.Checks[index].Rejects, RecordCheckFrame(info, values));
+    }
+
+    /// <summary>An update of a record. A transition's next state records the line of each value it sets
+    /// (<paramref name="linesAtLeaves"/>) and runs the record's checks again on any re-check
+    /// (<paramref name="recheckAll"/>), as the emitted <c>__Rechecked()</c> does.</summary>
+    private EvaluatedRecord? UpdateValue(CoreRecordUpdate update, Frame frame, bool linesAtLeaves = false, bool recheckAll = false)
+    {
+        var receiver = Eval(update.Receiver, frame) as EvaluatedRecord
+            ?? throw Refuse(update, "an update of a value that is no record");
+        var info = RecordOf(update.Type ?? update.Receiver.Type ?? throw Refuse(update, "an update of no type"), frame.Analysis, update);
+        var values = (object?[])receiver.Values.Clone();
+        foreach (var field in update.Updates)
+        {
+            var index = field.Field is null ? -1 : info.FieldNames.ToList().IndexOf(field.Field);
+            if (index < 0)
+                throw Refuse(field, $"the record {info.Key} has no field {field.Field}");
+            object? value;
+            if (SetsAsIs(field.Value, field))
+            {
+                if (linesAtLeaves)
+                    frame.Line = field.Value.Origin.Location.Line;
+                value = Eval(field.Value, frame);
+            }
+            else
+            {
+                value = Rebuilt(field.Value, frame, linesAtLeaves);
+            }
+            values[index] = Settle(value, info.Core.Fields[index].Type, info.Module.Analysis);
+        }
+        var built = receiver.With(values);
+        switch (update.Recheck.Failure)
+        {
+            case CoreCheckFailure.None:
+                return built;
+            case not CoreCheckFailure.None when recheckAll:
+                Guard(info, values);
+                return built;
+            case CoreCheckFailure.RejectsToCaller when AcceptedAt(frame, CheckedType.OfRecord(info.Syntax), info.Module.Syntax) is { Count: > 0 } accepted:
+                try
+                {
+                    Guard(info, values);
+                }
+                catch (RecordValidationException failed) when (failed.Rejection is { } kind && Accepts(accepted, kind))
+                {
+                    throw new LandingRejectionException(kind, failed);
+                }
+                return built;
+            default:
+                Guard(info, values);
+                return built;
+        }
+    }
+
+    private static bool SetsAsIs(CoreExpr value, CoreNode container) => value.Origin != container.Origin || !Rebuilds(value);
+
+    private static bool Rebuilds(CoreExpr value) => value switch
+    {
+        CoreRecordUpdate or CoreListUpdate or CoreMapUpdate => true,
+        CoreBlock { Result: { } result } block => block.Statements.All(statement => statement is CoreLet) && Rebuilds(result),
+        CoreLanding landing => Rebuilds(landing.Operand),
+        CoreConversion { Conversion: BoundConversionKind.ToAlias } conversion => Rebuilds(conversion.Operand),
+        _ => false,
+    };
+
+    /// <summary>A field an update rebuilds in place: its lets bound, its landings cast, its nested update run.</summary>
+    private object? Rebuilt(CoreExpr core, Frame frame, bool linesAtLeaves = false)
+    {
+        switch (core)
+        {
+            case CoreBlock { Result: { } result } block:
+                foreach (var statement in block.Statements)
+                {
+                    var let = (CoreLet)statement;
+                    frame.Bind(let.Local, Eval(let.Value, frame));
+                }
+                return Rebuilt(result, frame, linesAtLeaves);
+            case CoreLanding landing:
+                return Rebuilt(landing.Operand, frame, linesAtLeaves);
+            case CoreRecordUpdate nested when linesAtLeaves:
+                return UpdateValue(nested, frame, linesAtLeaves, recheckAll: false);
+            case CoreListUpdate or CoreMapUpdate when linesAtLeaves:
+                throw Refuse(core, "a transition that updates an item of a collection");
+            case CoreConversion { Conversion: BoundConversionKind.ToAlias } conversion:
+            {
+                var inner = Rebuilt(conversion.Operand, frame, linesAtLeaves);
+                if (conversion.Type is not { } alias || Resolve(alias, frame.Analysis) is not { } resolution)
+                    return inner;
+                for (var i = resolution.AliasPath.Count - 2; i >= 0; i--)
+                    inner = CastToAlias(resolution.AliasPath[i], inner, frame, conversion);
+                return inner;
+            }
+            default:
+                return Eval(core, frame);
+        }
+    }
+
+    // ── Cases of unions and errors ──────────────────────────────────────────────────────────────────────────────
+
+    internal sealed class UnionInfo
+    {
+        public required CoreProgramModule Module { get; init; }
+
+        public required string Key { get; init; }
+
+        public required string Name { get; init; }
+
+        public required string FullName { get; init; }
+
+        public required IReadOnlyList<CoreVariant> Variants { get; init; }
+
+        public required IReadOnlyList<BoundType?> TypeCases { get; init; }
+
+        public required bool Event { get; init; }
+    }
+
+    private readonly Dictionary<string, UnionInfo> _unions = new(StringComparer.Ordinal);
+
+    internal UnionInfo? UnionOf(BoundType owner, ModuleAnalysis analysis, CoreNode at)
+    {
+        var resolved = BaseOf(owner, analysis) ?? owner;
+        if (resolved.Identity is not BoundTypeIdentity.Declared declared)
+            return null;
+        if (resolved.TypeArguments.Count > 0)
+            throw Refuse(at, $"a case of the generic {declared.Name}");
+        var key = $"{declared.ModuleName}.{declared.Name}";
+        if (_unions.TryGetValue(key, out var known))
+            return known;
+        if (_program.Declaration(declared.ModuleName, declared.Name) is not { } found)
+            return null;
+        var info = found.Decl switch
+        {
+            CoreUnion union => new UnionInfo
+            {
+                Module = found.Module,
+                Key = key,
+                Name = union.Name,
+                FullName = Qualified(found.Module, union.Name),
+                Variants = union.Variants,
+                TypeCases = union.TypeCases,
+                Event = _program.EventUnions.Contains(union.Name) || _program.EventUnions.Contains(key),
+            },
+            CoreError error => new UnionInfo
+            {
+                Module = found.Module,
+                Key = key,
+                Name = error.Name,
+                FullName = Qualified(found.Module, error.Name),
+                Variants = error.Variants,
+                TypeCases = [],
+                Event = false,
+            },
+            _ => null,
+        };
+        if (info is not null)
+            _unions[key] = info;
+        return info;
+    }
+
+    private object? CaseValue(CoreCaseConstruct construct, Frame frame)
+    {
+        var owner = construct.Owner ?? construct.Type ?? throw Refuse(construct, $"the case {construct.Case} has no owner");
+        if (TypeCaseHolding(owner, construct.Case, frame.Analysis) is { } holding)
+        {
+            if (construct.Payload.Length != 1)
+                throw Refuse(construct, "a type case built from other than one value");
+            return IntoTypeUnion(Eval(construct.Payload[0].Value, frame), holding, frame, construct);
+        }
+        if (Resolve(owner, frame.Analysis) is { AliasHops: > 0, Base.Identity: BoundTypeIdentity.BuiltIn } && construct.Payload.Length == 0)
+            return InlineRejection(AliasOf(owner, construct), construct.Case);
+        if (construct.Payload.Length == 0 && BuiltInCase(owner, construct.Case, frame) is { } builtIn)
+            return builtIn;
+        var union = UnionOf(owner, frame.Analysis, construct) ?? throw Refuse(construct, $"the case {construct.Case} of a built-in owner");
+        var index = union.Variants.ToList().FindIndex(variant => variant.Name == construct.Case);
+        if (index < 0)
+            throw Refuse(construct, $"{union.Key} has no case {construct.Case}");
+        var variant = union.Variants[index];
+        var values = new object?[variant.Fields.Length];
+        if (construct.Payload.All(field => field.Field is null))
+        {
+            if (construct.Payload.Length != values.Length)
+                throw Refuse(construct, $"the case {construct.Case} is built from {construct.Payload.Length} values");
+            for (var i = 0; i < values.Length; i++)
+                values[i] = Eval(construct.Payload[i].Value, frame);
+        }
+        else
+        {
+            // C# evaluates the payload in declaration order: the case's constructor takes it positionally.
+            for (var i = 0; i < values.Length; i++)
+            {
+                var name = variant.Fields[i].Name;
+                var field = construct.Payload.FirstOrDefault(each => each.Field == name)
+                    ?? throw Refuse(construct, $"the case {construct.Case} is built without {name}");
+                values[i] = Eval(field.Value, frame);
+            }
+        }
+        for (var i = 0; i < values.Length; i++)
+            values[i] = Settle(values[i], variant.Fields[i].Type, union.Module.Analysis);
+        return NewCase(union, index, values);
+    }
+
+    private static object NewCase(UnionInfo union, int index, object?[] values)
+    {
+        var variant = union.Variants[index];
+        var fields = variant.Fields.Select(field => field.Name).ToList();
+        var fullName = $"{union.FullName}+Variants+{variant.Name}";
+        EvaluatedCase @case = union.Event
+            ? new EvaluatedEventCase(union.Key, variant.Name, index, fullName, fields, values)
+            : new EvaluatedCase(union.Key, variant.Name, index, fullName, fields, values);
+        if (union.TypeCases.Count == 0)
+            return @case;
+        return new EvaluatedTypeUnion(union.Key, union.Name, union.FullName, union.TypeCases.Count + index, variant.Name, @case);
+    }
+
+    /// <summary><c>new Union(value)</c>: a value of a type case wrapped in its union.</summary>
+    internal object IntoTypeUnion(object? value, BoundType unionType, Frame frame, CoreNode at)
+    {
+        var union = UnionOf(unionType, frame.Analysis, at) ?? throw Refuse(at, "a type case of no declared union");
+        if (value is EvaluatedTypeUnion already && already.Declaration == union.Key)
+            return already;
+        for (var i = 0; i < union.TypeCases.Count; i++)
+        {
+            if (union.TypeCases[i] is { } caseType && ValueIs(value, caseType, union.Module.Analysis, at))
+                return new EvaluatedTypeUnion(union.Key, union.Name, union.FullName, i, UnionCases.NameOf(caseType.Type), value);
+        }
+        throw Refuse(at, $"a {Kind(value)} that is no type case of {union.Key}");
+    }
+
+    private object? MemberOfOwner(BoundType? owner, string name, CoreNode at, Frame frame)
+    {
+        if (owner is null)
+            throw Refuse(at, $"the member {name} has no owner");
+        if (Resolve(owner, frame.Analysis) is { AliasHops: > 0, Base.Identity: BoundTypeIdentity.BuiltIn })
+            return InlineRejection(AliasOf(owner, at), name);
+        var resolved = BaseOf(owner, frame.Analysis) ?? owner;
+        if (resolved.Identity is BoundTypeIdentity.Declared declared
+            && _program.Declaration(declared.ModuleName, declared.Name) is { Decl: CoreEnum @enum } found)
+        {
+            var member = @enum.Members.FirstOrDefault(each => each.Name == name) ?? throw Refuse(at, $"{declared.Name} has no member {name}");
+            return new EvaluatedEnum($"{declared.ModuleName}.{declared.Name}", @enum.Name, Qualified(found.Module, @enum.Name), member.Name, member.Value);
+        }
+        if (BuiltInCase(owner, name, frame) is { } builtIn)
+            return builtIn;
+        var union = UnionOf(owner, frame.Analysis, at) ?? throw Refuse(at, $"the member {name} of a built-in owner");
+        var index = union.Variants.ToList().FindIndex(variant => variant.Name == name);
+        if (index < 0 || union.Variants[index].Fields.Length > 0)
+            throw Refuse(at, $"{union.Key} has no case {name} of no payload");
+        return NewCase(union, index, []);
+    }
+
+    /// <summary>A case of no payload of a built-in union the runtime lays out (such as <c>Locale.Invariant</c>):
+    /// the static member the emitted C# names, or null.</summary>
+    private object? BuiltInCase(BoundType owner, string name, Frame frame)
+    {
+        if (BuiltInNameOf(owner, frame.Analysis) is not { } builtIn || !VariantDomains.IsBuiltInUnionName(builtIn))
+            return null;
+        var spelled = Naming.HostTypeMapping.MapType(builtIn);
+        const string global = "global::";
+        var type = typeof(Locale).Assembly.GetType(spelled.StartsWith(global, StringComparison.Ordinal) ? spelled.Substring(global.Length) : spelled);
+        if (type is null)
+            return null;
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+        var value = type.GetField(name, flags)?.GetValue(null) ?? type.GetProperty(name, flags)?.GetValue(null);
+        return value is not null && type.IsInstanceOfType(value) ? value : null;
+    }
+
+    // ── Examples ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private readonly Dictionary<string, object?> _examples = new(StringComparer.Ordinal);
+
+    private object? ExampleValue(BoundType? owner, string name, CoreNode at, Frame frame)
+    {
+        if (owner is null)
+            throw Refuse(at, $"the example {name} has no owner");
+        var info = RecordOf(owner, frame.Analysis, at);
+        var key = $"{info.Key}.{name}";
+        if (_examples.TryGetValue(key, out var known))
+            return known;
+        var example = info.Core.Examples.FirstOrDefault(each => each.Name == name) ?? throw Refuse(at, $"{info.Key} has no example {name}");
+        // The emitted example is a cached property, `X => __example_X ??= new(...)`: its fields run, and the record's
+        // checks with them, inside whichever row first reads it, and a failure leaves it to run again. Branches,
+        // lambdas and a check that rejects to a caller would need a function's context the property does not have.
+        if (example.Fields.SelectMany(field => CoreWalk.DescendantsAndSelf(field.Value))
+            .Any(node => node is CoreIf or CoreConditional or CoreDecision or CoreLambda
+                or CoreLanding { Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }
+                or CoreAliasCreate { Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }
+                or CoreRecord { Recheck.Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }))
+            throw Refuse(at, $"the example {key} needs a function's context when it is first read");
+        var exampleFrame = new Frame(info.Module, 1);
+        var values = new object?[info.FieldNames.Count];
+        var given = new bool[values.Length];
+        foreach (var field in example.Fields)
+        {
+            var index = field.Field is null ? -1 : info.FieldNames.ToList().IndexOf(field.Field);
+            if (index < 0)
+                throw Refuse(field, $"the example {key} names no field {field.Field}");
+            values[index] = Settle(Eval(field.Value, exampleFrame), info.Core.Fields[index].Type, info.Module.Analysis);
+            given[index] = true;
+        }
+        if (given.Any(set => !set))
+            throw Refuse(at, $"the example {key} leaves a field to its default");
+        var built = Construct(info, values);
+        _examples[key] = built;
+        return built;
+    }
+}

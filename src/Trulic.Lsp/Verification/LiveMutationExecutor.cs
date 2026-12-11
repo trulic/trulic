@@ -161,7 +161,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             BaselineRowsMs: baselineRowsMs,
             PrepareMs: phaseClock.DurationMs(MutationPhase.Prepare),
             CacheLookupMs: phaseClock.DurationMs(MutationPhase.Lookup),
-            CompileMs: phaseClock.DurationMs(MutationPhase.Compile),
+            CheckMs: phaseClock.DurationMs(MutationPhase.Check),
             ExecuteMs: phaseClock.DurationMs(MutationPhase.Execute),
             AssessMs: phaseClock.DurationMs(MutationPhase.Assess),
             PublishMs: 0);

@@ -6,7 +6,9 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
-public class MutationFastPathParityTests
+/// <summary>The logic hashes of a mutation variant computed from the baseline's hash state, for only the target and the
+/// subjects a variant's rows reach, against the hashes of the whole changed program.</summary>
+public class IncrementalLogicHashTests
 {
     private const string SharedSource = """
         module FastParity.Shared
@@ -139,153 +141,6 @@ public class MutationFastPathParityTests
     }
 
     [Fact]
-    public void SingleFunctionFastAnalysis_MatchesFullAnalysis_AcrossMatchTableAndRejectionMutations()
-    {
-        var shared = TrulicParser.Parse(SharedSource);
-        var app = TrulicParser.Parse(AppSource);
-        var baseline = new[] { shared, app };
-        var context = SemanticAnalyzer.CreateScopeMutationContext(baseline, config: null, modulePaths: null, configDirectory: null);
-
-        var fastPathCount = 0;
-        for (var modIdx = 0; modIdx < baseline.Length; modIdx++)
-        {
-            var variants = MutationVariantGenerator.Generate(baseline[modIdx], baseline);
-            foreach (var variant in variants)
-            {
-                if (variant.SubjectKind != MutationSubjectKind.Function)
-                    continue;
-
-                if (!SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(
-                        context, modIdx, variant.Module, out var fastDiags))
-                {
-                    continue;
-                }
-
-                fastPathCount++;
-                var fullModules = baseline.ToArray();
-                fullModules[modIdx] = variant.Module;
-                var fullDiags = SemanticAnalyzer.Analyze(fullModules).Diagnostics;
-
-                var fastErrors = ErrorSignature(fastDiags);
-                var fullErrors = ErrorSignature(fullDiags);
-                Assert.Equal(fullErrors, fastErrors);
-            }
-        }
-
-        Assert.True(fastPathCount > 10, $"Expected >10 fast-analysis checks, got {fastPathCount}.");
-    }
-
-    [Fact]
-    public void SingleFunctionFastAnalysis_MatchesFullAnalysis_WhenSingleMatchArmChangesReturnTypeOrShadowing()
-    {
-        var baseSource = """
-            module FastParity.Edge
-
-            union Color {
-              Red
-              Green
-              Blue
-            }
-
-            pure Score(c: Color, x: Integer): Integer
-              verify "scores" {
-                (Color.Red, 1) == 1
-                (Color.Green, 1) == 2
-                (Color.Blue, 1) == 3
-              }
-            {
-              return match c {
-                Red => x
-                Green => x + 1
-                Blue => x + 2
-              };
-            }
-            """;
-
-        var badArmTypeSource = baseSource.Replace("Green => x + 1", "Green => \"not-an-int\"", StringComparison.Ordinal);
-        var nonExhaustiveSource = baseSource.Replace("    Blue => x + 2\n", "", StringComparison.Ordinal)
-            .Replace("    Blue => x + 2\r\n", "", StringComparison.Ordinal);
-
-        var baseMod = TrulicParser.Parse(baseSource);
-        var baseline = new[] { baseMod };
-        var context = SemanticAnalyzer.CreateScopeMutationContext(baseline, config: null, modulePaths: null, configDirectory: null);
-
-        foreach (var mutatedSource in new[] { badArmTypeSource, nonExhaustiveSource })
-        {
-            var parsedMut = TrulicParser.Parse(mutatedSource);
-            var mutatedFn = parsedMut.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Score");
-            var baseFn = baseMod.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Score");
-            var mutDecls = baseMod.Declarations.Select(d => ReferenceEquals(d, baseFn)
-                ? mutatedFn with { VerifyBlocks = baseFn.VerifyBlocks, ForallBlocks = baseFn.ForallBlocks }
-                : d).ToList();
-            var variantMod = baseMod with { Declarations = mutDecls };
-
-            var fullErrors = ErrorSignature(SemanticAnalyzer.Analyze([variantMod]).Diagnostics);
-            Assert.NotEmpty(fullErrors);
-
-            if (SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(context, 0, variantMod, out var fastDiags))
-            {
-                Assert.Equal(fullErrors, ErrorSignature(fastDiags));
-            }
-        }
-    }
-
-    /// <summary>
-    /// The fast analysis of a mutated function reads a receiver call as the function it applies, as the full analysis
-    /// does: <c>x.Risky()</c> in a conditional position is refused as <c>Risky(x)</c> is.
-    /// </summary>
-    [Theory]
-    [InlineData("return if (x > 0) { Risky(x) } else { 0 };")]
-    [InlineData("return if (x > 0) { x.Risky() } else { 0 };")]
-    public void SingleFunctionFastAnalysis_ReadsAReceiverCallAsTheFunctionItApplies(string body)
-    {
-        const string baseSource = """
-            module FastParity.Receiver
-
-            error E {
-              Bad
-            }
-
-            pure Risky(n: Integer): Integer
-              rejects E
-              verify "risky" {
-                (2) == 2
-                (-1) rejects E.Bad
-              }
-            {
-              if (n < 0) {
-                reject E.Bad;
-              }
-              return n;
-            }
-
-            pure Host(x: Integer): Integer
-              rejects E
-              verify "host" {
-                (2) == 2
-              }
-            {
-              return x;
-            }
-            """;
-        var baseMod = TrulicParser.Parse(baseSource);
-        var context = SemanticAnalyzer.CreateScopeMutationContext([baseMod], config: null, modulePaths: null, configDirectory: null);
-        var mutatedFn = TrulicParser.Parse(baseSource.Replace("  return x;", "  " + body, StringComparison.Ordinal))
-            .Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Host");
-        var baseFn = baseMod.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Host");
-        var variantMod = baseMod with
-        {
-            Declarations = baseMod.Declarations.Select(d => ReferenceEquals(d, baseFn)
-                ? mutatedFn with { VerifyBlocks = baseFn.VerifyBlocks, ForallBlocks = baseFn.ForallBlocks }
-                : d).ToList(),
-        };
-
-        Assert.True(SemanticAnalyzer.TryAnalyzeSingleFunctionMutation(context, 0, variantMod, out var fastDiags));
-        Assert.Equal([DiagnosticCodes.EffectfulCallInConditionalPosition], ErrorSignature(fastDiags));
-        Assert.Equal(ErrorSignature(SemanticAnalyzer.Analyze([variantMod]).Diagnostics), ErrorSignature(fastDiags));
-    }
-
-    [Fact]
     public void IncrementalHash_MatchesFullHashes_WhenAMutationMovesTheRejectionsAShapeDeclares()
     {
         var module = TrulicParser.Parse("""
@@ -316,7 +171,7 @@ public class MutationFastPathParityTests
             .ToList();
         Assert.NotEmpty(shapeVariants);
         foreach (var variant in shapeVariants)
-            AssertFastPathParity(module, variant.Module, variant.TargetFqn, ["FastParity.Box.Make"]);
+            AssertIncrementalHashes(module, variant.Module, variant.TargetFqn, ["FastParity.Box.Make"]);
     }
 
     [Fact]
@@ -344,10 +199,10 @@ public class MutationFastPathParityTests
                 .Select(declaration => declaration is TypeAliasDecl alias ? alias with { Checks = [] } : declaration)
                 .ToList(),
         };
-        AssertFastPathParity(module, withoutChecks, "FastParity.Pos.Pos", ["FastParity.Pos.Wrap"]);
+        AssertIncrementalHashes(module, withoutChecks, "FastParity.Pos.Pos", ["FastParity.Pos.Wrap"]);
     }
 
-    private static void AssertFastPathParity(ModuleDecl baseline, ModuleDecl variant, string target, string[] subjects)
+    private static void AssertIncrementalHashes(ModuleDecl baseline, ModuleDecl variant, string target, string[] subjects)
     {
         var state = LogicHasher.CreateBaselineHashState([baseline]);
         if (!state.TryComputeSubsetForSubstituted(0, variant, target, subjects, out var targetHash, out var subjectHashes))
