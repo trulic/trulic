@@ -1,7 +1,6 @@
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Analysis;
 
 internal sealed record CheckFailureDescriptor(
     string Code,
