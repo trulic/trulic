@@ -21,6 +21,10 @@ internal abstract record BoundPattern(AstNode Syntax, BoundType? Type, BoundType
     /// <summary>The union the pattern names as written, such as <c>Status</c> in <c>Status.Active</c>.</summary>
     public string? UnionOwner { get; init; }
 
+    /// <summary>The owner as written with the module prefix before it, such as <c>Billing.Status</c> in
+    /// <c>Billing.Status.Active</c>; <see cref="UnionOwner"/> when nothing precedes it.</summary>
+    public string? OwnerSpelling { get; init; }
+
     /// <summary>For an arm of a <c>match</c> that takes rejections: each payload binder of the error case with its declared type.</summary>
     public ImmutableArray<(string Name, TypeRef? Type)> PayloadBindings { get; init; } = ImmutableArray<(string Name, TypeRef? Type)>.Empty;
 

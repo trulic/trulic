@@ -651,7 +651,7 @@ public static partial class LogicHasher
             }
             Type(pattern.Type);
             Type(pattern.Slot);
-            _out.Text(pattern.UnionOwner);
+            _out.Text(pattern.OwnerSpelling);
             _out.Close();
         }
 

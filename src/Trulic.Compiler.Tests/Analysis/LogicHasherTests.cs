@@ -935,6 +935,33 @@ public class LogicHasherTests
         Assert.NotEqual(written["Probe.Owner.ParseOuter"], renamed["Probe.Owner.ParseOuter"]);
     }
 
+    [Theory]
+    [InlineData("type T: Integer\n  check value > 0 rejects Bad", "A.T(x)")]
+    [InlineData("shape T {\n  X: Integer\n  check X > 0 rejects Bad\n}", "A.T { X: x }")]
+    public void AnArmThatNamesTheOwnerThroughAnotherImport_MovesTheHash(string owner, string subject)
+    {
+        var app = $$"""
+            module Probe.App
+
+            import Probe.First as A { T }
+            import Probe.Second as B { Dummy }
+
+            pure Handle(x: Integer): Integer {
+              return match {{subject}} {
+                A.T.Bad => 10
+                ok => 0
+              };
+            }
+            """.ReplaceLineEndings("\n");
+        var first = "module Probe.First\n\n" + owner + "\n";
+        var second = "module Probe.Second\n\n" + owner + "\n\nshape Dummy {\n  X: Integer\n}\n";
+
+        var written = LogicHasher.ComputeTargetHashes(Parse(first, second, app));
+        var renamed = LogicHasher.ComputeTargetHashes(Parse(first, second, app.Replace("A.T.Bad =>", "B.T.Bad =>")));
+
+        Assert.NotEqual(written["Probe.App.Handle"], renamed["Probe.App.Handle"]);
+    }
+
     [Fact]
     public void EveryTypedNodeKind_HasALogicForm()
     {

@@ -68,6 +68,7 @@ internal sealed partial class HirBinder
             BindingPositions = [.. HirReader.ArmBindingPositions(pattern)
                 .Select(position => new BoundBindingPosition(position.Name, position.Positional, position.Field))],
             UnionOwner = WrittenOwners.PatternUnionOwner(pattern, _analysis),
+            OwnerSpelling = WrittenOwners.PatternOwnerSpelling(pattern, _analysis),
             PayloadBindings = handling is null ? [] : [.. HirReader.KindPayloadBindings(pattern, handling, _analysis)],
         });
     }
