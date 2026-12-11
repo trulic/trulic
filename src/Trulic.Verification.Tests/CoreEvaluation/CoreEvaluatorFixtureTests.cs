@@ -177,6 +177,184 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         Assert.Contains(results, result => result.ThrownValidation is { OwnerName: var owner } && owner == "Size");
     }
 
+    /// <summary>A function that rejects through two owners: its rejection is a case of a rejection union, which the
+    /// emitted C# renders as a variant record.</summary>
+    internal const string RejectionUnionFixture = """
+        module Probe.Union
+
+        error E1 {
+          A
+        }
+
+        error E2 {
+          B
+        }
+
+        pure F(x: Integer): Integer
+          rejects E1 | E2
+          check x >= 0 rejects E1.A
+          check x != 0 rejects E2.B
+          verify "both owners" {
+            (1) == 1
+            (-1) rejects E1.A
+            (0) rejects E2.B
+            (0) == 0
+          }
+        {
+          return x;
+        }
+        """;
+
+    /// <summary>A value enters an alias over another checked alias: the emitted landing runs the checks of every layer
+    /// from the base, even when the value already holds the inner alias.</summary>
+    internal const string ChainedAliasFixture = """
+        module Probe.Chain
+
+        error NumErr {
+          NotPos
+          TooBig
+        }
+
+        type Pos: Integer
+          check value > 0 rejects NumErr.NotPos
+          verify "positive" {
+            (1) == 1
+            (0) rejects NumErr.NotPos
+          }
+
+        type SmallPos: Pos
+          check value < 10 rejects NumErr.TooBig
+          verify "small" {
+            (5) == 5
+            (20) rejects NumErr.TooBig
+          }
+
+        pure Through(x: Integer): SmallPos
+          rejects NumErr
+          verify "through the inner alias" {
+            (5) == 5
+            (0) rejects NumErr.NotPos
+            (20) rejects NumErr.TooBig
+          }
+        {
+          let p: Pos = x;
+          let s: SmallPos = p;
+          return s;
+        }
+
+        pure Direct(x: Integer): SmallPos
+          rejects NumErr
+          verify "from the base" {
+            (5) == 5
+            (0) rejects NumErr.NotPos
+            (20) rejects NumErr.TooBig
+          }
+        {
+          return x;
+        }
+
+        pure Handle(x: Integer): Integer
+          verify "handled from the base" {
+            (5) == 1
+            (20) == 0
+            (0) == 0
+          }
+        {
+          return match SmallPos(x) { NumErr.TooBig => 0, s => 1 };
+        }
+        """;
+
+    /// <summary>A check that fails on a case of a union writes the case into its message as C# interpolation does.</summary>
+    internal const string InterpolatedCaseFixture = """
+        module Probe.Interpolated
+
+        union Status {
+          Open
+          Closed
+        }
+
+        error StatusError {
+          ClosedNotAllowed
+        }
+
+        type Active: Status
+          check value != Status.Closed rejects StatusError.ClosedNotAllowed
+          verify "open only" {
+            (Status.Open) == Status.Open
+            (Status.Closed) == Status.Open
+          }
+        """;
+
+    /// <summary>Records and cases that hold other values, which a failing row and a call's result write out as the
+    /// emitted C# record renders itself.</summary>
+    internal const string RenderingFixture = """
+        module Probe.Rendering
+
+        union Status {
+          Open
+          Closed
+        }
+
+        union Note {
+          Plain(Text: String)
+          Marked(Mark: Status, Text: String)
+        }
+
+        shape Inner {
+          Count: Integer
+        }
+
+        shape Holder {
+          Mark: Status
+          Text: String
+          Amount: Decimal
+          Delta: Integer
+          Flag: Boolean
+          Nested: Inner
+          Remark: Note
+        }
+
+        pure Hold(mark: Status, delta: Integer): Holder
+          verify "holds" {
+            (Status.Closed, -3) == { Mark: Status.Open, Text: "a", Amount: 1.5, Delta: -3, Flag: true, Nested: { Count: 1 }, Remark: Note.Plain("x") }
+          }
+        {
+          return { Mark: mark, Text: "a", Amount: 1.5, Delta: delta, Flag: true, Nested: { Count: 2 }, Remark: Note.Marked { Mark: mark, Text: "y" } };
+        }
+
+        pure Remark(mark: Status): Note
+          verify "remarks" {
+            (Status.Closed) == Note.Plain("z")
+          }
+        {
+          return Note.Marked { Mark: mark, Text: "y" };
+        }
+        """;
+
+    /// <summary>Evidence the repository's rows did not reach: a rejection-union value, a landing through a chain of
+    /// checked aliases, and a union case written into a message.</summary>
+    [Theory]
+    [InlineData("RejectionUnion")]
+    [InlineData("ChainedAlias")]
+    [InlineData("InterpolatedCase")]
+    [InlineData("Rendering")]
+    public void AFixtureTheCorpusDoesNotReach_GivesTheEmittedEvidence(string fixture)
+    {
+        var source = fixture switch
+        {
+            "RejectionUnion" => RejectionUnionFixture,
+            "ChainedAlias" => ChainedAliasFixture,
+            "Rendering" => RenderingFixture,
+            _ => InterpolatedCaseFixture,
+        };
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([($"probe-{fixture}.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        output.WriteLine(comparison.Report);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.True(comparison.Mismatches.Count == 0, comparison.Report);
+        Assert.True(comparison.Refusals.Count == 0, comparison.Report);
+    }
+
     /// <summary>Each field the comparison reads makes a difference when only that field changes.</summary>
     [Fact]
     public void EachFieldTheComparisonReads_ShowsADifference_WhenOnlyThatFieldChanges()

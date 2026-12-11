@@ -393,7 +393,9 @@ internal sealed class EvaluatedRejectionUnion : EvaluatedObject, IRejectionUnion
 
     public override int CompareTo(object? obj) => obj is EvaluatedRejectionUnion other ? CompareValues(Kind, other.Kind) : 1;
 
-    public override string ToString() => Describe(Kind) ?? string.Empty;
+    /// <summary>As the emitted variant record renders itself: a sealed record over a base whose <c>ToString</c> is not
+    /// sealed writes its own, with the kind under both of its names.</summary>
+    public override string ToString() => $"{HostTypeName} {{ Kind = {Kind.ToString()}, Value = {Kind.ToString()} }}";
 }
 
 /// <summary>A function value: a lambda closed over the frame that made it, or a named function.</summary>
@@ -408,11 +410,13 @@ internal sealed class EvaluatedFunction
 
 internal static class EvaluatedText
 {
-    /// <summary>A value as C# string interpolation writes it under the current culture.</summary>
+    /// <summary>A value as C# string interpolation writes it under the current culture. An emitted case is not
+    /// <see cref="IFormattable"/>, so it writes its record form, though the runtime formats an evaluated one by name.</summary>
     public static string Interpolated(object? value) =>
         value switch
         {
             null => string.Empty,
+            EvaluatedCase @case => @case.ToString(),
             IFormattable formattable => formattable.ToString(null, CultureInfo.CurrentCulture),
             _ => value.ToString() ?? string.Empty,
         };

@@ -454,6 +454,10 @@ internal sealed partial class CoreInterpreter
         var accepted = AcceptedAt(frame, CheckedType.Of(alias.Syntax), alias.Module.Syntax);
         if (accepted.Count == 0)
             return CastToAlias(aliasType, value, frame, at);
+        // The emitted landing takes the value down to the alias's root base and casts it up again, so a value that
+        // already holds an alias of the chain passes that alias's checks once more.
+        if (value is EvaluatedAlias held)
+            value = UnwrapAlias(held, AliasHopsOf(TypeOfAlias(held), alias.Module.Analysis));
         try
         {
             return CastToAlias(aliasType, value, frame, at);
