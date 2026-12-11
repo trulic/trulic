@@ -843,6 +843,8 @@ public class LogicHasherTests
 
     private static string Edit(string source, string from, string to)
     {
+        // A checkout may end the fixture's lines with \r\n; the edits are written with \n.
+        source = source.ReplaceLineEndings("\n");
         Assert.Equal(1, source.Split(from).Length - 1);
         return source.Replace(from, to, StringComparison.Ordinal);
     }
