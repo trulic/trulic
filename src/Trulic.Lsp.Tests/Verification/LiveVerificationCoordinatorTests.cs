@@ -19,9 +19,10 @@ public class LiveVerificationCoordinatorTests
 
     [Theory]
     [InlineData("none", 0)]
-    [InlineData("edited", 2)]
-    [InlineData("other", 2)]
-    [InlineData("closed", 1)]
+    [InlineData("edited", 1)]
+    [InlineData("other", 0)]
+    [InlineData("connected", 1)]
+    [InlineData("closed", 0)]
     [InlineData("invalidated", 0)]
     public async Task OnDocumentChanged_PreEditCoverage_RequiresStoredReports(string reports, int expectedPasses)
     {
@@ -32,7 +33,16 @@ public class LiveVerificationCoordinatorTests
             { return n; }
             """;
         var original = Parse(source);
-        var other = Parse(source.Replace("Coord.Edited", "Coord.Other", StringComparison.Ordinal));
+        var otherSource = reports == "connected"
+            ? """
+                module Coord.Other
+                import Coord.Edited { F }
+                pure G(n: Integer): Integer
+                  verify "identity" { (2) == 2 }
+                { return F(n); }
+                """
+            : source.Replace("Coord.Edited", "Coord.Other", StringComparison.Ordinal);
+        var other = Parse(otherSource);
         var publisher = new RecordingPublisher();
         var refreshed = new ConcurrentQueue<string>();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null,
@@ -93,6 +103,222 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal(diagnostics, coordinator.ExtraDiagnosticsForFile("comment.trulic"));
         Assert.Equal(decorations, publisher.Notifications.Last().Decorations);
         Assert.Empty(coordinator.RunDiagnosticsForFile("comment.trulic"));
+    }
+
+    [Fact]
+    public async Task OnDocumentChanged_BodyEdit_ScopesCoverageToEditedClosureNotWorkspace()
+    {
+        const string editedV1 = """
+            module Coord.Edited
+            pure F(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n * 2; }
+            """;
+        const string editedV2 = """
+            module Coord.Edited
+            pure F(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n * 2 + 0; }
+            """;
+        const string callerSource = """
+            module Coord.Caller
+            import Coord.Edited { F }
+            pure Use(n: Integer): Integer
+              verify "call" { (3) == 6 }
+            { return F(n); }
+            """;
+        const string soloV1 = """
+            module Coord.Solo
+            pure S(n: Integer): Integer
+              verify "solo" { (2) == 4 }
+            { return n * 2; }
+            """;
+        const string soloV2 = """
+            module Coord.Solo
+            pure S(n: Integer): Integer
+              verify "solo" { (2) == 4 }
+            { return n * 2 + 0; }
+            """;
+
+        var edited1 = Parse(editedV1);
+        var caller = Parse(callerSource);
+        var solo1 = Parse(soloV1);
+        var seed = new System.Collections.Generic.List<(string FilePath, ModuleDecl Module)>
+        {
+            ("edited.trulic", edited1),
+            ("caller.trulic", caller),
+            ("solo.trulic", solo1),
+        };
+        for (var i = 0; i < 4; i++)
+        {
+            seed.Add(($"unrelated-{i}.trulic", Parse($$"""
+                module Coord.Unrelated{{i}}
+                pure U{{i}}(n: Integer): Integer
+                  verify "u" { (1) == 1 }
+                { return n; }
+                """)));
+        }
+
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
+        coordinator.Initialize(seed);
+        foreach (var (path, module) in seed)
+            await coordinator.OnDocumentChangedAsync(path, module);
+        await coordinator.WorkIdle;
+
+        var observedClosures = new ConcurrentQueue<string[]>();
+        coordinator.BeforeOutcomeCoverage = closure =>
+            observedClosures.Enqueue([.. closure.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal)]);
+
+        // Editing the isolated module must inspect only Coord.Solo, never unrelated workspace modules.
+        var solo2 = Parse(soloV2);
+        await coordinator.OnDocumentChangedAsync("solo.trulic", solo2);
+        await coordinator.WorkIdle;
+
+        Assert.NotEmpty(observedClosures);
+        Assert.All(observedClosures, names => Assert.Equal(new[] { "Coord.Solo" }, names));
+        Assert.True(observedClosures.Count <= 2,
+            $"Expected at most pre-edit + post-dead-outcome pass for Coord.Solo, got {observedClosures.Count}.");
+
+        // Editing a module in a 2-module component must inspect only that 2-module component, once per pass.
+        observedClosures.Clear();
+        var edited2 = Parse(editedV2);
+        await coordinator.OnDocumentChangedAsync("edited.trulic", edited2);
+        await coordinator.WorkIdle;
+
+        Assert.NotEmpty(observedClosures);
+        Assert.All(observedClosures, names => Assert.Equal(new[] { "Coord.Caller", "Coord.Edited" }, names));
+        Assert.True(observedClosures.Count <= 2,
+            $"Expected at most pre-edit + post-dead-outcome pass for the 2-module component, got {observedClosures.Count}.");
+
+        // ExtraDiagnosticsForFile also scopes to the file's connected component, even when given the full workspace.
+        observedClosures.Clear();
+        var workspace = seed.Select(s => s.Module).ToList();
+        workspace[0] = edited2;
+        workspace[2] = solo2;
+        _ = coordinator.ExtraDiagnosticsForFile("solo.trulic", () => workspace);
+        Assert.Equal(new[] { "Coord.Solo" }, Assert.Single(observedClosures));
+    }
+
+    [Fact]
+    public async Task OnDocumentChanged_AddingAndRemovingImport_ReconcilesComponentScope()
+    {
+        const string libSource = """
+            module Coord.TopoLib
+            pure Double(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n * 2; }
+            """;
+        const string clientDisconnected = """
+            module Coord.TopoClient
+            pure Use(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n + n; }
+            """;
+        const string clientConnected = """
+            module Coord.TopoClient
+            import Coord.TopoLib { Double }
+            pure Use(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return Double(n); }
+            """;
+        const string unrelatedSource = """
+            module Coord.TopoOther
+            pure Other(n: Integer): Integer
+              verify "basic" { (1) == 1 }
+            { return n; }
+            """;
+
+        var lib = Parse(libSource);
+        var client0 = Parse(clientDisconnected);
+        var unrelated = Parse(unrelatedSource);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("lib.trulic", lib), ("client.trulic", client0), ("other.trulic", unrelated)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        await coordinator.OnDocumentChangedAsync("client.trulic", client0);
+        await coordinator.OnDocumentChangedAsync("other.trulic", unrelated);
+        await coordinator.WorkIdle;
+
+        var observed = new ConcurrentQueue<string[]>();
+        coordinator.BeforeOutcomeCoverage = closure =>
+            observed.Enqueue([.. closure.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal)]);
+
+        // Adding an import merges client and lib into one component, still excluding TopoOther.
+        var client1 = Parse(clientConnected);
+        await coordinator.OnDocumentChangedAsync("client.trulic", client1);
+        await coordinator.WorkIdle;
+        Assert.Contains(observed, names => names.SequenceEqual(new[] { "Coord.TopoClient", "Coord.TopoLib" }));
+        Assert.DoesNotContain(observed, names => names.Contains("Coord.TopoOther", StringComparer.Ordinal));
+
+        // Removing the import splits client back into its own 1-module component.
+        observed.Clear();
+        var client2 = Parse(clientDisconnected + "\n// split");
+        await coordinator.OnDocumentChangedAsync("client.trulic", client2);
+        await coordinator.WorkIdle;
+        // Pre-edit pass sees the old 2-module component; post-edit dead-outcome pass sees only TopoClient.
+        Assert.Contains(observed, names => names.SequenceEqual(new[] { "Coord.TopoClient" }));
+        Assert.DoesNotContain(observed, names => names.Contains("Coord.TopoOther", StringComparer.Ordinal));
+
+        // Subsequent body edit sees ONLY TopoClient.
+        observed.Clear();
+        await coordinator.OnDocumentChangedAsync("client.trulic", Parse(clientDisconnected.Replace("n + n", "n * 2", StringComparison.Ordinal)));
+        await coordinator.WorkIdle;
+        Assert.NotEmpty(observed);
+        Assert.All(observed, names => Assert.Equal(new[] { "Coord.TopoClient" }, names));
+    }
+
+    [Fact]
+    public void CallerContext_ComponentScopedUpdate_PreservesPrefixCollidingOtherModuleAndPrunesDeletedModule()
+    {
+        var modA = Parse("""
+            module Prefix
+            pure Alpha(n: Integer): Integer
+              verify "a" { (1) == 1 }
+            { return n; }
+            """);
+        var modAB = Parse("""
+            module Prefix.Sub
+            pure Beta(n: Integer): Integer
+              verify "b" { (1) == 1 }
+            { if (n > 0) { return 1; } return 0; }
+            """);
+        var callerAB = Parse("""
+            module Prefix.SubCaller
+            import Prefix.Sub { Beta }
+            pure UseBeta(n: Integer): Integer
+              verify "use" { (2) == 1 }
+            { return Beta(n); }
+            """);
+
+        var context = new CallerContext();
+        var key = new Trulic.Verification.Coverage.OutcomeKey(4, 2, Trulic.Compiler.Lowering.BranchSiteKind.If, 1);
+        var callerRow = new VerificationResult(
+            "UseBeta_use", "subcaller.trulic", 4, 3, VerificationState.Verified, null, TargetFunction: "Prefix.SubCaller.UseBeta");
+        var betaCoverage = new Trulic.Verification.Coverage.FunctionCoverage(
+            "Prefix.Sub.Beta", "Prefix.Sub", "sub.trulic",
+            [new Trulic.Verification.Coverage.LineCoverage(4, 1, 1, 2)
+            {
+                Outcomes = [new Trulic.Verification.Coverage.OutcomeCoverage(key, Trulic.Verification.Coverage.CoverageEvidence.ByExample)
+                {
+                    ThroughCallers = [callerRow],
+                }],
+            }]);
+
+        // Seed caller history for Prefix.Sub.Beta.
+        context.Update([modAB, callerAB], [betaCoverage], completePopulation: false);
+        Assert.Contains("Prefix.SubCaller.UseBeta", context.Sentence("Prefix.Sub.Beta", key), StringComparison.Ordinal);
+
+        // Component-scoped update for `Prefix` (a prefix of `Prefix.Sub`) with `Prefix.Sub` still in workspace keeps Prefix.Sub.Beta.
+        var hashesA = IncrementalDriver.DeadOutcomeHashes([modA]);
+        var hostsA = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+        context.Update([modA], [], completePopulation: true, hashesA, hostsA,
+            new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal) { "Prefix", "Prefix.Sub", "Prefix.SubCaller" });
+        Assert.Contains("Prefix.SubCaller.UseBeta", context.Sentence("Prefix.Sub.Beta", key), StringComparison.Ordinal);
+
+        // Once `Prefix.Sub` leaves the workspace, the component-scoped complete-population update prunes its stale entry.
+        context.Update([modA], [], completePopulation: true, hashesA, hostsA,
+            new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal) { "Prefix" });
+        Assert.Equal("", context.Sentence("Prefix.Sub.Beta", key));
     }
 
     [Fact]

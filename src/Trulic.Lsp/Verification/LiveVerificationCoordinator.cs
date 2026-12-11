@@ -22,16 +22,22 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly object _gate = new();
     private DriverPool? _pool;
     private readonly Dictionary<string, ModuleDecl> _modules = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _filesByModuleName = new(StringComparer.Ordinal);
+    private long _topologyVersion;
     private readonly Dictionary<string, Dictionary<string, LiveDecoration>> _decorationsByFile =
         new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<CompilerDiagnostic>> _runDiagnosticsByFile =
         new(StringComparer.Ordinal);
     private readonly CallerContext _callerContext = new();
     private long _historyGeneration;
-    private IReadOnlyList<ModuleDecl>? _callerWorkspace;
+    private readonly Dictionary<string, ModuleDecl> _callerWorkspaceByName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _deadOutcomeFilesByModule =
+        new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<OutcomeKey>> _claimOutcomes =
+        new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _claimKeysByModule =
         new(StringComparer.Ordinal);
     private readonly Dictionary<string, (ulong Hash, Dictionary<OutcomeKey, RowSuggestion.Suggested?> Rows)> _suggestions =
         new(StringComparer.Ordinal);
@@ -117,17 +123,22 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 supplied = _modules.Values.ToList();
         }
 
-        var closure = new List<ModuleDecl>(supplied.Count + 1) { target };
+        var fullClosure = new List<ModuleDecl>(supplied.Count + 1) { target };
         foreach (var module in supplied)
         {
             if (!ReferenceEquals(module, target)
                 && !string.Equals(module.Name, target.Name, StringComparison.Ordinal))
             {
-                closure.Add(module);
+                fullClosure.Add(module);
             }
         }
+        HashSet<string>? workspaceModuleNames = resolutionClosure is not null
+            ? fullClosure.Select(m => m.Name).ToHashSet(StringComparer.Ordinal)
+            : null;
+        var closure = ImportGraphPartitioner.ComponentOf(fullClosure, target);
 
-        var diagnostics = OutcomeObligation(closure, filePath, resolutionClosure is not null, generation);
+        var diagnostics = OutcomeObligation(
+            closure, filePath, resolutionClosure is not null, generation, workspaceModuleNames);
 
         var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
         diagnostics.AddRange(VerifyRunner.LandingRunFailures(
@@ -144,7 +155,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
             CancelClosedRunsLocked();
             _historyGeneration++;
             foreach (var (filePath, module) in modules)
+            {
+                if (_modules.TryGetValue(filePath, out var existing))
+                    UntrackModuleLocked(filePath, existing);
                 _modules[filePath] = module;
+                TrackModuleLocked(filePath, module);
+            }
+            _topologyVersion++;
             EnsurePoolLocked();
         }
     }
@@ -156,22 +173,32 @@ public sealed class LiveVerificationCoordinator : IDisposable
         ArgumentNullException.ThrowIfNull(module);
 
         DriverPool pool;
-        IReadOnlyList<(string, ModuleDecl)> snapshot;
+        IReadOnlyList<(string, ModuleDecl)>? snapshot = null;
+        long topologyVersion;
         lock (_gate)
         {
-            if (_deadOutcomesByFile.Count != 0)
+            var hadPrevious = _modules.TryGetValue(filePath, out var previousModule);
+            if (hadPrevious && _deadOutcomeFilesByModule.Count != 0)
             {
-                foreach (var (path, previousModule) in _modules.ToArray())
-                    CurrentOutcomeCoverage([previousModule, .. _modules.Values.Where(m => m.Name != previousModule.Name)], path);
+                var component = OpenComponentForFileLocked(filePath);
+                if (ComponentHasReportsLocked(component))
+                    CaptureComponentCoverageLocked(component);
             }
             CancelClosedRunsLocked();
             _historyGeneration++;
+            if (hadPrevious)
+                UntrackModuleLocked(filePath, previousModule!);
             _modules[filePath] = module;
+            TrackModuleLocked(filePath, module);
+            if (!hadPrevious || !SameTopology(previousModule!, module))
+                _topologyVersion++;
+            topologyVersion = _topologyVersion;
             pool = EnsurePoolLocked();
-            snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
+            if (pool.ReconciledTopologyVersion != topologyVersion)
+                snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
 
-        return RunAndPublishAsync(pool, snapshot, filePath, module, cancellationToken);
+        return RunAndPublishAsync(pool, snapshot, topologyVersion, filePath, module, cancellationToken);
     }
 
     public async Task InvalidateFileAsync(string filePath)
@@ -179,21 +206,28 @@ public sealed class LiveVerificationCoordinator : IDisposable
         ArgumentNullException.ThrowIfNull(filePath);
         DriverPool? pool;
         IReadOnlyList<(string, ModuleDecl)> remaining;
+        long topologyVersion;
         lock (_gate)
         {
             _historyGeneration++;
             _store.RemoveFile(filePath);
             _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
-            _deadOutcomesByFile.Remove(filePath);
+            if (_deadOutcomesByFile.Remove(filePath, out var removedReports))
+                RemoveDeadOutcomeIndexLocked(filePath, removedReports.Keys);
             CancelClosedRunsLocked();
             if (_modules.Remove(filePath, out var removed))
+            {
+                UntrackModuleLocked(filePath, removed);
                 PruneSuggestionsLocked(removed.Name);
+                _topologyVersion++;
+            }
+            topologyVersion = _topologyVersion;
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
         if (pool is not null)
-            await pool.RemoveModuleAsync(remaining, filePath).ConfigureAwait(false);
+            await pool.RemoveModuleAsync(remaining, filePath, topologyVersion).ConfigureAwait(false);
         PublishFile(filePath);
     }
 
@@ -203,9 +237,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
         DriverPool? pool;
         IReadOnlyList<(string, ModuleDecl)> remaining;
         bool hadDecorations;
+        long topologyVersion;
         lock (_gate)
         {
             if (!_modules.Remove(filePath, out var removed)) return;
+            UntrackModuleLocked(filePath, removed);
+            _topologyVersion++;
+            topologyVersion = _topologyVersion;
             _historyGeneration++;
             PruneSuggestionsLocked(removed.Name);
             hadDecorations = _decorationsByFile.Remove(filePath);
@@ -214,7 +252,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
         if (pool is not null)
-            await pool.RemoveModuleAsync(remaining, filePath).ConfigureAwait(false);
+            await pool.RemoveModuleAsync(remaining, filePath, topologyVersion).ConfigureAwait(false);
         if (hadDecorations)
             PublishFile(filePath);
     }
@@ -245,13 +283,15 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         DriverPool? pool;
         List<(string, ModuleDecl)> snapshot;
+        long topologyVersion;
         lock (_gate)
         {
             pool = _pool;
+            topologyVersion = _topologyVersion;
             snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
         if (pool is null) return;
-        await pool.ReverifyHostFilesAsync(snapshot, affectedExternUris, cancellationToken).ConfigureAwait(false);
+        await pool.ReverifyHostFilesAsync(snapshot, affectedExternUris, cancellationToken, topologyVersion).ConfigureAwait(false);
         List<string> running;
         lock (_gate)
         {
@@ -265,18 +305,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     private async Task RunAndPublishAsync(
         DriverPool pool,
-        IReadOnlyList<(string, ModuleDecl)> snapshot,
+        IReadOnlyList<(string, ModuleDecl)>? snapshot,
+        long topologyVersion,
         string filePath,
         ModuleDecl module,
         CancellationToken cancellationToken)
     {
-        await pool.ApplyEditAsync(snapshot, filePath, module, cancellationToken).ConfigureAwait(false);
+        await pool.ApplyEditAsync(filePath, module, topologyVersion, snapshot, cancellationToken).ConfigureAwait(false);
 
-        var currentEntries = pool.CurrentEntries;
-        var liveNames = currentEntries
-            .Where(e => string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
-            .Select(e => e.Name)
-            .ToHashSet(StringComparer.Ordinal);
+        var currentEntries = pool.CurrentEntriesForFile(filePath);
+        var liveNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in currentEntries)
+            if (string.Equals(entry.SourceFile, filePath, StringComparison.Ordinal))
+                liveNames.Add(entry.Name);
 
         bool resultsPruned;
 
@@ -287,7 +328,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         lock (_gate)
         {
             _historyGeneration++;
-            liveNames.UnionWith(CurrentDeadOutcomes(filePath)
+            liveNames.UnionWith(CurrentDeadOutcomesLocked(filePath, currentEntries)
                 .SelectMany(report => report.OperationalLosses).Select(result => result.EntryName));
             resultsPruned = _store.RetainForFile(filePath, liveNames);
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
@@ -316,6 +357,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
             byTarget.Remove(target);
         if (byTarget.Count == 0)
             _deadOutcomesByFile.Remove(filePath);
+        if (stale.Count > 0)
+            RemoveDeadOutcomeIndexLocked(filePath, stale);
         return stale.Count > 0;
     }
 
@@ -475,19 +518,24 @@ public sealed class LiveVerificationCoordinator : IDisposable
         Dictionary<(string EntryName, string TargetFunction), ulong>? currentDeadHashes = null;
         if (refreshed.Count > 0 && pool is not null)
         {
+            var refreshedFiles = refreshed
+                .Select(row => row.Row.SourceFile)
+                .Distinct(StringComparer.Ordinal);
             currentDeadHashes = new Dictionary<(string, string), ulong>();
-            foreach (var entry in pool.CurrentEntries)
+            foreach (var entry in pool.CurrentEntriesForFiles(refreshedFiles))
                 if (entry.Kind == EntryKind.DeadOutcomes)
                     currentDeadHashes[(entry.Name, entry.TargetFunction)] = entry.LogicHash;
         }
         var affectedFiles = new HashSet<string>(StringComparer.Ordinal);
+        List<(string FilePath, ModuleDecl Module)>? affectedComponent = null;
+        long generation = 0;
         lock (_gate)
         {
             _historyGeneration++;
             foreach (var result in run.Results.Where(VerificationStatePolicy.IsForall))
-                _claimOutcomes.Remove(VerifyRun.ClaimKey(result.TargetFunction, result.EntryName));
+                RemoveClaimOutcomeLocked(VerifyRun.ClaimKey(result.TargetFunction, result.EntryName), result.TargetFunction);
             foreach (var (key, reached) in run.ClaimOutcomes)
-                _claimOutcomes[key] = reached;
+                SetClaimOutcomeLocked(key, reached);
 
             if (refreshed.Count > 0 && currentDeadHashes is not null && _deadOutcomesByFile.Count > 0)
             {
@@ -495,9 +543,17 @@ public sealed class LiveVerificationCoordinator : IDisposable
                     .GroupBy(row => row.Row.TargetFunction, StringComparer.Ordinal)
                     .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
                 var credited = new HashSet<string>(StringComparer.Ordinal);
-
-                foreach (var (file, reports) in _deadOutcomesByFile)
+                var candidateFiles = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var target in byTarget.Keys)
                 {
+                    if (DeclaringModuleOf(target) is { } mod
+                        && _deadOutcomeFilesByModule.TryGetValue(mod, out var modFiles))
+                        candidateFiles.UnionWith(modFiles);
+                }
+
+                foreach (var file in candidateFiles)
+                {
+                    if (!_deadOutcomesByFile.TryGetValue(file, out var reports)) continue;
                     foreach (var (target, existing) in reports.ToList())
                     {
                         if (!byTarget.TryGetValue(target, out var updatedRows)) continue;
@@ -517,16 +573,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
                     }
                 }
 
-                foreach (var (file, module) in _modules)
-                    if (CheckOwners.Functions(module).Any(f => credited.Contains(CheckOwners.Target(module, f))))
-                        affectedFiles.Add(file);
+                AddCreditedOpenFilesLocked(credited, affectedFiles);
+            }
+
+            if (affectedFiles.Count > 0)
+            {
+                generation = _historyGeneration;
+                affectedComponent = OpenComponentForLocked(affectedFiles);
             }
         }
         if (affectedFiles.Count > 0)
         {
-            lock (_gate)
-                foreach (var (path, module) in _modules.ToArray())
-                    CurrentOutcomeCoverage([module, .. _modules.Values.Where(m => m.Name != module.Name)], path);
+            if (affectedComponent is { Count: > 0 })
+                CaptureComponentCoverage(affectedComponent, generation);
             foreach (var file in affectedFiles)
                 _onResultsChanged?.Invoke(file);
         }
@@ -612,30 +671,61 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     private (IReadOnlyList<FunctionCoverage> Coverage, Dictionary<string, ulong> Hashes)? CurrentOutcomeCoverage(
-        List<ModuleDecl> closure, string filePath, bool completePopulation = false, long? requestGeneration = null)
+        List<ModuleDecl> closure,
+        List<string> closurePaths,
+        bool allModules,
+        bool completePopulation = false,
+        long? requestGeneration = null,
+        HashSet<string>? workspaceModuleNames = null)
     {
+        if (closure.Count == 0) return null;
+        var componentModuleNames = new HashSet<string>(closure.Count, StringComparer.Ordinal);
+        foreach (var m in closure)
+            componentModuleNames.Add(m.Name);
+
         DriverPool? pool;
         List<DeadOutcomeReport> reports;
         Dictionary<string, IReadOnlyList<OutcomeKey>> claimOutcomes;
+        List<string> openFilesForEntries;
         long generation;
         lock (_gate)
         {
-            if (_disposed != 0 || requestGeneration is { } requested && requested != _historyGeneration
-                || !_modules.Values.All(open => closure.Any(m => ReferenceEquals(m, open)))) return null;
-            if (completePopulation && (_callerWorkspace is null || !SameModules(_callerWorkspace, closure)))
+            if (_disposed != 0 || requestGeneration is { } requested && requested != _historyGeneration)
+                return null;
+            if (!ClosureMatchesOpenComponentLocked(closure, closurePaths, componentModuleNames))
+                return null;
+            if (completePopulation)
             {
-                // Closed workspace text can change without an open-document edit.
-                _callerWorkspace = closure.ToArray();
-                _historyGeneration++;
+                var changed = false;
+                foreach (var m in closure)
+                {
+                    if (!_callerWorkspaceByName.TryGetValue(m.Name, out var prev) || !ReferenceEquals(prev, m))
+                    {
+                        _callerWorkspaceByName[m.Name] = m;
+                        changed = true;
+                    }
+                }
+                if (workspaceModuleNames is not null)
+                {
+                    foreach (var known in _callerWorkspaceByName.Keys.Where(name => !workspaceModuleNames.Contains(name)).ToList())
+                    {
+                        _callerWorkspaceByName.Remove(known);
+                        changed = true;
+                    }
+                }
+                if (changed)
+                    _historyGeneration++;
             }
             generation = _historyGeneration;
             pool = _pool;
-            reports = [.. _deadOutcomesByFile.Values.SelectMany(byTarget => byTarget.Values)];
-            claimOutcomes = new Dictionary<string, IReadOnlyList<OutcomeKey>>(_claimOutcomes, StringComparer.Ordinal);
+            if (pool is null) return null;
+            reports = CollectReportsForModulesLocked(componentModuleNames);
+            if (reports.Count == 0) return null;
+            claimOutcomes = CollectClaimOutcomesForModulesLocked(componentModuleNames);
+            openFilesForEntries = CollectOpenFilesForModulesLocked(componentModuleNames);
         }
-        if (pool is null || closure.Count == 0) return null;
 
-        var entries = pool.CurrentEntries;
+        var entries = pool.CurrentEntriesForFiles(openFilesForEntries);
         BeforeOutcomeCoverage?.Invoke(closure);
         var deadHashes = IncrementalDriver.DeadOutcomeHashes(closure);
         var current = new Dictionary<string, DeadOutcomeReport>(StringComparer.Ordinal);
@@ -648,50 +738,56 @@ public sealed class LiveVerificationCoordinator : IDisposable
                     RunClosedAgain(closure, [.. reports.Where(r => !current.ContainsKey(r.TargetFunction))], deadHashes);
 
         var semanticClosure = TransitionDecoration.Expand(closure).ToList();
-        var module = semanticClosure[0];
         var judged = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimCredit>();
-        foreach (var fn in CheckOwners.Functions(module))
+        var targetCount = allModules ? semanticClosure.Count : 1;
+        var targetModules = new List<ModuleDecl>(targetCount);
+        for (var idx = 0; idx < targetCount; idx++)
         {
-            var target = CheckOwners.Target(module, fn);
-            if (fn.Body is null || !current.TryGetValue(target, out var own)
-                || own.FunctionFingerprint != DeadOutcomeRule.Fingerprint(fn))
-                continue;
-            var answered = true;
-            var credits = new List<ClaimCredit>();
-            foreach (var entry in entries)
+            var module = semanticClosure[idx];
+            targetModules.Add(module);
+            foreach (var fn in CheckOwners.Functions(module))
             {
-                if (entry.Kind != EntryKind.Forall || !string.Equals(entry.TargetFunction, target, StringComparison.Ordinal))
+                var target = CheckOwners.Target(module, fn);
+                if (fn.Body is null || !current.TryGetValue(target, out var own)
+                    || own.FunctionFingerprint != DeadOutcomeRule.Fingerprint(fn))
                     continue;
-                var result = _store.TryGet(entry.SourceFile, entry.Name);
-                if (result is null) { answered = false; break; }
-                if (result.State != VerificationState.Verified) continue;
-                var reached = claimOutcomes.GetValueOrDefault(VerifyRun.ClaimKey(target, entry.Name));
-                credits.Add(new ClaimCredit(target, reached?.ToHashSet(),
-                    Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName, ClaimTarget = result.TargetFunction });
+                var answered = true;
+                var credits = new List<ClaimCredit>();
+                foreach (var entry in entries)
+                {
+                    if (entry.Kind != EntryKind.Forall || !string.Equals(entry.TargetFunction, target, StringComparison.Ordinal))
+                        continue;
+                    var result = _store.TryGet(entry.SourceFile, entry.Name);
+                    if (result is null) { answered = false; break; }
+                    if (result.State != VerificationState.Verified) continue;
+                    var reached = claimOutcomes.GetValueOrDefault(VerifyRun.ClaimKey(target, entry.Name));
+                    credits.Add(new ClaimCredit(target, reached?.ToHashSet(),
+                        Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName, ClaimTarget = result.TargetFunction });
+                }
+                if (!answered) continue;
+                judged.Add(target);
+                claims.AddRange(credits);
             }
-            if (!answered) continue;
-            judged.Add(target);
-            claims.AddRange(credits);
-        }
-        foreach (var (name, _, _) in IncrementalDriver.TransitionRowOwners(module))
-        {
-            var host = module.Name + "." + name;
-            if (!current.ContainsKey(host)) continue;
-            var answered = true;
-            var results = new List<VerificationResult>();
-            foreach (var entry in entries.Where(entry => entry.Kind == EntryKind.Forall && entry.TargetFunction == host))
+            foreach (var (name, _, _) in IncrementalDriver.TransitionRowOwners(module))
             {
-                var result = _store.TryGet(entry.SourceFile, entry.Name);
-                if (result is null) { answered = false; break; }
-                results.Add(result);
+                var host = module.Name + "." + name;
+                if (!current.ContainsKey(host)) continue;
+                var answered = true;
+                var results = new List<VerificationResult>();
+                foreach (var entry in entries.Where(entry => entry.Kind == EntryKind.Forall && entry.TargetFunction == host))
+                {
+                    var result = _store.TryGet(entry.SourceFile, entry.Name);
+                    if (result is null) { answered = false; break; }
+                    results.Add(result);
+                }
+                if (!answered) continue;
+                judged.Add(host);
+                claims.AddRange(TrulicCoverage.ClaimCredits(new VerifyRun([], results)
+                {
+                    Modules = semanticClosure, ClaimOutcomes = claimOutcomes, BranchTables = current[host].Sites,
+                }));
             }
-            if (!answered) continue;
-            judged.Add(host);
-            claims.AddRange(TrulicCoverage.ClaimCredits(new VerifyRun([], results)
-            {
-                Modules = semanticClosure, ClaimOutcomes = claimOutcomes, BranchTables = current[host].Sites,
-            }));
         }
         if (judged.Count == 0) return null;
 
@@ -720,6 +816,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         if (judged.Count == 0) return null;
 
+        var transitionOwnersByHost = targetModules.SelectMany(TransitionOwners.Of)
+            .ToLookup(owner => owner.Host, StringComparer.Ordinal);
         var sites = new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
         var dead = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
         var hashes = judged.ToDictionary(target => target, target => current[target].LogicHash, StringComparer.Ordinal);
@@ -727,33 +825,33 @@ public sealed class LiveVerificationCoordinator : IDisposable
         {
             sites[target] = current[target].Sites.GetValueOrDefault(target) ?? [];
             dead[target] = current[target].Dead;
-            foreach (var owner in TransitionOwners.Of(module).Where(owner => owner.Host == target))
+            foreach (var owner in transitionOwnersByHost[target])
             {
                 sites[owner.Target] = current[target].Sites.GetValueOrDefault(owner.Target) ?? [];
                 dead[owner.Target] = current[target].OwnerDead.GetValueOrDefault(owner.Target) ?? new HashSet<OutcomeKey>();
                 hashes[owner.Target] = current[target].LogicHash;
             }
         }
-        var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
-        var coverage = TrulicCoverage.Compute(semanticClosure, paths, rows, sites, claims, dead)
+        var coverage = TrulicCoverage.Compute(semanticClosure, closurePaths, rows, sites, claims, dead)
             .Where(f => hashes.ContainsKey(f.Target))
             .ToList();
         BeforeCallerContextCommit?.Invoke();
         lock (_gate)
         {
-            if (_disposed != 0 || generation != _historyGeneration || !entries.SequenceEqual(pool.CurrentEntries)) return null;
-            _callerContext.Update(closure, coverage, completePopulation);
+            if (_disposed != 0 || generation != _historyGeneration
+                || !entries.SequenceEqual(pool.CurrentEntriesForFiles(openFilesForEntries)))
+                return null;
+            _callerContext.Update(closure, coverage, completePopulation, deadHashes, hosts, workspaceModuleNames);
         }
         return (coverage, hashes);
     }
 
-    private static bool SameModules(IReadOnlyList<ModuleDecl> first, List<ModuleDecl> second) =>
-        first.Count == second.Count && first.All(module => second.Any(candidate => ReferenceEquals(candidate, module)));
-
     private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath,
-        bool completePopulation, long requestGeneration)
+        bool completePopulation, long requestGeneration, HashSet<string>? workspaceModuleNames)
     {
-        if (CurrentOutcomeCoverage(closure, filePath, completePopulation, requestGeneration) is not { } current) return [];
+        var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
+        if (CurrentOutcomeCoverage(closure, paths, allModules: false, completePopulation, requestGeneration, workspaceModuleNames) is not { } current)
+            return [];
         return [.. OutcomeObligationRule.Check(closure, current.Coverage, suggest: true,
                 rows: asked => SuggestedRows(closure, asked, current.Hashes), config: _configuredSeverities?.Invoke(), callerContext: _callerContext)
             .Select(f => f.Diagnostic.SuggestedRow is { } row && current.Hashes.TryGetValue(f.Target, out var hash)
@@ -771,9 +869,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
             generation = _historyGeneration;
         }
         if (_store.SnapshotForFile(filePath).Count == 0) return new Dictionary<string, FunctionObligations>();
-        var closure = new List<ModuleDecl> { expected };
-        closure.AddRange(resolutionClosure().Where(m => m.Name != expected.Name));
-        return CurrentOutcomeCoverage(closure, filePath, completePopulation: true, generation) is { } current
+        var fullClosure = new List<ModuleDecl> { expected };
+        fullClosure.AddRange(resolutionClosure().Where(m => m.Name != expected.Name));
+        var workspaceModuleNames = fullClosure.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        var closure = ImportGraphPartitioner.ComponentOf(fullClosure, expected);
+        var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
+        return CurrentOutcomeCoverage(closure, paths, allModules: false, completePopulation: true, generation, workspaceModuleNames) is { } current
             ? OutcomeObligationRule.PrivateRejectionObligations(closure, current.Coverage, _configuredSeverities?.Invoke())
             : new Dictionary<string, FunctionObligations>();
     }
@@ -931,6 +1032,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private void RecordDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports, bool open, ClosedRun? owner = null)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
+        List<(string FilePath, ModuleDecl Module)>? affectedComponent = null;
+        long generation = 0;
         lock (_gate)
         {
             if (_disposed != 0) return;
@@ -943,7 +1046,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
                     if (owner is null || owner.Cancellation.IsCancellationRequested
                         || _closedRuns.GetValueOrDefault(report.TargetFunction) != owner) continue;
                     var currentModules = _closedClosure.ToDictionary(m => m.Name, StringComparer.Ordinal);
-                    foreach (var module in _modules.Values) currentModules[module.Name] = module;
+                    foreach (var name in currentModules.Keys.ToList())
+                        if (_filesByModuleName.TryGetValue(name, out var openFiles))
+                            foreach (var openFile in openFiles)
+                                if (_modules.TryGetValue(openFile, out var openModule))
+                                    currentModules[name] = openModule;
                     var currentHashes = IncrementalDriver.DeadOutcomeHashes(currentModules.Values.ToList());
                     if (!_closedHashes.TryGetValue(report.TargetFunction, out var expected)
                         || expected != report.LogicHash
@@ -957,15 +1064,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 credited.UnionWith(Ran(report));
                 _historyGeneration++;
                 byTarget[report.TargetFunction] = report;
+                AddDeadOutcomeIndexLocked(report.SourceFile, report.TargetFunction);
                 if (open) files.Add(report.SourceFile);
             }
-            foreach (var (file, module) in _modules)
-                if (CheckOwners.Functions(module).Any(f => credited.Contains(CheckOwners.Target(module, f))))
-                    files.Add(file);
+            AddCreditedOpenFilesLocked(credited, files);
+            if (files.Count > 0)
+            {
+                generation = _historyGeneration;
+                affectedComponent = OpenComponentForLocked(files);
+            }
         }
-        lock (_gate)
-            foreach (var (path, module) in _modules.ToArray())
-                CurrentOutcomeCoverage([module, .. _modules.Values.Where(m => m.Name != module.Name)], path);
+        if (affectedComponent is { Count: > 0 })
+            CaptureComponentCoverage(affectedComponent, generation);
         foreach (var file in files)
             _onResultsChanged?.Invoke(file);
     }
@@ -984,11 +1094,272 @@ public sealed class LiveVerificationCoordinator : IDisposable
             pool = _pool;
         }
         if (pool is null) return [];
+        return FilterDeadOutcomes(filePath, reports, pool.CurrentEntriesForFile(filePath));
+    }
+
+    private List<DeadOutcomeReport> CurrentDeadOutcomesLocked(
+        string filePath, IReadOnlyList<EntryDescriptor> entries)
+    {
+        if (!_deadOutcomesByFile.TryGetValue(filePath, out var byTarget)) return [];
+        return FilterDeadOutcomes(filePath, byTarget.Values, entries);
+    }
+
+    private static List<DeadOutcomeReport> FilterDeadOutcomes(
+        string filePath,
+        IEnumerable<DeadOutcomeReport> reports,
+        IReadOnlyList<EntryDescriptor> entries)
+    {
         var current = new Dictionary<(string, string), ulong>();
-        foreach (var entry in pool.CurrentEntries)
+        foreach (var entry in entries)
             if (entry.Kind == EntryKind.DeadOutcomes && string.Equals(entry.SourceFile, filePath, StringComparison.Ordinal))
                 current[(entry.Name, entry.TargetFunction)] = entry.LogicHash;
         return [.. reports.Where(r => current.TryGetValue((r.EntryName, r.TargetFunction), out var hash) && hash == r.LogicHash)];
+    }
+
+    private void TrackModuleLocked(string filePath, ModuleDecl module)
+    {
+        if (!_filesByModuleName.TryGetValue(module.Name, out var files))
+            _filesByModuleName[module.Name] = files = new HashSet<string>(StringComparer.Ordinal);
+        files.Add(filePath);
+    }
+
+    private void UntrackModuleLocked(string filePath, ModuleDecl module)
+    {
+        if (_filesByModuleName.TryGetValue(module.Name, out var files))
+        {
+            files.Remove(filePath);
+            if (files.Count == 0)
+                _filesByModuleName.Remove(module.Name);
+        }
+    }
+
+    private static bool SameTopology(ModuleDecl a, ModuleDecl b)
+    {
+        if (!string.Equals(a.Name, b.Name, StringComparison.Ordinal))
+            return false;
+        if (a.Imports.Count != b.Imports.Count)
+            return false;
+        for (var i = 0; i < a.Imports.Count; i++)
+        {
+            if (!string.Equals(a.Imports[i].ModulePath, b.Imports[i].ModulePath, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    private static string? DeclaringModuleOf(string targetFunction)
+    {
+        var decl = CheckOwners.DeclarationTarget(targetFunction);
+        var dot = decl.LastIndexOf('.');
+        return dot > 0 ? decl[..dot] : null;
+    }
+
+    private void AddDeadOutcomeIndexLocked(string filePath, string targetFunction)
+    {
+        if (DeclaringModuleOf(targetFunction) is not { } moduleName) return;
+        if (!_deadOutcomeFilesByModule.TryGetValue(moduleName, out var files))
+            _deadOutcomeFilesByModule[moduleName] = files = new HashSet<string>(StringComparer.Ordinal);
+        files.Add(filePath);
+    }
+
+    private void RemoveDeadOutcomeIndexLocked(string filePath, IEnumerable<string> removedTargets)
+    {
+        var affectedModules = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var target in removedTargets)
+            if (DeclaringModuleOf(target) is { } mod)
+                affectedModules.Add(mod);
+        if (affectedModules.Count == 0) return;
+
+        var remainingModules = new HashSet<string>(StringComparer.Ordinal);
+        if (_deadOutcomesByFile.TryGetValue(filePath, out var remaining))
+            foreach (var target in remaining.Keys)
+                if (DeclaringModuleOf(target) is { } mod)
+                    remainingModules.Add(mod);
+
+        foreach (var mod in affectedModules)
+        {
+            if (remainingModules.Contains(mod)) continue;
+            if (_deadOutcomeFilesByModule.TryGetValue(mod, out var files))
+            {
+                files.Remove(filePath);
+                if (files.Count == 0)
+                    _deadOutcomeFilesByModule.Remove(mod);
+            }
+        }
+    }
+
+    private void SetClaimOutcomeLocked(string claimKey, IReadOnlyList<OutcomeKey> reached)
+    {
+        _claimOutcomes[claimKey] = reached;
+        var sep = claimKey.IndexOf("::", StringComparison.Ordinal);
+        var target = sep > 0 ? claimKey[..sep] : claimKey;
+        if (DeclaringModuleOf(target) is not { } mod) return;
+        if (!_claimKeysByModule.TryGetValue(mod, out var keys))
+            _claimKeysByModule[mod] = keys = new HashSet<string>(StringComparer.Ordinal);
+        keys.Add(claimKey);
+    }
+
+    private void RemoveClaimOutcomeLocked(string claimKey, string targetFunction)
+    {
+        if (!_claimOutcomes.Remove(claimKey)) return;
+        if (DeclaringModuleOf(targetFunction) is { } mod
+            && _claimKeysByModule.TryGetValue(mod, out var keys))
+        {
+            keys.Remove(claimKey);
+            if (keys.Count == 0)
+                _claimKeysByModule.Remove(mod);
+        }
+    }
+
+    private void AddCreditedOpenFilesLocked(HashSet<string> credited, HashSet<string> destination)
+    {
+        foreach (var target in credited)
+        {
+            if (DeclaringModuleOf(target) is not { } mod
+                || !_filesByModuleName.TryGetValue(mod, out var openFiles))
+                continue;
+            foreach (var file in openFiles)
+            {
+                if (_modules.TryGetValue(file, out var module)
+                    && CheckOwners.Functions(module).Any(f => string.Equals(CheckOwners.Target(module, f), target, StringComparison.Ordinal)))
+                    destination.Add(file);
+            }
+        }
+    }
+
+    private List<(string FilePath, ModuleDecl Module)> OpenComponentForFileLocked(string filePath)
+    {
+        if (_pool is not null && _pool.ReconciledTopologyVersion == _topologyVersion
+            && _pool.TryGetShardFiles(filePath, out var shardFiles))
+        {
+            var members = new List<(string FilePath, ModuleDecl Module)>(shardFiles.Length);
+            foreach (var file in shardFiles)
+                if (_modules.TryGetValue(file, out var module))
+                    members.Add((file, module));
+            return members;
+        }
+        return ImportGraphPartitioner.ComponentOf(_modules, [filePath]);
+    }
+
+    private List<(string FilePath, ModuleDecl Module)> OpenComponentForLocked(HashSet<string> seedFiles)
+    {
+        if (seedFiles.Count == 0) return [];
+        if (_pool is not null && _pool.ReconciledTopologyVersion == _topologyVersion)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var members = new List<(string FilePath, ModuleDecl Module)>();
+            var allFound = true;
+            foreach (var seedFile in seedFiles)
+            {
+                if (!_pool.TryGetShardFiles(seedFile, out var shardFiles))
+                {
+                    allFound = false;
+                    break;
+                }
+                foreach (var file in shardFiles)
+                {
+                    if (seen.Add(file) && _modules.TryGetValue(file, out var module))
+                        members.Add((file, module));
+                }
+            }
+            if (allFound)
+                return members;
+        }
+        return ImportGraphPartitioner.ComponentOf(_modules, seedFiles);
+    }
+
+    private bool ComponentHasReportsLocked(List<(string FilePath, ModuleDecl Module)> component)
+    {
+        foreach (var (_, module) in component)
+            if (_deadOutcomeFilesByModule.ContainsKey(module.Name))
+                return true;
+        return false;
+    }
+
+    private void CaptureComponentCoverageLocked(List<(string FilePath, ModuleDecl Module)> component)
+    {
+        if (component.Count == 0) return;
+        CaptureComponentCoverage(component, requestGeneration: null);
+    }
+
+    private void CaptureComponentCoverage(List<(string FilePath, ModuleDecl Module)> component, long? requestGeneration)
+    {
+        if (component.Count == 0) return;
+        var closure = new List<ModuleDecl>(component.Count);
+        var paths = new List<string>(component.Count);
+        for (var i = 0; i < component.Count; i++)
+        {
+            closure.Add(component[i].Module);
+            paths.Add(component[i].FilePath);
+        }
+        CurrentOutcomeCoverage(closure, paths, allModules: true, completePopulation: false, requestGeneration);
+    }
+
+    private bool ClosureMatchesOpenComponentLocked(
+        List<ModuleDecl> closure,
+        List<string> closurePaths,
+        HashSet<string> componentModuleNames)
+    {
+        foreach (var moduleName in componentModuleNames)
+        {
+            if (!_filesByModuleName.TryGetValue(moduleName, out var openFiles)) continue;
+            foreach (var openFile in openFiles)
+            {
+                if (!_modules.TryGetValue(openFile, out var openModule)) continue;
+                if (!closure.Any(m => ReferenceEquals(m, openModule)))
+                    return false;
+            }
+        }
+        if (_pool is not null && _pool.ReconciledTopologyVersion == _topologyVersion
+            && closurePaths.Count > 0 && !string.IsNullOrEmpty(closurePaths[0])
+            && _pool.TryGetShardFiles(closurePaths[0], out var shardFiles))
+        {
+            foreach (var file in shardFiles)
+            {
+                if (_modules.TryGetValue(file, out var openModule)
+                    && !closure.Any(m => ReferenceEquals(m, openModule)))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private List<DeadOutcomeReport> CollectReportsForModulesLocked(HashSet<string> moduleNames)
+    {
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var mod in moduleNames)
+            if (_deadOutcomeFilesByModule.TryGetValue(mod, out var modFiles))
+                files.UnionWith(modFiles);
+        if (files.Count == 0) return [];
+        var reports = new List<DeadOutcomeReport>();
+        foreach (var file in files)
+            if (_deadOutcomesByFile.TryGetValue(file, out var byTarget))
+                foreach (var report in byTarget.Values)
+                    if (DeclaringModuleOf(report.TargetFunction) is { } mod && moduleNames.Contains(mod))
+                        reports.Add(report);
+        return reports;
+    }
+
+    private Dictionary<string, IReadOnlyList<OutcomeKey>> CollectClaimOutcomesForModulesLocked(HashSet<string> moduleNames)
+    {
+        var result = new Dictionary<string, IReadOnlyList<OutcomeKey>>(StringComparer.Ordinal);
+        foreach (var mod in moduleNames)
+        {
+            if (!_claimKeysByModule.TryGetValue(mod, out var keys)) continue;
+            foreach (var key in keys)
+                if (_claimOutcomes.TryGetValue(key, out var outcomes))
+                    result[key] = outcomes;
+        }
+        return result;
+    }
+
+    private List<string> CollectOpenFilesForModulesLocked(HashSet<string> moduleNames)
+    {
+        var files = new List<string>();
+        foreach (var mod in moduleNames)
+            if (_filesByModuleName.TryGetValue(mod, out var modFiles))
+                files.AddRange(modFiles);
+        return files;
     }
 
     public IReadOnlyList<CompilerDiagnostic> DeadOutcomeDiagnosticsForFile(string filePath) =>

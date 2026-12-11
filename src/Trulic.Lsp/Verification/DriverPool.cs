@@ -29,7 +29,10 @@ internal sealed class DriverPool : IDisposable
     private readonly Dictionary<string, string> _fileToShard = new(StringComparer.Ordinal);
     private readonly List<Task> _pendingDisposals = new();
     private readonly HashSet<VerificationScheduler> _retiring = [];
+    private long _reconciledTopologyVersion = -1;
     private int _disposed;
+
+    public long ReconciledTopologyVersion => Volatile.Read(ref _reconciledTopologyVersion);
 
     internal Task WorkIdle
     {
@@ -85,6 +88,60 @@ internal sealed class DriverPool : IDisposable
         }
     }
 
+    public IReadOnlyList<EntryDescriptor> CurrentEntriesForFile(string filePath)
+    {
+        lock (_poolLock)
+        {
+            if (_fileToShard.TryGetValue(filePath, out var shardKey)
+                && _shards.TryGetValue(shardKey, out var shard))
+                return shard.Scheduler.CurrentEntries;
+            return Array.Empty<EntryDescriptor>();
+        }
+    }
+
+    public IReadOnlyList<EntryDescriptor> CurrentEntriesForFiles(IEnumerable<string> filePaths)
+    {
+        lock (_poolLock)
+        {
+            Shard? first = null;
+            HashSet<string>? seenKeys = null;
+            List<EntryDescriptor>? combined = null;
+            foreach (var filePath in filePaths)
+            {
+                if (!_fileToShard.TryGetValue(filePath, out var shardKey)
+                    || !_shards.TryGetValue(shardKey, out var shard))
+                    continue;
+                if (first is null)
+                {
+                    first = shard;
+                    seenKeys = new HashSet<string>(StringComparer.Ordinal) { shardKey };
+                }
+                else if (seenKeys!.Add(shardKey))
+                {
+                    combined ??= [.. first.Scheduler.CurrentEntries];
+                    combined.AddRange(shard.Scheduler.CurrentEntries);
+                }
+            }
+            if (combined is not null) return combined;
+            return first is not null ? first.Scheduler.CurrentEntries : Array.Empty<EntryDescriptor>();
+        }
+    }
+
+    public bool TryGetShardFiles(string filePath, out string[] memberFiles)
+    {
+        lock (_poolLock)
+        {
+            if (_fileToShard.TryGetValue(filePath, out var shardKey)
+                && _shards.TryGetValue(shardKey, out var shard))
+            {
+                memberFiles = [.. shard.MemberFiles];
+                return true;
+            }
+            memberFiles = [];
+            return false;
+        }
+    }
+
     public Task<IReadOnlyList<VerificationResult>> ApplyEditAsync(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> allModules,
         string editedFile,
@@ -97,6 +154,42 @@ internal sealed class DriverPool : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
             superseded = Reconcile(allModules);
+            scheduler = _shards[_fileToShard[editedFile]].Scheduler;
+        }
+        DisposeOffLock(superseded);
+        return scheduler.ApplyEditAsync(editedFile, editedModule, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<VerificationResult>> ApplyEditAsync(
+        string editedFile,
+        ModuleDecl editedModule,
+        long topologyVersion,
+        IReadOnlyList<(string FilePath, ModuleDecl Module)>? allModules,
+        CancellationToken cancellationToken)
+    {
+        VerificationScheduler scheduler;
+        List<VerificationScheduler> superseded;
+        lock (_poolLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            if (allModules is not null && topologyVersion > _reconciledTopologyVersion)
+            {
+                superseded = Reconcile(allModules);
+                Volatile.Write(ref _reconciledTopologyVersion, topologyVersion);
+            }
+            else if (!_fileToShard.TryGetValue(editedFile, out var existingKey)
+                || !_shards.TryGetValue(existingKey, out _))
+            {
+                if (topologyVersion < _reconciledTopologyVersion)
+                    return Task.FromResult<IReadOnlyList<VerificationResult>>(Array.Empty<VerificationResult>());
+                if (allModules is null)
+                    throw new InvalidOperationException($"No shard found for '{editedFile}' and no workspace snapshot was supplied.");
+                superseded = Reconcile(allModules);
+            }
+            else
+            {
+                superseded = [];
+            }
             scheduler = _shards[_fileToShard[editedFile]].Scheduler;
         }
         DisposeOffLock(superseded);
@@ -133,14 +226,24 @@ internal sealed class DriverPool : IDisposable
     internal Task ReverifyHostFilesAsync(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> allModules,
         IReadOnlyCollection<string> affectedExternUris,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? topologyVersion = null)
     {
         List<Shard> affected;
         List<VerificationScheduler> superseded;
         lock (_poolLock)
         {
             if (_disposed != 0) return Task.CompletedTask;
-            superseded = _fileToShard.Count == 0 ? Reconcile(allModules) : [];
+            if (_fileToShard.Count == 0)
+            {
+                superseded = Reconcile(allModules);
+                if (topologyVersion is { } version && version > _reconciledTopologyVersion)
+                    Volatile.Write(ref _reconciledTopologyVersion, version);
+            }
+            else
+            {
+                superseded = [];
+            }
             affected = [.. affectedExternUris
                 .Where(_fileToShard.ContainsKey)
                 .Select(uri => _fileToShard[uri])
@@ -169,7 +272,8 @@ internal sealed class DriverPool : IDisposable
 
     public async Task RemoveModuleAsync(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> remainingModules,
-        string removedFile)
+        string removedFile,
+        long? topologyVersion = null)
     {
         VerificationScheduler? owning = null;
         lock (_poolLock)
@@ -188,8 +292,12 @@ internal sealed class DriverPool : IDisposable
         lock (_poolLock)
         {
             if (_disposed != 0) return;
+            if (topologyVersion is { } version && version <= _reconciledTopologyVersion)
+                return;
             _fileToShard.Remove(removedFile);
             superseded = Reconcile(remainingModules);
+            if (topologyVersion is { } nextVersion)
+                Volatile.Write(ref _reconciledTopologyVersion, nextVersion);
         }
         DisposeOffLock(superseded);
     }
