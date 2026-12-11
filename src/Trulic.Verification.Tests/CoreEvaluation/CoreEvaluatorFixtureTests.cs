@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Verification.Internal;
 using Xunit;
 using Xunit.Abstractions;
@@ -207,6 +208,85 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
                 differences.Any(line => line.StartsWith(field + ":", StringComparison.Ordinal)),
                 $"{field} changed but the comparison reports: {string.Join("; ", differences)}");
         }
+    }
+
+    [Fact]
+    public void ARunPastItsStepBudget_IsRefused_NotJudged()
+    {
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-evidence.trulic", Fixture)]);
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null, new CoreEvaluationBudget(maxSteps: 3));
+        var rows = CoreEvaluatorParity.Run(evaluator, filter: null, default);
+        Assert.NotEmpty(rows);
+        Assert.All(rows, row => Assert.Contains("budget of 3 steps", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ARunPastItsCallDepthBudget_IsRefused_NotJudged()
+    {
+        const string calls = """
+            module Probe.Depth
+
+            pure Inner(value: Integer): Integer
+              verify "inner" {
+                (2) == 3
+              }
+            {
+              return value + 1;
+            }
+
+            pure Outer(value: Integer): Integer
+              verify "depth" {
+                (1) == 2
+              }
+            {
+              return Inner(value);
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-depth.trulic", calls)]);
+
+        static bool OfOuter(CoreRowEntry row) => row.Entry.TargetFunction == "Probe.Depth.Outer";
+        var shallow = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null, new CoreEvaluationBudget(maxCallDepth: 1)), OfOuter, default);
+        var deep = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null, new CoreEvaluationBudget(maxCallDepth: 2)), OfOuter, default);
+
+        var refused = Assert.Single(shallow);
+        Assert.Contains("call-depth budget of 1", refused.Refusal ?? "judged: " + refused.Result?.State, StringComparison.Ordinal);
+        var judged = Assert.Single(deep);
+        Assert.Null(judged.Refusal);
+        Assert.Equal(VerificationState.Verified, judged.Result!.State);
+    }
+
+    [Fact]
+    public void ACallWhoseRunIsCancelled_EndsCancelled_NotRefused()
+    {
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-evidence.trulic", Fixture)]);
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null);
+        using var cancellation = new System.Threading.CancellationTokenSource();
+
+        Assert.Equal(2L, evaluator.Call("Probe.Evidence", "Grow", [1L], cancellation.Token));
+        cancellation.Cancel();
+        Assert.Throws<OperationCanceledException>(() => evaluator.Call("Probe.Evidence", "Grow", [1L], cancellation.Token));
+    }
+
+    [Fact]
+    public void ACoreFormTheLowererCouldNotResolve_IsRefused_NotJudged()
+    {
+        // Not a checked program: the name resolves to nothing, so the lowerer leaves a CoreUnresolved in the body.
+        const string unresolved = """
+            module Probe.Unresolved
+
+            pure Broken(value: Integer): Integer
+              verify "broken" {
+                (1) == 2
+              }
+            {
+              return missing + value;
+            }
+            """;
+        var (module, _) = Trulic.Compiler.Syntax.TrulicParser.TryParse(unresolved);
+        var evaluator = CoreEvaluator.Build([module!], ["probe-unresolved.trulic"], config: null);
+
+        var row = Assert.Single(CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        Assert.Contains("the core IR has no form", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal);
     }
 
     private static List<VerificationResult> Evaluated(

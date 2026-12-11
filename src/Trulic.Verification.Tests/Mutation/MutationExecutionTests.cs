@@ -280,6 +280,86 @@ public sealed class MutationExecutionTests : IDisposable
             report.Evaluator.Variants);
     }
 
+    [Fact]
+    public void AVariantThatReachesWhatTheEvaluatorRefuses_FallsBackToCompiledCSharp_AndTheRunSaysWhich()
+    {
+        // The baseline rows of Late never reach the Date, so the scope's rows run on the evaluator. The variant that
+        // deletes the guard reaches it, the evaluator refuses that variant's run, and the variant runs as compiled C#.
+        const string late = """
+            module Probe.EvalFallback
+
+            pure DayOf(day: Date): Integer
+              verify "day" {
+                ("2026-01-03") == 3
+              }
+            {
+              return day.Day;
+            }
+
+            pure Late(n: Integer): Integer
+              verify "late" {
+                (1) == 1
+                (5) == 1
+              }
+            {
+              if (n < 9) {
+                return 1;
+              }
+              return DayOf("2026-01-03");
+            }
+            """;
+        var baseline = Baseline(late);
+
+        using var compiled = new MutationRunner();
+        var expected = Render(compiled.Run(baseline, Options() with { UseEvaluator = false }));
+        using var evaluated = new MutationRunner();
+        var report = evaluated.Run(baseline, Options());
+
+        Assert.Equal(expected, Render(report));
+        Assert.True(
+            report.Evaluator.Fallbacks.Any(line => line.StartsWith("Probe.EvalFallback.Late ", StringComparison.Ordinal)),
+            string.Join("\n", [.. expected, "refusals:", .. report.Evaluator.Refusals, "fallbacks:", .. report.Evaluator.Fallbacks, $"variants: {report.Evaluator.Variants}"]));
+        Assert.Empty(report.Evaluator.Disagreements);
+        Assert.True(report.Evaluator.Variants > 0, "no variant of Late ran on the evaluator");
+    }
+
+    [Fact]
+    public void ABaselineRowTheEvaluatorDisagreesWith_KeepsTheWholeScopeOnCompiledCSharp_AndTheRunSaysWhich()
+    {
+        // A baseline whose recorded rows of Grade carry a message the evaluator does not give: the scope's evidence
+        // differs, so none of its variants run on the evaluator. Step's scope still does.
+        var paths = new List<string>();
+        var directory = Path.Combine(_tempDir, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        foreach (var (name, source) in new[] { ("grade.trulic", Grade), ("step.trulic", Step) })
+        {
+            File.WriteAllText(Path.Combine(directory, name), source);
+            paths.Add(Path.Combine(directory, name));
+        }
+        var run = VerifyRunner.RunFiles(paths, cacheRoot: null, config: null, configDirectory: null, CancellationToken.None);
+        var tampered = run with
+        {
+            Results = run.Results
+                .Select(r => r.TargetFunction?.StartsWith("Probe.BatchGrade.", StringComparison.Ordinal) == true ? r with { Message = "tampered" } : r)
+                .ToList(),
+        };
+        var created = MutationBaseline.From(tampered, config: null);
+        Assert.True(created.IsOk, created.IsError ? created.Error.ToString() : "");
+        var baseline = created.Value;
+
+        using var compiled = new MutationRunner();
+        var expected = Render(compiled.Run(baseline, Options() with { UseEvaluator = false }));
+        using var evaluated = new MutationRunner();
+        var report = evaluated.Run(baseline, Options());
+
+        Assert.Equal(expected, Render(report));
+        Assert.Contains(report.Evaluator.Disagreements, line => line.Contains("Probe.BatchGrade.Grade", StringComparison.Ordinal) && line.Contains("Message:", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Evaluator.Disagreements, line => line.Contains("Probe.BatchStep", StringComparison.Ordinal));
+        Assert.Equal(
+            report.Variants.Count(v => v.ExecutedRowCount > 0 && v.Variant.TargetFqn.StartsWith("Probe.BatchStep.", StringComparison.Ordinal)),
+            report.Evaluator.Variants);
+    }
+
     private const string Lib = """
         module Probe.ScopeLib
 
