@@ -24,13 +24,13 @@ ADR-0037 rejected an interpreter for the rows because row execution cost 0.05 s.
 
 **Mutation on the evaluator, with a continuous oracle.** For a pure scope (a `MutationScope` with no extern host code):
 
-1. The runner runs the scope's selected baseline rows on the evaluator and compares each result with the baseline's emitted result, field by field (`CoreEvaluatorParity.Differences`).
-2. If every row agrees, each variant of the scope runs on an evaluator built over the variant's analyzed modules.
-3. If any row differs or is refused, the scope runs as compiled C# (`ExecutionStage.IncrementalVariantRunner`). A variant the evaluator refuses, or that passes the wall clock on it, runs as compiled C# too.
+1. Before any variant, the runner runs every baseline oracle row of the scope on the evaluator, built over the scope's analysis, and compares each result with the baseline's emitted result, field by field (`MutationEvaluatorStage.CheckScope`, `CoreEvaluatorParity.Differences`).
+2. If any row's evidence differs, no variant of the scope runs on the evaluator. A row the evaluator refuses is out alone: a variant that selects it runs as compiled C#, and the scope's other variants do not.
+3. Each other variant runs on an evaluator built over the variant's own analysis. The evaluator binds over the typing that analysis did, so the variant is typed once. If the evaluator refuses a selected row of the variant, or a budget runs out, the variant runs as compiled C# (`ExecutionStage.IncrementalVariantRunner`, or one load when its group has one variant).
 
 A scope with host code runs as compiled C# in a collectible load context, through `IncrementalVariantRunner`. The outcome cache, the wall clock and the classification do not change.
 
-**What the run reports.** `MutationRunReport.Evaluator` counts the variants that ran on the evaluator, and lists each fallback and each baseline difference. `trulic compile -v` prints them after the phase times. A difference is not an error: the scope still gets compiled-C# verdicts.
+**What the run reports.** `MutationRunReport.Evaluator` counts the variants that ran on the evaluator, and lists each variant that fell back, each baseline row the evaluator refused, and each baseline difference. `trulic compile -v` prints them after the phase times, at most ten lines of each list. A difference is not an error: the scope still gets compiled-C# verdicts. Tests read the same counts.
 
 **Removed.** Mutant schemata (`MutationSchema`, `MutationSchemaStage`, the `IVariantBatchStage` seam) and the single-function analysis fast path (`SemanticAnalyzer.ScopeMutationContext`, `TryAnalyzeSingleFunctionMutation`). Every variant is analyzed with `SemanticAnalyzer.AnalyzeForMutation`.
 
@@ -44,7 +44,7 @@ This supersedes the "one load for many variants" and "seam" parts of ADR-0037, a
 
 ## Consequences
 
-- Two semantics of Trulic exist: the emitted C# and the evaluator. The differential tests (`CoreEvaluatorDifferentialTests`, `DocSnippetsEvaluatorParityTests`) compare their evidence over the repository project, an adopter fixture and the executed documentation snippets. Each comparison can go red; a deliberate evaluator bug shows it.
-- The evaluator refuses what it does not run yet. A refused construct costs speed, never a verdict.
-- Every variant now runs the full mutation analysis. The prepare phase is slower than with the fast path; the emit and compile it saves are larger.
+- Two semantics of Trulic exist: the emitted C# and the evaluator. The differential tests compare their evidence over the repository project, an adopter fixture and the executed documentation snippets (`CoreEvaluatorDifferentialTests`, `DocSnippetsEvaluatorParityTests`), and over a fixture whose rows fail, throw and overflow (`CoreEvaluatorFixtureTests`). A test changes one field of a result at a time and shows the comparison reports each field it reads.
+- The evaluator refuses what it does not run yet. A refused construct costs speed, never a verdict. At this decision it refuses `transitions` rows, rows that state capabilities, an example whose type runs code when it is first used (the emitted C# runs that code once, in the row that uses the type first), and host code. In the repository project it compares 1440 of 1523 rows and refuses 83.
+- Every variant now runs the full mutation analysis. On the repository project (cold, Release, 20 logical cores), `trulic compile -v --update-baseline` took 28 s with the fast path and the schemata, and takes 52 s on the evaluator, with the same `mutation-baseline.json`. Of the summed worker time, the analysis is 396 s, landing proofs 48 s, and the evaluator 39 s. The analysis is the cost to cut next.
 - Sampling, replay, landing pre-falsification and equivalence still use their own execution. Moving them onto the evaluator is follow-up work (#1649).

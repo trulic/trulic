@@ -209,6 +209,10 @@ _Avoid_: killed, survived, surviving mutant.
 The verify rows entitled to judge a variant — those whose expression closure excludes the edited symbol. Entangled rows are disqualified per variant and counted; a subject whose rows are all disqualified has **no independent oracle**, itself a reported finding.
 _Avoid_: test suite, killing tests.
 
+**Core-IR evaluator**:
+The one interpreter of Trulic: it runs pure Trulic over the lowered Core IR with the runtime's value semantics, and gives a verify row the evidence the emitted C# gives. A construct it does not run, host code, or a spent step or call-depth budget is a **refusal**: the caller runs compiled C# instead, and the refusal says nothing about the row. Mutation runs a variant of a pure scope on it once the scope's baseline rows give the emitted evidence on it. See [ADR-0049](docs/adr/0049-core-ir-evaluator.md).
+_Avoid_: interpreter (unqualified), simulator, schema (the retired mutant schemata).
+
 **Equivalent variant**:
 A variant judged equivalent by proof or deterministic sampling, excluded from distinguishing-power measurement. The evidence kind remains explicit. [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md) defines shared-fault comparison, sampled evidence and refusal. A final refusal stays **indistinguishable** with its diagnostic code and cause.
 _Avoid_: equivalent mutant.

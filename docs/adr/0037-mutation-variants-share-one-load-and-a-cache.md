@@ -1,8 +1,14 @@
 ---
-status: accepted
+status: accepted (one load per scope, the schemata, the seam and the rejection of an interpreter superseded by ADR-0049; the outcome cache stays)
 date: 2026-10-16
 amended: 2026-11-02
 ---
+
+> **Superseded in part 2026-12-11 ([ADR-0049](0049-core-ir-evaluator.md), #1649).** A variant of a pure scope runs on
+> the Core-IR evaluator, not as compiled C#. Mutant schemata (`MutationSchema`, `MutationSchemaStage`), the
+> `IVariantBatchStage` seam and the single-function analysis fast path are deleted. A variant the evaluator does not run,
+> and every variant of a scope with host code, runs as compiled C# through `IncrementalVariantRunner`. The outcome cache
+> below stays as written.
 
 > **Amendment 2026-11-02 (#1014).** A variant runs over its *scope*: the
 > mutated module, every module that imports it directly or through another,
