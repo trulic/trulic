@@ -120,18 +120,22 @@ internal sealed class CoreProgram
     /// <summary>The unions the project emits as domain events, as <c>Module.Name</c>.</summary>
     public HashSet<string> EventUnions { get; }
 
-    /// <summary>Lowers <paramref name="modules"/> into a program. <paramref name="sourceFileOf"/> names the file each
-    /// module's rows report, as the emitted manifest does.</summary>
+    /// <summary>Lowers <paramref name="written"/> into a program, with each decorating transitions block folded in as the
+    /// emitter folds it. <paramref name="modulePaths"/> names the file each module's rows report, as the emitted manifest
+    /// does.</summary>
     public static CoreProgram Build(
-        IReadOnlyList<ModuleDecl> modules, TrulicProjectConfig? config, Func<ModuleDecl, string> sourceFileOf)
+        IReadOnlyList<ModuleDecl> written, IReadOnlyList<string> modulePaths, TrulicProjectConfig? config)
     {
+        if (written.Count != modulePaths.Count)
+            throw new ArgumentException("Each module needs one path.", nameof(modulePaths));
+        var modules = TransitionDecoration.Expand(written);
         var lookup = CodeGen.CSharpEmitter.BuildModuleLookup(modules);
         var lowered = new List<CoreProgramModule>(modules.Count);
         foreach (var module in modules)
         {
             var bound = Hir.HirBinder.Bind(module, modules);
             var core = CoreLowerer.Lower(bound);
-            lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(module, config), sourceFileOf(module))
+            lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(module, config), modulePaths[lowered.Count])
             {
                 Emits = IntentInferrer.InferEmits(module, modules, lookup),
             });

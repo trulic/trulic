@@ -379,9 +379,9 @@ internal sealed class EvaluatedRejectionUnion : EvaluatedObject, IRejectionUnion
 /// <summary>A function value: a lambda closed over the frame that made it, or a named function.</summary>
 internal sealed class EvaluatedFunction
 {
-    public EvaluatedFunction(Func<object?, object?> invoke) => Invoke = invoke;
+    public EvaluatedFunction(Func<object?[], object?> invoke) => Invoke = invoke;
 
-    public Func<object?, object?> Invoke { get; }
+    public Func<object?[], object?> Invoke { get; }
 
     public override string ToString() => "<function>";
 }
