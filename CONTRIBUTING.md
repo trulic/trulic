@@ -188,7 +188,10 @@ Coverage proves a line *ran*; it can't prove a test would *notice* if that line
 produced the wrong value. [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/)
 closes that gap. It changes source (for example, `>` to `>=`) and measures
 which changes the tests distinguish. A surviving mutant identifies a test gap.
-The compiler's complete unit-suite run fails below its configured floor.
+
+Stryker is a local diagnostic. No CI job runs it, and no score gates a change.
+Use it on the area you are working in, and read the surviving mutants rather
+than the percentage.
 
 Stryker is pinned as a local `dotnet tool`; restore it once, then run from the
 repo root. [`stryker-config.json`](stryker-config.json) covers `Trulic.Compiler`.
@@ -198,28 +201,23 @@ Both configurations use the fast unit suite:
 ```bash
 dotnet tool restore
 
-# Mutate only files changed vs main — minutes; a subset has no project score:
-dotnet stryker --since:origin/main --break-at 0
+# One area while writing assertions:
+dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs"
 
-# Full project against the unit suite — applies the configured score floor:
-dotnet stryker
+# Only files changed vs main:
+dotnet stryker --since:origin/main
 
-# Iterate on one area while writing assertions; do not gate its subset score:
-dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs" --break-at 0
-
-# Measure the complete Runtime project against its current judging suite:
+# The complete Runtime project — about ten minutes on an 18-core machine:
 dotnet stryker --config-file stryker-runtime-config.json
-
-# Deep sweep: full project against every suite that exercises the compiler, so a
-# mutant must survive all of them. Exceeds CI's 6h runner limit, so run it here —
-# overnight, ideally on a many-core machine:
-dotnet stryker \
-  --break-at 0 \
-  --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj \
-  --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
-  --test-project src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj \
-  --test-project src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
 ```
+
+A plain `dotnet stryker` mutates all of `Trulic.Compiler`: about 76,000
+mutants, which did not finish in 40 minutes on an 18-core machine. Stryker
+writes its reports only when a run ends, so limit the run with `--mutate`.
+
+The unit suite does not reach every line. Code that only the end-to-end or
+verification suites exercise reports as `NoCoverage`. To judge such an area,
+add those suites with `--test-project`; the run takes longer for each one.
 
 > **Local `--since`/diff gotcha (Claude Code users):** the diff-based modes
 > (`--since`, `--with-baseline`) use LibGit2Sharp, which throws
@@ -227,36 +225,11 @@ dotnet stryker \
 > installs them so, while git tracks the real files). Plain `dotnet stryker` is
 > unaffected (no git diff). To run the diff modes locally, use a fresh clone the
 > agent hasn't touched, or restore the real files first (`git checkout -- .claude`).
-> CI is immune — fresh checkouts have no such symlinks.
 
 The HTML report lands in `StrykerOutput/**/reports/mutation-report.html` —
 open it to see each surviving mutant and the line it changed. A **survivor**
 means some test ran that line but no assertion distinguished the mutated value;
-fix it by adding the missing assertion (the goal) or, for a genuinely
-can't-happen defensive guard, by annotating the site with a justified
-`// Stryker disable once <mutator> : <reason>` comment so the score reflects
-real gaps rather than unreachable branches.
-
-Run full mutation sweeps locally by default. On a machine with capacity, start
-with at least four workers and tune `--concurrency` for that host. In an
-interactive terminal, use Stryker's progress output to monitor the run. The
-manual hosted fallback is [`mutation.yml`](.github/workflows/mutation.yml). This
-fallback is not known to complete: in run `35087624753`, the analysis and
-codegen-core jobs reached their four-hour limits and only three of six reports
-were scored. The workflow splits those two subtrees by file name into sixteen shards.
-
-In that table, per-shard **targets are aspirational**. The 65% break gate applies
-to the combined compiler score, not to a targeted run or one hosted shard. The
-targets mark where each subtree should land, with the semantic core held to a
-higher bar than output-shape emitters. 🟢 means a shard is at or
-above its target, 🔴 below.
-
-The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
-mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
-limit. Run it locally/overnight (the all-suites command above), ideally on a
-many-core machine.
-
-The compiler configuration sets `thresholds.break` to `65`.
+fix it by adding the missing assertion.
 
 ## Doc-Emitter Golden Tests
 

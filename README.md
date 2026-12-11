@@ -273,8 +273,6 @@ Trulic is built with AI coding agents under human direction and review, includin
 
 Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed: each verify row shown there ran, its badge is the real outcome ([ADR-0018](docs/adr/0018-bootstrap-via-checked-in-snapshot.md)), and the `trulic` CI job fails a change that does not regenerate it.
 
-Manual and local Stryker measurements are separate from the per-change gates.
-
 ## What Trulic guarantees
 
 - Every function terminates. Recursion is rejected.
@@ -327,32 +325,6 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 - `examples/EventsAndProjections.trulic`: write-side event emission and read models
 - `examples/Governance.trulic`: typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic`: contextual capabilities, generic envelopes, and bytes usage
-
-## Mutation score
-
-<!-- mutation-score:start -->
-[![Mutation score](https://img.shields.io/badge/mutation-69.6%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
-<!-- mutation-score:end -->
-
-The badge scores `Trulic.Compiler`'s C# against the unit suite `Trulic.Compiler.Tests` alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned.
-
-A manually dispatched hosted run can refresh the badge and table, and only a complete score at or above the floor writes them. Full local runs are the default; shard targets are aspirational. See [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).
-
-<!-- mutation-shards:start -->
-**All shards: 70% (floor 65%)** · **Semantic core (analysis + syntax + codegen-core): 68%**
-
-| Shard | Score | Target | |
-|---|---|---:|:--:|
-| `analysis` | 63% | 90% | 🔴 |
-| `syntax` | 78% | 90% | 🔴 |
-| `codegen-core` | 74% | 85% | 🔴 |
-| `codegen-docs` | 76% | 70% | 🟢 |
-| `formatting` | 89% | 70% | 🟢 |
-| `misc` | 78% | 80% | 🔴 |
-
-Measurement: mixed GitHub/Linux and local/Windows reports at source
-`5701355a27d3618099af0bfed8e0db34489bbaa2`.
-<!-- mutation-shards:end -->
 
 ## Branding
 

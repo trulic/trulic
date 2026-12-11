@@ -349,8 +349,9 @@ command instead.
   strength — under-constraint detection, never wrong-constraint. A
   characterization row transcribed from flawed output still scores perfectly;
   only `fulfills` traceability and human review catch that.
-- #337 (Stryker.NET over the toolchain's own C# tests) is unaffected;
-  "mutation baseline" without qualification refers to #337, not this feature.
+- #337 (Stryker.NET over the toolchain's own C# tests) is a separate local
+  measurement with no gate and no baseline; **Mutation baseline** names this
+  feature's `mutation-baseline.json`.
 - Implementation is gated on a measured per-variant pipeline cost over
   `examples/`: naive per-variant recompile must fit a nightly-CI budget before
   schemata-style amortization (compile-once, switch-at-runtime) is considered —
