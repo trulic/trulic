@@ -26,18 +26,30 @@ internal sealed partial class CoreInterpreter
             return RowCallValue(call, target, frame);
         var function = _program.Function(target.Module, target.Name)
             ?? throw Refuse(call, $"the function {target.Module}.{target.Name} has no core IR");
-        if (call.Callee is { Capabilities.Length: > 0 })
-            throw Refuse(call, "a call that passes capabilities");
         var arguments = new object?[call.Arguments.Length];
         for (var i = 0; i < arguments.Length; i++)
             arguments[i] = Eval(call.Arguments[i], frame);
-        return InvokeBody(function, arguments);
+        Dictionary<string, object?>? capabilities = null;
+        if (call.Callee is { Capabilities.Length: > 0 } callee)
+        {
+            // The emitted call passes the caller's own capabilities after the arguments.
+            capabilities = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var written in callee.Capabilities)
+            {
+                var capability = Capabilities.Resolve(written) ?? written;
+                capabilities[capability] = frame.Capabilities is { } held && held.TryGetValue(capability, out var value)
+                    ? value
+                    : throw Refuse(call, $"a call that passes the capability {capability} its caller does not hold");
+            }
+        }
+        return InvokeBody(function, arguments, capabilities);
     }
 
     /// <summary>A call through the function's public entry: an entry-checked function walks its parameters first.</summary>
-    internal object? InvokeEntry(CoreProgramFunction function, object?[] arguments, Frame? caller)
+    internal object? InvokeEntry(
+        CoreProgramFunction function, object?[] arguments, Frame? caller, IReadOnlyDictionary<string, object?>? capabilities = null)
     {
-        return function.EntryChecked ? InvokeCheckedEntry(function, arguments) : InvokeBody(function, arguments);
+        return function.EntryChecked ? InvokeCheckedEntry(function, arguments, capabilities) : InvokeBody(function, arguments, capabilities);
     }
 
     /// <summary>The binding id of each parameter and <c>let</c> of a function whose rows record bindings.</summary>
@@ -96,13 +108,21 @@ internal sealed partial class CoreInterpreter
 
     /// <summary>Runs a function's body, as its emitted <c>__Body</c> (or its method, when no entry walk precedes it)
     /// runs: it records its call, runs its checks, then its statements, and records how it left.</summary>
-    internal object? InvokeBody(CoreProgramFunction function, object?[] arguments)
+    internal object? InvokeBody(
+        CoreProgramFunction function, object?[] arguments, IReadOnlyDictionary<string, object?>? capabilities = null)
     {
         var core = function.Core;
         if (core.Body is not { } body || core.Kind == FunctionKind.Extern)
             throw Refuse($"the function {function.Target} runs host code");
-        if (core.Capabilities.Length > 0 && core.Kind == FunctionKind.Contextual)
-            throw Refuse($"the function {function.Target} takes capabilities");
+        var takes = core.Kind == FunctionKind.Contextual ? core.Capabilities : [];
+        var held = takes.Length > 0 ? NormalizedCapabilities(capabilities ?? new Dictionary<string, object?>()) : null;
+        var capabilityValues = new object?[takes.Length];
+        for (var i = 0; i < takes.Length; i++)
+        {
+            capabilityValues[i] = held!.TryGetValue(Capabilities.Resolve(takes[i]) ?? takes[i], out var given)
+                ? given
+                : throw Refuse($"the function {function.Target} is called without its capability {takes[i]}");
+        }
         if (arguments.Length != core.Parameters.Length)
             throw Refuse($"the function {function.Target} is called with {arguments.Length} arguments");
         _budget.Enter();
@@ -115,6 +135,7 @@ internal sealed partial class CoreInterpreter
                 Intents = function.Emits ? new List<IDomainIntent>() : null,
                 BranchTarget = function.Target,
                 Bindings = BindingIdsOf(function),
+                Capabilities = held,
             };
             for (var i = 0; i < arguments.Length; i++)
             {
@@ -124,7 +145,9 @@ internal sealed partial class CoreInterpreter
             var checkSubject = !function.Rejects && core.Checks.Length > 0
                 ? VerificationContext.EnterThrowingCheck(function.Target)
                 : null;
-            frame.Call = VerificationContext.IsActive ? VerificationContext.EnterCall(function.Target, core.Checks.Length, arguments) : -1;
+            frame.Call = !VerificationContext.IsActive ? -1
+                : takes.Length > 0 ? VerificationContext.EnterCall(function.Target, core.Checks.Length, arguments, [.. takes], capabilityValues)
+                : VerificationContext.EnterCall(function.Target, core.Checks.Length, arguments);
             try
             {
                 return RunFunction(function, body, frame, checkSubject);

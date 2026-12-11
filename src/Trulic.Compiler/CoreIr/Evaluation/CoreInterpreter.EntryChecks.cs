@@ -14,7 +14,8 @@ namespace Trulic.Compiler.CoreIr.Evaluation;
 /// returns as its rejection.</summary>
 internal sealed partial class CoreInterpreter
 {
-    private object? InvokeCheckedEntry(CoreProgramFunction function, object?[] arguments)
+    private object? InvokeCheckedEntry(
+        CoreProgramFunction function, object?[] arguments, IReadOnlyDictionary<string, object?>? capabilities)
     {
         var analysis = function.Module.Analysis;
         var parameters = function.Syntax.Params;
@@ -34,7 +35,7 @@ internal sealed partial class CoreInterpreter
         {
             return Result.Error<object?, object?>(function.RejectsUnion ? IntoRejectionUnion(kind, function) : kind);
         }
-        return InvokeBody(function, arguments);
+        return InvokeBody(function, arguments, capabilities);
     }
 
     private static object? RejectionOf(Exception failed) => failed switch

@@ -229,15 +229,37 @@ internal sealed partial class CoreInterpreter
 
         object? Call()
         {
-            var begun = VerificationContext.BeginSubject(function.Target);
-            var arguments = new List<object?>();
-            foreach (var (slot, input) in WrittenSlots(row))
+            // The emitted row opens each collation it states before its call, and the call lists every argument,
+            // then each other capability the row states, then each one the function takes from the run.
+            var slots = WrittenSlots(row).ToList();
+            var opened = OpenCollations(slots.Where(each => each.Slot.Kind == BoundRowSlotKind.Capability)
+                .Select(each => (each.Slot.Name, each.Input)).ToList(), frame);
+            try
             {
-                if (slot.Kind != BoundRowSlotKind.Parameter)
-                    throw Refuse(input, "a row that states a capability");
-                arguments.Add(Eval(input, frame));
+                var begun = VerificationContext.BeginSubject(function.Target);
+                var arguments = new List<object?>();
+                var stated = new List<(string Name, CoreExpr Value)>();
+                foreach (var (slot, input) in slots)
+                {
+                    switch (slot.Kind)
+                    {
+                        case BoundRowSlotKind.Parameter:
+                            arguments.Add(Eval(input, frame));
+                            break;
+                        case BoundRowSlotKind.Capability:
+                            stated.Add((slot.Name, input));
+                            break;
+                        default:
+                            throw Refuse(input, $"a row that fills a {slot.Kind} slot of a function");
+                    }
+                }
+                var capabilities = RowCapabilities(ctx, func, stated, frame, row, opened);
+                return VerificationContext.EndSubject(begun, InvokeEntry(function, arguments.ToArray(), caller: null, capabilities));
             }
-            return VerificationContext.EndSubject(begun, InvokeEntry(function, arguments.ToArray(), caller: null));
+            finally
+            {
+                Close(opened);
+            }
         }
 
         var returnsResult = ExternContracts.ReturnsResult(func);
@@ -865,11 +887,83 @@ internal sealed partial class CoreInterpreter
     {
         var function = _program.Function(target.Module, target.Name)
             ?? throw Refuse(call, $"the function {target.Module}.{target.Name} has no core IR");
-        if (function.Syntax.Capabilities.Count > 0 || call.Arguments.Length != function.Core.Parameters.Length)
-            throw Refuse(call, "a row's call that passes capabilities");
-        var arguments = new object?[call.Arguments.Length];
-        for (var i = 0; i < arguments.Length; i++)
-            arguments[i] = Eval(call.Arguments[i], frame);
-        return InvokeEntry(function, arguments, frame);
+        var parameters = function.Syntax.Params.Count;
+        if (call.Arguments.Length < parameters)
+            throw Refuse(call, $"a row's call of {function.Target} with {call.Arguments.Length} arguments");
+        var arguments = new object?[parameters];
+        // The arguments past the parameters state the capabilities in the order the function takes them.
+        var capabilityNames = function.Syntax.Capabilities;
+        var extra = call.Arguments.Skip(parameters).ToList();
+        if (extra.Count > capabilityNames.Count)
+            throw Refuse(call, $"a row's call of {function.Target} with {call.Arguments.Length} arguments");
+        var stated = extra.Select((value, i) => (capabilityNames[i], value)).ToList();
+        var ctx = VerificationContext.Current ?? throw Refuse(call, "a row's call outside a run");
+        // The emitted call runs inside `Disposing(collation, ...)` for each collation it states, opened before the
+        // arguments.
+        var opened = OpenCollations(stated, frame);
+        try
+        {
+            for (var i = 0; i < arguments.Length; i++)
+                arguments[i] = Eval(call.Arguments[i], frame);
+            return InvokeEntry(function, arguments, frame, RowCapabilities(ctx, function.Syntax, stated, frame, call, opened));
+        }
+        finally
+        {
+            Close(opened);
+        }
+    }
+
+    /// <summary>Each collation a row states, opened from the locale text it names, as the emitted row opens it.</summary>
+    private Dictionary<string, object?>? OpenCollations(IReadOnlyList<(string Name, CoreExpr Value)> stated, Frame frame)
+    {
+        Dictionary<string, object?>? opened = null;
+        foreach (var (written, value) in stated)
+        {
+            if ((Capabilities.Resolve(written) ?? written) != "Collation")
+                continue;
+            opened ??= new Dictionary<string, object?>(StringComparer.Ordinal);
+            opened["Collation"] = Eval(value, frame) switch
+            {
+                Collation collation => collation,
+                string text => Collation.For(text),
+                _ => throw Refuse(value, "a collation of no locale text"),
+            };
+        }
+        return opened;
+    }
+
+    private static void Close(Dictionary<string, object?>? opened)
+    {
+        foreach (var each in opened?.Values ?? Enumerable.Empty<object?>())
+            (each as IDisposable)?.Dispose();
+    }
+
+    /// <summary>The capabilities a row gives <paramref name="func"/>: each it states, in order, then each other one the
+    /// function takes from the run, as the emitted row's call lists them.</summary>
+    private Dictionary<string, object?>? RowCapabilities(
+        IVerificationRunContext ctx, FunctionDecl func, IReadOnlyList<(string Name, CoreExpr Value)> stated, Frame frame, CoreNode at,
+        IReadOnlyDictionary<string, object?>? opened)
+    {
+        if (stated.Count == 0 && (func.Kind != FunctionKind.Contextual || func.Capabilities.Count == 0))
+            return null;
+        var capabilities = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var pair in opened ?? new Dictionary<string, object?>())
+            capabilities[pair.Key] = pair.Value;
+        foreach (var (written, value) in stated)
+        {
+            var capability = Capabilities.Resolve(written) ?? written;
+            if (!capabilities.ContainsKey(capability))
+                capabilities[capability] = OwnedCapability(capability, value, frame);
+        }
+        if (func.Kind == FunctionKind.Contextual)
+        {
+            foreach (var written in func.Capabilities)
+            {
+                var capability = Capabilities.Resolve(written) ?? written;
+                if (!capabilities.ContainsKey(capability) && ContextCapability(ctx, capability, at) is { } run)
+                    capabilities[capability] = run.Value;
+            }
+        }
+        return capabilities;
     }
 }

@@ -197,9 +197,17 @@ internal sealed partial class CoreInterpreter
             }
             case "sort":
             {
-                if (arguments.Length != 1)
-                    throw Refuse(call, "a sort by a collation");
                 var f = Callback(0);
+                if (arguments.Length == 2)
+                {
+                    // A text key in the order of the collation the call passes, through the runtime's own sort.
+                    var collation = Argument(1) as Collation ?? throw Refuse(call, "a sort by a collation of no collation value");
+                    return TrulicList.From(Sequence(receiver, call)
+                        .TrulicSortBy(item => f.Invoke([item]) as string ?? throw Refuse(call, "a sort by a collation of a key that is no text"), collation)
+                        .ToList());
+                }
+                if (arguments.Length != 1)
+                    throw Refuse(call, $"a sort by {arguments.Length} arguments");
                 return TrulicList.From(Sequence(receiver, call).OrderBy(item => f.Invoke([item]), TrulicOrdering.ComparerOf<object?>()).ToList());
             }
             case "take":
