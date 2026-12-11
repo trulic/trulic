@@ -192,6 +192,7 @@ internal sealed partial class CoreInterpreter
                     frame.Stage = clause;
                 if (Guard(check.Condition, frame))
                     continue;
+                _observer?.FunctionCheckFailed(function, clause, () => Eval(check.Rejects, frame));
                 if (!function.Rejects)
                     throw UnclosedCheckRejection(check.Rejects, frame, checkSubject);
                 var hoisted = new List<CoreExpr>();
@@ -370,7 +371,10 @@ internal sealed partial class CoreInterpreter
         {
             if (AliasCheckHolds(alias, i, inner))
                 continue;
-            throw AliasFailure(alias, i, inner);
+            var failure = AliasFailure(alias, i, inner);
+            _observer?.ValueCheckFailed(new CoreValueCheckFailure(
+                CheckedType.Of(alias.Syntax), alias.Syntax.Checks[i], inner, at, frame.Function, failure));
+            throw failure;
         }
         return NewAlias(alias, inner);
     }
@@ -463,6 +467,7 @@ internal sealed partial class CoreInterpreter
         }
         catch (AliasValidationException failed) when (failed.Rejection is { } kind && Accepts(accepted, kind))
         {
+            _observer?.ValueCheckCarried(failed);
             throw new LandingRejectionException(kind, failed);
         }
     }
@@ -597,28 +602,29 @@ internal sealed partial class CoreInterpreter
         {
             try
             {
-                built = Construct(info, values);
+                built = Construct(info, values, frame, record);
             }
             catch (RecordValidationException failed) when (failed.Rejection is { } kind && Accepts(accepted, kind))
             {
-                throw new LandingRejectionException(kind, failed);
+                _observer?.ValueCheckCarried(failed);
+            throw new LandingRejectionException(kind, failed);
             }
         }
         else
         {
-            built = Construct(info, values);
+            built = Construct(info, values, frame, record);
         }
         return Resolve(type, frame.Analysis) is { AliasHops: > 0 } aliased ? LandUpThePath(built, aliased, frame, record) : built;
     }
 
     /// <summary>A record built through its validating constructor: the first check its fields fail throws.</summary>
-    private EvaluatedRecord Construct(RecordInfo info, object?[] values)
+    private EvaluatedRecord Construct(RecordInfo info, object?[] values, Frame? frame = null, CoreNode? at = null)
     {
-        Guard(info, values);
+        Guard(info, values, frame, at);
         return info.New(values);
     }
 
-    private void Guard(RecordInfo info, object?[] values)
+    private void Guard(RecordInfo info, object?[] values, Frame? frame = null, CoreNode? at = null)
     {
         for (var i = 0; i < info.Core.Checks.Length; i++)
         {
@@ -626,11 +632,15 @@ internal sealed partial class CoreInterpreter
                 continue;
             var failure = info.Failures[i];
             var said = failure.Message is null ? string.Empty : ": " + failure.Message;
-            throw new RecordValidationException(
+            var thrown = new RecordValidationException(
                 new ValidationError(info.Core.Name, failure.Code, failure.Message),
                 failure.RejectionKind, failure.Label, null,
                 $"Not a valid {info.Core.Name}{said}",
                 RecordRejection(info, i, values));
+            _observer?.ValueCheckFailed(new CoreValueCheckFailure(
+                CheckedType.OfRecord(info.Syntax) ?? throw Refuse($"the record {info.Key} has no checked type"), info.Checks[i],
+                new EvaluatedRecord(info.Key, info.Core.Name, info.FullName, info.FieldNames, values), at, frame?.Function, thrown));
+            throw thrown;
         }
     }
 
@@ -689,20 +699,21 @@ internal sealed partial class CoreInterpreter
             case CoreCheckFailure.None:
                 return built;
             case not CoreCheckFailure.None when recheckAll:
-                Guard(info, values);
+                Guard(info, values, frame, update);
                 return built;
             case CoreCheckFailure.RejectsToCaller when AcceptedAt(frame, CheckedType.OfRecord(info.Syntax), info.Module.Syntax) is { Count: > 0 } accepted:
                 try
                 {
-                    Guard(info, values);
+                    Guard(info, values, frame, update);
                 }
                 catch (RecordValidationException failed) when (failed.Rejection is { } kind && Accepts(accepted, kind))
                 {
-                    throw new LandingRejectionException(kind, failed);
+                    _observer?.ValueCheckCarried(failed);
+            throw new LandingRejectionException(kind, failed);
                 }
                 return built;
             default:
-                Guard(info, values);
+                Guard(info, values, frame, update);
                 return built;
         }
     }

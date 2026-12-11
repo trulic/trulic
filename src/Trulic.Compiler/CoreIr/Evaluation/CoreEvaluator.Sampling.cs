@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CoreIr.Evaluation;
+
+/// <summary>The runs a sampler makes over the evaluator (<see cref="CoreInterpreter.ForallRow"/>): each run starts
+/// with <see cref="BeginRun"/>, which resets the budget, and reports failed checks to <see cref="Observer"/>.</summary>
+internal sealed partial class CoreEvaluator
+{
+    /// <summary>A new evaluator of <paramref name="program"/>, whose branch sites <paramref name="sites"/> numbers: a
+    /// lowered program and its sites are read-only, so evaluators on several threads share them.</summary>
+    public static CoreEvaluator Over(CoreProgram program, CoreBranchSites sites, CoreEvaluationBudget? budget = null) =>
+        new(program, budget ?? new CoreEvaluationBudget(), targetHashes: null, sites);
+
+    /// <summary>Whom the runs report failed checks to.</summary>
+    public ICoreRunObserver? Observer
+    {
+        get => _interpreter.Observer;
+        set => _interpreter.Observer = value;
+    }
+
+    /// <summary>Starts a run bound by the budget and by <paramref name="cancellationToken"/>.</summary>
+    public void BeginRun(CancellationToken cancellationToken = default)
+    {
+        Budget.Reset();
+        Budget.CancellationToken = cancellationToken;
+    }
+
+    /// <summary>The <c>forall</c> block written at <paramref name="at"/> on <c>module.function</c>.</summary>
+    public CoreForallScope? Forall(string module, string function, SourceLocation at) =>
+        _interpreter.ForallScope(module, function, at);
+
+    /// <summary>The block's binders bound to <paramref name="binders"/>, in the order the block declares them.</summary>
+    public CoreForallCase Bind(CoreForallScope scope, IReadOnlyList<object?> binders) =>
+        new(_interpreter, scope, CoreInterpreter.ForallFrame(scope, binders));
+
+    /// <summary>Runs <paramref name="function"/>'s checks and body over <paramref name="arguments"/>, with the
+    /// capabilities it takes.</summary>
+    public object? CallBody(CoreProgramFunction function, object?[] arguments, IReadOnlyDictionary<string, object?>? capabilities = null) =>
+        _interpreter.InvokeBody(function, arguments, capabilities);
+
+    /// <summary>The value check <paramref name="clause"/>'s condition of <paramref name="function"/> gives.</summary>
+    public object? CheckCondition(CoreProgramFunction function, int clause, object?[] arguments) =>
+        _interpreter.CheckCondition(function, clause, arguments);
+
+    /// <summary>The verify row of <paramref name="module"/> written from <paramref name="at"/> to <paramref name="end"/>.</summary>
+    public CoreVerifyRow? VerifyRowAt(string module, SourceLocation at, SourceLocation? end) =>
+        _interpreter.VerifyRowAt(module, at, end);
+
+    /// <summary>The value of each input <paramref name="row"/> writes, with the slot it fills.</summary>
+    public IReadOnlyList<(BoundRowSlot Slot, object? Value)> RowInputs(string module, CoreVerifyRow row) =>
+        _interpreter.RowInputs(module, row);
+
+    /// <inheritdoc cref="CoreInterpreter.Land"/>
+    public object? Land(BoundType type, object? value, CoreProgramModule module, CoreNode at) =>
+        _interpreter.Land(type, value, module, at);
+
+    /// <inheritdoc cref="CoreInterpreter.Record"/>
+    public EvaluatedRecord Record(
+        BoundType type, CoreProgramModule module, Func<string, BoundType?, CoreProgramModule, object?> field, CoreNode at) =>
+        _interpreter.Record(type, module, field, at);
+
+    /// <inheritdoc cref="CoreInterpreter.Member"/>
+    public object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at) =>
+        _interpreter.Member(owner, name, module, at);
+
+    /// <inheritdoc cref="CoreInterpreter.DeclaringModule"/>
+    public CoreProgramModule? DeclaringModule(BoundType type, CoreProgramModule module) =>
+        _interpreter.DeclaringModule(type, module);
+}
+
+/// <summary>One binding of a <c>forall</c> block's binders: its <c>where</c> and its rows.</summary>
+internal sealed class CoreForallCase
+{
+    private readonly CoreInterpreter _interpreter;
+    private readonly CoreInterpreter.Frame _frame;
+
+    internal CoreForallCase(CoreInterpreter interpreter, CoreForallScope scope, CoreInterpreter.Frame frame)
+    {
+        _interpreter = interpreter;
+        Scope = scope;
+        _frame = frame;
+    }
+
+    public CoreForallScope Scope { get; }
+
+    /// <summary>Whether the binding passes the block's <c>where</c>.</summary>
+    public bool Where() => _interpreter.ForallWhere(Scope, _frame);
+
+    /// <summary>Runs row <paramref name="index"/> for the binding.</summary>
+    public CoreForallRowOutcome Row(int index) => _interpreter.ForallRow(Scope, index, _frame);
+}
