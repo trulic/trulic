@@ -285,6 +285,79 @@ public class MutationFastPathParityTests
         Assert.Equal(ErrorSignature(SemanticAnalyzer.Analyze([variantMod]).Diagnostics), ErrorSignature(fastDiags));
     }
 
+    [Fact]
+    public void IncrementalHash_MatchesFullHashes_WhenAMutationMovesTheRejectionsAShapeDeclares()
+    {
+        var module = TrulicParser.Parse("""
+            module FastParity.Box
+
+            shape Box {
+              A: Integer
+              B: Integer
+              check A > 0 rejects BadA
+              check B > 0 rejects BadB
+            }
+
+            pure Make(a: Integer, b: Integer): Box
+              rejects Box.BadA | Box.BadB
+              verify "make" {
+                (1, 1) == Box { A: 1, B: 1 }
+                (0, 1) rejects Box.BadA
+                (1, 0) rejects Box.BadB
+              }
+            {
+              return Box { A: a, B: b };
+            }
+            """);
+        Assert.Empty(ErrorSignature(SemanticAnalyzer.Analyze([module]).Diagnostics));
+
+        var shapeVariants = MutationVariantGenerator.Generate(module, [module])
+            .Where(variant => variant.TargetFqn == "FastParity.Box.Box")
+            .ToList();
+        Assert.NotEmpty(shapeVariants);
+        foreach (var variant in shapeVariants)
+            AssertFastPathParity(module, variant.Module, variant.TargetFqn, ["FastParity.Box.Make"]);
+    }
+
+    [Fact]
+    public void IncrementalHash_MatchesFullHashes_WhenAnAliasLosesItsChecks()
+    {
+        var module = TrulicParser.Parse("""
+            module FastParity.Pos
+
+            type Pos: Integer
+              check value > 0 rejects BadPos
+
+            pure Wrap(n: Integer): Pos
+              verify "ok" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        Assert.Empty(ErrorSignature(SemanticAnalyzer.Analyze([module]).Diagnostics));
+
+        var withoutChecks = module with
+        {
+            Declarations = module.Declarations
+                .Select(declaration => declaration is TypeAliasDecl alias ? alias with { Checks = [] } : declaration)
+                .ToList(),
+        };
+        AssertFastPathParity(module, withoutChecks, "FastParity.Pos.Pos", ["FastParity.Pos.Wrap"]);
+    }
+
+    private static void AssertFastPathParity(ModuleDecl baseline, ModuleDecl variant, string target, string[] subjects)
+    {
+        var state = LogicHasher.CreateBaselineHashState([baseline]);
+        if (!state.TryComputeSubsetForSubstituted(0, variant, target, subjects, out var targetHash, out var subjectHashes))
+            return;
+
+        Assert.Equal(LogicHasher.ComputeTargetHashes([variant])[target], targetHash);
+        var specified = LogicHasher.ComputeSpecifiedHashes([variant]);
+        Assert.Equal(subjects.Select(subject => specified[subject]), subjectHashes);
+    }
+
     private static string[] ErrorSignature(IReadOnlyList<Diagnostic> diagnostics) =>
         diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)

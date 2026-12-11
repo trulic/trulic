@@ -37,8 +37,8 @@ public sealed class MutationStatusTests : IDisposable
         """.ReplaceLineEndings("\n");
 
     // The hashes MutationGateTests pins for the build of WeakSource.
-    private const string WeakLogic = "ca58d084829487a7";
-    private const string WeakRows = "7a85fea92bbd4c9a";
+    private const string WeakLogic = "c4346c39cd7d0bcb";
+    private const string WeakRows = "4a844555bda3830c";
 
     // The TRULIC3017 message the build prints for WeakSource's survivor.
     private const string WeakMessage =

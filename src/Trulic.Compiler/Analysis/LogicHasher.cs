@@ -1,11 +1,7 @@
 using System;
-using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Linq.Expressions;
-using System.Reflection;
 using System.Text;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -166,39 +162,24 @@ public static partial class LogicHasher
         }
     }
 
-    private const string LegacyIsPublicName = "IsPublic";
-
-    // A retired record-construction flag that was always false; its text keeps every recorded hash.
-    private const string LegacyOptionAliasWrapName = "OptionAliasWrap";
-    private const string LegacyOptionAliasWrapText = LegacyOptionAliasWrapName + "=False;";
-
-    private static readonly HashSet<string> SkippedPropertyNames = new(StringComparer.Ordinal)
-    {
-        "EqualityContract",
-        "StartsFromState",
-        "VerifyBlocks",
-        "ForallBlocks",
-        "Examples",
-        "Fulfills",
-        "StatedRationale",
-        "SpelledIs",
-        nameof(Block.IsElseIf),
-    };
-
+    /// <summary>The Logic Hash of written syntax, with no typing: see <see cref="SyntaxForm"/>.</summary>
     public static ulong NodeHash(AstNode node)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
-        return NodeHash(node, PropertiesOf);
+        return HashText(NormalForm(node));
     }
 
+    /// <summary>The text <see cref="NodeHash"/> hashes: two nodes with the same logic have the same form.</summary>
     internal static string NormalForm(AstNode node)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
         var sb = new StringBuilder(256);
-        Normalize(node, sb, PropertiesOf);
+        new SyntaxForm(sb, specification: false).Node(node);
         return sb.ToString();
     }
 
+    /// <summary>The form of <paramref name="node"/>, where <paramref name="intercept"/> writes any node it returns text
+    /// for; it is given the form to write that node's children with.</summary>
     internal static string NormalForm(AstNode node, Func<AstNode, Func<AstNode, string>, string?> intercept)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
@@ -206,7 +187,7 @@ public static partial class LogicHasher
         string Form(AstNode child)
         {
             var sb = new StringBuilder(256);
-            Normalize(child, sb, PropertiesOf, Intercepted);
+            new SyntaxForm(sb, specification: false, Intercepted).Node(child);
             return sb.ToString();
         }
         bool Intercepted(AstNode child, StringBuilder sb)
@@ -218,12 +199,7 @@ public static partial class LogicHasher
         return Form(node);
     }
 
-    private static ulong NodeHash(AstNode node, Func<Type, PropAccessor[]> propertiesOf, BoundFacts? facts = null)
-    {
-        var sb = new StringBuilder(256);
-        Normalize(node, sb, propertiesOf, facts: facts);
-        return XxHash64(Encoding.UTF8.GetBytes(sb.ToString()));
-    }
+    private static ulong HashText(string text) => XxHash64(Encoding.UTF8.GetBytes(text));
 
     public static ulong FoldReferencedDependencies(
         ulong seed,
@@ -240,262 +216,68 @@ public static partial class LogicHasher
         throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
     }
 
-    private static void Normalize(object? value, StringBuilder sb) => Normalize(value, sb, PropertiesOf);
-
-    private static void Normalize(
-        object? value, StringBuilder sb, Func<Type, PropAccessor[]> propertiesOf,
-        Func<AstNode, StringBuilder, bool>? intercepted = null, BoundFacts? facts = null)
+    /// <summary>The logic and the specification of one declaration in typed HIR, each with the declarations it
+    /// refers to.</summary>
+    private sealed class DeclarationForm
     {
-        switch (value)
+        internal DeclarationForm(string logic, HashSet<string> logicReferences, string? specification, HashSet<string>? specificationReferences)
         {
-            case null:
-                sb.Append("~;");
-                break;
-            case AstNode hooked when intercepted is not null && intercepted(hooked, sb):
-                break;
-            case AstNode node:
-                sb.Append(node.GetType().Name).Append('{');
-                if (facts is not null) AppendBound(node, facts, sb);
-                var legacyIsPublic = node is FunctionDecl function
-                    ? function.Visibility != Visibility.Internal
-                    : (bool?)null;
-                var legacyOptionAliasWrap = node is ConstructExpr;
-                foreach (var prop in propertiesOf(node.GetType()))
-                {
-                    if (legacyIsPublic is { } isPublic && prop.AfterLegacyIsPublic)
-                    {
-                        sb.Append(LegacyIsPublicName).Append('=');
-                        Normalize(isPublic, sb, propertiesOf, intercepted, facts);
-                        legacyIsPublic = null;
-                    }
-                    if (legacyOptionAliasWrap && prop.AfterLegacyOptionAliasWrap)
-                    {
-                        sb.Append(LegacyOptionAliasWrapText);
-                        legacyOptionAliasWrap = false;
-                    }
-                    if (prop.IsVisibility)
-                        continue;
-                    if (prop.IsHeadTypeArguments && node is QualifiedIdentifierExpr { HeadTypeArguments.Count: 0 })
-                        continue;
-                    if (prop.IsBare && node is ConstructExpr)
-                        continue;
-                    if (prop.IsMoreRejects && node is FunctionDecl { MoreRejects.Count: 0 })
-                        continue;
-                    sb.Append(prop.Name).Append('=');
-                    Normalize(prop.Get(node), sb, propertiesOf, intercepted, facts);
-                }
-                if (legacyIsPublic is { } trailing)
-                {
-                    sb.Append(LegacyIsPublicName).Append('=');
-                    Normalize(trailing, sb, propertiesOf, intercepted, facts);
-                }
-                if (legacyOptionAliasWrap)
-                    sb.Append(LegacyOptionAliasWrapText);
-                sb.Append('}');
-                break;
-            case string s:
-                sb.Append('"').Append(s).Append("\";");
-                break;
-            case IEnumerable seq:
-                sb.Append('[');
-                foreach (var item in seq)
-                    Normalize(item, sb, propertiesOf, intercepted, facts);
-                sb.Append("];");
-                break;
-            default:
-                sb.Append(Convert.ToString(value, CultureInfo.InvariantCulture)).Append(';');
-                break;
+            Logic = logic;
+            LogicReferences = logicReferences;
+            Specification = specification;
+            SpecificationReferences = specificationReferences;
         }
+
+        internal string Logic { get; }
+
+        internal HashSet<string> LogicReferences { get; }
+
+        /// <summary>The specification blocks, written after <see cref="Logic"/> in the specified form; null when not asked for.</summary>
+        internal string? Specification { get; }
+
+        internal HashSet<string>? SpecificationReferences { get; }
     }
 
-    // The binder's resolution of a written node: the symbol a name or a receiver call binds, the type the typing
-    // gives it, and the conversion that lands it in its slot. Identities only, so a hash never reads a location.
-    private static void AppendBound(AstNode node, BoundFacts facts, StringBuilder sb)
+    private static DeclarationForm FormOf(BoundDecl declaration, ModuleAnalysis analysis, bool specification)
     {
-        if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr or ConstructExpr
-            && facts.SymbolOf(node) is { } symbol)
-        {
-            sb.Append('@');
-            AppendSymbol(symbol, sb);
-        }
-        if (node is QualifiedIdentifierExpr path && facts.PathHeadSymbolOf(path) is { } head)
-        {
-            sb.Append('^');
-            AppendSymbol(head, sb);
-        }
-        if (node is CallExpr call && facts.ReceiverFunctionOf(call) is { } receiverFunction)
-        {
-            sb.Append("@receiver ");
-            AppendSymbol(receiverFunction, sb);
-        }
-        if (facts.RecordedTypeOf(node) is { } type)
-        {
-            sb.Append(':');
-            AppendType(type, sb);
-        }
-        if (facts.RecordedConversionOf(node) is { } conversion and not Conversion.None)
-        {
-            sb.Append('~');
-            AppendConversion(conversion, sb);
-        }
-        if (node is MatchExpr match && facts.HandlingOf(match) is { } handling)
-            sb.Append("!handled(").Append(string.Join(",", handling.Kinds)).Append(handling.SubjectEmits ? ";emits" : "").Append(");");
+        var text = new StringBuilder(256);
+        var logicReferences = new HashSet<string>(StringComparer.Ordinal);
+        var form = new HirForm(analysis, text, logicReferences);
+        form.Logic(declaration);
+        var logic = text.ToString();
+        if (!specification)
+            return new DeclarationForm(logic, logicReferences, null, null);
+        text.Clear();
+        var specificationReferences = new HashSet<string>(StringComparer.Ordinal);
+        form.ReferTo(specificationReferences);
+        form.Specification(declaration);
+        return new DeclarationForm(logic, logicReferences, text.ToString(), specificationReferences);
     }
 
-    private static void AppendSymbol(Symbol symbol, StringBuilder sb)
+    private static string[] Tokens(HashSet<string> references, HashSet<string>? more = null)
     {
-        switch (symbol)
+        if (more is { Count: > 0 })
         {
-            case Symbol.Declaration declaration:
-                sb.Append("decl ").Append(declaration.Module).Append('.').Append(declaration.Name);
-                break;
-            case Symbol.Variant variant:
-                sb.Append("variant ");
-                AppendType(variant.Owner, sb);
-                sb.Append('.').Append(variant.Name);
-                break;
-            case Symbol.Example example:
-                sb.Append("example ");
-                AppendType(example.Owner, sb);
-                sb.Append('.').Append(example.Name);
-                break;
-            case Symbol.Member member:
-                sb.Append("member ");
-                if (member.Owner is { } owner) AppendType(owner, sb);
-                sb.Append('.').Append(member.Name);
-                break;
-            case Symbol.Transition transition:
-                sb.Append("transition ");
-                if (transition.Owner is { } on) AppendType(on, sb);
-                sb.Append('.').Append(transition.Name);
-                break;
-            case Symbol.Parameter { Name: var name }: sb.Append("param ").Append(name); break;
-            case Symbol.Let { Name: var name }: sb.Append("let ").Append(name); break;
-            case Symbol.LambdaParam { Name: var name }: sb.Append("lambda ").Append(name); break;
-            case Symbol.ArmBinder { Name: var name }: sb.Append("arm ").Append(name); break;
-            case Symbol.ForallBinder { Name: var name }: sb.Append("forall ").Append(name); break;
-            case Symbol.Field { Name: var name }: sb.Append("field ").Append(name); break;
-            case Symbol.Capability { Name: var name }: sb.Append("capability ").Append(name); break;
-            case Symbol.BuiltIn { Name: var name }: sb.Append("builtin ").Append(name); break;
+            var union = new HashSet<string>(references, StringComparer.Ordinal);
+            union.UnionWith(more);
+            references = union;
         }
-        sb.Append(';');
+        return references.Count == 0 ? Array.Empty<string>() : references.ToArray();
     }
 
-    private static void AppendType(BoundType type, StringBuilder sb)
+    /// <summary>The typed HIR of each declaration of <paramref name="module"/> that has a Logic Hash, with its name.</summary>
+    private static List<(BoundDecl Bound, string Name)> NamedDeclarations(ModuleDecl module, ModuleAnalysis analysis)
     {
-        switch (type.Identity)
-        {
-            case BoundTypeIdentity.BuiltIn builtIn: sb.Append(builtIn.Name); break;
-            case BoundTypeIdentity.Declared declared: sb.Append(declared.ModuleName).Append('.').Append(declared.Name); break;
-            case BoundTypeIdentity.TypeParameter parameter:
-                sb.Append(parameter.ModuleName).Append('.').Append(parameter.DeclarationName).Append('\'').Append(parameter.Name);
-                break;
-            case BoundTypeIdentity.Case narrowed:
-                sb.Append(narrowed.ModuleName).Append('.').Append(narrowed.UnionName).Append('.').Append(narrowed.CaseName);
-                break;
-        }
-        if (type.TypeArguments.Count == 0) return;
-        sb.Append('<');
-        foreach (var argument in type.TypeArguments)
-        {
-            AppendType(argument, sb);
-            sb.Append(',');
-        }
-        sb.Append('>');
+        var named = new List<(AstNode Declaration, string Name)>(module.Declarations.Count);
+        foreach (var declaration in module.Declarations)
+            if (DeclName(declaration) is { } name)
+                named.Add((declaration, name));
+        var bound = HirBinder.BindDeclarationsOver(module, analysis, named.Select(entry => entry.Declaration));
+        var result = new List<(BoundDecl, string)>(named.Count);
+        for (var i = 0; i < named.Count; i++)
+            result.Add((bound[i], named[i].Name));
+        return result;
     }
-
-    private static void AppendConversion(Conversion conversion, StringBuilder sb)
-    {
-        switch (conversion)
-        {
-            case Conversion.Widen widen: sb.Append("widen ").Append(widen.From).Append("->").Append(widen.To); break;
-            case Conversion.ToBase toBase: sb.Append("base ").Append(toBase.Hops); break;
-            case Conversion.ToAlias toAlias: sb.Append("alias ").Append(toAlias.Hops); break;
-            case Conversion.ToTrait toTrait:
-                sb.Append("trait ");
-                AppendType(toTrait.Trait, sb);
-                break;
-            case Conversion.ToCase toCase:
-                sb.Append("case ");
-                AppendType(toCase.Union, sb);
-                sb.Append('.').Append(toCase.Case);
-                break;
-            case Conversion.Path path:
-                AppendConversion(path.First, sb);
-                sb.Append(">>");
-                AppendConversion(path.Then, sb);
-                break;
-        }
-        sb.Append(';');
-    }
-
-    private sealed class PropAccessor
-    {
-        internal readonly string Name;
-        internal readonly bool IsVisibility;
-        internal readonly bool IsHeadTypeArguments;
-        internal readonly bool IsBare;
-        internal readonly bool IsMoreRejects;
-        internal readonly bool IsSpecification;
-        internal readonly bool AfterLegacyIsPublic;
-        internal readonly bool AfterLegacyOptionAliasWrap;
-        internal readonly Func<object, object?> Get;
-
-        internal PropAccessor(PropertyInfo property)
-        {
-            Name = property.Name;
-            IsVisibility = Name == nameof(FunctionDecl.Visibility) && property.PropertyType == typeof(Visibility);
-            IsHeadTypeArguments = Name == nameof(QualifiedIdentifierExpr.HeadTypeArguments);
-            IsBare = Name == nameof(ConstructExpr.Bare);
-            IsMoreRejects = Name == nameof(FunctionDecl.MoreRejects);
-            IsSpecification = SpecificationPropertyNames.Contains(Name);
-            AfterLegacyIsPublic = string.CompareOrdinal(Name, LegacyIsPublicName) > 0;
-            AfterLegacyOptionAliasWrap = string.CompareOrdinal(Name, LegacyOptionAliasWrapName) > 0;
-            Get = CompileGetter(property);
-        }
-
-        private static Func<object, object?> CompileGetter(PropertyInfo property)
-        {
-            var instance = Expression.Parameter(typeof(object), "instance");
-            var cast = Expression.Convert(instance, property.DeclaringType!);
-            var access = Expression.Property(cast, property);
-            var box = Expression.Convert(access, typeof(object));
-            return Expression.Lambda<Func<object, object?>>(box, instance).Compile();
-        }
-    }
-
-    private static readonly ConcurrentDictionary<Type, PropAccessor[]> ReadablePropertyCache = new();
-    private static readonly ConcurrentDictionary<Type, PropAccessor[]> PropertyCache = new();
-    private static readonly ConcurrentDictionary<Type, PropAccessor[]> SpecifiedPropertyCache = new();
-
-    private static PropAccessor[] ReadablePropertiesOf(Type type) =>
-        ReadablePropertyCache.GetOrAdd(type, t => Readable(t).Select(p => new PropAccessor(p)).ToArray());
-
-    private static PropAccessor[] PropertiesOf(Type type) =>
-        PropertyCache.GetOrAdd(type, t => ReadablePropertiesOf(t)
-            .Where(p => !SkippedPropertyNames.Contains(p.Name))
-            .ToArray());
-
-    // Every property PropertiesOf keeps, plus the specification blocks.
-    private static PropAccessor[] SpecifiedPropertiesOf(Type type) =>
-        SpecifiedPropertyCache.GetOrAdd(type, t => ReadablePropertiesOf(t)
-            .Where(p => !SkippedPropertyNames.Contains(p.Name) || p.IsSpecification)
-            .ToArray());
-
-    private static readonly HashSet<string> SpecificationPropertyNames = new(StringComparer.Ordinal)
-    {
-        "VerifyBlocks",
-        "ForallBlocks",
-        "Examples",
-    };
-
-    private static IEnumerable<PropertyInfo> Readable(Type type) =>
-        type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
-            .Where(p => p.PropertyType != typeof(SourceLocation))
-            .Where(p => p.PropertyType != typeof(DocComment))
-            .Where(p => !(p.DeclaringType == typeof(FunctionDecl) && p.Name == nameof(FunctionDecl.Because)))
-            .OrderBy(p => p.Name, StringComparer.Ordinal);
 
     private const int HashCachePerHead = 4;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> TargetHashCache = new();
@@ -553,7 +335,7 @@ public static partial class LogicHasher
         GetOrComputeCached(TargetHashCache, modules, static ms =>
         {
             var written = Written(ms);
-            var (ownHash, refs) = BuildWrittenReferenceGraph(written, PropertiesOf);
+            var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false);
             return new SourceHashes(TransitiveHashes(ownHash, refs), written);
         });
 
@@ -562,7 +344,7 @@ public static partial class LogicHasher
         GetOrComputeCached(SpecifiedHashCache, modules, static ms =>
         {
             var written = Written(ms);
-            var (ownHash, refs) = BuildWrittenReferenceGraph(written, SpecifiedPropertiesOf);
+            var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: true);
             return new SourceHashes(TransitiveHashes(ownHash, refs), written);
         });
 
@@ -572,29 +354,28 @@ public static partial class LogicHasher
     private static IReadOnlyDictionary<string, ulong> ComputeRowHashesCore(IReadOnlyList<ModuleDecl> modules)
     {
         var written = Written(modules);
-        var (ownHash, refs) = BuildWrittenReferenceGraph(written, PropertiesOf);
+        var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false);
         var targetHashes = TransitiveHashes(ownHash, refs);
 
         var specification = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in written)
         {
             var analysis = ModuleAnalysis.Build(module, written);
-            foreach (var decl in module.Declarations)
+            foreach (var (bound, name) in NamedDeclarations(module, analysis))
             {
-                var name = DeclName(decl);
-                if (name is null) continue;
                 var qualified = module.Name + "." + name;
-                var blocks = new List<AstNode>();
-                CollectSpecificationBlocks(decl, blocks);
-                if (blocks.Count == 0) continue;
                 var tokens = new HashSet<string>(StringComparer.Ordinal);
                 var h = specification.TryGetValue(qualified, out var earlier) ? earlier : 0UL;
-                foreach (var block in blocks)
+                var any = false;
+                foreach (var block in HirForm.SpecificationBlocks(bound))
                 {
-                    h = Combine(h, NodeHash(block, PropertiesOf, analysis.Facts));
-                    CollectBoundReferences(block, analysis, tokens, SpecifiedPropertiesOf);
+                    var text = new StringBuilder(256);
+                    new HirForm(analysis, text, tokens).Node(block);
+                    h = Combine(h, HashText(text.ToString()));
+                    any = true;
                 }
-                specification[qualified] = FoldQualified(h, tokens, qualified, targetHashes);
+                if (any)
+                    specification[qualified] = FoldQualified(h, tokens, qualified, targetHashes);
             }
         }
 
@@ -634,34 +415,6 @@ public static partial class LogicHasher
             result[target] = h;
         }
         return result;
-    }
-
-    private static void CollectSpecificationBlocks(object? value, List<AstNode> blocks)
-    {
-        switch (value)
-        {
-            case AstNode node:
-                foreach (var property in ReadablePropertiesOf(node.GetType()))
-                {
-                    var child = property.Get(node);
-                    if (property.IsSpecification)
-                    {
-                        if (child is IEnumerable items)
-                            foreach (var item in items)
-                                if (item is AstNode block) blocks.Add(block);
-                    }
-                    else
-                    {
-                        CollectSpecificationBlocks(child, blocks);
-                    }
-                }
-                break;
-            case string:
-                break;
-            case IEnumerable items:
-                foreach (var item in items) CollectSpecificationBlocks(item, blocks);
-                break;
-        }
     }
 
     internal static (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
@@ -707,15 +460,13 @@ public static partial class LogicHasher
 
         private sealed class CachedFunctionSpec
         {
-            internal readonly string NormalizedForallBlocks;
-            internal readonly string NormalizedVerifyBlocks;
-            internal readonly string[] SpecOnlyTokens;
+            internal readonly string Specification;
+            internal readonly HashSet<string> References;
 
-            internal CachedFunctionSpec(string normalizedForallBlocks, string normalizedVerifyBlocks, string[] specOnlyTokens)
+            internal CachedFunctionSpec(string specification, HashSet<string> references)
             {
-                NormalizedForallBlocks = normalizedForallBlocks;
-                NormalizedVerifyBlocks = normalizedVerifyBlocks;
-                SpecOnlyTokens = specOnlyTokens;
+                Specification = specification;
+                References = references;
             }
         }
 
@@ -835,82 +586,12 @@ public static partial class LogicHasher
         private CachedFunctionSpec GetFunctionSpec(int moduleIndex, int declIndex) =>
             _functionSpecs!.GetOrAdd((moduleIndex, declIndex), key =>
             {
-                var fn = (FunctionDecl)_baseline[key.ModuleIndex].Declarations[key.DeclIndex];
+                var module = _baseline[key.ModuleIndex];
                 var analysis = _baselineAnalyses![key.ModuleIndex];
-                var forallSb = new StringBuilder(64);
-                Normalize(fn.ForallBlocks, forallSb, SpecifiedPropertiesOf, facts: analysis.Facts);
-                var verifySb = new StringBuilder(128);
-                Normalize(fn.VerifyBlocks, verifySb, SpecifiedPropertiesOf, facts: analysis.Facts);
-                var tokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectBoundReferences(fn.ForallBlocks, analysis, tokens, SpecifiedPropertiesOf);
-                CollectBoundReferences(fn.VerifyBlocks, analysis, tokens, SpecifiedPropertiesOf);
-                return new CachedFunctionSpec(
-                    forallSb.ToString(),
-                    verifySb.ToString(),
-                    tokens.Count == 0 ? Array.Empty<string>() : tokens.ToArray());
+                var bound = HirBinder.BindDeclarationsOver(module, analysis, [module.Declarations[key.DeclIndex]])[0];
+                var form = FormOf(bound, analysis, specification: true);
+                return new CachedFunctionSpec(form.Specification!, form.SpecificationReferences!);
             });
-
-        private static (ulong LogicHash, ulong SpecifiedHash) HashFunctionBoth(
-            FunctionDecl fn, CachedFunctionSpec spec, BoundFacts facts)
-        {
-            var logicSb = new StringBuilder(256);
-            var specSb = new StringBuilder(256 + spec.NormalizedForallBlocks.Length + spec.NormalizedVerifyBlocks.Length);
-            logicSb.Append(nameof(FunctionDecl)).Append('{');
-            specSb.Append(nameof(FunctionDecl)).Append('{');
-            AppendBound(fn, facts, logicSb);
-            AppendBound(fn, facts, specSb);
-            bool? logicLegacy = fn.Visibility != Visibility.Internal;
-            bool? specLegacy = logicLegacy;
-            foreach (var prop in SpecifiedPropertiesOf(typeof(FunctionDecl)))
-            {
-                if (specLegacy is { } sPub && prop.AfterLegacyIsPublic)
-                {
-                    specSb.Append(LegacyIsPublicName).Append('=');
-                    Normalize(sPub, specSb, SpecifiedPropertiesOf);
-                    specLegacy = null;
-                }
-                if (!prop.IsSpecification && logicLegacy is { } lPub && prop.AfterLegacyIsPublic)
-                {
-                    logicSb.Append(LegacyIsPublicName).Append('=');
-                    Normalize(lPub, logicSb, PropertiesOf);
-                    logicLegacy = null;
-                }
-                if (prop.IsVisibility)
-                    continue;
-                if (prop.IsMoreRejects && fn.MoreRejects.Count == 0)
-                    continue;
-                if (prop.IsSpecification)
-                {
-                    specSb.Append(prop.Name).Append('=');
-                    if (prop.Name == nameof(FunctionDecl.ForallBlocks))
-                        specSb.Append(spec.NormalizedForallBlocks);
-                    else if (prop.Name == nameof(FunctionDecl.VerifyBlocks))
-                        specSb.Append(spec.NormalizedVerifyBlocks);
-                    else
-                        Normalize(prop.Get(fn), specSb, SpecifiedPropertiesOf, facts: facts);
-                    continue;
-                }
-                var start = logicSb.Length;
-                logicSb.Append(prop.Name).Append('=');
-                Normalize(prop.Get(fn), logicSb, PropertiesOf, facts: facts);
-                specSb.Append(logicSb.ToString(start, logicSb.Length - start));
-            }
-            if (logicLegacy is { } lTrailing)
-            {
-                logicSb.Append(LegacyIsPublicName).Append('=');
-                Normalize(lTrailing, logicSb, PropertiesOf);
-            }
-            if (specLegacy is { } sTrailing)
-            {
-                specSb.Append(LegacyIsPublicName).Append('=');
-                Normalize(sTrailing, specSb, SpecifiedPropertiesOf);
-            }
-            logicSb.Append('}');
-            specSb.Append('}');
-            return (
-                XxHash64(Encoding.UTF8.GetBytes(logicSb.ToString())),
-                XxHash64(Encoding.UTF8.GetBytes(specSb.ToString())));
-        }
 
         private static BaselineGraph BuildBaselineGraph(DeclContribution[][] perModule, bool specified)
         {
@@ -1112,6 +793,7 @@ public static partial class LogicHasher
                 && replacement.Declarations[changedDeclIdx] is TypeAliasDecl varAlias
                 && string.Equals(baseAlias.Name, varAlias.Name, StringComparison.Ordinal)
                 && baseAlias.Visibility == varAlias.Visibility
+                && SameCheckRejections(baseAlias.Checks, varAlias.Checks)
                 && Equals(baseAlias.BaseType, varAlias.BaseType))
             {
                 changedDecl = varAlias;
@@ -1121,6 +803,7 @@ public static partial class LogicHasher
                 && replacement.Declarations[changedDeclIdx] is ShapeDecl varShape
                 && string.Equals(baseShape.Name, varShape.Name, StringComparison.Ordinal)
                 && baseShape.Visibility == varShape.Visibility
+                && SameCheckRejections(baseShape.Checks, varShape.Checks)
                 && baseShape.Fields.SequenceEqual(varShape.Fields)
                 && baseShape.TypeParams.SequenceEqual(varShape.TypeParams, StringComparer.Ordinal)
                 && baseShape.TraitImpls.SequenceEqual(varShape.TraitImpls)
@@ -1133,6 +816,7 @@ public static partial class LogicHasher
                 && replacement.Declarations[changedDeclIdx] is EntityDecl varEntity
                 && string.Equals(baseEntity.Name, varEntity.Name, StringComparison.Ordinal)
                 && baseEntity.Visibility == varEntity.Visibility
+                && SameCheckRejections(baseEntity.Checks, varEntity.Checks)
                 && baseEntity.Fields.SequenceEqual(varEntity.Fields)
                 && baseEntity.TypeParams.SequenceEqual(varEntity.TypeParams, StringComparer.Ordinal)
                 && baseEntity.TraitImpls.SequenceEqual(varEntity.TraitImpls)
@@ -1190,44 +874,31 @@ public static partial class LogicHasher
                 ? _baselineAnalyses![moduleIndex].WithSingleFunction(skelMod, skelModules, varFn, paramsPermuted)
                 : ModuleAnalysis.Build(skelMod, skelModules);
 
-            ulong logicHash;
-            ulong specifiedHash;
-            int[] logicAdj;
-            int[] specifiedAdj;
-            if (reuseBaselineFunctionSpec && changedDecl is FunctionDecl changedFn)
+            DeclarationForm form;
+            string specification;
+            HashSet<string>? specificationReferences;
+            var changed = HirBinder.BindDeclarationsOver(skelMod, analysis, [changedDecl])[0];
+            if (reuseBaselineFunctionSpec)
             {
                 var cachedSpec = GetFunctionSpec(moduleIndex, changedDeclIdx);
-                var (rawLogicHash, rawSpecHash) = HashFunctionBoth(changedFn, cachedSpec, analysis.Facts);
-                logicHash = Combine(rawLogicHash, importFingerprint);
-                specifiedHash = Combine(rawSpecHash, importFingerprint);
-
-                var logicTokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectBoundReferences(changedFn, analysis, logicTokens, PropertiesOf);
-                logicAdj = MapTokensToAdj(logicTokens, changedFqn, _logicGraph.IndexOf);
-
-                if (cachedSpec.SpecOnlyTokens.Length == 0)
-                {
-                    specifiedAdj = MapTokensToAdj(logicTokens, changedFqn, _specifiedGraph.IndexOf);
-                }
-                else
-                {
-                    foreach (var specToken in cachedSpec.SpecOnlyTokens)
-                        logicTokens.Add(specToken);
-                    specifiedAdj = MapTokensToAdj(logicTokens, changedFqn, _specifiedGraph.IndexOf);
-                }
+                form = FormOf(changed, analysis, specification: false);
+                specification = cachedSpec.Specification;
+                specificationReferences = cachedSpec.References;
             }
             else
             {
-                logicHash = Combine(NodeHash(changedDecl, PropertiesOf, analysis.Facts), importFingerprint);
-                var logicTokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectBoundReferences(changedDecl, analysis, logicTokens, PropertiesOf);
-                logicAdj = MapTokensToAdj(logicTokens, changedFqn, _logicGraph.IndexOf);
-
-                specifiedHash = Combine(NodeHash(changedDecl, SpecifiedPropertiesOf, analysis.Facts), importFingerprint);
-                var specifiedTokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectBoundReferences(changedDecl, analysis, specifiedTokens, SpecifiedPropertiesOf);
-                specifiedAdj = MapTokensToAdj(specifiedTokens, changedFqn, _specifiedGraph.IndexOf);
+                form = FormOf(changed, analysis, specification: true);
+                specification = form.Specification!;
+                specificationReferences = form.SpecificationReferences;
             }
+            var logicHash = Combine(HashText(form.Logic), importFingerprint);
+            var specifiedHash = Combine(HashText(form.Logic + specification), importFingerprint);
+            var logicAdj = MapTokensToAdj(form.LogicReferences, changedFqn, _logicGraph.IndexOf);
+            var specifiedAdj = MapTokensToAdj(
+                specificationReferences is { Count: > 0 }
+                    ? new HashSet<string>(form.LogicReferences.Concat(specificationReferences), StringComparer.Ordinal)
+                    : form.LogicReferences,
+                changedFqn, _specifiedGraph.IndexOf);
 
             targetHash = TransitiveHashOf(_logicGraph, targetIdx, changedLogicIdx, logicHash, logicAdj);
             subjectHashes = new ulong[subjectIndices.Length];
@@ -1285,6 +956,20 @@ public static partial class LogicHasher
                 acc = Combine(acc, idx == changedIdx ? changedOwnHash : graph.OwnHash[idx]);
             }
             return acc;
+        }
+
+        // Other declarations bind against the rejections a type's checks declare and land values in an alias only while
+        // it has checks, so a change there moves their forms and the subset must be computed in full.
+        private static bool SameCheckRejections(IReadOnlyList<CheckClause> baseline, IReadOnlyList<CheckClause> variant)
+        {
+            if (baseline.Count != variant.Count) return false;
+            for (var i = 0; i < baseline.Count; i++)
+            {
+                if (!ReferenceEquals(baseline[i].RejectsExpr, variant[i].RejectsExpr)
+                    && !Equals(baseline[i].RejectsExpr, variant[i].RejectsExpr))
+                    return false;
+            }
+            return true;
         }
 
         private static bool ContainsEmitStatementNode(AstNode node)
@@ -1458,11 +1143,7 @@ public static partial class LogicHasher
     }
 
     internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
-        BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules) => BuildReferenceGraph(modules, PropertiesOf);
-
-    private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
-        BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules, Func<Type, PropAccessor[]> propertiesOf)
-        => BuildWrittenReferenceGraph(Written(modules), propertiesOf);
+        BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules) => BuildWrittenReferenceGraph(Written(modules), specified: false);
 
     private static List<ModuleDecl> Written(IReadOnlyList<ModuleDecl> modules) =>
         modules?.ToList() ?? throw new ArgumentNullException(nameof(modules));
@@ -1484,37 +1165,32 @@ public static partial class LogicHasher
         analysis = ModuleAnalysis.Build(module, modules);
         // Imports are source inputs even when their present bindings agree.
         var importFingerprint = ImportFingerprint(module);
-        var contributions = new List<DeclContribution>(module.Declarations.Count);
-        foreach (var decl in module.Declarations)
+        var named = NamedDeclarations(module, analysis);
+        var contributions = new DeclContribution[named.Count];
+        for (var i = 0; i < named.Count; i++)
         {
-            var name = DeclName(decl);
-            if (name is null) continue;
-
-            var qualified = module.Name + "." + name;
+            var (bound, name) = named[i];
+            var form = FormOf(bound, analysis, specification: includeSpecified);
             var logicHash = 0UL;
             string[]? logicTokens = null;
             if (includeLogic)
             {
-                logicHash = Combine(NodeHash(decl, PropertiesOf, analysis.Facts), importFingerprint);
-                var tokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectBoundReferences(decl, analysis, tokens, PropertiesOf);
-                logicTokens = tokens.Count == 0 ? Array.Empty<string>() : tokens.ToArray();
+                logicHash = Combine(HashText(form.Logic), importFingerprint);
+                logicTokens = Tokens(form.LogicReferences);
             }
 
             var specifiedHash = 0UL;
             string[]? specifiedTokens = null;
             if (includeSpecified)
             {
-                specifiedHash = Combine(NodeHash(decl, SpecifiedPropertiesOf, analysis.Facts), importFingerprint);
-                var tokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectBoundReferences(decl, analysis, tokens, SpecifiedPropertiesOf);
-                specifiedTokens = tokens.Count == 0 ? Array.Empty<string>() : tokens.ToArray();
+                specifiedHash = Combine(HashText(form.Logic + form.Specification), importFingerprint);
+                specifiedTokens = Tokens(form.LogicReferences, form.SpecificationReferences);
             }
 
-            contributions.Add(new DeclContribution(qualified, logicHash, logicTokens, specifiedHash, specifiedTokens));
+            contributions[i] = new DeclContribution(module.Name + "." + name, logicHash, logicTokens, specifiedHash, specifiedTokens);
         }
 
-        return contributions.Count == 0 ? Array.Empty<DeclContribution>() : contributions.ToArray();
+        return contributions;
     }
 
     private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
@@ -1586,9 +1262,9 @@ public static partial class LogicHasher
     }
 
     private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
-        BuildWrittenReferenceGraph(List<ModuleDecl> modules, Func<Type, PropAccessor[]> propertiesOf)
+        BuildWrittenReferenceGraph(List<ModuleDecl> modules, bool specified)
     {
-        var isSpecified = propertiesOf == SpecifiedPropertiesOf;
+        var isSpecified = specified;
         var perModule = new DeclContribution[modules.Count][];
         for (var i = 0; i < modules.Count; i++)
             perModule[i] = ComputeModuleContributions(modules[i], modules, includeLogic: !isSpecified, includeSpecified: isSpecified);
