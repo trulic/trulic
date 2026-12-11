@@ -151,6 +151,12 @@ internal sealed class IncrementalAnalysis
             fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
             return null;
         }
+        if (Contains<EmitStatement>(function))
+        {
+            // The program's event unions and emitting functions come from the baseline, where no module emits.
+            fullBecause = "the change emits events";
+            return null;
+        }
         if (function.End is null)
         {
             fullBecause = "the changed function has no end position";
