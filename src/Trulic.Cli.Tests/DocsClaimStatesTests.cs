@@ -45,6 +45,7 @@ public sealed class DocsClaimStatesTests : IDisposable
         }
 
         pure Differs(key: @Secret String, label: String): Boolean
+          /// Author prose (_[proven]_) is no badge.
           verify "keys" { (key: "sk-live-1", label: "[redacted]") == true }
         {
           return key != label;
@@ -63,6 +64,19 @@ public sealed class DocsClaimStatesTests : IDisposable
         ("sampled claim", "sampled(40)", "sampled"),
         ("skipped claim", "skipped: rows failed", "skipped"),
     ];
+
+    /// <summary>The badge class the HTML page gives each result kind.</summary>
+    private static readonly Dictionary<string, string> BadgeClasses = new(StringComparer.Ordinal)
+    {
+        ["verified"] = "verified",
+        ["failed"] = "failed",
+        ["refused"] = "refused",
+        ["unverified"] = "unverified",
+        ["noResult"] = "no-result",
+        ["proven"] = "proven",
+        ["sampled"] = "sampled",
+        ["skipped"] = "skipped",
+    };
 
     private readonly string _root;
 
@@ -95,8 +109,15 @@ public sealed class DocsClaimStatesTests : IDisposable
         Assert.Equal(1, Count(markdown, "  - Assumption evidence: assumptions of the proven claim"));
 
         var html = Read("index.html");
-        foreach (var (claim, badge, _) in Expected)
-            Assert.Equal(1, Count(html, $"<strong>{claim}</strong> <em>[{System.Net.WebUtility.HtmlEncode(badge)}]</em>"));
+        foreach (var (claim, badge, kind) in Expected)
+            Assert.Equal(1, Count(html, $"<strong>{claim}</strong> <span class=\"badge {BadgeClasses[kind]}\">{System.Net.WebUtility.HtmlEncode(badge)}</span>"));
+        // The module's badge is its worst claim: a dot in the sidebar and a badge on the index.
+        Assert.Equal(1, Count(html, $"<li><a href=\"#m-{Module}\"><span class=\"status failed\" role=\"img\" aria-label=\"failed\" title=\"failed\"></span>{Module}</a></li>"));
+        Assert.Equal(1, Count(html, "</a> <span class=\"badge failed\">failed</span>"));
+        // Only the result the build recorded is a badge: the one proven claim, not the prose on the rows of `Differs`.
+        Assert.Equal(1, Count(html, "class=\"badge proven\""));
+        Assert.Equal(1, Count(html, "<em>[proven]</em>"));
+        Assert.Equal(Expected.Length + 2, Count(html, "class=\"badge "));
 
         // The whole page and the whole HTML section of the module: what the
         // counts above leave out, such as a badge's place on its line.
@@ -132,7 +153,7 @@ public sealed class DocsClaimStatesTests : IDisposable
         var markdown = Read(Module + ".md");
         foreach (var (claim, _, _) in Expected)
             Assert.Equal(1, Count(markdown, $"- **{claim}** _[not run]_"));
-        Assert.Equal(1, Count(markdown, "- **keys** _[not run]_"));
+        Assert.Equal(1, Count(markdown, "- **keys** — Author prose (_[proven]_) is no badge. _[not run]_"));
         Assert.Equal(Expected.Length + 1, Count(markdown, " _["));
 
         var json = JsonNode.Parse(Read("docs.json"))!;

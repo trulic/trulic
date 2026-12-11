@@ -44,14 +44,15 @@ export interface StateStyle {
 }
 
 export const STATE_STYLES: Readonly<Record<LiveDecorationState, StateStyle>> = {
-  Unknown: { color: "rgba(180,180,180,0.6)", icon: "unknown" },
-  Running: { color: "rgba(120,180,255,0.85)", icon: "running" },
-  Verified: { color: "rgb(76,175,80)", icon: "verified" },
-  Failed: { color: "rgb(244,67,54)", icon: "failed" },
+  // The 500 steps of docs/brand/README.md, which hold on light and dark themes.
+  Unknown: { color: "rgba(165,162,177,0.6)", icon: "unknown" },
+  Running: { color: "rgba(171,99,249,0.85)", icon: "running" },
+  Verified: { color: "#07A76E", icon: "verified" },
+  Failed: { color: "#F3436C", icon: "failed" },
   // Unverified (couldn't be discharged) vs Refused (encoder declined) are
   // distinct four-state outcomes and must read as distinct colours.
-  Unverified: { color: "rgb(255,112,67)", icon: "unverified" },
-  Refused: { color: "rgb(255,193,7)", icon: "refused" },
+  Unverified: { color: "#DE6904", icon: "unverified" },
+  Refused: { color: "#B58700", icon: "refused" },
 };
 
 export const ALL_STATES: readonly LiveDecorationState[] = Object.keys(

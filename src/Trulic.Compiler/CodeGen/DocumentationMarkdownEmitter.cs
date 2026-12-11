@@ -130,7 +130,8 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    public static string EmitIndex(DocSystem docs, bool hasRequirements, bool hasGovernance)
+    /// <param name="badgeMark">As for <see cref="Emit"/>.</param>
+    public static string EmitIndex(DocSystem docs, bool hasRequirements, bool hasGovernance, string badgeMark = "")
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
         var sb = new StringBuilder();
@@ -140,7 +141,7 @@ public static class DocumentationMarkdownEmitter
         // One numeric model holds for every module of the system (#1383).
         sb.Append("\n_Numeric model: `").Append(docs.NumericModel).Append("` (language reference §4.8)._\n");
 
-        WriteIndexGroup(sb, IndexNode.Build(docs.Modules), level: 1, docs.Trackers);
+        WriteIndexGroup(sb, IndexNode.Build(docs.Modules), level: 1, docs.Trackers, badgeMark);
 
         if (hasRequirements || hasGovernance)
         {
@@ -155,7 +156,7 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    private static void WriteIndexGroup(StringBuilder sb, IndexNode group, int level, IReadOnlyDictionary<string, string> trackers)
+    private static void WriteIndexGroup(StringBuilder sb, IndexNode group, int level, IReadOnlyDictionary<string, string> trackers, string badgeMark)
     {
         var shown = group.Children.Values.Select(IndexNode.Collapse).ToList();
         var entries = shown.Where(n => n.Children.Count == 0).ToList();
@@ -165,13 +166,13 @@ public static class DocumentationMarkdownEmitter
         {
             sb.Append('\n');
             if (group.Module is not null)
-                WriteIndexEntry(sb, group.Module, group.FullName, trackers);
+                WriteIndexEntry(sb, group.Module, group.FullName, trackers, badgeMark);
             foreach (var entry in entries)
             {
                 var label = group.FullName.Length == 0
                     ? entry.FullName
                     : entry.FullName[(group.FullName.Length + 1)..];
-                WriteIndexEntry(sb, entry.Module!, label, trackers);
+                WriteIndexEntry(sb, entry.Module!, label, trackers, badgeMark);
             }
         }
 
@@ -179,15 +180,15 @@ public static class DocumentationMarkdownEmitter
         {
             sb.Append('\n').Append('#', Math.Min(level + 1, 6))
               .Append(" `").Append(subgroup.FullName).Append("`\n");
-            WriteIndexGroup(sb, subgroup, level + 1, trackers);
+            WriteIndexGroup(sb, subgroup, level + 1, trackers, badgeMark);
         }
     }
 
-    private static void WriteIndexEntry(StringBuilder sb, DocModule module, string label, IReadOnlyDictionary<string, string> trackers)
+    private static void WriteIndexEntry(StringBuilder sb, DocModule module, string label, IReadOnlyDictionary<string, string> trackers, string badgeMark)
     {
         sb.Append("- [`").Append(label).Append("`](").Append(module.Name).Append(".md)");
         if (module.Badge is { } badge)
-            sb.Append(" _[").Append(BadgeText(badge)).Append("]_");
+            sb.Append(" _[").Append(badgeMark).Append(BadgeText(badge)).Append("]_");
 
         // A module without a rationale block is its link alone (#1383).
         if (module.Rationale is { } rationale)
@@ -195,7 +196,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static string BadgeText(DocModuleBadge badge) => badge switch
+    internal static string BadgeText(DocModuleBadge badge) => badge switch
     {
         DocModuleBadge.NoClaims => "no claims",
         DocModuleBadge.NoResult => "no result",
@@ -241,11 +242,14 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    public static string Emit(DocSystem docs, DocModule module)
+    /// <param name="badgeMark">Text the emitter puts inside the brackets of each result it writes as
+    /// <c>_[result]_</c>. The HTML page takes a mark the build made, so it can tell a recorded result
+    /// from the same text in an author's prose. Empty for the Markdown page.</param>
+    public static string Emit(DocSystem docs, DocModule module, string badgeMark = "")
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
         if (module is null) throw new ArgumentNullException(nameof(module));
-        var page = new Page(docs, module);
+        var page = new Page(docs, module, badgeMark);
         var sb = page.Builder;
         sb.Append(module.IsExtern ? "# Extern module: " : "# Module: ").Append(module.Name).Append("\n\n");
 
@@ -337,9 +341,11 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    private sealed class Page(DocSystem docs, DocModule module)
+    private sealed class Page(DocSystem docs, DocModule module, string badgeMark)
     {
         public StringBuilder Builder { get; } = new();
+
+        public string BadgeMark { get; } = badgeMark;
 
         public string Module { get; } = module.Name;
 
@@ -862,7 +868,7 @@ public static class DocumentationMarkdownEmitter
             var v = verifications[block];
             sb.Append("- **").Append(v.Name).Append("**");
             AppendDocSummary(sb, v.Docs);
-            AppendResult(sb, v.Result);
+            AppendResult(page, v.Result);
             if (v.Fulfills.Count > 0)
                 sb.Append(" — fulfills ").Append(page.References(v.Fulfills));
             sb.Append('\n');
@@ -881,7 +887,7 @@ public static class DocumentationMarkdownEmitter
             var claim = claims[index];
             var bindingList = string.Join(", ", claim.Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}"));
             sb.Append("- ").Append(page.AnchorAt(DocEvidenceLinks.ClaimAnchor(anchorBase, index))).Append("**").Append(claim.Name).Append("**");
-            AppendResult(sb, claim.Result);
+            AppendResult(page, claim.Result);
             sb.Append(" — `forall (").Append(bindingList).Append(')');
             if (claim.Where is not null)
                 sb.Append(" where ").Append(claim.Where);
@@ -897,9 +903,10 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void AppendResult(StringBuilder sb, ClaimResult result)
+    private static void AppendResult(Page page, ClaimResult result)
     {
-        sb.Append(" _[").Append(result.Label()).Append("]_");
+        var sb = page.Builder;
+        sb.Append(" _[").Append(page.BadgeMark).Append(result.Label()).Append("]_");
         var scope = ClaimScopePolicyFunctions.Describe(result is ClaimResult.Sampled ? "sampled" : result.Label());
         if (scope.Length > 0)
             sb.Append(" — ").Append(scope);

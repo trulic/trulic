@@ -186,8 +186,8 @@ public class DocumentationHtmlEmitterTests
             """.ReplaceLineEndings("\n"),
             string.Join("\n", html.Split('\n').Where(l => l.StartsWith("<div class=\"decl\"", StringComparison.Ordinal))));
         var report = Between(html, "<section id=\"trust-report\"", "</section>");
-        Assert.Contains("<td>refused</td><td><a href=\"#d-Test.Same.Item\">", report);
-        Assert.Contains("<td>sampled</td><td><a href=\"#d-Test.Same.Item-function\">", report);
+        Assert.Contains("<td><span class=\"chip refused\">refused</span></td><td><a href=\"#d-Test.Same.Item\">", report);
+        Assert.Contains("<td><span class=\"chip sampled\">sampled</span></td><td><a href=\"#d-Test.Same.Item-function\">", report);
     }
 
     [Fact]
@@ -205,8 +205,8 @@ public class DocumentationHtmlEmitterTests
             <tr><th>Module</th><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
             </thead>
             <tbody>
-            <tr><td>Test.Domain</td><td>extern reached</td><td><a href="#d-Test.Domain.Signed"><code>Signed</code></a></td><td><code>Test.Host.Stamp</code></td><td>the host &lt;appends&gt; a suffix</td></tr>
-            <tr><td>Test.Domain</td><td>sampled equivalence</td><td><a href="#d-Test.Domain.Check"><code>Check</code></a></td><td><code>Relational &lt; → &lt;= #1</code></td><td>the boundary is not observable</td></tr>
+            <tr><td>Test.Domain</td><td><span class="chip externreached">extern reached</span></td><td><a href="#d-Test.Domain.Signed"><code>Signed</code></a></td><td><code>Test.Host.Stamp</code></td><td>the host &lt;appends&gt; a suffix</td></tr>
+            <tr><td>Test.Domain</td><td><span class="chip sampledequivalence">sampled equivalence</span></td><td><a href="#d-Test.Domain.Check"><code>Check</code></a></td><td><code>Relational &lt; → &lt;= #1</code></td><td>the boundary is not observable</td></tr>
             </tbody>
             </table>
             </section>
@@ -277,7 +277,7 @@ public class DocumentationHtmlEmitterTests
             "</script>\n</body>");
 
         Assert.Equal(script, other);
-        Assert.StartsWith("<script>\nvar s = \"<\\/script>\";\nmermaid.initialize({ startOnLoad: true, securityLevel: \"strict\" });\n", script, StringComparison.Ordinal);
+        Assert.StartsWith("<script>\nvar s = \"<\\/script>\";\nmermaid.initialize({\n  startOnLoad: true,\n  securityLevel: \"strict\",\n", script, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(Emit("var s = \"</script>\";\n"), "<script"));
     }
 
@@ -299,6 +299,75 @@ public class DocumentationHtmlEmitterTests
                 + "</section>\n",
             html,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EachClaimResultAndModuleBadge_HasItsOwnBadgeClass()
+    {
+        (ClaimResult Result, string Class)[] results =
+        [
+            (new ClaimResult.NotRun(), "not-run"),
+            (new ClaimResult.NoResult(), "no-result"),
+            (new ClaimResult.Verified(), "verified"),
+            (new ClaimResult.Proven(null), "proven"),
+            (new ClaimResult.Sampled(40), "sampled"),
+            (new ClaimResult.Refused(), "refused"),
+            (new ClaimResult.Unverified(), "unverified"),
+            (new ClaimResult.Failed(), "failed"),
+            (new ClaimResult.Skipped(), "skipped"),
+        ];
+        Assert.Equal(
+            typeof(ClaimResult).GetNestedTypes().Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal),
+            results.Select(r => r.Result.GetType().Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(results.Length, results.Select(r => r.Class).Distinct().Count());
+        foreach (var (result, css) in results)
+            Assert.Equal($"<p><span class=\"badge {css}\">{result.Label()}</span></p>", Recorded(result.Label()));
+
+        (DocModuleBadge Badge, string Html)[] badges =
+        [
+            (DocModuleBadge.NoClaims, "<span class=\"badge no-claims\">no claims</span>"),
+            (DocModuleBadge.NoResult, "<span class=\"badge no-result\">no result</span>"),
+            (DocModuleBadge.Verified, "<span class=\"badge verified\">verified</span>"),
+            (DocModuleBadge.Refused, "<span class=\"badge refused\">refused</span>"),
+            (DocModuleBadge.Unverified, "<span class=\"badge unverified\">unverified</span>"),
+            (DocModuleBadge.Failed, "<span class=\"badge failed\">failed</span>"),
+        ];
+        Assert.Equal(Enum.GetValues<DocModuleBadge>(), badges.Select(b => b.Badge));
+        foreach (var (badge, html) in badges)
+            Assert.Equal($"<p>{html}</p>", Recorded(DocumentationMarkdownEmitter.BadgeText(badge)));
+    }
+
+    [Theory]
+    // An author's prose holds the text of a result, without the mark of the build.
+    [InlineData("_[proven]_", "<em>[proven]</em>")]
+    [InlineData("_[verified]_ and _[MARKverified]_", "<em>[verified]</em> and <span class=\"badge verified\">verified</span>")]
+    // Marked text that is no result keeps its text and loses the mark.
+    [InlineData("_[MARKsampled(many)]_", "<em>[sampled(many)]</em>")]
+    [InlineData("`_[MARKverified]_`", "<code>_[verified]_</code>")]
+    public void OnlyAResultTheBuildMarked_IsABadge(string markdown, string expected)
+    {
+        Assert.Equal($"<p>{expected}</p>", Page(markdown.Replace("MARK", Mark)));
+    }
+
+    [Fact]
+    public void WithoutAMark_NoTextIsABadge()
+    {
+        var html = DocRender.Html([TrulicParser.Parse("module Test.Empty")], [new("index", "Index", "_[verified]_\n", null)], buildTrust: null, "");
+
+        Assert.Equal("<p><em>[verified]</em></p>", html.Split('\n').Single(l => l.StartsWith("<p>", StringComparison.Ordinal) && l.Contains("verified", StringComparison.Ordinal)));
+    }
+
+    private const string Mark = "3f2a";
+
+    private static string Recorded(string label) => Page($"_[{Mark}{label}]_");
+
+    /// <summary>The one paragraph of an index page that holds <paramref name="markdown"/>.</summary>
+    private static string Page(string markdown)
+    {
+        var model = DocSystemBuilder.Build([TrulicParser.Parse("module Test.Empty")]).System;
+        var html = DocumentationHtmlEmitter.Emit(model, [new HtmlDocPage("index", "Index", markdown + "\n", null)], "", Mark);
+        var section = Between(html, "<section id=\"index\"", "</section>");
+        return section.Split('\n')[1];
     }
 
     [Theory]

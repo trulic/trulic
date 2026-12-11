@@ -30,6 +30,7 @@ Trulic is technical, and a reviewer reads many changes in a day. Write each text
 - **Proof stays where it is checked.** Suite counts, run logs and lists of passed cases stay in the validation record. CI runs them again. For a regression fix, the PR names the test that proves the fix and says that the test failed before the fix. For another edit, the PR names the check that fits it (see **Testing guidelines**). Each PR names each check that CI does not run.
 - **Budgets.** Problem: one paragraph and its example. Solution: one paragraph or a maximum of eight bullets, and its example. Each later section: a maximum of five lines. An issue: one screen and its reproduction. A review finding: one sentence for the claim, one for the evidence, and one for the fix. The [review guide](docs/agents/review.md) says what the evidence holds.
 - **Test each sentence.** If a reader who has the diff and the linked issue learns nothing from the sentence, delete it.
+- **Use the Trulic brand in each report.** A report that an agent or the toolchain generates as a page, a chart, or a document uses the palette and the hue jobs in the [brand guide](docs/brand/README.md). Show the Trulic logo where the format can hold an image: `logo.svg` on a light background, `docs/brand/logo-dark.svg` on a dark one.
 - Leave out a section that has nothing to say. Do not write "none" or "N/A". The one exception is the "Nothing known" line under **Pull requests**.
 - Use the STE100 rules under **Pull requests** for all of these texts.
 

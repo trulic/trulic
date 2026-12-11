@@ -21428,6 +21428,23 @@
       },
       "Variants": []
     },
+    "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass": {
+      "Logic": "845dedb3017023ec",
+      "Rows": "e11edb8388659155",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Compiler.Docs.ClaimScopePolicy.Describe": {
       "Logic": "e87f0edc30e28808",
       "Rows": "9422a8c76c8e32c4",
