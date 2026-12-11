@@ -122,9 +122,13 @@ internal sealed class CoreProgram
 
     /// <summary>Lowers <paramref name="written"/> into a program, with each decorating transitions block folded in as the
     /// emitter folds it. <paramref name="modulePaths"/> names the file each module's rows report, as the emitted manifest
-    /// does.</summary>
+    /// does. A module that <paramref name="typed"/> holds is bound over the typing that analysis already did; every other
+    /// module is bound and typed as the emitter binds it.</summary>
     public static CoreProgram Build(
-        IReadOnlyList<ModuleDecl> written, IReadOnlyList<string> modulePaths, TrulicProjectConfig? config)
+        IReadOnlyList<ModuleDecl> written,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        ModuleAnalysisSet? typed = null)
     {
         if (written.Count != modulePaths.Count)
             throw new ArgumentException("Each module needs one path.", nameof(modulePaths));
@@ -133,7 +137,9 @@ internal sealed class CoreProgram
         var lowered = new List<CoreProgramModule>(modules.Count);
         foreach (var module in modules)
         {
-            var bound = Hir.HirBinder.Bind(module, modules);
+            var bound = typed?.TryFor(module) is { } analysis
+                ? Hir.HirBinder.BindOver(module, analysis)
+                : Hir.HirBinder.Bind(module, modules);
             var core = CoreLowerer.Lower(bound);
             lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(module, config), modulePaths[lowered.Count])
             {

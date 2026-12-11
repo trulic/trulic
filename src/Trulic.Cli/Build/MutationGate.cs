@@ -39,6 +39,8 @@ internal static class MutationGate
         public void Advanced(MutationPhase phase) { first.Advanced(phase); second.Advanced(phase); }
 
         public void Assessed(MutationVariantResult result, TimeSpan spent) { first.Assessed(result, spent); second.Assessed(result, spent); }
+
+        public void EvaluatorUsed(MutationEvaluatorUse use) { first.EvaluatorUsed(use); second.EvaluatorUsed(use); }
     }
 
     public static MutationGateResult Run(

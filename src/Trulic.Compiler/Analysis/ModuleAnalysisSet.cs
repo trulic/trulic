@@ -49,6 +49,9 @@ internal sealed class ModuleAnalysisSet
         throw new ArgumentException("The module does not belong to this analysis run.", nameof(module));
     }
 
+    /// <summary>The analysis of <paramref name="module"/>, the same instance, if this run analyzed it.</summary>
+    internal ModuleAnalysis? TryFor(ModuleDecl module) => _byModule.TryGetValue(module, out var analysis) ? analysis : null;
+
     internal ModuleAnalysis? TryForName(string moduleName)
     {
         foreach (var kv in _byModule)

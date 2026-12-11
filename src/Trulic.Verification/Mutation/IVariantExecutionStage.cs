@@ -19,41 +19,8 @@ internal interface IVariantExecutionStage
         CancellationToken cancellationToken);
 }
 
-internal interface IVariantBatchStage
+internal sealed class ExecutionStageAdapter : IVariantExecutionStage
 {
-    IVariantBatch Prepare(
-        MutationScope scope,
-        Trulic.Compiler.Config.TrulicProjectConfig? config,
-        MetadataReference[] references,
-        IReadOnlyList<VariantBatchRequest> requests,
-        System.Threading.Tasks.ParallelOptions parallelOptions,
-        CancellationToken cancellationToken);
-}
-
-internal sealed record VariantBatchRequest(
-    int Id,
-    IReadOnlyList<ModuleDecl> AnalyzedModules,
-    IReadOnlySet<(string TargetFunction, string EntryName)> Selected,
-    string? MutatedModuleName = null);
-
-internal interface IVariantBatch : IDisposable
-{
-    bool Contains(int id);
-
-    ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken);
-}
-
-internal sealed class ExecutionStageAdapter : IVariantExecutionStage, IVariantBatchStage
-{
-    public IVariantBatch Prepare(
-        MutationScope scope,
-        Trulic.Compiler.Config.TrulicProjectConfig? config,
-        MetadataReference[] references,
-        IReadOnlyList<VariantBatchRequest> requests,
-        System.Threading.Tasks.ParallelOptions parallelOptions,
-        CancellationToken cancellationToken) =>
-        MutationSchemaStage.Prepare(scope, config, references, requests, parallelOptions, cancellationToken);
-
     public ExecutionStage.RunFragment Run(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,

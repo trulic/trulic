@@ -159,6 +159,8 @@ internal sealed partial class CoreInterpreter
         {
             if (CoreEvaluationRefusal.Within(ex) is { } inner)
                 throw inner;
+            if (IsEvaluatorFault(ex))
+                throw new CoreEvaluationRefusal($"the evaluator failed with {ex.GetType().Name}: {ex.Message}");
             VerificationContext.RecordException(ex);
             ctx.Unverified(ex.Message);
         }
@@ -167,6 +169,11 @@ internal sealed partial class CoreInterpreter
             VerificationContext.SetCurrent(null);
         }
     }
+
+    /// <summary>Whether <paramref name="exception"/> is a fault of the evaluator, not of the program it runs. Typed C# of
+    /// a checked program never throws these, so the evaluator refuses the row rather than report it unverified.</summary>
+    private static bool IsEvaluatorFault(Exception exception) =>
+        exception is InvalidCastException or NullReferenceException or KeyNotFoundException;
 
     private readonly Dictionary<CoreVerifyRow, string> _rowModules = new(ReferenceComparer<CoreVerifyRow>.Instance);
 

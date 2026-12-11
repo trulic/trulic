@@ -25,6 +25,10 @@ internal sealed record MutationRunOptions
     public IMutationProgress? Progress { get; init; }
 
     public bool IncludeHostCallEdges { get; init; }
+
+    /// <summary>Whether pure scopes run their variants on the Core-IR evaluator (ADR-0049). Off, every variant runs as
+    /// compiled C#.</summary>
+    public bool UseEvaluator { get; init; } = true;
 }
 
 internal sealed record MutationVariantResult(
@@ -45,6 +49,10 @@ internal sealed record MutationRunReport(
     public IReadOnlyList<string> CompiledModules { get; init; } = [];
 
     public IReadOnlyList<string> ExecutedRows { get; init; } = [];
+
+    /// <summary>How the run used the Core-IR evaluator.</summary>
+    public MutationEvaluatorUse Evaluator { get; init; } = MutationEvaluatorUse.None;
+
     public int DenominatorSize => Variants.Count(v => v.CountsInDenominator);
 
     public int DistinguishedCount => Variants.Count(v => v.CountsInDenominator

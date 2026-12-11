@@ -29,14 +29,17 @@ internal sealed class CoreEvaluator
 
     /// <summary>Lowers <paramref name="modules"/>, each read from the path at the same index of
     /// <paramref name="modulePaths"/>, into an evaluator. <paramref name="targetHashes"/> gives each row's entry the
-    /// logic hash of its target, as the emitted manifest does; without it the hash is 0.</summary>
+    /// logic hash of its target, as the emitted manifest does; without it the hash is 0. A module that
+    /// <paramref name="typed"/> holds, such as one of the analysis that checked <paramref name="modules"/>, is bound over
+    /// that typing instead of typed again.</summary>
     public static CoreEvaluator Build(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         CoreEvaluationBudget? budget = null,
-        IReadOnlyDictionary<string, ulong>? targetHashes = null) =>
-        new(CoreProgram.Build(modules, modulePaths, config), budget ?? new CoreEvaluationBudget(), targetHashes);
+        IReadOnlyDictionary<string, ulong>? targetHashes = null,
+        Analysis.ModuleAnalysisSet? typed = null) =>
+        new(CoreProgram.Build(modules, modulePaths, config, typed), budget ?? new CoreEvaluationBudget(), targetHashes);
 
     /// <summary>The lowered program the evaluator runs.</summary>
     public CoreProgram Program { get; }

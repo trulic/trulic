@@ -26,4 +26,9 @@ internal interface IMutationProgress
     void Advanced(MutationPhase phase);
 
     void Assessed(MutationVariantResult result, TimeSpan spent);
+
+    /// <summary>Reports how the run used the Core-IR evaluator, once its variants have run.</summary>
+    void EvaluatorUsed(MutationEvaluatorUse use)
+    {
+    }
 }
