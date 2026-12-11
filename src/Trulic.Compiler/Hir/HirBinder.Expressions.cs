@@ -263,7 +263,7 @@ internal sealed partial class HirBinder
             (receiverType, onCase) = caseCall;
         var callee = receiverType is not null && call.Target is QualifiedIdentifierExpr dotted
             && DottedReceiver(dotted, receiverType) is { } head
-            ? Register(new BoundMemberAccess(dotted, TypeOf(dotted), head, dotted.Parts[dotted.Parts.Count - 1], SymbolOf(dotted)))
+            ? Register(new BoundMemberAccess(dotted, TypeOf(dotted), head, dotted.Parts[dotted.Parts.Count - 1], MemberSymbolOf(dotted)))
             : BindExpr(call.Target);
         var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
         var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;
@@ -285,6 +285,11 @@ internal sealed partial class HirBinder
         return new BoundCall(call, OwnedType(type, target), callee, arguments, Imported(target), receiver, receiverType);
     }
 
+    /// <summary>The symbol the last part of a dotted receiver call names. A built-in name spelled by the whole path, such
+    /// as <c>Zone.Utc.Text.contains</c>, names no built-in: the receiver's type owns the member.</summary>
+    private BoundSymbol? MemberSymbolOf(QualifiedIdentifierExpr dotted) =>
+        SymbolOf(dotted) is var symbol && symbol is BoundIntrinsicSymbol ? null : symbol;
+
     /// <summary><paramref name="symbol"/>, a declaration named through the qualifier an import gives its module, such as
     /// <c>R.Item</c>, as a declaration of the module the import names. The calling module's own imports decide what the
     /// qualifier names, whatever other module shares its spelling; an import of a module the analysis was not given
@@ -298,6 +303,26 @@ internal sealed partial class HirBinder
                 ? _analysis.Module.Imports.FirstOrDefault(import => ImportBindings.QualifiersOf(import).Contains(declaration.Module))?.ModulePath
                 : null);
         return named is null || named == declaration.Module ? symbol : declaration with { Module = named };
+    }
+
+    /// <summary>The value the first parts of a dotted name with no value at its head name: a case or an enum member,
+    /// such as <c>Color.Red</c> in <c>Color.Red.Text.Length</c>, or a built-in value, such as <c>Zone.Utc</c> in
+    /// <c>Zone.Utc.Text.Length</c>. Each part after it reads a member. Null when no prefix names a value.</summary>
+    internal static (int Parts, BoundSymbol Symbol, BoundType Type)? ValueRootOf(
+        QualifiedIdentifierExpr path, BoundFacts facts, ModuleAnalysis analysis)
+    {
+        if (facts.PathPrefixCaseOf(path.Location) is { } named)
+        {
+            var @case = new BoundVariantSymbol(named.Case.Owner, named.Case.Name);
+            var spelled = new QualifiedIdentifierExpr([.. path.Parts.Take(named.Parts)], path.Location);
+            if (WrittenErrorOwner(@case, spelled, analysis) is { } owner)
+                @case = @case with { Owner = owner };
+            return (named.Parts, @case, @case.Owner);
+        }
+        return path.Parts.Count >= 3
+            && HirReader.BuiltInValueOf(new QualifiedIdentifierExpr([path.Parts[0], path.Parts[1]], path.Location), analysis) is { } value
+                ? (2, new BoundIntrinsicSymbol(path.Parts[0] + "." + path.Parts[1]), value)
+                : null;
     }
 
     /// <summary>A call of a visible function on a case or an enum member written as one dotted name, such as
@@ -338,11 +363,12 @@ internal sealed partial class HirBinder
         if (head is not (BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
             or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol))
         {
-            // A case or an enum member named by every part but the last, such as `Color.Red.Describe()`.
-            if (count < 2 || _facts.PathPrefixCaseOf(dotted.Location) is not { } named || named.Parts != count)
+            // A case, an enum member or a built-in value that the first parts name, or a member read off one, such as
+            // `Color.Red.Describe()` or `Zone.Utc.Text.contains("U")`.
+            if (count < 2 || ValueRootOf(dotted, _facts, _analysis) is not { } root || root.Parts > count)
                 return null;
             var member = new QualifiedIdentifierExpr([.. dotted.Parts.Take(count)], start) { End = end };
-            return Register(new BoundPath(member, type, [.. member.Parts], head, new BoundVariantSymbol(named.Case.Owner, named.Case.Name)));
+            return Register(new BoundPath(member, type, [.. member.Parts], head, root.Parts == count ? root.Symbol : null));
         }
         if (count == 1)
         {

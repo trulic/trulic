@@ -350,6 +350,9 @@ name, and the prefix never participates in module identity (ADR-0014). Extern
 modules ignore the prefix (their bundled `impl "…"` C# pins the namespace). Two
 modules may share a resolved emit namespace as long as their emitted type names
 don't collide — a collision is refused with `TRULIC2045` at both declarations.
+Generated code reads the runtime's helpers from `Trulic.Runtime`, so a module
+whose emit namespace is `Trulic.Runtime` or lies under it, and a type named
+`Runtime` in namespace `Trulic`, is refused with `TRULIC2194`.
 
 The emit namespace is a *deployment* concern. To shape module **identity** from
 folder structure instead, use `module_names` (see [Module identity](#module-identity)).

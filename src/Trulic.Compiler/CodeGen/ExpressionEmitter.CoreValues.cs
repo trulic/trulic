@@ -103,7 +103,7 @@ internal sealed partial class ExpressionEmitSession
             CoreBlock { Statements.Length: 0, Result: { } result } => Value(result),
             CoreDecision decision => DecisionValue(decision),
             CoreOptionValue option => OptionReadValue(option),
-            CoreResultValue result => UnwrapAlias($"{ReceiverValue(result.Result)}.Value", result.AliasHops),
+            CoreResultValue result => $"{ReceiverValue(result.Result)}.Value",
             CoreResultError error => $"{ReceiverValue(error.Result)}.Error",
             CoreRejectionKind kind => $"{ReceiverValue(kind.Rejection)}.Kind",
             CoreNarrowed narrowed => Value(narrowed.Value),
@@ -203,13 +203,13 @@ internal sealed partial class ExpressionEmitSession
         }
     }
 
-    /// <summary>A built-in value written as a name, such as <c>Bytes.Empty</c> or <c>Integer.MaxValue</c>.</summary>
+    /// <summary>A built-in value written as a name, such as <c>Bytes.Empty</c> or <c>Zone.Utc</c>.</summary>
     private string? IntrinsicValueOf(CoreSymbolRef symbol)
     {
         var owner = BuiltInNameOf(symbol.Type);
         if (owner is null)
             return null;
-        return IntrinsicConstructorTable.IntrinsicValueDenotes(owner, symbol.Name) is { } denotes
+        return IntrinsicConstructorTable.BuiltInValueDenotes(owner, symbol.Name) is { } denotes
             ? denotes == "Bytes" ? EmittedTypeNames.TrulicBytes + ".Empty" : $"{Common.MapType(owner)}.{symbol.Name}"
             : null;
     }

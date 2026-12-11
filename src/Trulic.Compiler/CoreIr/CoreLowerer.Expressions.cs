@@ -173,15 +173,24 @@ internal sealed partial class CoreLowerer
             }
             return current;
         }
-        // A member of a case, such as `Code.Low.Message`, reads the case its prefix names.
-        if (path.Symbol is BoundMemberSymbol && path.Syntax is QualifiedIdentifierExpr dotted && path.Parts.Length >= 3)
+        if (path.Syntax is QualifiedIdentifierExpr dotted && path.Parts.Length >= 3)
         {
-            var member = path.Parts[path.Parts.Length - 1];
-            if (_module.PathPrefixCaseOf(dotted) is { } prefix && prefix.Parts == path.Parts.Length - 1)
+            // A member read off a case, an enum member or a built-in value, such as `Code.Low.Message` or
+            // `Zone.Utc.Text.Length`, reads the value its prefix names, then each member after it.
+            if (_module.PathValueRootOf(dotted) is { } valueRoot && valueRoot.Parts < path.Parts.Length)
             {
-                var @case = LowerSymbol(origin, null, prefix.Case.Name, prefix.Case);
-                return new CoreMember(origin, path.Type, @case, member);
+                var current = LowerSymbol(origin, valueRoot.Type, path.Parts[valueRoot.Parts - 1], valueRoot.Symbol);
+                for (var i = valueRoot.Parts; i < path.Parts.Length; i++)
+                {
+                    var declared = i == path.Parts.Length - 1
+                        ? path.Type
+                        : _module.PathPrefixTypeOf(dotted, i + 1)
+                            ?? (current.Type is { } holder ? _module.MemberTypeOf(holder, path.Parts[i]) : null);
+                    current = MemberRead(origin, declared, current, path.Parts[i]);
+                }
+                return current;
             }
+            var member = path.Parts[path.Parts.Length - 1];
             // A field of an example, such as `Subject.Sample.Items` or `D.Subject.Sample.Items` through an import's
             // alias, reads the example its root names, then each field after the root.
             if (path.Symbol is BoundMemberSymbol { ExampleOwner: { } exampleOwner })

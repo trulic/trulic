@@ -272,8 +272,8 @@ internal sealed record CorePayload(
 /// <summary>The value inside an option known to be <c>Some</c>.</summary>
 internal sealed record CoreOptionValue(CoreOrigin Origin, BoundType? Type, CoreExpr Option) : CoreExpr(Origin, Type);
 
-/// <summary>The success value of a result known to be ok, through <see cref="AliasHops"/> alias layers.</summary>
-internal sealed record CoreResultValue(CoreOrigin Origin, BoundType? Type, CoreExpr Result, int AliasHops) : CoreExpr(Origin, Type);
+/// <summary>The success value of a result known to be ok.</summary>
+internal sealed record CoreResultValue(CoreOrigin Origin, BoundType? Type, CoreExpr Result) : CoreExpr(Origin, Type);
 
 /// <summary>The rejection of a result known to be an error.</summary>
 internal sealed record CoreResultError(CoreOrigin Origin, BoundType? Type, CoreExpr Result) : CoreExpr(Origin, Type);
@@ -329,7 +329,6 @@ internal sealed record CoreHandling(
     BoundType? Success,
     BoundType? Errors,
     ImmutableArray<string> Kinds,
-    int SuccessAliasHops,
     bool SubjectEmits,
     ImmutableArray<CoreHandling> Owners);
 

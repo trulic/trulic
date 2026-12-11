@@ -434,6 +434,8 @@ public static class DiagnosticCodes
 
     public const string RecursiveGenericGrowth = "TRULIC2193";
 
+    public const string ReservedEmitNamespace = "TRULIC2194";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

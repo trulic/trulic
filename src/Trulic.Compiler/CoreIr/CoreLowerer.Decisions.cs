@@ -49,7 +49,7 @@ internal sealed partial class CoreLowerer
     private CoreHandling HandlingOf(RejectionHandling handling) => new(
         _analysis.BindType(handling.Success),
         _analysis.BindTypeIn(handling.Errors, handling.ErrorsModule) ?? _analysis.BindType(handling.Errors),
-        [.. handling.Kinds], handling.SuccessAliasHops, handling.SubjectEmits,
+        [.. handling.Kinds], handling.SubjectEmits,
         handling.Owners is { Count: > 0 } owners ? [.. owners.Select(HandlingOf)] : []);
 
     /// <summary>An arm of a <c>match</c> over a rejecting call: a wildcard takes every result, a value arm tests the
@@ -65,7 +65,7 @@ internal sealed partial class CoreLowerer
         CoreExpr inner;
         if (valueArm)
         {
-            inner = new CoreResultValue(origin, handling.Success, result, handling.SuccessAliasHops);
+            inner = new CoreResultValue(origin, handling.Success, result);
         }
         else
         {
