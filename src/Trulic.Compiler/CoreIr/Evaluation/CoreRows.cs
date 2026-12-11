@@ -202,7 +202,7 @@ internal sealed partial class CoreInterpreter
                 var at = _program.Declaration(module.Name, judged.OwnerName)?.Decl ?? throw Refuse($"the example owner {judged.OwnerName} has no core IR");
                 _ = ExampleValue(owner, example.Name, at, new Frame(module, 1));
             }
-            catch (Exception thrown) when (thrown is not CoreEvaluationRefusal)
+            catch (Exception thrown) when (thrown is not CoreEvaluationRefusal && !VerificationContext.IsOperationalFailure(thrown))
             {
                 // The emitted example is a static field: what it throws reaches the run as its type initializer's failure.
                 throw Refuse($"the example {judged.OwnerName}.{example.Name} throws when its type is first used");

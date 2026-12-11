@@ -65,6 +65,7 @@ internal sealed class CoreEvaluator
     /// budget.</exception>
     public object? Call(string module, string function, object?[] arguments, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var target = Program.Function(module, function)
             ?? throw new CoreEvaluationRefusal($"the function {module}.{function} has no core IR");
         Budget.Reset();
