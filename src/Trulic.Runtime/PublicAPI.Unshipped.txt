@@ -436,6 +436,7 @@ Trulic.Runtime.Rational.Equals(Trulic.Runtime.Rational other) -> bool
 override Trulic.Runtime.Rational.Equals(object? obj) -> bool
 override Trulic.Runtime.Rational.GetHashCode() -> int
 Trulic.Runtime.Rational.CompareTo(Trulic.Runtime.Rational other) -> int
+Trulic.Runtime.Rational.CompareTo(object? obj) -> int
 static Trulic.Runtime.Rational.operator ==(Trulic.Runtime.Rational left, Trulic.Runtime.Rational right) -> bool
 static Trulic.Runtime.Rational.operator !=(Trulic.Runtime.Rational left, Trulic.Runtime.Rational right) -> bool
 static Trulic.Runtime.Rational.operator +(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> Trulic.Runtime.Rational
