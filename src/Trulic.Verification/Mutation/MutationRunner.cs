@@ -1365,7 +1365,7 @@ internal sealed class MutationRunner : IMutationRunner
             MutationOutcomePolicy.CountsInDenominator(outcome),
             equivalenceAssessment);
 
-    private static Trulic.Compiler.Config.TrulicProjectConfig? VariantAnalysisConfig(
+    internal static Trulic.Compiler.Config.TrulicProjectConfig? VariantAnalysisConfig(
         Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
         if (config?.ModuleNames is null
