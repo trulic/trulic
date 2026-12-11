@@ -227,13 +227,13 @@ internal sealed class MutationProgressDisplay
     {
         MutationPhase.Prepare => "preparing",
         MutationPhase.Lookup => "looking up",
-        MutationPhase.Compile => "checking",
+        MutationPhase.Check => "checking",
         MutationPhase.Execute => "running",
         MutationPhase.Assess => "assessing",
         _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, null),
     };
 
-    private static string Unit(MutationPhase phase) => phase == MutationPhase.Compile ? "scope(s)" : "variant(s)";
+    private static string Unit(MutationPhase phase) => phase == MutationPhase.Check ? "scope(s)" : "variant(s)";
 
     internal static string HeartbeatLine(MutationProgressSnapshot snapshot, MutationPhaseProgress phase)
     {

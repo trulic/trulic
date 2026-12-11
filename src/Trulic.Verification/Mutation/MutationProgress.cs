@@ -10,7 +10,8 @@ internal enum MutationPhase
 
     Lookup,
 
-    Compile,
+    /// <summary>Runs each pure scope's baseline rows on the Core-IR evaluator and compares them with the emitted C# (ADR-0049).</summary>
+    Check,
 
     Execute,
 

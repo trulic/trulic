@@ -19,7 +19,7 @@ namespace Trulic.Benchmarks;
 /// <summary>
 /// Larger-workspace live editor mutation benchmarks over the full root system
 /// (<c>src/</c>, <c>examples/</c>, <c>stdlib/</c>) for each edit class (#1463).
-/// Records every stage — plan, baseline rows, prepare, cache lookup, compile,
+/// Records every stage — plan, baseline rows, prepare, cache lookup, evaluator check,
 /// execute, and publish — and verifies that pure edits reuse the warm driver's
 /// instrumented baseline with zero second baseline compile.
 /// </summary>
@@ -40,7 +40,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
 
     /// <summary>
     /// Runs every edit class once (after setup) and prints the 7-stage timing
-    /// breakdown (plan, baseline rows, prepare, cache lookup, compile, execute,
+    /// breakdown (plan, baseline rows, prepare, cache lookup, evaluator check, execute,
     /// publish) as a Markdown table.
     /// </summary>
     internal static async Task<int> PrintStageBreakdownAsync()
@@ -60,7 +60,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
         await Console.Error.WriteLineAsync($"[{sw.Elapsed.TotalSeconds:F1}s] Done.").ConfigureAwait(false);
 
         await Console.Out.WriteLineAsync(
-            "| Edit class | Warm driver | Baseline loads | Compiled modules | Rows | Plan ms | Baseline ms | Prepare ms | Cache ms | Compile ms | Execute ms | Publish ms | Total ms |")
+            "| Edit class | Warm driver | Baseline loads | Compiled modules | Rows | Plan ms | Baseline ms | Prepare ms | Cache ms | Check ms | Execute ms | Publish ms | Total ms |")
             .ConfigureAwait(false);
         await Console.Out.WriteLineAsync(
             "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
@@ -69,12 +69,12 @@ public class LiveEditorMutationBenchmarks : IDisposable
         foreach (var (name, record) in bench._stageRecords)
         {
             var t = record.Timings;
-            var total = t.PlanMs + t.BaselineRowsMs + t.PrepareMs + t.CacheLookupMs + t.CompileMs + t.ExecuteMs + t.PublishMs;
+            var total = t.PlanMs + t.BaselineRowsMs + t.PrepareMs + t.CacheLookupMs + t.CheckMs + t.ExecuteMs + t.PublishMs;
             var line = string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 "| {0} | {1} | {2} | {3} | {4} | {5:F2} | {6:F2} | {7:F2} | {8:F2} | {9:F2} | {10:F2} | {11:F2} | {12:F2} |",
                 name, record.UsedWarmDriver, record.BaselineLoadCount, record.CompiledModules.Count, record.ExecutedRows.Count,
-                t.PlanMs, t.BaselineRowsMs, t.PrepareMs, t.CacheLookupMs, t.CompileMs, t.ExecuteMs, t.PublishMs, total);
+                t.PlanMs, t.BaselineRowsMs, t.PrepareMs, t.CacheLookupMs, t.CheckMs, t.ExecuteMs, t.PublishMs, total);
             await Console.Out.WriteLineAsync(line).ConfigureAwait(false);
         }
         return 0;

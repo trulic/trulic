@@ -80,8 +80,8 @@ public sealed class MutationProgressDisplayTests : IDisposable
 
         _time.Advance(TimeSpan.FromSeconds(1));
         display.Tick();
-        _tally.PhaseStarted(MutationPhase.Compile, 1, cached: 0);
-        _tally.Advanced(MutationPhase.Compile);
+        _tally.PhaseStarted(MutationPhase.Check, 1, cached: 0);
+        _tally.Advanced(MutationPhase.Check);
         _tally.PhaseStarted(MutationPhase.Execute, 6, cached: 2);
         display.Tick();
         Advance(MutationPhase.Execute, 2);

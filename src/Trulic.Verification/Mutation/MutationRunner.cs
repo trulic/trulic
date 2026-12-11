@@ -181,11 +181,11 @@ internal sealed class MutationRunner : IMutationRunner
         if (_stage is ExecutionStageAdapter && options.UseEvaluator)
         {
             var pureScopes = scopes.Values.DistinctBy(scope => scope.Key).Where(scope => !hostCode[scope.Key]).ToList();
-            progress?.PhaseStarted(MutationPhase.Compile, pureScopes.Count, cached: 0);
+            progress?.PhaseStarted(MutationPhase.Check, pureScopes.Count, cached: 0);
             Parallel.ForEach(pureScopes, parallelOptions, scope =>
             {
                 trust[scope.Key] = MutationEvaluatorStage.CheckScope(baseline, scope, variantConfig, cancellationToken);
-                progress?.Advanced(MutationPhase.Compile);
+                progress?.Advanced(MutationPhase.Check);
             });
         }
         var evaluatorFallbacks = new ConcurrentQueue<string>();

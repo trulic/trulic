@@ -14,7 +14,7 @@ internal sealed record LiveMutationStageTimings(
     double BaselineRowsMs,
     double PrepareMs,
     double CacheLookupMs,
-    double CompileMs,
+    double CheckMs,
     double ExecuteMs,
     double AssessMs,
     double PublishMs);
