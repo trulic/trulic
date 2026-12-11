@@ -1,9 +1,13 @@
 ---
 status: accepted
 date: 2026-08-20
+amended: 2026-12-10
 ---
 
 # A call head is a spelling, not a call
+
+> **Amendment 2026-12-10 ([ADR-0048](0048-typed-hir-lowered-core-ir-and-runtime-internal-quarantine.md)).**
+> The UFCS rewrite (`UfcsRewriter`) and `VariantCallResolver` are deleted; every consumer reads written syntax and asks the Typed IR (`BoundModule.ReceiverFunctionCall`, `BoundFacts.RowSlotsOf`) or lowered Core IR.
 
 Trulic has no dedicated construction syntax. A head followed by parentheses
 parses to one AST node — `CallExpr` — no matter which construct the author
@@ -30,9 +34,9 @@ declaration, so it is answerable rather than declinable.
 
 A `CallExpr` also carries one more source spelling than the five: a UFCS or
 intrinsic call (`a.Sink(x)`) is a `CallExpr` over a `MemberAccessExpr`.
-`SemanticAnalyzer` runs its consumers over rewritten modules, so that spelling
-has been rewritten before any of the doors below see it — a consumer that runs
-BEFORE the rewriter must handle it itself.
+No rewrite lowers that spelling: every consumer sees it as written and asks the
+typing which function a receiver call names (`BoundModule.ReceiverFunctionCall`,
+[ADR-0048](0048-typed-hir-lowered-core-ir-and-runtime-internal-quarantine.md)).
 
 ADR-0013 chose *which* of the positional and named-record forms is legal at
 each payload arity. It did not say what a consumer should do when it meets one
@@ -90,7 +94,7 @@ Each door looks the spelling up rather than declining:
   `Binding/RowInputSlots` until then): `VerifyAssertion.TransitionHead()`
   identifies the synthesized head, and the pass pairs the row's inputs against
   the **entry** the row names and records each slot
-  (`TypedModule.RowSlotsOf`), which the rules, the manifest emitter and the
+  (`BoundFacts.RowSlotsOf`), which the rules, the manifest emitter and the
   sampler read.
 
 Where a door does decline, the decline is not free: these consumers uphold *if

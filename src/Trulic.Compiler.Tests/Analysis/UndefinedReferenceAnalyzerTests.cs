@@ -1288,7 +1288,7 @@ public class UndefinedReferenceAnalyzerTests
 
     /// <summary>
     /// The admitted half. A function whose first parameter takes the host is the
-    /// UFCS spelling the rewriter lowers, so <c>self.Summarize()</c> is a call
+    /// UFCS spelling of a call, so <c>self.Summarize()</c> is a call
     /// the arrow makes and not a name that resolves to nothing. Refusing it was
     /// the defect three rounds of hand-written predicates each reproduced from a
     /// different direction.
@@ -1841,9 +1841,9 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
-    public void PredicateFields_RetainTheirTypeBeforeAndAfterTheRewrite()
+    public void PredicateFields_RetainTheirAliasType()
     {
-        var original = TrulicParser.Parse("""
+        var module = TrulicParser.Parse("""
             module Test.FieldScope
             type Label: String
             type Marked: Label
@@ -1852,16 +1852,13 @@ public class UndefinedReferenceAnalyzerTests
               verify "field" { ("a") is { V.contains("a") } }
             { return Holder { V: Marked(V) }; }
             """);
-        foreach (var candidateModule in new[] { original, UfcsRewriter.RewriteModule(original, allModules: [original]) })
-        {
-            var candidateRoot = Assert.Single(Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(candidateModule),
-                candidate => candidate.PredicateSubject is not null);
-            Assert.Equal("Holder", candidateRoot.PredicateSubject!.Name);
-            var candidateAnalysis = ModuleAnalysis.Build(candidateModule, [candidateModule]);
-            var site = Assert.Single(Trulic.Compiler.Hir.HirReader.After.Collect(
-                candidateRoot, candidateAnalysis, node => node is CallExpr));
-            Assert.Equal("Marked", site.Types["V"].Name);
-        }
+        var root = Assert.Single(Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module),
+            candidate => candidate.PredicateSubject is not null);
+        Assert.Equal("Holder", root.PredicateSubject!.Name);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var site = Assert.Single(Trulic.Compiler.Hir.HirReader.After.Collect(
+            root, analysis, node => node is CallExpr));
+        Assert.Equal("Marked", site.Types["V"].Name);
     }
 
     [Fact]

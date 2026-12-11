@@ -255,9 +255,9 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// The UFCS spelling over a primitive receiver, which <c>UfcsRewriter</c>
-    /// lowers to a plain static call. The rule reads the same relation either
-    /// side of that lowering, so the analyzer answers before it and after it.
+    /// The UFCS spelling over a primitive receiver calls the function with the
+    /// receiver as its first argument, so the rule refuses it as it refuses
+    /// the plain call.
     /// </summary>
     [Fact]
     public void UfcsSpellingOverAPrimitiveReceiver_IsRefused()
@@ -507,8 +507,7 @@ public class CallCapabilityAnalyzerTests
     /// <summary>
     /// An intrinsic member call is the language's own operation, never a call
     /// to a declared function — <see cref="IntrinsicMemberCalls"/> owns the
-    /// vocabulary, and <c>UfcsRewriter</c> refuses to lower a user function
-    /// that shares one of those names.
+    /// vocabulary.
     /// </summary>
     [Fact]
     public void AnIntrinsicMemberCall_IsSilent()
@@ -1847,45 +1846,6 @@ public class CallCapabilityAnalyzerTests
         }
 
         return data;
-    }
-
-    /// <summary>
-    /// The rule reads the same relation on the raw AST and on the AST
-    /// <c>UfcsRewriter</c> produces. Running it on the wrong tier would change
-    /// which spellings it sees, and the primitive-receiver UFCS call is the
-    /// spelling that moves between them.
-    /// </summary>
-    [Fact]
-    public void TheRuleAnswersTheSameOnBothBinderTiers()
-    {
-        const string source = """
-            module Probe
-
-            contextual Read(n: Integer): Boolean
-              using [Moment]
-            {
-              return n > 0;
-            }
-
-            pure Pick(n: Integer): Integer
-            {
-              return match n.Read() {
-                true => 1
-                false => 2
-              };
-            }
-            """;
-
-        var raw = TrulicParser.Parse(source);
-        var rewritten = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules[0];
-
-        var onRaw = CallCapabilityAnalyzer.Analyze(raw, [raw]);
-        var onRewritten = CallCapabilityAnalyzer.Analyze(rewritten, [rewritten]);
-
-        Assert.Equal(
-            onRaw.Select(d => (d.Code, d.Message)).ToArray(),
-            onRewritten.Select(d => (d.Code, d.Message)).ToArray());
-        Assert.Single(onRaw);
     }
 
     /// <summary>

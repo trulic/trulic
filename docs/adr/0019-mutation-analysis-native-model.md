@@ -1,7 +1,7 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037; editor-only mutation projection superseded in part by ADR-0046)
 date: 2026-08-05
-amended: 2026-12-01
+amended: 2026-12-10
 ---
 
 # Mutation analysis measures distinguishing power natively
@@ -213,7 +213,7 @@ variant changed observable behavior.
 
 **Edits: a closed union, type-aware.** Edit operators form a closed union with
 one seam function into the AST's string operators (normalizing the dual
-`and`/`&&` spellings); applicability consults `Binding/ExpressionTypes` so
+`and`/`&&` spellings); applicability consults the typing pass (`Hir/HirTyping`, [ADR-0048](0048-typed-hir-lowered-core-ir-and-runtime-internal-quarantine.md)) so
 type-invalid edits are never generated. v1 catalog: relational, arithmetic,
 and boolean operator swaps; negation removal; rounding-mode flips on rounded
 division; rejection-kind substitution within the declared closed set;

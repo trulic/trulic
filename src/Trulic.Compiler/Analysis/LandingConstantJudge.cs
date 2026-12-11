@@ -86,7 +86,7 @@ internal static class LandingConstantJudge
                 Judge(((CallExpr)node).Arguments[0], called.Alias);
             switch (node)
             {
-                case ConstructExpr { OptionAliasWrap: false } construct
+                case ConstructExpr construct
                     when CheckedRecord.Of(analysis.Facts.TypeOf(construct), analysis) is { } built:
                     JudgeFields(construct, construct.Assignments, built, $"`{Excerpt(construct)}`");
                     break;
@@ -445,7 +445,7 @@ internal static class LandingConstantJudge
                 ListExpr list => new ListValue(list.Elements.Select(item => Evaluate(item, scope)).ToList()),
                 NoneExpr => new OptionValue(false, null),
                 SomeExpr { NoPayload: false } some => new OptionValue(true, Evaluate(some.Value, scope)),
-                ConstructExpr { OptionAliasWrap: false, Type.Name: not ("Map" or "Set" or "List") } construct
+                ConstructExpr { Type.Name: not ("Map" or "Set" or "List") } construct
                     when construct.Assignments.All(a => a.Path.Count == 1) =>
                     new RecordValue(FieldsOf(construct.Assignments)),
                 UnaryExpr { Operator: "-" } unary => Evaluate(unary.Operand, scope) switch

@@ -218,7 +218,7 @@ internal sealed class BoundModule
 
     /// <summary>The type of the value the first <paramref name="parts"/> parts of the dotted name
     /// <paramref name="path"/> name, such as the record <c>order</c> names in <c>order.Total</c>. The head is the name
-    /// in scope, so two names written at one place, as a rewrite writes them, keep their own types.</summary>
+    /// in scope at the path, so two names at one place keep their own types.</summary>
     public BoundType? PathPrefixTypeOf(QualifiedIdentifierExpr path, int parts) =>
         (parts == 1 && ScopeAt(path) is { } scope ? NamedType(scope, path.Parts[0]) : null)
         ?? Facts.PathPrefixTypeOf(path.Location, parts);

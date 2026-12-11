@@ -549,8 +549,7 @@ public sealed class HirBinderTests
     /// own typing.</summary>
     private static BoundModule BindParsed(string source) => HirBinder.Bind([TrulicParser.Parse(source)]).Single();
 
-    /// <summary>A call written on its receiver types as the function it applies, where the rewrite to <c>F(x)</c> used
-    /// to type it: a parameter whose type the caller spells another way, an option a presence test proves inside a
+    /// <summary>A call written on its receiver types as the function it applies: a parameter whose type the caller spells another way, an option a presence test proves inside a
     /// declaration check, and an enum member named by a dotted name.</summary>
     [Theory]
     [InlineData("""

@@ -1393,7 +1393,7 @@ public sealed partial class ConjectureSampler
 
         private AstNode? RecordDeclarationOfNode(ConstructExpr construct)
         {
-            if (_hir is null || _analysis is null || construct.OptionAliasWrap) return null;
+            if (_hir is null || _analysis is null) return null;
             if (_hir.TypeOf(construct) is { } typed
                 && _analysis.DeclarationOf(typed)?.Declaration is (ShapeDecl or EntityDecl) and var declared)
                 return declared;

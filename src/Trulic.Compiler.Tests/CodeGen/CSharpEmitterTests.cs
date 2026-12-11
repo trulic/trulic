@@ -1134,10 +1134,9 @@ public class CSharpEmitterTests
     [Fact]
     public void FunctionCheckClause_WithUfcsCall_LowersToStaticInvocation()
     {
-        // Regression: UfcsRewriter only walked FunctionDecl.Body and
-        // VerifyBlocks, so UFCS calls inside function-level check/reject
-        // clauses leaked into the emitted C# as raw member-access syntax
-        // that would not resolve against the generated static methods.
+        // A UFCS call inside a function-level check clause lowers to the
+        // static call, as one in the body does; raw member-access syntax
+        // would not resolve against the generated static methods.
         var output = EmitCombined("""
             module Test.Checks
 

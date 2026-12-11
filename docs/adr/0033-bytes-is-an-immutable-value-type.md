@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-09-04
+amended: 2026-12-10
 supersedes: 0020
 ---
 
@@ -99,7 +100,7 @@ report.
 **The receiver decides, and the binder types it.** An alias over `Bytes`
 carries the same members, so the lowering peels the alias wrapper — C# applies
 no user-defined conversion to an invocation's receiver, and a chain exceeds the
-one conversion a static helper's argument gets. `ExpressionTypes` types each
+one conversion a static helper's argument gets. The typing pass (`HirTyping`) types each
 member's result, so a member applied to another member's result knows its own
 receiver is still a byte string.
 

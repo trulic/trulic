@@ -1031,10 +1031,10 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
-    // UFCS — verify the rewrite produces runnable C#, not just
+    // UFCS — verify a receiver call emits runnable C#, not just
     // compilable C#. The `CodeGenCompilationTests` suite only checks
     // that emitted code compiles; these cases pin down argument order
-    // and that the rewrite fires inside nested AST positions.
+    // and receiver calls inside nested AST positions.
     // -----------------------------------------------------------------
 
     [Fact]
@@ -1077,10 +1077,9 @@ public class CodeGenExecutionTests
     [Fact]
     public void Ufcs_InsideConstructExpr_RunsCorrectly()
     {
-        // Regression guard for the ConstructExpr traversal gap: the
-        // rewriter must descend into `Box { Value: i.Triple() }` so
-        // that the emitted C# constructs the shape with the transformed
-        // value, not with a literal method call on an int.
+        // The receiver call inside `Box { Value: i.Triple() }` emits the
+        // static call, so the emitted C# constructs the shape with the
+        // computed value, not with a literal method call on an int.
         var asm = CompileToAssembly("""
             module Test.Ufcs
             shape Box { Value: Integer }

@@ -88,7 +88,7 @@ public class SiblingCallManifestE2ETests
     public void SiblingCall_NestedInArithmeticAndConstructFields_QualifiesEverywhere()
     {
         // The call sits under a BinaryExpr on the expected side and under a
-        // construct field on the input side — the rewrite must reach nested
+        // construct field on the input side — the manifest must qualify nested
         // positions, not only a top-level call.
         var entries = CompileManifest("""
             module Probe.SiblingNested
@@ -289,7 +289,7 @@ public class SiblingCallManifestE2ETests
     public void MatchArmBinding_NamedLikeASibling_IsNotReboundByTheRewrite()
     {
         // The arm binding `bump` is the payload (7) and `Bump` is the
-        // sibling, so the arm reads 8: the rewrite qualifies the call and
+        // sibling, so the arm reads 8: the manifest qualifies the call and
         // leaves the binding, where a rebound binding would not produce 8.
         var entries = CompileManifest("""
             module Probe.SiblingArmShadow

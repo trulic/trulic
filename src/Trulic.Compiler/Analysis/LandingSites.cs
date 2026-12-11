@@ -177,7 +177,7 @@ internal static class LandingSites
     {
         var built = node switch
         {
-            ConstructExpr { OptionAliasWrap: false } construct => analysis.Facts.TypeOf(construct),
+            ConstructExpr construct => analysis.Facts.TypeOf(construct),
             WithExpr with => analysis.Facts.TypeOf(with.Base),
             _ => null,
         };

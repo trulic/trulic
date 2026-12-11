@@ -368,8 +368,6 @@ public record TransitionArrow(
 
     public string? StatedRationale { get; init; }
 
-    public string? EnteredCase { get; init; }
-
     public IReadOnlyList<AstNode>? SourcePatterns { get; init; }
 
     public bool FromInit { get; init; }

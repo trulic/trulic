@@ -20,8 +20,6 @@ public record QualifiedIdentifierExpr(
 {
     public IReadOnlyList<TypeRef> HeadTypeArguments { get; init; } = [];
 
-    internal bool QualifiesABareName { get; init; }
-    internal bool ReRootedOnTheSubjectUnion { get; init; }
     internal IReadOnlyList<NameSpan>? PartSpans { get; init; }
 
     internal NameSpan? PartSpan(int index) =>
@@ -113,48 +111,7 @@ public record MatchExpr(
     AstNode Subject,
     IReadOnlyList<MatchArm> Arms,
     SourceLocation Location
-) : AstNode(Location)
-{
-    public bool SubjectIsBoolean { get; init; }
-
-    public bool SubjectIsScalar { get; init; }
-
-    internal object? CoverageDomain { get; init; }
-
-    internal object? EmissionSubjectType { get; init; }
-
-    internal int EmissionSubjectAliasHops { get; init; }
-
-    public RejectionHandling? Handling { get; init; }
-}
-
-public sealed record RejectionHandling(
-    TypeRef Success, TypeRef Errors, string? ErrorsModule, IReadOnlyList<string> Kinds)
-{
-    public int SuccessAliasHops { get; init; }
-
-    public string? ErrorsNamespace { get; init; }
-
-    public bool SubjectEmits { get; init; }
-
-    public IReadOnlyList<RejectionHandling>? Owners { get; init; }
-
-    public bool Equals(RejectionHandling? other) =>
-        other is not null
-        && Success == other.Success
-        && Errors == other.Errors
-        && string.Equals(ErrorsModule, other.ErrorsModule, System.StringComparison.Ordinal)
-        && string.Equals(ErrorsNamespace, other.ErrorsNamespace, System.StringComparison.Ordinal)
-        && System.Linq.Enumerable.SequenceEqual(Kinds, other.Kinds)
-        && SuccessAliasHops == other.SuccessAliasHops
-        && SubjectEmits == other.SubjectEmits
-        && (Owners is null
-            ? other.Owners is null
-            : other.Owners is not null && System.Linq.Enumerable.SequenceEqual(Owners, other.Owners));
-
-    public override int GetHashCode() =>
-        unchecked((Success.GetHashCode() * 397) ^ Errors.GetHashCode() ^ Kinds.Count ^ (SubjectEmits ? 1 : 0));
-}
+) : AstNode(Location);
 
 public record MatchArm(
     AstNode Pattern,
@@ -167,12 +124,7 @@ public record TableExpr(
     IReadOnlyList<AstNode> InputVars,
     IReadOnlyList<TableRow> Rows,
     SourceLocation Location
-) : AstNode(Location)
-{
-    internal IReadOnlyList<object?>? EmissionColumnTypes { get; init; }
-
-    internal IReadOnlyList<object?>? ColumnCoverageDomains { get; init; }
-}
+) : AstNode(Location);
 
 public record TableRow(
     IReadOnlyList<AstNode> Patterns,
@@ -188,15 +140,11 @@ public record ConstructExpr(
 {
     public bool TrailingComma { get; init; }
 
-    public bool OptionAliasWrap { get; init; }
-
     public bool Bare { get; init; }
 
     internal IReadOnlyList<FieldAssignment>? WrittenAssignments { get; init; }
 
     internal bool FromPath { get; init; }
-
-    internal bool HolderWrittenByTheRewrite { get; init; }
 }
 
 public record SomeExpr(

@@ -267,9 +267,16 @@ scalar-only. See [ADR-0036](docs/adr/0036-orderable-values-for-maps-and-sort.md)
 _Avoid_: comparability (when the language decision is meant), sortable type.
 
 **Module analysis set**:
-The per-run owner of full semantic analysis after UFCS rewriting. It builds one analysis for each rewritten module against the complete rewritten closure. It keys modules by object identity, so an original tree or a foreign instance cannot borrow an analysis. `ModuleAnalysisSetTests` holds the identity and closure contract.
+The per-run owner of full semantic analysis. It builds one analysis for each module of the run against the complete closure, and each analysis types its module once, so every pass over the set reads the same typing. It keys modules by object identity, so a foreign instance cannot borrow an analysis.
 
-`SemanticAnalyzer` gives each post-rewrite consumer the owned analysis for its module. `TemporalMemberAnalyzer` walks original source roots with the corresponding rewritten analysis, as `TemporalMemberAnalysisTierTests` checks. `BuiltInConstructorAnalyzer` and `BoundNames`, which the undefined-reference pass reaches, are the original-tree binder exceptions. They use `BuildWithoutCallReturnTypes`; `BinderTierIndependenceTests` checks that this tier preserves their precise and module-wide binder answers.
+`SemanticAnalyzer` gives each pass the owned analysis for its module. `BuiltInConstructorAnalyzer` and `BoundNames`, which the undefined-reference pass reaches, build a narrower analysis with `BuildWithoutCallReturnTypes`.
+
+**Typed IR**:
+The immutable, typed tree of a module (`Trulic.Compiler.Hir`, `BoundModule`) that keeps each domain construct as written and records what each node resolves to, its type and its implicit conversions. One typing pass per module builds it. Analysis, documentation, the language server and the SMT encoder read it. See [ADR-0048](docs/adr/0048-typed-hir-lowered-core-ir-and-runtime-internal-quarantine.md).
+_Avoid_: rewritten tree, typed table.
+
+**Core IR**:
+The typed IR lowered to explicit tests, bindings and state machines (`Trulic.Compiler.CoreIr`, `CoreModule`). It keeps no domain construct. Code generation writes every value of the emitted C# from it. See [ADR-0048](docs/adr/0048-typed-hir-lowered-core-ir-and-runtime-internal-quarantine.md).
 
 **`TRULICnnnn`**:
 A stable, append-only diagnostic code. Ranges: `1xxx` syntax, `2xxx` semantic, `3xxx` contract (verification obligations), `4xxx` config. Codes are never reused or renumbered — they are part of the user-facing contract via `trulic.json` and `.editorconfig`. See [docs/diagnostics.md](docs/diagnostics.md).
