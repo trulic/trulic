@@ -152,16 +152,209 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
     [Fact]
     public void EveryVariantOfAFixtureOfEntryRejectionsAndAComplexityCeiling_GetsTheDiagnosticsOfAFullAnalysis()
     {
-        var directory = Directory.CreateTempSubdirectory("trulic-incremental-parity-");
+        var parity = CompareFixture("""{ "complexity": { "max": 1 } }""", ("Entry.trulic", EntryFixture), ("Steps.trulic", CeilingFixture));
+        output.WriteLine(parity.Report);
+        Assert.True(parity.Mismatches.Count == 0, parity.Report);
+        Assert.True(parity.FullBecause.ContainsKey("Probe.Entry.Callee raises a kind at its entry"), parity.Report);
+    }
+
+    /// <summary>A shared module and one that imports it, with matches, a table, checks and rejections: the corpus the
+    /// single-function fast path this analysis replaced was compared over.</summary>
+    internal const string SharedFixture = """
+        module FastParity.Shared
+
+        type Rate: Decimal
+          check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be in [0, 1]")
+          verify "bounds" {
+            (0.0) == 0.0
+            (1.0) == 1.0
+            (-0.1) rejects InvalidRate
+          }
+
+        pure Clamp(x: Integer, lo: Integer, hi: Integer): Integer
+          verify "clamps" {
+            (5, 0, 10) == 5
+            (-1, 0, 10) == 0
+            (20, 0, 10) == 10
+          }
+        {
+          if (x < lo) {
+            return lo;
+          }
+          if (x > hi) {
+            return hi;
+          }
+          return x;
+        }
+        """;
+
+    internal const string AppFixture = """
+        module FastParity.App
+
+        import FastParity.Shared
+
+        union Tier {
+          Bronze
+          Silver
+          Gold
+        }
+
+        error QuoteError {
+          NegativeAmount
+        }
+
+        pure TierBonus(tier: Tier, qty: Integer): Integer
+          verify "bonuses" {
+            (Tier.Bronze, 1) == 0
+            (Tier.Silver, 2) == 10
+            (Tier.Gold, 3) == 30
+          }
+        {
+          return match tier {
+            Bronze => 0
+            Silver => Clamp(qty, 0, 10) * 5
+            Gold => Clamp(qty, 0, 10) * 10
+          };
+        }
+
+        pure ShippingTier(tier: Tier, amount: Integer): Integer
+          verify "table" {
+            (Tier.Bronze, 50) == 15
+            (Tier.Silver, 100) == 5
+            (Tier.Gold, 10) == 0
+          }
+        {
+          return table (tier, amount) {
+            (Gold, _) => 0
+            (Silver, >= 100) => 5
+            (Silver, _) => 10
+            (Bronze, >= 100) => 8
+            (_, _) => 15
+          };
+        }
+
+        pure QuotedBonus(tier: Tier, qty: Integer): Integer
+          rejects QuoteError
+          check qty >= 0 rejects QuoteError.NegativeAmount
+          verify "quoted" {
+            (Tier.Silver, 2) == 10
+            (Tier.Silver, -1) rejects QuoteError.NegativeAmount
+          }
+        {
+          return TierBonus(tier, qty);
+        }
+        """;
+
+    [Fact]
+    public void EveryVariantOfAnImportingFixture_GetsTheDiagnosticsOfAFullAnalysis()
+    {
+        var parity = CompareFixture("{}", ("Shared.trulic", SharedFixture), ("App.trulic", AppFixture));
+        output.WriteLine(parity.Report);
+        Assert.True(parity.Mismatches.Count == 0, parity.Report);
+        Assert.True(parity.Incremental > 10, parity.Report);
+    }
+
+    internal const string EdgeFixture = """
+        module FastParity.Edge
+
+        union Color {
+          Red
+          Green
+          Blue
+        }
+
+        pure Score(c: Color, x: Integer): Integer
+          verify "scores" {
+            (Color.Red, 1) == 1
+            (Color.Green, 1) == 2
+            (Color.Blue, 1) == 3
+          }
+        {
+          return match c {
+            Red => x
+            Green => x + 1
+            Blue => x + 2
+          };
+        }
+        """;
+
+    internal const string ReceiverFixture = """
+        module FastParity.Receiver
+
+        error E {
+          Bad
+        }
+
+        pure Risky(n: Integer): Integer
+          rejects E
+          verify "risky" {
+            (2) == 2
+            (-1) rejects E.Bad
+          }
+        {
+          if (n < 0) {
+            reject E.Bad;
+          }
+          return n;
+        }
+
+        pure Host(x: Integer): Integer
+          rejects E
+          verify "host" {
+            (2) == 2
+            (-1) rejects E.Bad
+          }
+        {
+          return Risky(x);
+        }
+        """;
+
+    /// <summary>Changes the generator does not make, written by hand: a match arm of another type, a match that loses
+    /// an arm, a call in a conditional position written plainly and as a receiver call, and a body that does not
+    /// type-check in a module over the complexity ceiling (which a module with such an error does not report).</summary>
+    [Theory]
+    [InlineData("Edge", "Score", "Green => x + 1", "Green => \"not-an-int\"", "{}")]
+    [InlineData("Edge", "Score", "    Blue => x + 2\n", "", "{}")]
+    [InlineData("Receiver", "Host", "  return Risky(x);", "  return if (x > 0) { Risky(x) } else { 0 };", "{}")]
+    [InlineData("Receiver", "Host", "  return Risky(x);", "  return if (x > 0) { x.Risky() } else { 0 };", "{}")]
+    [InlineData("Steps", "Branchy", "return a + b;", "return true;", """{ "complexity": { "max": 1 } }""")]
+    public void AHandWrittenChangeToOneBody_GetsTheDiagnosticsOfAFullAnalysis(
+        string fixture, string function, string find, string replace, string config)
+    {
+        var source = (fixture switch
+        {
+            "Edge" => EdgeFixture,
+            "Receiver" => ReceiverFixture,
+            _ => CeilingFixture,
+        }).Replace("\r\n", "\n", StringComparison.Ordinal);
+        Assert.Contains(find, source, StringComparison.Ordinal);
+        var directory = Directory.CreateTempSubdirectory("trulic-incremental-change-");
         try
         {
-            File.WriteAllText(Path.Combine(directory.FullName, "trulic.json"), """{ "complexity": { "max": 1 } }""");
-            File.WriteAllText(Path.Combine(directory.FullName, "Entry.trulic"), EntryFixture);
-            File.WriteAllText(Path.Combine(directory.FullName, "Ceiling.trulic"), CeilingFixture);
-            var parity = Compare(Path.Combine(directory.FullName, "trulic.json"));
-            output.WriteLine(parity.Report);
-            Assert.True(parity.Mismatches.Count == 0, parity.Report);
-            Assert.True(parity.FullBecause.ContainsKey("Probe.Entry.Callee raises a kind at its entry"), parity.Report);
+            var configPath = Path.Combine(directory.FullName, "trulic.json");
+            File.WriteAllText(configPath, config);
+            File.WriteAllText(Path.Combine(directory.FullName, "Fixture.trulic"), source);
+            var root = TrulicRoot.Open(configPath);
+            var absolute = root.Sources.Select(Path.GetFullPath).ToList();
+            var modules = SemanticAnalyzer.Analyze(
+                [TrulicParser.TryParse(source).Module!], root.Config, absolute, directory.FullName).Modules.ToList();
+            var analysisConfig = MutationRunner.VariantAnalysisConfig(root.Config);
+            var written = modules[0];
+            var before = written.Declarations.OfType<FunctionDecl>().Single(f => f.Name == function);
+            var after = TrulicParser.TryParse(source.Replace(find, replace, StringComparison.Ordinal)).Module!
+                .Declarations.OfType<FunctionDecl>().Single(f => f.Name == function);
+            var variant = written with
+            {
+                // Only the body changes, as in a variant the generator makes: the rest of the function is the one
+                // written.
+                Declarations = [.. written.Declarations.Select(d => ReferenceEquals(d, before) ? before with { Body = after.Body } : d)],
+            };
+
+            var changed = IncrementalAnalysis.Of(modules, analysisConfig, absolute, directory.FullName).Analyze(0, variant, out var because);
+            Assert.True(changed is not null, because);
+            var expected = SemanticAnalyzer.AnalyzeForMutation([variant], analysisConfig, absolute, directory.FullName).Diagnostics;
+            Assert.Contains(expected, d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Equal(Keys(expected).Order(StringComparer.Ordinal), Keys(changed!.Diagnostics).Order(StringComparer.Ordinal));
         }
         finally
         {
@@ -169,36 +362,15 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>No variant the generator makes gives a module an error below TRULIC3000, which turns off the
-    /// complexity ceiling for the module, so this change is written by hand: one body that does not type-check.</summary>
-    [Fact]
-    public void AChangeThatGivesItsModuleAnError_DropsTheModulesComplexityWarnings_AsAFullAnalysisDoes()
+    private static Parity CompareFixture(string config, params (string Name, string Source)[] files)
     {
-        var directory = Directory.CreateTempSubdirectory("trulic-incremental-ceiling-");
+        var directory = Directory.CreateTempSubdirectory("trulic-incremental-parity-");
         try
         {
-            var configPath = Path.Combine(directory.FullName, "trulic.json");
-            File.WriteAllText(configPath, """{ "complexity": { "max": 1 } }""");
-            File.WriteAllText(Path.Combine(directory.FullName, "Ceiling.trulic"), CeilingFixture);
-            var root = TrulicRoot.Open(configPath);
-            var paths = root.Sources.ToList();
-            var absolute = paths.Select(Path.GetFullPath).ToList();
-            var parsed = paths.Select(path => TrulicParser.TryParse(File.ReadAllText(path)).Module!).ToList();
-            var modules = SemanticAnalyzer.Analyze(parsed, root.Config, absolute, directory.FullName).Modules.ToList();
-            var config = MutationRunner.VariantAnalysisConfig(root.Config);
-            var written = modules[0];
-            var index = written.Declarations.ToList().FindIndex(d => d is FunctionDecl { Name: "Branchy" });
-            var broken = TrulicParser.TryParse(CeilingFixture.Replace("return a + b;", "return true;", StringComparison.Ordinal)).Module!
-                .Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Branchy");
-            var declarations = written.Declarations.ToList();
-            declarations[index] = ((FunctionDecl)declarations[index]) with { Body = broken.Body };
-            var variant = written with { Declarations = declarations };
-
-            var changed = IncrementalAnalysis.Of(modules, config, absolute, directory.FullName).Analyze(0, variant, out var because);
-            Assert.True(changed is not null, because);
-            var expected = SemanticAnalyzer.AnalyzeForMutation([variant], config, absolute, directory.FullName).Diagnostics;
-            Assert.Contains(expected, d => d.Severity == DiagnosticSeverity.Error && string.CompareOrdinal(d.Code, "TRULIC3000") < 0);
-            Assert.Equal(Keys(expected).Order(StringComparer.Ordinal), Keys(changed!.Diagnostics).Order(StringComparer.Ordinal));
+            File.WriteAllText(Path.Combine(directory.FullName, "trulic.json"), config);
+            foreach (var (name, source) in files)
+                File.WriteAllText(Path.Combine(directory.FullName, name), source);
+            return Compare(Path.Combine(directory.FullName, "trulic.json"));
         }
         finally
         {
