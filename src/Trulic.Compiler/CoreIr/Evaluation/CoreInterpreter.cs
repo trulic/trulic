@@ -365,7 +365,7 @@ internal sealed partial class CoreInterpreter
         {
             case LiteralKind.String:
                 if (type is not null && type != "String" && !IsTextLike(type))
-                    throw Refuse(literal, $"a text literal of a {type}");
+                    return TextLiteralScalar(type, literal.Value) ?? throw Refuse(literal, $"a text literal of a {type}");
                 return literal.Value;
             case LiteralKind.Integer or LiteralKind.Decimal when type is "Rational" or "Decimal":
                 return NumberAt(type, ExactDigits(literal.Value));
@@ -383,6 +383,18 @@ internal sealed partial class CoreInterpreter
     }
 
     private static bool IsTextLike(string type) => type is "String";
+
+    /// <summary>The value a text literal of the scalar <paramref name="type"/> parses to, as
+    /// <see cref="Naming.HostTypeMapping.EmitStringLiteralScalar"/> writes it in C#, or null.</summary>
+    private static object? TextLiteralScalar(string type, string text) => type switch
+    {
+        "Uuid" => new Guid(text),
+        "Instant" => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, HostInstantFormats.ParseStyles),
+        "LocalDateTime" => DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.None),
+        "Duration" => TrulicDuration.Parse(text),
+        "Collation" => Collation.For(text),
+        _ => null,
+    };
 
     private static object ParseWhole(string written, CoreNode at)
     {
@@ -449,6 +461,8 @@ internal sealed partial class CoreInterpreter
                 {
                     "Integer" when symbol.Name == "MaxValue" => long.MaxValue,
                     "Integer" when symbol.Name == "MinValue" => long.MinValue,
+                    "Bytes" when symbol.Name == "Empty" => TrulicBytes.Empty,
+                    "Uuid" when symbol.Name == "Empty" => Guid.Empty,
                     _ => throw Refuse(symbol, $"the built-in value {symbol.Name}"),
                 };
             default:
@@ -698,10 +712,24 @@ internal sealed partial class CoreInterpreter
             ? element
             : null;
 
+    /// <summary>A <c>Bytes</c> literal: each element is cast to a byte, and one out of range throws as in the
+    /// emitted C#.</summary>
+    private TrulicBytes BytesLiteral(CoreListLiteral list, Frame frame)
+    {
+        var content = new byte[list.Elements.Length];
+        for (var i = 0; i < content.Length; i++)
+        {
+            var element = list.Elements[i];
+            var value = element is CoreLiteral { Kind: LiteralKind.HexByte } hex ? ParseWhole(hex.Value, hex) : ScalarValue(element, frame);
+            content[i] = checked((byte)AsLong(value, element));
+        }
+        return TrulicBytes.From(content);
+    }
+
     private object? ListValue(CoreListLiteral list, BoundType? type, Frame frame)
     {
         if (BuiltInNameOf(type, frame.Analysis) == "Bytes")
-            throw Refuse(list, "a Bytes literal");
+            return BytesLiteral(list, frame);
         var element = ListElementOf(type, frame.Analysis);
         var items = new object?[list.Elements.Length];
         for (var i = 0; i < items.Length; i++)

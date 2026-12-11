@@ -28,7 +28,7 @@ internal sealed partial class CoreInterpreter
         var arguments = call.Arguments.RemoveAt(0);
         var owner = BuiltInNameOf(call.Owner, analysis) ?? BuiltInNameOf(receiverNode.Type, analysis);
         if (owner == "Bytes")
-            throw Refuse(call, $"the Bytes built-in {call.Name}");
+            return BytesMemberValue(call, receiverNode, arguments, frame);
         if (owner is not null && TemporalMembers.Of(owner, call.Name) is not null)
             throw Refuse(call, $"the temporal built-in {call.Name}");
         switch (call.Name)
@@ -107,8 +107,13 @@ internal sealed partial class CoreInterpreter
             }
             case "Flatten":
                 return TrulicList.From(AsList(value, call).SelectMany(inner => AsList(inner, call)).ToList());
-            case "toLower" or "toUpper":
-                throw Refuse(call, $"the locale-dependent {call.Name}");
+            case "toLower" or "toUpper" when arguments.Length == 1:
+            {
+                var text = Text(value, call);
+                if (Eval(arguments[0], frame) is not Locale locale)
+                    throw Refuse(call, $"the {call.Name} of a locale the evaluator does not hold");
+                return call.Name == "toLower" ? TrulicCase.ToLower(text, locale) : TrulicCase.ToUpper(text, locale);
+            }
             case "split":
             {
                 if (arguments.Length != 1)
@@ -290,14 +295,42 @@ internal sealed partial class CoreInterpreter
         return Eval(seed, frame);
     }
 
-    private TrulicList<object?> IntrinsicConstructorValue(CoreIntrinsicCall call, Frame frame)
+    private object? IntrinsicConstructorValue(CoreIntrinsicCall call, Frame frame)
     {
-        if (call.Name == "List.Repeat" && call.Arguments.Length == 2)
+        switch (call.Name, call.Arguments.Length)
         {
-            var item = Eval(call.Arguments[0], frame);
-            var count = AsLong(Eval(call.Arguments[1], frame), call);
-            return TrulicList.Repeat(item, count);
+            case ("List.Repeat", 2):
+            {
+                var item = Eval(call.Arguments[0], frame);
+                var count = AsLong(Eval(call.Arguments[1], frame), call);
+                return TrulicList.Repeat(item, count);
+            }
+            case ("Bytes.FromHex", 1):
+                return TrulicBytes.FromHex(Text(Eval(call.Arguments[0], frame), call));
+            case ("Bytes.FromString", 1):
+                return TrulicBytes.FromUtf8(Text(Eval(call.Arguments[0], frame), call));
+            default:
+                throw Refuse(call, $"the built-in constructor {call.Name}");
         }
-        throw Refuse(call, $"the built-in constructor {call.Name}");
+    }
+
+    /// <summary>A member of <c>Bytes</c>, as <see cref="BytesMembers"/> lists them.</summary>
+    private object? BytesMemberValue(CoreIntrinsicCall call, CoreExpr receiverNode, ImmutableArray<CoreExpr> arguments, Frame frame)
+    {
+        if (BytesMembers.Of(call.Name) is not { } member || member.Arity != arguments.Length)
+            throw Refuse(call, $"the Bytes built-in {call.Name}");
+        if (Eval(receiverNode, frame) is not TrulicBytes bytes)
+            throw Refuse(call, $"the Bytes built-in {call.Name} of a value that is not Bytes");
+        long Argument() => AsLong(ScalarValue(arguments[0], frame), call);
+        return call.Name switch
+        {
+            "Length" => (long)bytes.Length,
+            "get" => bytes.Get(Argument()),
+            "contains" => bytes.Contains(Argument()),
+            "take" => bytes.Take(Argument()),
+            "drop" => bytes.Drop(Argument()),
+            "Reverse" => bytes.Reverse(),
+            _ => throw Refuse(call, $"the Bytes built-in {call.Name}"),
+        };
     }
 }

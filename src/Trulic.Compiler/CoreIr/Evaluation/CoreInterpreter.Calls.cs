@@ -769,6 +769,8 @@ internal sealed partial class CoreInterpreter
         }
         if (Resolve(owner, frame.Analysis) is { AliasHops: > 0, Base.Identity: BoundTypeIdentity.BuiltIn } && construct.Payload.Length == 0)
             return InlineRejection(AliasOf(owner, construct), construct.Case);
+        if (construct.Payload.Length == 0 && BuiltInCase(owner, construct.Case, frame) is { } builtIn)
+            return builtIn;
         var union = UnionOf(owner, frame.Analysis, construct) ?? throw Refuse(construct, $"the case {construct.Case} of a built-in owner");
         var index = union.Variants.ToList().FindIndex(variant => variant.Name == construct.Case);
         if (index < 0)
@@ -838,11 +840,29 @@ internal sealed partial class CoreInterpreter
             var member = @enum.Members.FirstOrDefault(each => each.Name == name) ?? throw Refuse(at, $"{declared.Name} has no member {name}");
             return new EvaluatedEnum($"{declared.ModuleName}.{declared.Name}", @enum.Name, Qualified(found.Module, @enum.Name), member.Name, member.Value);
         }
+        if (BuiltInCase(owner, name, frame) is { } builtIn)
+            return builtIn;
         var union = UnionOf(owner, frame.Analysis, at) ?? throw Refuse(at, $"the member {name} of a built-in owner");
         var index = union.Variants.ToList().FindIndex(variant => variant.Name == name);
         if (index < 0 || union.Variants[index].Fields.Length > 0)
             throw Refuse(at, $"{union.Key} has no case {name} of no payload");
         return NewCase(union, index, []);
+    }
+
+    /// <summary>A case of no payload of a built-in union the runtime lays out (such as <c>Locale.Invariant</c>):
+    /// the static member the emitted C# names, or null.</summary>
+    private object? BuiltInCase(BoundType owner, string name, Frame frame)
+    {
+        if (BuiltInNameOf(owner, frame.Analysis) is not { } builtIn || !VariantDomains.IsBuiltInUnionName(builtIn))
+            return null;
+        var spelled = Naming.HostTypeMapping.MapType(builtIn);
+        const string global = "global::";
+        var type = typeof(Locale).Assembly.GetType(spelled.StartsWith(global, StringComparison.Ordinal) ? spelled.Substring(global.Length) : spelled);
+        if (type is null)
+            return null;
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+        var value = type.GetField(name, flags)?.GetValue(null) ?? type.GetProperty(name, flags)?.GetValue(null);
+        return value is not null && type.IsInstanceOfType(value) ? value : null;
     }
 
     // ── Examples ────────────────────────────────────────────────────────────────────────────────────────────────

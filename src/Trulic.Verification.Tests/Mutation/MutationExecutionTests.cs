@@ -247,17 +247,18 @@ public sealed class MutationExecutionTests : IDisposable
     [Fact]
     public void ARowTheEvaluatorRefuses_SendsItsVariantsToCompiledCSharp_AndTheRunSaysWhy()
     {
-        // The evaluator does not run a locale case fold, so it refuses the scope's rows, and their variants run as compiled C#.
+        // The evaluator holds no Date (its host has none), so it refuses the scope's rows, and their variants run as
+        // compiled C#.
         const string lower = """
             module Probe.EvalLower
 
-            pure Size(text: String): Integer
+            pure Size(day: Date): Integer
               verify "size" {
-                ("AB") == 2
-                ("abc") == 3
+                ("2026-01-02") == 2
+                ("2026-01-03") == 3
               }
             {
-              if (text.toLower(Locale.Invariant) == text) {
+              if (day.Day == 3) {
                 return 3;
               }
               return 2;
