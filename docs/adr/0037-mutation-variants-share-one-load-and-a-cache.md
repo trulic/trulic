@@ -6,7 +6,8 @@ amended: 2026-11-02
 
 > **Superseded in part 2026-12-11 ([ADR-0049](0049-core-ir-evaluator.md), #1649).** A variant of a pure scope runs on
 > the Core-IR evaluator, not as compiled C#. Mutant schemata (`MutationSchema`, `MutationSchemaStage`), the
-> `IVariantBatchStage` seam and the single-function analysis fast path are deleted. A variant the evaluator does not run,
+> `IVariantBatchStage` seam and the single-function analysis fast path are deleted; an incremental analysis that gives the
+> diagnostics of a full one replaces the fast path. A variant the evaluator does not run,
 > and every variant of a scope with host code, runs as compiled C# through `IncrementalVariantRunner`. The outcome cache
 > below stays as written.
 
