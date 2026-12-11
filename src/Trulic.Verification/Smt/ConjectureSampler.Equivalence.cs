@@ -457,22 +457,6 @@ public sealed partial class ConjectureSampler
             .FirstOrDefault(kind => string.Equals(kind.Identity, identity, StringComparison.Ordinal));
     }
 
-    private static string? RowRejectionIdentity(
-        FunctionDecl function, ModuleAnalysis analysis, string? aliasOwner, AstNode rejection)
-    {
-        var declaring = DeclaringModuleOf(function, analysis);
-        var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
-        if (aliasOwner is null)
-            return RejectionForms.Resolve(rejection) is { } form
-                && RejectionHeads.Judge(form, RejectionChannels.Of(function, scope.Domains), scope)
-                    is { Verdict: HeadVerdict.Resolved, Kind: { } kind }
-                ? kind.Identity
-                : null;
-        if (declaring.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner) is not { } owner)
-            return null;
-        return AliasRejectionKinds.RowIdentity(rejection, AliasRejectionKinds.ChainOf(owner, declaring, analysis), scope);
-    }
-
     private static ModuleDecl DeclaringModuleOf(FunctionDecl function, ModuleAnalysis analysis) =>
         analysis.VisibleModules.FirstOrDefault(module =>
             module.Declarations.OfType<FunctionDecl>().Any(candidate => ReferenceEquals(candidate, function)))

@@ -95,10 +95,11 @@ internal sealed class SampleProgram
 
 /// <summary>
 /// One sampler run over the evaluator: the run context the evaluator records calls and branches on, and the observer
-/// that turns a failed check into the sampler's outcome. A failed check of a function at any depth stops the run with
-/// <see cref="SampleCheckRejectedException"/>; a failed landing a function carries stops it with
-/// <see cref="SampleLandingRejectedException"/>; a failed landing it does not carry throws on, and
-/// <see cref="LandingOf"/> reads where it failed.
+/// that turns a failed check into the sampler's outcome. A failed check of the enclosing function itself, or of a
+/// function that declares no rejection, stops the run with <see cref="SampleCheckRejectedException"/>; a failed
+/// landing the enclosing body carries stops it with <see cref="SampleLandingRejectedException"/>. A nested function
+/// that rejects returns its rejection, so its caller propagates it or a handling <c>match</c> takes it. A failed
+/// landing nothing carries throws on, and <see cref="LandingOf"/> reads where it failed.
 /// </summary>
 internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 {
@@ -186,15 +187,21 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 
     // ── ICoreRunObserver ────────────────────────────────────────────────────────────────────────────────────────
 
-    public void FunctionCheckFailed(CoreProgramFunction function, int clause, Func<object?> rejection) =>
-        throw new SampleCheckRejectedException(function, clause, rejection);
+    public void FunctionCheckFailed(CoreProgramFunction function, int clause, Func<object?> rejection)
+    {
+        if (!function.Rejects || (InEnclosingBody && string.Equals(function.Target, Enclosing, StringComparison.Ordinal)))
+            throw new SampleCheckRejectedException(function, clause, rejection);
+    }
 
     public void ValueCheckFailed(CoreValueCheckFailure failure) =>
         _landings[failure.Thrown] = new SampleLanding(failure, InEnclosingBody);
 
-    public void ValueCheckCarried(Exception thrown) =>
-        throw new SampleLandingRejectedException(LandingOf(thrown)?.Failure
-            ?? throw new InvalidOperationException("a carried landing that failed no observed check"));
+    public void ValueCheckCarried(Exception thrown)
+    {
+        if (_calls.Count == 0 || InEnclosingBody)
+            throw new SampleLandingRejectedException(LandingOf(thrown)?.Failure
+                ?? throw new InvalidOperationException("a carried landing that failed no observed check"));
+    }
 
     // ── IVerificationRunContext ─────────────────────────────────────────────────────────────────────────────────
 
@@ -257,11 +264,6 @@ internal sealed record SampleLanding(CoreValueCheckFailure Failure, bool InEnclo
     /// <summary>The landing failed outside every function body: in a binding, a <c>where</c>, or a row's own
     /// inputs or expected value.</summary>
     public bool OutsideBodies => Failure.Function is null;
-
-    /// <summary>What a landing that throws says: the value, the type and the check it fails.</summary>
-    public string Message =>
-        $"`{ConjectureSampler.Show(SampleValues.FromEvaluator(Failure.Value))}` lands as a {Failure.Type.Name} and fails "
-        + $"`{TrulicExpressionFormatter.Format(Failure.Check.Condition)}`, and the function does not carry that rejection, so the host throws";
 }
 
 /// <summary>A check of <see cref="Function"/> failed: the sample is outside its domain.</summary>
@@ -341,7 +343,12 @@ internal static class SampleValues
         long integer => new BigInteger(integer),
         int integer => new BigInteger(integer),
         EvaluatedAlias alias => FromEvaluator(alias.Value, program),
-        EvaluatedTypeUnion union => FromEvaluator(union.Value, program),
+        // An inline case of the union names itself; every type case is named by the case that holds it, since two
+        // type cases can hold equal values (two aliases of one base, or a member of another union).
+        EvaluatedTypeUnion { Value: EvaluatedCase @case } union when string.Equals(@case.Owner, union.Declaration, StringComparison.Ordinal) =>
+            FromEvaluator(@case, program),
+        EvaluatedTypeUnion union => new ConjectureSampler.VariantValue(
+            SimpleName(union.Declaration), union.CaseTag, [FromEvaluator(union.Value, program)!]),
         EvaluatedRejectionUnion union => FromEvaluator(union.Kind, program),
         EvaluatedRecord record => new ConjectureSampler.RecordValue(
             record.HostTypeName,
@@ -354,7 +361,9 @@ internal static class SampleValues
             @case.Values.Length == 0 ? null : [.. @case.Values.Select(each => FromEvaluator(each, program)!)]),
         EvaluatedInlineRejection inline => new ConjectureSampler.VariantValue(SimpleName(inline.Owner), inline.Variant),
         string => value,
-        TrulicMap<object, object?> => value,
+        Option<object?> { IsSome: true } option => Option.Some(FromEvaluator(option.Value, program)),
+        TrulicMap<object, object?> map => new ConjectureSampler.MapValue(
+            [.. map.Select(entry => KeyValuePair.Create(FromEvaluator(entry.Key, program)!, FromEvaluator(entry.Value, program)))]),
         IEnumerable items => items.Cast<object?>().Select(item => FromEvaluator(item, program)!).ToList(),
         _ => value,
     };
@@ -397,7 +406,7 @@ internal static class SampleDefects
     {
         DivideByZeroException => DefectKind.DivisionByZero,
         OverflowException or InvalidOperationException when FromExactConversion(raised) => DefectKind.NonRepresentableConversion,
-        OverflowException when FromHostNumber(raised) => DefectKind.NonRepresentableConversion,
+        OverflowException when FromHostNumber(raised) || FromBigInteger(raised) => DefectKind.NonRepresentableConversion,
         OverflowException => DefectKind.ArithmeticOverflow,
         _ => null,
     };
@@ -412,6 +421,10 @@ internal static class SampleDefects
         DefectKind.ArithmeticOverflow => "the result exceeds the Integer range",
         _ => raised.Message,
     };
+
+    /// <summary>An exact Rational's big numerator cast to an Integer: the evaluator's own Integer arithmetic is checked
+    /// <see cref="long"/> arithmetic, so a <see cref="BigInteger"/> narrowing is an exact conversion out of range.</summary>
+    private static bool FromBigInteger(Exception raised) => raised.TargetSite?.DeclaringType == typeof(BigInteger);
 
     private static bool FromExactConversion(Exception raised) => raised.TargetSite?.DeclaringType == typeof(Rational);
 

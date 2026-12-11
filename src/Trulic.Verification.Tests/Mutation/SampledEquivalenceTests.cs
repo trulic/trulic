@@ -112,6 +112,128 @@ public class SampledEquivalenceTests
         return new EquivalenceChecker(prover).Check(module, [module], variant, cancellationToken);
     }
 
+    // A rejection a handling match takes is the arm's value, not the caller's
+    // rejection: the two arms tell the variants apart at every n <= 0.
+    [Fact]
+    public void AHandledRejection_IsComparedThroughTheArmThatTakesIt()
+    {
+        const string source = """
+            module Probe.SampledHandled
+            error Fault { Low }
+            pure Inner(n: Integer): Integer
+              rejects Fault
+              check n > 0 rejects Fault.Low
+              verify "inner" {
+                (1) == 1
+                (0) rejects Fault.Low
+              }
+            {
+              return n;
+            }
+            pure Compute(n: Integer): Integer
+              verify "one" { (1) == 1 }
+            { BODY }
+            """;
+        var result = Check(source, "return match Inner(n) { Low => 0\n v => v };",
+            "return match Inner(n) { Low => 1\n v => v };", new RefusingProver());
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+    }
+
+    // Two variants that return the same value but emit different events are
+    // not equivalent.
+    [Fact]
+    public void EmittedEvents_TellTwoVariantsApart()
+    {
+        const string source = """
+            module Probe.SampledEvents
+            union Audit {
+              Approved
+              Denied
+            }
+            pure Compute(n: Integer): Integer
+              verify "one" { (1) == 1 emits [Audit.Denied] }
+            { BODY }
+            """;
+        var result = Check(source,
+            "if (n > 10) { emit Audit.Approved; } else { emit Audit.Denied; } return n;",
+            "if (n >= 10) { emit Audit.Approved; } else { emit Audit.Denied; } return n;", new RefusingProver());
+        Assert.NotEqual(EquivalenceVerdict.EquivalentBySampling, result.Verdict);
+    }
+
+    // Two cases of a type union that hold equal values are different values.
+    [Fact]
+    public void TypeUnionCases_ThatHoldEqualValues_AreDifferent()
+    {
+        const string source = """
+            module Probe.SampledTypeCases
+            type Dollars: Integer
+            type Cents: Integer
+            union Money(Dollars, Cents)
+            pure Compute(n: Integer): Money
+              verify "one" { (1) == Dollars(1) }
+            { BODY }
+            """;
+        var result = Check(source,
+            "if (n > 0) { return Dollars(n); } return Cents(n);",
+            "if (n >= 0) { return Dollars(n); } return Cents(n);", new RefusingProver());
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+    }
+
+    // An enum member held as a type case is a different value from the
+    // union's inline case of the same name.
+    [Fact]
+    public void AHeldEnumMember_DiffersFromTheInlineCaseOfItsName()
+    {
+        const string source = """
+            module Probe.SampledHeldEnum
+            enum Color { Off }
+            union Paint(Color) { Off }
+            pure Compute(n: Integer): Paint
+              verify "one" { (1) == Paint.Off }
+            { BODY }
+            """;
+        var result = Check(source,
+            "if (n > 0) { return Paint.Off; } return Color.Off;",
+            "if (n >= 0) { return Paint.Off; } return Color.Off;", new RefusingProver());
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+    }
+
+    [Theory]
+    [InlineData("Option<Integer>", "Some(1)", "if (n > 0) { return Some(n); } return None;", "if (n >= 0) { return Some(n); } return None;")]
+    [InlineData("Map<String, Integer>", "Map { \"a\": 1 }", "if (n > 0) { return Map { \"a\": 1 }; } return Map { \"a\": 2 };", "if (n >= 0) { return Map { \"a\": 1 }; } return Map { \"a\": 2 };")]
+    public void OptionAndMapResults_AreCompared(string type, string expected, string original, string replacement)
+    {
+        var source = """
+            module Probe.SampledContainers
+            pure Compute(n: Integer): TYPE
+              verify "one" { (1) == EXPECTED }
+            { BODY }
+            """.Replace("TYPE", type, StringComparison.Ordinal).Replace("EXPECTED", expected, StringComparison.Ordinal);
+        var result = Check(source, original, replacement, new RefusingProver());
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+        Assert.Equal(0, result.Sampling!.Lost);
+    }
+
+    // A function whose parameter has checks still gets the row that pins the
+    // difference.
+    [Fact]
+    public void ACheckedParameter_StillOffersTheRow()
+    {
+        const string source = """
+            module Probe.SampledCheckedParameter
+            error AmountError { Negative }
+            type Amount: Integer
+              check value >= 0 rejects AmountError.Negative
+            pure Compute(n: Amount): Integer
+              verify "zero" { (0) == 0 }
+            { BODY }
+            """;
+        var result = Check(source, "let raw: Integer = n; if (raw == 5) { return 1; } return 0;",
+            "let raw: Integer = n; return 0;", new RefusingProver());
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+        Assert.NotNull(result.Row);
+    }
+
     [Theory]
     [InlineData("100000000000000000000000000001.0")]
     [InlineData("0.00000000000000000000000000001")]

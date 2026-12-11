@@ -339,16 +339,28 @@ public sealed partial class ConjectureSampler
                     ar.Fields.TryGetValue(field, out var left) && br.Fields.TryGetValue(field, out var right)
                     && ValueEquals(left, right));
         if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
+        if (a is Trulic.Runtime.Option<object?> ao && b is Trulic.Runtime.Option<object?> bo)
+            return ao.IsSome == bo.IsSome && (!ao.IsSome || NullableEquals(ao.Value, bo.Value));
+        if (a is MapValue am && b is MapValue bm)
+            return am.Entries.Count == bm.Entries.Count
+                && am.Entries.All(left => bm.Entries.Any(right =>
+                    ValueEquals(left.Key, right.Key) && NullableEquals(left.Value, right.Value)));
         if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
             && a is not string && b is not string)
         {
             var left = ae.Cast<object?>().ToList();
             var right = be.Cast<object?>().ToList();
-            return left.Count == right.Count
-                && left.Zip(right, (x, y) => x is null ? y is null : y is not null && ValueEquals(x, y)).All(x => x);
+            return left.Count == right.Count && left.Zip(right, NullableEquals).All(x => x);
         }
-        return ValueCompare(a, b) == 0;
+        if (IsExactNumber(a) && IsExactNumber(b))
+            return ValueCompare(a, b) == 0;
+        // A time, a duration or another host value: the runtime's own equality.
+        return Equals(a, b);
     }
+
+    private static bool NullableEquals(object? a, object? b) => a is null ? b is null : b is not null && ValueEquals(a, b);
+
+    private static bool IsExactNumber(object value) => value is Trulic.Runtime.Rational or BigInteger or decimal or long or int;
 
     private static int ValueCompare(object a, object b)
     {
@@ -791,6 +803,13 @@ public sealed partial class ConjectureSampler
                 : Variant;
     }
 
+    /// <summary>A map value: its entries, compared regardless of order.</summary>
+    internal sealed record MapValue(IReadOnlyList<KeyValuePair<object, object?>> Entries)
+    {
+        public override string ToString() =>
+            $"Map {{ {string.Join(", ", Entries.Select(entry => $"{Show(entry.Key)}: {Show(entry.Value)}"))} }}";
+    }
+
     internal sealed record RecordValue(
         string TypeName, IReadOnlyDictionary<string, object> Fields, IReadOnlyList<string>? EqualityFields = null)
     {
@@ -830,33 +849,19 @@ public sealed partial class ConjectureSampler
 
 internal sealed class LandingThrewException : Exception
 {
-    public LandingThrewException(
-        CheckedType type, CheckClause check, object value, AstNode? site = null, bool inEnclosingBody = false)
+    public LandingThrewException(CheckedType type, CheckClause check, object value)
         : base($"`{ConjectureSampler.Show(value)}` lands as a {type.Name} and fails `{TrulicExpressionFormatter.Format(check.Condition)}`, "
             + "and the function does not carry that rejection, so the host throws")
     {
         Type = type;
         Check = check;
-        Site = site;
-        InEnclosingBody = inEnclosingBody;
     }
 
     public CheckedType Type { get; }
 
     public CheckClause Check { get; }
 
-    public AstNode? Site { get; }
-
-    /// <summary>Where the landing that threw is written.</summary>
-    public SourceLocation? At { get; private init; }
-
-    public bool InEnclosingBody { get; }
-
     /// <summary>The landing <paramref name="landing"/> failed in a body that does not carry it.</summary>
     internal static LandingThrewException Of(SampleLanding landing) =>
-        new(landing.Failure.Type, landing.Failure.Check, SampleValues.FromEvaluator(landing.Failure.Value) ?? "",
-            site: null, landing.InEnclosingBody)
-        {
-            At = landing.Failure.Site?.Origin.Location,
-        };
+        new(landing.Failure.Type, landing.Failure.Check, SampleValues.FromEvaluator(landing.Failure.Value) ?? "");
 }

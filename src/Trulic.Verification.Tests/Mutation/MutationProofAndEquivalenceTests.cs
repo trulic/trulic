@@ -2566,13 +2566,15 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             .Where(v => v.Variant.TargetFqn.EndsWith(".Classify", StringComparison.Ordinal)
                 && v.Variant.Op == MutationOp.RelationalSwap
                 && (v.Variant.Original == "<=" || v.Variant.Original == ">")
-                && v.EquivalenceAssessment?.Verdict == EquivalenceVerdict.EquivalentBySampling)
+                && v.EquivalenceAssessment is not null)
             .ToList();
 
         Assert.Equal(2, boundaryVariants.Count);
         Assert.All(boundaryVariants, variant =>
         {
-            var sampling = variant.EquivalenceAssessment!.Sampling;
+            Assert.Equal(EquivalenceVerdict.EquivalentBySampling, variant.EquivalenceAssessment!.Verdict);
+            Assert.Equal(MutationVariantOutcome.EquivalentBySampling, variant.Outcome);
+            var sampling = variant.EquivalenceAssessment.Sampling;
             Assert.NotNull(sampling);
             Assert.Equal(0, sampling.Lost);
             Assert.True(sampling.Compared > 0);

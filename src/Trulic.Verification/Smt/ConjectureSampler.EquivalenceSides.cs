@@ -113,7 +113,12 @@ public sealed partial class ConjectureSampler
                         result = outcome.Value;
                     }
                     if (_core.Emits && result is DomainOutcome<object?> emitted)
+                    {
+                        // The compared outcome holds no events, so a run that emits cannot be compared.
+                        if (emitted.Intents.Count > 0)
+                            return new(SubjectOutcomeKind.Unknown, "an emitted event");
                         result = emitted.Result;
+                    }
                     result = run.Evaluator.Settle(result, _core.Module.Analysis.BindType(
                         ExternContracts.ReturnsResult(_function) ? ExternContracts.GetSuccessType(_function) : _function.ReturnType), _core.Module);
                     return new(SubjectOutcomeKind.Returned, SampleValues.FromEvaluator(result, _program.Program)!);

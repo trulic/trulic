@@ -749,6 +749,53 @@ pure Zero(n: Integer): Integer
     // Unverified: the evaluator cannot run an unsupported construct.
     // ----------------------------------------------------------------------
 
+    // A rejection a handling match takes runs the arm: the arm's -1 fails the
+    // claim at every x <= 0.
+    [Fact]
+    public void Failed_WhenAHandlingArmBreaksTheClaim()
+    {
+        var r = Sample("""
+            module T
+            error Fault { Low }
+            pure Inner(x: Integer): Integer
+              rejects Fault
+              check x > 0 rejects Fault.Low
+              verify "inner" {
+                (1) == 1
+                (0) rejects Fault.Low
+              }
+            {
+              return x;
+            }
+            pure Outer(x: Integer): Integer
+              verify "non-negative" forall (x) { (x) >= 0 }
+            {
+              return match Inner(x) {
+                Low => -1
+                v => v
+              };
+            }
+            """);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+    }
+
+    // An exact Integer conversion of a value past the Integer range is a
+    // non-representable conversion, the defect the prover names.
+    [Fact]
+    public void Failed_WhenAnExactIntegerConversionLeavesTheRange()
+    {
+        var r = Sample("""
+            module T
+            pure Whole(d: Decimal): Integer
+              verify "whole" forall (d) { (d) == (d) }
+            {
+              return (d rounded Floor to 0).toIntegerExact();
+            }
+            """);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("non-representable conversion", r.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Unverified_WhenBodyCallsUnknownFunction()
     {
