@@ -133,7 +133,7 @@ internal sealed class CoreProgram
         if (written.Count != modulePaths.Count)
             throw new ArgumentException("Each module needs one path.", nameof(modulePaths));
         var modules = TransitionDecoration.Expand(written);
-        var lookup = CodeGen.CSharpEmitter.BuildModuleLookup(modules);
+        var lookup = ModuleVisibility.BuildModuleLookup(modules);
         var lowered = new List<CoreProgramModule>(modules.Count);
         foreach (var module in modules)
         {
