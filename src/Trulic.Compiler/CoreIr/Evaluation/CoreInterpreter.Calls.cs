@@ -630,7 +630,10 @@ internal sealed partial class CoreInterpreter
         return Eval(info.Core.Checks[index].Rejects, RecordCheckFrame(info, values));
     }
 
-    private EvaluatedRecord? UpdateValue(CoreRecordUpdate update, Frame frame)
+    /// <summary>An update of a record. A transition's next state records the line of each value it sets
+    /// (<paramref name="linesAtLeaves"/>) and runs the record's checks again on any re-check
+    /// (<paramref name="recheckAll"/>), as the emitted <c>__Rechecked()</c> does.</summary>
+    private EvaluatedRecord? UpdateValue(CoreRecordUpdate update, Frame frame, bool linesAtLeaves = false, bool recheckAll = false)
     {
         var receiver = Eval(update.Receiver, frame) as EvaluatedRecord
             ?? throw Refuse(update, "an update of a value that is no record");
@@ -641,13 +644,26 @@ internal sealed partial class CoreInterpreter
             var index = field.Field is null ? -1 : info.FieldNames.ToList().IndexOf(field.Field);
             if (index < 0)
                 throw Refuse(field, $"the record {info.Key} has no field {field.Field}");
-            var value = SetsAsIs(field.Value, field) ? Eval(field.Value, frame) : Rebuilt(field.Value, frame);
+            object? value;
+            if (SetsAsIs(field.Value, field))
+            {
+                if (linesAtLeaves)
+                    frame.Line = field.Value.Origin.Location.Line;
+                value = Eval(field.Value, frame);
+            }
+            else
+            {
+                value = Rebuilt(field.Value, frame, linesAtLeaves);
+            }
             values[index] = Settle(value, info.Core.Fields[index].Type, info.Module.Analysis);
         }
         var built = receiver.With(values);
         switch (update.Recheck.Failure)
         {
             case CoreCheckFailure.None:
+                return built;
+            case not CoreCheckFailure.None when recheckAll:
+                Guard(info, values);
                 return built;
             case CoreCheckFailure.RejectsToCaller when AcceptedAt(frame, CheckedType.OfRecord(info.Syntax), info.Module.Syntax) is { Count: > 0 } accepted:
                 try
@@ -677,7 +693,7 @@ internal sealed partial class CoreInterpreter
     };
 
     /// <summary>A field an update rebuilds in place: its lets bound, its landings cast, its nested update run.</summary>
-    private object? Rebuilt(CoreExpr core, Frame frame)
+    private object? Rebuilt(CoreExpr core, Frame frame, bool linesAtLeaves = false)
     {
         switch (core)
         {
@@ -687,12 +703,16 @@ internal sealed partial class CoreInterpreter
                     var let = (CoreLet)statement;
                     frame.Bind(let.Local, Eval(let.Value, frame));
                 }
-                return Rebuilt(result, frame);
+                return Rebuilt(result, frame, linesAtLeaves);
             case CoreLanding landing:
-                return Rebuilt(landing.Operand, frame);
+                return Rebuilt(landing.Operand, frame, linesAtLeaves);
+            case CoreRecordUpdate nested when linesAtLeaves:
+                return UpdateValue(nested, frame, linesAtLeaves, recheckAll: false);
+            case CoreListUpdate or CoreMapUpdate when linesAtLeaves:
+                throw Refuse(core, "a transition that updates an item of a collection");
             case CoreConversion { Conversion: BoundConversionKind.ToAlias } conversion:
             {
-                var inner = Rebuilt(conversion.Operand, frame);
+                var inner = Rebuilt(conversion.Operand, frame, linesAtLeaves);
                 if (conversion.Type is not { } alias || Resolve(alias, frame.Analysis) is not { } resolution)
                     return inner;
                 for (var i = resolution.AliasPath.Count - 2; i >= 0; i--)

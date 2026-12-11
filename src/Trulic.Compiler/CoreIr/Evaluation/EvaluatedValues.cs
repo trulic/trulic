@@ -417,3 +417,50 @@ internal static class EvaluatedText
             _ => value.ToString() ?? string.Empty,
         };
 }
+
+/// <summary>The rejection a transition returns, as the runtime's <c>TransitionRejection&lt;TState, TError&gt;</c>
+/// renders and names it: <c>NotAllowed</c> with the state and the transition, or <c>Rejected</c> with the author's
+/// error. Its full name states the type arguments the emitted type has, without the assemblies they load from.</summary>
+internal sealed class EvaluatedTransitionRejection : EvaluatedObject
+{
+    private EvaluatedTransitionRejection(string name, string stateType, string errorType, object? state, string? command, object? error)
+        : base(name, $"Trulic.Runtime.TransitionRejection`2+{name}[[{stateType}],[{errorType}]]")
+    {
+        State = state;
+        Command = command;
+        Error = error;
+    }
+
+    public static EvaluatedTransitionRejection NotAllowed(string stateType, string errorType, object? state, string command) =>
+        new("NotAllowed", stateType, errorType, state, command, null);
+
+    public static EvaluatedTransitionRejection Rejected(string stateType, string errorType, object? error) =>
+        new("Rejected", stateType, errorType, null, null, error);
+
+    public bool IsNotAllowed => Command is not null;
+
+    public object? State { get; }
+
+    public string? Command { get; }
+
+    private object? Error { get; }
+
+    /// <summary>The author's rejection, or null when the transition was not allowed.</summary>
+    public object? RejectedError => IsNotAllowed ? null : Error;
+
+    public override string ToString() =>
+        IsNotAllowed
+            ? $"NotAllowed({HostTypeNames.NameOf(State)}, {Command})"
+            : InvariantFormat.FormatValue(Error, null, CultureInfo.InvariantCulture);
+
+    public override bool Equals(object? obj) =>
+        obj is EvaluatedTransitionRejection other
+        && string.Equals(HostTypeFullName, other.HostTypeFullName, StringComparison.Ordinal)
+        && string.Equals(Command, other.Command, StringComparison.Ordinal)
+        && ValuesEqual(State, other.State)
+        && ValuesEqual(Error, other.Error);
+
+    public override int GetHashCode() => HashOf(IsNotAllowed ? State : Error);
+
+    public override int CompareTo(object? obj) => obj is EvaluatedTransitionRejection other ? CompareValues(ToString(), other.ToString()) : 1;
+}

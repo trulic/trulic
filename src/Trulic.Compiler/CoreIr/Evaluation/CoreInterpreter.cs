@@ -88,6 +88,9 @@ internal sealed partial class CoreInterpreter
         /// <summary>How a check reads a field of the record it checks, before the record exists.</summary>
         public Func<string, object?>? SelfField { get; set; }
 
+        /// <summary>The capabilities the body reads, by name.</summary>
+        public IReadOnlyDictionary<string, object?>? Capabilities { get; set; }
+
         /// <summary>The subject a row reads as <c>it</c>.</summary>
         public object? It { get; set; }
 
@@ -177,8 +180,10 @@ internal sealed partial class CoreInterpreter
                 return frame.Read(local.Local);
             case CoreSelf:
                 return frame.Self ?? throw Refuse(value, "`self` is read with no record");
-            case CoreCapabilityRef:
-                throw Refuse(value, "a capability is read");
+            case CoreCapabilityRef capability:
+                return frame.Capabilities is { } capabilities && capabilities.TryGetValue(capability.Name, out var given)
+                    ? given
+                    : throw Refuse(value, "a capability is read");
             case CoreSymbolRef symbol:
                 return SymbolValue(symbol, frame);
             case CoreMember member:

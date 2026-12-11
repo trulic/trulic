@@ -8,8 +8,9 @@ namespace Trulic.Compiler.CoreIr.Evaluation;
 
 /// <summary>
 /// The branch sites the evaluator records, numbered once over the whole program before it runs: each <c>if</c>,
-/// conditional, decision, guard, compound condition and check condition of a function's body or of a check owner, in
-/// a table keyed by the target the emitted C# keys it by (ADR-0049). The ids are the evaluator's own, not the
+/// conditional, decision, guard, compound condition and check condition of a function's body or of a check owner, and
+/// each guard, check, arrow and <c>otherwise</c> of a transition or a fact, in a table keyed by the target the emitted
+/// C# keys it by (ADR-0049). The ids are the evaluator's own, not the
 /// emitted code's: a row's branch path reads against the tables of the run that recorded it.
 /// </summary>
 internal sealed class CoreBranchSites
@@ -44,8 +45,14 @@ internal sealed class CoreBranchSites
                     case CoreTypeAlias { Checks.Length: > 0 } alias:
                         sites.Owner(CheckOwners.CheckTarget(module.Name, alias.Name), alias.Checks);
                         break;
-                    case CoreRecordDecl { Checks.Length: > 0 } record:
-                        sites.Owner(CheckOwners.CheckTarget(module.Name, record.Name), record.Checks);
+                    case CoreRecordDecl record:
+                        if (record.Checks.Length > 0)
+                            sites.Owner(CheckOwners.CheckTarget(module.Name, record.Name), record.Checks);
+                        if (record.Transitions is { } recordMachine)
+                            sites.Machine(module, recordMachine);
+                        break;
+                    case CoreUnion { Transitions: { } unionMachine }:
+                        sites.Machine(module, unionMachine);
                         break;
                     case CoreFunction function:
                         sites.Function($"{module.Name}.{function.Name}", function);
@@ -77,6 +84,90 @@ internal sealed class CoreBranchSites
             Walk(body.Block, table);
         }
         _tables[target] = table;
+    }
+
+    /// <summary>The sites of a <c>transitions</c> block, as <c>TransitionEmitter</c> records them: one table for each
+    /// transition and each <c>handles</c> group. A guard and a check are guard sites; an arrow and an <c>otherwise</c>
+    /// have one outcome each, at the arrow (or at the arrow its decorating transition projects) and at the
+    /// <c>otherwise</c>.</summary>
+    private void Machine(CoreProgramModule module, CoreStateMachine machine)
+    {
+        if (TransitionsOf(module.Syntax, machine.Owner) is not { } block
+            || machine.Operations.Length != block.Entries.Count
+            || machine.Facts.Length != block.Handles.Count)
+            return;
+        var host = $"{module.Name}.{machine.Owner}";
+        for (var i = 0; i < block.Entries.Count; i++)
+        {
+            var entry = block.Entries[i];
+            var operation = machine.Operations[i];
+            var table = new List<EmittedBranchSite>();
+            var projected = entry.Arrows.Any(arrow => arrow.Inherited)
+                ? TransitionOwners.ProjectedArrow(block, entry, entry.Arrows[0])
+                : null;
+            Arms(operation, entry.Arrows, projected, table);
+            if (operation.OtherwiseRejects is { } rejects && entry.OtherwiseRejects is { } otherwise)
+            {
+                var at = entry.OtherwiseLocation ?? otherwise.Location;
+                Outcome(operation, BranchSiteKind.Otherwise, at, otherwise.End, table);
+                Walk(rejects, table);
+            }
+            _tables[TransitionOwners.CommandTarget(host, block, entry)] = table;
+        }
+        for (var i = 0; i < block.Handles.Count; i++)
+        {
+            var group = block.Handles[i];
+            var dispatch = machine.Facts[i];
+            var table = new List<EmittedBranchSite>();
+            for (var k = 0; k < dispatch.Handlers.Length && k < group.Facts.Count; k++)
+                Arms(dispatch.Handlers[k].Operation, group.Facts[k].Arrows, projected: null, table);
+            _tables[TransitionOwners.FactTarget(host, group)] = table;
+        }
+    }
+
+    private void Arms(CoreOperation operation, IReadOnlyList<TransitionArrow> arrows, TransitionArrow? projected, List<EmittedBranchSite> table)
+    {
+        foreach (var arm in operation.Arms)
+        {
+            if (arm.ArrowIndex < 0 || arm.ArrowIndex >= arrows.Count)
+                continue;
+            var arrow = arrows[arm.ArrowIndex];
+            if (arm.Guard is { } guard)
+                GuardSite(guard, BranchSiteKind.Guard, table);
+            var source = arrow.Inherited && projected is not null ? projected : arrow;
+            Outcome(arm, BranchSiteKind.Arrow, source.Location, source.End, table);
+            foreach (var check in arm.Checks)
+            {
+                GuardSite(check.Condition, BranchSiteKind.Check, table);
+                Walk(check.Rejects, table);
+            }
+            Walk(arm.NextState, table);
+        }
+    }
+
+    private void Outcome(CoreNode node, BranchSiteKind kind, SourceLocation at, SourceLocation? end, List<EmittedBranchSite> table)
+    {
+        var id = _next++;
+        _sites[node] = id;
+        table.Add(new EmittedBranchSite(id, kind, at, [new BranchOutcome(0, at, end)]));
+    }
+
+    /// <summary>The <c>transitions</c> block of the declaration <paramref name="owner"/> of <paramref name="module"/>.</summary>
+    internal static TransitionsBlock? TransitionsOf(ModuleDecl module, string owner)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            var (name, block) = declaration switch
+            {
+                ShapeDecl shape => (shape.Name, shape.Transitions),
+                EntityDecl entity => (entity.Name, entity.Transitions),
+                UnionDecl union => (union.Name, union.Transitions),
+                _ => ((string?)null, (TransitionsBlock?)null),
+            };
+            if (block is not null && string.Equals(name, owner, System.StringComparison.Ordinal))
+                return block;
+        }
+        return null;
     }
 
     private void GuardSite(CoreExpr guard, BranchSiteKind kind, List<EmittedBranchSite> table)

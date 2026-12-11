@@ -124,7 +124,7 @@ internal sealed partial class CoreInterpreter
                     entries.Add(new CoreRowEntry(
                         syntax.Name, row, VerifyEntryNaming.EntryName(declName, block.Name, i, block.Assertions.Count), block.Name,
                         module.SourceFile, assertion.Location, target, HashOf(target),
-                        _ => throw Refuse("a row of transitions")));
+                        ctx => RunRow(ctx, row, assertion, frame => TransitionRow(ctx, module, declName, assertion, row!, frame))));
                 }
             }
         }
@@ -711,12 +711,18 @@ internal sealed partial class CoreInterpreter
         };
     }
 
+    /// <summary>A <c>rejects</c> row. <paramref name="errorOf"/> reads the author's error out of the rejection, as a
+    /// transition's row reads <c>RejectedError</c>; the rejection itself renders when it holds none.</summary>
     private void RejectsCheck(
         IVerificationRunContext ctx, Func<object?> call, AstNode written, CoreExpr rejects, string? declaredErrorType, ChannelSet? channels,
-        RejectionScope names, CoreProgramModule module, Frame frame)
+        RejectionScope names, CoreProgramModule module, Frame frame, Func<object?, object?>? errorOf = null)
     {
-        if (ErrorGuard(ctx, call, rejects) is not { } result)
+        if (ErrorGuard(ctx, call, rejects) is not { } guarded)
             return;
+        var error = errorOf is null ? guarded.Error : errorOf(guarded.Error);
+        string Actual() => errorOf is null
+            ? ActualRejection(error)
+            : HostTypeNames.NameOf(error) ?? guarded.Error?.ToString() ?? string.Empty;
         var target = channels is not null
             ? RejectionForms.ResolveTarget(written, channels, names)
             : RejectionForms.ResolveTarget(written, declaredErrorType, names);
@@ -733,18 +739,18 @@ internal sealed partial class CoreInterpreter
             var message = declaredErrorType is null
                 ? $"{spelled} is not a member of the error this call rejects with"
                 : $"{spelled} is not a member of {declaredErrorType}, the error this call rejects with";
-            var actual = declaredErrorType is null ? ActualRejection(result.Error) : $"{declaredErrorType}." + ActualRejection(result.Error);
+            var actual = declaredErrorType is null ? Actual() : $"{declaredErrorType}." + Actual();
             ctx.Fail(actual, spelled, message);
             return;
         }
         var form = target.Form;
         var domain = target.Domain!;
-        if (!IsKind(result.Error, domain, form.Variant))
+        if (!IsKind(error, domain, form.Variant))
         {
-            ctx.Fail(ActualRejection(result.Error), form.Variant);
+            ctx.Fail(Actual(), form.Variant);
             return;
         }
-        if (!PayloadHolds(ctx, form, domain, rejects, result.Error, domain.DeclaringModule!, frame))
+        if (!PayloadHolds(ctx, form, domain, rejects, error, domain.DeclaringModule!, frame))
             return;
         ctx.Pass();
     }

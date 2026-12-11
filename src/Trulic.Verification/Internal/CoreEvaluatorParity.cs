@@ -188,5 +188,14 @@ internal static class CoreEvaluatorParity
             ? null
             : string.Join(" | ", calls.Select(call => FormattableString.Invariant($"{call.Function}({string.Join(", ", call.Arguments)})[{string.Join(", ", call.Capabilities.Select(c => c.Name + "=" + c.Value))}]")
                 + FormattableString.Invariant($" checks={call.ChecksReached} body={call.BodyEntered} line={call.LastLine} exit={call.Exit} result={call.Result}")
-                + FormattableString.Invariant($" path={call.PathFrom}..{call.PathTo} parent={call.Parent} clause={call.CheckClause} rejection={call.RejectionType}")));
+                + FormattableString.Invariant($" path={call.PathFrom}..{call.PathTo} parent={call.Parent} clause={call.CheckClause} rejection={WithoutAssemblies(call.RejectionType)}")));
+
+    /// <summary>A type's full name without the assemblies its type arguments load from: an emitted generic rejection
+    /// names the in-process assembly of its run, which no other run shares.</summary>
+    internal static string? WithoutAssemblies(string? fullName) =>
+        fullName is null ? null : AssemblyQualifier.Replace(fullName, string.Empty);
+
+    private static readonly System.Text.RegularExpressions.Regex AssemblyQualifier = new(
+        @", [^\[\],]+, Version=[^\[\],]+, Culture=[^\[\],]+, PublicKeyToken=[^\[\],]+",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 }
