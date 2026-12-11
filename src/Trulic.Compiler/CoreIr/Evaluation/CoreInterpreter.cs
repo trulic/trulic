@@ -496,7 +496,7 @@ internal sealed partial class CoreInterpreter
         var at = Eval(index.Index, frame);
         return collection switch
         {
-            TrulicList<object?> list => list[checked((int)AsLong(at, index))],
+            TrulicList<object?> list => list[AsLong(at, index)],
             _ => throw Refuse(index, $"an index into a {Kind(collection)}"),
         };
     }
