@@ -561,7 +561,21 @@ internal sealed partial class CoreInterpreter
             }
             throw Refuse(decision, "a Boolean decision no arm of which matches");
         }
-        return StagedDecision(decision, frame, (body, f) => BranchAt(body, decision.Type, f));
+        return AtLocalResult(StagedDecision(decision, frame, (body, f) => BranchAt(body, decision.Type, f)), decision.Type, frame);
+    }
+
+    /// <summary>A value-position decision runs as a local function typed at its join: an arm that lands a
+    /// scalar alias the join does not carry gives up the alias layers there, so a later landing checks
+    /// them again, as in the emitted C#.</summary>
+    private object? AtLocalResult(object? value, BoundType? join, Frame frame)
+    {
+        if (value is not EvaluatedAlias || join is null || join.Identity is BoundTypeIdentity.BuiltIn { Name: "Result" }
+            || Resolve(join, frame.Analysis) is not { Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } } resolved)
+            return value;
+        var layers = 0;
+        for (var held = value; held is EvaluatedAlias alias; held = alias.Value)
+            layers++;
+        return layers > resolved.AliasHops ? UnwrapAlias(value, layers - resolved.AliasHops) : value;
     }
 
     // ── Tests ───────────────────────────────────────────────────────────────────────────────────────────────────

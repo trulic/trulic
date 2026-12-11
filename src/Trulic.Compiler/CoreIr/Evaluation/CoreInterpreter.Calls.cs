@@ -37,9 +37,7 @@ internal sealed partial class CoreInterpreter
     /// <summary>A call through the function's public entry: an entry-checked function walks its parameters first.</summary>
     internal object? InvokeEntry(CoreProgramFunction function, object?[] arguments, Frame? caller)
     {
-        if (function.EntryChecked)
-            throw Refuse($"a call through the entry of {function.Target}, which walks its parameters' checks");
-        return InvokeBody(function, arguments);
+        return function.EntryChecked ? InvokeCheckedEntry(function, arguments) : InvokeBody(function, arguments);
     }
 
     /// <summary>The binding id of each parameter and <c>let</c> of a function whose rows record bindings.</summary>
