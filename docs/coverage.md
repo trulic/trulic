@@ -311,9 +311,10 @@ generated from it
   whose domain no input passes
   (`OutcomeReachabilityTests.ClaimWhoseWhereExcludesEveryInput_ReachesNothing`).
 - A sampled claim (Z3 refused it and the sampler held) credits the outcomes
-  its samples ran, and nothing it did not run: the sampler's interpreter
-  records each `if` side, match arm and guard leaf it takes, named as the
-  emitted body's branch table names them
+  its samples ran, and nothing it did not run: the Core-IR evaluator
+  ([ADR-0049](adr/0049-core-ir-evaluator.md)) records each `if` side, match
+  arm and guard leaf the claim's own body takes, named as the emitted body's
+  branch table names them
   (`TrulicCoverageTests.SampledForallClaim_CreditsTheOutcomeItsSamplesRan_SampledOnly_OnAColdAndAWarmBuild`,
   `TrulicCoverageTests.SampledOutcomes_AreNamedAsTheEmittedBranchTableNamesThem`,
   and for a proof `OutcomeReachabilityTests.ProvenClaim_ReachesOneSideOfAnIfExpression_NumberedAsTheEmittedTableNumbersIt`).

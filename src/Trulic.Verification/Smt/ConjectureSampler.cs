@@ -21,7 +21,7 @@ public sealed partial class ConjectureSampler
     {
         Verified,   // No counter-example in any sample; reports evaluated case count and seed
         Failed,     // A sample produced a counter-example
-        Unverified, // Interpreter could not evaluate (out-of-scope construct)
+        Unverified, // The Core-IR evaluator could not run a sample (a form it refuses)
         Refused,    // Sampler declined; `Decline` says which of the four declines it was
     }
 
@@ -67,8 +67,7 @@ public sealed partial class ConjectureSampler
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(hir);
 
-        return RunGuarded(
-            seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount));
+        return RunGuarded(seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount));
     }
 
     internal static Result RunGuarded(ulong seed, Func<Result> core)
@@ -114,11 +113,7 @@ public sealed partial class ConjectureSampler
             : $"; {TruncationMarker} — the phase is {phaseCases} case(s) and this run reached "
               + $"{caseCount}, so some boundary tuples were never drawn";
 
-    internal static DefectKind? DefectOf(Exception escaped) => escaped switch
-    {
-        DefectException defect => defect.Kind,
-        _ => RuntimeDefects.KindOf(escaped),
-    };
+    internal static DefectKind? DefectOf(Exception escaped) => SampleDefects.KindOf(escaped);
 
     internal static Result EscapedSample(
         Exception escaped,
@@ -131,7 +126,7 @@ public sealed partial class ConjectureSampler
         ArgumentNullException.ThrowIfNull(escaped);
         return DefectOf(escaped) is { } kind
             ? new Result(Outcome.Failed,
-                $"defect ({kind.Label()}) {site}: {escaped.Message}{witness}",
+                $"defect ({kind.Label()}) {site}: {SampleDefects.Text(escaped, kind)}{witness}",
                 seed, counted ? casesRun : casesRun + 1)
             : new Result(Outcome.Unverified,
                 $"interpreter could not evaluate {site}: "
@@ -161,12 +156,11 @@ public sealed partial class ConjectureSampler
                     : Decline.BodylessTarget);
         }
 
-        var functionsByName = hir.Analysis.FunctionsByName;
         var (bindings, refusal) = ResolveBindings(conjecture, hir, seed);
         if (refusal is { } refused) return refused;
 
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
-        var interpreter = new Interpreter(enclosingFunction, functionsByName, hir);
+        var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir);
         var boundaries = bindings
             .Select(b => BoundariesFor(b.TypeName, b.AliasChecks))
             .ToList();
@@ -199,7 +193,7 @@ public sealed partial class ConjectureSampler
                     if (binding.Record is { } record)
                     {
                         var budget = RecordDrawBudget;
-                        if (DrawValue(record, rng, interpreter, ref budget) is { } value)
+                        if (DrawValue(record, rng, judge.Admits, ref budget) is { } value)
                             assignment[binding.Name] = value;
                         else
                             drawn = false;
@@ -223,7 +217,7 @@ public sealed partial class ConjectureSampler
                 continue;
             }
 
-            var verdict = JudgeCase(conjecture, enclosingFunction, hir, bindings, assignment, interpreter);
+            var verdict = judge.Judge(assignment);
             switch (verdict.Kind)
             {
                 case CaseKind.Excluded:
@@ -277,7 +271,7 @@ public sealed partial class ConjectureSampler
         return new Result(Outcome.Verified,
             $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example"
             + Excluded(filterUnevaluated, recordExhausted) + Truncated(phaseCases, caseCount),
-            seed, casesRun, Taken: interpreter.TakenInBody());
+            seed, casesRun, Taken: judge.Taken());
     }
 
     private static (List<DrawnBinding> Bindings, Result? Refusal) ResolveBindings(
@@ -332,196 +326,6 @@ public sealed partial class ConjectureSampler
 
     internal readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
 
-    private static CaseVerdict JudgeCase(
-        ForallBlock conjecture,
-        FunctionDecl enclosingFunction,
-        BoundModule hir,
-        List<DrawnBinding> bindings,
-        Dictionary<string, object> assignment,
-        Interpreter interpreter)
-    {
-        var counted = false;
-        try
-        {
-            try
-            {
-                if (!SatisfiesAliasChecks(bindings, assignment, interpreter))
-                    return new(CaseKind.Excluded, Counted: false);
-                if (conjecture.Where is not null)
-                {
-                    var w = interpreter.Eval(conjecture.Where, assignment);
-                    if (w is not bool wb || !wb) return new(CaseKind.Excluded, Counted: false);
-                }
-            }
-            catch (Exception filterEscape) when (DefectOf(filterEscape) is not null)
-            {
-                return new(CaseKind.FilterUnevaluated, Counted: false);
-            }
-
-            counted = true;
-            var anyRowEvaluated = false;
-            foreach (var assertion in conjecture.Assertions)
-            {
-                bool holds;
-                try
-                {
-                    interpreter.BeginJudgedRun();
-                            holds = EvaluateAssertion(assertion, enclosingFunction, hir, assignment, interpreter);
-                }
-                catch (SampleRejectedException)
-                {
-                    continue;
-                }
-                interpreter.CommitJudgedRun();
-                anyRowEvaluated = true;
-                if (!holds) return new(CaseKind.Fails, Counted: true);
-            }
-            return anyRowEvaluated ? new(CaseKind.Held, Counted: true) : new(CaseKind.Unreached, Counted: false);
-        }
-        catch (SampleRejectedException)
-        {
-            return new(CaseKind.Excluded, Counted: false);
-        }
-        catch (LandingThrewException threw)
-        {
-            return new(CaseKind.LandingThrew, counted, threw);
-        }
-        catch (Exception escaped)
-        {
-            return new(CaseKind.Escaped, counted, escaped);
-        }
-    }
-
-    private static bool SatisfiesAliasChecks(
-        List<DrawnBinding> bindings,
-        Dictionary<string, object> assignment,
-        Interpreter interp)
-    {
-        foreach (var (name, _, aliasChecks, _) in bindings)
-        {
-            if (aliasChecks.Count == 0) continue;
-            var valueEnv = new Dictionary<string, object>(StringComparer.Ordinal)
-            {
-                ["value"] = assignment[name],
-            };
-            foreach (var clause in aliasChecks)
-            {
-                var v = interp.Eval(clause.Condition, valueEnv);
-                if (v is not bool vb)
-                {
-                    throw new InterpreterUnknownException(
-                        $"alias check on binding `{name}` did not evaluate to a boolean");
-                }
-                if (!vb) return false;
-            }
-        }
-        return true;
-    }
-
-    private static bool EvaluateAssertion(
-        VerifyAssertion assertion,
-        FunctionDecl fn,
-        BoundModule hir,
-        Dictionary<string, object> binding,
-        Interpreter interp)
-    {
-        var slots = TransitionClaimFunctions.IsHidden(fn) && assertion.Inputs.Count == fn.Params.Count
-            ? assertion.Inputs
-                .Select((input, i) => (Input: input, fn.Params[i].Name, Kind: BoundRowSlotKind.Parameter))
-                .ToList()
-            : (hir.Row(assertion)?.InputsBySlot() ?? [])
-                .Where(input => input.Slot!.Declared is not null)
-                .Select(input => (Input: input.Written, input.Slot!.Name, input.Slot.Kind))
-                .ToList();
-        if (slots.Count != assertion.Inputs.Count
-            || slots.Count(slot => slot.Kind == BoundRowSlotKind.Parameter) != fn.Params.Count)
-        {
-            throw new InterpreterUnknownException(
-                $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects "
-                + $"{fn.Params.Count} parameter input(s) and optional declared capabilities");
-        }
-
-        var callEnv = new Dictionary<string, object>(StringComparer.Ordinal);
-        var ownedCollations = new List<Runtime.Collation>();
-        try
-        {
-            foreach (var slot in slots)
-            {
-                var value = interp.Eval(slot.Input, binding);
-                if (slot.Kind == BoundRowSlotKind.Capability)
-                {
-                    var capability = Capabilities.Resolve(slot.Name);
-                    if (!string.Equals(capability, "Collation", StringComparison.Ordinal)
-                        || value is not string identifier)
-                        throw new InterpreterUnknownException($"capability `{slot.Name}` is out of scope for sampling");
-                    var collation = Runtime.Collation.For(identifier);
-                    ownedCollations.Add(collation);
-                    callEnv[capability!] = collation;
-                }
-                else
-                {
-                    callEnv[slot.Name] = value;
-                }
-            }
-            if (fn.Capabilities.Any(capability =>
-                    string.Equals(Capabilities.Resolve(capability), "Collation", StringComparison.Ordinal))
-                && !callEnv.ContainsKey("Collation"))
-                callEnv["Collation"] = Runtime.Internal.Verification.CanonicalCapabilityDefaults.Collation;
-
-            object lhs;
-            interp.Enter(fn);
-            try
-            {
-                Interpreter.RequireChecksPass(fn, callEnv, interp);
-                interp.MarkBodyEntered();
-                lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
-                    $"function `{fn.Name}` has no body"), callEnv);
-            }
-            finally
-            {
-                interp.Leave();
-            }
-
-            if (assertion.Expected.EqualityValue is { } expected)
-            {
-                var rhs = interp.Eval(expected, binding);
-                return Compare(lhs, rhs, assertion.Expected.ComparisonOp);
-            }
-
-            if (assertion.Expected.PatternItems is { Count: > 0 } items
-                && items.All(item => item is { Predicate: not null, Field: null }))
-            {
-                var holds = true;
-                // Every predicate's call checks contribute to the row's domain.
-                foreach (var item in items)
-                    holds &= interp.EvalPredicate(item.Predicate!, fn.ReturnType, lhs, binding);
-                return holds;
-            }
-
-            throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for the sampler");
-        }
-        finally
-        {
-            foreach (var collation in ownedCollations)
-                collation.Dispose();
-        }
-    }
-
-    private static bool Compare(object lhs, object rhs, string op)
-    {
-        if (op == "==") return ValueEquals(lhs, rhs);
-        if (op == "!=") return !ValueEquals(lhs, rhs);
-        var cmp = ValueCompare(lhs, rhs);
-        return op switch
-        {
-            "<" => cmp < 0,
-            "<=" => cmp <= 0,
-            ">" => cmp > 0,
-            ">=" => cmp >= 0,
-            _ => throw new InterpreterUnknownException($"unsupported op `{op}`"),
-        };
-    }
-
     private static bool ValueEquals(object a, object b)
     {
         if (a is bool ab && b is bool bb) return ab == bb;
@@ -535,16 +339,28 @@ public sealed partial class ConjectureSampler
                     ar.Fields.TryGetValue(field, out var left) && br.Fields.TryGetValue(field, out var right)
                     && ValueEquals(left, right));
         if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
+        if (a is Trulic.Runtime.Option<object?> ao && b is Trulic.Runtime.Option<object?> bo)
+            return ao.IsSome == bo.IsSome && (!ao.IsSome || NullableEquals(ao.Value, bo.Value));
+        if (a is MapValue am && b is MapValue bm)
+            return am.Entries.Count == bm.Entries.Count
+                && am.Entries.All(left => bm.Entries.Any(right =>
+                    ValueEquals(left.Key, right.Key) && NullableEquals(left.Value, right.Value)));
         if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
             && a is not string && b is not string)
         {
             var left = ae.Cast<object?>().ToList();
             var right = be.Cast<object?>().ToList();
-            return left.Count == right.Count
-                && left.Zip(right, (x, y) => x is null ? y is null : y is not null && ValueEquals(x, y)).All(x => x);
+            return left.Count == right.Count && left.Zip(right, NullableEquals).All(x => x);
         }
-        return ValueCompare(a, b) == 0;
+        if (IsExactNumber(a) && IsExactNumber(b))
+            return ValueCompare(a, b) == 0;
+        // A time, a duration or another host value: the runtime's own equality.
+        return Equals(a, b);
     }
+
+    private static bool NullableEquals(object? a, object? b) => a is null ? b is null : b is not null && ValueEquals(a, b);
+
+    private static bool IsExactNumber(object value) => value is Trulic.Runtime.Rational or BigInteger or decimal or long or int;
 
     private static int ValueCompare(object a, object b)
     {
@@ -560,7 +376,7 @@ public sealed partial class ConjectureSampler
         decimal number => Trulic.Runtime.Rational.FromDecimal(number),
         long integer => new Trulic.Runtime.Rational(integer),
         int integer => new Trulic.Runtime.Rational(integer),
-        _ => throw new InterpreterUnknownException("not an exact numeric value"),
+        _ => throw new InvalidOperationException("not an exact numeric value"),
     };
 
     private readonly record struct NumericDomain(
@@ -800,6 +616,9 @@ public sealed partial class ConjectureSampler
     private abstract record ValueGen
     {
         public abstract bool HasChecks { get; }
+
+        /// <summary>The type the generator draws values of.</summary>
+        public BoundType? Type { get; init; }
     }
 
     private sealed record ScalarGen(
@@ -855,11 +674,17 @@ public sealed partial class ConjectureSampler
 
     private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, ModuleAnalysis analysis, int depth, IReadOnlyList<LiteralExpr>? equivalenceLiterals = null)
     {
+        var built = GenForType(type, analysis, depth, equivalenceLiterals);
+        return built.Gen is { } gen ? (gen with { Type = type }, null) : built;
+    }
+
+    private static (ValueGen? Gen, string? WhyNot) GenForType(BoundType type, ModuleAnalysis analysis, int depth, IReadOnlyList<LiteralExpr>? equivalenceLiterals)
+    {
         if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
         {
             var elementType = type.TypeArguments[0];
             if (RecordDeclarationOf(elementType, analysis) is not null && depth >= MaxRecordDepth)
-                return (new ListGen(null), null);
+                return (new ListGen(null) { Type = type }, null);
             var element = GenFor(elementType, analysis, depth, equivalenceLiterals);
             return element.Gen is null ? element : (new ListGen(element.Gen), null);
         }
@@ -914,7 +739,7 @@ public sealed partial class ConjectureSampler
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
-    private static object? DrawValue(ValueGen gen, Random rng, Interpreter interp, ref int budget)
+    private static object? DrawValue(ValueGen gen, Random rng, Func<ValueGen, object, bool> admits, ref int budget)
     {
         switch (gen)
         {
@@ -923,7 +748,7 @@ public sealed partial class ConjectureSampler
                 {
                     var value = finite.FillStrings && rng.Next(0, 3) != 0
                         ? RandomEquivalenceText(rng) : finite.Values[rng.Next(finite.Values.Count)];
-                    if (interp.ChecksHold(finite.Checks, ValueEnv(value))) return value;
+                    if (admits(finite, value)) return value;
                     budget--;
                 }
                 return null;
@@ -933,7 +758,7 @@ public sealed partial class ConjectureSampler
                     var value = scalar.Boundaries.Count > 0 && rng.Next(0, 3) == 0
                         ? scalar.Boundaries[rng.Next(0, scalar.Boundaries.Count)]
                         : Generators[scalar.BaseType].Random(rng);
-                    if (scalar.AliasChecks.Count == 0 || interp.ChecksHold(scalar.AliasChecks, ValueEnv(value)))
+                    if (admits(scalar, value))
                         return value;
                     budget--;
                 }
@@ -945,7 +770,7 @@ public sealed partial class ConjectureSampler
                 var length = rng.Next(0, MaxDrawnListLength + 1);
                 for (var i = 0; i < length; i++)
                 {
-                    if (DrawValue(list.Element, rng, interp, ref budget) is not { } item) return null;
+                    if (DrawValue(list.Element, rng, admits, ref budget) is not { } item) return null;
                     items.Add(item);
                 }
                 return items;
@@ -956,12 +781,11 @@ public sealed partial class ConjectureSampler
                     var fields = new Dictionary<string, object>(StringComparer.Ordinal);
                     foreach (var (name, fieldGen) in record.Fields)
                     {
-                        if (DrawValue(fieldGen, rng, interp, ref budget) is not { } field) return null;
+                        if (DrawValue(fieldGen, rng, admits, ref budget) is not { } field) return null;
                         fields[name] = field;
                     }
                     var drawn = new RecordValue(record.TypeName, fields, record.EqualityFields);
-                    if (interp.ChecksHold(record.Checks, Interpreter.RecordEnv(drawn))
-                        && (record.AliasChecks.Count == 0 || interp.ChecksHold(record.AliasChecks, ValueEnv(drawn))))
+                    if (admits(record, drawn))
                         return drawn;
                     budget--;
                 }
@@ -971,15 +795,19 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static Dictionary<string, object> ValueEnv(object value) =>
-        new(StringComparer.Ordinal) { ["value"] = value };
-
     internal sealed record VariantValue(string Union, string Variant, IReadOnlyList<object>? Payload = null)
     {
         public override string ToString() =>
             Payload is { Count: > 0 } payload
                 ? $"{Variant}({string.Join(", ", payload.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)))})"
                 : Variant;
+    }
+
+    /// <summary>A map value: its entries, compared regardless of order.</summary>
+    internal sealed record MapValue(IReadOnlyList<KeyValuePair<object, object?>> Entries)
+    {
+        public override string ToString() =>
+            $"Map {{ {string.Join(", ", Entries.Select(entry => $"{Show(entry.Key)}: {Show(entry.Value)}"))} }}";
     }
 
     internal sealed record RecordValue(
@@ -997,75 +825,6 @@ public sealed partial class ConjectureSampler
             $"[{string.Join(", ", items.Cast<object?>().Select(Show))}]",
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",
     };
-
-    internal abstract record CallOutcome
-    {
-        private CallOutcome() { }
-
-        public sealed record Returned(object Value) : CallOutcome;
-
-        public sealed record Rejected(
-            FunctionDecl Owner, CheckClause Check, IReadOnlyDictionary<string, object> Arguments) : CallOutcome;
-
-        public sealed record Unknown(string Why) : CallOutcome;
-
-        public sealed record LandingRejected(CheckedType Type, CheckClause Check) : CallOutcome;
-    }
-
-    internal static CallOutcome EvaluateCall(
-        FunctionDecl function,
-        BoundModule hir,
-        IReadOnlyDictionary<string, object> arguments,
-        IReadOnlyDictionary<string, FunctionDecl>? callable = null)
-    {
-        ArgumentNullException.ThrowIfNull(function);
-        ArgumentNullException.ThrowIfNull(hir);
-        var analysis = hir.Analysis;
-        ArgumentNullException.ThrowIfNull(arguments);
-        if (function.Body is null) return new CallOutcome.Unknown("the function has no body");
-
-        var location = function.Location;
-        var bindings = function.Params
-            .Select(p => (p.Name, analysis.BaseTypeName(p.Type), analysis.AliasChecksOf(p.Type)))
-            .ToList();
-        var scope = new ForallBlock(
-            "row",
-            function.Params.Select(p => new ForallBinding(p.Name, p.Type, location)).ToList(),
-            null,
-            Array.Empty<VerifyAssertion>(),
-            Array.Empty<string>(),
-            location);
-        try
-        {
-            callable ??= analysis.FunctionsByName;
-            var interpreter = new Interpreter(function, callable, hir);
-            var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
-            interpreter.Enter(function);
-            foreach (var check in function.Checks)
-            {
-                if (interpreter.Eval(check.Condition, env) is not bool passed)
-                    return new CallOutcome.Unknown($"a check on `{function.Name}` did not evaluate to a boolean");
-                if (!passed) return new CallOutcome.Rejected(function, check, env);
-            }
-            return new CallOutcome.Returned(interpreter.EvalBlock(function.Body, env));
-        }
-        catch (LandingRejectedException landing)
-        {
-            return new CallOutcome.LandingRejected(landing.Type, landing.Check);
-        }
-        catch (SampleRejectedException rejected)
-        {
-            return new CallOutcome.Rejected(rejected.Owner, rejected.Check, rejected.Arguments);
-        }
-        catch (LandingThrewException threw)
-        {
-            return new CallOutcome.Unknown(threw.Message);
-        }
-        catch (Exception e) when (e is InterpreterUnknownException or DefectException)
-        {
-            return new CallOutcome.Unknown(e.Message);
-        }
-    }
 
     internal static bool UsesFractional(TypeRef type, ModuleAnalysis analysis)
     {
@@ -1086,905 +845,23 @@ public sealed partial class ConjectureSampler
         }
         return analysis.BindType(type) is { } bound && Walk(bound);
     }
-
-    private sealed partial class Interpreter
-    {
-        private readonly FunctionDecl _enclosing;
-        private readonly IReadOnlyDictionary<string, FunctionDecl> _functionsByName;
-        private readonly BoundModule? _hir;
-        private readonly ModuleAnalysis? _analysis;
-        private readonly bool _equivalence;
-        private readonly EquivalenceCalls? _equivalenceCalls;
-        private readonly Func<AstNode, int, bool>? _readsAliasValue;
-        private readonly Dictionary<AstNode, (SubjectMemberBindings Bindings, bool AliasResult)> _predicateBindings
-            = new(ReferenceEqualityComparer.Instance);
-        private (SubjectMemberBindings Bindings, bool AliasResult, object Result)? _predicateSubject;
-        private readonly List<FunctionDecl?> _frames = new();
-
-        public Interpreter(
-            FunctionDecl enclosing,
-            IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-            BoundModule? hir, bool equivalence = false, EquivalenceCalls? equivalenceCalls = null)
-        {
-            _equivalence = equivalence;
-            _equivalenceCalls = equivalenceCalls;
-            _enclosing = enclosing;
-            _functionsByName = functionsByName;
-            _hir = hir;
-            _analysis = hir?.Analysis;
-            _readsAliasValue = hir is null ? null : SmtEncoder.AliasValueReadsOf(hir);
-        }
-
-        public void Enter(FunctionDecl function) => _frames.Add(function);
-
-        private void EnterLambda() => _frames.Add(null);
-
-        public void Leave() => _frames.RemoveAt(_frames.Count - 1);
-
-        private readonly HashSet<Coverage.OutcomeKey> _taken = new();
-        private readonly HashSet<Coverage.OutcomeKey> _running = new();
-        private bool _runEntered;
-        private readonly Dictionary<AstNode, Coverage.OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
-        private bool _bodyEntered;
-
-        private bool InEnclosingBody
-        {
-            get
-            {
-                FunctionDecl? running = null;
-                foreach (var frame in _frames)
-                {
-                    if (frame is null) continue;
-                    if (running is not null) return false;
-                    running = frame;
-                }
-                return running is not null
-                    && string.Equals(running.Name, _enclosing.Name, StringComparison.Ordinal);
-            }
-        }
-
-        private void Took(SourceLocation at, BranchSiteKind kind, int outcomeId)
-        {
-            if (InEnclosingBody) _running.Add(Coverage.OutcomeKey.At(at, kind, outcomeId));
-        }
-
-        public void MarkBodyEntered() => _runEntered |= InEnclosingBody;
-
-        public void BeginJudgedRun()
-        {
-            _running.Clear();
-            _runEntered = false;
-        }
-
-        public void CommitJudgedRun()
-        {
-            _taken.UnionWith(_running);
-            _bodyEntered |= _runEntered;
-            BeginJudgedRun();
-        }
-
-        public IReadOnlyList<Coverage.OutcomeKey>? TakenInBody()
-        {
-            if (!_bodyEntered) return null;
-            var sites = Coverage.DecisionSites.Of(_enclosing);
-            return [.. _taken
-                .Where(key => sites.IndexOf(key) is not null)
-                .OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)];
-        }
-
-        public object Eval(AstNode node, Dictionary<string, object> env)
-        {
-            var convert = ConverterFor(ConversionFor(node));
-            var value = convert(EvalNode(node, env));
-            if (_guardLeaves.Count > 0 && value is bool leafValue && _guardLeaves.TryGetValue(node, out var leaf))
-                Took(new SourceLocation(leaf.Line, leaf.Column), leaf.Kind, leaf.OutcomeId + (leafValue ? 1 : 0));
-            if (_analysis is not null)
-                Land(node, value);
-            return value;
-        }
-
-        private void Land(AstNode node, object value)
-        {
-            foreach (var (alias, declaring) in LandingSites.LandingsAt(node, _analysis!))
-                LandAt(node, CheckedType.Of(alias), declaring, value, ValueEnv(value));
-            if (value is RecordValue built && LandingSites.RecordLandingAt(node, _analysis!) is { } record)
-                LandAt(node, record.Record, record.Declaring, value, RecordEnv(built));
-        }
-
-        private void LandAt(AstNode site, CheckedType type, ModuleDecl declaring, object value, Dictionary<string, object> checkEnv)
-        {
-            foreach (var check in type.Checks)
-            {
-                if (Eval(check.Condition, checkEnv) is not bool holds)
-                    throw new InterpreterUnknownException($"a check of `{type.Name}` did not evaluate to a boolean");
-                if (holds)
-                    continue;
-                if (_frames.Count == 0)
-                    throw new LandingRejectedException(_enclosing, type, check, checkEnv);
-                if (_frames[^1] is { } function && Carries(function, type, declaring, check))
-                    throw new LandingRejectedException(function, type, check, checkEnv);
-                throw new LandingThrewException(type, check, value, site, InEnclosingBody);
-            }
-        }
-
-        public static Dictionary<string, object> RecordEnv(RecordValue record)
-        {
-            var env = new Dictionary<string, object>(record.Fields, StringComparer.Ordinal);
-            env.TryAdd("self", record);
-            return env;
-        }
-
-        public bool ChecksHold(IReadOnlyList<CheckClause> checks, Dictionary<string, object> env)
-        {
-            foreach (var check in checks)
-            {
-                object? holds;
-                try
-                {
-                    holds = Eval(check.Condition, env);
-                }
-                catch (Exception e) when (e is DefectException or SampleRejectedException or LandingThrewException)
-                {
-                    return false;
-                }
-                if (holds is not bool passed)
-                    throw new InterpreterUnknownException("a check of a drawn value did not evaluate to a boolean");
-                if (!passed) return false;
-            }
-            return true;
-        }
-
-        private bool Carries(FunctionDecl function, CheckedType type, ModuleDecl declaring, CheckClause check)
-        {
-            var analysis = _analysis!;
-            var accepted = RejectionChannels.AcceptedAt(
-                RejectionChannels.Of(function, analysis.RejectionDomains), type, declaring, analysis);
-            var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
-            return AliasRejectionKinds.KindOf(check, declaring.Name, type, scope) is { } kind
-                && accepted.Any(k => k.SameAs(kind));
-        }
-
-        private object EvalCondition(AstNode condition, Dictionary<string, object> env, BranchSiteKind kind = BranchSiteKind.Condition)
-        {
-            if (kind != BranchSiteKind.Check && condition is not BinaryExpr { Operator: "&&" or "||" }) return Eval(condition, env);
-            var leaves = GuardLeaves.Of(condition);
-            try
-            {
-                for (var i = 0; i < leaves.Count; i++)
-                    _guardLeaves[leaves[i]] = Coverage.OutcomeKey.At(condition.Location, kind, 2 * i);
-                return Eval(condition, env);
-            }
-            finally
-            {
-                foreach (var leaf in leaves) _guardLeaves.Remove(leaf);
-            }
-        }
-
-        public bool EvalPredicate(AstNode predicate, TypeRef resultType, object result, Dictionary<string, object> env)
-        {
-            if (!_predicateBindings.TryGetValue(predicate, out var scope))
-            {
-                var analysis = _analysis!;
-                var fields = SubjectMemberBindings.FieldTypes(resultType, analysis);
-                scope = (SubjectMemberBindings.Collect(predicate, fields, analysis, node => _hir!.SymbolOf(node) is BoundVariantSymbol),
-                    analysis.BindType(resultType) is { } bound
-                        && analysis.ResolveBaseType(bound) is { AliasHops: > 0 });
-                _predicateBindings.Add(predicate, scope);
-            }
-
-            _predicateSubject = (scope.Bindings, scope.AliasResult, result);
-            try
-            {
-                return Eval(predicate, env) is bool holds
-                    ? holds
-                    : throw new InterpreterUnknownException("an `is { … }` predicate did not evaluate to Boolean");
-            }
-            finally
-            {
-                _predicateSubject = null;
-            }
-        }
-
-        private object EvalNode(AstNode node, Dictionary<string, object> env)
-        {
-            if (_hir?.ReadsPresentValue(node) == true)
-                throw new InterpreterUnknownException("a read of an `Option`'s payload under a guard");
-            switch (node)
-            {
-                case MemberAccessExpr member when _readsAliasValue?.Invoke(member, 0) == true:
-                    return Eval(member.Object, env);
-                case QualifiedIdentifierExpr path when _predicateSubject?.Bindings.Contains(path) == true:
-                    return EvalQualifiedPath(path, env, path.Parts.Count);
-                case QualifiedIdentifierExpr { Parts.Count: 2 } path
-                    when _readsAliasValue?.Invoke(path, 1) == true && env.TryGetValue(path.Parts[0], out var aliased):
-                    return aliased;
-                case LiteralExpr lit:
-                    return EvalLiteral(lit);
-                case ListExpr list when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal):
-                    return list.Elements.Select(element => Eval(element, env)).ToList();
-                case IdentifierExpr id:
-                    return ReadName(id, id.Name, env);
-                case BinaryExpr b:
-                    return EvalBinary(b, env);
-                case RoundedExpr rounded:
-                    return EvalRounded(rounded, env);
-                case UnaryExpr u:
-                    return EvalUnary(u, env);
-                case IfExpr ife:
-                    var c = EvalCondition(ife.Condition, env);
-                    if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
-                    Took(ife.Location, BranchSiteKind.If, cb ? 1 : 0);
-                    return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
-                case CallExpr or ConstructExpr when PayloadCaseOf(node, env) is { } built:
-                    return new VariantValue(built.Union, built.Case.Name, [.. built.Values.Select(value => Eval(value, env))]);
-                case ConstructExpr construct when RecordDeclarationOfNode(construct) is { } declaration:
-                    return Construct(construct, declaration, env);
-                case WithExpr with:
-                    return EvalWith(with, env);
-                case CallExpr call:
-                    return EvalCall(call, env);
-                case MatchExpr match:
-                    return EvalMatch(match, env);
-                case TableExpr table when _equivalence:
-                    return EvalEquivalenceTable(table, env);
-                case ReturnStatement ret:
-                    return Eval(ret.Value, env);
-                case MemberAccessExpr member when ReadField(member, env) is { } field:
-                    return field;
-                case QualifiedIdentifierExpr q when VariantValueOf(q, env) is { } variant:
-                    return variant;
-                case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
-                    when env.ContainsKey(path.Parts[0]):
-                    return EvalQualifiedPath(path, env, path.Parts.Count);
-                default:
-                    throw new InterpreterUnknownException($"expression form `{node.GetType().Name}`");
-            }
-        }
-
-        /// <summary>The union and case a payload-free case pattern tests.</summary>
-        private (string Union, string Case)? CaseOfPattern(AstNode pattern) =>
-            pattern is QualifiedIdentifierExpr { Parts: [.., var union, "Variants", var name] }
-                ? (union, name)
-                : _hir is not null && _analysis is not null
-                    ? WrittenCases.OfPattern(pattern, _hir.Owning(pattern), _analysis.EffectiveVariantsOf)
-                    : null;
-
-        private VariantValue? VariantValueOf(AstNode node, Dictionary<string, object> env)
-        {
-            string union, variant;
-            if (_hir is not null && WrittenCases.OfValue(node, _hir.Owning(node)) is var (named, @case))
-                (union, variant) = (named, @case);
-            else if (node is QualifiedIdentifierExpr q && q.Parts.Count >= 2 && !env.ContainsKey(q.Parts[0]))
-                (union, variant) = (q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2], q.Parts[^1]);
-            else
-                return null;
-            return _analysis?.EffectiveVariantsOf(union) is { } variants
-                && variants.Any(v => v.Name == variant && v.IsPayloadFree)
-                ? new VariantValue(union, variant)
-                : null;
-        }
-
-        private PayloadCaseConstruction.Built? PayloadCaseOf(AstNode node, Dictionary<string, object> env) =>
-            _hir is null || _analysis is null
-                ? null
-                : PayloadCaseConstruction.Of(
-                    node, _analysis.EffectiveVariantsOf, PayloadCaseConstruction.TableUnionOf(_hir),
-                    PayloadCaseConstruction.CallsOf(_analysis), env.ContainsKey);
-
-        private object? ReadField(MemberAccessExpr member, Dictionary<string, object> env)
-        {
-            try
-            {
-                return Member(Eval(member.Object, env), member.MemberName);
-            }
-            catch (InterpreterUnknownException)
-            {
-                return null;
-            }
-        }
-
-        private static object? Member(object value, string name) => value switch
-        {
-            RecordValue record when record.Fields.TryGetValue(name, out var field) => field,
-            System.Collections.IList list when name == "Length" => (BigInteger)list.Count,
-            string text when name == "Length" => (BigInteger)Trulic.Runtime.Internal.TrulicString.Length(text),
-            _ => null,
-        };
-
-        private AstNode? RecordDeclarationOfNode(ConstructExpr construct)
-        {
-            if (_hir is null || _analysis is null) return null;
-            if (_hir.TypeOf(construct) is { } typed
-                && _analysis.DeclarationOf(typed)?.Declaration is (ShapeDecl or EntityDecl) and var declared)
-                return declared;
-            return RecordDeclarationOf(construct.Type, _analysis);
-        }
-
-        private RecordValue Construct(ConstructExpr construct, AstNode declaration, Dictionary<string, object> env)
-        {
-            var (name, fields) = declaration switch
-            {
-                ShapeDecl shape => (shape.Name, shape.Fields),
-                EntityDecl entity => (entity.Name, entity.Fields),
-                _ => throw new InterpreterUnknownException("record literal of no shape or entity"),
-            };
-            if (construct.Assignments.Any(a => a.Path.Count != 1 || a.Key is not null))
-                throw new InterpreterUnknownException("record literal with a nested path");
-            var values = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var field in fields)
-            {
-                var assignment = construct.Assignments.FirstOrDefault(a => a.Path[0] == field.Name);
-                values[field.Name] = assignment is not null
-                    ? Eval(assignment.Value, env)
-                    : field.Default is { } fallback
-                        ? Eval(fallback, new Dictionary<string, object>(StringComparer.Ordinal))
-                        : throw new InterpreterUnknownException($"record literal leaves `{field.Name}` unset");
-            }
-            return new RecordValue(name, values, EqualityFieldsOf(declaration));
-        }
-
-        private RecordValue EvalWith(WithExpr with, Dictionary<string, object> env)
-        {
-            if (Eval(with.Base, env) is not RecordValue record)
-                throw new InterpreterUnknownException("`with` over a value that is not a record");
-            var values = new Dictionary<string, object>(record.Fields, StringComparer.Ordinal);
-            foreach (var assignment in with.Assignments)
-            {
-                if (assignment is not FieldAssignment { Path.Count: 1, Key: null } field
-                    || !values.ContainsKey(field.Path[0]))
-                    throw new InterpreterUnknownException("`with` with a nested path");
-                values[field.Path[0]] = Eval(field.Value, env);
-            }
-            return record with { Fields = values };
-        }
-
-        public object EvalBlock(Block block, Dictionary<string, object> env)
-        {
-            var value = EvalStatementBlock(block, env);
-            return ReferenceEquals(value, Fallthrough)
-                ? throw new InterpreterUnknownException("block has no trailing value") : value;
-        }
-
-        private static readonly object Fallthrough = new();
-
-        private object EvalStatementBlock(Block block, Dictionary<string, object> env)
-        {
-            var local = new Dictionary<string, object>(env, StringComparer.Ordinal);
-            foreach (var stmt in block.Statements)
-            {
-                switch (stmt)
-                {
-                    case LetStatement let:
-                        local[let.Name] = Eval(let.Value, local);
-                        break;
-                    case ReturnStatement ret:
-                        return Eval(ret.Value, local);
-                    case IfStatement ifs:
-                        var c = EvalCondition(ifs.Condition, local);
-                        if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
-                        Took(ifs.Location, BranchSiteKind.If, cb ? 1 : 0);
-                        if (cb)
-                        {
-                            var value = EvalStatementBlock(ifs.ThenBlock, local);
-                            if (!ReferenceEquals(value, Fallthrough)) return value;
-                        }
-                        else if (ifs.ElseBlock is not null)
-                        {
-                            var value = EvalStatementBlock(ifs.ElseBlock, local);
-                            if (!ReferenceEquals(value, Fallthrough)) return value;
-                        }
-                        break;
-                    case MatchExpr statementMatch:
-                        return EvalMatch(statementMatch, local);
-                    case ExprStatement { Expression: MatchExpr wrappedMatch }:
-                        return EvalMatch(wrappedMatch, local);
-                    default:
-                        throw new InterpreterUnknownException($"statement `{stmt.GetType().Name}`");
-                }
-            }
-            if (block.TrailingExpr is null)
-            {
-                return Fallthrough;
-            }
-            return Eval(block.TrailingExpr, local);
-        }
-
-        private object EvalMatch(MatchExpr match, Dictionary<string, object> env)
-        {
-            var handled = _hir?.Owning(match).HandlingOf(match)?.Errors;
-            if (handled is not null)
-                throw new InterpreterUnknownException(
-                    $"match over a rejecting call, whose arms name the kinds of `{handled.Name}`");
-            var subject = Eval(match.Subject, env);
-
-            for (var armIndex = 0; armIndex < match.Arms.Count; armIndex++)
-            {
-                var arm = match.Arms[armIndex];
-                var armEnv = env;
-                if (PatternSyntax.TopBinder(arm.Pattern) is { } binder)
-                    armEnv = new Dictionary<string, object>(env, env.Comparer) { [binder.Name] = subject };
-                else
-                {
-                    var bindings = new Dictionary<string, object>(env, env.Comparer);
-                    if (!PatternTakes(arm.Pattern, subject, bindings)) continue;
-                    armEnv = bindings;
-                }
-                if (arm.Guard is not null)
-                {
-                    var leaves = GuardLeaves.Of(arm.Guard);
-                    object guard;
-                    try
-                    {
-                        for (var leaf = 0; leaf < leaves.Count; leaf++)
-                            _guardLeaves[leaves[leaf]] = Coverage.OutcomeKey.At(arm.Guard.Location, BranchSiteKind.Guard, 2 * leaf);
-                        guard = Eval(arm.Guard, armEnv);
-                    }
-                    finally
-                    {
-                        foreach (var leaf in leaves)
-                            _guardLeaves.Remove(leaf);
-                    }
-                    if (guard is not bool taken)
-                    {
-                        throw new InterpreterUnknownException("match arm `when` guard is not bool");
-                    }
-                    if (!taken) continue;
-                }
-
-                Took(match.Location, BranchSiteKind.Match, armIndex);
-                return arm.Body switch
-                {
-                    ExprStatement statement => Eval(statement.Expression, armEnv),
-                    Block block => EvalBlock(block, armEnv),
-                    var other => Eval(other, armEnv),
-                };
-            }
-
-            throw new InterpreterUnknownException(
-                "no `match` arm took the subject; the emitted program throws "
-                + "`Non-exhaustive match` on this input");
-        }
-
-        private bool PatternTakes(AstNode pattern, object subject, Dictionary<string, object> bindings)
-        {
-            if (PatternSyntax.IsWildcard(pattern)) return true;
-
-            if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
-
-            if (pattern is IdentifierExpr or QualifiedIdentifierExpr
-                && subject is VariantValue value
-                && CaseOfPattern(pattern) is var (union, name))
-            {
-                return value.Union == union && value.Variant == name;
-            }
-
-            throw new InterpreterUnknownException(
-                $"match arm pattern `{pattern.GetType().Name}`");
-        }
-
-        private object EvalLiteral(LiteralExpr lit)
-        {
-            try
-            {
-                return lit.Kind switch
-                {
-                    LiteralKind.Integer or LiteralKind.Decimal => NumericLiteral(lit),
-                    LiteralKind.Boolean => lit.RawValue is "true",
-                    LiteralKind.String when _equivalence || _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal) => lit.RawValue,
-                    _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
-                };
-            }
-            catch (Exception ex) when (ex is FormatException or OverflowException)
-            {
-                throw new InterpreterUnknownException(
-                    $"literal `{lit.RawValue}` is not a value of its type");
-            }
-        }
-
-        private object NumericLiteral(LiteralExpr literal)
-        {
-            var value = Trulic.Runtime.Rational.ParseExact(literal.RawValue);
-            var type = _hir?.TypeOf(literal)?.Type;
-            var name = type is null ? null : _analysis?.BaseTypeName(type);
-            return name switch
-            {
-                "Decimal" => ExactRepresentation(value, asDecimal: true),
-                "Rational" => value,
-                _ when literal.Kind == LiteralKind.Integer => value.Numerator,
-                _ => value,
-            };
-        }
-
-        private static object ExactRepresentation(Trulic.Runtime.Rational value, bool asDecimal)
-        {
-            try { return asDecimal ? (object)value.ToDecimalExact() : new BigInteger(value.ToIntegerExact()); }
-            catch (Exception exception) when (exception is InvalidOperationException or OverflowException)
-            { throw new DefectException(DefectKind.NonRepresentableConversion, exception.Message); }
-        }
-
-        private object EvalBinary(BinaryExpr b, Dictionary<string, object> env)
-        {
-            // Short-circuit boolean operators
-            if (b.Operator == "&&")
-            {
-                var l = Eval(b.Left, env);
-                if (l is not bool lb) throw new InterpreterUnknownException("non-bool && operand");
-                if (!lb) return false;
-                var r = Eval(b.Right, env);
-                return r is bool rb ? rb : throw new InterpreterUnknownException("non-bool && operand");
-            }
-            if (b.Operator == "||")
-            {
-                var l = Eval(b.Left, env);
-                if (l is not bool lb) throw new InterpreterUnknownException("non-bool || operand");
-                if (lb) return true;
-                var r = Eval(b.Right, env);
-                return r is bool rb ? rb : throw new InterpreterUnknownException("non-bool || operand");
-            }
-
-            var left = Eval(b.Left, env);
-            var right = Eval(b.Right, env);
-
-            switch (b.Operator)
-            {
-                case "+": return Add(left, right);
-                case "-": return Sub(left, right);
-                case "*": return Mul(left, right);
-                case "/": return Div(left, right);  // may raise a division-by-zero defect
-                case "==": return ValueEquals(left, right);
-                case "!=": return !ValueEquals(left, right);
-                case "<": return ValueCompare(left, right) < 0;
-                case "<=": return ValueCompare(left, right) <= 0;
-                case ">": return ValueCompare(left, right) > 0;
-                case ">=": return ValueCompare(left, right) >= 0;
-                default: throw new InterpreterUnknownException($"op `{b.Operator}`");
-            }
-        }
-
-        private Trulic.Runtime.Rational EvalRounded(
-            RoundedExpr rounded,
-            Dictionary<string, object> env)
-        {
-            if (!Enum.TryParse<Trulic.Runtime.TrulicRounding>(
-                    rounded.RoundingMode, ignoreCase: false, out var mode)
-                || !Enum.IsDefined(mode))
-            {
-                throw new InterpreterUnknownException(
-                    $"rounding mode `{rounded.RoundingMode}`");
-            }
-
-            var operand = Eval(rounded.Operand, env);
-            return rounded.Increment is { } increment
-                ? ToRational(operand).Round(ToRational(Eval(increment, env)), mode)
-                : Trulic.Runtime.Internal.TrulicMath.Round(ToRational(operand), rounded.DecimalPlaces, mode);
-        }
-
-        private object EvalUnary(UnaryExpr u, Dictionary<string, object> env)
-        {
-            if (LiteralShapes.AsNumericLiteral(u) is { } literal
-                && _hir?.TypeOf(u)?.Type is { } type && _analysis!.BaseTypeName(type) == "Decimal")
-                return ExactRepresentation(Trulic.Runtime.Rational.ParseExact("-" + literal.RawValue), asDecimal: true);
-            var v = Eval(u.Operand, env);
-            return u.Operator switch
-            {
-                "-" => Neg(v),
-                "!" or "not" => v is bool bb ? !bb : throw new InterpreterUnknownException("non-bool !"),
-                _ => throw new InterpreterUnknownException($"unary `{u.Operator}`"),
-            };
-        }
-
-        private object ReadName(AstNode node, string name, Dictionary<string, object> env)
-        {
-            if (_predicateSubject is { } subject && subject.Bindings.Contains(node))
-            {
-                return Member(subject.Result, name)
-                    ?? (name == "Value" && subject.AliasResult
-                        ? subject.Result
-                        : throw new InterpreterUnknownException($"member `{name}` of the predicate result"));
-            }
-            return env.TryGetValue(name, out var value)
-                ? value
-                : node is IdentifierExpr && VariantValueOf(node, env) is { } variant
-                    ? variant
-                    : throw new InterpreterUnknownException($"unbound `{name}`");
-        }
-
-        private object EvalQualifiedPath(QualifiedIdentifierExpr path, Dictionary<string, object> env, int partCount)
-        {
-            var current = ReadName(path, path.Parts[0], env);
-            for (var i = 1; i < partCount; i++)
-            {
-                if (_readsAliasValue?.Invoke(path, i) == true)
-                    continue;
-                current = Member(current, path.Parts[i])
-                    ?? throw new InterpreterUnknownException($"member `{path.Parts[i]}` of `{path.Parts[0]}`");
-            }
-            return current;
-        }
-
-        private object EvalMemberCallReceiver(CallExpr call, Dictionary<string, object> env) => call.Target switch
-        {
-            MemberAccessExpr access => Eval(access.Object, env),
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => EvalQualifiedPath(path, env, path.Parts.Count - 1),
-            _ => throw new InterpreterUnknownException("call target has no receiver"),
-        };
-
-        private object EvalCall(CallExpr call, Dictionary<string, object> env)
-        {
-            var intrinsicName = call.Target switch
-            {
-                MemberAccessExpr access => access.MemberName,
-                QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
-                _ => null,
-            };
-            if (call.Arguments.Count == 0 && intrinsicName is "toDecimalExact" or "toIntegerExact")
-            {
-                return ExactRepresentation(ToRational(EvalMemberCallReceiver(call, env)), intrinsicName == "toDecimalExact");
-            }
-            if (call.Arguments.Count == 1 && intrinsicName is "mod" or "rem")
-            {
-                var left = EvalMemberCallReceiver(call, env);
-                var right = Eval(call.Arguments[0], env);
-                if (left is not BigInteger bl || right is not BigInteger br)
-                    throw new InterpreterUnknownException($"non-integer `{intrinsicName}` operand");
-                if (br.IsZero)
-                    throw new DefectException(DefectKind.DivisionByZero, "divisor is zero");
-                if (bl < long.MinValue || bl > long.MaxValue || br < long.MinValue || br > long.MaxValue)
-                    throw new InterpreterUnknownException($"`{intrinsicName}` operand out of Integer range");
-                return new BigInteger(intrinsicName == "mod"
-                    ? Trulic.Runtime.Internal.TrulicMath.ModInteger((long)bl, (long)br)
-                    : Trulic.Runtime.Internal.TrulicMath.RemInteger((long)bl, (long)br));
-            }
-
-            if (call.Target is MemberAccessExpr { MemberName: "sort" } member)
-                return EvalSort(member.Object, call.Arguments, env);
-            if (call.Target is MemberAccessExpr stringMember
-                && TryEvalStringMember(stringMember, call.Arguments, env, out var stringResult))
-                return stringResult;
-            var foreign = _analysis?.ForeignCheckOwner(call);
-            if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasCall
-                && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasCall.AliasType, foreign)))
-                return Eval(call.Arguments[0], env);
-            var receiverCall = _hir?.Owning(call).ReceiverFunctionCall(call);
-            IReadOnlyList<AstNode> arguments = receiverCall is var (_, receiverArguments) ? receiverArguments : call.Arguments;
-            if (_equivalenceCalls is not null)
-            {
-                var (declaringModule, qualifier, calleeName) = receiverCall is var (function, _)
-                    ? (function.Module, (string?)null, function.Name)
-                    : call.Target switch
-                    {
-                        IdentifierExpr identifier => ((string?)null, (string?)null, identifier.Name),
-                        QualifiedIdentifierExpr qualified => (null, string.Join(".", qualified.Parts.Take(qualified.Parts.Count - 1)), qualified.Parts[^1]),
-                        _ => throw new InterpreterUnknownException("equivalence call target"),
-                    };
-                return _equivalenceCalls.Evaluate(this, _frames.LastOrDefault() ?? _enclosing, declaringModule, qualifier, calleeName, arguments, env, foreign);
-            }
-            var name = receiverCall is var (receiverFunction, _)
-                ? receiverFunction.Name
-                : call.Target switch
-                {
-                    IdentifierExpr i => i.Name,
-                    QualifiedIdentifierExpr q => q.Parts[^1],
-                    _ => throw new InterpreterUnknownException("call target not name"),
-                };
-            if (!_functionsByName.TryGetValue(name, out var callee))
-            {
-                throw new InterpreterUnknownException($"call to `{name}` not in module");
-            }
-            if (foreign is not null && !foreign.Declarations.Any(d => ReferenceEquals(d, callee)))
-            {
-                throw new InterpreterUnknownException(
-                    $"call to `{name}` in a check of `{foreign.Name}`: no function this module reads by that name is that module's");
-            }
-            if (callee.Body is null)
-            {
-                throw new InterpreterUnknownException($"`{name}` has no body");
-            }
-            if (callee.Params.Count != arguments.Count)
-            {
-                throw new InterpreterUnknownException(
-                    $"call to `{name}` has {arguments.Count} arg(s); expected {callee.Params.Count}");
-            }
-            var callEnv = new Dictionary<string, object>(StringComparer.Ordinal);
-            for (int i = 0; i < callee.Params.Count; i++)
-            {
-                callEnv[callee.Params[i].Name] = Eval(arguments[i], env);
-            }
-            foreach (var capability in callee.Capabilities)
-            {
-                if (env.TryGetValue(capability, out var value)) callEnv[capability] = value;
-            }
-            Enter(callee);
-            try
-            {
-                RequireChecksPass(callee, callEnv, this);
-                MarkBodyEntered();
-                return EvalBlock(callee.Body, callEnv);
-            }
-            finally
-            {
-                Leave();
-            }
-        }
-
-        private bool TryEvalStringMember(MemberAccessExpr member, IReadOnlyList<AstNode> arguments,
-            Dictionary<string, object> env, out object result)
-        {
-            result = false;
-            if (arguments.Count != 1 || Eval(member.Object, env) is not string text
-                || Eval(arguments[0], env) is not string value)
-                return false;
-            result = member.MemberName switch
-            {
-                "contains" => text.Contains(value, StringComparison.Ordinal),
-                "startsWith" => Trulic.Runtime.Internal.TrulicString.StartsWith(text, value),
-                "endsWith" => Trulic.Runtime.Internal.TrulicString.EndsWith(text, value),
-                _ => result,
-            };
-            return member.MemberName is "contains" or "startsWith" or "endsWith";
-        }
-
-        private List<object> EvalSort(
-            AstNode receiver,
-            IReadOnlyList<AstNode> arguments,
-            Dictionary<string, object> env)
-        {
-            if (arguments.Count is < 1 or > 2 || arguments[0] is not LambdaExpr selector)
-                throw new InterpreterUnknownException("unsupported `sort` form");
-            if (Eval(receiver, env) is not IEnumerable<object> values)
-                throw new InterpreterUnknownException("`sort` receiver is not a list");
-
-            string Select(object value)
-            {
-                var local = new Dictionary<string, object>(env, StringComparer.Ordinal)
-                {
-                    [selector.Parameter] = value,
-                };
-                EnterLambda();
-                try
-                {
-                    return Eval(selector.Body, local) as string
-                        ?? throw new InterpreterUnknownException("`sort` selector does not return text");
-                }
-                finally
-                {
-                    Leave();
-                }
-            }
-
-            var collation = arguments.Count == 1
-                ? Runtime.Collation.Ordinal
-                : Eval(arguments[1], env) as Runtime.Collation
-                    ?? throw new InterpreterUnknownException("`sort` collation is unavailable");
-            return Trulic.Runtime.Internal.TrulicSort.TrulicSortBy(values, Select, collation).ToList();
-        }
-
-        public static void RequireChecksPass(
-            FunctionDecl fn, Dictionary<string, object> callEnv, Interpreter interp)
-        {
-            foreach (var check in fn.Checks)
-            {
-                var v = interp.EvalCondition(check.Condition, callEnv, BranchSiteKind.Check);
-                if (v is not bool vb)
-                {
-                    throw new InterpreterUnknownException(
-                        $"check precondition on `{fn.Name}` did not evaluate to a boolean");
-                }
-                if (!vb) throw new SampleRejectedException(fn, check, callEnv);
-            }
-        }
-
-        [SuppressMessage("Performance", "CA1859",
-            Justification = "Integer and Rational operands have distinct exact runtime representations.")]
-        private static object Add(object a, object b)
-        {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba + bb);
-            return ToRational(a) + ToRational(b);
-        }
-        [SuppressMessage("Performance", "CA1859",
-            Justification = "Integer and Rational operands have distinct exact runtime representations.")]
-        private static object Sub(object a, object b)
-        {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba - bb);
-            return ToRational(a) - ToRational(b);
-        }
-        [SuppressMessage("Performance", "CA1859",
-            Justification = "Integer and Rational operands have distinct exact runtime representations.")]
-        private static object Mul(object a, object b)
-        {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba * bb);
-            return ToRational(a) * ToRational(b);
-        }
-        private static Trulic.Runtime.Rational Div(object a, object b)
-        {
-            var divisor = ToRational(b);
-            if (divisor.Numerator.IsZero) throw new DefectException(DefectKind.DivisionByZero, "divisor is zero");
-            return ToRational(a) / divisor;
-        }
-        [SuppressMessage("Performance", "CA1859",
-            Justification = "Integer and Rational operands have distinct exact runtime representations.")]
-        private static object Neg(object v)
-        {
-            if (v is BigInteger bi) return GuardOverflow(-bi);
-            if (v is Trulic.Runtime.Rational rational) return -rational;
-            if (v is decimal d) return -Trulic.Runtime.Rational.FromDecimal(d);
-            throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
-        }
-
-        private static BigInteger GuardOverflow(BigInteger result)
-        {
-            if (result < long.MinValue || result > long.MaxValue)
-            {
-                throw new DefectException(DefectKind.ArithmeticOverflow,
-                    $"result {result} exceeds the Integer range");
-            }
-            return result;
-        }
-    }
-}
-
-internal sealed class InterpreterUnknownException : Exception
-{
-    public InterpreterUnknownException(string message) : base(message) { }
-}
-
-internal sealed class DefectException : Exception
-{
-    public DefectException(DefectKind kind, string detail)
-        : base(detail) => Kind = kind;
-
-    public DefectKind Kind { get; }
-}
-
-internal class SampleRejectedException : Exception
-{
-    public SampleRejectedException(
-        FunctionDecl owner, CheckClause check, IReadOnlyDictionary<string, object> arguments,
-        string message = "sample rejected by check precondition")
-        : base(message)
-    {
-        Owner = owner;
-        Check = check;
-        Arguments = arguments;
-    }
-
-    public FunctionDecl Owner { get; }
-
-    public CheckClause Check { get; }
-
-    public IReadOnlyDictionary<string, object> Arguments { get; }
-}
-
-internal sealed class LandingRejectedException : SampleRejectedException
-{
-    public LandingRejectedException(
-        FunctionDecl owner, CheckedType type, CheckClause check, IReadOnlyDictionary<string, object> arguments)
-        : base(owner, check, arguments, $"sample rejected by a landing at {type.Name}")
-    {
-        Type = type;
-    }
-
-    public CheckedType Type { get; }
 }
 
 internal sealed class LandingThrewException : Exception
 {
-    public LandingThrewException(
-        CheckedType type, CheckClause check, object value, AstNode? site = null, bool inEnclosingBody = false)
+    public LandingThrewException(CheckedType type, CheckClause check, object value)
         : base($"`{ConjectureSampler.Show(value)}` lands as a {type.Name} and fails `{TrulicExpressionFormatter.Format(check.Condition)}`, "
             + "and the function does not carry that rejection, so the host throws")
     {
         Type = type;
         Check = check;
-        Site = site;
-        InEnclosingBody = inEnclosingBody;
     }
 
     public CheckedType Type { get; }
 
     public CheckClause Check { get; }
 
-    public AstNode? Site { get; }
-
-    public bool InEnclosingBody { get; }
+    /// <summary>The landing <paramref name="landing"/> failed in a body that does not carry it.</summary>
+    internal static LandingThrewException Of(SampleLanding landing) =>
+        new(landing.Failure.Type, landing.Failure.Check, SampleValues.FromEvaluator(landing.Failure.Value) ?? "");
 }

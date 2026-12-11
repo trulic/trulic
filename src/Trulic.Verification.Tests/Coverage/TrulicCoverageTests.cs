@@ -1896,7 +1896,7 @@ public class TrulicCoverageTests : IDisposable
     [Fact]
     public void SampledOutcomes_AreNamedAsTheEmittedBranchTableNamesThem()
     {
-        // The sampler's interpreter and the emitted body must number every
+        // The Core-IR evaluator the sampler runs and the emitted body must number every
         // outcome alike: an arm by its index, a guard leaf 2i / 2i+1, an
         // if-expression 1 / 0. Each outcome the samples ran is one the branch
         // table lists, at the same site. Only what ran is credited, and the

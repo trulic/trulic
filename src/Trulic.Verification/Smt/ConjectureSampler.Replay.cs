@@ -40,17 +40,17 @@ public sealed partial class ConjectureSampler
         {
             var (bindings, refusal) = ResolveBindings(conjecture, hir, seed: 0);
             if (refusal is { } refused) return new(ReplayKind.Unknown, refused.Detail);
-            var interpreter = new Interpreter(enclosingFunction, hir.Analysis.FunctionsByName, hir);
+            var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir);
             var env = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (var binding in bindings)
             {
                 if (!assignment.TryGetValue(binding.Name, out var value))
                     return new(ReplayKind.Unknown, $"binding `{binding.Name}` has no value");
-                if (binding.Record is { } record && !Admits(record, value, interpreter))
+                if (binding.Record is { } record && !judge.Admits(record, value))
                     return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(value)} fails its type's checks");
                 env[binding.Name] = value;
             }
-            var verdict = JudgeCase(conjecture, enclosingFunction, hir, bindings, env, interpreter);
+            var verdict = judge.Judge(env);
             if (verdict.Kind == CaseKind.Escaped && verdict.Escape is OperationCanceledException)
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(verdict.Escape);
             return ReplayOf(verdict, FormatAssignment(env));
@@ -70,25 +70,9 @@ public sealed partial class ConjectureSampler
         CaseKind.Excluded or CaseKind.FilterUnevaluated => new(ReplayKind.OutsideDomain, shown),
         CaseKind.Unreached => new(ReplayKind.Unreached, shown),
         _ => DefectOf(verdict.Escape!) is { } defect
-            ? new(ReplayKind.Falsified, $"defect ({defect.Label()}): {verdict.Escape!.Message}; {shown}")
+            ? new(ReplayKind.Falsified, $"defect ({defect.Label()}): {SampleDefects.Text(verdict.Escape!, defect)}; {shown}")
             : new(ReplayKind.Unknown,
                 $"interpreter could not evaluate: {verdict.Escape!.GetType().Name}: {verdict.Escape.Message}; {shown}",
                 OperationalReason(verdict.Escape)),
-    };
-
-    private static bool Admits(ValueGen gen, object value, Interpreter interpreter) => gen switch
-    {
-        ScalarGen scalar => scalar.AliasChecks.Count == 0 || interpreter.ChecksHold(scalar.AliasChecks, ValueEnv(value)),
-        FiniteGen finite => interpreter.ChecksHold(finite.Checks, ValueEnv(value)),
-        ListGen list => value is System.Collections.IList items
-            && (list.Element is null
-                ? items.Count == 0
-                : items.Cast<object>().All(item => Admits(list.Element, item, interpreter))),
-        RecordGen record => value is RecordValue drawn
-            && record.Fields.All(field => drawn.Fields.TryGetValue(field.Name, out var fieldValue)
-                && Admits(field.Gen, fieldValue, interpreter))
-            && interpreter.ChecksHold(record.Checks, Interpreter.RecordEnv(drawn))
-            && (record.AliasChecks.Count == 0 || interpreter.ChecksHold(record.AliasChecks, ValueEnv(value))),
-        _ => false,
     };
 }

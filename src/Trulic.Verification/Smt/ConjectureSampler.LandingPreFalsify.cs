@@ -4,6 +4,8 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
@@ -28,11 +30,21 @@ public sealed partial class ConjectureSampler
             return false;
         }
 
-        var emptyEnv = new Dictionary<string, object>(0, StringComparer.Ordinal);
-        var analysis = hir.Analysis;
-        var checkInterpCache = new Dictionary<string, Interpreter>(StringComparer.Ordinal);
-        var rowInterp = new Interpreter(function, analysis.FunctionsByName, hir);
-        var fnInterp = new Interpreter(function, analysis.FunctionsByName, hir);
+        var modules = SampleProgram.ModulesFor(hir, function).ToList();
+        var at = modules.FindIndex(module => string.Equals(module.Name, hir.Name, StringComparison.Ordinal));
+        var declared = modules[at].Declarations.OfType<FunctionDecl>()
+            .FirstOrDefault(each => string.Equals(each.Name, function.Name, StringComparison.Ordinal));
+        if (declared is null || !ReferenceEquals(declared.VerifyBlocks, verifySource.VerifyBlocks))
+        {
+            var rowed = function with { VerifyBlocks = verifySource.VerifyBlocks };
+            modules[at] = modules[at] with
+            {
+                Declarations = [.. modules[at].Declarations.Select(each => ReferenceEquals(each, declared) ? rowed : each)],
+            };
+        }
+        var program = SampleProgram.Of(modules);
+        if (program.Program.Function(hir.Name, function.Name) is not { } core)
+            return false;
 
         foreach (var block in verifySource.VerifyBlocks)
         {
@@ -40,258 +52,62 @@ public sealed partial class ConjectureSampler
             {
                 if (assertion.Inputs.Count != function.Params.Count)
                     continue;
-
-                var callEnv = new Dictionary<string, object>(function.Params.Count, StringComparer.Ordinal);
-                var inputsValid = true;
-                for (var i = 0; i < assertion.Inputs.Count; i++)
-                {
-                    var input = assertion.Inputs[i];
-                    ParamDecl? param;
-                    AstNode expr;
-                    if (input is FieldAssignment named)
-                    {
-                        if (named.Path.Count != 1 || named.Key is not null)
-                        {
-                            inputsValid = false;
-                            break;
-                        }
-                        param = null;
-                        for (var p = 0; p < function.Params.Count; p++)
-                        {
-                            if (string.Equals(function.Params[p].Name, named.Path[0], StringComparison.Ordinal))
-                            {
-                                param = function.Params[p];
-                                break;
-                            }
-                        }
-                        if (param is null)
-                        {
-                            inputsValid = false;
-                            break;
-                        }
-                        expr = named.Value;
-                    }
-                    else
-                    {
-                        param = function.Params[i];
-                        expr = input;
-                    }
-
-                    object val;
-                    try
-                    {
-                        val = rowInterp.Eval(expr, emptyEnv);
-                    }
-                    catch (OperationCanceledException) { throw; }
-#pragma warning disable CA1031 // Unsupported row expression falls back to Z3.
-                    catch (Exception)
-#pragma warning restore CA1031
-                    {
-                        inputsValid = false;
-                        break;
-                    }
-
-                    if (!NormalizeAndValidateDomainValue(ref val, param.Type, hir, checkInterpCache))
-                    {
-                        inputsValid = false;
-                        break;
-                    }
-                    callEnv[param.Name] = val;
-                }
-
-                if (!inputsValid || callEnv.Count != function.Params.Count)
+                var run = new SampleRun(program, core.Target);
+                if (run.Evaluator.VerifyRowAt(hir.Name, assertion.Location, assertion.End) is not { } row)
                     continue;
-
-                try
-                {
-                    Interpreter.RequireChecksPass(function, callEnv, fnInterp);
-                }
-                catch (OperationCanceledException) { throw; }
-#pragma warning disable CA1031 // Failing or unevaluable precondition skips row.
-                catch (Exception)
-#pragma warning restore CA1031
-                {
-                    continue;
-                }
-
-                try
-                {
-                    fnInterp.Enter(function);
-                    try
-                    {
-                        _ = fnInterp.EvalBlock(function.Body, callEnv);
-                    }
-                    finally
-                    {
-                        fnInterp.Leave();
-                    }
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (LandingThrewException threw)
-                {
-                    if (!threw.InEnclosingBody)
-                        continue;
-                    for (var o = 0; o < owedLandings.Count; o++)
-                    {
-                        var owed = owedLandings[o];
-                        if (owed.Type.Equals(threw.Type)
-                            && (ReferenceEquals(owed.Node, threw.Site)
-                                || (threw.Site is not null && owed.Node.Location == threw.Site.Location)))
-                        {
-                            return true;
-                        }
-                    }
-                }
-#pragma warning disable CA1031 // Any other runtime outcome falls back to Z3.
-                catch (Exception)
-#pragma warning restore CA1031
-                {
-                    // Fall through to next row or Z3.
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool NormalizeAndValidateDomainValue(
-        ref object val,
-        TypeRef typeRef,
-        BoundModule hir,
-        Dictionary<string, Interpreter> checkInterpCache)
-    {
-        var analysis = hir.Analysis;
-        var bound = analysis.BindType(typeRef);
-        if (bound is null) return false;
-
-        if (bound.Identity is BoundTypeIdentity.BuiltIn bi)
-        {
-            switch (bi.Name)
-            {
-                case "Integer":
-                    return val is BigInteger;
-                case "Decimal":
-                    if (val is decimal) return true;
-                    if (val is Trulic.Runtime.Rational r)
-                    {
-                        try { val = r.ToDecimalExact(); return true; }
-#pragma warning disable CA1031 // Non-exact decimal skips row.
-                        catch (Exception) { return false; }
-#pragma warning restore CA1031
-                    }
-                    if (val is BigInteger b)
-                    {
-                        try { val = (decimal)b; return true; }
-#pragma warning disable CA1031 // Overflow skips row.
-                        catch (Exception) { return false; }
-#pragma warning restore CA1031
-                    }
-                    return false;
-                case "Rational":
-                    if (val is Trulic.Runtime.Rational) return true;
-                    if (val is BigInteger biVal) { val = new Trulic.Runtime.Rational(biVal); return true; }
-                    if (val is decimal decVal) { val = Trulic.Runtime.Rational.FromDecimal(decVal); return true; }
-                    return false;
-                case "Boolean":
-                    return val is bool;
-                case "String":
-                    return val is string;
-                default:
-                    return false;
-            }
-        }
-
-        if (bound.Identity is BoundTypeIdentity.Declared)
-        {
-            var found = analysis.DeclarationOf(bound);
-            if (found is null) return false;
-            var declMod = found.Module;
-            var declHir = hir.Declaring(declMod);
-
-            switch (found.Declaration)
-            {
-                case TypeAliasDecl alias:
-                    if (!NormalizeAndValidateDomainValue(ref val, alias.BaseType, declHir, checkInterpCache))
-                        return false;
-                    if (alias.Checks.Count > 0)
-                    {
-                        var checkInterp = GetDomainCheckInterpreter(declHir, checkInterpCache);
-                        if (!AllDomainChecksHold(alias.Checks, ValueEnv(val), checkInterp))
-                            return false;
-                    }
+                if (run.Run(() => Falsifies(run, core, row)))
                     return true;
-                case ShapeDecl shape:
-                    return NormalizeAndValidateRecordValue(
-                        ref val, shape.Fields, shape.Checks, declHir, checkInterpCache);
-                case EntityDecl entity:
-                    return NormalizeAndValidateRecordValue(
-                        ref val, entity.Fields, entity.Checks, declHir, checkInterpCache);
-                case EnumDecl:
-                    return val is VariantValue;
-                default:
-                    return false;
             }
         }
-
         return false;
-    }
 
-    private static bool NormalizeAndValidateRecordValue(
-        ref object val,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks,
-        BoundModule declHir,
-        Dictionary<string, Interpreter> checkInterpCache)
-    {
-        if (val is not RecordValue rec) return false;
-        var normalized = new Dictionary<string, object>(fields.Count, StringComparer.Ordinal);
-        for (var i = 0; i < fields.Count; i++)
+        bool Falsifies(SampleRun run, CoreProgramFunction core, CoreVerifyRow row)
         {
-            var field = fields[i];
-            if (!rec.Fields.TryGetValue(field.Name, out var fval)) return false;
-            if (!NormalizeAndValidateDomainValue(ref fval, field.Type, declHir, checkInterpCache))
-                return false;
-            normalized[field.Name] = fval;
-        }
-        var updated = new RecordValue(rec.TypeName, normalized, rec.EqualityFields);
-        if (checks.Count > 0)
-        {
-            var checkInterp = GetDomainCheckInterpreter(declHir, checkInterpCache);
-            if (!AllDomainChecksHold(checks, Interpreter.RecordEnv(updated), checkInterp))
-                return false;
-        }
-        val = updated;
-        return true;
-    }
-
-    private static Interpreter GetDomainCheckInterpreter(
-        BoundModule declHir, Dictionary<string, Interpreter> cache)
-    {
-        var declAnalysis = declHir.Analysis;
-        if (cache.TryGetValue(declAnalysis.Module.Name, out var existing))
-            return existing;
-        var dummyFn = new FunctionDecl(
-            FunctionKind.Pure, "__domain_check", Array.Empty<ParamDecl>(),
-            new TypeRef("Boolean", Array.Empty<TypeRef>(), declAnalysis.Module.Location),
-            null, Array.Empty<string>(), Array.Empty<CheckClause>(), Array.Empty<VerifyBlock>(),
-            null, null, Array.Empty<string>(), declAnalysis.Module.Location);
-        var created = new Interpreter(dummyFn, declAnalysis.FunctionsByName, declHir);
-        cache[declAnalysis.Module.Name] = created;
-        return created;
-    }
-
-    private static bool AllDomainChecksHold(
-        IReadOnlyList<CheckClause> checks, Dictionary<string, object> env, Interpreter interp)
-    {
-        try
-        {
-            return interp.ChecksHold(checks, env);
-        }
-        catch (OperationCanceledException) { throw; }
-#pragma warning disable CA1031 // Unevaluable check skips row.
-        catch (Exception)
+            var arguments = new object?[core.Core.Parameters.Length];
+            var filled = new bool[arguments.Length];
+            try
+            {
+                foreach (var (slot, value) in run.Evaluator.RowInputs(hir.Name, row))
+                {
+                    var index = slot.Kind == BoundRowSlotKind.Parameter
+                        ? core.Core.Parameters.IndexOf(core.Core.Parameters.FirstOrDefault(parameter => parameter.SourceName == slot.Name)!)
+                        : -1;
+                    if (index < 0 || filled[index])
+                        return false;
+                    arguments[index] = value;
+                    filled[index] = true;
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+#pragma warning disable CA1031 // An input the evaluator cannot build skips the row.
+            catch (Exception)
 #pragma warning restore CA1031
-        {
+            {
+                return false;
+            }
+            if (filled.Any(each => !each))
+                return false;
+
+            run.BeginRow();
+            try
+            {
+                _ = run.Evaluator.CallBody(core, arguments);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception threw) when (run.LandingOf(threw) is { OutsideBodies: false, InEnclosingBody: true } landing)
+            {
+                var site = landing.Failure.Site?.Origin.Location;
+                return owedLandings.Any(owed =>
+                    string.Equals(owed.Type.Name, landing.Failure.Type.Name, StringComparison.Ordinal)
+                    && owed.Type.Declaration.Location == landing.Failure.Type.Declaration.Location
+                    && site is { } written && owed.Node.Location == written);
+            }
+#pragma warning disable CA1031 // Any other runtime outcome falls back to Z3.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                return false;
+            }
             return false;
         }
     }

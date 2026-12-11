@@ -12,17 +12,18 @@ namespace Trulic.Compiler.CoreIr.Evaluation;
 /// <para>A construct the evaluator does not run, or a run past its budget, throws <see cref="CoreEvaluationRefusal"/>;
 /// a refused row (<see cref="CoreRowEntry.Refusal"/>) says nothing about the row, and the caller runs the emitted C#
 /// instead.</para></summary>
-internal sealed class CoreEvaluator
+internal sealed partial class CoreEvaluator
 {
     private readonly CoreInterpreter _interpreter;
     private IReadOnlyList<CoreRowEntry>? _rows;
     private readonly IReadOnlyDictionary<string, ulong>? _targetHashes;
 
-    private CoreEvaluator(CoreProgram program, CoreEvaluationBudget budget, IReadOnlyDictionary<string, ulong>? targetHashes)
+    private CoreEvaluator(
+        CoreProgram program, CoreEvaluationBudget budget, IReadOnlyDictionary<string, ulong>? targetHashes, CoreBranchSites? sites = null)
     {
         Program = program;
         Budget = budget;
-        Sites = CoreBranchSites.Of(program);
+        Sites = sites ?? CoreBranchSites.Of(program);
         _interpreter = new CoreInterpreter(program, budget, Sites);
         _targetHashes = targetHashes;
     }
