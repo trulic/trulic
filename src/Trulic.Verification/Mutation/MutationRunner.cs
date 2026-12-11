@@ -174,6 +174,13 @@ internal sealed class MutationRunner : IMutationRunner
             : null;
         var hostCode = scopes.Values.DistinctBy(scope => scope.Key)
             .ToDictionary(scope => scope.Key, scope => ExternImplSources(scope).Count > 0, StringComparer.Ordinal);
+        // One full analysis per scope; a variant that changes one function body is analyzed against it (ADR-0049).
+        var incremental = scopes.Values.DistinctBy(scope => scope.Key).ToDictionary(
+            scope => scope.Key,
+            scope => new Lazy<IncrementalAnalysis>(() => IncrementalAnalysis.Of(
+                scope.Modules, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory)),
+            StringComparer.Ordinal);
+        var analysisTally = new AnalysisTally();
 
         // The continuous oracle (ADR-0049): a pure scope runs its variants on the Core-IR evaluator only after its
         // baseline rows give the same evidence there as in the baseline's emitted C#.
@@ -184,7 +191,8 @@ internal sealed class MutationRunner : IMutationRunner
             progress?.PhaseStarted(MutationPhase.Check, pureScopes.Count, cached: 0);
             Parallel.ForEach(pureScopes, parallelOptions, scope =>
             {
-                trust[scope.Key] = MutationEvaluatorStage.CheckScope(baseline, scope, variantConfig, cancellationToken);
+                trust[scope.Key] = MutationEvaluatorStage.CheckScope(
+                    baseline, scope, variantConfig, cancellationToken, incremental[scope.Key].Value.Baseline);
                 progress?.Advanced(MutationPhase.Check);
             });
         }
@@ -261,7 +269,7 @@ internal sealed class MutationRunner : IMutationRunner
             var gate = scopePriority[moduleIndex].HasRoundingCheck != 0 ? roundingZ3Gate : null;
             prepared[index] = Prepare(
                 baseline, scope, fscope, baselineHashState, options, oracle, references, variantConfig, moduleIndex, variant,
-                trust.GetValueOrDefault(scope.Key), cache, cancellationToken, gate);
+                trust.GetValueOrDefault(scope.Key), cache, incremental[scope.Key].Value, analysisTally, cancellationToken, gate);
             if (prepared[index] is Pending { EvaluatorRefusal: { } refusal } refused)
             {
                 evaluatorFallbacks.Enqueue(
@@ -558,7 +566,13 @@ internal sealed class MutationRunner : IMutationRunner
                 evaluatorVariants,
                 evaluatorFallbacks.Order(StringComparer.Ordinal).ToList(),
                 trust.Values.SelectMany(t => t.Refusals).Order(StringComparer.Ordinal).ToList(),
-                trust.Values.SelectMany(t => t.Differences).Order(StringComparer.Ordinal).ToList());
+                trust.Values.SelectMany(t => t.Differences).Order(StringComparer.Ordinal).ToList())
+            {
+                IncrementalAnalyses = analysisTally.Incremental,
+                FullAnalyses = analysisTally.Full
+                    .OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => $"{pair.Value} variant(s): {pair.Key}").ToList(),
+            };
             progress?.EvaluatorUsed(evaluatorUse);
             return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount)
             {
@@ -875,6 +889,8 @@ internal sealed class MutationRunner : IMutationRunner
         MutationVariant variant,
         MutationEvaluatorStage.ScopeTrust? trust,
         MutationOutcomeCache? cache,
+        IncrementalAnalysis analyses,
+        AnalysisTally analysisTally,
         CancellationToken cancellationToken,
         SemaphoreSlim? landingZ3Gate = null)
     {
@@ -898,7 +914,15 @@ internal sealed class MutationRunner : IMutationRunner
         bool analysisRejected;
         IReadOnlyList<ModuleDecl> analyzedModules;
         ModuleAnalysisSet? typed;
-        if (forwardScope.Indices.Length < scope.Indices.Count
+        var changed = analyses.Analyze(IndexOf(scope.Indices, moduleIndex), variant.Module, out var fullBecause);
+        analysisTally.Record(fullBecause);
+        if (changed is not null)
+        {
+            analysisRejected = Internal.VerificationPipeline.TheBuildRejects(changed.Diagnostics, variantConfig);
+            analyzedModules = changed.Modules;
+            typed = changed.Typed;
+        }
+        else if (forwardScope.Indices.Length < scope.Indices.Count
             && HasUnchangedPublicInterface(baseline.Modules[moduleIndex], variant.Module))
         {
             // Type-check mutations can reject constant arguments in importing modules via LandingConstantJudge,
@@ -1062,6 +1086,32 @@ internal sealed class MutationRunner : IMutationRunner
         }
         return new Pending(moduleIndex, variant, scope, substituted, runModules, selected,
             qualified.Count, disqualifiedCount);
+    }
+
+    private static int IndexOf(IReadOnlyList<int> indices, int moduleIndex)
+    {
+        for (var k = 0; k < indices.Count; k++)
+        {
+            if (indices[k] == moduleIndex)
+                return k;
+        }
+        return -1;
+    }
+
+    /// <summary>How many variants were analyzed over their changed function only, and why the others were not.</summary>
+    internal sealed class AnalysisTally
+    {
+        private int _incremental;
+
+        public int Incremental => Volatile.Read(ref _incremental);
+
+        public ConcurrentDictionary<string, int> Full { get; } = new(StringComparer.Ordinal);
+
+        public void Record(string? fullBecause)
+        {
+            if (fullBecause is null) Interlocked.Increment(ref _incremental);
+            else Full.AddOrUpdate(fullBecause, 1, (_, count) => count + 1);
+        }
     }
 
     private static List<(string HintName, string SourceText)> ExternImplSources(MutationScope scope) =>

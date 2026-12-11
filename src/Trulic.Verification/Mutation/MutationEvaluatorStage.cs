@@ -39,12 +39,13 @@ internal static class MutationEvaluatorStage
         MutationBaseline baseline,
         MutationScope scope,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AnalysisResult? analysis = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(scope);
         var none = new HashSet<(string, string)>();
-        var analysis = SemanticAnalyzer.AnalyzeForMutation(scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory);
+        analysis ??= SemanticAnalyzer.AnalyzeForMutation(scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory);
         if (VerificationPipeline.TheBuildRejects(analysis.Diagnostics, config))
             return new ScopeTrust(false, none, [], [$"scope {scope.Key}: the baseline scope does not analyze on its own"]);
         var evaluator = TryBuild(
@@ -165,4 +166,10 @@ internal sealed record MutationEvaluatorUse(
     IReadOnlyList<string> Disagreements)
 {
     public static MutationEvaluatorUse None { get; } = new(0, [], [], []);
+
+    /// <summary>The variants whose analysis ran over their changed function only (<c>IncrementalAnalysis</c>).</summary>
+    public int IncrementalAnalyses { get; init; }
+
+    /// <summary>Why the other variants were analyzed in full: one line per reason, with its count of variants.</summary>
+    public IReadOnlyList<string> FullAnalyses { get; init; } = [];
 }

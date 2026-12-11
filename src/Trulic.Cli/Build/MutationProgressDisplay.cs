@@ -308,6 +308,9 @@ internal sealed class MutationProgressDisplay
         Add("differs", use.Disagreements);
         Add("refused", use.Refusals);
         Add("fell back", use.Fallbacks);
+        lines.Add($"Mutation analysis: {use.IncrementalAnalyses} variant(s) analyzed over their changed function only, "
+            + $"the others in full.");
+        Add("in full", use.FullAnalyses);
         return lines;
 
         void Add(string label, IReadOnlyList<string> items)
