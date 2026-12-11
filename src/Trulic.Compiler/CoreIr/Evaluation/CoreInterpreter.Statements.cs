@@ -56,14 +56,15 @@ internal sealed partial class CoreInterpreter
     /// <summary>The record of the union that holds <paramref name="kind"/>: the group of the owner it belongs to.</summary>
     private static string? GroupOf(object? kind, CoreProgramFunction function)
     {
-        var owner = kind switch
+        var qualified = kind switch
         {
-            EvaluatedCase @case => SimpleName(@case.Owner),
-            EvaluatedInlineRejection inline => SimpleName(inline.Owner),
+            EvaluatedCase @case => @case.Owner,
+            EvaluatedInlineRejection inline => inline.Owner,
             _ => null,
         };
-        if (owner is null || !function.UnionGroups.Contains(owner, StringComparer.Ordinal))
+        if (qualified is null || function.Channels?.Groups.FirstOrDefault(group => OwnedBy(group, qualified)) is not { } held)
             return null;
+        var owner = held.Name;
         var taken = new HashSet<string>(function.UnionGroups, StringComparer.Ordinal);
         if (!RecordMemberNames.Contains(owner))
             return owner;
@@ -72,6 +73,13 @@ internal sealed partial class CoreInterpreter
             record += "_";
         return record;
     }
+
+    /// <summary>Whether a case or inline rejection of the owner <paramref name="qualified"/> (<c>Module.Name</c>) is a
+    /// kind of <paramref name="group"/>, as the C# type test of the emitted case answers: by module and name.</summary>
+    internal static bool OwnedBy(VariantDomain group, string qualified) =>
+        string.Equals(group.Name, SimpleName(qualified), StringComparison.Ordinal)
+        && (group.DeclaringModule is null or VariantDomains.BuiltInModule
+            || string.Equals(qualified, $"{group.DeclaringModule}.{group.Name}", StringComparison.Ordinal));
 
     internal static string SimpleName(string qualified) =>
         qualified.LastIndexOf('.') is >= 0 and var dot ? qualified.Substring(dot + 1) : qualified;
@@ -721,10 +729,13 @@ internal sealed partial class CoreInterpreter
             return ValueIs(value, caseType, analysis, at);
         if (union.Identity is BoundTypeIdentity.BuiltIn)
             throw Refuse(at, $"a case of the built-in {union.Type.Name}");
+        var unionKey = union.Identity is BoundTypeIdentity.Declared declared ? $"{declared.ModuleName}.{declared.Name}" : null;
         return value switch
         {
-            EvaluatedCase @case => string.Equals(@case.CaseName, caseName, StringComparison.Ordinal),
-            EvaluatedInlineRejection inline => string.Equals(inline.Variant, caseName, StringComparison.Ordinal),
+            EvaluatedCase @case => string.Equals(@case.CaseName, caseName, StringComparison.Ordinal)
+                && (unionKey is null || string.Equals(@case.Owner, unionKey, StringComparison.Ordinal)),
+            EvaluatedInlineRejection inline => string.Equals(inline.Variant, caseName, StringComparison.Ordinal)
+                && (unionKey is null || string.Equals(inline.Owner, unionKey, StringComparison.Ordinal)),
             _ => throw Refuse(at, $"a case test of a {Kind(value)}"),
         };
     }

@@ -418,8 +418,8 @@ internal sealed partial class CoreInterpreter
     private static bool Accepts(IReadOnlyList<RejectionKind> accepted, object? kind) =>
         kind switch
         {
-            EvaluatedCase @case => accepted.Any(each => each.Variant.Name == @case.CaseName && each.Group.Name == SimpleName(@case.Owner)),
-            EvaluatedInlineRejection inline => accepted.Any(each => each.Variant.Name == inline.Variant && each.Group.Name == SimpleName(inline.Owner)),
+            EvaluatedCase @case => accepted.Any(each => each.Variant.Name == @case.CaseName && OwnedBy(each.Group, @case.Owner)),
+            EvaluatedInlineRejection inline => accepted.Any(each => each.Variant.Name == inline.Variant && OwnedBy(each.Group, inline.Owner)),
             _ => false,
         };
 
