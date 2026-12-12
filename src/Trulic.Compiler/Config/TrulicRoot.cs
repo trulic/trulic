@@ -153,7 +153,10 @@ public sealed class TrulicRoot
             IReadOnlyList<Diagnostic> loaderDiagnostics,
             Workspace? workspace)
         {
-            if (_opened.TryGetValue(files.Canonical(configPath), out var known))
+            // A reference through a folder link opens a member outside its workspace; the workspace that lists it
+            // opens it again, with the workspace's settings.
+            if (_opened.TryGetValue(files.Canonical(configPath), out var known)
+                && (workspace is null || known.WorkspaceConfigPath is not null))
                 return known;
             var config = workspace is not null ? TrulicProjectConfigLoader.Inherit(workspace.Config, own) : own;
             // A member's own file decided its warnings' severities; the settings in effect decide them now.

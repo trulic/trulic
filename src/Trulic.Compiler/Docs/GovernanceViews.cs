@@ -78,11 +78,13 @@ internal static class GovernanceViews
             .ToList();
     }
 
+    /// <param name="declaring">The modules whose tag declarations decide which tags propagate, such as the modules
+    /// of referenced projects too; null for <paramref name="modules"/>.</param>
     internal static IReadOnlyList<TagEntry> BuildTagGovernance(
-        IReadOnlyList<ModuleDecl> modules)
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<ModuleDecl>? declaring = null)
     {
         var propagates = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var module in modules)
+        foreach (var module in declaring ?? modules)
             foreach (var tag in module.Declarations.OfType<TagDecl>())
                 if (tag.Propagates)
                     propagates.Add(tag.Name);

@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.43",
+      "const": "0.44",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1756,6 +1756,10 @@
             "type": "string"
           },
           "description": "Sorted distinct modules that import this module, including imports with no declaration reference. Empty when none import it."
+        },
+        "project": {
+          "type": "string",
+          "description": "The workspace member that declares the module: its folder relative to the workspace, with `/` between segments. Present only in the docs a workspace compile writes."
         },
         "declarationLinks": {
           "type": "array",

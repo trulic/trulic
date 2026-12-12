@@ -253,6 +253,10 @@ public static class DocumentationMarkdownEmitter
         var sb = page.Builder;
         sb.Append(module.IsExtern ? "# Extern module: " : "# Module: ").Append(module.Name).Append("\n\n");
 
+        // ADR-0050: the workspace member that declares the module.
+        if (module.Project is { } project)
+            sb.Append("_Project: `").Append(project).Append("`_\n\n");
+
         if (module.EmitNamespace is { } emitNamespace)
             sb.Append("_Emit namespace: `").Append(emitNamespace).Append("`_\n\n");
 

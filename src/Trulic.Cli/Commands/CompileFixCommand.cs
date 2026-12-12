@@ -3,6 +3,7 @@ using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
@@ -35,6 +36,27 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
     {
         if (CommandInput.FindSystem(out var noRoot) is not { } system)
             return noRoot;
+        if (!system.IsWorkspace || system.HasErrors)
+            return FixProject(system, settings, cancellationToken);
+
+        // A workspace fixes every member in the order of its references (ADR-0050).
+        using (DiagnosticOutput.WithSourceRoot(system.Directory))
+        {
+            foreach (var diag in system.Diagnostics)
+                DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+        }
+        var exit = 0;
+        foreach (var member in CompileCommand.InReferenceOrder(system.Members))
+        {
+            var folder = Path.GetRelativePath(system.Directory, member.Directory).Replace('\\', '/');
+            AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
+            exit = Math.Max(exit, FixProject(member, settings, cancellationToken));
+        }
+        return exit;
+    }
+
+    private static int FixProject(TrulicRoot system, Settings settings, CancellationToken cancellationToken)
+    {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
 
         foreach (var diag in system.Diagnostics)

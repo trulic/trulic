@@ -31,26 +31,34 @@ public sealed record DocClaimRun(
 
 public sealed record DocDiagnostic(string Module, Diagnostic Diagnostic);
 
-public sealed record DocBuild(DocSystem System, IReadOnlyList<DocDiagnostic> Diagnostics);
+public sealed record DocBuild(DocSystem System, IReadOnlyList<DocDiagnostic> Diagnostics)
+{
+    /// <summary>The modules the build links to but renders no page for, with the links this build's modules make
+    /// to them; a workspace merges them into the member that renders them (ADR-0050).</summary>
+    public IReadOnlyList<DocModule> Linked { get; init; } = [];
+}
 
 public static partial class DocSystemBuilder
 {
     /// <param name="documented">The modules the build renders, by name, or null for every module. The others
     /// still decide what a rendered page shows, such as which fields a tag redacts (ADR-0050).</param>
+    /// <param name="linkable">The modules, by name, that a page links to beside the documented ones: in a
+    /// workspace, the modules another member renders. Null for the documented ones only.</param>
     public static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult? analysis = null,
         TrulicProjectConfig? config = null,
         DocRunFacts? run = null,
-        ISet<string>? documented = null) =>
-        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run, documented);
+        ISet<string>? documented = null,
+        ISet<string>? linkable = null) =>
+        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run, documented, linkable);
 
     internal static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         DocInferredTypes inferred,
         TrulicProjectConfig? config,
         DocRunFacts? run) =>
-        Build(modules, inferred, analysis: null, config, run, documented: null);
+        Build(modules, inferred, analysis: null, config, run, documented: null, linkable: null);
 
     private static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
@@ -58,7 +66,8 @@ public static partial class DocSystemBuilder
         AnalysisResult? analysis,
         TrulicProjectConfig? config,
         DocRunFacts? run,
-        ISet<string>? documented)
+        ISet<string>? documented,
+        ISet<string>? linkable)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
@@ -71,15 +80,20 @@ public static partial class DocSystemBuilder
             built.Add(BuildModule(context, module, diagnostics));
 
         built = Relationships(modules, built, context.HirOf);
+        var compiled = modules;
+        List<DocModule> linked = [];
         if (documented is not null)
         {
             // A declaration of a module the artifact has no page for is shown, not linked.
+            bool Links(string module) => documented.Contains(module) || linkable?.Contains(module) == true;
             DocDeclarationTarget? Kept(DocDeclarationTarget? target) =>
-                target is not null && documented.Contains(target.Module) ? target : null;
-            built = [.. built.Where(m => documented.Contains(m.Name)).Select(m => m with
+                target is not null && Links(target.Module) ? target : null;
+            DocModule Pruned(DocModule m) => m with
             {
+                UsedBy = [.. m.UsedBy.Where(Links)],
                 DeclarationLinks = [.. m.DeclarationLinks.Select(links => links with
                 {
+                    UsedBy = [.. links.UsedBy.Where(Links)],
                     Calls = [.. links.Calls.Where(t => Kept(t) is not null)],
                     CalledBy = [.. links.CalledBy.Where(t => Kept(t) is not null)],
                     Types = [.. links.Types.Select(type => type with
@@ -87,7 +101,9 @@ public static partial class DocSystemBuilder
                         Parts = [.. type.Parts.Select(part => part with { Target = Kept(part.Target) })],
                     })],
                 })],
-            })];
+            };
+            linked = [.. built.Where(m => !documented.Contains(m.Name) && Links(m.Name)).Select(Pruned)];
+            built = [.. built.Where(m => documented.Contains(m.Name)).Select(Pruned)];
             diagnostics.RemoveAll(d => !documented.Contains(d.Module));
             modules = [.. modules.Where(m => documented.Contains(m.Name))];
         }
@@ -96,15 +112,21 @@ public static partial class DocSystemBuilder
             DocSystem.ExactNumericModel,
             context.Run.Evidence?.Total(),
             built,
-            [.. built.SelectMany(m => m.DeclarationLinks).Where(d => d.UsedBy.Count > 0)
-                .OrderBy(d => d.Target.Module, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)
-                .ThenBy(d => d.Target.Name, StringComparer.Ordinal)
-                .Select(d => new DocReferenceEdge(d.Target.Module, d.Target.Name, d.UsedBy, d.Target.Kind))],
+            ReferenceIndex(built),
             [.. GovernanceViews.BuildRequirements(modules, module => context.EnteredOf(module)).Select(entry => Requirement(entry, built))],
-            [.. GovernanceViews.BuildTagGovernance(modules).Select(TagGovernance)],
+            // A tag a referenced project declares still propagates through this project's functions.
+            [.. GovernanceViews.BuildTagGovernance(modules, compiled).Select(TagGovernance)],
             context.Config.Trackers);
-        return new DocBuild(system, diagnostics);
+        return new DocBuild(system, diagnostics) { Linked = linked };
     }
+
+    private static List<DocReferenceEdge> ReferenceIndex(IEnumerable<DocModule> built) =>
+    [
+        .. built.SelectMany(m => m.DeclarationLinks).Where(d => d.UsedBy.Count > 0)
+            .OrderBy(d => d.Target.Module, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)
+            .ThenBy(d => d.Target.Name, StringComparer.Ordinal)
+            .Select(d => new DocReferenceEdge(d.Target.Module, d.Target.Name, d.UsedBy, d.Target.Kind)),
+    ];
 
     /// <summary>The typed IR of <paramref name="modules"/>: the analysis's own when it analysed these very modules,
     /// else bound once here over them.</summary>
