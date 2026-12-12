@@ -40,6 +40,7 @@ internal sealed record LiveMutationBatchOutput(
     int BaselineLoadCount,
     bool EvaluatedBaseline,
     IReadOnlyList<string> BaselineModules,
+    string? BaselineRefusal,
     IReadOnlyList<string> CompiledModules,
     IReadOnlyList<string> ExecutedRows,
     int VariantExecutedRowCount,
@@ -54,6 +55,7 @@ internal sealed record LiveMutationRunRecord(
     int BaselineLoadCount,
     bool EvaluatedBaseline,
     IReadOnlyList<string> BaselineModules,
+    string? BaselineRefusal,
     bool Published,
     LiveMutationStageTimings Timings);
 

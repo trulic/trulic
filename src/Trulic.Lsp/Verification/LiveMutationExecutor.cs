@@ -16,8 +16,9 @@ using Trulic.Verification.Mutation;
 namespace Trulic.Lsp.Verification;
 
 /// <summary>Runs one batch of live mutation (ADR-0046). A pure import closure takes its baseline rows on the Core-IR
-/// evaluator (ADR-0049); a closure that binds host code, or one whose rows the evaluator refuses, compiles its own
-/// baseline as C#.</summary>
+/// evaluator (ADR-0049); a closure with an extern module, or one whose rows the evaluator refuses, compiles its own
+/// baseline as C#, so the load reports what host code lacks. A run over an evaluated baseline reads the outcome cache
+/// but writes nothing to it.</summary>
 internal sealed class LiveMutationExecutor : ILiveMutationExecutor
 {
     private readonly MutationRunner _runner;
@@ -55,6 +56,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
                 BaselineLoadCount: captured.BaselineLoadCount,
                 EvaluatedBaseline: captured.Evaluated,
                 BaselineModules: captured.BaselineModules,
+                BaselineRefusal: captured.BaselineRefusal,
                 CompiledModules: captured.CompiledModules,
                 ExecutedRows: [],
                 VariantExecutedRowCount: 0,
@@ -71,6 +73,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             IncludeHostCallEdges = true,
             TargetFilter = targetSet.Contains,
             CacheRoot = request.RootPath,
+            CacheReadOnly = captured.Evaluated,
             Progress = phaseClock,
         };
 
@@ -137,6 +140,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             BaselineLoadCount: captured.BaselineLoadCount,
             EvaluatedBaseline: captured.Evaluated,
             BaselineModules: captured.BaselineModules,
+            BaselineRefusal: captured.BaselineRefusal,
             CompiledModules: compiledModules.OrderBy(n => n, StringComparer.Ordinal).ToList(),
             ExecutedRows: report.ExecutedRows,
             VariantExecutedRowCount: variantExecutedRows,
@@ -163,6 +167,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
     /// <param name="BaselineModules">The modules whose rows the baseline ran.</param>
     /// <param name="CompiledModules">The modules the baseline compiled as C#; empty when it was evaluated.</param>
     /// <param name="BaselineLoadCount">How many baselines this executor has compiled so far.</param>
+    /// <param name="BaselineRefusal">Why the evaluator did not run the baseline of a pure closure, if it did not.</param>
     private sealed record CapturedBaseline(
         Trulic.Runtime.Result<MutationBaseline, MutationBaselineRejection> Baseline,
         IReadOnlyList<ModuleDecl> Modules,
@@ -170,7 +175,8 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         bool Evaluated,
         IReadOnlyList<string> BaselineModules,
         IReadOnlyList<string> CompiledModules,
-        int BaselineLoadCount);
+        int BaselineLoadCount,
+        string? BaselineRefusal = null);
 
     private CapturedBaseline CaptureBaseline(
         LiveMutationBatchRequest request,
@@ -207,9 +213,11 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
                 Volatile.Read(ref _compiledBaselineLoads));
         }
 
+        string? refusal = null;
         if (request.BoundImplFiles.Count == 0
+            && !analysis.Modules.Any(m => m.IsExtern || m.ImplPaths.Count > 0)
             && EvaluatedMutationBaseline.Capture(
-                analysis, paths, request.RunModuleNames, request.Config, request.RootPath, out _, cancellationToken) is { } evaluated)
+                analysis, paths, request.RunModuleNames, request.Config, request.RootPath, out refusal, cancellationToken) is { } evaluated)
         {
             return new CapturedBaseline(
                 evaluated,
@@ -241,7 +249,8 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
                 Evaluated: false,
                 moduleNames,
                 moduleNames,
-                loadCount);
+                loadCount,
+                refusal);
         }
 
         var allModuleNames = analysis.Modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
@@ -279,7 +288,8 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             Evaluated: false,
             moduleNames,
             moduleNames,
-            loadCount);
+            loadCount,
+            refusal);
     }
 
     private static Trulic.Runtime.Result<MutationBaseline, MutationBaselineRejection> Rejected(

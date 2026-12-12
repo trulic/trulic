@@ -1163,6 +1163,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 output.BaselineLoadCount,
                 output.EvaluatedBaseline,
                 output.BaselineModules,
+                output.BaselineRefusal,
                 anyPublished,
                 output.Timings with { PlanMs = planMs, PublishMs = publishMs }));
         }

@@ -110,7 +110,9 @@ public class LiveEditorMutationBenchmarks : IDisposable
             "if (value <= min)",
             "Examples.Shared",
             "Clamp",
-            evaluated: true);
+            // The closure's callers hold rows the evaluator may refuse (a Text projection at this writing), so the
+            // baseline may compile; the case measures either path.
+            evaluated: null);
 
         _hostCase = PrepareEditCase(
             Path.Combine(_repoRoot, "stdlib", "Digests.trulic"),
@@ -181,7 +183,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
         string replace,
         string moduleName,
         string declName,
-        bool evaluated)
+        bool? evaluated)
     {
         var uri = TrulicWorkspace.PathToUri(filePath);
         var original = _workspace.GetDocumentContent(uri)
@@ -243,10 +245,10 @@ public class LiveEditorMutationBenchmarks : IDisposable
         var matching = runs.FirstOrDefault(r => r.Targets.Contains(targetFqn, StringComparer.Ordinal))
             ?? throw new InvalidOperationException($"No batch record found for {targetFqn} in '{name}'.");
 
-        if (editCase.ExpectEvaluatedBaseline && (!matching.EvaluatedBaseline || matching.BaselineLoadCount != 0))
+        if (editCase.ExpectEvaluatedBaseline == true && (!matching.EvaluatedBaseline || matching.BaselineLoadCount != 0))
             throw new InvalidOperationException(
-                $"Expected the baseline of '{name}' on the Core-IR evaluator with no compile, got {matching.BaselineLoadCount} compiled baseline(s).");
-        if (!editCase.ExpectEvaluatedBaseline && matching.EvaluatedBaseline)
+                $"Expected the baseline of '{name}' on the Core-IR evaluator with no compile, got {matching.BaselineLoadCount} compiled baseline(s): {matching.BaselineRefusal}.");
+        if (editCase.ExpectEvaluatedBaseline == false && matching.EvaluatedBaseline)
             throw new InvalidOperationException($"Expected a compiled baseline for the host scope of '{name}'.");
 
         _stageRecords[name] = matching;
@@ -276,7 +278,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
         string Edited,
         string ModuleName,
         string DeclName,
-        bool ExpectEvaluatedBaseline);
+        bool? ExpectEvaluatedBaseline);
 
     /// <summary>The real executor, with every batch's cache under one root.</summary>
     private sealed class CacheRootExecutor(string cacheRoot) : ILiveMutationExecutor

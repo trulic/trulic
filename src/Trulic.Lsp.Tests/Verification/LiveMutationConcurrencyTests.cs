@@ -994,6 +994,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             BaselineLoadCount: 0,
             EvaluatedBaseline: true,
             BaselineModules: request.RunModuleNames.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            BaselineRefusal: null,
             CompiledModules: [],
             ExecutedRows: [],
             VariantExecutedRowCount: 0,

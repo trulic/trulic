@@ -165,7 +165,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
     }
 
     [Fact]
-    public async Task UnsavedEdit_AndCrossFileCallerRow_UpdateHover_ReuseWarmBaseline_AndExcludeUnrelated()
+    public async Task UnsavedEdit_AndCrossFileCallerRow_UpdateHover_EvaluateTheBaseline_AndExcludeUnrelated()
     {
         var (workspace, liveVerify, mutation, runs, activeUri, callerUri, unrelatedUri) = CreateFixture();
         using var _v = liveVerify;
@@ -205,6 +205,8 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         Assert.All(editBatches, r => Assert.Equal(0, r.BaselineLoadCount));
         var activeEditBatch = Assert.Single(editBatches, r => r.Targets.Contains("Editor.Active.Passes"));
         Assert.Equal(["Editor.Active", "Editor.Caller"], activeEditBatch.BaselineModules);
+        // A run over an evaluated baseline writes nothing to the outcome cache the build trusts.
+        Assert.Empty(CachedOutcomes());
         Assert.Empty(activeEditBatch.CompiledModules);
         Assert.Equal(
             [
@@ -673,9 +675,65 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         var batch = Assert.Single(runs, r => r.Targets.Contains("Editor.Days.Size"));
         Assert.False(batch.EvaluatedBaseline);
+        Assert.Contains("Editor.Days.Size", batch.BaselineRefusal, StringComparison.Ordinal);
         Assert.Equal(1, batch.BaselineLoadCount);
         Assert.Contains("Editor.Days", batch.CompiledModules);
         Assert.Equal(Policy.LiveEvidenceState.Current, mutation.GetLiveEvidence(workspace, "Editor.Days", "Size").State);
+        // A compiled baseline is checked by emitted C#, so its variant outcomes go to the shared cache.
+        Assert.NotEmpty(CachedOutcomes());
+    }
+
+    [Fact]
+    public async Task ClosureWithAnExternModule_CompilesItsBaseline_EvenWhenNoRowReachesTheExtern()
+    {
+        const string externSource = """
+            extern module Editor.Ext
+
+            public extern Twice(n: Integer): Integer
+              because "the host doubles"
+            """;
+        const string activeSource = """
+            module Editor.Active
+
+            import Editor.Ext { Twice }
+
+            pure Passes(n: Integer): Boolean
+              verify "boundary" {
+                (10) == false
+                (20) == true
+              }
+            {
+              return n > 10;
+            }
+            """;
+        WriteFile("Ext.trulic", externSource);
+        var activeUri = WriteFile("Active.trulic", activeSource);
+        var configPath = Path.Combine(_root, "trulic.json");
+        var (config, _) = TrulicProjectConfigLoader.Load(configPath);
+        var workspace = new TrulicWorkspace { WorkspaceFolder = _root, ProjectConfig = config };
+        workspace.InitializeRoot(_root, config.Exclude, configPath);
+        workspace.OpenDocument(activeUri, activeSource.ReplaceLineEndings("\n"), version: 1);
+
+        var runs = new ConcurrentQueue<LiveMutationRunRecord>();
+        using var mutation = new LiveMutationCoordinator(
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1,
+            onBatchCompleted: runs.Enqueue);
+        mutation.Initialize(workspace);
+
+        workspace.UpdateDocument(activeUri, activeSource.Replace("n > 10", "n > 12", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 2);
+        mutation.OnWorkspaceChanged(workspace, activeUri);
+        await AdvanceAndWaitAsync(mutation);
+
+        // The load is what reports a missing host implementation, so the evaluator does not take this baseline.
+        var batch = Assert.Single(runs, r => r.Targets.Contains("Editor.Active.Passes"));
+        Assert.False(batch.EvaluatedBaseline);
+        Assert.Equal(1, batch.BaselineLoadCount);
+    }
+
+    private string[] CachedOutcomes()
+    {
+        var directory = Path.Combine(_root, ".trulic", "mutation-cache");
+        return Directory.Exists(directory) ? Directory.GetFiles(directory, "*", SearchOption.AllDirectories) : [];
     }
 
     [Fact]

@@ -22,6 +22,11 @@ internal sealed record MutationRunOptions
 
     public string? CacheRoot { get; init; }
 
+    /// <summary>Whether the run reads the outcome cache under <see cref="CacheRoot"/> without writing to it. The editor
+    /// sets it when its baseline came from the Core-IR evaluator: the build reads the cache as its own, and a run that
+    /// no emitted C# checked must not answer for it (ADR-0049).</summary>
+    public bool CacheReadOnly { get; init; }
+
     public IMutationProgress? Progress { get; init; }
 
     public bool IncludeHostCallEdges { get; init; }

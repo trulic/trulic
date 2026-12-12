@@ -11,7 +11,7 @@ amended: 2026-12-10
 > required" and "The editor reads the last build's source-pinned result" as the
 > sole source of hover evidence). When source edits move a declaration past the
 > last build, the language server runs rows-only live mutation in memory after
-> an idle delay, reusing the warm incremental driver and `.trulic/mutation-cache/`.
+> an idle delay, reading `.trulic/mutation-cache/` (amended by #1649: a pure import closure runs its baseline on the Core-IR evaluator, [ADR-0049](0049-core-ir-evaluator.md)).
 > Build evidence from `.trulic/mutation-results.json` still outranks live
 > evidence when hashes match, and only `trulic compile` runs proof and
 > equivalence tiers, publishes `TRULIC3017`, offers the **Add verify row** quick
