@@ -172,18 +172,20 @@ internal sealed class CoreJudge
         var programModule = _program.Module(bound.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
         var lowered = CoreLowerer.LowerValue(bound, landed ? expression : BeforeLanding(expression));
         if (!landed && lowered.Type is { } type && programModule.Analysis.ResolveBaseType(type) is { AliasHops: > 0, Base: var root }
-            && lowered is CoreListLiteral or CoreMapLiteral or CoreSome or CoreNone or CoreLiteral)
+            && lowered is CoreListLiteral or CoreMapLiteral or CoreSome or CoreNone or CoreLiteral or CoreLanding { ContainerElements: true })
             lowered = lowered with { Type = root };
         _interpreter.Budget.Reset();
         return (true, _interpreter.Closed(lowered, programModule), lowered);
     }
 
     /// <summary><paramref name="slotted"/> without the alias landing of its slot: the landings and the conversion up
-    /// to an alias come off, every other conversion stays.</summary>
+    /// to an alias come off, and so does a union's type case that the alias enters. Every other conversion stays.</summary>
     private static BoundExpr BeforeLanding(BoundExpr slotted) => slotted switch
     {
         BoundLanding { ContainerElements: false } landing => BeforeLanding(landing.Operand),
         BoundConversion { Conversion: BoundConversionKind.ToAlias } conversion => BeforeLanding(conversion.Operand),
+        BoundConversion { Conversion: BoundConversionKind.Path { First: BoundConversionKind.ToAlias, Then: BoundConversionKind.ToCase } } conversion =>
+            BeforeLanding(conversion.Operand),
         BoundConversion { Conversion: BoundConversionKind.Path { Then: BoundConversionKind.ToAlias } path } conversion =>
             conversion with { Conversion = path.First },
         _ => slotted,

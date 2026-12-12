@@ -456,6 +456,41 @@ public class SureLandingJudgeTests
           return Box<String> { Item: "a", Count: 1 };
         }
         """, "`Box<String> { Item: \"a\", Count: 1 }` is not a valid Box: it fails `Count >= 2`")]
+    [InlineData("""
+        type Positive: Integer
+          check value > 0 rejects NotPositive("positive")
+        union Val(Positive, String)
+        pure F(): Val
+          rejects Positive.NotPositive
+        {
+          return -5;
+        }
+        """, "-5 is not a valid Positive: it fails `value > 0`")]
+    [InlineData("""
+        type NonEmpty: String
+          check value.Length >= 1 rejects Empty("not empty")
+        union Val(NonEmpty, Integer)
+        pure F(): Val
+          rejects NonEmpty.Empty
+        {
+          return "";
+        }
+        """, "\"\" is not a valid NonEmpty: it fails `value.Length >= 1`")]
+    [InlineData("""
+        type Positive: Integer
+          check value > 0 rejects NotPositive("positive")
+        type PosList: List<Positive>
+          check value.Length >= 2 rejects Short("at least two")
+        shape Holder {
+          Items: List<Integer>
+          example One { Items: [1] }
+        }
+        pure F(): PosList
+          rejects PosList.Short
+        {
+          return Holder.One.Items;
+        }
+        """, "`Holder.One.Items` is not a valid PosList: it fails `value.Length >= 2`")]
     public void AValueLandsAsItsSlotGivesIt(string declarations, string failure)
     {
         var error = Assert.Single(SureFailures("module Judge.Slots\n\n" + declarations));
@@ -513,6 +548,29 @@ public class SureLandingJudgeTests
           return Box<String> { Item: "a", Count: 4 };
         }
         """)]
+    [InlineData("""
+        type Positive: Integer
+          check value > 0 rejects NotPositive("positive")
+        union Val(Positive, String)
+        pure F(): Val
+        {
+          return 5;
+        }
+        """)]
+    [InlineData("""
+        type Positive: Integer
+          check value > 0 rejects NotPositive("positive")
+        type PosList: List<Positive>
+          check value.Length >= 2 rejects Short("at least two")
+        shape Holder {
+          Items: List<Integer>
+          example Two { Items: [1, 2] }
+        }
+        pure F(): PosList
+        {
+          return Holder.Two.Items;
+        }
+        """)]
     public void APassingValue_IsDecided(string declarations)
     {
         var module = TrulicParser.Parse("module Judge.Passes\n\n" + declarations);
@@ -522,6 +580,7 @@ public class SureLandingJudgeTests
         var returned = ((ReturnStatement)function.Body!.Statements.Single()).Value!;
         var type = function.ReturnType.Name switch
         {
+            _ when module.Declarations.OfType<UnionDecl>().Any() => CheckedType.Of(module.Declarations.OfType<TypeAliasDecl>().First()),
             var name when module.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(a => a.Name == name) is { } alias => CheckedType.Of(alias),
             var name => CheckedType.OfRecord(module.Declarations.Single(d => d is ShapeDecl shape && shape.Name == name))!,
         };
