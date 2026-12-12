@@ -357,4 +357,174 @@ public class SureLandingJudgeTests
             }
             """));
     }
+
+    /// <summary>A value lands as the slot gives it: a value of a base alias, a whole number in a decimal list, a
+    /// union case, a literal the slot types as the alias, a record with one field that is no constant, and a generic
+    /// record. Each failing value is a sure failure; the passing twin is decided too, so the gate owes it no proof.</summary>
+    [Theory]
+    [InlineData("""
+        type Positive: Integer
+          check value > 0 rejects NotPositive("positive")
+        type AtLeast100: Positive
+          check value >= 100 rejects Low("at least 100")
+        pure F(): Integer
+        {
+          let v: AtLeast100 = Positive(5);
+          return 0;
+        }
+        """, "`Positive(5)` is not a valid AtLeast100: it fails `value >= 100`")]
+    [InlineData("""
+        type Positive: Integer
+          check value > 0 rejects NotPositive("positive")
+        shape Account {
+          Balance: Positive
+          Limit: Integer
+          check Balance >= Limit rejects OverLimit
+        }
+        pure F(): Account
+        {
+          return Account { Balance: Positive(1), Limit: 100 };
+        }
+        """, "`Account { Balance: Positive(1), Limit: 100 }` is not a valid Account: it fails `Balance >= Limit`")]
+    [InlineData("""
+        shape Holder {
+          Items: List<Integer>
+          example One {
+            Items: [1]
+          }
+        }
+        shape Account {
+          Items: List<Decimal>
+          check !Items.contains(1.0) rejects HasOne
+        }
+        pure F(): Account
+        {
+          return Account { Items: Holder.One.Items };
+        }
+        """, "`Account { Items: Holder.One.Items }` is not a valid Account: it fails `!Items.contains(1.0)`")]
+    [InlineData("""
+        type NonEmpty: List<Integer>
+          check value.Length >= 1 rejects Empty("not empty")
+        pure F(flag: Boolean): NonEmpty
+          rejects NonEmpty.Empty
+        {
+          if (flag) { return [1]; }
+          return [];
+        }
+        """, "`[]` is not a valid NonEmpty: it fails `value.Length >= 1`")]
+    [InlineData("""
+        type Present: Option<Integer>
+          check value != None rejects Missing("present")
+        pure F(flag: Boolean): Present
+          rejects Present.Missing
+        {
+          if (flag) { return Some(1); }
+          return None;
+        }
+        """, "`None` is not a valid Present: it fails `value != None`")]
+    [InlineData("""
+        shape Order {
+          Amount: Integer
+          Note: String
+          check Amount > 0 rejects NonPositive
+        }
+        pure F(note: String): Order
+          rejects Order.NonPositive
+        {
+          return Order { Amount: -5, Note: note };
+        }
+        """, "`Order { Amount: -5, Note: note }` is not a valid Order: it fails `Amount > 0`")]
+    [InlineData("""
+        union Val(Integer, String)
+        shape Box {
+          U: Val
+          check U != Val.Integer(5) rejects Five
+        }
+        pure F(): Box
+        {
+          return Box { U: 5 };
+        }
+        """, "`Box { U: 5 }` is not a valid Box: it fails `U != Val.Integer(5)`")]
+    [InlineData("""
+        shape Box<T> {
+          Item: T
+          Count: Integer
+          check Count >= 2 rejects TooSmall
+        }
+        pure F(): Box<String>
+        {
+          return Box<String> { Item: "a", Count: 1 };
+        }
+        """, "`Box<String> { Item: \"a\", Count: 1 }` is not a valid Box: it fails `Count >= 2`")]
+    public void AValueLandsAsItsSlotGivesIt(string declarations, string failure)
+    {
+        var error = Assert.Single(SureFailures("module Judge.Slots\n\n" + declarations));
+        Assert.StartsWith(failure, error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""
+        type Positive: Integer
+          check value > 0 rejects NotPositive("positive")
+        type Small: Positive
+          check value < 100 rejects Big("small")
+        pure F(): Small
+        {
+          return Positive(5);
+        }
+        """)]
+    [InlineData("""
+        type Positive: Integer
+          check value > 0 rejects NotPositive("positive")
+        shape Account {
+          Balance: Positive
+          Limit: Integer
+          check Balance <= Limit rejects OverLimit
+        }
+        pure F(): Account
+        {
+          return Account { Balance: Positive(5), Limit: 100 };
+        }
+        """)]
+    [InlineData("""
+        type Short: List<Integer>
+          check value.Length <= 2 rejects Long("short")
+        pure F(): Short
+        {
+          return [];
+        }
+        """)]
+    [InlineData("""
+        type AnyOpt: Option<Integer>
+          check value == None || value == Some(1) rejects Other("none or one")
+        pure F(): AnyOpt
+        {
+          return None;
+        }
+        """)]
+    [InlineData("""
+        shape Box<T> {
+          Item: T
+          Count: Integer
+          check Count >= 2 rejects TooSmall
+        }
+        pure F(): Box<String>
+        {
+          return Box<String> { Item: "a", Count: 4 };
+        }
+        """)]
+    public void APassingValue_IsDecided(string declarations)
+    {
+        var module = TrulicParser.Parse("module Judge.Passes\n\n" + declarations);
+        var analysis = ModuleAnalysis.Build(module);
+        Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Code == SureFailure));
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var returned = ((ReturnStatement)function.Body!.Statements.Single()).Value!;
+        var type = function.ReturnType.Name switch
+        {
+            var name when module.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(a => a.Name == name) is { } alias => CheckedType.Of(alias),
+            var name => CheckedType.OfRecord(module.Declarations.Single(d => d is ShapeDecl shape && shape.Name == name))!,
+        };
+        Assert.True(SureLandingAnalyzer.Decides(returned, type, module, analysis));
+    }
 }

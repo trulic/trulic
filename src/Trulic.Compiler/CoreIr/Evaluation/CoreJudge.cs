@@ -56,7 +56,7 @@ internal sealed class CoreJudge
     {
         lock (_gate)
         {
-            var found = Decide(() => ConstantOf(value, module), out var result);
+            var found = Decide(() => ConstantOf(value, module, landed: false), out var result);
             constant = found ? result.Value : null;
             return found && result.Known;
         }
@@ -71,7 +71,7 @@ internal sealed class CoreJudge
         {
             return Decide(() =>
             {
-                var (known, constant, at) = ConstantOf(value, module);
+                var (known, constant, at) = ConstantOf(value, module, landed: false);
                 if (!known)
                     return null;
                 return new CoreAliasJudgement(constant, FailedAlias(alias, declaring?.Name, constant, at!));
@@ -100,9 +100,11 @@ internal sealed class CoreJudge
         {
             return Decide(() =>
             {
+                // Each field is a constant on its own: one that is not, or that fails its own type, is unknown, and a
+                // check that reads it gives no answer.
                 var known = new Dictionary<string, object?>(StringComparer.Ordinal);
                 foreach (var field in fields)
-                    if (field.Path.Count == 1 && ConstantOf(field.Value, module) is { Known: true } constant)
+                    if (field.Path.Count == 1 && Decide(() => ConstantOf(field.Value, module, landed: true), out var constant) && constant.Known)
                         known[field.Path[0]] = constant.Value;
                 var at = fields.Count > 0 ? Placeholder(fields[0]) : Placeholder(module);
                 var programModule = _program.Module(module.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
@@ -124,23 +126,29 @@ internal sealed class CoreJudge
         }
     }
 
-    /// <summary>The record <paramref name="declaration"/>, a shape or an entity of <paramref name="module"/>, as a
-    /// type with no type arguments.</summary>
+    /// <summary>The declaration <paramref name="declaration"/>, a shape, an entity or an alias of
+    /// <paramref name="module"/>, as a type over its own type parameters.</summary>
     public static BoundType TypeOf(AstNode declaration, ModuleDecl module) => TypeOf(declaration, module.Name);
 
     private static BoundType TypeOf(AstNode declaration, string module) => declaration switch
     {
-        ShapeDecl shape => Declared(module, shape.Name),
-        EntityDecl entity => Declared(module, entity.Name),
-        TypeAliasDecl alias => Declared(module, alias.Name),
+        ShapeDecl shape => Declared(module, shape.Name, shape.TypeParams),
+        EntityDecl entity => Declared(module, entity.Name, entity.TypeParams),
+        TypeAliasDecl alias => Declared(module, alias.Name, []),
         _ => throw new ArgumentException("Expected a shape, an entity or an alias.", nameof(declaration)),
     };
 
-    private static BoundType Declared(string module, string name) =>
-        new(TypeRef.Simple(name), new BoundTypeIdentity.Declared(module, name), []);
+    private static BoundType Declared(string module, string name, IReadOnlyList<string> typeParameters) =>
+        new(TypeRef.Simple(name), new BoundTypeIdentity.Declared(module, name),
+            [.. typeParameters.Select(parameter => new BoundType(
+                TypeRef.Simple(parameter), new BoundTypeIdentity.TypeParameter(module, name, parameter), []))]);
 
-    private CoreFailedCheck? FailedAlias(TypeAliasDecl alias, string? declaring, object? constant, CoreNode at) =>
-        _interpreter.FirstFailedAliasCheck(Declared(declaring ?? DeclaringModule(alias), alias.Name), constant, at, out _);
+    private CoreFailedCheck? FailedAlias(TypeAliasDecl alias, string? declaring, object? constant, CoreNode at)
+    {
+        var name = declaring ?? DeclaringModule(alias);
+        var module = _program.Module(name) ?? throw CoreInterpreter.Refuse("the alias's module has no core IR");
+        return _interpreter.FirstFailedAliasCheck(Declared(name, alias.Name, []), constant, module, at);
+    }
 
     private string DeclaringModule(AstNode declaration)
     {
@@ -153,16 +161,33 @@ internal sealed class CoreJudge
             : throw CoreInterpreter.Refuse("the declaration belongs to no module of the program");
     }
 
-    private (bool Known, object? Value, CoreExpr? At) ConstantOf(AstNode value, ModuleDecl module)
+    /// <summary>The value <paramref name="value"/> gives its slot. A <paramref name="landed"/> value takes every
+    /// conversion and landing of its slot, as a record's field does. Otherwise the value stops before the slot's alias
+    /// landing, as a value of the alias's base: the judge lands it there itself.</summary>
+    private (bool Known, object? Value, CoreExpr? At) ConstantOf(AstNode value, ModuleDecl module, bool landed)
     {
         var bound = Bound(module).Owning(value);
-        if (bound.Expression(value) is not { } expression)
+        if (bound.Slotted(value) is not { } expression)
             return (false, null, null);
-        var lowered = CoreLowerer.LowerValue(bound, expression);
         var programModule = _program.Module(bound.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
+        var lowered = CoreLowerer.LowerValue(bound, landed ? expression : BeforeLanding(expression));
+        if (!landed && lowered.Type is { } type && programModule.Analysis.ResolveBaseType(type) is { AliasHops: > 0, Base: var root }
+            && lowered is CoreListLiteral or CoreMapLiteral or CoreSome or CoreNone or CoreLiteral)
+            lowered = lowered with { Type = root };
         _interpreter.Budget.Reset();
         return (true, _interpreter.Closed(lowered, programModule), lowered);
     }
+
+    /// <summary><paramref name="slotted"/> without the alias landing of its slot: the landings and the conversion up
+    /// to an alias come off, every other conversion stays.</summary>
+    private static BoundExpr BeforeLanding(BoundExpr slotted) => slotted switch
+    {
+        BoundLanding { ContainerElements: false } landing => BeforeLanding(landing.Operand),
+        BoundConversion { Conversion: BoundConversionKind.ToAlias } conversion => BeforeLanding(conversion.Operand),
+        BoundConversion { Conversion: BoundConversionKind.Path { Then: BoundConversionKind.ToAlias } path } conversion =>
+            conversion with { Conversion = path.First },
+        _ => slotted,
+    };
 
     private static CoreLiteral Placeholder(AstNode at) => new(CoreOrigin.Of(at), null, LiteralKind.Integer, "0");
 

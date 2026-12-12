@@ -128,13 +128,15 @@ internal static class SureLandingAnalyzer
         var judge = CoreJudge.For(analysis);
         if (type.Alias is { } alias)
             return judge.Alias(alias, value, module) is not null;
-        var fields = value switch
+        var (fields, built) = value switch
         {
-            ConstructExpr construct => construct.Assignments,
-            WithExpr with => with.Assignments.OfType<FieldAssignment>().ToList(),
-            _ => null,
+            ConstructExpr construct => (construct.Assignments, analysis.Facts.TypeOf(construct)),
+            WithExpr with => (with.Assignments.OfType<FieldAssignment>().ToList(), analysis.Facts.TypeOf(with.Base)),
+            _ => ((IReadOnlyList<FieldAssignment>?)null, null),
         };
-        return fields is not null && judge.Record(type.Declaration, fields, module) is not null;
+        if (fields is null)
+            return false;
+        return (built is not null ? judge.Record(built, fields, module) : judge.Record(type.Declaration, fields, module)) is not null;
     }
 
     /// <summary>A constant of <paramref name="alias"/>'s base that every check of the alias accepts, written as

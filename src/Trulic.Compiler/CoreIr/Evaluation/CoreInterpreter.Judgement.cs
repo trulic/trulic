@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Runtime;
 
 namespace Trulic.Compiler.CoreIr.Evaluation;
 
@@ -16,41 +17,47 @@ internal sealed partial class CoreInterpreter
     /// capability refuses, and so does a call when the program holds no function.</summary>
     internal object? Closed(CoreExpr value, CoreProgramModule module) => Eval(value, new Frame(module, 1));
 
-    /// <summary>The first check that <paramref name="value"/>, a value of the root base, fails on its way into
-    /// <paramref name="aliasType"/>: each alias of the path checks it, the innermost first, as a landing does. Null
-    /// when every check holds; <paramref name="landed"/> is then the value of the alias.</summary>
-    internal CoreFailedCheck? FirstFailedAliasCheck(BoundType aliasType, object? value, CoreNode at, out object? landed)
+    /// <summary>The first check that <paramref name="value"/>, a value of the slot before its landing, fails as it
+    /// lands in <paramref name="aliasType"/>; null when every check holds. The value lands as a cast to the alias lands
+    /// it at run time, each alias of the path in turn.</summary>
+    internal CoreFailedCheck? FirstFailedAliasCheck(BoundType aliasType, object? value, CoreProgramModule module, CoreNode at)
     {
-        var alias = AliasOf(aliasType, at);
-        var baseType = alias.Core.Base ?? throw Refuse(at, $"the alias {alias.Key} has no base type");
-        object? inner;
-        if (Resolve(baseType, alias.Module.Analysis) is { AliasHops: > 0 })
+        var previous = _observer;
+        var failures = new FirstValueCheckFailure();
+        _observer = failures;
+        try
         {
-            if (FirstFailedAliasCheck(baseType, value, at, out inner) is { } inBase)
-            {
-                landed = null;
-                return inBase;
-            }
+            CastToAlias(aliasType, value, new Frame(module, 1), at);
+            return null;
         }
-        else
+        catch (AliasValidationException) when (failures.First is { } failed)
         {
-            inner = Settle(value, baseType, alias.Module.Analysis);
+            return new CoreFailedCheck(failed.Type.Name, failed.Check);
         }
-        for (var i = 0; i < alias.Core.Checks.Length; i++)
+        finally
         {
-            if (AliasCheckHolds(alias, i, inner))
-                continue;
-            landed = null;
-            return new CoreFailedCheck(alias.Core.Name, alias.Syntax.Checks[i]);
+            _observer = previous;
         }
-        landed = NewAlias(alias, inner);
-        return null;
+    }
+
+    private sealed class FirstValueCheckFailure : ICoreRunObserver
+    {
+        public CoreValueCheckFailure? First { get; private set; }
+
+        public void FunctionCheckFailed(CoreProgramFunction function, int clause, System.Func<object?> rejection)
+        {
+        }
+
+        public void ValueCheckFailed(CoreValueCheckFailure failure) => First ??= failure;
+
+        public void ValueCheckCarried(System.Exception thrown)
+        {
+        }
     }
 
     /// <summary>The first check of the record <paramref name="type"/> that the fields <paramref name="known"/> gives
-    /// fail, or null when every check holds. A check that reads a field <paramref name="known"/> does not give refuses.
-    /// Each known value lands in its field's type first; one that fails there refuses, as its own landing is judged
-    /// apart.</summary>
+    /// fail, or null when every check holds. Each known value is the value its field's slot holds. A check that reads a
+    /// field <paramref name="known"/> does not give refuses.</summary>
     internal CoreFailedCheck? FirstFailedRecordCheck(
         BoundType type, IReadOnlyDictionary<string, object?> known, CoreProgramModule module, CoreNode at)
     {
@@ -62,11 +69,6 @@ internal sealed partial class CoreInterpreter
             if (!known.TryGetValue(info.FieldNames[i], out var value))
                 continue;
             var (fieldType, fieldAnalysis) = FieldTypeOf(info, type, i, module.Analysis);
-            if (fieldType is not null && Resolve(fieldType, fieldAnalysis) is { AliasHops: > 0 } && value is not EvaluatedAlias)
-            {
-                if (FirstFailedAliasCheck(fieldType, value, at, out value) is not null)
-                    throw Refuse(at, $"the field {info.FieldNames[i]} fails its own type");
-            }
             values[i] = Settle(value, fieldType, fieldAnalysis);
             given[i] = true;
         }
