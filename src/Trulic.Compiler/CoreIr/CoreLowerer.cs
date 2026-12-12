@@ -37,6 +37,14 @@ internal sealed partial class CoreLowerer
         return lowerer.LowerExpr(value);
     }
 
+    /// <summary>The declared types of <paramref name="module"/> lowered, without its functions.</summary>
+    public static CoreModule LowerTypes(BoundModule module)
+    {
+        var lowerer = new CoreLowerer(module);
+        return new(module.Name, module,
+            [.. module.Declarations.Where(d => d is not (BoundUnknownDecl or BoundFunctionDecl)).Select(lowerer.LowerDeclaration)]);
+    }
+
     private CoreModule LowerModule() =>
         new(_module.Name, _module, [.. _module.Declarations.Where(d => d is not BoundUnknownDecl).Select(LowerDeclaration)]);
 

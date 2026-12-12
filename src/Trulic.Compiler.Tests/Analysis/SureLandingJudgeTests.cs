@@ -2,20 +2,20 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The constant judge (#751) evaluates an alias's checks on a constant as the
-/// host does, and says "no answer" for any form it does not read, so the
-/// landing goes to the proof gate. <c>LandingSureFailureTests</c> holds
-/// the build's sure failures; this class pins the judge's answer per form, and
-/// the constant a quick fix writes for an alias
-/// (<see cref="LandingConstantJudge.AcceptedConstant"/>).
+/// The build's judge of a constant landing (<see cref="CoreJudge"/>) runs the alias's checks on the Core-IR evaluator,
+/// over a program of the declared types alone. A value or a check it cannot run, such as a call of a function, gets no
+/// answer, and the landing goes to the proof gate. <c>LandingSureFailureTests</c> holds the build's sure failures;
+/// this class pins the judge's answer per form, and the constant a quick fix writes for an alias
+/// (<see cref="SureLandingAnalyzer.AcceptedConstant"/>).
 /// </summary>
-public class LandingConstantJudgeTests
+public class SureLandingJudgeTests
 {
     [Theory]
     [InlineData("0.0000000000000000000000000001 * 0.5", "0.00000000000000000000000000005")]
@@ -23,40 +23,46 @@ public class LandingConstantJudgeTests
     [InlineData("0.1234567890123456789012345678901", "0.1234567890123456789012345678901")]
     public void FractionalConstants_RetainTheirExactArithmeticAndDigits(string expression, string expected)
     {
-        Assert.Equal(Trulic.Runtime.Rational.ParseExact(expected), LandingConstantJudge.ConstantOf(Constant(expression), isDecimal: false));
+        var subject = Subject("Rational", "value == " + expected, expression);
+        Assert.True(subject.Judge.TryConstant(subject.Value, subject.Module, out var constant));
+        Assert.Equal(Trulic.Runtime.Rational.ParseExact(expected), constant);
         foreach (var accepted in new[] { true, false })
-        {
-            var alias = Alias("Rational", "value " + (accepted ? "== " : "!= ") + expected);
-            Assert.Equal(accepted, LandingConstantJudge.Passes(Constant(expression), alias, isDecimal: false));
-        }
+            Assert.Equal(accepted, Passes(Subject("Rational", "value " + (accepted ? "== " : "!= ") + expected, expression)));
     }
 
     private const string SureFailure = "TRULIC2173";
 
-    private static TypeAliasDecl Alias(string baseType, string check)
+    private sealed record Judged(CoreJudge Judge, ModuleDecl Module, TypeAliasDecl Alias, AstNode Value, ModuleAnalysis Analysis);
+
+    /// <summary>A module with the alias <c>Subject</c> over <paramref name="baseType"/>, checked by
+    /// <paramref name="check"/>, and a function that returns <paramref name="value"/> as the base.</summary>
+    private static Judged Subject(string baseType, string check, string value = "0")
     {
         var module = TrulicParser.Parse($$"""
             module Judge.Test
 
             type Subject: {{baseType}}
               check {{check}} rejects Bad("bad")
-            """);
-        return module.Declarations.OfType<TypeAliasDecl>().Single();
-    }
 
-    private static AstNode Constant(string text)
-    {
-        var module = TrulicParser.Parse($$"""
-            module Judge.Constant
-
-            pure C(): Integer
+            pure Minus(n: Integer): Integer
             {
-              return {{text}};
+              return 0 - n;
+            }
+
+            pure C(): {{baseType}}
+            {
+              return {{value}};
             }
             """);
-        var function = module.Declarations.OfType<FunctionDecl>().Single();
-        return function.Body!.TrailingExpr ?? ((ReturnStatement)function.Body.Statements.Single()).Value;
+        var analysis = ModuleAnalysis.Build(module);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "C");
+        var returned = function.Body!.TrailingExpr ?? ((ReturnStatement)function.Body.Statements.Single()).Value;
+        return new(CoreJudge.For(analysis), module, module.Declarations.OfType<TypeAliasDecl>().Single(), returned!, analysis);
     }
+
+    /// <summary>Whether the constant passes every check (true), fails one (false), or the judge gives no answer (null).</summary>
+    private static bool? Passes(Judged subject) =>
+        subject.Judge.Alias(subject.Alias, subject.Value, subject.Module) is { } judgement ? judgement.Failed is null : null;
 
     /// <summary>
     /// The first candidate each base gives that every check accepts: the base's
@@ -71,6 +77,7 @@ public class LandingConstantJudgeTests
     [InlineData("Integer", "value < -5", "-6")]
     [InlineData("Integer", "value >= 1_000", "1000")]
     [InlineData("Integer", "value != 0 && value != 1 && value != -1", "2")]
+    [InlineData("Integer", "value / 2 == 1", "2")]
     [InlineData("Decimal", "value >= 0.5 && value <= 0.75", "0.5")]
     [InlineData("Decimal", "value > 2.0", "2.01")]
     [InlineData("Decimal", "value > 2", "2.01")]
@@ -89,18 +96,17 @@ public class LandingConstantJudgeTests
     [InlineData("String", "value != \"\" && value.Length <= 3", "\"aaa\"")]
     public void AnAcceptedConstant_IsTheFirstCandidateEveryCheckAccepts(string baseType, string check, string expected)
     {
-        Assert.Equal(expected, LandingConstantJudge.AcceptedConstant(Alias(baseType, check), baseType));
+        var subject = Subject(baseType, check);
+        Assert.Equal(expected, SureLandingAnalyzer.AcceptedConstant(subject.Alias, subject.Analysis));
     }
 
     [Theory]
-    // The judge does not read `/`: no candidate is known to pass.
-    [InlineData("Integer", "value / 2 == 1")]
+    // No candidate passes.
     [InlineData("Decimal", "value / 2.0 > 100.0")]
     // A length over 64 is no run the fix writes.
     [InlineData("String", "value.Length > 100")]
-    // A member the judge does not read, with and without an argument.
-    [InlineData("String", "value.toUpper() == \"A\"")]
-    [InlineData("String", "value.indexOf(\"a\") == 0")]
+    // A check that calls a function gets no answer.
+    [InlineData("Integer", "Minus(value) > 0")]
     // A base with no candidates.
     [InlineData("Date", "value > value")]
     // A number too large for the host: no candidate comes from it.
@@ -108,13 +114,16 @@ public class LandingConstantJudgeTests
     [InlineData("Decimal", "value > 99999999999999999999999999999999.0")]
     // A length that is no whole number gives no run.
     [InlineData("String", "value.Length == 2.5")]
-    public void NoAcceptedConstant_WhereTheJudgeFindsNone(string baseType, string check) =>
-        Assert.Null(LandingConstantJudge.AcceptedConstant(Alias(baseType, check), baseType));
+    public void NoAcceptedConstant_WhereTheJudgeFindsNone(string baseType, string check)
+    {
+        var subject = Subject(baseType, check);
+        Assert.Null(SureLandingAnalyzer.AcceptedConstant(subject.Alias, subject.Analysis));
+    }
 
     /// <summary>
     /// The judge's three answers on one constant: it passes (true), it fails
-    /// (false), or the judge does not read it (null). <c>Judges</c> is true for
-    /// the first two, and so tells the gate it owes no proof.
+    /// (false), or it gives no answer (null). An answer tells the gate it owes
+    /// no proof.
     /// </summary>
     [Theory]
     [InlineData("Integer", "value >= 0", "5", true)]
@@ -134,22 +143,19 @@ public class LandingConstantJudgeTests
     [InlineData("Integer", "value <= 3", "3", true)]
     [InlineData("Integer", "value > 3", "3", false)]
     [InlineData("Integer", "value < 1.5", "1", true)]
+    [InlineData("Integer", "value / 2 == 2", "4", true)]
+    [InlineData("Integer", "value / 2 == 0 || value > 0", "4", true)]
     [InlineData("Decimal", "value >= 0.0 && value <= 1.0", "0.5 + 0.75", false)]
     [InlineData("Decimal", "value >= 0.0 && value <= 1.0", "0.5 * 2", true)]
     [InlineData("Decimal", "value >= 0.0 && value <= 1.0", "0.5 - 1", false)]
     [InlineData("Decimal", "value >= 0.0", "-0.5", false)]
     [InlineData("Decimal", "value <= 1.0", "2", false)]
     [InlineData("Decimal", "value + 1 == 2.0", "1", true)]
+    [InlineData("Boolean", "value", "false", false)]
     [InlineData("String", "value == \"x\"", "\"x\"", true)]
     [InlineData("String", "value.contains(\"@\")", "\"ab\"", false)]
-    public void AConstantTheJudgeReads_PassesOrFails(string baseType, string check, string constant, bool passes)
-    {
-        var alias = Alias(baseType, check);
-        var isDecimal = baseType == "Decimal";
-
-        Assert.Equal(passes, LandingConstantJudge.Passes(Constant(constant), alias, isDecimal));
-        Assert.True(LandingConstantJudge.Judges(Constant(constant), alias, isDecimal));
-    }
+    public void AConstantTheJudgeRuns_PassesOrFails(string baseType, string check, string constant, bool passes) =>
+        Assert.Equal(passes, Passes(Subject(baseType, check, constant)));
 
     [Theory]
     // An overflow the host would throw on is no constant.
@@ -157,28 +163,11 @@ public class LandingConstantJudgeTests
     [InlineData("Integer", "value >= 0", "-(0 - 9223372036854775807 - 1)")]
     // A call over constants is the gate's.
     [InlineData("Integer", "value >= 0", "Minus(5)")]
-    // A Boolean is no constant this judge lands.
-    [InlineData("Boolean", "value", "true")]
-    // A check the judge does not read leaves the landing to the gate.
-    [InlineData("Integer", "value / 2 == 0", "4")]
-    [InlineData("Integer", "!(value / 2 == 0)", "4")]
-    [InlineData("Integer", "value / 2 == 0 && value > 0", "4")]
-    [InlineData("Integer", "value / 2 == 0 || value > 0", "4")]
-    [InlineData("String", "value.Length == 2", "\"a👍\"")]
-    [InlineData("String", "value.toUpper() == \"A\"", "\"a\"")]
-    [InlineData("String", "value.startsWith(value.toUpper())", "\"a\"")]
-    [InlineData("String", "value == 1", "\"a\"")]
-    [InlineData("String", "-value == 1", "\"a\"")]
-    [InlineData("Integer", "value.contains(\"a\")", "1")]
-    [InlineData("Integer", "(value > 0) < true", "1")]
-    public void AConstantTheJudgeDoesNotRead_IsLeftToTheGate(string baseType, string check, string constant)
-    {
-        var alias = Alias(baseType, check);
-        var isDecimal = baseType == "Decimal";
-
-        Assert.Null(LandingConstantJudge.Passes(Constant(constant), alias, isDecimal));
-        Assert.False(LandingConstantJudge.Judges(Constant(constant), alias, isDecimal));
-    }
+    // A check that calls a function leaves the landing to the gate.
+    [InlineData("Integer", "Minus(value) < 0", "4")]
+    [InlineData("Integer", "value > 0 && Minus(value) < 0", "4")]
+    public void AConstantTheJudgeCannotRun_IsLeftToTheGate(string baseType, string check, string constant) =>
+        Assert.Null(Passes(Subject(baseType, check, constant)));
 
     [Fact]
     public void ADeclaredRejection_IsSpelledByItsOwner()
@@ -277,5 +266,95 @@ public class LandingConstantJudgeTests
 
         Assert.StartsWith("-3 is not a valid WireId", Assert.Single(diagnostics, d => d.Code == SureFailure).Message,
             System.StringComparison.Ordinal);
+    }
+
+    private static IReadOnlyList<Diagnostic> SureFailures(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.Where(d => d.Code == SureFailure).ToList();
+
+    [Fact]
+    public void ACheckThatDivides_IsJudgedAsTheRuntimeRunsIt()
+    {
+        var error = Assert.Single(SureFailures("""
+            module Judge.Divide
+
+            type Pair: Integer
+              check value / 2 >= 1 rejects TooSmall("a pair holds two")
+
+            pure One(): Integer
+              verify "rows" { () rejects Pair.TooSmall }
+            {
+              let p: Pair = 1;
+              return p.Value;
+            }
+            """));
+        Assert.StartsWith("1 is not a valid Pair: it fails `value / 2 >= 1` (Pair.TooSmall).", error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AConstantThatFailsItsAliasBase_NamesTheBase()
+    {
+        // The host lands the value in each alias of the path, the innermost first.
+        var error = Assert.Single(SureFailures("""
+            module Judge.Chain
+
+            type Positive: Integer
+              check value > 0 rejects NotPositive("positive")
+
+            type Small: Positive
+              check value < 10 rejects TooBig("small")
+
+            pure Low(): Integer
+              verify "rows" { () rejects Positive.NotPositive }
+            {
+              let s: Small = -1;
+              return s.Value.Value;
+            }
+            """));
+        Assert.StartsWith("-1 is not a valid Positive: it fails `value > 0` (Positive.NotPositive).", error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnExampleThatReadsAnotherExample_IsJudged()
+    {
+        var error = Assert.Single(SureFailures("""
+            module Judge.Examples
+
+            shape Account {
+              Balance: Integer
+              Limit: Integer
+
+              check Balance <= Limit rejects OverLimit
+
+              example Over {
+                Balance: Account.Base.Limit + 1
+                Limit: 10
+              }
+
+              example Base {
+                Balance: 0
+                Limit: 10
+              }
+            }
+            """));
+        Assert.StartsWith("example `Over` is not a valid Account: it fails `Balance <= Limit` (Account.OverLimit).", error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AListWithAnItemThatIsNoConstant_IsLeftToTheGate()
+    {
+        // `[n]` has one item whatever `n` is, but a list with an unknown item is no constant.
+        Assert.Empty(SureFailures("""
+            module Judge.PartList
+
+            type Two: List<Integer>
+              check value.Length >= 2 rejects Short("two items")
+
+            pure Wrap(n: Integer): Two
+              rejects Two.Short
+              verify "rows" { (1) rejects Two.Short }
+            {
+              return [n];
+            }
+            """));
     }
 }

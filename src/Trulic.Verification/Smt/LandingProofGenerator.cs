@@ -282,9 +282,7 @@ internal static partial class LandingProofGenerator
             : node;
 
     private static bool JudgedWithoutZ3(AstNode value, CheckedType type, BoundModule hir) =>
-        type.Alias is { } alias
-            ? LandingConstantJudge.Judges(value, alias, hir.Analysis.BaseTypeName(alias.BaseType) is "Decimal")
-            : LandingConstantJudge.JudgesRecord(value, type.Checks);
+        SureLandingAnalyzer.Decides(value, type, hir.Syntax, hir.Analysis);
 
     private sealed record LandingSite(
         BoundSite Site,
@@ -1367,7 +1365,7 @@ internal static partial class LandingProofGenerator
     private static Outcome Counterexample(
         Owed landing, AstNode shown, string sourceFile, string target, string value, IReadOnlyList<string> bindings, CheckClause check)
     {
-        var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Type.Name);
+        var rejection = RejectionForms.Spelling(check, landing.Type.Name);
         var spelled = Describe(shown);
         var found = landing.Type.IsRecord && bindings.Count > 0
             ? $"Z3 found that for {string.Join(", ", bindings)} it fails"
@@ -1402,7 +1400,7 @@ internal static partial class LandingProofGenerator
 
     private static Outcome SureFailure(Owed landing, AstNode shown, string sourceFile, string target, CheckClause check)
     {
-        var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Type.Name);
+        var rejection = RejectionForms.Spelling(check, landing.Type.Name);
         var message =
             $"`{Describe(shown)}` is never a valid {landing.Type.Name}: it fails "
             + $"`{Describe(check.Condition)}`"
@@ -1464,7 +1462,7 @@ internal static partial class LandingProofGenerator
     {
         if (reason != SureFailureReason)
             return Remedies(landing);
-        var rejection = LandingConstantJudge.RejectionSpelling(landing.Checks[0], landing.Type.Name);
+        var rejection = RejectionForms.Spelling(landing.Checks[0], landing.Type.Name);
         return rejection is null
             ? "land a value the checks accept."
             : $"write `reject {rejection}` where the code means to reject, or land a value the checks accept.";
@@ -1477,7 +1475,7 @@ internal static partial class LandingProofGenerator
         var alias = landing.Type.Name;
         var value = Describe(landing.Value);
         var check = landing.Checks[0];
-        var rejection = LandingConstantJudge.RejectionSpelling(check, alias);
+        var rejection = RejectionForms.Spelling(check, alias);
         var remedies = new List<string>
         {
             landing.Value is IdentifierExpr id
@@ -1497,7 +1495,7 @@ internal static partial class LandingProofGenerator
     {
         var record = landing.Type.Name;
         var check = failing ?? landing.Checks[0];
-        var rejection = LandingConstantJudge.RejectionSpelling(check, record);
+        var rejection = RejectionForms.Spelling(check, record);
         var remedies = new List<string>();
         var bindings = CheckBindings(landing.Type, landing.Value);
         var spelled = RestatedGuards.Spelled(check.Condition, bindings, UnboundFields(landing.Type, bindings));

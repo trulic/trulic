@@ -210,7 +210,7 @@ The verify rows entitled to judge a variant — those whose expression closure e
 _Avoid_: test suite, killing tests.
 
 **Core-IR evaluator**:
-The canonical interpreter of Trulic: it runs pure Trulic over the lowered Core IR with the runtime's value semantics, and gives a verify row the evidence the emitted C# gives. Conjecture sampling runs on it too; `LandingConstantJudge` is the one other interpreter left (#1649). A construct it does not run, host code, or a spent step or call-depth budget is a **refusal**: the caller runs compiled C# instead, and the refusal says nothing about the row. Mutation runs a variant of a pure scope on it once the scope's baseline rows give the emitted evidence on it. See [ADR-0049](docs/adr/0049-core-ir-evaluator.md).
+The canonical interpreter of Trulic: it runs pure Trulic over the lowered Core IR with the runtime's value semantics, and gives a verify row the evidence the emitted C# gives. Conjecture sampling and the build's judgement of a constant landing (`TRULIC2173`) run on it too. A construct it does not run, host code, or a spent step or call-depth budget is a **refusal**: the caller runs compiled C# instead, and the refusal says nothing about the row. Mutation runs a variant of a pure scope on it once the scope's baseline rows give the emitted evidence on it. See [ADR-0049](docs/adr/0049-core-ir-evaluator.md).
 _Avoid_: interpreter (unqualified), simulator, schema (the retired mutant schemata).
 
 **Equivalent variant**:

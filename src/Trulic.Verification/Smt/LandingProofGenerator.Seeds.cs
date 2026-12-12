@@ -28,7 +28,7 @@ internal static partial class LandingProofGenerator
             if (name is null || typeParams is not { Count: > 0 }
                 || transitions?.InitRecord is not { Count: > 0 } seed
                 || CheckedType.OfRecord(declaration) is not { } record
-                || !LandingConstantJudge.NeedsRunJudgement(declaration, seed, hir.Analysis))
+                || !SureLandingAnalyzer.NeedsRunJudgement(declaration, module, seed, hir.Analysis))
                 continue;
             var at = seed[0].Location;
             var target = $"{module.Name}.{name}";

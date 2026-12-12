@@ -63,10 +63,10 @@ internal static class ManifestSurface
             if (name is null || typeParams is null || examples is null)
                 continue;
             foreach (var example in examples)
-                if (LandingConstantJudge.NeedsRunJudgement(declaration, example.Assignments, Analysis()))
+                if (Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(declaration, module, example.Assignments, Analysis()))
                     yield return new ValueJudgement(name, example, example.Location);
             if (transitions?.InitRecord is { Count: > 0 } seed && typeParams.Count == 0
-                && LandingConstantJudge.NeedsRunJudgement(declaration, seed, Analysis()))
+                && Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(declaration, module, seed, Analysis()))
                 yield return new ValueJudgement(name, null, seed[0].Location);
         }
     }
