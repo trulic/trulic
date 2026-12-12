@@ -58,123 +58,149 @@ internal static class DocsOutput
         IReadOnlyDictionary<string, MutationRatchet.Entry>? evidence,
         CancellationToken cancellationToken,
         IReadOnlyList<FunctionCoverage>? precomputedCoverage = null,
-        DocsOutputHooks? hooks = null) =>
-        Write(system.Directory, system.Config, run, verified, evidence, precomputedCoverage, hooks, projects: null, cancellationToken);
+        DocsOutputHooks? hooks = null)
+    {
+        var errors = 0;
+        var build = BuildDocs(
+            system.Directory, system.Config, run, verified, evidence, precomputedCoverage,
+            run.ReferenceModules.Count == 0 ? null : run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal),
+            linkable: null, ref errors);
+        return Write(system.Directory, system.Config.Docs, build.System, errors, hooks, cancellationToken);
+    }
 
-    /// <summary>The docs of a workspace (ADR-0050): one artifact of every member's modules under the workspace
-    /// folder, with the links between members, from each member's own run.</summary>
+    /// <summary>The docs of a workspace (ADR-0050): each member's docs as its own compile builds them, under its
+    /// own settings, merged into one artifact under the workspace folder with the links between members.</summary>
     public static DocsWritten WriteWorkspace(
         TrulicRoot workspace,
         IReadOnlyList<WorkspaceMemberRun> members,
         bool verified,
         CancellationToken cancellationToken)
     {
-        var modules = new List<Trulic.Compiler.Ast.ModuleDecl>();
-        var paths = new List<string>();
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        var projects = new Dictionary<string, DocProjectOf>(StringComparer.Ordinal);
-        var trackers = new Dictionary<string, string>(workspace.Config.Trackers, StringComparer.Ordinal);
+        var errors = 0;
+        // A page links to a module of another member, never to a project outside the workspace with the same name.
+        var memberSources = new HashSet<string>(
+            members.SelectMany(m => m.Project.Sources).Select(Path.GetFullPath), ProjectFolders.Comparer);
+        var builds = new List<DocMemberBuild>();
+        var trackers = new Dictionary<string, (string Url, string Member)>(StringComparer.Ordinal);
         foreach (var member in members)
         {
             var folder = Path.GetRelativePath(workspace.Directory, member.Project.Directory).Replace('\\', '/');
-            foreach (var (name, url) in member.Project.Config.Trackers)
-                trackers[name] = url;
-            foreach (var module in member.Run.OwnModules)
-            {
-                modules.Add(module);
-                var path = member.Run.ModuleFiles.TryGetValue(module.Name, out var file) ? file : "";
-                paths.Add(path);
-                files[module.Name] = path;
-                projects[module.Name] = new DocProjectOf(folder, member.Project.Config);
-            }
-        }
+            var run = member.Run;
+            var linkable = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < run.Modules.Count && i < run.ModulePaths.Count; i++)
+                if (memberSources.Contains(Path.GetFullPath(run.ModulePaths[i])))
+                    linkable.Add(run.Modules[i].Name);
+            var build = BuildDocs(
+                workspace.Directory, member.Project.Config, run, verified, member.Evidence, member.Coverage,
+                run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal), linkable, ref errors);
+            builds.Add(new DocMemberBuild(folder, build));
 
-        // A project outside the workspace that a member references resolves names, as in the member's own run.
-        var outside = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var member in members)
-        {
-            foreach (var module in member.Run.Modules)
+            foreach (var (prefix, url) in member.Project.Config.Trackers)
             {
-                if (!member.Run.ReferenceModules.Contains(module.Name) || projects.ContainsKey(module.Name)
-                    || !outside.Add(module.Name))
+                if (!trackers.TryGetValue(prefix, out var known))
+                {
+                    trackers[prefix] = (url, folder);
                     continue;
-                modules.Add(module);
-                paths.Add(member.Run.ModuleFiles.TryGetValue(module.Name, out var file) ? file : "");
+                }
+                if (known.Url == url)
+                    continue;
+                var conflict = new Diagnostic(
+                    DiagnosticCodes.WorkspaceTrackerConflict,
+                    $"The members '{known.Member}' and '{folder}' link the tracker '{prefix}' to different URLs. The docs of a workspace link each identifier one way: give the members one URL for '{prefix}'.",
+                    DiagnosticSeverity.Error,
+                    new Trulic.Compiler.Ast.SourceLocation(0, 0));
+                if (!TrulicProjectConfigLoader.TryApplyOverride(conflict, workspace.Config, out var configured))
+                    continue;
+                DiagnosticOutput.WriteDiagnosticLine(configured, ResultOutput.Relative(workspace.Directory, member.Project.ConfigPath));
+                if (configured.Severity == DiagnosticSeverity.Error)
+                    errors++;
             }
         }
 
-        // One analysis over every member's modules, as each member's own run resolved them, so a declaration of
-        // one member links to its uses in another. Each member's run already checked its project's rules.
-        var analysis = SemanticAnalyzer.Analyze(modules);
-        var run = new VerifyRun([], [.. members.SelectMany(m => m.Run.Results.Where(r => m.Run.IsOwnTarget(r.TargetFunction)))])
-        {
-            Modules = modules,
-            ModulePaths = paths,
-            ModuleFiles = files,
-            Analysis = analysis,
-            Config = workspace.Config,
-            ReferenceModules = outside,
-            SkippedClaims = [.. members.SelectMany(m => m.Run.SkippedClaims)],
-            BranchTables = Union(members.Select(m => m.Run.BranchTables)),
-            ClaimOutcomes = Union(members.Select(m => m.Run.ClaimOutcomes)),
-            DeadOutcomes = Union(members.Select(m => m.Run.DeadOutcomes)),
-            UntakenOutcomes = Union(members.Select(m => m.Run.UntakenOutcomes)),
-        };
-        var evidence = members.Any(m => m.Evidence is not null)
-            ? Union(members.Select(m => m.Evidence ?? new Dictionary<string, MutationRatchet.Entry>()))
-            : null;
-        IReadOnlyList<FunctionCoverage>? coverage = verified
-            ? [.. members.SelectMany(m => m.Coverage ?? TrulicCoverage.Compute(m.Run))]
-            : null;
-        return Write(
-            workspace.Directory, workspace.Config with { Trackers = trackers }, run, verified, evidence,
-            coverage, CurrentHooks.Value, projects, cancellationToken);
+        var docs = DocSystemBuilder.Merge(builds, trackers.ToDictionary(t => t.Key, t => t.Value.Url, StringComparer.Ordinal));
+        return Write(workspace.Directory, workspace.Config.Docs, docs, errors, CurrentHooks.Value, cancellationToken);
     }
 
-    private static Dictionary<string, T> Union<T>(IEnumerable<IReadOnlyDictionary<string, T>> maps)
-    {
-        var union = new Dictionary<string, T>(StringComparer.Ordinal);
-        foreach (var map in maps)
-            foreach (var (key, value) in map)
-                union.TryAdd(key, value);
-        return union;
-    }
-
-    private static DocsWritten Write(
+    /// <summary>One project's doc model from its run, with its findings reported under <paramref name="config"/>
+    /// and named from <paramref name="directory"/>.</summary>
+    private static DocBuild BuildDocs(
         string directory,
         TrulicProjectConfig config,
         VerifyRun run,
         bool verified,
         IReadOnlyDictionary<string, MutationRatchet.Entry>? evidence,
         IReadOnlyList<FunctionCoverage>? precomputedCoverage,
+        ISet<string>? documented,
+        ISet<string>? linkable,
+        ref int errors)
+    {
+        var modules = run.OwnModules.ToList();
+        DocClaimRun? claims = null;
+        IReadOnlyDictionary<string, DocModuleBadge>? moduleBadges = null;
+        IReadOnlyList<ModuleTrustEntry>? buildTrust = null;
+        if (verified)
+        {
+            claims = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
+            moduleBadges = DocClaimStatusMap.BuildModuleRollup(modules, run.Results);
+            buildTrust =
+            [
+                .. DocTrustEntries.FromRun(modules, run.Results),
+                .. evidence is not null ? DocTrustEntries.SampledEquivalences(modules, evidence) : [],
+            ];
+        }
+
+        var coverage = verified ? (precomputedCoverage ?? TrulicCoverage.Compute(run)) : null;
+        var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence, coverage) : null;
+        var callerCredit = verified ? CallerRows.DocCredit(run, coverage) : null;
+        var build = DocSystemBuilder.Build(
+            run.Modules,
+            run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
+            config,
+            new DocRunFacts
+            {
+                Claims = claims,
+                ModuleBadges = moduleBadges,
+                BuildTrust = buildTrust,
+                CallerCredit = callerCredit,
+                OwnerFigures = coverage is not null
+                    ? coverage
+                        .Where(owner => !owner.IsMetadataOnly)
+                        .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal)
+                    : null,
+                Evidence = evidenceReport,
+            },
+            documented,
+            linkable);
+        foreach (var found in build.Diagnostics)
+        {
+            if (!TrulicProjectConfigLoader.TryApplyOverride(found.Diagnostic, config, out var configured))
+                continue;
+            DiagnosticOutput.WriteDiagnosticLine(
+                configured,
+                run.ModuleFiles.TryGetValue(found.Module, out var path) ? ResultOutput.Relative(directory, path) : null);
+            if (configured.Severity == DiagnosticSeverity.Error)
+                errors++;
+        }
+        return build;
+    }
+
+    private static DocsWritten Write(
+        string directory,
+        DocsConfig formats,
+        DocSystem docs,
+        int errors,
         DocsOutputHooks? hooks,
-        IReadOnlyDictionary<string, DocProjectOf>? projects,
         CancellationToken cancellationToken)
     {
         var activeHooks = hooks ?? CurrentHooks.Value;
-        var formats = config.Docs;
-        var modules = run.OwnModules.ToList();
         var outputDir = Path.GetFullPath(Path.Combine(directory, DefaultOutput));
         var parentDir = Path.GetDirectoryName(outputDir)!;
         var id = Guid.NewGuid().ToString("N");
         // A sibling of the output, so the swap is a rename on one volume.
         var stagingDir = Path.Combine(parentDir, StagingPrefix + id);
         FileStream? held = null;
-        var errors = 0;
         var staged = 0;
         var replaced = false;
-
-        string? FileOf(string moduleName) =>
-            run.ModuleFiles.TryGetValue(moduleName, out var path) ? ResultOutput.Relative(directory, path) : null;
-
-        void Report(Diagnostic diagnostic, string? file)
-        {
-            if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out var configured))
-                return;
-            DiagnosticOutput.WriteDiagnosticLine(configured, file);
-            if (configured.Severity == DiagnosticSeverity.Error)
-                errors++;
-        }
 
         void WriteArtifact(string fileName, string contents)
         {
@@ -189,45 +215,6 @@ internal static class DocsOutput
             SweepLeftovers(parentDir);
             Directory.CreateDirectory(stagingDir);
 
-            DocClaimRun? claims = null;
-            IReadOnlyDictionary<string, DocModuleBadge>? moduleBadges = null;
-            IReadOnlyList<ModuleTrustEntry>? buildTrust = null;
-            if (verified)
-            {
-                claims = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
-                moduleBadges = DocClaimStatusMap.BuildModuleRollup(modules, run.Results);
-                buildTrust =
-                [
-                    .. DocTrustEntries.FromRun(modules, run.Results),
-                    .. evidence is not null ? DocTrustEntries.SampledEquivalences(modules, evidence) : [],
-                ];
-            }
-
-            var coverage = verified ? (precomputedCoverage ?? TrulicCoverage.Compute(run)) : null;
-            var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence, coverage) : null;
-            var callerCredit = verified ? CallerRows.DocCredit(run, coverage) : null;
-            var build = DocSystemBuilder.Build(
-                run.Modules,
-                run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
-                config,
-                new DocRunFacts
-                {
-                    Claims = claims,
-                    ModuleBadges = moduleBadges,
-                    BuildTrust = buildTrust,
-                    CallerCredit = callerCredit,
-                    OwnerFigures = coverage is not null
-                        ? coverage
-                            .Where(owner => !owner.IsMetadataOnly)
-                            .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal)
-                        : null,
-                    Evidence = evidenceReport,
-                    Projects = projects,
-                },
-                run.ReferenceModules.Count == 0 ? null : modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal));
-            foreach (var found in build.Diagnostics)
-                Report(found.Diagnostic, FileOf(found.Module));
-            var docs = build.System;
 
             if (formats.Renders(DocsConfig.Json))
                 WriteArtifact("docs.json", DocumentationJsonEmitter.Emit(docs));

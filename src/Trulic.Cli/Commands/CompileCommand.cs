@@ -117,25 +117,33 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
         var errors = 0;
-        var declaredBy = new Dictionary<string, TrulicRoot>(StringComparer.Ordinal);
+        // The docs and the language server know a module by its name, so one name is one file across the
+        // members and the projects they reference.
+        var declaredIn = new Dictionary<string, string>(StringComparer.Ordinal);
+        var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var run in runs)
         {
-            foreach (var module in run.Run.OwnModules)
+            var modules = run.Run.Modules;
+            for (var i = 0; i < modules.Count && i < run.Run.ModulePaths.Count; i++)
             {
-                if (!declaredBy.TryGetValue(module.Name, out var first))
+                var path = Path.GetFullPath(run.Run.ModulePaths[i]);
+                var name = modules[i].Name;
+                if (!declaredIn.TryGetValue(name, out var first))
                 {
-                    declaredBy[module.Name] = run.Project;
+                    declaredIn[name] = path;
                     continue;
                 }
+                if (ProjectFolders.SamePath(first, path) || !reported.Add(name))
+                    continue;
+                var shownFirst = Path.GetRelativePath(workspace.Directory, first).Replace('\\', '/');
+                var shown = Path.GetRelativePath(workspace.Directory, path).Replace('\\', '/');
                 DiagnosticOutput.WriteDiagnosticLine(
                     new Diagnostic(
                         DiagnosticCodes.DuplicateModule,
-                        $"The members '{MemberFolder(workspace, first)}' and '{MemberFolder(workspace, run.Project)}' both declare the module '{module.Name}'. A module name is unique in a workspace.",
+                        $"'{shownFirst}' and '{shown}' both declare the module '{name}'. A module name is unique in a workspace and in the projects its members reference.",
                         DiagnosticSeverity.Error,
-                        module.Location),
-                    run.Run.ModuleFiles.TryGetValue(module.Name, out var file)
-                        ? Path.GetRelativePath(workspace.Directory, file)
-                        : null);
+                        modules[i].Location),
+                    shown);
                 errors++;
             }
         }
@@ -171,7 +179,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var failed = outcomes.Count(o => o.Exit != 0);
         if (failed > 0 || errors > 0)
         {
-            AnsiConsole.MarkupLine($"[red]Workspace build failed[/] ({failed} of {outcomes.Count} member(s) failed).");
+            AnsiConsole.MarkupLine(
+                $"[red]Workspace build failed[/]{(failed > 0 ? $" ({failed} of {outcomes.Count} member(s) failed)" : "")}.");
             return 1;
         }
         AnsiConsole.MarkupLine($"[green]Workspace build passed[/] ({outcomes.Count} member(s)).");
@@ -399,7 +408,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             ? MutationGate.Run(system, run, settings.UpdateBaseline,
                 hasErrorDiagnostics: errors > untaken,
                 hasFailingStates: stateExit != 0 || untaken > 0,
-                cancellationToken, settings.Verbose)
+                cancellationToken, settings.Verbose, member?.DisplayRoot)
             : new MutationGateResult(0, null);
         errors += mutation.Errors;
 

@@ -272,6 +272,7 @@
 | TRULIC4018 | ReferenceDoesNotAnalyze |
 | TRULIC4019 | SourceOutsideWorkspaceMember |
 | TRULIC4020 | ProjectReferenceMismatch |
+| TRULIC4021 | WorkspaceTrackerConflict |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

@@ -346,7 +346,7 @@ _Avoid_: system (the projects one command acts on), solution.
 A project that another project names in its `references` (ADR-0050). A module imports only from its own project and the projects its project references directly (`TRULIC2195`), and only the declarations that project exports: every declaration that is not `private` and not a bare `extern` (`TRULIC2196`). A referenced project is a read-only input: the compile reads its modules to resolve names and reports, verifies, measures and documents none of them. A reference that does not analyze clean is one `TRULIC4018`.
 
 **Workspace**:
-A `trulic.json` that lists `projects` (ADR-0050). It owns no module (`TRULIC4019`), and each member inherits its settings. It is not the editor's open folder. A language server opened in its folder holds every member, and each file reports what `trulic compile` in its member's folder reports. `trulic compile` in its folder compiles every member and writes one `docs/generated/` under it; a module name is unique in it (`TRULIC2060`).
+A `trulic.json` that lists `projects` (ADR-0050). It owns no module (`TRULIC4019`), and each member inherits its settings. It is not the editor's open folder. A language server opened in its folder holds every member, and each file reports what `trulic compile` in its member's folder reports. `trulic compile` in its folder compiles every member and writes one `docs/generated/` under it; a module name is unique across its members and the projects they reference (`TRULIC2060`).
 
 **System**:
 The projects one command acts on: a project and its references.

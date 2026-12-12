@@ -50,8 +50,13 @@ internal static class MutationGate
         bool hasErrorDiagnostics,
         bool hasFailingStates,
         CancellationToken cancellationToken,
-        bool verbose = false)
+        bool verbose = false,
+        string? displayRoot = null)
     {
+        // A workspace compile names a member's files from the workspace folder.
+        string? Shown(string? file) => displayRoot is null || file is null || Path.IsPathRooted(file)
+            ? file
+            : Path.GetRelativePath(displayRoot, Path.Combine(system.Directory, file));
         var github = GitHubActions.Current;
         MutationProgressDisplay? display = null;
 
@@ -72,7 +77,7 @@ internal static class MutationGate
                     verbose, github, system.Directory,
                     new MutationReuse(execContext.ReusedVariants, execContext.ReusedDeclarations),
                     survivor => $"  survived {survivor.Variant.TargetFqn}: {MutationGateRunner.RenderedEdit(survivor.Variant)}"
-                        + At(MutationGateRunner.SourceFileOf(system.Directory, execContext.Baseline, survivor.Variant.TargetFqn), survivor.Variant));
+                        + At(Shown(MutationGateRunner.SourceFileOf(system.Directory, execContext.Baseline, survivor.Variant.TargetFqn)), survivor.Variant));
                 var progress = Observer.Value is { } observer ? new Both(tally, observer) : (IMutationProgress)tally;
                 return display.Run(() => execute(progress));
             },
@@ -91,7 +96,7 @@ internal static class MutationGate
         }
 
         foreach (var emitted in outcome.Diagnostics ?? [])
-            DiagnosticOutput.WriteDiagnosticLine(emitted.Diagnostic, emitted.SourceFile);
+            DiagnosticOutput.WriteDiagnosticLine(emitted.Diagnostic, Shown(emitted.SourceFile));
 
         if (outcome.LossMessage is not null)
             AnsiConsole.MarkupLine($"[red]{Markup.Escape(outcome.LossMessage)}[/]");
@@ -120,7 +125,11 @@ internal static class MutationGate
             outcome.MeasuredDeclarations,
             outcome.ReusedDeclarations,
             outcome.DiagnosticsByKey ?? new Dictionary<(string, string, string, int), Diagnostic>(),
-            outcome.LocateSite!,
+            variant =>
+            {
+                var (site, file) = outcome.LocateSite!(variant);
+                return (site, Shown(file));
+            },
             display?.Slowest() ?? []));
 
         return new MutationGateResult(outcome.Errors, outcome.Evidence);

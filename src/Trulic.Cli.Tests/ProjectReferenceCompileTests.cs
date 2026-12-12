@@ -571,8 +571,12 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         var json = File.ReadAllText(Generated("docs.json"));
         Assert.Contains("\"project\": \"App\"", json, StringComparison.Ordinal);
         Assert.Contains("\"project\": \"Lib\"", json, StringComparison.Ordinal);
-        // The edge between the members: Lib's Add is used by App's Total.
-        Assert.Contains("App.Orders.Total", File.ReadAllText(Generated("Lib.Money.md")), StringComparison.Ordinal);
+        Assert.Contains("_Project: `App`_", File.ReadAllText(Generated("App.Orders.md")), StringComparison.Ordinal);
+        // The edges between the members: App.Orders imports Lib.Money, and its Total calls Lib's Add.
+        var money = System.Text.Json.Nodes.JsonNode.Parse(json)!["modules"]!.AsArray().Single(m => (string?)m!["name"] == "Lib.Money")!;
+        Assert.Equal(["App.Orders"], money["usedBy"]!.AsArray().Select(n => (string?)n));
+        var add = money["declarationLinks"]!.AsArray().Single(l => (string?)l!["target"]!["name"] == "Add")!;
+        Assert.Contains(add["calledBy"]!.AsArray(), t => (string?)t!["module"] == "App.Orders" && (string?)t!["name"] == "Total");
     }
 
     [Fact]
@@ -614,7 +618,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains(
-            "TRULIC2060 Copy/Money.trulic(1,1): The members 'Lib' and 'Copy' both declare the module 'Lib.Money'. A module name is unique in a workspace.",
+            "TRULIC2060 Copy/Money.trulic(1,1): 'Lib/Money.trulic' and 'Copy/Money.trulic' both declare the module 'Lib.Money'.",
             ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
     }
@@ -663,5 +667,123 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.True(exit == 0, output);
         Assert.Contains("pure Add(a: Amount, b: Amount)", File.ReadAllText(Path.Combine(_root, "Lib", "Money.trulic")), StringComparison.Ordinal);
         Assert.Contains("pure Total(a: Amount, b: Amount)", File.ReadAllText(Path.Combine(_root, "App", "Orders.trulic")), StringComparison.Ordinal);
+    }
+
+    private const string Check = """
+        module Lib.Check
+
+        error Fault { Bad }
+
+        private pure Guard(n: Integer): Integer rejects Fault
+        {
+          if (n == 2) { reject Fault.Bad; }
+          return n;
+        }
+
+        pure Use(n: Integer): Integer rejects Fault
+          verify "uses" {
+            (1) == 1
+            (2) rejects Fault.Bad
+          }
+        {
+          return Guard(n);
+        }
+        """;
+
+    private const string Pick = """
+        module Other.Pick
+
+        pure Bigger(a: Integer, b: Integer): Integer
+          verify "picks" {
+            (1, 2) == 2
+            (3, 2) == 3
+          }
+        {
+          if (a > b) {
+            return a;
+          }
+          return b;
+        }
+        """;
+
+    private static System.Text.Json.Nodes.JsonObject ModuleOf(string docsJson, string name) =>
+        System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(docsJson))!["modules"]!.AsArray()
+            .Single(m => (string?)m!["name"] == name)!.AsObject();
+
+    [Fact]
+    public void AWorkspacesDocs_ShowEachModuleAsItsMembersOwnCompileDoes()
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "Other"], "docs": { "formats": ["markdown", "json"] } }""");
+        Write("Lib/trulic.json", """{ "namespace_prefix": "Vendor" }""");
+        Write("Lib/Money.trulic", Money + Bigger);
+        Write("Lib/Check.trulic", Check);
+        Write("Other/trulic.json", "{}");
+        Write("Other/Pick.trulic", Pick);
+        foreach (var member in new[] { "Lib", "Other" })
+        {
+            var (memberExit, memberOutput) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, member), "compile");
+            Assert.True(memberExit == 0, memberOutput);
+        }
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.True(exit == 0, output);
+        foreach (var (member, module) in new[] { ("Lib", "Lib.Money"), ("Lib", "Lib.Check"), ("Other", "Other.Pick") })
+        {
+            var alone = ModuleOf(Path.Combine(_root, member, "docs", "generated", "docs.json"), module);
+            var merged = ModuleOf(Generated("docs.json"), module);
+            Assert.Equal(member, (string?)merged["project"]);
+            merged.Remove("project");
+            Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(alone, merged), $"{module}\n{alone}\n---\n{merged}");
+        }
+    }
+
+    [Fact]
+    public void AMembersDocFindings_FollowTheMembersOwnSettings()
+    {
+        Workspace();
+        Write("Lib/trulic.json", """{ "trackers": { "ABC": "https://abc.example/{id}" } }""");
+        Write("App/trulic.json", """{ "references": ["../Lib"], "diagnostics": { "TRULIC4007": "error" } }""");
+        Write("App/Orders.trulic", Orders.Replace("verify \"adds\" {", "verify \"adds\" fulfills(\"ABC-1\") {", StringComparison.Ordinal));
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("ERR TRULIC4007 App/Orders.trulic", ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TwoMembersThatLinkOneTrackerTwoWays_FailTheWorkspaceBuild()
+    {
+        Workspace();
+        Write("Lib/trulic.json", """{ "trackers": { "GH": "https://a.example/{id}" } }""");
+        Write("App/trulic.json", """{ "references": ["../Lib"], "trackers": { "GH": "https://b.example/{id}" } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            "TRULIC4021 App/trulic.json: The members 'Lib' and 'App' link the tracker 'GH' to different URLs.",
+            ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMemberAndAProjectAnotherMemberReferences_CannotDeclareOneModule()
+    {
+        Write("ws/trulic.json", """{ "projects": ["App", "Other"] }""");
+        Write("Ext/trulic.json", "{}");
+        Write("Ext/Money.trulic", Money);
+        Write("ws/App/trulic.json", """{ "references": ["../../Ext"] }""");
+        Write("ws/App/Orders.trulic", Orders);
+        Write("ws/Other/trulic.json", "{}");
+        Write("ws/Other/Money.trulic", Money);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "ws"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            "ERR TRULIC2060 Other/Money.trulic(1,1): '../Ext/Money.trulic' and 'Other/Money.trulic' both declare the module 'Lib.Money'.",
+            ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(_root, "ws", "docs")));
     }
 }
