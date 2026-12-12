@@ -764,6 +764,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         public static EvaluatedRows? TryRun(
             AnalysisResult analysis, IReadOnlyList<string> modulePaths, out string? refusal, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             CoreEvaluator evaluator;
             try
             {
@@ -777,19 +778,23 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 return null;
             }
 
-            var rows = evaluator.Rows;
-            var entries = rows.Select(row => row.Entry).ToList();
-            var results = VerificationExecutor.Run(entries, recordCalls: true, captureTraceOnFailure: true, cancellationToken);
-            if (rows.FirstOrDefault(row => row.Refusal is not null) is { } refused)
+            // One row at a time: the first refusal ends the run, and the load compiles.
+            var entries = new List<VerifyEntry>(evaluator.Rows.Count);
+            var byEntry = new Dictionary<VerifyEntry, VerificationResult>(ReferenceEqualityComparer.Instance);
+            foreach (var row in evaluator.Rows)
             {
-                refusal = $"{refused.Entry.TargetFunction} {refused.Entry.Name}: {refused.Refusal}";
-                return null;
+                var result = VerificationExecutor.Run(
+                    [row.Entry], recordCalls: true, captureTraceOnFailure: true, cancellationToken)[0];
+                if (row.Refusal is { } reason)
+                {
+                    refusal = $"{row.Entry.TargetFunction} {row.Entry.Name}: {reason}";
+                    return null;
+                }
+                entries.Add(row.Entry);
+                byEntry[row.Entry] = result;
             }
 
             refusal = null;
-            var byEntry = new Dictionary<VerifyEntry, VerificationResult>(ReferenceEqualityComparer.Instance);
-            for (var i = 0; i < entries.Count; i++)
-                byEntry[entries[i]] = results[i];
             return new EvaluatedRows(entries, byEntry, evaluator.BranchTables);
         }
     }

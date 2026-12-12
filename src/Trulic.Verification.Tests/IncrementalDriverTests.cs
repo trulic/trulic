@@ -388,13 +388,6 @@ public class IncrementalDriverTests : IDisposable
             d.Message.Contains("Lib.Half", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// The editor judges the outcome obligation (TRULIC3005, #302) from the
-    /// dead-outcome reports, so a report carries the function's rows, run
-    /// against the build that asked, with the outcomes each took by location,
-    /// and that build's decisions. The driver itself reports no TRULIC3005: it
-    /// holds only the rows a run asked for.
-    /// </summary>
     [Fact]
     public void ExecuteEntries_PureClosure_RunsOnTheEvaluator_WithTheEvidenceOfTheEmittedCSharp()
     {
@@ -470,6 +463,13 @@ public class IncrementalDriverTests : IDisposable
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
+    /// <summary>
+    /// The editor judges the outcome obligation (TRULIC3005, #302) from the
+    /// dead-outcome reports, so a report carries the function's rows, run
+    /// against the build that asked, with the outcomes each took by location,
+    /// and that build's decisions. The driver itself reports no TRULIC3005: it
+    /// holds only the rows a run asked for.
+    /// </summary>
     [Fact]
     public void ExecuteEntries_DeadOutcomeReport_CarriesTheRowsAndTheOutcomesTheyTook()
     {
@@ -1581,15 +1581,16 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void Dispose_UnloadsTheAssemblyLoadContext()
     {
+        // The evaluator refuses the Date row, so the closure compiles and loads an ALC.
         var module = Parse("""
             module Test.Disp
 
-            pure J(n: Integer): Integer
+            pure J(day: Date): Integer
               verify "J basic" {
-                (1) == 1
+                ("2026-01-03") == 3
               }
             {
-              return n;
+              return day.Day;
             }
             """);
         var driver = IncrementalDriver.Create(
@@ -1597,6 +1598,7 @@ public class IncrementalDriverTests : IDisposable
 
         // Trigger one execution so the ALC is actually populated.
         driver.ExecuteEntries(driver.ListEntries());
+        Assert.False(driver.RowsOnEvaluator);
 
         // Dispose must not throw; subsequent calls would re-emit and
         // reload, but we don't exercise that here.
