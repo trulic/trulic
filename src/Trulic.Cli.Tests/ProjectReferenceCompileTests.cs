@@ -544,17 +544,124 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.Contains("Lib.Money", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void CompileInAWorkspaceFolder_NamesTheWorkspace()
+    private void Workspace(string projects = "\"App\", \"Lib\"")
     {
-        Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
+        Write("trulic.json", "{ \"projects\": [" + projects + "], \"docs\": { \"formats\": [\"markdown\", \"json\"] } }");
         LibAndApp();
+    }
+
+    private string Generated(string name) => Path.Combine(_root, "docs", "generated", name);
+
+    [Fact]
+    public void CompileInAWorkspaceFolder_CompilesEveryMemberInReferenceOrder_AndWritesOneMergedDocs()
+    {
+        Workspace();
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.True(exit == 0, output);
+        var lib = output.IndexOf("Member Lib", StringComparison.Ordinal);
+        var app = output.IndexOf("Member App", StringComparison.Ordinal);
+        Assert.True(lib >= 0 && app > lib, output);
+        Assert.Contains("Workspace build passed (2 member(s)).", output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(_root, "App", "docs")));
+        Assert.False(Directory.Exists(Path.Combine(_root, "Lib", "docs")));
+        Assert.True(File.Exists(Generated("App.Orders.md")), output);
+        Assert.True(File.Exists(Generated("Lib.Money.md")), output);
+        var json = File.ReadAllText(Generated("docs.json"));
+        Assert.Contains("\"project\": \"App\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"project\": \"Lib\"", json, StringComparison.Ordinal);
+        // The edge between the members: Lib's Add is used by App's Total.
+        Assert.Contains("App.Orders.Total", File.ReadAllText(Generated("Lib.Money.md")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompileInAProjectWithoutAWorkspace_WritesNoProjectField()
+    {
+        LibAndApp();
+        Write("App/trulic.json", """{ "references": ["../Lib"], "docs": { "formats": ["markdown", "json"] } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("\"project\"", File.ReadAllText(Path.Combine(_root, "App", "docs", "generated", "docs.json")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMemberThatFails_FailsTheWorkspaceBuild_AndTheOtherMembersStillRun()
+    {
+        Workspace();
+        Write("App/Orders.trulic", Orders.Replace("== Amount(3)", "== Amount(4)", StringComparison.Ordinal));
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
 
         Assert.Equal(1, exit);
-        Assert.Equal(
-            $"Error: {Path.Combine(_root, "trulic.json")} is a workspace. Run the command in the folder of one of its members.",
-            string.Join(" ", output.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim())));
+        Assert.Contains("Member passed", output, StringComparison.Ordinal);
+        Assert.Contains("Member failed", output, StringComparison.Ordinal);
+        Assert.Contains("Workspace build failed (1 of 2 member(s) failed).", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TwoMembersThatDeclareOneModule_FailTheWorkspaceBuild_AndWriteNoDocs()
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "Copy"] }""");
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Money.trulic", Money);
+        Write("Copy/trulic.json", "{}");
+        Write("Copy/Money.trulic", Money);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            "TRULIC2060 Copy/Money.trulic(1,1): The members 'Lib' and 'Copy' both declare the module 'Lib.Money'. A module name is unique in a workspace.",
+            ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
+    }
+
+    [Fact]
+    public void AWorkspaceBuild_WritesOneSetOfReports_WithPathsFromTheWorkspace()
+    {
+        Workspace();
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
+            _root, "compile", "--report", "junit=out/junit.xml", "--report", "cobertura=out/coverage.xml");
+
+        Assert.True(exit == 0, output);
+        var junit = File.ReadAllText(Path.Combine(_root, "out", "junit.xml"));
+        Assert.Contains("tests=\"3\"", junit, StringComparison.Ordinal);
+        Assert.Contains("Money.trulic", junit, StringComparison.Ordinal);
+        Assert.Contains("Orders.trulic", junit, StringComparison.Ordinal);
+        var coverage = File.ReadAllText(Path.Combine(_root, "out", "coverage.xml"));
+        Assert.Contains("filename=\"Lib/Money.trulic\"", coverage, StringComparison.Ordinal);
+        Assert.Contains("filename=\"App/Orders.trulic\"", coverage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMemberThatDoesNotCompile_WritesTheAbortReport_AndNoDocs()
+    {
+        Workspace();
+        Write("Lib/Broken.trulic", "module Lib.Broken\n\npure F(: Integer\n");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--report", "junit=out/junit.xml");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Member aborted due to compilation errors.", output, StringComparison.Ordinal);
+        Assert.Contains("compilation errors", File.ReadAllText(Path.Combine(_root, "out", "junit.xml")), StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
+    }
+
+    [Fact]
+    public void CompileFixInAWorkspaceFolder_FixesEveryMember()
+    {
+        Workspace();
+        Write("Lib/Money.trulic", Money.Replace("pure Add(a: Amount, b: Amount)", "pure Add(a:Amount,  b: Amount)", StringComparison.Ordinal));
+        Write("App/Orders.trulic", Orders.Replace("pure Total(a: Amount, b: Amount)", "pure Total(a:Amount,  b: Amount)", StringComparison.Ordinal));
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(_root, "fix");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("pure Add(a: Amount, b: Amount)", File.ReadAllText(Path.Combine(_root, "Lib", "Money.trulic")), StringComparison.Ordinal);
+        Assert.Contains("pure Total(a: Amount, b: Amount)", File.ReadAllText(Path.Combine(_root, "App", "Orders.trulic")), StringComparison.Ordinal);
     }
 }

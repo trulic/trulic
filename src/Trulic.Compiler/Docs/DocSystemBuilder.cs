@@ -23,7 +23,13 @@ public sealed record DocRunFacts
     public IReadOnlyDictionary<string, DocOwnerFigures>? OwnerFigures { get; init; }
 
     public DocEvidenceReport? Evidence { get; init; }
+
+    /// <summary>The member that declares each module, by module name, in the docs of a workspace (ADR-0050).</summary>
+    public IReadOnlyDictionary<string, DocProjectOf>? Projects { get; init; }
 }
+
+/// <summary>A workspace member: its folder relative to the workspace and its settings in effect.</summary>
+public sealed record DocProjectOf(string Folder, TrulicProjectConfig Config);
 
 public sealed record DocClaimRun(
     IReadOnlyDictionary<string, ClaimResult> Results,
@@ -215,7 +221,10 @@ public static partial class DocSystemBuilder
                 figures?.Outcomes);
         }).ToList();
 
-        var emitNamespace = EmitNamespaceResolver.Resolve(module, context.Config);
+        DocProjectOf? project = null;
+        run.Projects?.TryGetValue(module.Name, out project);
+        // A member's modules emit under the member's own namespace_prefix.
+        var emitNamespace = EmitNamespaceResolver.Resolve(module, project?.Config ?? context.Config);
         var obligations = DocCallerCredit.ObligationsOf(module, scope.Analysis, run.CallerCredit);
 
         var built = new DocModule(
@@ -240,7 +249,10 @@ public static partial class DocSystemBuilder
             TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
-                : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);
+                : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims)
+        {
+            Project = project?.Folder,
+        };
 
         foreach (var isPrivate in new[] { false, true })
             foreach (var kind in isPrivate ? PageKinds : PublicPageKinds)

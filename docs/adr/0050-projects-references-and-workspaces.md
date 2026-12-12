@@ -35,7 +35,8 @@ The output of a Trulic compile is a host unit: today one .NET assembly. A later 
 - A member opened from its own folder finds the workspace above it that lists it, also when the member is a repository of its own.
 - `trulic compile` and `trulic compile fix` in the workspace folder compile every member in the order of the references.
 - The language server opens the `trulic.json` of its folder by the rules the CLI uses. In a workspace folder, it holds every member, and it analyzes each member with that member's references and settings. A file reports what `trulic compile` in the folder of its member reports. The server reads a referenced project that it does not own to resolve names. It does not report, verify or measure that project.
-- A workspace compile writes one `docs/generated/` under the workspace folder: the docs of all members, the edges between their declarations and one trust report. It writes no docs under the members.
+- A workspace compile writes one `docs/generated/` under the workspace folder: the docs of all members, the edges between their declarations and one trust report. It writes no docs under the members. The workspace's `docs` settings decide its formats, and each module names the member that declares it. A module name is unique in a workspace (`TRULIC2060`), because the docs and the language server know a module by its name.
+- A workspace compile writes one set of `--report` files. Each member keeps its own mutation baseline.
 
 **Nesting.** A second `trulic.json` below a project is `TRULIC4013`, unless an `exclude` glob matches it or a workspace above lists both as members. A `trulic.json` with neither key is a project with no references, as before this decision.
 

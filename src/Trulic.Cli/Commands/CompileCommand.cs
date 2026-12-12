@@ -71,7 +71,154 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             ResultOutput.WriteAbortReports(reports, "no trulic.json found", CommandInput.StartDirectory, []);
             return noRoot;
         }
-        using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
+
+        if (system.IsWorkspace && !system.HasErrors)
+            return await BuildWorkspaceAsync(system, settings, reports, cancellationToken).ConfigureAwait(false);
+        var outcome = await BuildProjectAsync(system, settings, reports, member: null, cancellationToken)
+            .ConfigureAwait(false);
+        return outcome.Exit;
+    }
+
+    /// <summary>How a workspace compile runs one member: paths shown from the workspace folder, the proof queries
+    /// of every member in one list, and the coverage kept for the workspace's report.</summary>
+    private sealed record MemberBuild(string DisplayRoot, List<VerifiedProofQuery>? ProofQueries, bool KeepsCoverage);
+
+    /// <summary>Why a compile stopped before it verified: the input of an abort report.</summary>
+    private sealed record AbortReport(string Cause, string SourceFile, List<string> Lines, int Line, int Column)
+    {
+        public void Write(ReportRequests reports) =>
+            ResultOutput.WriteAbortReports(reports, Cause, SourceFile, Lines, Line, Column);
+    }
+
+    /// <summary>One project's compile: its exit code, and its run, or why it stopped.</summary>
+    private sealed record ProjectOutcome(int Exit, WorkspaceMemberRun? Run, AbortReport? Abort);
+
+    /// <summary>A workspace compile (ADR-0050): every member in the order of its references, then one set of
+    /// reports and one <c>docs/generated/</c> under the workspace folder.</summary>
+    private static async Task<int> BuildWorkspaceAsync(
+        TrulicRoot workspace, Settings settings, ReportRequests reports, CancellationToken cancellationToken)
+    {
+        using var sourceRoot = DiagnosticOutput.WithSourceRoot(workspace.Directory);
+        foreach (var diag in workspace.Diagnostics)
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+
+        var proofQueries = reports.PathOf(k => k is ReportKind.Variants.Proofs) is null
+            ? null
+            : new List<VerifiedProofQuery>();
+        var build = new MemberBuild(
+            workspace.Directory, proofQueries, reports.PathOf(k => k is ReportKind.Variants.Cobertura) is not null);
+        var members = InReferenceOrder(workspace.Members);
+        var outcomes = new List<ProjectOutcome>(members.Count);
+        foreach (var member in members)
+        {
+            AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(MemberFolder(workspace, member))}[/]");
+            outcomes.Add(await BuildProjectAsync(member, settings, reports, build, cancellationToken).ConfigureAwait(false));
+        }
+
+        var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
+        var errors = 0;
+        var declaredBy = new Dictionary<string, TrulicRoot>(StringComparer.Ordinal);
+        foreach (var run in runs)
+        {
+            foreach (var module in run.Run.OwnModules)
+            {
+                if (!declaredBy.TryGetValue(module.Name, out var first))
+                {
+                    declaredBy[module.Name] = run.Project;
+                    continue;
+                }
+                DiagnosticOutput.WriteDiagnosticLine(
+                    new Diagnostic(
+                        DiagnosticCodes.DuplicateModule,
+                        $"The members '{MemberFolder(workspace, first)}' and '{MemberFolder(workspace, run.Project)}' both declare the module '{module.Name}'. A module name is unique in a workspace.",
+                        DiagnosticSeverity.Error,
+                        module.Location),
+                    run.Run.ModuleFiles.TryGetValue(module.Name, out var file)
+                        ? Path.GetRelativePath(workspace.Directory, file)
+                        : null);
+                errors++;
+            }
+        }
+
+        if (outcomes.Select(o => o.Abort).OfType<AbortReport>().FirstOrDefault() is { } abort)
+        {
+            abort.Write(reports);
+        }
+        else
+        {
+            if (proofQueries is not null)
+                errors += await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
+            ResultOutput.WriteResultReports(reports, [.. runs.SelectMany(r => r.Run.Results)]);
+            if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
+            {
+                WriteCoverage(
+                    coveragePath,
+                    [.. runs.SelectMany(r => r.Coverage ?? Trulic.Verification.Coverage.TrulicCoverage.Compute(r.Run))],
+                    workspace.Directory);
+            }
+            if (errors == 0)
+            {
+                var docs = DocsOutput.WriteWorkspace(workspace, runs, !SkipClaimsOverride.Value, cancellationToken);
+                errors += docs.Errors;
+                if (docs.Replaced)
+                {
+                    AnsiConsole.MarkupLine(
+                        $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+                }
+            }
+        }
+
+        var failed = outcomes.Count(o => o.Exit != 0);
+        if (failed > 0 || errors > 0)
+        {
+            AnsiConsole.MarkupLine($"[red]Workspace build failed[/] ({failed} of {outcomes.Count} member(s) failed).");
+            return 1;
+        }
+        AnsiConsole.MarkupLine($"[green]Workspace build passed[/] ({outcomes.Count} member(s)).");
+        return 0;
+    }
+
+    /// <summary>The members, each after the members it references, else in the order the workspace lists them.</summary>
+    internal static List<TrulicRoot> InReferenceOrder(IReadOnlyList<TrulicRoot> members)
+    {
+        var ordered = new List<TrulicRoot>(members.Count);
+        void Place(TrulicRoot member)
+        {
+            if (ordered.Contains(member))
+                return;
+            // A project's references list every project it reaches, each before the projects that reference it.
+            foreach (var reference in member.References)
+            {
+                if (members.FirstOrDefault(m => ProjectFolders.SamePath(m.ConfigPath, reference.Project.ConfigPath)) is { } listed
+                    && !ordered.Contains(listed))
+                    ordered.Add(listed);
+            }
+            ordered.Add(member);
+        }
+        foreach (var member in members)
+            Place(member);
+        return ordered;
+    }
+
+    private static string MemberFolder(TrulicRoot workspace, TrulicRoot member) =>
+        Path.GetRelativePath(workspace.Directory, member.Directory).Replace('\\', '/');
+
+    private static void WriteCoverage(
+        string coveragePath, IReadOnlyList<Trulic.Verification.Coverage.FunctionCoverage> coverage, string root)
+    {
+        if (Path.GetDirectoryName(coveragePath) is { Length: > 0 } coverageDirectory)
+            Directory.CreateDirectory(coverageDirectory);
+        File.WriteAllText(coveragePath, Trulic.Verification.Coverage.CoberturaExporter.ToCoberturaXml(coverage, root));
+        AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(coveragePath)}[/].");
+    }
+
+    /// <summary>One project's compile. Alone, it writes the reports, the summary and the docs. As a member of a
+    /// workspace compile, it leaves the reports and the docs to the workspace.</summary>
+    private static async Task<ProjectOutcome> BuildProjectAsync(
+        TrulicRoot system, Settings settings, ReportRequests reports, MemberBuild? member, CancellationToken cancellationToken)
+    {
+        var displayRoot = member?.DisplayRoot ?? system.Directory;
+        using var sourceRoot = DiagnosticOutput.WithSourceRoot(displayRoot);
 
         foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
@@ -79,15 +226,16 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             var firstError = system.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
             var cause = CommandInput.ErrorCause(system);
-            ResultOutput.WriteAbortReports(
-                reports,
+            var configAbort = new AbortReport(
                 cause,
                 system.ConfigPath,
                 ResultOutput.AbortLines(system.Diagnostics.Select(d => (d, (string?)null))),
                 firstError.Location.Line,
                 firstError.Location.Column);
-            AnsiConsole.MarkupLine($"[red]Error:[/] {cause}; aborting the build.");
-            return 1;
+            if (member is null)
+                configAbort.Write(reports);
+            AnsiConsole.MarkupLine($"[red]Error:[/] {cause}; aborting the {(member is null ? "build" : "member")}.");
+            return new ProjectOutcome(1, null, configAbort);
         }
 
         var config = system.Config;
@@ -106,7 +254,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             if (module is null)
                 continue;
 
-            var relative = Path.GetRelativePath(system.Directory, path);
+            var relative = Path.GetRelativePath(displayRoot, path);
             var formatted = Formatter.FormatParsed(text, lex, module, formatting);
             if (formatted.Output is null)
             {
@@ -131,9 +279,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             sources.Add(new ParsedSource(path, module, parseDiagnostics));
         }
 
-        var proofQueries = reports.PathOf(k => k is ReportKind.Variants.Proofs) is null
-            ? null
-            : new List<VerifiedProofQuery>();
+        var proofQueries = member is not null
+            ? member.ProofQueries
+            : reports.PathOf(k => k is ReportKind.Variants.Proofs) is null ? null : new List<VerifiedProofQuery>();
         var run = VerifyRunner.RunParsed(
             sources,
             cacheRoot: system.Directory,
@@ -149,7 +297,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             .Select(m => (
                 m.Diagnostic,
                 SourceFile: m.ModuleName is not null && run.ModuleFiles.TryGetValue(m.ModuleName, out var f)
-                    ? Path.GetRelativePath(system.Directory, f)
+                    ? Path.GetRelativePath(displayRoot, f)
                     : null))
             .ToList();
         foreach (var (diag, sourceFile) in attributed)
@@ -158,15 +306,16 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         if (run.Results.Count == 0 && attributed.Any(a => a.Diagnostic.Severity == DiagnosticSeverity.Error))
         {
             var first = attributed.First(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
-            ResultOutput.WriteAbortReports(
-                reports,
+            var compileAbort = new AbortReport(
                 "compilation errors",
-                first.SourceFile ?? system.Directory,
+                first.SourceFile ?? displayRoot,
                 ResultOutput.AbortLines(attributed),
                 first.Diagnostic.Location.Line,
                 first.Diagnostic.Location.Column);
-            AnsiConsole.MarkupLine("[red]Build aborted due to compilation errors.[/]");
-            return 1;
+            if (member is null)
+                compileAbort.Write(reports);
+            AnsiConsole.MarkupLine($"[red]{(member is null ? "Build" : "Member")} aborted due to compilation errors.[/]");
+            return new ProjectOutcome(1, null, compileAbort);
         }
 
         var errors = attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
@@ -185,25 +334,27 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             if (!settings.Verbose && !ResultOutput.PrintsByDefault(result))
                 continue;
-            ResultOutput.RenderResult(result, system.Directory);
+            ResultOutput.RenderResult(result, displayRoot);
         }
         foreach (var claim in run.SkippedClaims)
-            ResultOutput.RenderSkipped(claim, system.Directory);
+            ResultOutput.RenderSkipped(claim, displayRoot);
 
-        if (proofQueries is not null)
-            errors += await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
-
-        ResultOutput.WriteResultReports(reports, run.Results);
         IReadOnlyList<Trulic.Verification.Coverage.FunctionCoverage>? computedCoverage = null;
-        if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
+        if (member is null)
+        {
+            if (proofQueries is not null)
+                errors += await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
+
+            ResultOutput.WriteResultReports(reports, run.Results);
+            if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
+            {
+                computedCoverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
+                WriteCoverage(coveragePath, computedCoverage, system.Directory);
+            }
+        }
+        else if (member.KeepsCoverage)
         {
             computedCoverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
-            if (Path.GetDirectoryName(coveragePath) is { Length: > 0 } coverageDirectory)
-                Directory.CreateDirectory(coverageDirectory);
-            File.WriteAllText(
-                coveragePath,
-                Trulic.Verification.Coverage.CoberturaExporter.ToCoberturaXml(computedCoverage, system.Directory));
-            AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(coveragePath)}[/].");
         }
 
         var (verified, failed, unverified, refused) = run.Counts();
@@ -252,14 +403,19 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             : new MutationGateResult(0, null);
         errors += mutation.Errors;
 
-        // Docs consume this build's measured or retained mutation evidence.
-        var docs = DocsOutput.Write(system, run, verifies, mutation.Evidence, cancellationToken, computedCoverage);
-        errors += docs.Errors;
-        if (docs.Replaced)
+        // Docs consume this build's measured or retained mutation evidence. A workspace writes its members' docs.
+        if (member is null)
         {
-            AnsiConsole.MarkupLine(
-                $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+            var docs = DocsOutput.Write(system, run, verifies, mutation.Evidence, cancellationToken, computedCoverage);
+            errors += docs.Errors;
+            if (docs.Replaced)
+            {
+                AnsiConsole.MarkupLine(
+                    $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+            }
         }
+        var memberRun = new WorkspaceMemberRun(system, run, mutation.Evidence, computedCoverage);
+        var label = member is null ? "Build" : "Member";
 
         var excluded = new List<string>();
         if (failed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{failed} failed");
@@ -286,12 +442,12 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         if (stateExit != 0 || errors > 0)
         {
-            AnsiConsole.MarkupLine($"[red]Build failed[/]{note}.");
-            return 1;
+            AnsiConsole.MarkupLine($"[red]{label} failed[/]{note}.");
+            return new ProjectOutcome(1, memberRun, null);
         }
 
-        AnsiConsole.MarkupLine($"[green]Build passed[/]{note}.");
-        return 0;
+        AnsiConsole.MarkupLine($"[green]{label} passed[/]{note}.");
+        return new ProjectOutcome(0, memberRun, null);
     }
 
     private static IEnumerable<VerificationState> ToState(string name) => name switch

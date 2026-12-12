@@ -32,15 +32,6 @@ internal static class CommandInput
             return null;
         }
 
-        if (root.IsWorkspace && !root.HasErrors)
-        {
-            write(
-                $"[red]Error:[/] [yellow]{Markup.Escape(root.ConfigPath)}[/] is a workspace. "
-                + "Run the command in the folder of one of its members.");
-            exitCode = 1;
-            return null;
-        }
-
         exitCode = 0;
         return root;
     }

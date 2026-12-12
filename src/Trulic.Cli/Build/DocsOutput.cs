@@ -12,6 +12,14 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Cli.Build;
 
+/// <summary>One member's part of a workspace compile: its project, its run, its measured mutation evidence and
+/// its coverage.</summary>
+internal sealed record WorkspaceMemberRun(
+    TrulicRoot Project,
+    VerifyRun Run,
+    IReadOnlyDictionary<string, MutationRatchet.Entry>? Evidence,
+    IReadOnlyList<FunctionCoverage>? Coverage);
+
 internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Errors, bool Replaced);
 
 internal sealed record DocsOutputHooks(
@@ -50,13 +58,103 @@ internal static class DocsOutput
         IReadOnlyDictionary<string, MutationRatchet.Entry>? evidence,
         CancellationToken cancellationToken,
         IReadOnlyList<FunctionCoverage>? precomputedCoverage = null,
-        DocsOutputHooks? hooks = null)
+        DocsOutputHooks? hooks = null) =>
+        Write(system.Directory, system.Config, run, verified, evidence, precomputedCoverage, hooks, projects: null, cancellationToken);
+
+    /// <summary>The docs of a workspace (ADR-0050): one artifact of every member's modules under the workspace
+    /// folder, with the links between members, from each member's own run.</summary>
+    public static DocsWritten WriteWorkspace(
+        TrulicRoot workspace,
+        IReadOnlyList<WorkspaceMemberRun> members,
+        bool verified,
+        CancellationToken cancellationToken)
+    {
+        var modules = new List<Trulic.Compiler.Ast.ModuleDecl>();
+        var paths = new List<string>();
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var projects = new Dictionary<string, DocProjectOf>(StringComparer.Ordinal);
+        var trackers = new Dictionary<string, string>(workspace.Config.Trackers, StringComparer.Ordinal);
+        foreach (var member in members)
+        {
+            var folder = Path.GetRelativePath(workspace.Directory, member.Project.Directory).Replace('\\', '/');
+            foreach (var (name, url) in member.Project.Config.Trackers)
+                trackers[name] = url;
+            foreach (var module in member.Run.OwnModules)
+            {
+                modules.Add(module);
+                var path = member.Run.ModuleFiles.TryGetValue(module.Name, out var file) ? file : "";
+                paths.Add(path);
+                files[module.Name] = path;
+                projects[module.Name] = new DocProjectOf(folder, member.Project.Config);
+            }
+        }
+
+        // A project outside the workspace that a member references resolves names, as in the member's own run.
+        var outside = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var member in members)
+        {
+            foreach (var module in member.Run.Modules)
+            {
+                if (!member.Run.ReferenceModules.Contains(module.Name) || projects.ContainsKey(module.Name)
+                    || !outside.Add(module.Name))
+                    continue;
+                modules.Add(module);
+                paths.Add(member.Run.ModuleFiles.TryGetValue(module.Name, out var file) ? file : "");
+            }
+        }
+
+        // One analysis over every member's modules, as each member's own run resolved them, so a declaration of
+        // one member links to its uses in another. Each member's run already checked its project's rules.
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        var run = new VerifyRun([], [.. members.SelectMany(m => m.Run.Results.Where(r => m.Run.IsOwnTarget(r.TargetFunction)))])
+        {
+            Modules = modules,
+            ModulePaths = paths,
+            ModuleFiles = files,
+            Analysis = analysis,
+            Config = workspace.Config,
+            ReferenceModules = outside,
+            SkippedClaims = [.. members.SelectMany(m => m.Run.SkippedClaims)],
+            BranchTables = Union(members.Select(m => m.Run.BranchTables)),
+            ClaimOutcomes = Union(members.Select(m => m.Run.ClaimOutcomes)),
+            DeadOutcomes = Union(members.Select(m => m.Run.DeadOutcomes)),
+            UntakenOutcomes = Union(members.Select(m => m.Run.UntakenOutcomes)),
+        };
+        var evidence = members.Any(m => m.Evidence is not null)
+            ? Union(members.Select(m => m.Evidence ?? new Dictionary<string, MutationRatchet.Entry>()))
+            : null;
+        IReadOnlyList<FunctionCoverage>? coverage = verified
+            ? [.. members.SelectMany(m => m.Coverage ?? TrulicCoverage.Compute(m.Run))]
+            : null;
+        return Write(
+            workspace.Directory, workspace.Config with { Trackers = trackers }, run, verified, evidence,
+            coverage, CurrentHooks.Value, projects, cancellationToken);
+    }
+
+    private static Dictionary<string, T> Union<T>(IEnumerable<IReadOnlyDictionary<string, T>> maps)
+    {
+        var union = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var map in maps)
+            foreach (var (key, value) in map)
+                union.TryAdd(key, value);
+        return union;
+    }
+
+    private static DocsWritten Write(
+        string directory,
+        TrulicProjectConfig config,
+        VerifyRun run,
+        bool verified,
+        IReadOnlyDictionary<string, MutationRatchet.Entry>? evidence,
+        IReadOnlyList<FunctionCoverage>? precomputedCoverage,
+        DocsOutputHooks? hooks,
+        IReadOnlyDictionary<string, DocProjectOf>? projects,
+        CancellationToken cancellationToken)
     {
         var activeHooks = hooks ?? CurrentHooks.Value;
-        var config = system.Config;
         var formats = config.Docs;
         var modules = run.OwnModules.ToList();
-        var outputDir = Path.GetFullPath(Path.Combine(system.Directory, DefaultOutput));
+        var outputDir = Path.GetFullPath(Path.Combine(directory, DefaultOutput));
         var parentDir = Path.GetDirectoryName(outputDir)!;
         var id = Guid.NewGuid().ToString("N");
         // A sibling of the output, so the swap is a rename on one volume.
@@ -67,7 +165,7 @@ internal static class DocsOutput
         var replaced = false;
 
         string? FileOf(string moduleName) =>
-            run.ModuleFiles.TryGetValue(moduleName, out var path) ? ResultOutput.Relative(system.Directory, path) : null;
+            run.ModuleFiles.TryGetValue(moduleName, out var path) ? ResultOutput.Relative(directory, path) : null;
 
         void Report(Diagnostic diagnostic, string? file)
         {
@@ -86,7 +184,7 @@ internal static class DocsOutput
 
         try
         {
-            held = TakeLock(Path.Combine(system.Directory, LockPath), activeHooks, cancellationToken);
+            held = TakeLock(Path.Combine(directory, LockPath), activeHooks, cancellationToken);
             Directory.CreateDirectory(parentDir);
             SweepLeftovers(parentDir);
             Directory.CreateDirectory(stagingDir);
@@ -124,6 +222,7 @@ internal static class DocsOutput
                             .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal)
                         : null,
                     Evidence = evidenceReport,
+                    Projects = projects,
                 },
                 run.ReferenceModules.Count == 0 ? null : modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal));
             foreach (var found in build.Diagnostics)

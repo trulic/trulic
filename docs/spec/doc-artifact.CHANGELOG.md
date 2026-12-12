@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.44 — The member that declares a module (#1650)
+
+- Add the optional `project` to each module. The docs that a workspace compile writes (ADR-0050) set it to the folder of the member that declares the module, relative to the workspace, with `/` between segments. The docs of one project do not have it.
+
 ## 0.43 — Checks beside coverage arrows
 
 - Add `checks` to each coverage arrow so a state table can show the conditions beside the arrow they govern.
