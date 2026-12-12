@@ -2372,23 +2372,21 @@ two quick fixes: one declares the rejection and adds the row from Z3's
 counterexample, and one wraps the value in `match Alias(value)`.
 
 `dotnet build` runs no solver, so the source generator judges only a
-constant: a number (a literal, a negated one, or `+`, `-` and `*` over them)
-with the host's own `long` and `decimal` arithmetic, a `String` literal,
-whose `Length`, `contains`, `startsWith`, `endsWith` and `==` it reads as the
-runtime does, and a list literal, whose `Length` it reads even where an item
-is no constant (`[n]` has one item) and whose `contains` of a constant it
-reads where an item matches or every item is a constant, and `all` and `any`
-over its items (over no item, `all` holds and `any` does not), and `None` and
-`Some(…)` under `==` and `!=`. A literal the slot types as the alias itself
-(`let none: Items = [];`, `let p: Present = None;`) lands there like any other
-value: the host builds the alias from it and runs its checks, so it is judged,
-it rejects through a clause that carries the rejection, and otherwise it owes
-the gate's proof. A constant that fails a check of its alias fails on every path,
+constant: a value the [Core-IR evaluator](../CONTEXT.md) computes with nothing in
+scope, built from literals, operators, lists, options, records, enum members
+and examples. The evaluator runs the alias's checks on the constant as the
+runtime does. A list with an item that is no constant is no constant, so `[n]`
+is not judged. Where the alias's base is an alias with checks, the base's
+checks run first, as the host's landing runs them. A literal the slot types as
+the alias itself (`let none: Items = [];`, `let p: Present = None;`) lands
+there like any other value: the host builds the alias from it and runs its
+checks, so it is judged, it rejects through a clause that carries the
+rejection, and otherwise it owes the gate's proof. A constant that fails a
+check of its alias fails on every path,
 so it is **`TRULIC2173`**, an error, even when the function's clause carries
 the rejection and whether or not a row reaches it: write `reject` for a
-rejection the function means to raise. A check the build cannot evaluate on
-the constant (another member, a string with a surrogate pair) leaves the
-landing to the gate, like any other value; a call over constants, such as
+rejection the function means to raise. A check that calls a function leaves
+the landing to the gate, like any other value; a call over constants, such as
 `Minus(5)`, is no constant. Each result of an `if`, a `match` or a `table` is
 judged alone. An operand of an operator is not a landing, because the host
 compares and computes on the base value: `n > 1000` over `n: Small` builds no
@@ -2412,7 +2410,7 @@ A row's expectation is not judged, because the emitted row guards it.
 
 **An example or a seed the build cannot decide is read when it runs.** An
 `example` or an `init { … }` seed whose checks read a value the build does
-not decide (a call, such as `Balance: Neg(5)`, or another example's field), or
+not decide (a call, such as `Balance: Neg(5)`), or
 one that builds a record with checks inside it, is read in the build's row
 run: the host builds it, and the record's guard runs its checks. One that
 fails a check is **`TRULIC2173`** at the example or the seed

@@ -925,7 +925,7 @@ internal sealed class MutationRunner : IMutationRunner
         else if (forwardScope.Indices.Length < scope.Indices.Count
             && HasUnchangedPublicInterface(baseline.Modules[moduleIndex], variant.Module))
         {
-            // Type-check mutations can reject constant arguments in importing modules via LandingConstantJudge,
+            // Type-check mutations can reject constant arguments in importing modules as sure landing failures,
             // so include importers that transitively reference the mutated declaration (and their imports).
             var isTypeMutation = variant.SubjectKind != MutationSubjectKind.Function;
             var subsetIndices = new HashSet<int>();

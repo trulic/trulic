@@ -397,7 +397,7 @@ internal static partial class LandingProofGenerator
                         .Select(read => (read.Spelled, Value: Z3Values.Render(model.Eval(read.Term))))
                         .Where(read => Z3Values.IsLiteral(read.Value))
                         .Select(read => $"{read.Spelled} = {read.Value}"));
-                    var rejection = LandingConstantJudge.RejectionSpelling(check, host.Name);
+                    var rejection = RejectionForms.Spelling(check, host.Name);
                     var found2 = shownInputs.Count > 0
                         ? $"Z3 found that for {string.Join(", ", shownInputs)} it fails"
                         : "Z3 found a state for which it fails";

@@ -476,6 +476,10 @@ public class EmitNamespaceCollisionAnalyzerTests
         ("judged example", """
             module Gate.JudgedExample
 
+            pure Inc(n: Integer): Integer {
+              return n + 1;
+            }
+
             shape Account {
               Balance: Integer
               Limit: Integer
@@ -483,12 +487,7 @@ public class EmitNamespaceCollisionAnalyzerTests
               check Balance <= Limit rejects OverLimit
 
               example Over {
-                Balance: Account.Base.Limit + 1
-                Limit: 10
-              }
-
-              example Base {
-                Balance: 0
+                Balance: Inc(10)
                 Limit: 10
               }
             }

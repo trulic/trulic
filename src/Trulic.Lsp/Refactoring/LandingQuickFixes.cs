@@ -103,7 +103,7 @@ internal static class LandingQuickFixes
         ArgumentNullException.ThrowIfNull(reading);
         if (reading.Rejection is not { } rejection
             || module.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(a => a.Name == reading.Alias) is not { } alias
-            || LandingConstantJudge.AcceptedConstant(alias, alias.BaseType.Name) is not { } fallback)
+            || SureLandingAnalyzer.AcceptedConstant(alias, ModuleAnalysis.Build(module)) is not { } fallback)
             return null;
         var lines = source.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         if (line < 1 || line > lines.Count)

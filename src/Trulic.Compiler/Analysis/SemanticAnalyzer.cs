@@ -396,8 +396,9 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, validator.Validate(module, writtenAnalyses.For(module)), validator.DeferredRejectionDiagnostics);
         }
 
+        var judge = CoreIr.Evaluation.CoreJudge.Over(writtenAnalyses);
         foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, LandingConstantJudge.Analyze(module, writtenAnalyses.For(module)));
+            AddModuleDiagnostics(module.Name, SureLandingAnalyzer.Analyze(module, writtenAnalyses.For(module), judge));
 
         var enteredReaders = modules.Select(module => TransitionTargets.EnteredBy(writtenAnalyses.For(module))).ToList();
         foreach (var (module, index) in TargetIndices().Select(index => (modules[index], index)))

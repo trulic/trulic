@@ -72,6 +72,15 @@ internal readonly record struct RejectionScope(
 
 internal static class RejectionForms
 {
+    /// <summary>The rejection <paramref name="check"/> of <paramref name="owner"/> names, as a diagnostic writes it
+    /// (<c>Owner.Kind</c>), or null when the check names none.</summary>
+    public static string? Spelling(CheckClause check, string owner) =>
+        Resolve(check.RejectsExpr) is not { } form
+            ? null
+            : form.Owner is null
+                ? $"{owner}.{form.Variant}"
+                : $"{LastSegment(form.Owner)}.{form.Variant}";
+
     public static RejectionForm? Resolve(AstNode node)
     {
         switch (node)

@@ -452,7 +452,7 @@ public static class VerifyRunner
         var checks = named.Count == 1 ? named[0] : null;
         if (checks is not { Count: 1 })
             return $"it fails one of {type}'s checks";
-        var rejection = LandingConstantJudge.RejectionSpelling(checks[0], type);
+        var rejection = RejectionForms.Spelling(checks[0], type);
         return $"it fails `{Trulic.Verification.Smt.LandingProofGenerator.Describe(checks[0].Condition)}`"
             + (rejection is null ? "" : $" ({rejection})");
     }
@@ -465,13 +465,17 @@ public static class VerifyRunner
         var assertion = function?.VerifyBlocks
             .SelectMany(block => block.Assertions)
             .FirstOrDefault(a => a.Location.Line == row.Line && a.Location.Column == row.Column);
-        if (function is null || assertion is null || HirBinder.Bind(module, modules).Row(assertion) is not { } bound)
+        if (function is null || assertion is null)
             return null;
+        var hir = HirBinder.Bind(module, modules);
+        if (hir.Row(assertion) is not { } bound)
+            return null;
+        var judge = Trulic.Compiler.CoreIr.Evaluation.CoreJudge.For(hir.Analysis);
         foreach (var input in bound.Inputs.OrderBy(input => input.Slot is null ? int.MaxValue : bound.Slots.IndexOf(input.Slot)))
         {
             if (input.Slot is not { Kind: BoundRowSlotKind.Parameter, Declared: { } declared } slot
                 || !string.Equals(declared.Name.Split('.')[^1], alias, StringComparison.Ordinal)
-                || LandingConstantJudge.ConstantOf(input.Written, isDecimal: false) is not null)
+                || judge.TryConstant(input.Written, module, out _))
                 continue;
             return (input.Written, slot.Name);
         }

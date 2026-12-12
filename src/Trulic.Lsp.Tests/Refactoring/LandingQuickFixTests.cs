@@ -574,9 +574,9 @@ public class LandingQuickFixTests
     [Fact]
     public void AnAliasWithNoConstantItsChecksAccept_GetsNoHandleFix()
     {
-        // `/` is no form the judge reads, so no fallback is known to pass;
-        // an alias the module does not declare has none either.
-        var source = Source.Replace("check value >= 0", "check value / 2 >= 1", StringComparison.Ordinal);
+        // No candidate the check's numbers suggest squares to 7, so no fallback
+        // is known to pass; an alias the module does not declare has none either.
+        var source = Source.Replace("check value >= 0", "check value * value == 7", StringComparison.Ordinal);
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
         var reading = LandingQuickFixes.Read(Counterexample)!;
 

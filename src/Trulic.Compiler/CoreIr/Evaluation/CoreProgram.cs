@@ -92,29 +92,57 @@ internal sealed class CoreProgram
     private readonly Dictionary<string, CoreProgramFunction> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (CoreProgramModule Module, CoreDecl Decl)> _declarations = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, ModuleDecl>? _unlowered;
+    private readonly Func<ModuleDecl, CoreProgramModule>? _lower;
+    private List<CoreProgramModule>? _modulesInOrder;
+
     private CoreProgram(IReadOnlyList<CoreProgramModule> modules, IReadOnlyList<ModuleDecl> syntax, HashSet<string> eventUnions)
     {
-        Modules = modules;
+        _modulesInOrder = [.. modules];
         Syntax = syntax;
         EventUnions = eventUnions;
         foreach (var module in modules)
+            Add(module);
+    }
+
+    private CoreProgram(IReadOnlyList<ModuleDecl> syntax, Func<ModuleDecl, CoreProgramModule> lower)
+    {
+        Syntax = syntax;
+        EventUnions = new HashSet<string>(StringComparer.Ordinal);
+        _lower = lower;
+        _unlowered = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var module in syntax)
+            if (!_unlowered.ContainsKey(module.Name))
+                _unlowered[module.Name] = module;
+    }
+
+    private void Add(CoreProgramModule module)
+    {
+        _modules[module.Name] = module;
+        var functionsByName = module.Syntax.Declarations.OfType<FunctionDecl>()
+            .GroupBy(function => function.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        foreach (var declaration in module.Core.Declarations)
         {
-            _modules[module.Name] = module;
-            var functionsByName = module.Syntax.Declarations.OfType<FunctionDecl>()
-                .GroupBy(function => function.Name, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-            foreach (var declaration in module.Core.Declarations)
-            {
-                // A type and a function can share a name, so the two live in tables of their own.
-                if (declaration is not CoreFunction function)
-                    _declarations[$"{module.Name}.{declaration.Name}"] = (module, declaration);
-                else if (functionsByName.TryGetValue(function.Name, out var syntaxDecl))
-                    _functions[$"{module.Name}.{function.Name}"] = Describe(module, function, syntaxDecl);
-            }
+            // A type and a function can share a name, so the two live in tables of their own.
+            if (declaration is not CoreFunction function)
+                _declarations[$"{module.Name}.{declaration.Name}"] = (module, declaration);
+            else if (functionsByName.TryGetValue(function.Name, out var syntaxDecl))
+                _functions[$"{module.Name}.{function.Name}"] = Describe(module, function, syntaxDecl);
         }
     }
 
-    public IReadOnlyList<CoreProgramModule> Modules { get; }
+    /// <summary>Every module of the program; a program of declared types lowers each module it has not lowered yet.</summary>
+    public IReadOnlyList<CoreProgramModule> Modules
+    {
+        get
+        {
+            if (_unlowered is not null)
+                foreach (var name in _unlowered.Keys.ToList())
+                    Lowered(name);
+            return _modulesInOrder ??= [.. Syntax.Select(module => _modules.TryGetValue(module.Name, out var lowered) ? lowered : null).OfType<CoreProgramModule>().Distinct()];
+        }
+    }
 
     /// <summary>The syntax of every module, which emitted names and rejections resolve through.</summary>
     public IReadOnlyList<ModuleDecl> Syntax { get; }
@@ -151,20 +179,50 @@ internal sealed class CoreProgram
         return new CoreProgram(lowered, modules, IntentInferrer.InferEventUnionNames(modules));
     }
 
-    public CoreProgramModule? Module(string name) => _modules.TryGetValue(name, out var module) ? module : null;
+    /// <summary>A program of the declared types of <paramref name="modules"/>: no function has core IR, so a run that
+    /// calls one refuses. Each module is lowered from the typed IR <paramref name="bind"/> gives when a run first reads
+    /// it. The program is for one thread at a time.</summary>
+    public static CoreProgram OfDeclaredTypes(IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, Hir.BoundModule> bind) =>
+        new(modules, module =>
+        {
+            var bound = bind(module);
+            return new CoreProgramModule(CoreLowerer.LowerTypes(bound), bound.Analysis, string.Empty, module.Name + ".trulic");
+        });
+
+    private CoreProgramModule? Lowered(string name)
+    {
+        if (_modules.TryGetValue(name, out var module))
+            return module;
+        if (_unlowered is null || !_unlowered.TryGetValue(name, out var syntax))
+            return null;
+        _unlowered.Remove(name);
+        module = _lower!(syntax);
+        Add(module);
+        _modulesInOrder = null;
+        return module;
+    }
+
+    public CoreProgramModule? Module(string name) => Lowered(name);
 
     public CoreProgramFunction? Function(string module, string name) =>
-        _functions.TryGetValue($"{module}.{name}", out var function) ? function : null;
+        Lowered(module) is not null && _functions.TryGetValue($"{module}.{name}", out var function) ? function : null;
 
-    public IEnumerable<CoreProgramFunction> Functions => _functions.Values;
+    public IEnumerable<CoreProgramFunction> Functions
+    {
+        get
+        {
+            _ = Modules;
+            return _functions.Values;
+        }
+    }
 
     /// <summary>The type declaration <paramref name="module"/> names <paramref name="name"/>; functions are under
     /// <see cref="Function"/>.</summary>
     public (CoreProgramModule Module, CoreDecl Decl)? Declaration(string module, string name) =>
-        _declarations.TryGetValue($"{module}.{name}", out var found) ? found : null;
+        Lowered(module) is not null && _declarations.TryGetValue($"{module}.{name}", out var found) ? found : null;
 
     public T? Declaration<T>(string module, string name) where T : CoreDecl =>
-        _declarations.TryGetValue($"{module}.{name}", out var found) ? found.Decl as T : null;
+        Declaration(module, name)?.Decl as T;
 
     private CoreProgramFunction Describe(CoreProgramModule module, CoreFunction core, FunctionDecl syntax)
     {
