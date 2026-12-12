@@ -1,9 +1,23 @@
 ---
 status: accepted
 date: 2026-12-01
+amended: 2026-12-12
 ---
 
 # Live editor mutation evidence after idle edits
+
+> **Amendment 2026-12-12 (#1649, [ADR-0049](0049-core-ir-evaluator.md)).**
+> A pure import closure takes its baseline rows on the Core-IR evaluator
+> (`EvaluatedMutationBaseline`): no Roslyn compile and no load context before its variants run,
+> and no dependency on the live verification driver. The warm baseline reuse below
+> (`IMutationBaselineSource`, `TryAcquireWarmMutationBaselineLease`,
+> `DriverPool.TryCaptureMutationBaselineAsync`) is deleted, and so is its bypass for
+> `namespace_prefix` projects. A closure with an extern module, and one whose baseline rows the
+> evaluator refuses, compiles its baseline in its own load context, as before. The batch record
+> says which (`LiveMutationRunRecord.EvaluatedBaseline`, `BaselineModules`, `BaselineRefusal`).
+> A run over an evaluated baseline reads `.trulic/mutation-cache/` but writes nothing to it
+> (`MutationRunOptions.CacheReadOnly`), so the shared cache below holds only outcomes whose
+> scope emitted C# checked.
 
 ## Context
 

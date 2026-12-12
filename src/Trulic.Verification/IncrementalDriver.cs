@@ -15,7 +15,7 @@ using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
 
-public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSource
+public sealed class IncrementalDriver : IIncrementalDriver
 {
     private readonly List<ModuleSnapshot> _modules;
     private IReadOnlyDictionary<string, ulong> _targetHashes;
@@ -26,12 +26,7 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
     private readonly Func<Trulic.Compiler.Config.TrulicProjectConfig?> _configuredSeverities;
 
     private LoadedStage? _loaded;
-    private int _loadCount;
     private bool _stale = true;
-
-    internal int BaselineLoadCount => Volatile.Read(ref _loadCount);
-
-    int IMutationBaselineSource.BaselineLoadCount => BaselineLoadCount;
 
     private IncrementalDriver(
         List<ModuleSnapshot> modules,
@@ -135,7 +130,7 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
         var pathList = _modules.Select(m => m.FilePath).ToList();
 
         var severities = _configuredSeverities();
-        if (!EnsureStageLoaded(moduleList, pathList, severities, diagnostics, out _, cancellationToken))
+        if (!EnsureStageLoaded(moduleList, pathList, severities, diagnostics, cancellationToken))
             return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
 
         var stage = _loaded!.Stage;
@@ -632,10 +627,8 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
         List<string> pathList,
         Trulic.Compiler.Config.TrulicProjectConfig? severities,
         List<CompilerDiagnostic> diagnostics,
-        out bool didCompile,
         CancellationToken cancellationToken)
     {
-        didCompile = false;
         if (!_stale && ImplFilesChanged())
             _stale = true;
 
@@ -653,8 +646,6 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
         DisposeLoadContext();
         var load = ExecutionStage.Load(
             moduleList, pathList, config: null, _references, cancellationToken);
-        Interlocked.Increment(ref _loadCount);
-        didCompile = true;
         diagnostics.AddRange(load.Diagnostics);
         if (load.Stage is null || VerificationPipeline.StopTheRun(diagnostics, severities))
         {
@@ -668,193 +659,6 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
         _loaded = new LoadedStage(load.Stage, analysis, load.BranchTables, implStamps);
         _stale = false;
         return true;
-    }
-
-    internal IMutationBaselineLease? TryAcquireWarmMutationBaselineLease(
-        IReadOnlySet<string>? runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (_stale || _loaded is not { } cached || ImplFilesChanged())
-            return null;
-
-        var severities = _configuredSeverities();
-        var diagnostics = new List<CompilerDiagnostic>(cached.Analysis.Diagnostics);
-        if (VerificationPipeline.StopTheRun(diagnostics, severities))
-            return null;
-
-        if (!cached.Stage.TryRetain())
-            return null;
-
-        var moduleList = _modules.Select(m => m.Module).ToList();
-        var pathList = _modules.Select(m => m.FilePath).ToList();
-        var moduleNames = moduleList.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
-        return new RetainedMutationBaselineLease(
-            cached.Stage,
-            cached.Analysis.Modules,
-            pathList,
-            cached.BranchTables,
-            new Dictionary<string, string>(cached.ImplStamps, StringComparer.Ordinal),
-            diagnostics,
-            severities,
-            configDirectory,
-            runModuleNames,
-            moduleNames,
-            BaselineLoadCount,
-            false,
-            []);
-    }
-
-    internal IMutationBaselineLease AcquireMutationBaselineLease(
-        IReadOnlySet<string>? runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken = default)
-    {
-        var moduleList = _modules.Select(m => m.Module).ToList();
-        var pathList = _modules.Select(m => m.FilePath).ToList();
-        var severities = _configuredSeverities();
-        var diagnostics = new List<CompilerDiagnostic>();
-        var driverModuleNames = moduleList.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
-
-        if (!EnsureStageLoaded(moduleList, pathList, severities, diagnostics, out var didCompile, cancellationToken))
-        {
-            var effectiveDiags = severities is null
-                ? diagnostics
-                : Trulic.Compiler.Config.TrulicProjectConfigLoader.ApplyOverrides(diagnostics, severities);
-            var offenders = effectiveDiags
-                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-                .Select(d => $"{d.Code}: {d.Message}")
-                .ToList();
-            var unavailable = new WarmMutationBaseline(
-                Trulic.Runtime.Result.Error<MutationBaseline, MutationBaselineRejection>(
-                    new MutationBaselineRejection("baseline run has error diagnostics", offenders)),
-                moduleList,
-                HostSourceStamps.ComputeForModules(moduleList, pathList),
-                BaselineLoadCount,
-                didCompile,
-                didCompile ? driverModuleNames : []);
-            return new ImmediateMutationBaselineLease(unavailable);
-        }
-
-        var loaded = _loaded!;
-        ObjectDisposedException.ThrowIf(!loaded.Stage.TryRetain(), typeof(ExecutionStage));
-
-        var moduleNames = moduleList.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
-        return new RetainedMutationBaselineLease(
-            loaded.Stage,
-            loaded.Analysis.Modules,
-            pathList,
-            loaded.BranchTables,
-            new Dictionary<string, string>(loaded.ImplStamps, StringComparer.Ordinal),
-            diagnostics,
-            severities,
-            configDirectory,
-            runModuleNames,
-            moduleNames,
-            BaselineLoadCount,
-            didCompile,
-            didCompile ? driverModuleNames : []);
-    }
-
-    internal WarmMutationBaseline CaptureMutationBaseline(
-        IReadOnlySet<string>? runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken = default)
-    {
-        using var lease = AcquireMutationBaselineLease(runModuleNames, configDirectory, cancellationToken);
-        return lease.Execute(cancellationToken);
-    }
-
-    IMutationBaselineLease? IMutationBaselineSource.TryAcquireWarmMutationBaselineLease(
-        IReadOnlySet<string>? runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken) =>
-        TryAcquireWarmMutationBaselineLease(runModuleNames, configDirectory, cancellationToken);
-
-    IMutationBaselineLease IMutationBaselineSource.AcquireMutationBaselineLease(
-        IReadOnlySet<string>? runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken) =>
-        AcquireMutationBaselineLease(runModuleNames, configDirectory, cancellationToken);
-
-    WarmMutationBaseline IMutationBaselineSource.CaptureMutationBaseline(
-        IReadOnlySet<string>? runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken) =>
-        CaptureMutationBaseline(runModuleNames, configDirectory, cancellationToken);
-
-    internal static Action<IReadOnlyList<ModuleDecl>>? BeforeWarmBaselineRowsExecuteForTest { get; set; }
-
-    private sealed class ImmediateMutationBaselineLease(WarmMutationBaseline result) : IMutationBaselineLease
-    {
-        public WarmMutationBaseline Execute(CancellationToken cancellationToken = default) => result;
-        public void Dispose() { }
-    }
-
-    private sealed class RetainedMutationBaselineLease(
-        ExecutionStage stage,
-        IReadOnlyList<ModuleDecl> analyzedModules,
-        List<string> pathList,
-        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
-        Dictionary<string, string> implStamps,
-        List<CompilerDiagnostic> diagnostics,
-        Trulic.Compiler.Config.TrulicProjectConfig? severities,
-        string? configDirectory,
-        IReadOnlySet<string>? runModuleNames,
-        HashSet<string> moduleNames,
-        int baselineLoadCount,
-        bool didCompile,
-        IReadOnlyList<string> compiledModules) : IMutationBaselineLease
-    {
-        private int _disposed;
-
-        public WarmMutationBaseline Execute(CancellationToken cancellationToken = default)
-        {
-            BeforeWarmBaselineRowsExecuteForTest?.Invoke(analyzedModules);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var manifestEntries = stage.DiscoverManifestEntries();
-            var selectedEntries = runModuleNames is null
-                ? manifestEntries
-                : manifestEntries.Where(entry => BelongsToModules(entry.TargetFunction, runModuleNames, moduleNames)).ToList();
-
-            var results = selectedEntries.Count > 0
-                ? stage.Execute(selectedEntries, cancellationToken, recordCalls: true)
-                : Array.Empty<VerificationResult>();
-
-            var verifyRun = new VerifyRun(diagnostics, results)
-            {
-                Modules = analyzedModules,
-                ModulePaths = pathList,
-                BranchTables = branchTables,
-            };
-            var baseline = MutationBaseline.From(
-                verifyRun, severities, configDirectory, skipFailedDeclarations: true);
-            return new WarmMutationBaseline(
-                baseline,
-                analyzedModules,
-                implStamps,
-                baselineLoadCount,
-                didCompile,
-                compiledModules);
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-                stage.Release();
-        }
-    }
-
-    private static bool BelongsToModules(
-        string targetFunction,
-        IReadOnlySet<string> includedModules,
-        HashSet<string> knownModules)
-    {
-        var moduleName = MutationScope.ResolveModuleName(
-            targetFunction, name => includedModules.Contains(name) || knownModules.Contains(name));
-        return moduleName is not null && includedModules.Contains(moduleName);
     }
 
     private void DisposeLoadContext()

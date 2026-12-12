@@ -197,7 +197,7 @@ internal sealed class MutationRunner : IMutationRunner
             });
         }
         var evaluatorFallbacks = new ConcurrentQueue<string>();
-        var pendingCacheWrites = cache is not null ? new ConcurrentBag<(string Key, byte[] Bytes)>() : null;
+        var pendingCacheWrites = cache is not null && !options.CacheReadOnly ? new ConcurrentBag<(string Key, byte[] Bytes)>() : null;
         var executedRows = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         progress?.PhaseStarted(MutationPhase.Prepare, ordered.Count, cached: 0);
         var prepared = new object[ordered.Count];
@@ -551,7 +551,7 @@ internal sealed class MutationRunner : IMutationRunner
                         {
                             foreach (var r in fragment.Results)
                                 executedRows.TryAdd($"{r.TargetFunction}::{r.EntryName}", 0);
-                            if (key is not null)
+                            if (key is not null && !options.CacheReadOnly)
                                 cache!.Put(key, p.Selected, fragment);
                         }
                     }

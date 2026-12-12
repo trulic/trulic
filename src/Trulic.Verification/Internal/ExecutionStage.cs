@@ -20,8 +20,7 @@ internal sealed class ExecutionStage : IDisposable
 {
     private Assembly? _assembly;
     private AssemblyLoadContext? _loadContext;
-    private int _refCount = 1;
-    private int _ownerDisposed;
+    private int _disposed;
 
     internal ExecutionStage(Assembly assembly, AssemblyLoadContext loadContext)
     {
@@ -263,32 +262,13 @@ internal sealed class ExecutionStage : IDisposable
     private Assembly LoadedAssembly =>
         _assembly ?? throw new ObjectDisposedException(nameof(ExecutionStage));
 
-    internal bool TryRetain()
-    {
-        int current;
-        do
-        {
-            current = Volatile.Read(ref _refCount);
-            if (current <= 0) return false;
-        }
-        while (Interlocked.CompareExchange(ref _refCount, current + 1, current) != current);
-        return true;
-    }
-
-    internal void Release()
-    {
-        if (Interlocked.Decrement(ref _refCount) == 0)
-        {
-            _loadContext?.Unload();
-            _loadContext = null;
-            _assembly = null;
-        }
-    }
-
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _ownerDisposed, 1) == 0)
-            Release();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+        _loadContext?.Unload();
+        _loadContext = null;
+        _assembly = null;
     }
 
     internal sealed class IncrementalVariantRunner

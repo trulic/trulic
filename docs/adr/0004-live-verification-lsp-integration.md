@@ -1,12 +1,16 @@
 ---
 status: accepted
 date: 2026-05-28
-amended: 2026-12-01
+amended: 2026-12-12
 ---
 
 # Live verification: LSP integration on top of the unified runtime
 
 The scheduler's resource-lifetime contract is defined by `VerificationScheduler.DisposalCompleted` and its class remarks. `SchedulerCancelledDrainTests` checks prior cancellation, admitted waiters and bounded shutdown; the shared-pool consumer waits for that same resource completion.
+
+> **Amendment 2026-12-12 (#1649, [ADR-0049](0049-core-ir-evaluator.md)).**
+> Live mutation no longer reads the warm `IncrementalDriver`: a pure import closure runs its
+> mutation baseline rows on the Core-IR evaluator, and `IMutationBaselineSource` is deleted.
 
 > **Amendment 2026-12-01 (#1463, [ADR-0046](0046-live-editor-mutation-evidence.md)).**
 > `IncrementalDriver` exposes an internal warm-baseline handoff (`IMutationBaselineSource`)

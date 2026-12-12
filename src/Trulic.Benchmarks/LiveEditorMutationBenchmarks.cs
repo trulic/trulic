@@ -60,7 +60,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
         await Console.Error.WriteLineAsync($"[{sw.Elapsed.TotalSeconds:F1}s] Done.").ConfigureAwait(false);
 
         await Console.Out.WriteLineAsync(
-            "| Edit class | Warm driver | Baseline loads | Compiled modules | Rows | Plan ms | Baseline ms | Prepare ms | Cache ms | Check ms | Execute ms | Publish ms | Total ms |")
+            "| Edit class | Evaluated baseline | Baseline loads | Compiled modules | Rows | Plan ms | Baseline ms | Prepare ms | Cache ms | Check ms | Execute ms | Publish ms | Total ms |")
             .ConfigureAwait(false);
         await Console.Out.WriteLineAsync(
             "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
@@ -73,7 +73,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
             var line = string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 "| {0} | {1} | {2} | {3} | {4} | {5:F2} | {6:F2} | {7:F2} | {8:F2} | {9:F2} | {10:F2} | {11:F2} | {12:F2} |",
-                name, record.UsedWarmDriver, record.BaselineLoadCount, record.CompiledModules.Count, record.ExecutedRows.Count,
+                name, record.EvaluatedBaseline, record.BaselineLoadCount, record.CompiledModules.Count, record.ExecutedRows.Count,
                 t.PlanMs, t.BaselineRowsMs, t.PrepareMs, t.CacheLookupMs, t.CheckMs, t.ExecuteMs, t.PublishMs, total);
             await Console.Out.WriteLineAsync(line).ConfigureAwait(false);
         }
@@ -102,7 +102,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
             "secondsSinceUpdate < 31",
             "Trulic.Lsp.ProgressPolicy",
             "MutationProgressIsLive",
-            warmDriver: true);
+            evaluated: true);
 
         _crossFileCase = PrepareEditCase(
             Path.Combine(_repoRoot, "examples", "Shared.trulic"),
@@ -110,7 +110,9 @@ public class LiveEditorMutationBenchmarks : IDisposable
             "if (value <= min)",
             "Examples.Shared",
             "Clamp",
-            warmDriver: true);
+            // The closure's callers hold rows the evaluator may refuse (a Text projection at this writing), so the
+            // baseline may compile; the case measures either path.
+            evaluated: null);
 
         _hostCase = PrepareEditCase(
             Path.Combine(_repoRoot, "stdlib", "Digests.trulic"),
@@ -118,10 +120,11 @@ public class LiveEditorMutationBenchmarks : IDisposable
             "check value.Length >= 32 rejects InvalidSha256Digest",
             "Standard.Digests",
             "Sha256Digest",
-            warmDriver: false);
+            evaluated: false);
 
         // Pre-populate the warm cache directory with one run of the leaf edit.
-        _ = await RunEditCaseAsync("warmup", _leafCase, _warmCacheRoot).ConfigureAwait(false);
+        // A compiled baseline writes the outcome cache, as a build does; a run over an evaluated one only reads it.
+        _ = await RunEditCaseAsync("warmup", _leafCase, _warmCacheRoot, compiledBaseline: true).ConfigureAwait(false);
         _stageRecords.Remove("warmup");
     }
 
@@ -153,7 +156,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
 
     [Benchmark(Description = "Live mutation: pure leaf edit (warm cache hit, root system)")]
     public Task<int> PureLeafEdit_WarmCacheAsync() =>
-        RunEditCaseAsync(nameof(PureLeafEdit_WarmCacheAsync), _leafCase, _warmCacheRoot);
+        RunEditCaseAsync(nameof(PureLeafEdit_WarmCacheAsync), _leafCase, _warmCacheRoot, expectCacheHit: true);
 
     [Benchmark(Description = "Live mutation: cross-file pure edit with callers (root system)")]
     public async Task<int> PureCrossFileEdit_WithCallersAsync()
@@ -181,7 +184,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
         string replace,
         string moduleName,
         string declName,
-        bool warmDriver)
+        bool? evaluated)
     {
         var uri = TrulicWorkspace.PathToUri(filePath);
         var original = _workspace.GetDocumentContent(uri)
@@ -190,22 +193,18 @@ public class LiveEditorMutationBenchmarks : IDisposable
         if (edited == original)
             throw new InvalidOperationException($"Failed to prepare edit for {filePath}.");
 
-        return new EditCase(uri, original, edited, moduleName, declName, warmDriver);
+        return new EditCase(uri, original, edited, moduleName, declName, evaluated);
     }
 
-    private async Task<int> RunEditCaseAsync(string name, EditCase editCase, string cacheRoot)
+    private async Task<int> RunEditCaseAsync(
+        string name, EditCase editCase, string cacheRoot, bool compiledBaseline = false, bool expectCacheHit = false)
     {
         var runs = new ConcurrentQueue<LiveMutationRunRecord>();
 
         _workspace.OpenDocument(editCase.Uri, editCase.Original, version: 1);
-        IncrementalDriver? warmDriver = null;
-        HashSet<string>? shardModules = null;
-
         try
         {
-            using var executor = new WarmDriverExecutor(
-                () => (warmDriver, shardModules),
-                cacheRoot);
+            using var executor = new CacheRootExecutor(cacheRoot, evaluateBaseline: !compiledBaseline);
             using var mutation = new LiveMutationCoordinator(
                 executor,
                 TimeProvider.System,
@@ -216,19 +215,6 @@ public class LiveEditorMutationBenchmarks : IDisposable
             mutation.Initialize(_workspace);
 
             _workspace.UpdateDocument(editCase.Uri, editCase.Edited, version: 2);
-            if (editCase.ExpectWarmDriver)
-            {
-                var allModules = TrulicLanguageServer.CollectWorkspaceModules(_workspace);
-                var component = ImportGraphPartitioner.Partition(allModules)
-                    .First(c => c.Members.Any(m => string.Equals(m.FilePath, editCase.Uri, StringComparison.Ordinal)));
-                warmDriver = IncrementalDriver.Create(
-                    component.Members,
-                    configuredSeverities: () => _config);
-                var instant = warmDriver.ListEntries().Where(e => e.Kind == EntryKind.Verify).ToList();
-                _ = warmDriver.ExecuteEntries(instant);
-                shardModules = component.Members.Select(m => m.Module.Name).ToHashSet(StringComparer.Ordinal);
-            }
-
             mutation.OnWorkspaceChanged(_workspace, editCase.Uri);
 
             var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(120);
@@ -254,7 +240,6 @@ public class LiveEditorMutationBenchmarks : IDisposable
         }
         finally
         {
-            warmDriver?.Dispose();
             _workspace.CloseDocument(editCase.Uri);
         }
 
@@ -262,11 +247,19 @@ public class LiveEditorMutationBenchmarks : IDisposable
         var matching = runs.FirstOrDefault(r => r.Targets.Contains(targetFqn, StringComparer.Ordinal))
             ?? throw new InvalidOperationException($"No batch record found for {targetFqn} in '{name}'.");
 
-        if (editCase.ExpectWarmDriver && !matching.UsedWarmDriver)
-            throw new InvalidOperationException($"Expected warm driver reuse for '{name}'.");
-        if (editCase.ExpectWarmDriver && matching.BaselineLoadCount != 1)
+        if (expectCacheHit && matching.ExecutedRows.Count != 0)
             throw new InvalidOperationException(
-                $"Expected zero second baseline compile (load count 1) for '{name}', got {matching.BaselineLoadCount}.");
+                $"Expected every variant of '{name}' from the outcome cache, but {matching.ExecutedRows.Count} row(s) ran.");
+        if (compiledBaseline)
+        {
+            if (matching.EvaluatedBaseline)
+                throw new InvalidOperationException($"Expected a compiled baseline for '{name}'.");
+        }
+        else if (editCase.ExpectEvaluatedBaseline == true && (!matching.EvaluatedBaseline || matching.BaselineLoadCount != 0))
+            throw new InvalidOperationException(
+                $"Expected the baseline of '{name}' on the Core-IR evaluator with no compile, got {matching.BaselineLoadCount} compiled baseline(s): {matching.BaselineRefusal}.");
+        else if (editCase.ExpectEvaluatedBaseline == false && matching.EvaluatedBaseline)
+            throw new InvalidOperationException($"Expected a compiled baseline for the host scope of '{name}'.");
 
         _stageRecords[name] = matching;
         return matching.ExecutedRows.Count;
@@ -295,31 +288,13 @@ public class LiveEditorMutationBenchmarks : IDisposable
         string Edited,
         string ModuleName,
         string DeclName,
-        bool ExpectWarmDriver);
+        bool? ExpectEvaluatedBaseline);
 
-    private sealed class WarmDriverExecutor : ILiveMutationExecutor
+    /// <summary>The real executor, with every batch's cache under one root.</summary>
+    private sealed class CacheRootExecutor(string cacheRoot, bool evaluateBaseline) : ILiveMutationExecutor
     {
-        private readonly LiveMutationExecutor _inner;
-        private readonly string _cacheRoot;
-
-        public WarmDriverExecutor(
-            Func<(IncrementalDriver? Driver, HashSet<string>? ShardModules)> driverProvider,
-            string cacheRoot)
-        {
-            _cacheRoot = cacheRoot;
-            _inner = new LiveMutationExecutor((runModules, configDir, ct) =>
-            {
-                var (driver, shardModules) = driverProvider();
-                if (driver is not null
-                    && shardModules is not null
-                    && shardModules.IsSupersetOf(runModules))
-                {
-                    return Task.FromResult<WarmMutationBaseline?>(
-                        driver.CaptureMutationBaseline(runModules, configDir, ct));
-                }
-                return Task.FromResult<WarmMutationBaseline?>(null);
-            });
-        }
+        private readonly LiveMutationExecutor _inner = new(evaluateBaseline: evaluateBaseline);
+        private readonly string _cacheRoot = cacheRoot;
 
         public Task<LiveMutationBatchOutput> ExecuteAsync(
             LiveMutationBatchRequest request,

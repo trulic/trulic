@@ -15,37 +15,23 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Lsp.Verification;
 
+/// <summary>Runs one batch of live mutation (ADR-0046). A pure import closure takes its baseline rows on the Core-IR
+/// evaluator (ADR-0049); a closure with an extern module, or one whose rows the evaluator refuses, compiles its own
+/// baseline as C#, so the load reports what host code lacks. A run over an evaluated baseline reads the outcome cache
+/// but writes nothing to it.</summary>
 internal sealed class LiveMutationExecutor : ILiveMutationExecutor
 {
-    private readonly Func<IReadOnlySet<string>, string?, CancellationToken, Task<WarmMutationBaseline?>> _captureWarmBaseline;
     private readonly MutationRunner _runner;
-    private int _fallbackBaselineLoads;
+    private readonly bool _evaluateBaseline;
+    private int _compiledBaselineLoads;
 
-    public LiveMutationExecutor(LiveVerificationCoordinator? liveCoordinator)
-        : this(
-            liveCoordinator is null
-                ? static (_, _, _) => Task.FromResult<WarmMutationBaseline?>(null)
-                : (runModules, configDir, ct) =>
-                    liveCoordinator.TryCaptureMutationBaselineAsync(runModules, configDir, ct),
-            runner: null)
+    /// <param name="runner">The mutation runner; a new one when null.</param>
+    /// <param name="evaluateBaseline">Whether a pure closure's baseline runs on the evaluator. Off, every baseline
+    /// compiles, as a build's does, and the run writes the outcome cache.</param>
+    public LiveMutationExecutor(MutationRunner? runner = null, bool evaluateBaseline = true)
     {
-    }
-
-    internal LiveMutationExecutor(LiveVerificationCoordinator liveCoordinator, MutationRunner runner)
-        : this(
-            (runModules, configDir, ct) =>
-                liveCoordinator.TryCaptureMutationBaselineAsync(runModules, configDir, ct),
-            runner)
-    {
-        ArgumentNullException.ThrowIfNull(liveCoordinator);
-    }
-
-    internal LiveMutationExecutor(
-        Func<IReadOnlySet<string>, string?, CancellationToken, Task<WarmMutationBaseline?>> captureWarmBaseline,
-        MutationRunner? runner = null)
-    {
-        _captureWarmBaseline = captureWarmBaseline ?? throw new ArgumentNullException(nameof(captureWarmBaseline));
         _runner = runner ?? new MutationRunner();
+        _evaluateBaseline = evaluateBaseline;
     }
 
     public async Task<LiveMutationBatchOutput> ExecuteAsync(
@@ -58,28 +44,10 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         var targetSet = request.Targets
             .Select(t => t.TargetFqn)
             .ToHashSet(StringComparer.Ordinal);
-        var expectedHashes = MutationStatus.CurrentHashes(request.AllModules);
 
         var baselineStart = Stopwatch.GetTimestamp();
-        WarmMutationBaseline? warm = null;
-        if (request.Config?.NamespacePrefix is null && request.BoundImplFiles.Count == 0)
-        {
-            warm = await _captureWarmBaseline(
-                request.RunModuleNames, request.RootPath, cancellationToken).ConfigureAwait(false);
-        }
-
-        bool usedWarmDriver;
-        WarmMutationBaseline captured;
-        if (warm is not null && WarmBaselineMatchesRequest(warm, request, expectedHashes))
-        {
-            usedWarmDriver = true;
-            captured = warm;
-        }
-        else
-        {
-            usedWarmDriver = false;
-            captured = CaptureFallbackBaseline(request, cancellationToken);
-        }
+        var captured = await Task.Run(() => CaptureBaseline(request, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
         var baselineRowsMs = Stopwatch.GetElapsedTime(baselineStart).TotalMilliseconds;
 
         if (!captured.Baseline.IsOk)
@@ -87,12 +55,14 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             return new LiveMutationBatchOutput(
                 BaselineUnavailable: true,
                 CountsByTarget: new Dictionary<string, DocMutationCounts>(StringComparer.Ordinal),
-                MeasuredHashes: ExtractMeasuredHashes(captured.DriverModules, targetSet),
+                MeasuredHashes: ExtractMeasuredHashes(captured.Modules, targetSet),
                 SkippedDeclarations: new HashSet<string>(StringComparer.Ordinal),
                 BaselineHostStamps: captured.HostStamps,
                 BaselineLoadCount: captured.BaselineLoadCount,
-                UsedWarmDriver: usedWarmDriver,
-                CompiledModules: captured.BaselineCompiledModules,
+                EvaluatedBaseline: captured.Evaluated,
+                BaselineModules: captured.BaselineModules,
+                BaselineRefusal: captured.BaselineRefusal,
+                CompiledModules: captured.CompiledModules,
                 ExecutedRows: [],
                 VariantExecutedRowCount: 0,
                 Timings: new LiveMutationStageTimings(0, baselineRowsMs, 0, 0, 0, 0, 0, 0));
@@ -108,6 +78,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             IncludeHostCallEdges = true,
             TargetFilter = targetSet.Contains,
             CacheRoot = request.RootPath,
+            CacheReadOnly = captured.Evaluated,
             Progress = phaseClock,
         };
 
@@ -153,8 +124,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             countsByTarget[target] = DocMutationCounts.Of(variants);
 
         var compiledModules = new HashSet<string>(report.CompiledModules, StringComparer.Ordinal);
-        if (captured.DidCompileBaseline)
-            compiledModules.UnionWith(captured.BaselineCompiledModules);
+        compiledModules.UnionWith(captured.CompiledModules);
 
         var timings = new LiveMutationStageTimings(
             PlanMs: 0,
@@ -173,64 +143,13 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             SkippedDeclarations: baseline.SkippedDeclarations,
             BaselineHostStamps: captured.HostStamps,
             BaselineLoadCount: captured.BaselineLoadCount,
-            UsedWarmDriver: usedWarmDriver,
+            EvaluatedBaseline: captured.Evaluated,
+            BaselineModules: captured.BaselineModules,
+            BaselineRefusal: captured.BaselineRefusal,
             CompiledModules: compiledModules.OrderBy(n => n, StringComparer.Ordinal).ToList(),
             ExecutedRows: report.ExecutedRows,
             VariantExecutedRowCount: variantExecutedRows,
             Timings: timings);
-    }
-
-    private static bool WarmBaselineMatchesRequest(
-        WarmMutationBaseline warm,
-        LiveMutationBatchRequest request,
-        IReadOnlyDictionary<string, MutationRatchet.Entry> expectedHashes)
-    {
-        var warmModuleNames = warm.DriverModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
-        if (!warmModuleNames.IsSupersetOf(request.RunModuleNames))
-            return false;
-
-        var requestModuleNames = request.AllModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
-        var warmHashes = MutationStatus.CurrentHashes(warm.DriverModules);
-
-        var expectedCountInScope = 0;
-        foreach (var (target, expected) in expectedHashes)
-        {
-            var mod = MutationScope.ResolveModuleName(target, requestModuleNames.Contains);
-            if (mod is null || !request.RunModuleNames.Contains(mod))
-                continue;
-            expectedCountInScope++;
-            if (!warmHashes.TryGetValue(target, out var actual)
-                || !string.Equals(actual.Logic, expected.Logic, StringComparison.Ordinal)
-                || !string.Equals(actual.Rows, expected.Rows, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        var warmCountInScope = 0;
-        foreach (var target in warmHashes.Keys)
-        {
-            var mod = MutationScope.ResolveModuleName(target, warmModuleNames.Contains);
-            if (mod is not null && request.RunModuleNames.Contains(mod))
-                warmCountInScope++;
-        }
-        if (warmCountInScope != expectedCountInScope)
-            return false;
-
-        if (request.BoundImplFiles.Count > 0)
-        {
-            foreach (var implPath in request.BoundImplFiles)
-            {
-                if (!request.InitialHostStamps.TryGetValue(implPath, out var expectedStamp)
-                    || !warm.HostStamps.TryGetValue(implPath, out var warmStamp)
-                    || !string.Equals(expectedStamp, warmStamp, StringComparison.Ordinal))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
     private static Dictionary<string, (string Logic, string Rows)> ExtractMeasuredHashes(
@@ -247,12 +166,28 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         return map;
     }
 
-    private WarmMutationBaseline CaptureFallbackBaseline(
+    /// <summary>The baseline one batch measures its variants against.</summary>
+    /// <param name="Modules">The analyzed modules the baseline ran over.</param>
+    /// <param name="Evaluated">The baseline rows ran on the Core-IR evaluator; nothing was compiled.</param>
+    /// <param name="BaselineModules">The modules whose rows the baseline ran.</param>
+    /// <param name="CompiledModules">The modules the baseline compiled as C#; empty when it was evaluated.</param>
+    /// <param name="BaselineLoadCount">How many baselines this executor has compiled so far.</param>
+    /// <param name="BaselineRefusal">Why the evaluator did not run the baseline of a pure closure, if it did not.</param>
+    private sealed record CapturedBaseline(
+        Trulic.Runtime.Result<MutationBaseline, MutationBaselineRejection> Baseline,
+        IReadOnlyList<ModuleDecl> Modules,
+        IReadOnlyDictionary<string, string> HostStamps,
+        bool Evaluated,
+        IReadOnlyList<string> BaselineModules,
+        IReadOnlyList<string> CompiledModules,
+        int BaselineLoadCount,
+        string? BaselineRefusal = null);
+
+    private CapturedBaseline CaptureBaseline(
         LiveMutationBatchRequest request,
         CancellationToken cancellationToken)
     {
-        var loadCount = Interlocked.Increment(ref _fallbackBaselineLoads);
-
+        cancellationToken.ThrowIfCancellationRequested();
         var modules = new List<ModuleDecl>();
         var paths = new List<string>();
         for (var i = 0; i < request.AllModules.Count && i < request.AllModulePaths.Count; i++)
@@ -268,28 +203,39 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             modules.AddRange(request.AllModules);
             paths.AddRange(request.AllModulePaths);
         }
-        var compiledNames = modules.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var moduleNames = modules.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
 
         var analysis = SemanticAnalyzer.Analyze(modules, request.Config);
         if (VerificationPipeline.StopTheRun(analysis.Diagnostics, request.Config))
         {
-            var effective = request.Config is null
-                ? analysis.Diagnostics
-                : TrulicProjectConfigLoader.ApplyOverrides(analysis.Diagnostics, request.Config);
-            var offenders = effective
-                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-                .Select(d => $"{d.Code}: {d.Message}")
-                .ToList();
-            return new WarmMutationBaseline(
-                Trulic.Runtime.Result.Error<MutationBaseline, MutationBaselineRejection>(
-                    new MutationBaselineRejection("baseline run has error diagnostics", offenders)),
+            return new CapturedBaseline(
+                Rejected(analysis.Diagnostics, request.Config),
                 analysis.Modules,
                 HostSourceStamps.ComputeForModules(modules, paths),
-                loadCount,
-                DidCompileBaseline: false,
-                BaselineCompiledModules: []);
+                Evaluated: false,
+                moduleNames,
+                CompiledModules: [],
+                Volatile.Read(ref _compiledBaselineLoads));
         }
 
+        string? refusal = null;
+        if (_evaluateBaseline
+            && request.BoundImplFiles.Count == 0
+            && !analysis.Modules.Any(m => m.IsExtern || m.ImplPaths.Count > 0)
+            && EvaluatedMutationBaseline.Capture(
+                analysis, paths, request.RunModuleNames, request.Config, request.RootPath, out refusal, cancellationToken) is { } evaluated)
+        {
+            return new CapturedBaseline(
+                evaluated,
+                analysis.Modules,
+                HostSourceStamps.ComputeForModules(analysis.Modules, paths),
+                Evaluated: true,
+                moduleNames,
+                CompiledModules: [],
+                Volatile.Read(ref _compiledBaselineLoads));
+        }
+
+        var loadCount = Interlocked.Increment(ref _compiledBaselineLoads);
         var load = ExecutionStage.Load(
             analysis.Modules,
             paths,
@@ -302,22 +248,15 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
 
         if (load.Stage is null)
         {
-            var allDiags = analysis.Diagnostics.Concat(load.Diagnostics).ToList();
-            var effective = request.Config is null
-                ? allDiags
-                : TrulicProjectConfigLoader.ApplyOverrides(allDiags, request.Config);
-            var offenders = effective
-                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-                .Select(d => $"{d.Code}: {d.Message}")
-                .ToList();
-            return new WarmMutationBaseline(
-                Trulic.Runtime.Result.Error<MutationBaseline, MutationBaselineRejection>(
-                    new MutationBaselineRejection("baseline run has error diagnostics", offenders)),
+            return new CapturedBaseline(
+                Rejected([.. analysis.Diagnostics, .. load.Diagnostics], request.Config),
                 analysis.Modules,
                 hostStamps,
+                Evaluated: false,
+                moduleNames,
+                moduleNames,
                 loadCount,
-                DidCompileBaseline: true,
-                BaselineCompiledModules: compiledNames);
+                refusal);
         }
 
         var allModuleNames = analysis.Modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
@@ -348,15 +287,31 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         var baseline = MutationBaseline.From(
             verifyRun, request.Config, request.RootPath, skipFailedDeclarations: true);
 
-        return new WarmMutationBaseline(
+        return new CapturedBaseline(
             baseline,
             analysis.Modules,
             hostStamps,
+            Evaluated: false,
+            moduleNames,
+            moduleNames,
             loadCount,
-            DidCompileBaseline: true,
-            BaselineCompiledModules: compiledNames);
+            refusal);
     }
 
+    private static Trulic.Runtime.Result<MutationBaseline, MutationBaselineRejection> Rejected(
+        IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics,
+        TrulicProjectConfig? config)
+    {
+        var effective = config is null
+            ? diagnostics
+            : TrulicProjectConfigLoader.ApplyOverrides(diagnostics, config);
+        var offenders = effective
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        return Trulic.Runtime.Result.Error<MutationBaseline, MutationBaselineRejection>(
+            new MutationBaselineRejection("baseline run has error diagnostics", offenders));
+    }
     public void Dispose() => _runner.Dispose();
 
     private sealed class PhaseTimingProgress : IMutationProgress

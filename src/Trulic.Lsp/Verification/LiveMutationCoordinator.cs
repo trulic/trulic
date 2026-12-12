@@ -1161,7 +1161,9 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 output.ExecutedRows,
                 output.VariantExecutedRowCount,
                 output.BaselineLoadCount,
-                output.UsedWarmDriver,
+                output.EvaluatedBaseline,
+                output.BaselineModules,
+                output.BaselineRefusal,
                 anyPublished,
                 output.Timings with { PlanMs = planMs, PublishMs = publishMs }));
         }

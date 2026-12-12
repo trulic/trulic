@@ -38,7 +38,9 @@ internal sealed record LiveMutationBatchOutput(
     IReadOnlySet<string> SkippedDeclarations,
     IReadOnlyDictionary<string, string> BaselineHostStamps,
     int BaselineLoadCount,
-    bool UsedWarmDriver,
+    bool EvaluatedBaseline,
+    IReadOnlyList<string> BaselineModules,
+    string? BaselineRefusal,
     IReadOnlyList<string> CompiledModules,
     IReadOnlyList<string> ExecutedRows,
     int VariantExecutedRowCount,
@@ -51,7 +53,9 @@ internal sealed record LiveMutationRunRecord(
     IReadOnlyList<string> ExecutedRows,
     int VariantExecutedRowCount,
     int BaselineLoadCount,
-    bool UsedWarmDriver,
+    bool EvaluatedBaseline,
+    IReadOnlyList<string> BaselineModules,
+    string? BaselineRefusal,
     bool Published,
     LiveMutationStageTimings Timings);
 
