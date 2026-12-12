@@ -59,7 +59,7 @@ internal sealed partial class CoreLowerer
             CoreOrigin.Of(error), error.Name, error.Visibility, [.. error.Variants.Select(LowerVariant)]),
         BoundEnumDecl @enum => new CoreEnum(
             CoreOrigin.Of(@enum), @enum.Name, @enum.Visibility,
-            [.. @enum.Members.Select(member => new CoreEnumMember(CoreOrigin.Of(member), member.Name, member.Value))]),
+            [.. @enum.Members.Select(member => new CoreEnumMember(CoreOrigin.Of(member), member.Name, member.Value, member.Alias))]),
         BoundTraitDecl trait => new CoreTrait(CoreOrigin.Of(trait), trait.Name, trait.Visibility, LowerFields(trait.Fields)),
         BoundTagDecl tag => new CoreTag(CoreOrigin.Of(tag), tag.Name, tag.Propagates, LowerFields(tag.Fields)),
         BoundProjectionDecl projection => LowerProjection(projection),

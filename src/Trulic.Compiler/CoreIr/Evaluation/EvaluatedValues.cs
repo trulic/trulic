@@ -314,17 +314,21 @@ internal sealed class EvaluatedTypeUnion : EvaluatedObject
 /// <summary>A member of an enum.</summary>
 internal sealed class EvaluatedEnum : EvaluatedObject, IFormattable
 {
-    public EvaluatedEnum(string declaration, string name, string fullName, string member, long value)
+    public EvaluatedEnum(string declaration, string name, string fullName, string member, long value, string text)
         : base(name, fullName)
     {
         Declaration = declaration;
         Member = member;
         Value = value;
+        Text = text;
     }
 
     public string Declaration { get; }
 
     public string Member { get; }
+
+    /// <summary>The member's <c>.Text</c>: its declared alias, else its name.</summary>
+    public string Text { get; }
 
     public long Value { get; }
 

@@ -45,6 +45,8 @@ internal sealed partial class HirBinder
                 node, _facts.SlotAt(node) ?? _facts.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
                 [.. elementLandings.Select(landing => new BoundLandingAlias(landing.Declaring.Name, landing.Alias.Name))],
                 ContainerElements: true);
+        if (landings.Count > 0 && wrapped is not (BoundConversion or BoundLanding))
+            wrapped = ContentsBeforeAlias(node, wrapped);
         if (landings.Count > 0)
             wrapped = new BoundLanding(
                 node, _facts.SlotAt(node) ?? _facts.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
@@ -53,6 +55,20 @@ internal sealed partial class HirBinder
             _slotted[node] = wrapped;
         return wrapped;
     }
+
+    /// <summary><paramref name="operand"/> at the base of the checked alias it lands in, when the operand is a stored
+    /// container whose element types are narrower than the base's, such as a <c>List&lt;Integer&gt;</c> that lands in
+    /// an alias over <c>List&lt;Decimal&gt;</c>. The contents convert first, so the alias wraps, and its checks read,
+    /// values of its own element type. The operand may be an alias over its own container. An operand of the slot's
+    /// own type, as a literal the typing gives the alias's type is, does not convert.</summary>
+    private BoundExpr ContentsBeforeAlias(AstNode node, BoundExpr operand) =>
+        (_facts.SlotAt(node) ?? _facts.MisfitSlotAt(node)) is { } slot
+        && _analysis.ResolveBaseType(slot) is { AliasHops: > 0, Base: var @base }
+        && operand.Type is { } own && !ModuleAnalysis.SameType(own, slot)
+        && _analysis.ResolveBaseType(own) is { Base: var ownBase } && !ModuleAnalysis.SameType(ownBase, @base)
+        && ConversionLattice.IsStoredContainer(own, _analysis) && ConversionLattice.IsStoredContainer(@base, _analysis)
+            ? new BoundConversion(node, @base, operand, new BoundConversionKind.Contents())
+            : operand;
 
     private static BoundConversionKind? ConversionOf(Conversion conversion) => conversion switch
     {

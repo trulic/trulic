@@ -204,7 +204,7 @@ public sealed class MutationGateTests : IDisposable
         """;
 
     // A survivor the equivalence check refuses: the body reads the Text
-    // projection, which the Core-IR evaluator does not run, and no row probes n == 10.
+    // projection of a list, which the Core-IR evaluator does not run, and no row probes n == 10.
     private const string RefusedSource = """
         module Examples.Refused
 
@@ -219,7 +219,7 @@ public sealed class MutationGateTests : IDisposable
             (20) rejects CapError.TooBig
           }
         {
-          let shown = n.Text;
+          let shown = [n].Text;
           if (n > 10) {
             reject CapError.TooBig;
           }
@@ -246,7 +246,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "ERR TRULIC3017 Refused.trulic(15,7): Indistinguishable mutation variant of 'Examples.Refused.Cap': `>` -> `>=` — "
             + "2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — equivalence interpreter cannot compare: "
-            + "the Text projection at line 14, column 15. Add a verify row that pins the intended outcome.",
+            + "the Text projection of a TrulicList`1 at line 14, column 15. Add a verify row that pins the intended outcome.",
             SurvivorDiagnostic(warm.Output, "Examples.Refused.Cap"));
         Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("accept it", warm.Output, StringComparison.Ordinal);

@@ -103,8 +103,8 @@ public class RefusalReasonTests : IDisposable
     /// A claim that calls a function of another module carries
     /// <c>OutOfModuleCall</c> — the reason added for it, because no member of
     /// the vocabulary named a body the tier cannot read. The helper reads the
-    /// <c>Text</c> projection, which the Core-IR evaluator refuses, so sampling
-    /// cannot settle the claim either.
+    /// <c>Text</c> projection of a list, which the Core-IR evaluator refuses, so
+    /// sampling cannot settle the claim either.
     /// </summary>
     [Fact]
     public void AClaimOverAnImportedCall_CarriesTheOutOfModuleReason()
@@ -115,7 +115,7 @@ public class RefusalReasonTests : IDisposable
             pure Twice(n: Integer): Integer
               verify "doubles" { (2) == 4 }
             {
-              let shown = n.Text;
+              let shown = [n].Text;
               return n * 2;
             }
             """);

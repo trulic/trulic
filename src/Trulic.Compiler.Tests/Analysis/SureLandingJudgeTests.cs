@@ -491,6 +491,32 @@ public class SureLandingJudgeTests
           return Holder.One.Items;
         }
         """, "`Holder.One.Items` is not a valid PosList: it fails `value.Length >= 2`")]
+    [InlineData("""
+        type Decimals: List<Decimal>
+          check value.contains(1.0) rejects MissingOne("must contain one")
+        shape Holder {
+          Items: List<Integer>
+          example Two { Items: [2] }
+        }
+        pure F(): Decimals
+          rejects Decimals.MissingOne
+        {
+          return Holder.Two.Items;
+        }
+        """, "`Holder.Two.Items` is not a valid Decimals: it fails `value.contains(1.0)`")]
+    [InlineData("""
+        type MaybeDecimal: Option<Decimal>
+          check value == Some(1.0) rejects Missing("must hold one")
+        shape Holder {
+          Maybe: Option<Integer>
+          example Two { Maybe: Some(2) }
+        }
+        pure F(): MaybeDecimal
+          rejects MaybeDecimal.Missing
+        {
+          return Holder.Two.Maybe;
+        }
+        """, "`Holder.Two.Maybe` is not a valid MaybeDecimal: it fails `value == Some(1.0)`")]
     public void AValueLandsAsItsSlotGivesIt(string declarations, string failure)
     {
         var error = Assert.Single(SureFailures("module Judge.Slots\n\n" + declarations));
@@ -569,6 +595,30 @@ public class SureLandingJudgeTests
         pure F(): PosList
         {
           return Holder.Two.Items;
+        }
+        """)]
+    [InlineData("""
+        type Decimals: List<Decimal>
+          check value.contains(1.0) rejects MissingOne("must contain one")
+        shape Holder {
+          Items: List<Integer>
+          example One { Items: [1] }
+        }
+        pure F(): Decimals
+        {
+          return Holder.One.Items;
+        }
+        """)]
+    [InlineData("""
+        type MaybeDecimal: Option<Decimal>
+          check value == Some(1.0) rejects Missing("must hold one")
+        shape Holder {
+          Maybe: Option<Integer>
+          example One { Maybe: Some(1) }
+        }
+        pure F(): MaybeDecimal
+        {
+          return Holder.One.Maybe;
         }
         """)]
     public void APassingValue_IsDecided(string declarations)

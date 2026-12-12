@@ -354,7 +354,7 @@ internal sealed partial class CoreInterpreter
         var analysis = frame.Analysis;
         if (value is CoreLanding { ContainerElements: false, Failure: not CoreCheckFailure.RejectsToCaller, Operand: CoreConversion conversion } landing
             && landing.Type is { } alias && Resolve(alias, analysis) is { } resolved
-            && conversion.Conversion is BoundConversionKind.ToAlias or BoundConversionKind.Path)
+            && conversion.Conversion is BoundConversionKind.ToAlias or BoundConversionKind.Path or BoundConversionKind.Contents)
         {
             if (written is not null && BuildRefuses(conversion.Operand))
                 throw Refuse(value, "an expected value whose construction throws on refusal");
