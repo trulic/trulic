@@ -17,19 +17,20 @@ public static class MemberSpellingRewriter
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
-        string? configDirectory = null)
+        string? configDirectory = null,
+        ProjectBoundaries? projects = null)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
-        var (current, applied) = SourceRewriteSupport.IterateToFixpoint(sources, s => Pass(s, config, paths, configDirectory));
+        var (current, applied) = SourceRewriteSupport.IterateToFixpoint(sources, s => Pass(s, config, paths, configDirectory, projects));
         return [.. current.Select((output, i) => new RewriteResult(applied[i] == 0 ? sources[i] : output, applied[i]))];
     }
 
     private static List<(string Output, int Applied)> Pass(
-        IReadOnlyList<string> sources, Config.TrulicProjectConfig? config, IReadOnlyList<string>? paths, string? configDirectory)
+        IReadOnlyList<string> sources, Config.TrulicProjectConfig? config, IReadOnlyList<string>? paths, string? configDirectory, ProjectBoundaries? projects)
     {
         if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
             return sources.Select(s => (s, 0)).ToList();
-        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
+        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
         var sites = sources.Select(_ => new List<(int Line, int Column, string Name)>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)

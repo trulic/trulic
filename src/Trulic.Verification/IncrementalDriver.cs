@@ -238,7 +238,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var rowOutcomes = Coverage.RowOutcomes.Of(rows, loaded.Rows.BranchTables);
         var output = DeadOutcomeRule.Run(
             moduleList, VerifyRunner.OutcomesTakenByRows(rows, loaded.Rows.BranchTables),
-            maxParallelSmt: 1, targets, cancellationToken);
+            maxParallelSmt: 1, targets, cancellationToken: cancellationToken);
         var reports = new List<DeadOutcomeReport>(requested.Count);
         var transitionHosts = TransitionDecoration.Expand(moduleList).SelectMany(TransitionOwners.Of)
             .GroupBy(owner => owner.Target, StringComparer.Ordinal)

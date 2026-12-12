@@ -240,6 +240,7 @@ public static class RowSuggestion
         IReadOnlyList<string>? paths = null,
         string? configDirectory = null,
         string? cacheRoot = null,
+        ProjectBoundaries? projects = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sources);
@@ -253,7 +254,7 @@ public static class RowSuggestion
                 return unchanged;
             parsed.Add(new ParsedSource(paths?[i] ?? $"source{i}.trulic", module, diagnostics));
         }
-        var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken);
+        var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken, projects: projects);
         if (run.Diagnostics.Any(d => d.Code != DiagnosticCodes.UntakenOutcome
                 && Internal.VerificationPipeline.TheBuildRejects(d, config))
             || run.Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified)

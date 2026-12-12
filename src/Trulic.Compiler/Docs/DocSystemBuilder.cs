@@ -35,26 +35,30 @@ public sealed record DocBuild(DocSystem System, IReadOnlyList<DocDiagnostic> Dia
 
 public static partial class DocSystemBuilder
 {
+    /// <param name="documented">The modules the build renders, by name, or null for every module. The others
+    /// still decide what a rendered page shows, such as which fields a tag redacts (ADR-0050).</param>
     public static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult? analysis = null,
         TrulicProjectConfig? config = null,
-        DocRunFacts? run = null) =>
-        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run);
+        DocRunFacts? run = null,
+        ISet<string>? documented = null) =>
+        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run, documented);
 
     internal static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         DocInferredTypes inferred,
         TrulicProjectConfig? config,
         DocRunFacts? run) =>
-        Build(modules, inferred, analysis: null, config, run);
+        Build(modules, inferred, analysis: null, config, run, documented: null);
 
     private static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         DocInferredTypes inferred,
         AnalysisResult? analysis,
         TrulicProjectConfig? config,
-        DocRunFacts? run)
+        DocRunFacts? run,
+        ISet<string>? documented)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
@@ -67,12 +71,19 @@ public static partial class DocSystemBuilder
             built.Add(BuildModule(context, module, diagnostics));
 
         built = Relationships(modules, built, context.HirOf);
+        if (documented is not null)
+        {
+            built = [.. built.Where(m => documented.Contains(m.Name))];
+            diagnostics.RemoveAll(d => !documented.Contains(d.Module));
+            modules = [.. modules.Where(m => documented.Contains(m.Name))];
+        }
         var system = new DocSystem(
             DocSystem.ArtifactVersion,
             DocSystem.ExactNumericModel,
             context.Run.Evidence?.Total(),
             built,
             [.. built.SelectMany(m => m.DeclarationLinks).Where(d => d.UsedBy.Count > 0)
+                .Where(d => documented is null || d.UsedBy.All(documented.Contains))
                 .OrderBy(d => d.Target.Module, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)
                 .ThenBy(d => d.Target.Name, StringComparer.Ordinal)
                 .Select(d => new DocReferenceEdge(d.Target.Module, d.Target.Name, d.UsedBy, d.Target.Kind))],

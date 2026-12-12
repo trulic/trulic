@@ -25,7 +25,8 @@ public static class LetMatchRejectionRewriter
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
-        string? configDirectory = null)
+        string? configDirectory = null,
+        ProjectBoundaries? projects = null)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
         var unchanged = sources.Select(s => new RewriteResult(s, 0)).ToList();
@@ -36,7 +37,7 @@ public static class LetMatchRejectionRewriter
         if (!hasCandidate.Any(c => c))
             return unchanged;
 
-        var analyses = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory).Analyses;
+        var analyses = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects).Analyses;
         if (analyses is null)
             return unchanged;
 

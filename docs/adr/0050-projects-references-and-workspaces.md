@@ -19,7 +19,7 @@ The output of a Trulic compile is a host unit: today one .NET assembly. A later 
 
 - A module can import a module of its own project or of a project it references directly. An import of a module that only a reference of a reference holds is an error, which names the reference to add.
 - Across a project, a module reaches only a declaration that its own unit exports: a declaration that is not `private`, and not a bare (library-internal) `extern`. These are the declarations that emit as `public` C#, an `export` in TypeScript or `pub` in Rust. Any other reference across a project is an error.
-- A referenced project is a read-only input. The compile of a project reads the modules of its references to resolve names. It does not report their diagnostics, verify their claims, measure their mutants or render their docs; the compile of the referenced project does that. If a reference does not analyze clean, the compile reports one error that names the reference.
+- A referenced project is a read-only input. The compile of a project reads the modules of its references to resolve names. It does not report their diagnostics, verify their claims, measure their mutants or render their docs; the compile of the referenced project does that. The compile analyzes each reference with that reference's own settings. If a reference does not analyze clean, the compile reports one error that names the reference, and no `diagnostics` entry lowers that error.
 - Each project resolves the identity of its modules with its own `module_names`.
 - In the host build, a project emits code only for its own modules. Its emitted code reaches a referenced unit only through that unit's exported surface.
 

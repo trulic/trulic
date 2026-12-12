@@ -40,10 +40,11 @@ public static class TrulicSources
             : null;
     }
 
-    /// <summary>The sources under a root. <paramref name="members"/>, for a workspace, are the member folders
-    /// the scan leaves to their own projects.</summary>
+    /// <summary>The sources under a root. <paramref name="claimed"/> are the full paths of folders a workspace
+    /// gives to other projects, which the scan leaves alone; <paramref name="workspace"/> when the root is one.</summary>
     public static SourceScan Scan(
-        string rootDirectory, IReadOnlyList<SourceGlob> exclude, string? configPath, IReadOnlyList<string>? members = null)
+        string rootDirectory, IReadOnlyList<SourceGlob> exclude, string? configPath,
+        IReadOnlyList<string>? claimed = null, bool workspace = false)
     {
         var root = Path.GetFullPath(rootDirectory);
         var sources = new List<(string Relative, string Full)>();
@@ -55,7 +56,7 @@ public static class TrulicSources
         while (pending.Count > 0)
         {
             var (directory, relative) = pending.Pop();
-            if (relative.Length > 0 && members is not null && members.Contains(relative, StringComparer.Ordinal))
+            if (relative.Length > 0 && claimed is not null && claimed.Any(folder => ProjectFolders.SamePath(folder, directory.FullName)))
                 continue;
             if (relative.Length > 0)
             {
@@ -127,7 +128,7 @@ public static class TrulicSources
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConfigNestedRoot,
-                members is null
+                !workspace
                     ? $"'{nested}' is a second trulic.json inside the root '{root}'. Add an exclude glob that matches it to '{configName}': that leaves its whole directory to it as a root of its own. Or delete it."
                     : $"'{nested}' is a trulic.json inside the workspace '{root}' that 'projects' does not list. List its folder in 'projects' of '{configName}', or add an exclude glob that matches it.",
                 DiagnosticSeverity.Error,

@@ -78,9 +78,10 @@ public static class ProofConjectureDispatcher
         Action<VerifiedProofQuery> verifiedProofQuerySink,
         int maxParallelSmt = 1,
         IReadOnlySet<string>? skipTargets = null,
+        IReadOnlySet<string>? limitToModules = null,
         CancellationToken cancellationToken = default)
         => RunCore(
-            modules, modulePaths, cache, targetHashes, limitToModules: null,
+            modules, modulePaths, cache, targetHashes, limitToModules,
             collectProofEvidence, verifiedProofQuerySink, maxParallelSmt, skipTargets, cancellationToken);
 
     private static Output RunCore(

@@ -14,9 +14,6 @@ public record AnalysisResult(
 {
     internal ModuleAnalysisSet? Analyses { get; init; }
 
-    /// <summary>The projects the analysis spans (ADR-0050), so a later analysis of the same modules resolves them alike.</summary>
-    public ProjectBoundaries? Projects { get; init; }
-
     internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
 
     /// <summary>What a full analysis decided over the whole program, which an incremental analysis of a change to one
@@ -80,9 +77,8 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<ModuleDecl> modules,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths,
-        string? configDirectory,
-        ProjectBoundaries? projects = null) =>
-        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: PreconditionAdviceCanReject(config), projects: projects);
+        string? configDirectory) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: PreconditionAdviceCanReject(config));
 
     /// <summary>The analysis of <paramref name="program"/>, a full analysis's program with one function body
     /// changed, over the changed module only (<see cref="IncrementalAnalysis"/>).</summary>
@@ -729,7 +725,7 @@ public sealed class SemanticAnalyzer
         analysed = new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
             moduleDiagnostics, modules)
         {
-            Analyses = writtenAnalyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir, Projects = projects,
+            Analyses = writtenAnalyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir,
             Program = change is null ? new ProgramFacts(tables, governedUnions, eventUnions, eventUnionsKnown) : null,
         };
         return analysed;

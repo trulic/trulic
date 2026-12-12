@@ -73,28 +73,47 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             modules.Add(module);
         }
 
-        // A reference's modules resolve names for the fixes; the command writes only this project's files.
-        foreach (var filePath in Trulic.Compiler.Analysis.ProjectBoundaries.For(system)?.ReferenceFiles ?? [])
+        // A reference's modules resolve names for the fixes; the command writes only this project's files, and
+        // fixes nothing while a reference does not analyze clean (ADR-0050).
+        var projects = Trulic.Compiler.Analysis.ProjectBoundaries.For(system);
+        if (projects is not null)
         {
-            var source = File.ReadAllText(filePath);
-            var (module, _) = TrulicParser.TryParse(source);
-            if (module is null)
-                continue;
-            systemSources.Add(source);
-            systemPaths.Add(filePath);
-            modules.Add(module);
+            var parsedReferences = new List<Trulic.Verification.ParsedSource>();
+            var referenceSources = new List<(string Path, string Source, ModuleDecl? Module)>();
+            foreach (var filePath in projects.ReferenceFiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var source = File.ReadAllText(filePath);
+                var (module, parseDiagnostics) = TrulicParser.TryParse(source);
+                parsedReferences.Add(new Trulic.Verification.ParsedSource(filePath, module, parseDiagnostics));
+                referenceSources.Add((filePath, source, module));
+            }
+            var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(projects, parsedReferences, cancellationToken).ToList();
+            if (failures.Count > 0)
+            {
+                foreach (var failure in failures)
+                    DiagnosticOutput.WriteDiagnosticLine(failure.Diagnostic, sourceFile: null);
+                AnsiConsole.MarkupLine("[red]Error:[/] a referenced project does not analyze clean; not fixing.");
+                return 1;
+            }
+            foreach (var (filePath, source, module) in referenceSources)
+            {
+                systemSources.Add(source);
+                systemPaths.Add(filePath);
+                modules.Add(module!);
+            }
         }
 
         var forallBindings = systemSources.Select(source => ForallBindingRewriter.Rewrite(source, modules)).ToArray();
         var imports = MissingImportRewriter.Rewrite(
-            forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory);
+            forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory, projects);
 
         var valueNames = ValueNameCaseRewriter.Rewrite(
-            imports.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+            imports.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
         var members = MemberSpellingRewriter.Rewrite(
-            valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+            valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
         var letMatches = LetMatchRejectionRewriter.Rewrite(
-            members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+            members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
         var guardModules = new ModuleDecl[letMatches.Count];
         for (var i = 0; i < letMatches.Count; i++)
         {
@@ -108,7 +127,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             }
             guardModules[i] = guardModule;
         }
-        var guards = SemanticAnalyzer.Analyze(guardModules, system.Config, systemPaths, system.Directory);
+        var guards = SemanticAnalyzer.Analyze(guardModules, system.Config, systemPaths, system.Directory, projects);
         var preconditions = new IfRejectRewriter.RewriteResult[guardModules.Length];
         for (var i = 0; i < guardModules.Length; i++)
         {
@@ -125,15 +144,15 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         }
         var rowLabels = VerifyRowLabelRewriter.Rewrite(
             preconditions.Select((result, i) => result.Output ?? letMatches[i].Output).ToList(),
-            system.Config, systemPaths, system.Directory);
+            system.Config, systemPaths, system.Directory, projects);
         var deadOutcomes = Trulic.Verification.DeadOutcomeRemoval.Rewrite(
-            rowLabels.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, cancellationToken);
+            rowLabels.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects, cancellationToken);
         // `--check` skips verify-row suggestions so CI runs rows once in `trulic compile` (#1276).
         var rows = settings.Check
             ? deadOutcomes.Select(r => new Trulic.Verification.RowSuggestion.RewriteResult(r.Output, 0)).ToList()
             : Trulic.Verification.RowSuggestion.Rewrite(
                 deadOutcomes.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory,
-                cacheRoot: system.Directory, cancellationToken);
+                cacheRoot: system.Directory, projects, cancellationToken);
         var spellingByPath = new Dictionary<string, (string Output, int Applied)>(StringComparer.Ordinal);
         for (var i = 0; i < systemPaths.Count; i++)
             spellingByPath[systemPaths[i]] =

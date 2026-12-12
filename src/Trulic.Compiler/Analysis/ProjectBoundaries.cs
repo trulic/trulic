@@ -14,7 +14,7 @@ public sealed class ProjectBoundaries
     public ProjectBoundaries(IReadOnlyList<Project> projects)
     {
         Projects = projects;
-        _byFile = new Dictionary<string, Project>(PathComparer);
+        _byFile = new Dictionary<string, Project>(ProjectFolders.Comparer);
         foreach (var project in projects)
             foreach (var file in project.Files)
                 _byFile[Path.GetFullPath(file)] = project;
@@ -35,14 +35,23 @@ public sealed class ProjectBoundaries
         return new ProjectBoundaries([Of(root), .. root.References.Select(r => Of(r.Project))]);
     }
 
+    /// <summary>The boundaries a compile of <paramref name="project"/> draws: it, then every project it reaches.</summary>
+    public ProjectBoundaries SeenFrom(Project project)
+    {
+        var reached = new List<Project> { project };
+        for (var i = 0; i < reached.Count; i++)
+            foreach (var folder in reached[i].DirectReferences)
+                if (Projects.FirstOrDefault(p => ProjectFolders.SamePath(p.Directory, folder)) is { } next && !reached.Contains(next))
+                    reached.Add(next);
+        return new ProjectBoundaries(reached);
+    }
+
     /// <summary>The module files of every referenced project.</summary>
     public IEnumerable<string> ReferenceFiles => Projects.Skip(1).SelectMany(p => p.Files);
 
     public Project? ProjectOf(string? file) =>
         file is not null && _byFile.TryGetValue(Path.GetFullPath(file), out var project) ? project : null;
 
-    private static StringComparer PathComparer =>
-        Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>One project: its folder, the settings its modules resolve their identity with, its module files,
     /// and the folders of the projects its <c>references</c> name.</summary>
@@ -63,7 +72,8 @@ public sealed class ProjectBoundaries
     {
         var byModule = new Dictionary<string, Project>(StringComparer.Ordinal);
         for (var i = 0; i < modules.Count && paths is not null && i < paths.Count; i++)
-            if (ProjectOf(paths[i]) is { } project && !byModule.ContainsKey(modules[i].Name))
+            if (ProjectOf(paths[i]) is { } project
+                && (!byModule.TryGetValue(modules[i].Name, out var known) || (project == Projects[0] && known != Projects[0])))
                 byModule[modules[i].Name] = project;
         return byModule;
     }

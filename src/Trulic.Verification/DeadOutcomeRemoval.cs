@@ -20,8 +20,9 @@ public static class DeadOutcomeRemoval
         Compiler.Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? paths = null,
         string? configDirectory = null,
+        ProjectBoundaries? projects = null,
         CancellationToken cancellationToken = default) =>
-        Rewrite(sources, config, paths, configDirectory, cancellationToken, out _);
+        Rewrite(sources, config, paths, configDirectory, cancellationToken, out _, projects);
 
     internal static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
@@ -29,7 +30,8 @@ public static class DeadOutcomeRemoval
         IReadOnlyList<string>? paths,
         string? configDirectory,
         CancellationToken cancellationToken,
-        out int runs)
+        out int runs,
+        ProjectBoundaries? projects = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         runs = 0;
@@ -41,7 +43,7 @@ public static class DeadOutcomeRemoval
         var refused = new HashSet<(int Source, string Text)>();
         while (true)
         {
-            if (Analyze(current, config, paths, configDirectory) is not { } baseline
+            if (Analyze(current, config, paths, configDirectory, projects) is not { } baseline
                 || baseline.Errors > 0)
                 break;
             var findings = DeadOutcomeRule.Run(baseline.Analysis.Modules, cancellationToken: cancellationToken).Findings;
@@ -68,7 +70,7 @@ public static class DeadOutcomeRemoval
                     if (output.Length >= current[index].Length || !refused.Add((index, output))) continue;
                     var trial = current.ToList();
                     trial[index] = output;
-                    if (Analyze(trial, config, paths, configDirectory) is not { } after
+                    if (Analyze(trial, config, paths, configDirectory, projects) is not { } after
                         || after.Errors > 0)
                         continue;
                     current[index] = output;
@@ -96,7 +98,8 @@ public static class DeadOutcomeRemoval
         List<string> sources,
         Compiler.Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? paths,
-        string? configDirectory)
+        string? configDirectory,
+        ProjectBoundaries? projects)
     {
         var modules = new List<ModuleDecl>();
         foreach (var source in sources)
@@ -106,7 +109,7 @@ public static class DeadOutcomeRemoval
                 return null;
             modules.Add(module);
         }
-        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
+        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
         if (analysis.Modules.Count != sources.Count)
             return null;
         return new Analyzed(analysis, RejectedFor(analysis.Diagnostics, config));

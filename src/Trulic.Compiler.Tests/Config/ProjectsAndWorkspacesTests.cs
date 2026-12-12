@@ -128,7 +128,8 @@ public sealed class ProjectsAndWorkspacesTests : IDisposable
     [Theory]
     [InlineData("""{ "projects": ["Billing", "Missing"] }""", "The member 'Missing' in 'CONFIG' holds no trulic.json. A member is a folder below the workspace with a trulic.json of its own.")]
     [InlineData("""{ "projects": ["Billing", "../Outside"] }""", "The member '../Outside' in 'CONFIG' is not below the workspace folder. A member is a folder below the workspace with a trulic.json of its own.")]
-    [InlineData("""{ "projects": ["Billing", "Billing/Inner"] }""", "The member 'Billing/Inner' in 'CONFIG' is inside the member 'Billing', or holds it. A member is a folder below the workspace with a trulic.json of its own.")]
+    [InlineData("""{ "projects": ["Billing", "Billing/../Billing"] }""", "The member 'Billing/../Billing' in 'CONFIG' names the folder of another member. A member is a folder below the workspace with a trulic.json of its own.")]
+    [InlineData("""{ "projects": ["Billing", "Space"] }""", "The member 'Space' in 'CONFIG' is a workspace itself. A workspace lists projects, not other workspaces.")]
     [InlineData("""{ "projects": ["Billing", "Billing"] }""", "'projects' lists the folder 'Billing' twice in 'CONFIG'.")]
     [InlineData("""{ "projects": ["Billing", "/abs"] }""", "Each 'projects' entry must be a relative folder path, such as \"src/Billing\"; \"/abs\" is not in 'CONFIG'.")]
     [InlineData("""{ "projects": ["Billing"], "references": ["Billing"] }""", "'CONFIG' lists both 'projects' and 'references'. A workspace owns no module, so it references no project: move 'references' into the member that imports from them.")]
@@ -139,6 +140,9 @@ public sealed class ProjectsAndWorkspacesTests : IDisposable
         Write("Billing/Money.trulic");
         Write("Billing/Inner/trulic.json", "{}");
         Write("Billing/Inner/X.trulic");
+        Write("Space/trulic.json", """{ "projects": ["Member"] }""");
+        Write("Space/Member/trulic.json", "{}");
+        Write("Space/Member/M.trulic");
 
         var root = TrulicRoot.Open(config);
 
@@ -186,7 +190,6 @@ public sealed class ProjectsAndWorkspacesTests : IDisposable
     [Theory]
     [InlineData("../Missing", "holds no trulic.json")]
     [InlineData(".", "is this project's own folder")]
-    [InlineData("Inner", "is inside this project, or holds it")]
     [InlineData("../Space", "is a workspace. Reference one of its members instead")]
     [InlineData("../Broken", "cannot be read: JSON parse error in")]
     public void AnInvalidReference_IsTrulic4015(string folder, string problem)
@@ -206,6 +209,68 @@ public sealed class ProjectsAndWorkspacesTests : IDisposable
         Assert.Equal(DiagnosticCodes.ConfigInvalidReference, error.Code);
         Assert.StartsWith($"The reference '{folder}' in '{app.ConfigPath}' {problem}", error.Message, StringComparison.Ordinal);
         Assert.Empty(app.References);
+    }
+
+    [Fact]
+    public void AMemberInsideAnotherMember_IsAProjectOfItsOwn_AndTheOuterMemberLeavesItsFolderAlone()
+    {
+        Write("trulic.json", """{ "projects": ["Billing", "Billing/Tax"], "namespace_prefix": "Acme" }""");
+        Write("Billing/trulic.json", "{}");
+        Write("Billing/Money.trulic");
+        Write("Billing/Tax/trulic.json", "{}");
+        Write("Billing/Tax/Rate.trulic");
+
+        var workspace = TrulicRoot.Open(Path.Combine(_root, "trulic.json"));
+        var tax = TrulicRoot.Find(Path.Combine(_root, "Billing", "Tax"))!;
+
+        Assert.Empty(workspace.Diagnostics);
+        Assert.Equal(["Billing/Money.trulic"], workspace.Members[0].Sources.Select(Relative));
+        Assert.Equal(["Billing/Tax/Rate.trulic"], workspace.Members[1].Sources.Select(Relative));
+        Assert.Empty(tax.Diagnostics);
+        Assert.Equal("Acme", tax.Config.NamespacePrefix);
+        Assert.Equal(workspace.ConfigPath, tax.WorkspaceConfigPath);
+    }
+
+    [Fact]
+    public void AMember_FoundFromItsOwnFolder_LeavesTheFolderOfAMemberInsideItAlone()
+    {
+        Write("trulic.json", """{ "projects": ["Billing", "Billing/Tax"] }""");
+        Write("Billing/trulic.json", "{}");
+        Write("Billing/Money.trulic");
+        Write("Billing/Tax/trulic.json", "{}");
+        Write("Billing/Tax/Rate.trulic");
+
+        var billing = TrulicRoot.Find(Path.Combine(_root, "Billing"))!;
+
+        Assert.Empty(billing.Diagnostics);
+        Assert.Equal(["Billing/Money.trulic"], billing.Sources.Select(Relative));
+    }
+
+    [Fact]
+    public void AProject_MayReferenceAProjectInsideIt_ThatItsExcludeLeavesAlone()
+    {
+        Write("App/trulic.json", """{ "references": ["Inner"], "exclude": ["Inner/trulic.json"] }""");
+        Write("App/Orders.trulic");
+        Write("App/Inner/trulic.json", "{}");
+        Write("App/Inner/X.trulic");
+
+        var app = TrulicRoot.Find(Path.Combine(_root, "App"))!;
+
+        Assert.Empty(app.Diagnostics);
+        Assert.Equal(["App/Orders.trulic"], app.Sources.Select(Relative));
+        Assert.Equal(["App/Inner"], app.References.Select(r => Relative(r.Project.Directory)));
+    }
+
+    [Fact]
+    public void AMemberWarning_TakesTheSeverityTheWorkspaceGivesIt()
+    {
+        Write("trulic.json", """{ "projects": ["Billing"], "diagnostics": { "TRULIC4012": "none" } }""");
+        Write("Billing/trulic.json", """{ "docs": { "formats": [] } }""");
+        Write("Billing/Money.trulic");
+
+        var billing = TrulicRoot.Find(Path.Combine(_root, "Billing"))!;
+
+        Assert.DoesNotContain(billing.Diagnostics, d => d.Code == DiagnosticCodes.ConfigDocsWithoutIndex);
     }
 
     [Fact]

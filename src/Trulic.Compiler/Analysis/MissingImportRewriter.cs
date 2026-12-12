@@ -18,10 +18,11 @@ public static class MissingImportRewriter
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
-        string? configDirectory = null)
+        string? configDirectory = null,
+        ProjectBoundaries? projects = null)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
-        var (current, applied) = SourceRewriteSupport.IterateToFixpoint(sources, s => Pass(s, config, paths, configDirectory));
+        var (current, applied) = SourceRewriteSupport.IterateToFixpoint(sources, s => Pass(s, config, paths, configDirectory, projects));
         return [.. current.Select((output, i) => new RewriteResult(output, applied[i]))];
     }
 
@@ -69,20 +70,30 @@ public static class MissingImportRewriter
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? paths,
-        string? configDirectory)
+        string? configDirectory,
+        ProjectBoundaries? projects)
     {
         if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
             return sources.Select(s => (s, 0)).ToList();
 
-        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
+        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
+        // Across projects, an import reaches only the importer's own project and the projects it references.
+        var projectOf = projects?.ByModule(analysis.Modules, paths);
+        bool Importable(string from, string target) =>
+            projectOf is null
+            || !projectOf.TryGetValue(from, out var own)
+            || !projectOf.TryGetValue(target, out var other)
+            || ReferenceEquals(own, other)
+            || own.References(other);
 
         var missing = sources.Select(_ => new List<MissingImport>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
         {
             if (diagnostic.MissingImport is not { } import
                 || moduleName is null || shared.Contains(moduleName)
-                || !indexOf.TryGetValue(moduleName, out var index))
+                || !indexOf.TryGetValue(moduleName, out var index)
+                || !Importable(moduleName, import.Module))
                 continue;
             missing[index].Add(import);
         }

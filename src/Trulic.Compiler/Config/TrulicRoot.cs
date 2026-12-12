@@ -57,61 +57,64 @@ public sealed class TrulicRoot
 
     private sealed class Opener
     {
-        private readonly Dictionary<string, TrulicRoot> _opened = new(PathComparer);
+        private readonly Dictionary<string, TrulicRoot> _opened = new(ProjectFolders.Comparer);
         private readonly List<string> _opening = [];
 
-        private static StringComparer PathComparer =>
-            Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        /// <summary>The workspace a member belongs to: its file, its settings and its members' full paths.</summary>
+        private sealed record Workspace(string Path, TrulicProjectConfig Config, IReadOnlyList<string> Members);
 
         public TrulicRoot Open(string configPath)
         {
-            var directory = Path.GetDirectoryName(configPath)!;
+            var directory = System.IO.Path.GetDirectoryName(configPath)!;
             var (config, loaderDiagnostics) = TrulicProjectConfigLoader.Load(configPath);
             if (loaderDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 return new TrulicRoot(directory, configPath, config, [], loaderDiagnostics);
             return config.IsWorkspace
                 ? OpenWorkspace(directory, configPath, config, loaderDiagnostics)
-                : OpenProject(directory, configPath, config, loaderDiagnostics, workspace: FindWorkspace(directory));
+                : OpenProject(directory, configPath, config, loaderDiagnostics, FindWorkspace(directory));
         }
+
+        private static List<string> MemberDirectories(string directory, TrulicProjectConfig config) =>
+            [.. config.Projects!.Select(folder => ProjectFolders.Resolve(directory, folder)).OfType<string>()];
 
         private TrulicRoot OpenWorkspace(
             string directory, string configPath, TrulicProjectConfig config, IReadOnlyList<Diagnostic> loaderDiagnostics)
         {
             var diagnostics = loaderDiagnostics.ToList();
+            var workspace = new Workspace(configPath, config, MemberDirectories(directory, config));
             var members = new List<TrulicRoot>();
-            var memberFolders = new List<string>();
+            var claimed = new List<string>();
             foreach (var folder in config.Projects!)
             {
                 var memberDirectory = ProjectFolders.Resolve(directory, folder);
-                var memberConfig = Path.Combine(memberDirectory, TrulicProjectConfigLoader.FileName);
+                var memberConfig = memberDirectory is null ? null : System.IO.Path.Combine(memberDirectory, TrulicProjectConfigLoader.FileName);
                 string? problem = null;
-                if (TrulicSources.RelativeToRoot(directory, memberDirectory) is null)
+                if (memberDirectory is null)
+                    problem = "is not a valid path";
+                else if (ProjectFolders.SamePath(directory, memberDirectory) || !ProjectFolders.IsAtOrBelow(directory, memberDirectory))
                     problem = "is not below the workspace folder";
                 else if (!File.Exists(memberConfig))
                     problem = "holds no trulic.json";
-                else if (memberFolders.FirstOrDefault(other => ProjectFolders.IsAtOrBelow(ProjectFolders.Resolve(directory, other), memberDirectory)
-                    || ProjectFolders.IsAtOrBelow(memberDirectory, ProjectFolders.Resolve(directory, other))) is { } nested)
-                    problem = $"is inside the member '{nested}', or holds it";
+                else if (claimed.Any(other => ProjectFolders.SamePath(other, memberDirectory)))
+                    problem = "names the folder of another member";
                 if (problem is not null)
                 {
                     diagnostics.Add(Error(DiagnosticCodes.ConfigInvalidProjects,
                         $"The member '{folder}' in '{configPath}' {problem}. A member is a folder below the workspace with a trulic.json of its own."));
                     continue;
                 }
-                memberFolders.Add(folder);
-                var (memberOwn, memberDiagnostics) = TrulicProjectConfigLoader.Load(memberConfig);
+                claimed.Add(memberDirectory!);
+                var (memberOwn, memberDiagnostics) = TrulicProjectConfigLoader.Load(memberConfig!);
                 if (memberOwn.IsWorkspace)
                 {
                     diagnostics.Add(Error(DiagnosticCodes.ConfigInvalidProjects,
                         $"The member '{folder}' in '{configPath}' is a workspace itself. A workspace lists projects, not other workspaces."));
                     continue;
                 }
-                members.Add(_opened.TryGetValue(memberConfig, out var opened)
-                    ? opened
-                    : OpenProject(memberDirectory, memberConfig, memberOwn, memberDiagnostics, (configPath, config)));
+                members.Add(OpenProject(memberDirectory!, memberConfig!, memberOwn, memberDiagnostics, workspace));
             }
 
-            var scan = TrulicSources.Scan(directory, config.Exclude, configPath, memberFolders);
+            var scan = TrulicSources.Scan(directory, config.Exclude, configPath, claimed, workspace: true);
             diagnostics.AddRange(scan.Diagnostics);
             foreach (var stray in scan.Sources)
             {
@@ -126,20 +129,27 @@ public sealed class TrulicRoot
             string configPath,
             TrulicProjectConfig own,
             IReadOnlyList<Diagnostic> loaderDiagnostics,
-            (string Path, TrulicProjectConfig Config)? workspace)
+            Workspace? workspace)
         {
             if (_opened.TryGetValue(configPath, out var known))
                 return known;
-            var config = workspace is { } w ? TrulicProjectConfigLoader.Inherit(w.Config, own) : own;
-            if (loaderDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
-                return new TrulicRoot(directory, configPath, config, [], loaderDiagnostics) { WorkspaceConfigPath = workspace?.Path };
+            var config = workspace is not null ? TrulicProjectConfigLoader.Inherit(workspace.Config, own) : own;
+            // A member's own file decided its warnings' severities; the settings in effect decide them now.
+            var diagnostics = workspace is null
+                ? loaderDiagnostics.ToList()
+                : TrulicProjectConfigLoader.ApplyOverrides(loaderDiagnostics, config).ToList();
+            if (diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                return new TrulicRoot(directory, configPath, config, [], diagnostics) { WorkspaceConfigPath = workspace?.Path };
 
             _opening.Add(configPath);
-            var diagnostics = loaderDiagnostics.ToList();
             var references = OpenReferences(directory, configPath, config, diagnostics);
             _opening.RemoveAt(_opening.Count - 1);
 
-            var scan = TrulicSources.Scan(directory, config.Exclude, configPath);
+            // Members below this one belong to their own projects.
+            var claimed = workspace?.Members
+                .Where(member => !ProjectFolders.SamePath(member, directory) && ProjectFolders.IsAtOrBelow(directory, member))
+                .ToList();
+            var scan = TrulicSources.Scan(directory, config.Exclude, configPath, claimed);
             diagnostics.AddRange(scan.Diagnostics);
             var sources = scan.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ? [] : scan.Sources;
             if (scan.Sources.Count == 0 && !scan.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
@@ -177,12 +187,12 @@ public sealed class TrulicRoot
             foreach (var folder in config.References)
             {
                 var target = ProjectFolders.Resolve(directory, folder);
-                var targetConfig = Path.Combine(target, TrulicProjectConfigLoader.FileName);
+                var targetConfig = target is null ? null : System.IO.Path.Combine(target, TrulicProjectConfigLoader.FileName);
                 string? problem = null;
-                if (ProjectFolders.SamePath(target, directory))
+                if (target is null)
+                    problem = "is not a valid path";
+                else if (ProjectFolders.SamePath(target, directory))
                     problem = "is this project's own folder";
-                else if (ProjectFolders.IsAtOrBelow(directory, target) || ProjectFolders.IsAtOrBelow(target, directory))
-                    problem = "is inside this project, or holds it";
                 else if (!File.Exists(targetConfig))
                     problem = "holds no trulic.json";
                 if (problem is not null)
@@ -191,16 +201,16 @@ public sealed class TrulicRoot
                         $"The reference '{folder}' in '{configPath}' {problem}. A reference is the folder of another project."));
                     continue;
                 }
-                var cycleStart = _opening.FindIndex(p => ProjectFolders.SamePath(p, targetConfig));
+                var cycleStart = _opening.FindIndex(p => ProjectFolders.SamePath(p, targetConfig!));
                 if (cycleStart >= 0)
                 {
-                    var cycle = _opening.Skip(cycleStart).Append(targetConfig).Select(p => Path.GetFileName(Path.GetDirectoryName(p)));
+                    var cycle = _opening.Skip(cycleStart).Append(targetConfig!).Select(p => System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(p)));
                     diagnostics.Add(Error(DiagnosticCodes.ConfigReferenceCycle,
                         $"The reference '{folder}' in '{configPath}' closes a cycle: {string.Join(" -> ", cycle)}. References must not form a cycle."));
                     continue;
                 }
 
-                var project = _opened.TryGetValue(targetConfig, out var opened) ? opened : Open(targetConfig);
+                var project = _opened.TryGetValue(targetConfig!, out var opened) ? opened : Open(targetConfig!);
                 if (project.IsWorkspace)
                 {
                     diagnostics.Add(Error(DiagnosticCodes.ConfigInvalidReference,
@@ -224,26 +234,33 @@ public sealed class TrulicRoot
             return reached;
         }
 
-        private static (string Path, TrulicProjectConfig Config)? FindWorkspace(string projectDirectory)
+        private static Workspace? FindWorkspace(string projectDirectory)
         {
-            var parent = Path.GetDirectoryName(projectDirectory);
-            if (parent is null || IsCheckoutTop(projectDirectory))
-                return null;
-            var candidate = TrulicProjectConfigLoader.FindConfigFile(parent);
-            if (candidate is null)
-                return null;
-            var (config, diagnostics) = TrulicProjectConfigLoader.Load(candidate);
-            if (!config.IsWorkspace || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
-                return null;
-            var workspaceDirectory = Path.GetDirectoryName(candidate)!;
-            return config.Projects!.Any(folder => ProjectFolders.SamePath(ProjectFolders.Resolve(workspaceDirectory, folder), projectDirectory))
-                ? (candidate, config)
-                : null;
+            for (var dir = System.IO.Path.GetDirectoryName(projectDirectory); dir is not null && !IsCheckoutTop(projectDirectory);)
+            {
+                var candidate = TrulicProjectConfigLoader.FindConfigFile(dir);
+                if (candidate is null)
+                    return null;
+                var (config, diagnostics) = TrulicProjectConfigLoader.Load(candidate);
+                var candidateDirectory = System.IO.Path.GetDirectoryName(candidate)!;
+                if (config.IsWorkspace && !diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                {
+                    var members = MemberDirectories(candidateDirectory, config);
+                    return members.Any(member => ProjectFolders.SamePath(member, projectDirectory))
+                        ? new Workspace(candidate, config, members)
+                        : null;
+                }
+                // A member may sit inside another member; the workspace is further up.
+                if (IsCheckoutTop(candidateDirectory))
+                    return null;
+                dir = System.IO.Path.GetDirectoryName(candidateDirectory);
+            }
+            return null;
         }
 
         private static bool IsCheckoutTop(string directory)
         {
-            var git = Path.Combine(directory, ".git");
+            var git = System.IO.Path.Combine(directory, ".git");
             return System.IO.Directory.Exists(git) || File.Exists(git);
         }
     }

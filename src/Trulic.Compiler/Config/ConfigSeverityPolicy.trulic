@@ -117,7 +117,10 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
 /// nothing (#1276): TRULIC0001 (the generated C# does not compile),
 /// TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
 /// (a rejection outside the declared set, which emits C# that does not
-/// compile).
+/// compile). TRULIC4018 (a referenced project that does not analyze,
+/// ADR-0050) is locked too: the reference's own errors are the project's
+/// to lower, and a member that lowers the report builds on modules that
+/// do not.
 pure IsOverridable(band: Integer, code: String): Boolean
   verify "Override bands" {
     (1, "TRULIC1001") == false
@@ -146,6 +149,7 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (0, "TRULIC0001") == false
     (3, "TRULIC3004") == false
     (3, "TRULIC3012") == false
+    (4, "TRULIC4018") == false
     (3, "TRULIC3001") == true
     (3, "TRULIC3019") == true
     (3, "TRULIC3005") == true
@@ -170,6 +174,7 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (_, "TRULIC0001") => false
     (_, "TRULIC3004") => false
     (_, "TRULIC3012") => false
+    (_, "TRULIC4018") => false
     (_, _) => true
   };
 }
