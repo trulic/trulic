@@ -22,11 +22,16 @@ namespace Trulic.Lsp.Verification;
 internal sealed class LiveMutationExecutor : ILiveMutationExecutor
 {
     private readonly MutationRunner _runner;
+    private readonly bool _evaluateBaseline;
     private int _compiledBaselineLoads;
 
-    public LiveMutationExecutor(MutationRunner? runner = null)
+    /// <param name="runner">The mutation runner; a new one when null.</param>
+    /// <param name="evaluateBaseline">Whether a pure closure's baseline runs on the evaluator. Off, every baseline
+    /// compiles, as a build's does, and the run writes the outcome cache.</param>
+    public LiveMutationExecutor(MutationRunner? runner = null, bool evaluateBaseline = true)
     {
         _runner = runner ?? new MutationRunner();
+        _evaluateBaseline = evaluateBaseline;
     }
 
     public async Task<LiveMutationBatchOutput> ExecuteAsync(
@@ -214,7 +219,8 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         }
 
         string? refusal = null;
-        if (request.BoundImplFiles.Count == 0
+        if (_evaluateBaseline
+            && request.BoundImplFiles.Count == 0
             && !analysis.Modules.Any(m => m.IsExtern || m.ImplPaths.Count > 0)
             && EvaluatedMutationBaseline.Capture(
                 analysis, paths, request.RunModuleNames, request.Config, request.RootPath, out refusal, cancellationToken) is { } evaluated)

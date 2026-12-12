@@ -123,7 +123,8 @@ public class LiveEditorMutationBenchmarks : IDisposable
             evaluated: false);
 
         // Pre-populate the warm cache directory with one run of the leaf edit.
-        _ = await RunEditCaseAsync("warmup", _leafCase, _warmCacheRoot).ConfigureAwait(false);
+        // A compiled baseline writes the outcome cache, as a build does; a run over an evaluated one only reads it.
+        _ = await RunEditCaseAsync("warmup", _leafCase, _warmCacheRoot, compiledBaseline: true).ConfigureAwait(false);
         _stageRecords.Remove("warmup");
     }
 
@@ -155,7 +156,7 @@ public class LiveEditorMutationBenchmarks : IDisposable
 
     [Benchmark(Description = "Live mutation: pure leaf edit (warm cache hit, root system)")]
     public Task<int> PureLeafEdit_WarmCacheAsync() =>
-        RunEditCaseAsync(nameof(PureLeafEdit_WarmCacheAsync), _leafCase, _warmCacheRoot);
+        RunEditCaseAsync(nameof(PureLeafEdit_WarmCacheAsync), _leafCase, _warmCacheRoot, expectCacheHit: true);
 
     [Benchmark(Description = "Live mutation: cross-file pure edit with callers (root system)")]
     public async Task<int> PureCrossFileEdit_WithCallersAsync()
@@ -195,14 +196,15 @@ public class LiveEditorMutationBenchmarks : IDisposable
         return new EditCase(uri, original, edited, moduleName, declName, evaluated);
     }
 
-    private async Task<int> RunEditCaseAsync(string name, EditCase editCase, string cacheRoot)
+    private async Task<int> RunEditCaseAsync(
+        string name, EditCase editCase, string cacheRoot, bool compiledBaseline = false, bool expectCacheHit = false)
     {
         var runs = new ConcurrentQueue<LiveMutationRunRecord>();
 
         _workspace.OpenDocument(editCase.Uri, editCase.Original, version: 1);
         try
         {
-            using var executor = new CacheRootExecutor(cacheRoot);
+            using var executor = new CacheRootExecutor(cacheRoot, evaluateBaseline: !compiledBaseline);
             using var mutation = new LiveMutationCoordinator(
                 executor,
                 TimeProvider.System,
@@ -245,10 +247,18 @@ public class LiveEditorMutationBenchmarks : IDisposable
         var matching = runs.FirstOrDefault(r => r.Targets.Contains(targetFqn, StringComparer.Ordinal))
             ?? throw new InvalidOperationException($"No batch record found for {targetFqn} in '{name}'.");
 
-        if (editCase.ExpectEvaluatedBaseline == true && (!matching.EvaluatedBaseline || matching.BaselineLoadCount != 0))
+        if (expectCacheHit && matching.ExecutedRows.Count != 0)
+            throw new InvalidOperationException(
+                $"Expected every variant of '{name}' from the outcome cache, but {matching.ExecutedRows.Count} row(s) ran.");
+        if (compiledBaseline)
+        {
+            if (matching.EvaluatedBaseline)
+                throw new InvalidOperationException($"Expected a compiled baseline for '{name}'.");
+        }
+        else if (editCase.ExpectEvaluatedBaseline == true && (!matching.EvaluatedBaseline || matching.BaselineLoadCount != 0))
             throw new InvalidOperationException(
                 $"Expected the baseline of '{name}' on the Core-IR evaluator with no compile, got {matching.BaselineLoadCount} compiled baseline(s): {matching.BaselineRefusal}.");
-        if (editCase.ExpectEvaluatedBaseline == false && matching.EvaluatedBaseline)
+        else if (editCase.ExpectEvaluatedBaseline == false && matching.EvaluatedBaseline)
             throw new InvalidOperationException($"Expected a compiled baseline for the host scope of '{name}'.");
 
         _stageRecords[name] = matching;
@@ -281,9 +291,9 @@ public class LiveEditorMutationBenchmarks : IDisposable
         bool? ExpectEvaluatedBaseline);
 
     /// <summary>The real executor, with every batch's cache under one root.</summary>
-    private sealed class CacheRootExecutor(string cacheRoot) : ILiveMutationExecutor
+    private sealed class CacheRootExecutor(string cacheRoot, bool evaluateBaseline) : ILiveMutationExecutor
     {
-        private readonly LiveMutationExecutor _inner = new();
+        private readonly LiveMutationExecutor _inner = new(evaluateBaseline: evaluateBaseline);
         private readonly string _cacheRoot = cacheRoot;
 
         public Task<LiveMutationBatchOutput> ExecuteAsync(

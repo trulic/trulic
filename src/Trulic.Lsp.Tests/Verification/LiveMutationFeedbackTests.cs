@@ -728,6 +728,61 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         var batch = Assert.Single(runs, r => r.Targets.Contains("Editor.Active.Passes"));
         Assert.False(batch.EvaluatedBaseline);
         Assert.Equal(1, batch.BaselineLoadCount);
+        Assert.Equal(Policy.LiveEvidenceState.UnavailableClosureErrors, mutation.GetLiveEvidence(workspace, "Editor.Active", "Passes").State);
+    }
+
+    [Fact]
+    public async Task EvaluatedBaseline_ReadsTheOutcomeCache_AndWritesNothingToIt()
+    {
+        const string source = """
+            module Editor.Active
+
+            pure Passes(n: Integer): Boolean
+              verify "boundary" {
+                (10) == false
+                (20) == true
+              }
+            {
+              return n > 10;
+            }
+            """;
+        var activeUri = WriteFile("Active.trulic", source);
+        var configPath = Path.Combine(_root, "trulic.json");
+        var (config, _) = TrulicProjectConfigLoader.Load(configPath);
+        var workspace = new TrulicWorkspace { WorkspaceFolder = _root, ProjectConfig = config };
+        workspace.InitializeRoot(_root, config.Exclude, configPath);
+        workspace.OpenDocument(activeUri, source.ReplaceLineEndings("\n"), version: 1);
+
+        var compiledRuns = new ConcurrentQueue<LiveMutationRunRecord>();
+        using var compiled = new LiveMutationCoordinator(
+            new LiveMutationExecutor(evaluateBaseline: false), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1,
+            onBatchCompleted: compiledRuns.Enqueue);
+        compiled.Initialize(workspace);
+        var evaluatedRuns = new ConcurrentQueue<LiveMutationRunRecord>();
+        using var evaluated = new LiveMutationCoordinator(
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1,
+            onBatchCompleted: evaluatedRuns.Enqueue);
+        evaluated.Initialize(workspace);
+
+        workspace.UpdateDocument(activeUri, source.Replace("n > 10", "n > 12", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 2);
+
+        // A compiled baseline runs its variants and writes their outcomes, as a build does.
+        compiled.OnWorkspaceChanged(workspace, activeUri);
+        await AdvanceAndWaitAsync(compiled);
+        var seeding = Assert.Single(compiledRuns);
+        Assert.False(seeding.EvaluatedBaseline);
+        Assert.NotEmpty(seeding.ExecutedRows);
+        var seeded = CachedOutcomes();
+        Assert.NotEmpty(seeded);
+
+        // An evaluated baseline finds every variant there, runs no row, and adds nothing.
+        evaluated.OnWorkspaceChanged(workspace, activeUri);
+        await AdvanceAndWaitAsync(evaluated);
+        var reading = Assert.Single(evaluatedRuns);
+        Assert.True(reading.EvaluatedBaseline);
+        Assert.Empty(reading.ExecutedRows);
+        Assert.Equal(seeded, CachedOutcomes());
+        Assert.Equal(Policy.LiveEvidenceState.Current, evaluated.GetLiveEvidence(workspace, "Editor.Active", "Passes").State);
     }
 
     private string[] CachedOutcomes()
