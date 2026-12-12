@@ -662,33 +662,6 @@ public sealed class VerificationScheduler : IDisposable
             TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
-    internal async Task<WarmMutationBaseline?> CaptureMutationBaselineAsync(
-        IReadOnlySet<string>? runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken = default)
-    {
-        if (_driver is not IMutationBaselineSource source) return null;
-        using var use = BeginUse();
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
-        IMutationBaselineLease? lease;
-        await _driverLock.WaitAsync(linked.Token).ConfigureAwait(false);
-        try
-        {
-            linked.Token.ThrowIfCancellationRequested();
-            lease = source.TryAcquireWarmMutationBaselineLease(runModuleNames, configDirectory, linked.Token);
-        }
-        finally
-        {
-            _driverLock.Release();
-        }
-        if (lease is null) return null;
-        using (lease)
-        {
-            linked.Token.ThrowIfCancellationRequested();
-            return lease.Execute(linked.Token);
-        }
-    }
-
     private void ReleaseResources()
     {
         try

@@ -347,8 +347,6 @@ internal sealed class DriverPool : IDisposable
             component.Members.Select(m => (m.FilePath, m.Module)).ToList());
         var memberFiles = new HashSet<string>(
             component.Members.Select(m => m.FilePath), StringComparer.Ordinal);
-        var moduleNames = new HashSet<string>(
-            component.Members.Select(m => m.Module.Name), StringComparer.Ordinal);
         var initialImplPaths = component.Members.ToDictionary(
             m => m.FilePath, m => m.Module.ImplPaths, StringComparer.Ordinal);
         var scheduler = VerificationScheduler.Create(
@@ -364,37 +362,7 @@ internal sealed class DriverPool : IDisposable
             initialImplPaths: initialImplPaths,
             publishDecorations: _publishDecorations,
             publishResults: _publishResults);
-        return new Shard(scheduler, memberFiles, moduleNames);
-    }
-
-    internal async Task<WarmMutationBaseline?> TryCaptureMutationBaselineAsync(
-        IReadOnlySet<string> runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken = default)
-    {
-        VerificationScheduler? match = null;
-        lock (_poolLock)
-        {
-            if (_disposed != 0) return null;
-            foreach (var shard in _shards.Values)
-            {
-                if (shard.ModuleNames.IsSupersetOf(runModuleNames))
-                {
-                    match = shard.Scheduler;
-                    break;
-                }
-            }
-        }
-        if (match is null) return null;
-        try
-        {
-            return await match.CaptureMutationBaselineAsync(
-                runModuleNames, configDirectory, cancellationToken).ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException)
-        {
-            return null;
-        }
+        return new Shard(scheduler, memberFiles);
     }
 
     private void DisposeOffLock(List<VerificationScheduler> superseded)
@@ -457,6 +425,5 @@ internal sealed class DriverPool : IDisposable
 
     private sealed record Shard(
         VerificationScheduler Scheduler,
-        HashSet<string> MemberFiles,
-        HashSet<string> ModuleNames);
+        HashSet<string> MemberFiles);
 }

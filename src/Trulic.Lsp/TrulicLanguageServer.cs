@@ -89,7 +89,7 @@ public static class TrulicLanguageServer
 
                     created.Initialize(CollectWorkspaceModules(workspace));
 
-                    var createdMutation = new LiveMutationCoordinator(new LiveMutationExecutor(created));
+                    var createdMutation = new LiveMutationCoordinator(new LiveMutationExecutor());
                     createdMutation.Initialize(workspace);
                     liveMutation = createdMutation;
 

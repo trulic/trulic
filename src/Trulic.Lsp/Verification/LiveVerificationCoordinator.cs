@@ -1521,23 +1521,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
     }
 
-    internal Task<Trulic.Verification.Mutation.WarmMutationBaseline?> TryCaptureMutationBaselineAsync(
-        IReadOnlySet<string> runModuleNames,
-        string? configDirectory,
-        CancellationToken cancellationToken = default)
-    {
-        DriverPool? pool;
-        lock (_gate)
-        {
-            if (_disposed != 0)
-                return Task.FromResult<Trulic.Verification.Mutation.WarmMutationBaseline?>(null);
-            pool = _pool;
-        }
-        return pool is null
-            ? Task.FromResult<Trulic.Verification.Mutation.WarmMutationBaseline?>(null)
-            : pool.TryCaptureMutationBaselineAsync(runModuleNames, configDirectory, cancellationToken);
-    }
-
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;

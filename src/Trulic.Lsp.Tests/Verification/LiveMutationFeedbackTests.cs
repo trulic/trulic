@@ -146,7 +146,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         var runs = new ConcurrentQueue<LiveMutationRunRecord>();
         var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify),
+            new LiveMutationExecutor(),
             _time,
             TimeSpan.FromMilliseconds(200),
             maxWorkers: 1,
@@ -199,11 +199,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         var editBatches = runs.ToArray();
         Assert.NotEmpty(editBatches);
-        Assert.All(editBatches, r => Assert.True(r.UsedWarmDriver));
-        Assert.All(editBatches, r => Assert.Equal(1, r.BaselineLoadCount));
+        // The scope is pure, so its baseline rows and its variant run on the Core-IR evaluator and compile no module
+        // (ADR-0049); the rows below still come from the scope alone.
+        Assert.All(editBatches, r => Assert.True(r.EvaluatedBaseline));
+        Assert.All(editBatches, r => Assert.Equal(0, r.BaselineLoadCount));
         var activeEditBatch = Assert.Single(editBatches, r => r.Targets.Contains("Editor.Active.Passes"));
-        // The scope is pure, so its variant runs on the Core-IR evaluator and compiles no module (ADR-0049); the rows
-        // below still come from the scope alone.
+        Assert.Equal(["Editor.Active", "Editor.Caller"], activeEditBatch.BaselineModules);
         Assert.Empty(activeEditBatch.CompiledModules);
         Assert.Equal(
             [
@@ -235,8 +236,8 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         Assert.Equal(
             ["Editor.Active.Passes", "Editor.Caller.Calls"],
             callerRuns.SelectMany(r => r.Targets).OrderBy(t => t, StringComparer.Ordinal).ToArray());
-        Assert.All(callerRuns, r => Assert.True(r.UsedWarmDriver));
-        Assert.All(callerRuns, r => Assert.Equal(2, r.BaselineLoadCount));
+        Assert.All(callerRuns, r => Assert.True(r.EvaluatedBaseline));
+        Assert.All(callerRuns, r => Assert.Equal(0, r.BaselineLoadCount));
 
         // Calls has no mutation variants, so its batch compiles zero modules and runs zero variant rows.
         var callsRun = Assert.Single(callerRuns, r => r.Targets.Contains("Editor.Caller.Calls"));
@@ -403,7 +404,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         // 2. No workspace root.
         var noRootWs = new TrulicWorkspace();
         noRootWs.OpenDocument("file:///standalone.trulic", ActiveSource.ReplaceLineEndings("\n"));
-        using var noRootMut = new LiveMutationCoordinator(new LiveMutationExecutor(null), _time);
+        using var noRootMut = new LiveMutationCoordinator(new LiveMutationExecutor(), _time);
         var noRootHover = HoverProvider.GetHover(noRootWs, "file:///standalone.trulic", 3, 6, states: null, noRootMut);
         Assert.Equal(PassesHoverHead + "**Status:** mutation unavailable (no workspace root)\n", noRootHover!.Markdown);
 
@@ -479,7 +480,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         // Prime Unrelated to Current.
@@ -615,19 +616,19 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         var hostRuns = new ConcurrentQueue<LiveMutationRunRecord>();
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1,
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1,
             onBatchCompleted: hostRuns.Enqueue);
         mutation.Initialize(workspace);
 
-        // Even when the warm shard covers the entire host scope, host C# scopes
-        // MUST use the isolated fallback assembly (UsedWarmDriver == false).
+        // A scope that binds host C# compiles its own baseline; the evaluator does not run host code.
         workspace.UpdateDocument(activeUri, ActiveSource.ReplaceLineEndings("\n"), version: 2);
         await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
         mutation.OnWorkspaceChanged(workspace, activeUri);
         await AdvanceAndWaitAsync(mutation);
 
         var hostBatch = Assert.Single(hostRuns, r => r.Targets.Contains("Editor.Active.Passes"));
-        Assert.False(hostBatch.UsedWarmDriver);
+        Assert.False(hostBatch.EvaluatedBaseline);
+        Assert.NotEmpty(hostBatch.CompiledModules);
         var hover = HoverProvider.GetHover(workspace, activeUri, 3, 6, states: null, mutation);
         Assert.Equal(
             PassesHoverHead + "**Status:** mutation current (rows only): 1 variants · 1 by rows\n",
@@ -635,7 +636,50 @@ public sealed class LiveMutationFeedbackTests : IDisposable
     }
 
     [Fact]
-    public async Task StaleWarmDriver_FallsBackToCurrentSnapshot_NeverPublishesOldVerdict()
+    public async Task PureScopeTheEvaluatorRefuses_CompilesItsBaseline_AndReachesCurrent()
+    {
+        // The evaluator holds no Date, so it refuses the baseline rows of this pure scope, and the baseline compiles.
+        const string sizeInitial = """
+            module Editor.Days
+
+            pure Size(day: Date): Integer
+              verify "size" {
+                ("2026-01-02") == 2
+                ("2026-01-03") == 3
+              }
+            {
+              if (day.Day == 3) {
+                return 3;
+              }
+              return 2;
+            }
+            """;
+        var daysUri = WriteFile("Days.trulic", sizeInitial);
+        var configPath = Path.Combine(_root, "trulic.json");
+        var (config, _) = TrulicProjectConfigLoader.Load(configPath);
+        var workspace = new TrulicWorkspace { WorkspaceFolder = _root, ProjectConfig = config };
+        workspace.InitializeRoot(_root, config.Exclude, configPath);
+        workspace.OpenDocument(daysUri, sizeInitial.ReplaceLineEndings("\n"), version: 1);
+
+        var runs = new ConcurrentQueue<LiveMutationRunRecord>();
+        using var mutation = new LiveMutationCoordinator(
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1,
+            onBatchCompleted: runs.Enqueue);
+        mutation.Initialize(workspace);
+
+        workspace.UpdateDocument(daysUri, sizeInitial.Replace("day.Day == 3", "day.Day >= 3", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 2);
+        mutation.OnWorkspaceChanged(workspace, daysUri);
+        await AdvanceAndWaitAsync(mutation);
+
+        var batch = Assert.Single(runs, r => r.Targets.Contains("Editor.Days.Size"));
+        Assert.False(batch.EvaluatedBaseline);
+        Assert.Equal(1, batch.BaselineLoadCount);
+        Assert.Contains("Editor.Days", batch.CompiledModules);
+        Assert.Equal(Policy.LiveEvidenceState.Current, mutation.GetLiveEvidence(workspace, "Editor.Days", "Size").State);
+    }
+
+    [Fact]
+    public async Task EditNotYetVerifiedLive_MeasuresTheCurrentSnapshot_NeverAnOldVerdict()
     {
         // Initial source has row (10) == false which kills `>` -> `>=` for `n > 10`.
         const string killedAtTen = """
@@ -660,12 +704,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var liveVerify = new LiveVerificationCoordinator(
             new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
-        // Warm the driver at `n > 10` (where variant is killed by `(10) == false`).
+        // Live verify sees `n > 10` (where the variant is killed by `(10) == false`).
         await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
 
         var runs = new ConcurrentQueue<LiveMutationRunRecord>();
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify),
+            new LiveMutationExecutor(),
             _time,
             TimeSpan.FromMilliseconds(200),
             maxWorkers: 1,
@@ -673,8 +717,8 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         mutation.Initialize(workspace);
 
         // Edit workspace to `n > 12` (where `(10) == false` no longer kills `>` -> `>=`),
-        // WITHOUT updating liveVerify first — simulating the production race where the
-        // warm shard still holds the previous AST when the mutation idle timer fires.
+        // WITHOUT updating liveVerify first: live mutation measures the workspace snapshot, never what live
+        // verify last saw.
         var unkilledAtTwelve = killedAtTen.Replace("n > 10", "n > 12", StringComparison.Ordinal).ReplaceLineEndings("\n");
         workspace.UpdateDocument(activeUri, unkilledAtTwelve, version: 2);
         mutation.OnWorkspaceChanged(workspace, activeUri);
@@ -684,7 +728,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         Assert.Equal(
             PassesHoverHead + "**Status:** mutation current (rows only): 1 variants · 1 not told apart by rows\n",
             hover!.Markdown);
-        Assert.All(runs, r => Assert.False(r.UsedWarmDriver));
+        Assert.All(runs, r => Assert.True(r.EvaluatedBaseline));
     }
 
     [Fact]
@@ -722,7 +766,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         // Break Helper in Active without changing Passes or Caller.
@@ -753,7 +797,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         await failVerify.OnDocumentChangedAsync(failUri, failWs.GetDocumentModule(failUri)!);
 
         using var failMut = new LiveMutationCoordinator(
-            new LiveMutationExecutor(failVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         failMut.Initialize(failWs);
 
         // Never edited after Initialize — hover still reports unavailable (never omits mutation status).
@@ -825,7 +869,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         // Before any edit, build result outranks live.
@@ -919,7 +963,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         // Prime Unrelated and Active to Current.
@@ -953,7 +997,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
     }
 
     [Fact]
-    public async Task FallbackBaseline_WithNamespacePrefix_IgnoresDisconnectedModuleErrors()
+    public async Task EvaluatedBaseline_WithNamespacePrefix_IgnoresDisconnectedModuleErrors()
     {
         var (workspace, liveVerify, mutation, runs, activeUri, _, unrelatedUri) =
             CreateFixture("""{ "namespace_prefix": "MyApp" }""");
@@ -967,8 +1011,8 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         workspace.UpdateDocument(unrelatedUri, brokenUnrelated, version: 2);
         mutation.OnWorkspaceChanged(workspace, unrelatedUri);
 
-        // Edit Editor.Active.Passes: namespace_prefix forces the fallback baseline path,
-        // which MUST scope to Active+Caller and reach Current despite the disconnected error.
+        // Edit Editor.Active.Passes: the namespace prefix does not matter to the evaluator, so the baseline runs
+        // there; it MUST scope to Active+Caller and reach Current despite the disconnected error.
         workspace.UpdateDocument(activeUri, ActiveSource.ReplaceLineEndings("\n"), version: 2);
         mutation.OnWorkspaceChanged(workspace, activeUri);
         await AdvanceAndWaitAsync(mutation);
@@ -979,9 +1023,9 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             hover!.Markdown);
 
         var passesBatch = Assert.Single(runs, r => r.Targets.Contains("Editor.Active.Passes"));
-        Assert.False(passesBatch.UsedWarmDriver);
-        Assert.Equal(["Editor.Active", "Editor.Caller"], passesBatch.CompiledModules);
-        Assert.DoesNotContain("Editor.Unrelated", passesBatch.CompiledModules);
+        Assert.True(passesBatch.EvaluatedBaseline);
+        Assert.Equal(["Editor.Active", "Editor.Caller"], passesBatch.BaselineModules);
+        Assert.Empty(passesBatch.CompiledModules);
     }
 
     [Fact]
@@ -1103,7 +1147,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         workspace.UpdateDocument(activeUri, ActiveSource.ReplaceLineEndings("\n"), version: 2);
@@ -1197,7 +1241,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         // Before deletion (build-only, zero live edits): hover shows the build verdict.
@@ -1288,7 +1332,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         // Host edit 1 (bytes change) before reconcile.
@@ -1382,7 +1426,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         // Host edit 1 (before reconcile): still calls Passes.
@@ -1478,7 +1522,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
 
         // Prime CheckViaHost to Current.
@@ -1540,7 +1584,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var verification = new LiveVerificationCoordinator(publisher, configuredSeverities: () => workspace.ProjectConfig);
         verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
         using var mutation = new LiveMutationCoordinator(
-            new LiveMutationExecutor(verification), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
         await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
         await verification.OnDocumentChangedAsync(unrelatedUri, workspace.GetDocumentModule(unrelatedUri)!);

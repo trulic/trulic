@@ -252,11 +252,10 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
         using var liveVerify = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
-        // Wire the REAL LiveMutationExecutor to liveVerify + a gated IVariantExecutionStage
-        // so the batch genuinely calls liveVerify.TryCaptureMutationBaselineAsync (real
-        // _driverLock + DriverPool) before holding mid-flight inside MutationRunner.
+        // Wire the REAL LiveMutationExecutor to a gated IVariantExecutionStage so the batch captures its baseline
+        // and then holds mid-flight inside MutationRunner.
         var gatedStage = new GatedVariantStage();
-        using var executor = new LiveMutationExecutor(liveVerify, new MutationRunner(stage: gatedStage));
+        using var executor = new LiveMutationExecutor(new MutationRunner(stage: gatedStage));
         using var mutation = new LiveMutationCoordinator(executor, _time, TimeSpan.FromMilliseconds(100), maxWorkers: 1);
         mutation.Initialize(workspace);
 
@@ -264,8 +263,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
         await liveVerify.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
         mutation.OnWorkspaceChanged(workspace, uri);
 
-        // Start a real mutation batch: warm baseline capture runs through liveVerify,
-        // then variant execution pauses at gatedStage.
+        // Start a real mutation batch: the baseline is captured, then variant execution pauses at gatedStage.
         _time.Advance(TimeSpan.FromMilliseconds(100));
         await gatedStage.WaitEnteredAsync(HangGuard.Bound);
 
@@ -568,60 +566,6 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
         callA.Release(ok);
         callB.Release(ok);
         await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
-    }
-
-    [Fact]
-    public async Task InstantEditLane_ReturnsPromptly_WhileWarmBaselineRowsAreHeld()
-    {
-        var uri = WriteModule("BaselineLane.trulic", SimpleModule("Editor.BaselineLane", 10));
-        var workspace = new TrulicWorkspace();
-        workspace.InitializeRoot(_root, configPath: Path.Combine(_root, "trulic.json"));
-        workspace.OpenDocument(uri, SimpleModule("Editor.BaselineLane", 10));
-
-        var publisher = new RecordingDecorationPublisher();
-        using var liveVerify = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
-        liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
-
-        using var executor = new LiveMutationExecutor(liveVerify);
-        using var mutation = new LiveMutationCoordinator(executor, _time, TimeSpan.FromMilliseconds(100), maxWorkers: 1);
-        mutation.Initialize(workspace);
-
-        workspace.UpdateDocument(uri, SimpleModule("Editor.BaselineLane", 12), version: 2);
-        await liveVerify.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
-        mutation.OnWorkspaceChanged(workspace, uri);
-
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Trulic.Verification.IncrementalDriver.BeforeWarmBaselineRowsExecuteForTest = modules =>
-        {
-            if (!modules.Any(m => string.Equals(m.Name, "Editor.BaselineLane", StringComparison.Ordinal)))
-                return;
-            entered.TrySetResult();
-#pragma warning disable VSTHRD002 // Deterministic gate inside baseline row execution hook.
-            release.Task.Wait(HangGuard.Bound);
-#pragma warning restore VSTHRD002
-        };
-
-        try
-        {
-            _time.Advance(TimeSpan.FromMilliseconds(100));
-            await entered.Task.WaitAsync(HangGuard.Bound);
-
-            // While warm baseline rows are actively held mid-flight, instant verification
-            // MUST acquire _driverLock and complete without waiting on the baseline rows.
-            workspace.UpdateDocument(uri, SimpleModule("Editor.BaselineLane", 14), version: 3);
-            var instantTask = liveVerify.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
-            var finished = await Task.WhenAny(instantTask, Task.Delay(HangGuard.Bound));
-            Assert.True(finished == instantTask,
-                "Instant verification lane stalled while warm baseline row execution was held.");
-            await instantTask;
-        }
-        finally
-        {
-            Trulic.Verification.IncrementalDriver.BeforeWarmBaselineRowsExecuteForTest = null;
-            release.TrySetResult();
-            await mutation.WorkIdle.WaitAsync(HangGuard.Bound);
-        }
     }
 
     [Fact]
@@ -1047,9 +991,10 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             MeasuredHashes: measuredHashes,
             SkippedDeclarations: new HashSet<string>(StringComparer.Ordinal),
             BaselineHostStamps: request.InitialHostStamps,
-            BaselineLoadCount: 1,
-            UsedWarmDriver: true,
-            CompiledModules: request.RunModuleNames.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            BaselineLoadCount: 0,
+            EvaluatedBaseline: true,
+            BaselineModules: request.RunModuleNames.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            CompiledModules: [],
             ExecutedRows: [],
             VariantExecutedRowCount: 0,
             Timings: new LiveMutationStageTimings(0, 0, 0, 0, 0, 0, 0, 0));
