@@ -1,0 +1,21 @@
+module Orders.Totals
+
+import Billing.Prices
+import Tax.Rates
+
+rationale {
+  The top project of the references fixture. It references Billing and Tax,
+  and reaches Core only through Billing.
+}
+
+/// What a customer owes for an order.
+pure Due(total: Integer): Integer
+  verify "A small order owes the fee" {
+    (99) == 104
+  }
+  verify "A large order owes the tax" {
+    (100) == 110
+  }
+{
+  return Charge(total) + Levy(total);
+}

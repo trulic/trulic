@@ -198,41 +198,10 @@ public static class VerifyRunner
             parsedModules = analysis.Modules.ToList();
             if (projects is not null)
             {
-                // A module belongs to the project whose folder holds its file; an own module keeps a name a
-                // reference shares, so a clash between them is reported here.
-                var ownNames = new HashSet<string>(StringComparer.Ordinal);
-                for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
-                {
-                    var names = new[] { parsedModules[i].Name, written[i].Name };
-                    if (ReferenceOf(absolutePaths[i]) is null)
-                        ownNames.UnionWith(names);
-                    else
-                    {
-                        referenceModules.Add(parsedModules[i].Name);
-                        referenceNames.UnionWith(names);
-                    }
-                }
-                referenceModules.ExceptWith(ownNames);
-                referenceNames.ExceptWith(ownNames);
-
-                // Two referenced projects that declare one module name: each analyzes clean on its own, so only
-                // this compile, which reads both, can see the clash.
-                foreach (var clash in Enumerable.Range(0, Math.Min(parsedModules.Count, absolutePaths.Count))
-                    .Where(i => referenceModules.Contains(parsedModules[i].Name))
-                    .GroupBy(i => parsedModules[i].Name, StringComparer.Ordinal)
-                    .Select(group => (Name: group.Key, Projects: group.Select(i => ReferenceOf(absolutePaths[i])!.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList()))
-                    .Where(clash => clash.Projects.Count > 1)
-                    .OrderBy(clash => clash.Name, StringComparer.Ordinal))
-                {
-                    AddDiagnostics(null, [new CompilerDiagnostic(
-                        DiagnosticCodes.DuplicateModule,
-                        $"Module '{clash.Name}' is declared by the referenced projects {string.Join(" and ", clash.Projects.Select(p => $"'{p}'"))}. Module names must be unique across the projects a compile reads",
-                        DiagnosticSeverity.Error,
-                        new SourceLocation(0, 0))
-                    {
-                        Help = "rename the module in one of the projects",
-                    }]);
-                }
+                var ownership = ReferenceAnalysis.Own(projects, written, parsedModules, absolutePaths);
+                referenceModules.UnionWith(ownership.ReferenceModules);
+                referenceNames.UnionWith(ownership.ReferenceNames);
+                AddDiagnostics(null, ownership.Clashes);
             }
             for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
                 if (ReferenceOf(absolutePaths[i]) is null)
@@ -278,7 +247,7 @@ public static class VerifyRunner
                 .Select(d => (failedReferences[0], d)));
         }
         AddDiagnostics(null, fragment.Diagnostics.Except(referenceBuildErrors.Select(found => found.Diagnostic)));
-        AddAttributedDiagnostics(ReferenceFailures(referenceBuildErrors.Select(found =>
+        AddAttributedDiagnostics(ReferenceAnalysis.Failures(referenceBuildErrors.Select(found =>
             (found.Project!, found.Diagnostic.SourceFile, found.Diagnostic))));
         if (!fragment.Executed || HasErrors(diagnostics, config))
             return MakeRun(Array.Empty<VerificationResult>());
@@ -364,81 +333,19 @@ public static class VerifyRunner
         return MakeRun(results);
     }
 
-    /// <summary>Each referenced project analyzed as its own compile would: with its own settings and only the
-    /// projects it reaches. One error per project that does not analyze clean.</summary>
+    /// <summary>Each referenced project analyzed as its own compile would, and the host implementation files its
+    /// own build requires. One error per project that does not analyze clean.</summary>
     internal static IEnumerable<ModuleDiagnostic> ReferenceFailures(
-        ProjectBoundaries projects, IReadOnlyList<ParsedSource> sources, CancellationToken cancellationToken)
-    {
-        var findings = new List<(ProjectBoundaries.Project, string?, CompilerDiagnostic)>();
-        foreach (var reference in projects.Projects.Skip(1))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var scope = projects.SeenFrom(reference);
-            var modules = new List<ModuleDecl>();
-            var paths = new List<string>();
-            foreach (var (path, module, fileDiagnostics) in sources)
+        ProjectBoundaries projects, IReadOnlyList<ParsedSource> sources, CancellationToken cancellationToken) =>
+        ReferenceAnalysis.Failures(
+            projects,
+            sources.Select(s => (s.Path, s.Module, s.Diagnostics)),
+            (modules, paths) =>
             {
-                var project = projects.ProjectOf(path);
-                if (project is null || !scope.Projects.Contains(project))
-                    continue;
-                if (ReferenceEquals(project, reference))
-                    findings.AddRange(fileDiagnostics.Select(d => (reference, (string?)path, d)));
-                if (module is null)
-                    continue;
-                modules.Add(module);
-                paths.Add(Path.GetFullPath(path));
-            }
-            if (modules.Count == 0)
-                continue;
-            var analysis = SemanticAnalyzer.Analyze(
-                modules, reference.Config, paths, reference.Directory, scope.Projects.Count > 1 ? scope : null);
-            var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
-            for (var i = 0; i < modules.Count; i++)
-                if (ReferenceEquals(projects.ProjectOf(paths[i]), reference))
-                {
-                    fileOf[modules[i].Name] = paths[i];
-                    if (i < analysis.Modules.Count)
-                        fileOf[analysis.Modules[i].Name] = paths[i];
-                }
-            foreach (var md in analysis.ModuleDiagnostics)
-                if (md.ModuleName is not null && fileOf.TryGetValue(md.ModuleName, out var file))
-                    findings.Add((reference, file, md.Diagnostic));
-
-            // A host implementation file the reference names must exist, as its own build requires.
-            var own = Enumerable.Range(0, modules.Count).Where(i => ReferenceEquals(projects.ProjectOf(paths[i]), reference)).ToList();
-            VerificationPipeline.CollectExternImplSources(
-                [.. own.Select(i => i < analysis.Modules.Count ? analysis.Modules[i] : modules[i])],
-                [.. own.Select(i => paths[i])],
-                out var implDiagnostics, out _);
-            findings.AddRange(implDiagnostics.Select(d => (reference, d.SourceFile, d)));
-        }
-        return ReferenceFailures(findings);
-    }
-
-    /// <summary>One error per referenced project whose findings hold an error under its own settings.</summary>
-    private static IEnumerable<ModuleDiagnostic> ReferenceFailures(
-        IEnumerable<(ProjectBoundaries.Project Project, string? File, CompilerDiagnostic Diagnostic)> findings)
-    {
-        foreach (var group in findings.GroupBy(f => f.Project))
-        {
-            var errors = group
-                .Where(f => Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(f.Diagnostic, group.Key.Config, out var kept)
-                    && kept.Severity == DiagnosticSeverity.Error)
-                .ToList();
-            if (errors.Count == 0)
-                continue;
-            var (_, file, first) = errors[0];
-            var at = file is null ? "" : $"{Path.GetRelativePath(group.Key.Directory, file)}:{first.Location.Line}:{first.Location.Column}: ";
-            yield return new ModuleDiagnostic(null, new CompilerDiagnostic(
-                DiagnosticCodes.ReferenceDoesNotAnalyze,
-                $"The referenced project '{group.Key.Name}' does not analyze clean ({errors.Count} error(s)); the first is {at}{first.Code}: {first.Message}",
-                DiagnosticSeverity.Error,
-                new SourceLocation(0, 0))
-            {
-                Help = $"run `trulic compile` in '{group.Key.Directory}' and fix its errors",
-            });
-        }
-    }
+                VerificationPipeline.CollectExternImplSources(modules, paths, out var implDiagnostics, out _);
+                return implDiagnostics.Select(d => (d.SourceFile, (CompilerDiagnostic)d));
+            },
+            cancellationToken);
 
     internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(
         ModuleVcGenerator.Output output,

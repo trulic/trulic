@@ -1,0 +1,4 @@
+{
+  "projects": ["Core", "Billing", "Tax", "Orders"],
+  "namespace_prefix": "Acme"
+}

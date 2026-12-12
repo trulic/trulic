@@ -244,6 +244,7 @@ TRULIC4016	ConfigReferenceCycle
 TRULIC4017	ConfigInvalidProjects
 TRULIC4018	ReferenceDoesNotAnalyze
 TRULIC4019	SourceOutsideWorkspaceMember
+TRULIC4020	ProjectReferenceMismatch
 TRULIC5001	RenameBuiltInSymbol
 TRULIC5002	RenameOutsideWorkspace
 TRULIC5003	RenameInformationalSymbol

@@ -241,7 +241,7 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 920 outcomes · 917 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 900; mutation: 1041 variants · 953 by rows · 7 by defect · 49 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 921 outcomes · 918 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 901; mutation: 1042 variants · 954 by rows · 7 by defect · 49 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -6888,7 +6888,9 @@ TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
 compile). TRULIC4018 (a referenced project that does not analyze,
 ADR-0050) is locked too: the reference's own errors are the project's
 to lower, and a member that lowers the report builds on modules that
-do not.</p>
+do not. So is TRULIC4020 ('references' and the .csproj's
+&lt;ProjectReference&gt; items disagree): a build that lowers it compiles
+another set of modules than <code>trulic compile</code>.</p>
 <p><strong>Rule:</strong> decision table</p>
 <table>
 <thead>
@@ -6910,7 +6912,8 @@ do not.</p>
 <tr><td><code>_</code></td><td><code>"TRULIC3004"</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/25">"Override bands", row 25</a></td></tr>
 <tr><td><code>_</code></td><td><code>"TRULIC3012"</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/26">"Override bands", row 26</a></td></tr>
 <tr><td><code>_</code></td><td><code>"TRULIC4018"</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/27">"Override bands", row 27</a></td></tr>
-<tr><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/28">"Override bands", row 28</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/29">"Override bands", row 29</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/30">"Override bands", row 30</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/31">"Override bands", row 31</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/32">"Override bands", row 32</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/33">"Override bands", row 33</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/34">"Override bands", row 34</a></td></tr>
+<tr><td><code>_</code></td><td><code>"TRULIC4020"</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/28">"Override bands", row 28</a></td></tr>
+<tr><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/29">"Override bands", row 29</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/30">"Override bands", row 30</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/31">"Override bands", row 31</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/32">"Override bands", row 32</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/33">"Override bands", row 33</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/34">"Override bands", row 34</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/35">"Override bands", row 35</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -6944,18 +6947,19 @@ do not.</p>
 <li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/25"></a><code>(3, "TRULIC3004")</code> == false</li>
 <li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/26"></a><code>(3, "TRULIC3012")</code> == false</li>
 <li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/27"></a><code>(4, "TRULIC4018")</code> == false</li>
-<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/28"></a><code>(3, "TRULIC3001")</code> == true</li>
-<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/29"></a><code>(3, "TRULIC3019")</code> == true</li>
-<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/30"></a><code>(3, "TRULIC3005")</code> == true</li>
-<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/31"></a><code>(3, "TRULIC3018")</code> == true</li>
-<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/32"></a><code>(3, "TRULIC3025")</code> == true</li>
-<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/33"></a><code>(6, "TRULIC6006")</code> == true</li>
-<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/34"></a><code>(9, "TRULIC9001")</code> == true</li>
+<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/28"></a><code>(4, "TRULIC4020")</code> == false</li>
+<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/29"></a><code>(3, "TRULIC3001")</code> == true</li>
+<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/30"></a><code>(3, "TRULIC3019")</code> == true</li>
+<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/31"></a><code>(3, "TRULIC3005")</code> == true</li>
+<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/32"></a><code>(3, "TRULIC3018")</code> == true</li>
+<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/33"></a><code>(3, "TRULIC3025")</code> == true</li>
+<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/34"></a><code>(6, "TRULIC6006")</code> == true</li>
+<li><a id="m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/IsOverridable/verify/1/row/35"></a><code>(9, "TRULIC9001")</code> == true</li>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 16 outcomes · 16 by rows · CC 16</p>
-<p><strong>Mutation:</strong> 16 variants · 16 by rows</p>
+<p><strong>Evidence:</strong> 17 outcomes · 17 by rows · CC 17</p>
+<p><strong>Mutation:</strong> 17 variants · 17 by rows</p>
 </div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity" data-name="configseverity">
@@ -7000,8 +7004,8 @@ anything else adjusts its severity.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 26 outcomes · 26 by rows · CC 26</p>
-<p><strong>Mutation:</strong> 23 variants · 23 by rows</p>
+<p><strong>Evidence:</strong> 27 outcomes · 27 by rows · CC 27</p>
+<p><strong>Mutation:</strong> 24 variants · 24 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

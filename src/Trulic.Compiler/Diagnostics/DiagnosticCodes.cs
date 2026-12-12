@@ -473,6 +473,8 @@ public static class DiagnosticCodes
 
     public const string SourceOutsideWorkspaceMember = "TRULIC4019";
 
+    public const string ProjectReferenceMismatch = "TRULIC4020";
+
     public const string RenameBuiltInSymbol = "TRULIC5001";
 
     public const string RenameOutsideWorkspace = "TRULIC5002";

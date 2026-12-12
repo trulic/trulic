@@ -41,54 +41,43 @@ public static class TrulicSources
     }
 
     /// <summary>The sources under a root. <paramref name="claimed"/> are the full paths of folders a workspace
-    /// gives to other projects, which the scan leaves alone; <paramref name="workspace"/> when the root is one.</summary>
+    /// gives to other projects, which the scan leaves alone; <paramref name="workspace"/> when the root is one.
+    /// <paramref name="files"/> is where the scan looks: the disk unless a build gives the files.</summary>
     public static SourceScan Scan(
         string rootDirectory, IReadOnlyList<SourceGlob> exclude, string? configPath,
-        IReadOnlyList<string>? claimed = null, bool workspace = false)
+        IReadOnlyList<string>? claimed = null, bool workspace = false, TrulicFiles? files = null)
     {
+        files ??= TrulicFiles.Disk;
         var root = Path.GetFullPath(rootDirectory);
         var sources = new List<(string Relative, string Full)>();
         var nestedConfigs = new List<string>();
         var matched = new HashSet<SourceGlob>();
 
-        var pending = new Stack<(DirectoryInfo Directory, string Relative)>();
-        pending.Push((new DirectoryInfo(root), ""));
+        var pending = new Stack<(string Directory, string Relative)>();
+        pending.Push((root, ""));
         while (pending.Count > 0)
         {
             var (directory, relative) = pending.Pop();
-            if (relative.Length > 0 && claimed is not null && claimed.Any(folder => ProjectFolders.SamePath(folder, directory.FullName)))
+            if (relative.Length > 0 && claimed is not null && claimed.Any(folder => ProjectFolders.SamePath(folder, directory)))
                 continue;
             if (relative.Length > 0)
             {
                 var config = relative + "/" + TrulicProjectConfigLoader.FileName;
                 var claimedBy = exclude.Where(glob => glob.IsMatch(config)).ToList();
-                if (claimedBy.Count > 0 && File.Exists(Path.Combine(directory.FullName, TrulicProjectConfigLoader.FileName)))
+                if (claimedBy.Count > 0 && files.ConfigExists(Path.Combine(directory, TrulicProjectConfigLoader.FileName)))
                 {
                     matched.UnionWith(claimedBy);
                     continue;
                 }
             }
 
-            FileSystemInfo[] entries;
-            try
-            {
-                entries = directory.GetFileSystemInfos();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            foreach (var entry in entries)
+            foreach (var entry in files.EntriesOf(directory))
             {
                 var path = relative.Length == 0 ? entry.Name : relative + "/" + entry.Name;
-                if (entry is DirectoryInfo child)
+                if (entry.IsDirectory)
                 {
-                    if (!SkippedDirectories.Contains(child.Name)
-                        && (child.Attributes & FileAttributes.ReparsePoint) == 0)
-                    {
-                        pending.Push((child, path));
-                    }
+                    if (!SkippedDirectories.Contains(entry.Name))
+                        pending.Push((entry.FullName, path));
                     continue;
                 }
 
@@ -114,7 +103,8 @@ public static class TrulicSources
         var configName = configPath ?? Path.Combine(root, TrulicProjectConfigLoader.FileName);
         if (configPath is null)
             nestedConfigs.Clear();
-        foreach (var glob in exclude.Where(g => !matched.Contains(g)))
+        var judgesGlobs = files.HoldsEveryFileUnder(root);
+        foreach (var glob in exclude.Where(g => judgesGlobs && !matched.Contains(g)))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConfigInvalidExclude,

@@ -976,7 +976,8 @@ public static class TrulicProjectConfigLoader
         return false;
     }
 
-    private static bool IsOverridable(string code)
+    /// <summary>Whether a <c>diagnostics</c> entry may change the severity of <paramref name="code"/>.</summary>
+    public static bool IsOverridable(string code)
     {
         var band = code.StartsWith("TRULIC", StringComparison.Ordinal)
             && code.Length > 6 && code[6] >= '0' && code[6] <= '9'

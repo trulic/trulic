@@ -21,6 +21,18 @@
     default settings and warns (TRULIC4011, which NoWarn silences); a
     trulic.json below the project folder never stands in for it, and the
     generator reads the SDK's ProjectDir to tell the two apart.
+
+    Projects and references (ADR-0050): when the project folder holds its own
+    trulic.json, the .csproj is one Trulic project, which the generator opens
+    by the rules the CLI uses. The _TrulicReferenceInputs target then adds
+    the .trulic files and trulic.json of each Trulic project the .csproj
+    reaches through <ProjectReference> items (GetTrulicReferenceFolders), so
+    the generator reads their modules to resolve names and emits none of
+    them. It passes the
+    direct references in TrulicProjectReferences, and the generator reports
+    TRULIC4020 where they and 'references' disagree. The target also adds up
+    to three trulic.json files above each of these folders, so a member
+    finds the workspace that lists it and inherits its settings.
   -->
   <PropertyGroup>
     <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
@@ -41,6 +53,8 @@
 
   <ItemGroup>
     <CompilerVisibleProperty Include="TrulicProductionEmit" />
+    <CompilerVisibleProperty Include="TrulicProjectReferences" />
+    <CompilerVisibleProperty Include="EnableDefaultTrulicItems" />
     <AdditionalFiles Include="$(_TrulicConfigDirectory)/trulic.json" Condition="'$(_TrulicConfigDirectory)' != ''" />
     <AdditionalFiles Include="**/*.trulic"
                      Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"
@@ -51,4 +65,95 @@
                      Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"
                      Condition="'$(EnableDefaultTrulicItems)' == 'true'" />
   </ItemGroup>
+
+  <!-- The folders of the Trulic projects this project reaches through its
+       <ProjectReference> items: each one whose folder holds a trulic.json,
+       and what that project reaches in turn. It asks each referenced project
+       for its own, so it also works with DisableTransitiveProjectReferences;
+       _TrulicReferenceInputs adds the SDK's transitive references too, for a
+       reference without these props or with per-framework references. -->
+  <Target Name="GetTrulicReferenceFolders" Returns="@(_TrulicReachedFolder)">
+    <ItemGroup>
+      <_TrulicTransitiveReference Include="@(_TransitiveProjectReferences->'%(FullPath)')" />
+      <_TrulicDirectProject Include="@(ProjectReference->'%(FullPath)')" Exclude="@(_TrulicTransitiveReference)"
+                            Condition="Exists('%(RootDir)%(Directory)trulic.json')" />
+    </ItemGroup>
+    <MSBuild Projects="@(_TrulicDirectProject)"
+             Targets="GetTrulicReferenceFolders"
+             SkipNonexistentTargets="true"
+             RemoveProperties="TargetFramework;RuntimeIdentifier"
+             Condition="'@(_TrulicDirectProject)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_TrulicReachedFolder" />
+    </MSBuild>
+    <ItemGroup>
+      <_TrulicReachedFolder Include="@(_TrulicDirectProject->'%(RootDir)%(Directory)')" />
+    </ItemGroup>
+  </Target>
+
+  <!-- After the SDK resolves the project references, and before the
+       editorconfig the generator reads its properties from is written. -->
+  <Target Name="_TrulicReferenceInputs"
+          AfterTargets="ResolveProjectReferences"
+          DependsOnTargets="GetTrulicReferenceFolders"
+          Condition="'$(_TrulicConfigDirectory)' != ''">
+    <PropertyGroup>
+      <_TrulicIsProject Condition="Exists('$(MSBuildProjectDirectory)/trulic.json')">true</_TrulicIsProject>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_TrulicIsProject)' == 'true'">
+      <_TrulicReachedFolder Include="@(ProjectReference->'%(RootDir)%(Directory)')"
+                            Condition="Exists('%(RootDir)%(Directory)trulic.json')" />
+      <_TrulicDirectReference Include="@(ProjectReference->'%(FullPath)')" Exclude="@(_TrulicTransitiveReference)" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_TrulicReachedFolder)" Condition="'$(_TrulicIsProject)' == 'true'">
+      <Output TaskParameter="Filtered" ItemName="_TrulicReferenceFolder" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <_TrulicConfigFolder Include="$(_TrulicConfigDirectory)/;@(_TrulicReferenceFolder)" />
+      <_TrulicConfigFolder Update="@(_TrulicConfigFolder)"
+                           Above1="$([MSBuild]::GetDirectoryNameOfFileAbove('%(_TrulicConfigFolder.Identity)..', 'trulic.json'))" />
+      <_TrulicConfigFolder Update="@(_TrulicConfigFolder)" Condition="'%(_TrulicConfigFolder.Above1)' != ''"
+                           Above2="$([MSBuild]::GetDirectoryNameOfFileAbove('%(_TrulicConfigFolder.Above1)/..', 'trulic.json'))" />
+      <_TrulicConfigFolder Update="@(_TrulicConfigFolder)" Condition="'%(_TrulicConfigFolder.Above2)' != ''"
+                           Above3="$([MSBuild]::GetDirectoryNameOfFileAbove('%(_TrulicConfigFolder.Above2)/..', 'trulic.json'))" />
+      <!-- An empty batch would glob this project's own folder. -->
+      <_TrulicInput Include="%(_TrulicReferenceFolder.Identity)**/*.trulic;%(_TrulicReferenceFolder.Identity)**/trulic.json"
+                    Exclude="%(_TrulicReferenceFolder.Identity)**/bin/**;%(_TrulicReferenceFolder.Identity)**/obj/**;%(_TrulicReferenceFolder.Identity)**/.git/**;%(_TrulicReferenceFolder.Identity)**/node_modules/**"
+                    Condition="'%(_TrulicReferenceFolder.Identity)' != ''" />
+      <_TrulicInput Include="%(_TrulicConfigFolder.Above1)/trulic.json" Condition="'%(_TrulicConfigFolder.Above1)' != ''" />
+      <_TrulicInput Include="%(_TrulicConfigFolder.Above2)/trulic.json" Condition="'%(_TrulicConfigFolder.Above2)' != ''" />
+      <_TrulicInput Include="%(_TrulicConfigFolder.Above3)/trulic.json" Condition="'%(_TrulicConfigFolder.Above3)' != ''" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_TrulicInput)">
+      <Output TaskParameter="Filtered" ItemName="_TrulicUniqueInput" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <AdditionalFiles Include="@(_TrulicUniqueInput)" Exclude="@(AdditionalFiles)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <!-- '|', not ';': the generator reads this from an editorconfig, where ';' starts a comment. -->
+      <TrulicProjectReferences Condition="'$(_TrulicIsProject)' == 'true'">@(_TrulicDirectReference->'%(RootDir)%(Directory)', '|')</TrulicProjectReferences>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Every build that imports these props, with or without a trulic.json. -->
+  <Target Name="_TrulicInputsHash" AfterTargets="ResolveProjectReferences">
+    <!-- CoreCompile reruns when an input file changes, but not when one is
+         added or deleted. A hash of the input paths makes a changed set an
+         input too, so a deleted module of a reference fails the next build. -->
+    <ItemGroup>
+      <_TrulicCompileInput Include="@(AdditionalFiles->'%(FullPath)')"
+                           Condition="'%(Extension)' == '.trulic' or '%(Filename)%(Extension)' == 'trulic.json'" />
+    </ItemGroup>
+    <Hash ItemsToHash="@(_TrulicCompileInput)">
+      <Output TaskParameter="HashResult" PropertyName="_TrulicInputsHash" />
+    </Hash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)$(MSBuildProjectFile).TrulicInputs.cache"
+                      Lines="$(_TrulicInputsHash)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <CustomAdditionalCompileInputs Include="$(IntermediateOutputPath)$(MSBuildProjectFile).TrulicInputs.cache" />
+      <FileWrites Include="$(IntermediateOutputPath)$(MSBuildProjectFile).TrulicInputs.cache" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -40,7 +40,8 @@ describe("trulic.json diagnostics severity overrides", () => {
   //  - TRULIC3002 (contract obligations), TRULIC3011 (extern purity gate),
   //    TRULIC3020 (unproven alias landing), TRULIC3021 (a proven landing
   //    that threw), TRULIC3024 (Z3 and the run disagree, #1049) and
-  //    TRULIC4018 (a referenced project does not analyze, ADR-0050) are
+  //    TRULIC4018 (a referenced project does not analyze, ADR-0050) and
+  //    TRULIC4020 (references and the ProjectReference items disagree) are
   //    locked;
   //  - everything else (verification, config, refactoring, formatting) is open.
   const cases: ReadonlyArray<{ code: string; overridable: boolean }> = [
@@ -69,6 +70,7 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC3006", overridable: true }, // verification — open
     { code: "TRULIC4007", overridable: true }, // config — open
     { code: "TRULIC4018", overridable: false }, // a referenced project does not analyze — locked (ADR-0050)
+    { code: "TRULIC4020", overridable: false }, // references and ProjectReference items disagree — locked (ADR-0050)
     { code: "TRULIC6001", overridable: true }, // refactoring suggestion — open
     { code: "TRULIC9001", overridable: true }, // formatter — open
   ];
