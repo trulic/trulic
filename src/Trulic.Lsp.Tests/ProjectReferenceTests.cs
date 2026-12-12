@@ -371,6 +371,127 @@ public sealed class ProjectReferenceTests : IDisposable
         Assert.True(workspace.IsSourcePath(Folder("App/New.trulic")));
     }
 
+    [Fact]
+    public void ALiveRunStops_OnAnErrorAnywhereInItsProject_AndNotOnAnotherMembers()
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "App", "Other"] }""");
+        LibAndApp();
+        Write("Other/trulic.json", """{ "references": ["../Lib"] }""");
+        Write("Other/Broken.trulic", "module Other.Broken\n\nimport Lib.Money\n\ntype Id: Missing\n");
+        var (workspace, _) = Open("");
+        var rules = TrulicLanguageServer.ProjectRules(workspace);
+
+        Assert.Null(rules.Blocker([Uri("App/Orders.trulic")]));
+        Assert.NotNull(rules.Blocker([Uri("Other/Broken.trulic")]));
+
+        // A file of App that no row imports still stops App's rows, as it stops trulic compile.
+        workspace.OpenDocument(Uri("App/Draft.trulic"), "module App.Draft\n\ntype", version: 1);
+        Assert.NotNull(rules.Blocker([Uri("App/Orders.trulic")]));
+    }
+
+    [Fact]
+    public void ALiveRunStops_OnAnErrorInItsProjectsTrulicJson()
+    {
+        LibAndApp(appConfig: """{ "references": ["../Lib", "../Missing"] }""");
+        var (workspace, _) = Open("App");
+
+        Assert.Equal(DiagnosticCodes.ConfigInvalidReference, TrulicLanguageServer.ProjectRules(workspace).Blocker([Uri("App/Orders.trulic")])?.Code);
+    }
+
+    [Fact]
+    public void TheDriverMeasures_OnlyTheSourcesOfTheProjectsTheServerOwns()
+    {
+        LibAndApp(appConfig: """{ "references": ["../Lib"], "exclude": ["drafts/**"] }""");
+        var (workspace, _) = Open("App");
+        var rules = TrulicLanguageServer.ProjectRules(workspace);
+
+        Assert.True(rules.Measures(Uri("App/Orders.trulic")));
+        Assert.False(rules.Measures(Uri("Lib/Money.trulic")));
+        Assert.False(rules.Measures(Uri("App/drafts/Draft.trulic")));
+        Assert.True(TrulicLanguageServer.ProjectRules(new TrulicWorkspace()).Measures(Uri("Anywhere.trulic")));
+    }
+
+    [Fact]
+    public void AnExcludedNestedTrulicJson_LeavesItsFolderOutOfTheProject()
+    {
+        LibAndApp(appConfig: """{ "references": ["../Lib"], "exclude": ["drafts/trulic.json"] }""");
+        Write("App/drafts/trulic.json", "{}");
+        var draft = Write("App/drafts/Draft.trulic", "module App.Draft\n\ntype Note: Integer\n");
+        var (workspace, _) = Open("App");
+
+        workspace.OpenDocument(TrulicWorkspace.PathToUri(draft), File.ReadAllText(draft), version: 1);
+
+        Assert.False(workspace.IsSourcePath(draft));
+        Assert.DoesNotContain("App.Draft", workspace.CaptureAnalysisSnapshot().AnalyzedModules.Select(m => m.Name));
+    }
+
+    [Fact]
+    public void AMoveThatWouldCreateAModuleInAReference_IsRefused()
+    {
+        LibAndApp();
+        var (workspace, _) = Open("App");
+
+        var outcome = Trulic.Lsp.Refactoring.MoveEngine.Move(workspace, Uri("App/Orders.trulic"), 5, 7, "Lib.New", Uri("Lib/New.trulic"));
+
+        Assert.Equal(DiagnosticCodes.RenameOutsideWorkspace, outcome.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AReload_ClearsTheFindingsOfATrulicJsonThatLeftTheWorkspace()
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "App", "Empty"] }""");
+        LibAndApp();
+        Write("Empty/trulic.json", "{}");
+        var workspace = new TrulicWorkspace();
+        var published = new List<(string Uri, IReadOnlyList<CompilerDiagnostic> Diagnostics)>();
+        TrulicLanguageServer.ReloadProjectConfig(workspace, _root, (uri, d) => published.Add((uri, d)));
+        Assert.Contains(published, p => p.Uri == Uri("Empty/trulic.json") && p.Diagnostics.Count > 0);
+
+        File.WriteAllText(Folder("trulic.json"), """{ "projects": ["Lib", "App"], "exclude": ["Empty/**"] }""");
+        published.Clear();
+        TrulicLanguageServer.ReloadProjectConfig(workspace, _root, (uri, d) => published.Add((uri, d)));
+
+        Assert.Contains(published, p => p.Uri == Uri("Empty/trulic.json") && p.Diagnostics.Count == 0);
+    }
+
+    [Fact]
+    public void ADeletedOpenModule_SuppliesNothingOnceClosed()
+    {
+        LibAndApp();
+        var prices = Write("App/Prices.trulic", "module App.Prices\n\ntype Price: Integer\n");
+        Write("App/Uses.trulic", "module App.Uses\n\nimport App.Prices\n\ntype Due: Price\n");
+        var (workspace, _) = Open("App");
+        var uri = TrulicWorkspace.PathToUri(prices);
+        workspace.OpenDocument(uri, File.ReadAllText(prices), version: 1);
+
+        // What the watcher does for a deleted module while the server holds projects.
+        File.Delete(prices);
+        workspace.DeleteDocument(uri);
+        TrulicLanguageServer.ReloadProjectConfig(workspace, Folder("App"), (_, _) => { });
+        workspace.CloseDocument(uri);
+
+        Assert.Null(workspace.GetDocumentModule(uri));
+        Assert.Contains(workspace.GetDiagnostics(Uri("App/Uses.trulic")), d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
+
+    [Fact]
+    public async Task AReadOnlyModule_ShowsNoCodeLens()
+    {
+        LibAndApp();
+        var (workspace, _) = Open("App");
+        var handler = new TrulicCodeLensHandler(workspace, () => null);
+
+        var lenses = await handler.Handle(
+            new OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeLensParams { TextDocument = new(Uri("Lib/Money.trulic")) },
+            CancellationToken.None);
+        var own = await handler.Handle(
+            new OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeLensParams { TextDocument = new(Uri("App/Orders.trulic")) },
+            CancellationToken.None);
+
+        Assert.Empty(lenses!);
+        Assert.NotEmpty(own!);
+    }
+
     private (TrulicWorkspace Workspace, IReadOnlyList<(string ConfigUri, IReadOnlyList<CompilerDiagnostic> Diagnostics)> Published) Open(string folder)
     {
         var workspace = new TrulicWorkspace();

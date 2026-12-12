@@ -74,7 +74,7 @@ public static class TrulicLanguageServer
                         cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath,
                         collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false,
                         configuredSeverities: () => workspace.ProjectConfig,
-                        projectRules: new Trulic.Verification.DriverProjectRules(uri => !workspace.IsReadOnly(uri), workspace.ProjectBlocker));
+                        projectRules: ProjectRules(workspace));
                     coordinator = created;
 
                     created.Initialize(CollectWorkspaceModules(workspace));
@@ -188,9 +188,13 @@ public static class TrulicLanguageServer
             return null;
         }
 
+        var previous = workspace.PublishedConfigUris;
         var published = OpenFolder(workspace, workspaceFolder);
         foreach (var (configUri, diagnostics) in published)
             publishConfigDiagnostics(configUri, diagnostics);
+        // A trulic.json that left the projects keeps no finding.
+        foreach (var gone in previous.Except(published.Select(p => p.ConfigUri), StringComparer.Ordinal))
+            publishConfigDiagnostics(gone, []);
         return published.Count == 0 ? null : TrulicWorkspace.UriToPath(published[0].ConfigUri);
     }
 
@@ -199,6 +203,14 @@ public static class TrulicLanguageServer
     /// workspace, a member of one or a project with references holds each project with the projects it references;
     /// any other project holds the files under its folder.</summary>
     internal static IReadOnlyList<(string ConfigUri, IReadOnlyList<CompilerDiagnostic> Diagnostics)> OpenFolder(
+        TrulicWorkspace workspace, string? workspaceFolder)
+    {
+        var published = OpenFolderCore(workspace, workspaceFolder);
+        workspace.PublishedConfigUris = [.. published.Select(p => p.ConfigUri)];
+        return published;
+    }
+
+    private static IReadOnlyList<(string ConfigUri, IReadOnlyList<CompilerDiagnostic> Diagnostics)> OpenFolderCore(
         TrulicWorkspace workspace, string? workspaceFolder)
     {
         if (string.IsNullOrEmpty(workspaceFolder))
@@ -283,6 +295,11 @@ public static class TrulicLanguageServer
         if (codeLensRefreshSupported)
             server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
     }
+
+    /// <summary>The live driver's view of the projects: it measures only the owned projects' sources, and a
+    /// project's error stops a run of its rows.</summary>
+    internal static Trulic.Verification.DriverProjectRules ProjectRules(TrulicWorkspace workspace) =>
+        new(workspace.IsMeasured, workspace.ProjectBlocker);
 
     /// <summary>Publishes each open document, other than <paramref name="except"/>, whose analysis findings changed
     /// since the last publish.</summary>

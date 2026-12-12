@@ -25,7 +25,8 @@ public static class MoveEngine
     {
         var outcome = MoveCore(workspace, sourceUri, line, column, targetModuleName, newModuleUri);
         // A referenced project's module is read-only (ADR-0050): a move that would edit one is refused.
-        var touched = (outcome.Edits ?? []).Select(e => e.Uri).Append(sourceUri);
+        var touched = (outcome.Edits ?? []).Select(e => e.Uri).Append(sourceUri)
+            .Concat(outcome.NewFile is { } created ? [created.Uri] : []);
         return outcome.Edits is not null && touched.FirstOrDefault(workspace.IsReadOnly) is { } readOnly
             ? MoveOutcome.Refused(new RenameRefusal(
                 DiagnosticCodes.RenameOutsideWorkspace,

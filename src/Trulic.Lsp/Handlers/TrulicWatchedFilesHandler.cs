@@ -136,6 +136,9 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             // (TRULIC4019, TRULIC4014, TRULIC4015), so the projects open again.
             if (_workspace.HoldsProjects && change.Type is FileChangeType.Created or FileChangeType.Deleted)
             {
+                // An open buffer of a deleted file stays until it closes, without its disk text.
+                if (change.Type == FileChangeType.Deleted)
+                    _workspace.DeleteDocument(canonicalUri);
                 configChanged = true;
                 continue;
             }
@@ -176,6 +179,7 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         if (configChanged)
         {
             var before = _workspace.GetAllDocumentUris();
+            var heldProjects = _workspace.HoldsProjects;
             TrulicLanguageServer.ReloadProjectConfig(
                 _workspace, _workspace.WorkspaceFolder ?? _workspace.RootPath,
                 (uri, diags) => TrulicLanguageServer.PublishConfigDiagnostics(_server, uri, diags));
@@ -183,11 +187,24 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             if (coordinator is not null)
             {
                 var after = _workspace.GetAllDocumentUris();
-                foreach (var uri in before.Except(after, StringComparer.Ordinal))
-                    await coordinator.InvalidateFileAsync(uri).ConfigureAwait(false);
-                foreach (var uri in after.Except(before, StringComparer.Ordinal))
-                    await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
-                        _workspace, coordinator, uri, FileChangeType.Created).ConfigureAwait(false);
+                if (heldProjects || _workspace.HoldsProjects)
+                {
+                    // Which projects the server owns can change with no file added or removed, and a driver lists
+                    // its entries when it is built: every module leaves the verifier and enters it again.
+                    foreach (var uri in before.Union(after, StringComparer.Ordinal))
+                        await coordinator.InvalidateFileAsync(uri).ConfigureAwait(false);
+                    foreach (var uri in after)
+                        if (_workspace.GetDocumentModule(uri) is { } module)
+                            await coordinator.OnDocumentChangedAsync(uri, module, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    foreach (var uri in before.Except(after, StringComparer.Ordinal))
+                        await coordinator.InvalidateFileAsync(uri).ConfigureAwait(false);
+                    foreach (var uri in after.Except(before, StringComparer.Ordinal))
+                        await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
+                            _workspace, coordinator, uri, FileChangeType.Created).ConfigureAwait(false);
+                }
                 await coordinator.ReverifyAllAsync(cancellationToken).ConfigureAwait(false);
             }
             // The reload can move the root, and with it the progress snapshot.

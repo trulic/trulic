@@ -141,7 +141,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var severities = _configuredSeverities();
         // A finding only the project's analysis sees, such as an import across projects that references do not
         // allow, stops the run as trulic compile stops it.
-        if (_projectRules?.Blocker(pathList) is { } blocker)
+        if (_projectRules?.Blocker([.. requestedList.Select(d => d.SourceFile).Distinct(StringComparer.Ordinal)]) is { } blocker)
             return new DriverRun(diagnostics, results) { StoppedBy = blocker };
         if (!EnsureStageLoaded(moduleList, pathList, severities, diagnostics, cancellationToken))
             return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
@@ -819,7 +819,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
 /// <summary>How a driver reads modules that belong to projects (ADR-0050).</summary>
 /// <param name="Measures">False for a file of a referenced project: the driver lists no entry for it.</param>
-/// <param name="Blocker">An error of the files' projects that stops a run, or null.</param>
+/// <param name="Blocker">An error of the projects of the requested entries' files that stops a run, or null.</param>
 public sealed record DriverProjectRules(
     Func<string, bool> Measures,
     Func<IReadOnlyList<string>, CompilerDiagnostic?> Blocker);

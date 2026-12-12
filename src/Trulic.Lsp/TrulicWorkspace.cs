@@ -48,6 +48,7 @@ public sealed class TrulicWorkspace
             _symbolGraph = null;
             _projects = null;
             _referenceFailures.Clear();
+            _admitted.Clear();
             RootPath = Path.GetFullPath(rootPath);
             Exclude = exclude ?? [];
 
@@ -87,6 +88,7 @@ public sealed class TrulicWorkspace
             }
             _projects = new ProjectSet(owned, all, claimed);
             _referenceFailures.Clear();
+            _admitted.Clear();
             LoadSources(all.SelectMany(p => p.Sources));
             ReanalyzeAll();
             return [(root.ConfigPath, root.Diagnostics), .. root.Members.Select(m => (m.ConfigPath, m.Diagnostics))];
@@ -177,26 +179,65 @@ public sealed class TrulicWorkspace
         }
     }
 
-    /// <summary>The first error the project analysis found in <paramref name="uris"/>, which stops a live run of
-    /// them as it stops <c>trulic compile</c>; null when the server holds no projects.</summary>
+    /// <summary>The first error of a project that owns one of <paramref name="uris"/>: in its <c>trulic.json</c>
+    /// or in any of its modules. It stops a live run of the project's rows as it stops <c>trulic compile</c>; null
+    /// when the server holds no projects.</summary>
     public Diagnostic? ProjectBlocker(IReadOnlyList<string> uris)
     {
         lock (_gate)
         {
-            if (_projects is null)
+            if (_projects is not { } set)
                 return null;
-            foreach (var uri in uris)
+            var projects = uris.Select(UriToPath).OfType<string>()
+                .Select(path => set.ProjectAt(path)).OfType<TrulicRoot>()
+                .Where(set.Owns).Distinct().ToList();
+            foreach (var project in projects)
             {
-                if (!_documents.TryGetValue(uri, out var state))
-                    continue;
-                var config = ConfigForLocked(uri);
-                var diagnostics = config is null ? state.Diagnostics : TrulicProjectConfigLoader.ApplyOverrides(state.Diagnostics, config);
-                if (diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } error)
-                    return error;
+                if (TrulicProjectConfigLoader.ApplyOverrides(project.Diagnostics, project.Config)
+                        .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } configError)
+                    return configError;
+                foreach (var (uri, state) in _documents)
+                {
+                    if (UriToPath(uri) is not { } path || !ReferenceEquals(set.ProjectAt(path), project) || !Admits(project, path))
+                        continue;
+                    if (TrulicProjectConfigLoader.ApplyOverrides(state.Diagnostics, project.Config)
+                            .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } error)
+                        return error;
+                }
             }
             return null;
         }
     }
+
+    /// <summary>True when the server measures <paramref name="uri"/>: a source of a project it owns, or any file
+    /// when it holds no projects.</summary>
+    public bool IsMeasured(string uri)
+    {
+        lock (_gate)
+        {
+            if (_projects is not { } set)
+                return true;
+            return UriToPath(uri) is { } path && set.ProjectAt(path) is { } project && set.Owns(project) && Admits(project, path);
+        }
+    }
+
+    /// <summary>The <c>trulic.json</c> files the server last published findings for.</summary>
+    public IReadOnlyList<string> PublishedConfigUris { get; set; } = [];
+
+    /// <summary>Whether <paramref name="path"/> is a source of <paramref name="project"/> by the CLI's rules.</summary>
+    private bool Admits(TrulicRoot project, string path)
+    {
+        if (_admitted.TryGetValue(path, out var known))
+            return known;
+        var relative = TrulicSources.RelativeToRoot(project.Directory, path);
+        var admitted = relative is not null && TrulicSources.IsSource(
+            relative, project.Config.Exclude, config => File.Exists(Path.Combine(project.Directory, config)));
+        _admitted[path] = admitted;
+        return admitted;
+    }
+
+    /// <summary>Each path's answer from <see cref="Admits"/>; the projects opening again clears it.</summary>
+    private readonly Dictionary<string, bool> _admitted = new(ProjectFolders.Comparer);
 
     /// <summary>Checks the references again, after a host implementation file changed.</summary>
     public void InvalidateReferenceChecks()
@@ -242,12 +283,7 @@ public sealed class TrulicWorkspace
         lock (_gate)
         {
             if (_projects is { } set)
-            {
-                if (set.ProjectAt(Path.GetFullPath(path)) is not { } project)
-                    return false;
-                var inProject = TrulicSources.RelativeToRoot(project.Directory, path);
-                return inProject is not null && TrulicSources.IsSource(inProject, project.Config.Exclude);
-            }
+                return set.ProjectAt(Path.GetFullPath(path)) is { } project && Admits(project, Path.GetFullPath(path));
             if (RootPath is null)
                 return true;
             var relative = Trulic.Compiler.Config.TrulicSources.RelativeToRoot(RootPath, path);
@@ -672,9 +708,7 @@ public sealed class TrulicWorkspace
         foreach (var (uri, state) in _documents)
         {
             // An open file the project's source rules leave out, such as an excluded one, is read alone.
-            if (UriToPath(uri) is { } path && set.ProjectAt(path) is { } project
-                && TrulicSources.RelativeToRoot(project.Directory, path) is { } relative
-                && TrulicSources.IsSource(relative, project.Config.Exclude))
+            if (UriToPath(uri) is { } path && set.ProjectAt(path) is { } project && Admits(project, path))
             {
                 if (!byProject.TryGetValue(project.Directory, out var files))
                     byProject[project.Directory] = files = [];
