@@ -125,6 +125,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             Uri = request.TextDocument.Uri,
             Diagnostics = new Container<LspDiagnostic>(),
         });
+        PublishOthers(uri);
         return Unit.Value;
     }
 
@@ -134,7 +135,15 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         return Unit.Task;
     }
 
-    private void PublishDiagnostics(string uri) =>
+    private void PublishDiagnostics(string uri)
+    {
         TrulicLanguageServer.PublishMergedDiagnostics(
             _server, _workspace, _coordinator(), uri, _capabilities.CodeLensRefreshSupported);
+        PublishOthers(uri);
+    }
+
+    // An edit can change another file's findings, such as a reference that no longer analyzes clean.
+    private void PublishOthers(string uri) =>
+        TrulicLanguageServer.PublishChangedDiagnostics(
+            _server, _workspace, _coordinator(), except: uri, _capabilities.CodeLensRefreshSupported);
 }

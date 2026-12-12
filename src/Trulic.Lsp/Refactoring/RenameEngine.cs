@@ -49,6 +49,20 @@ public static class RenameEngine
     public static RenameOutcome Rename(
         TrulicWorkspace workspace, string uri, int line, int column, string newName)
     {
+        var outcome = RenameCore(workspace, uri, line, column, newName);
+        // A referenced project's module is read-only (ADR-0050): a rename that would edit one is refused.
+        var touched = (outcome.Edits ?? []).Select(e => e.Uri).Concat(outcome.FileRenames.Select(f => f.OldUri));
+        return touched.FirstOrDefault(workspace.IsReadOnly) is { } readOnly
+            ? RenameOutcome.Refused(new RenameRefusal(
+                DiagnosticCodes.RenameOutsideWorkspace,
+                $"Renaming '{outcome.OldName}' would edit '{readOnly}', a module of a referenced project, which is read-only.",
+                uri, line, column))
+            : outcome;
+    }
+
+    private static RenameOutcome RenameCore(
+        TrulicWorkspace workspace, string uri, int line, int column, string newName)
+    {
         var graph = workspace.GetSymbolGraph();
         var occurrence = graph.FindOccurrenceAt(uri, line, column);
         if (occurrence is null)

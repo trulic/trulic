@@ -132,6 +132,14 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 continue;
             }
 
+            // A new or deleted module can change which projects hold sources and what their trulic.json reports
+            // (TRULIC4019, TRULIC4014, TRULIC4015), so the projects open again.
+            if (_workspace.HoldsProjects && change.Type is FileChangeType.Created or FileChangeType.Deleted)
+            {
+                configChanged = true;
+                continue;
+            }
+
             switch (change.Type)
             {
                 case FileChangeType.Created:
@@ -188,6 +196,8 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         }
         else
         {
+            if (changedHostFiles.Count > 0)
+                _workspace.InvalidateReferenceChecks();
             var affectedExternUris = ResolveAffectedExternUris(changedHostFiles);
             if (coordinator is not null && affectedExternUris.Count > 0)
                 await coordinator.ReverifyHostFilesAsync(affectedExternUris, cancellationToken).ConfigureAwait(false);
@@ -200,6 +210,9 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                     checkHostStamps: affectedExternUris.Count > 0);
             }
         }
+
+        TrulicLanguageServer.PublishChangedDiagnostics(
+            _server, _workspace, coordinator, except: null, _capabilities.CodeLensRefreshSupported);
 
         if (configChanged || resultsChanged)
         {

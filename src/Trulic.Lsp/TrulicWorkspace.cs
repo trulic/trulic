@@ -77,7 +77,15 @@ public sealed class TrulicWorkspace
             foreach (var project in owned.Concat(owned.SelectMany(o => o.References.Select(r => r.Project))))
                 if (!all.Any(known => ProjectFolders.SamePath(known.Directory, project.Directory)))
                     all.Add(project);
-            _projects = new ProjectSet(owned, all);
+            // The folders of the members of each workspace the projects belong to: a file in one belongs to it.
+            var claimed = new List<string>();
+            foreach (var workspacePath in all.Select(p => p.WorkspaceConfigPath).OfType<string>().Distinct(ProjectFolders.Comparer))
+            {
+                var (workspace, _) = TrulicProjectConfigLoader.Load(workspacePath);
+                claimed.AddRange((workspace.Projects ?? [])
+                    .Select(folder => ProjectFolders.Resolve(Path.GetDirectoryName(workspacePath)!, folder)).OfType<string>());
+            }
+            _projects = new ProjectSet(owned, all, claimed);
             _referenceFailures.Clear();
             LoadSources(all.SelectMany(p => p.Sources));
             ReanalyzeAll();
@@ -127,12 +135,18 @@ public sealed class TrulicWorkspace
     /// <param name="Owned">The projects whose modules the server reports on: a workspace's members, or the one
     /// project.</param>
     /// <param name="All">The owned projects and every project they reference.</param>
-    private sealed record ProjectSet(IReadOnlyList<TrulicRoot> Owned, IReadOnlyList<TrulicRoot> All)
+    /// <param name="Claimed">The folders of every member of the workspaces these projects belong to.</param>
+    private sealed record ProjectSet(IReadOnlyList<TrulicRoot> Owned, IReadOnlyList<TrulicRoot> All, IReadOnlyList<string> Claimed)
     {
-        /// <summary>The project whose folder holds <paramref name="path"/> most closely.</summary>
-        public TrulicRoot? ProjectAt(string path) =>
-            All.Where(p => ProjectFolders.IsAtOrBelow(p.Directory, path))
-                .OrderByDescending(p => p.Directory.Length).FirstOrDefault();
+        /// <summary>The project whose folder holds <paramref name="path"/> most closely, or null when that folder is
+        /// a project the server does not hold.</summary>
+        public TrulicRoot? ProjectAt(string path)
+        {
+            var nearest = All.Select(p => p.Directory).Concat(Claimed)
+                .Where(folder => ProjectFolders.IsAtOrBelow(folder, path))
+                .OrderByDescending(folder => folder.Length).FirstOrDefault();
+            return nearest is null ? null : All.FirstOrDefault(p => ProjectFolders.SamePath(p.Directory, nearest));
+        }
 
         public TrulicRoot Same(TrulicRoot project) =>
             All.FirstOrDefault(p => ProjectFolders.SamePath(p.Directory, project.Directory)) ?? project;
@@ -151,16 +165,77 @@ public sealed class TrulicWorkspace
         }
     }
 
+    /// <summary>True when the server holds a workspace or a project with references.</summary>
+    public bool HoldsProjects
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _projects is not null;
+            }
+        }
+    }
+
+    /// <summary>The first error the project analysis found in <paramref name="uris"/>, which stops a live run of
+    /// them as it stops <c>trulic compile</c>; null when the server holds no projects.</summary>
+    public Diagnostic? ProjectBlocker(IReadOnlyList<string> uris)
+    {
+        lock (_gate)
+        {
+            if (_projects is null)
+                return null;
+            foreach (var uri in uris)
+            {
+                if (!_documents.TryGetValue(uri, out var state))
+                    continue;
+                var config = ConfigForLocked(uri);
+                var diagnostics = config is null ? state.Diagnostics : TrulicProjectConfigLoader.ApplyOverrides(state.Diagnostics, config);
+                if (diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } error)
+                    return error;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>Checks the references again, after a host implementation file changed.</summary>
+    public void InvalidateReferenceChecks()
+    {
+        lock (_gate)
+        {
+            if (_projects is null || _referenceFailures.Count == 0)
+                return;
+            _referenceFailures.Clear();
+            ReanalyzeAll();
+        }
+    }
+
+    /// <summary>The documents whose analysis findings changed since the last call.</summary>
+    public IReadOnlyList<string> TakeChangedDiagnostics()
+    {
+        lock (_gate)
+        {
+            var changed = _changedDiagnostics.ToList();
+            _changedDiagnostics.Clear();
+            return changed;
+        }
+    }
+
+    private readonly HashSet<string> _changedDiagnostics = new(StringComparer.Ordinal);
+
     /// <summary>The settings in effect for <paramref name="uri"/>: those of the project that holds it.</summary>
     public TrulicProjectConfig? ConfigFor(string uri)
     {
         lock (_gate)
         {
-            return _projects is { } set && UriToPath(uri) is { } path && set.ProjectAt(path) is { } project
-                ? project.Config
-                : _projectConfig;
+            return ConfigForLocked(uri);
         }
     }
+
+    private TrulicProjectConfig? ConfigForLocked(string uri) =>
+        _projects is { } set && UriToPath(uri) is { } path && set.ProjectAt(path) is { } project
+            ? project.Config
+            : _projectConfig;
 
     public bool IsSourcePath(string path)
     {
@@ -464,6 +539,15 @@ public sealed class TrulicWorkspace
 
     private void ReanalyzeAll()
     {
+        var before = _documents.ToDictionary(d => d.Key, d => d.Value.Diagnostics, StringComparer.Ordinal);
+        ReanalyzeAllCore();
+        foreach (var (uri, state) in _documents)
+            if (!before.TryGetValue(uri, out var previous) || !previous.SequenceEqual(state.Diagnostics))
+                _changedDiagnostics.Add(uri);
+    }
+
+    private void ReanalyzeAllCore()
+    {
         if (_projects is { } set)
         {
             ReanalyzeProjects(set);
@@ -587,7 +671,10 @@ public sealed class TrulicWorkspace
         var updated = new Dictionary<string, DocumentState>(StringComparer.Ordinal);
         foreach (var (uri, state) in _documents)
         {
-            if (UriToPath(uri) is { } path && set.ProjectAt(path) is { } project)
+            // An open file the project's source rules leave out, such as an excluded one, is read alone.
+            if (UriToPath(uri) is { } path && set.ProjectAt(path) is { } project
+                && TrulicSources.RelativeToRoot(project.Directory, path) is { } relative
+                && TrulicSources.IsSource(relative, project.Config.Exclude))
             {
                 if (!byProject.TryGetValue(project.Directory, out var files))
                     byProject[project.Directory] = files = [];
@@ -706,10 +793,10 @@ public sealed class TrulicWorkspace
                 pair.First.Uri == pair.Second.Uri && ReferenceEquals(pair.First.State.Module, pair.Second.State.Module)
                 && ReferenceEquals(pair.First.State.ParseDiagnostics, pair.Second.State.ParseDiagnostics)))
             return known.Failures;
-        var failures = ReferenceAnalysis.Failures(
+        // The CLI's check, so a reference whose host implementation file is missing fails here as there.
+        var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(
                 boundaries,
-                referenceFiles.Select(f => (f.Path, f.State.Module, f.State.ParseDiagnostics)),
-                hostChecks: null,
+                [.. referenceFiles.Select(f => new Trulic.Verification.ParsedSource(f.Path, f.State.Module, f.State.ParseDiagnostics))],
                 CancellationToken.None)
             .Select(f => f.Diagnostic).ToList();
         _referenceFailures[project.Directory] = (referenceFiles, failures);

@@ -73,7 +73,8 @@ public static class TrulicLanguageServer
                             PublishMergedDiagnostics(server, workspace, created, uri, capabilities.CodeLensRefreshSupported),
                         cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath,
                         collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false,
-                        configuredSeverities: () => workspace.ProjectConfig);
+                        configuredSeverities: () => workspace.ProjectConfig,
+                        projectRules: new Trulic.Verification.DriverProjectRules(uri => !workspace.IsReadOnly(uri), workspace.ProjectBlocker));
                     coordinator = created;
 
                     created.Initialize(CollectWorkspaceModules(workspace));
@@ -195,8 +196,8 @@ public static class TrulicLanguageServer
 
     /// <summary>Opens the <c>trulic.json</c> at or above <paramref name="workspaceFolder"/> as <c>trulic compile</c>
     /// does (ADR-0050) and returns the diagnostics of each <c>trulic.json</c> it reads, the opened one first. A
-    /// workspace or a project with references holds each project with the projects it references; a project with
-    /// neither holds the files under its folder, with the settings of the workspace that lists it.</summary>
+    /// workspace, a member of one or a project with references holds each project with the projects it references;
+    /// any other project holds the files under its folder.</summary>
     internal static IReadOnlyList<(string ConfigUri, IReadOnlyList<CompilerDiagnostic> Diagnostics)> OpenFolder(
         TrulicWorkspace workspace, string? workspaceFolder)
     {
@@ -212,8 +213,9 @@ public static class TrulicLanguageServer
                 return [];
             }
 
-            var (config, diagnostics) = TrulicRoot.SettingsOf(configPath);
-            if ((config.IsWorkspace || config.References.Count > 0)
+            var (config, diagnostics, workspaceConfig) = TrulicRoot.SettingsOf(configPath);
+            // A workspace member opens as the CLI opens it: the folders of members inside it belong to them.
+            if ((config.IsWorkspace || config.References.Count > 0 || workspaceConfig is not null)
                 && !diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error))
             {
                 return [.. workspace.InitializeProjects(TrulicRoot.Open(configPath))
@@ -280,6 +282,20 @@ public static class TrulicLanguageServer
 
         if (codeLensRefreshSupported)
             server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
+    }
+
+    /// <summary>Publishes each open document, other than <paramref name="except"/>, whose analysis findings changed
+    /// since the last publish.</summary>
+    internal static void PublishChangedDiagnostics(
+        ILanguageServerFacade server,
+        TrulicWorkspace workspace,
+        LiveVerificationCoordinator? coordinator,
+        string? except,
+        bool codeLensRefreshSupported)
+    {
+        foreach (var uri in workspace.TakeChangedDiagnostics())
+            if (uri != except && workspace.IsOpenDocument(uri))
+                PublishMergedDiagnostics(server, workspace, coordinator, uri, codeLensRefreshSupported);
     }
 
     internal static List<LspDiagnostic> BuildMergedDiagnostics(

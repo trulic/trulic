@@ -23,6 +23,23 @@ public static class MoveEngine
         string targetModuleName,
         string? newModuleUri = null)
     {
+        var outcome = MoveCore(workspace, sourceUri, line, column, targetModuleName, newModuleUri);
+        // A referenced project's module is read-only (ADR-0050): a move that would edit one is refused.
+        var touched = (outcome.Edits ?? []).Select(e => e.Uri).Append(sourceUri);
+        return outcome.Edits is not null && touched.FirstOrDefault(workspace.IsReadOnly) is { } readOnly
+            ? MoveOutcome.Refused(new RenameRefusal(
+                DiagnosticCodes.RenameOutsideWorkspace,
+                $"The move would edit '{readOnly}', a module of a referenced project, which is read-only.",
+                sourceUri, line, column))
+            : outcome;
+    }
+
+    private static MoveOutcome MoveCore(
+        TrulicWorkspace workspace,
+        string sourceUri, int line, int column,
+        string targetModuleName,
+        string? newModuleUri)
+    {
         var sourceModule = workspace.GetDocumentModule(sourceUri);
         var sourceContent = workspace.GetDocumentContent(sourceUri);
         if (sourceModule is null || sourceContent is null)

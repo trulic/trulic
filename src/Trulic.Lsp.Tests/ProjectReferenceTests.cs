@@ -227,6 +227,150 @@ public sealed class ProjectReferenceTests : IDisposable
         Assert.Contains(workspace.GetDiagnostics(Uri("App/Orders.trulic")), d => d.Code == DiagnosticCodes.UnresolvedImport);
     }
 
+    [Fact]
+    public void AReferencedExternWithNoImplementationFile_IsTrulic4018_AsInTrulicCompile()
+    {
+        LibAndApp();
+        Write("Lib/Hashing.trulic", """
+            extern module Lib.Hashing impl "Hashing.impl.cs"
+
+            public extern Digest(data: Bytes): Bytes
+              because "the host hashes"
+              verify "empty" { (Bytes.Empty) == Bytes.Empty }
+            """);
+
+        var (workspace, _) = Open("App");
+
+        AssertSameFindings(workspace, "App");
+        Assert.Contains(workspace.GetDiagnostics(Uri("App/Orders.trulic")), d => d.Code == DiagnosticCodes.ReferenceDoesNotAnalyze);
+    }
+
+    [Fact]
+    public void AHostFileChange_ChecksTheReferencesAgain()
+    {
+        LibAndApp();
+        Write("Lib/Hashing.trulic", "extern module Lib.Hashing impl \"Hashing.impl.cs\"\n\npublic extern Digest(data: Bytes): Bytes\n  because \"the host hashes\"\n");
+        var (workspace, _) = Open("App");
+        Assert.Contains(workspace.GetDiagnostics(Uri("App/Orders.trulic")), d => d.Code == DiagnosticCodes.ReferenceDoesNotAnalyze);
+
+        Write("Lib/Hashing.impl.cs", "namespace Lib.Hashing;\n");
+        workspace.InvalidateReferenceChecks();
+
+        Assert.Equal(CliFindings("App").Any(f => f.Code == DiagnosticCodes.ReferenceDoesNotAnalyze),
+            workspace.GetDiagnostics(Uri("App/Orders.trulic")).Any(d => d.Code == DiagnosticCodes.ReferenceDoesNotAnalyze));
+    }
+
+    [Fact]
+    public void AnOpenFileTheProjectExcludes_SuppliesNoModule()
+    {
+        LibAndApp(appConfig: """{ "references": ["../Lib"], "exclude": ["drafts/**"] }""");
+        Write("App/Uses.trulic", "module App.Uses\n\nimport App.Draft\n\ntype Id: Integer\n");
+        var draft = Write("App/drafts/Draft.trulic", "module App.Draft\n\ntype Note: Integer\n");
+        var (workspace, _) = Open("App");
+
+        workspace.OpenDocument(TrulicWorkspace.PathToUri(draft), File.ReadAllText(draft), version: 1);
+
+        Assert.Contains(workspace.GetDiagnostics(Uri("App/Uses.trulic")), d => d.Code == DiagnosticCodes.UnresolvedImport);
+        AssertSameFindings(workspace, "App", except: "drafts");
+    }
+
+    [Fact]
+    public void AnErrorOnlyTheProjectAnalysisSees_StopsALiveRun()
+    {
+        Write("Core/trulic.json", "{}");
+        Write("Core/Money.trulic", Money);
+        Write("Lib/trulic.json", """{ "references": ["../Core"] }""");
+        Write("Lib/Prices.trulic", "module Lib.Prices\n\ntype Price: Integer\n");
+        Write("App/trulic.json", """{ "references": ["../Lib"] }""");
+        Write("App/Orders.trulic", Orders);
+
+        var (workspace, _) = Open("App");
+
+        Assert.Equal(DiagnosticCodes.ImportFromUnreferencedProject, workspace.ProjectBlocker([Uri("App/Orders.trulic")])?.Code);
+
+        var plain = new TrulicWorkspace();
+        plain.InitializeRoot(Folder("App"));
+        Assert.Null(plain.ProjectBlocker([Uri("App/Orders.trulic")]));
+    }
+
+    [Fact]
+    public void ADriverWithProjectRules_ListsNoEntryOfAReadOnlyFile_AndStopsOnTheBlocker()
+    {
+        var lib = TrulicParser.Parse(Money);
+        var blocker = new CompilerDiagnostic(DiagnosticCodes.ImportFromUnreferencedProject, "blocked", DiagnosticSeverity.Error, new SourceLocation(1, 1));
+        var measured = Trulic.Verification.IncrementalDriver.Create([("lib", lib)], configuredSeverities: null);
+        Assert.NotEmpty(measured.ListEntries());
+
+        using var driver = Trulic.Verification.IncrementalDriver.Create(
+            [("lib", lib)], configuredSeverities: null,
+            projectRules: new Trulic.Verification.DriverProjectRules(file => file != "lib", _ => blocker));
+
+        Assert.Empty(driver.ListEntries());
+        Assert.Same(blocker, driver.ExecuteEntries(measured.ListEntries()).StoppedBy);
+        measured.Dispose();
+    }
+
+    [Fact]
+    public void AnEditToAReference_ReportsTheChangeOfTheFileThatReadsIt()
+    {
+        LibAndApp();
+        var (workspace, _) = Open("App");
+        workspace.TakeChangedDiagnostics();
+
+        workspace.OpenDocument(Uri("Lib/Money.trulic"), Money.Replace("return Amount(a.Value + b.Value);", Broken, StringComparison.Ordinal), version: 1);
+
+        Assert.Contains(Uri("App/Orders.trulic"), workspace.TakeChangedDiagnostics());
+    }
+
+    [Fact]
+    public void ARenameThatWouldEditAReadOnlyModule_IsRefused()
+    {
+        // App, a workspace member, references Shared and the external Lib; Lib references Shared too.
+        Write("W/trulic.json", """{ "projects": ["Shared", "App"] }""");
+        Write("W/Shared/trulic.json", "{}");
+        Write("W/Shared/Money.trulic", "module Shared.Money\n\ntype Amount: Integer\n");
+        Write("Lib/trulic.json", """{ "references": ["../W/Shared"] }""");
+        Write("Lib/Prices.trulic", "module Lib.Prices\n\nimport Shared.Money\n\ntype Price: Amount\n");
+        Write("W/App/trulic.json", """{ "references": ["../Shared", "../../Lib"] }""");
+        Write("W/App/Orders.trulic", "module App.Orders\n\nimport Shared.Money\nimport Lib.Prices\n\ntype Due: Price\n");
+
+        var (workspace, _) = Open("W");
+        Assert.True(workspace.IsReadOnly(Uri("Lib/Prices.trulic")));
+
+        var outcome = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, Uri("W/Shared/Money.trulic"), 3, 8, "Sum");
+
+        Assert.Equal(DiagnosticCodes.RenameOutsideWorkspace, outcome.Refusal?.Code);
+        Assert.Contains("Lib", outcome.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMoveOutOfAReadOnlyModule_IsRefused()
+    {
+        LibAndApp();
+        var (workspace, _) = Open("App");
+
+        var outcome = Trulic.Lsp.Refactoring.MoveEngine.Move(workspace, Uri("Lib/Money.trulic"), 5, 7, "App.Orders");
+
+        Assert.Equal(DiagnosticCodes.RenameOutsideWorkspace, outcome.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AMemberOpenedInItsOwnFolder_LeavesTheFolderOfAMemberInsideIt()
+    {
+        Write("trulic.json", """{ "projects": ["App", "App/Child"] }""");
+        Write("App/trulic.json", "{}");
+        Write("App/Orders.trulic", "module App.Orders\n\ntype Id: Integer\n");
+        Write("App/Child/trulic.json", "{}");
+        Write("App/Child/Items.trulic", "module Child.Items\n\ntype Item: Integer\n");
+
+        var (workspace, published) = Open("App");
+
+        Assert.Null(workspace.GetDocumentModule(Uri("App/Child/Items.trulic")));
+        Assert.Empty(published.SelectMany(p => p.Diagnostics));
+        Assert.False(workspace.IsSourcePath(Folder("App/Child/New.trulic")));
+        Assert.True(workspace.IsSourcePath(Folder("App/New.trulic")));
+    }
+
     private (TrulicWorkspace Workspace, IReadOnlyList<(string ConfigUri, IReadOnlyList<CompilerDiagnostic> Diagnostics)> Published) Open(string folder)
     {
         var workspace = new TrulicWorkspace();
@@ -243,13 +387,14 @@ public sealed class ProjectReferenceTests : IDisposable
 
     /// <summary>What the server reports for <paramref name="project"/>: its trulic.json's findings and those of each
     /// of its modules, a project-wide finding once.</summary>
-    private HashSet<Finding> ServerFindings(TrulicWorkspace workspace, string project)
+    private HashSet<Finding> ServerFindings(TrulicWorkspace workspace, string project, string? except = null)
     {
         var findings = new HashSet<Finding>();
         foreach (var uri in workspace.GetAllDocumentUris())
         {
             var path = TrulicWorkspace.UriToPath(uri)!;
-            if (!ProjectFolders.IsAtOrBelow(Folder(project), path) || workspace.IsReadOnly(uri))
+            if (!ProjectFolders.IsAtOrBelow(Folder(project), path) || workspace.IsReadOnly(uri)
+                || (except is not null && ProjectFolders.IsAtOrBelow(Folder(project + "/" + except), path)))
                 continue;
             var config = workspace.ConfigFor(uri);
             var diagnostics = workspace.GetDiagnostics(uri);
@@ -278,14 +423,14 @@ public sealed class ProjectReferenceTests : IDisposable
             .ToHashSet();
     }
 
-    private void AssertSameFindings(TrulicWorkspace workspace, string project)
+    private void AssertSameFindings(TrulicWorkspace workspace, string project, string? except = null)
     {
         static string Render(IEnumerable<Finding> findings) => string.Join("\n  ", findings
             .Select(f => $"{f.Code} {f.Severity} {f.File}({f.Line},{f.Column}) {f.Message}")
             .Order(StringComparer.Ordinal));
 
         var cli = Render(CliFindings(project));
-        var server = Render(ServerFindings(workspace, project));
+        var server = Render(ServerFindings(workspace, project, except));
         Assert.True(cli == server, $"the language server and `trulic compile` disagree.\n--- server ---\n  {server}\n--- trulic compile ---\n  {cli}");
     }
 }

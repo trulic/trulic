@@ -39,7 +39,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     {
         var uri = request.TextDocument.Uri.ToString();
         var module = _workspace.GetDocumentModule(uri);
-        if (module is null)
+        // A referenced project's module is read-only (ADR-0050): it offers no fix and no refactor.
+        if (module is null || _workspace.IsReadOnly(uri))
             return Task.FromResult<CommandOrCodeActionContainer?>(new CommandOrCodeActionContainer());
 
         var actions = new List<CommandOrCodeAction>();

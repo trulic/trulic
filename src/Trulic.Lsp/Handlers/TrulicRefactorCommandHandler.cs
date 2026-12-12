@@ -37,6 +37,9 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
     public override async Task<MediatR.Unit> Handle(
         ExecuteCommandParams request, CancellationToken cancellationToken)
     {
+        // A referenced project's module is read-only (ADR-0050).
+        if (request.Arguments is [var first, ..] && first?.ToString() is { } target && _workspace.IsReadOnly(target))
+            return MediatR.Unit.Value;
         switch (request.Command)
         {
             case MoveCommand:
