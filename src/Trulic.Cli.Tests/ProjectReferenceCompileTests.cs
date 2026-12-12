@@ -614,13 +614,16 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Write("Copy/trulic.json", "{}");
         Write("Copy/Money.trulic", Money);
 
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--report", "junit=out/junit.xml");
 
         Assert.Equal(1, exit);
         Assert.Contains(
             "TRULIC2060 Copy/Money.trulic(1,1): 'Lib/Money.trulic' and 'Copy/Money.trulic' both declare the module 'Lib.Money'.",
             ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
+        var junit = File.ReadAllText(Path.Combine(_root, "out", "junit.xml"));
+        Assert.Contains("workspace errors", junit, StringComparison.Ordinal);
+        Assert.Contains("TRULIC2060", junit, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -759,12 +762,14 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Write("Lib/trulic.json", """{ "trackers": { "GH": "https://a.example/{id}" } }""");
         Write("App/trulic.json", """{ "references": ["../Lib"], "trackers": { "GH": "https://b.example/{id}" } }""");
 
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--report", "junit=out/junit.xml");
 
         Assert.Equal(1, exit);
         Assert.Contains(
             "TRULIC4021 App/trulic.json: The members 'Lib' and 'App' link the tracker 'GH' to different URLs.",
             ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
+        Assert.Contains("TRULIC4021", File.ReadAllText(Path.Combine(_root, "out", "junit.xml")), StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
     }
 
     [Fact]
@@ -785,5 +790,60 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             "ERR TRULIC2060 Other/Money.trulic(1,1): '../Ext/Money.trulic' and 'Other/Money.trulic' both declare the module 'Lib.Money'.",
             ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(_root, "ws", "docs")));
+    }
+
+    [Fact]
+    public void AMemberReachedThroughAFolderLink_KeepsTheWorkspacesSettings()
+    {
+        Write("ws/trulic.json", """{ "projects": ["App", "Lib"], "namespace_prefix": "Acme", "docs": { "formats": ["json"] } }""");
+        Write("ws/Lib/trulic.json", "{}");
+        Write("ws/Lib/Money.trulic", Money);
+        Write("ws/App/trulic.json", """{ "references": ["../../lib-link"] }""");
+        Write("ws/App/Orders.trulic", Orders);
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(_root, "lib-link"), Path.Combine(_root, "ws", "Lib"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Windows needs a privilege to create a link; the Linux and macOS runs pin the rule.
+            return;
+        }
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "ws"), "compile");
+
+        Assert.True(exit == 0, output);
+        var money = ModuleOf(Path.Combine(_root, "ws", "docs", "generated", "docs.json"), "Lib.Money");
+        Assert.Equal("Acme.Lib.Money", (string?)money["emitNamespace"]);
+    }
+
+    [Fact]
+    public void ATagAnotherMemberDeclares_PropagatesThroughThisMembersFunctions()
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "App"], "docs": { "formats": ["json"] } }""");
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Tags.trulic", "module Lib.Tags\n\ntag Card propagates blocks [Logging]\n");
+        Write("App/trulic.json", """{ "references": ["../Lib"] }""");
+        Write("App/Pay.trulic", """
+            module App.Pay
+
+            import Lib.Tags
+
+            pure Mask(card: @Card String): String
+              verify "masks" {
+                ("4111222233334444") == "****"
+              }
+            {
+              return "****";
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.True(exit == 0, output);
+        var card = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Generated("docs.json")))!["tagGovernance"]!.AsArray()
+            .Single(t => (string?)t!["name"] == "Card")!;
+        Assert.Equal(["Lib.Tags"], card["declaredIn"]!.AsArray().Select(d => (string?)d!["module"]));
+        Assert.Equal(["App.Pay.Mask"], card["propagatesThrough"]!.AsArray().Select(n => (string?)n));
     }
 }

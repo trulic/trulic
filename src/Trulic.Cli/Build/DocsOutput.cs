@@ -77,47 +77,30 @@ internal static class DocsOutput
         CancellationToken cancellationToken)
     {
         var errors = 0;
-        // A page links to a module of another member, never to a project outside the workspace with the same name.
+        // A page links to a module of another member, also through a folder link, and to no project outside.
         var memberSources = new HashSet<string>(
-            members.SelectMany(m => m.Project.Sources).Select(Path.GetFullPath), ProjectFolders.Comparer);
+            members.SelectMany(m => m.Project.Sources).Select(ProjectFolders.Canonical), ProjectFolders.Comparer);
         var builds = new List<DocMemberBuild>();
-        var trackers = new Dictionary<string, (string Url, string Member)>(StringComparer.Ordinal);
+        var trackers = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var member in members)
         {
             var folder = Path.GetRelativePath(workspace.Directory, member.Project.Directory).Replace('\\', '/');
             var run = member.Run;
             var linkable = new HashSet<string>(StringComparer.Ordinal);
             for (var i = 0; i < run.Modules.Count && i < run.ModulePaths.Count; i++)
-                if (memberSources.Contains(Path.GetFullPath(run.ModulePaths[i])))
+                if (memberSources.Contains(ProjectFolders.Canonical(run.ModulePaths[i])))
                     linkable.Add(run.Modules[i].Name);
             var build = BuildDocs(
                 workspace.Directory, member.Project.Config, run, verified, member.Evidence, member.Coverage,
                 run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal), linkable, ref errors);
             builds.Add(new DocMemberBuild(folder, build));
 
+            // The compile checked that the members agree on each prefix (TRULIC4021).
             foreach (var (prefix, url) in member.Project.Config.Trackers)
-            {
-                if (!trackers.TryGetValue(prefix, out var known))
-                {
-                    trackers[prefix] = (url, folder);
-                    continue;
-                }
-                if (known.Url == url)
-                    continue;
-                var conflict = new Diagnostic(
-                    DiagnosticCodes.WorkspaceTrackerConflict,
-                    $"The members '{known.Member}' and '{folder}' link the tracker '{prefix}' to different URLs. The docs of a workspace link each identifier one way: give the members one URL for '{prefix}'.",
-                    DiagnosticSeverity.Error,
-                    new Trulic.Compiler.Ast.SourceLocation(0, 0));
-                if (!TrulicProjectConfigLoader.TryApplyOverride(conflict, workspace.Config, out var configured))
-                    continue;
-                DiagnosticOutput.WriteDiagnosticLine(configured, ResultOutput.Relative(workspace.Directory, member.Project.ConfigPath));
-                if (configured.Severity == DiagnosticSeverity.Error)
-                    errors++;
-            }
+                trackers.TryAdd(prefix, url);
         }
 
-        var docs = DocSystemBuilder.Merge(builds, trackers.ToDictionary(t => t.Key, t => t.Value.Url, StringComparer.Ordinal));
+        var docs = DocSystemBuilder.Merge(builds, trackers);
         return Write(workspace.Directory, workspace.Config.Docs, docs, errors, CurrentHooks.Value, cancellationToken);
     }
 

@@ -117,8 +117,68 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
         var errors = 0;
-        // The docs and the language server know a module by its name, so one name is one file across the
-        // members and the projects they reference.
+        var found = WorkspaceFindings(workspace, runs);
+        foreach (var (diag, file) in found)
+            DiagnosticOutput.WriteDiagnosticLine(diag, file);
+        var workspaceErrors = found.Where(f => f.Diagnostic.Severity == DiagnosticSeverity.Error).ToList();
+        errors += workspaceErrors.Count;
+
+        if (outcomes.Select(o => o.Abort).OfType<AbortReport>().FirstOrDefault() is { } abort)
+        {
+            abort.Write(reports);
+        }
+        else if (workspaceErrors.Count > 0)
+        {
+            // The reports fail where the build fails, and the docs keep what the last good build wrote.
+            var first = workspaceErrors[0];
+            new AbortReport(
+                "workspace errors",
+                first.SourceFile ?? workspace.ConfigPath,
+                ResultOutput.AbortLines(workspaceErrors),
+                first.Diagnostic.Location.Line,
+                first.Diagnostic.Location.Column).Write(reports);
+        }
+        else
+        {
+            if (proofQueries is not null)
+                errors += await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
+            ResultOutput.WriteResultReports(reports, [.. runs.SelectMany(r => r.Run.Results)]);
+            if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
+            {
+                WriteCoverage(
+                    coveragePath,
+                    [.. runs.SelectMany(r => r.Coverage ?? Trulic.Verification.Coverage.TrulicCoverage.Compute(r.Run))],
+                    workspace.Directory);
+            }
+            var docs = DocsOutput.WriteWorkspace(workspace, runs, !SkipClaimsOverride.Value, cancellationToken);
+            errors += docs.Errors;
+            if (docs.Replaced)
+            {
+                AnsiConsole.MarkupLine(
+                    $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+            }
+        }
+
+        var failed = outcomes.Count(o => o.Exit != 0);
+        if (failed > 0 || errors > 0)
+        {
+            AnsiConsole.MarkupLine(
+                $"[red]Workspace build failed[/]{(failed > 0 ? $" ({failed} of {outcomes.Count} member(s) failed)" : "")}.");
+            return 1;
+        }
+        AnsiConsole.MarkupLine($"[green]Workspace build passed[/] ({outcomes.Count} member(s)).");
+        return 0;
+    }
+
+    /// <summary>What a workspace checks across its members (ADR-0050): one module name is one file across the
+    /// members and the projects they reference, since the docs and the language server know a module by its name;
+    /// and the members link each tracker prefix one way, since the docs have one requirements index.</summary>
+    private static List<(Diagnostic Diagnostic, string? SourceFile)> WorkspaceFindings(
+        TrulicRoot workspace, IReadOnlyList<WorkspaceMemberRun> runs)
+    {
+        var found = new List<(Diagnostic, string?)>();
+        string Shown(string path) => Path.GetRelativePath(workspace.Directory, path).Replace('\\', '/');
+
         var declaredIn = new Dictionary<string, string>(StringComparer.Ordinal);
         var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var run in runs)
@@ -133,58 +193,40 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                     declaredIn[name] = path;
                     continue;
                 }
-                if (ProjectFolders.SamePath(first, path) || !reported.Add(name))
+                // A folder link names one file by two paths.
+                if (ProjectFolders.SamePath(ProjectFolders.Canonical(first), ProjectFolders.Canonical(path)) || !reported.Add(name))
                     continue;
-                var shownFirst = Path.GetRelativePath(workspace.Directory, first).Replace('\\', '/');
-                var shown = Path.GetRelativePath(workspace.Directory, path).Replace('\\', '/');
-                DiagnosticOutput.WriteDiagnosticLine(
-                    new Diagnostic(
-                        DiagnosticCodes.DuplicateModule,
-                        $"'{shownFirst}' and '{shown}' both declare the module '{name}'. A module name is unique in a workspace and in the projects its members reference.",
-                        DiagnosticSeverity.Error,
-                        modules[i].Location),
-                    shown);
-                errors++;
+                found.Add((new Diagnostic(
+                    DiagnosticCodes.DuplicateModule,
+                    $"'{Shown(first)}' and '{Shown(path)}' both declare the module '{name}'. A module name is unique in a workspace and in the projects its members reference.",
+                    DiagnosticSeverity.Error,
+                    modules[i].Location), Shown(path)));
             }
         }
 
-        if (outcomes.Select(o => o.Abort).OfType<AbortReport>().FirstOrDefault() is { } abort)
+        var trackers = new Dictionary<string, (string Url, string Member)>(StringComparer.Ordinal);
+        foreach (var run in runs)
         {
-            abort.Write(reports);
-        }
-        else
-        {
-            if (proofQueries is not null)
-                errors += await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
-            ResultOutput.WriteResultReports(reports, [.. runs.SelectMany(r => r.Run.Results)]);
-            if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
+            var folder = Shown(run.Project.Directory);
+            foreach (var (prefix, url) in run.Project.Config.Trackers)
             {
-                WriteCoverage(
-                    coveragePath,
-                    [.. runs.SelectMany(r => r.Coverage ?? Trulic.Verification.Coverage.TrulicCoverage.Compute(r.Run))],
-                    workspace.Directory);
-            }
-            if (errors == 0)
-            {
-                var docs = DocsOutput.WriteWorkspace(workspace, runs, !SkipClaimsOverride.Value, cancellationToken);
-                errors += docs.Errors;
-                if (docs.Replaced)
+                if (!trackers.TryGetValue(prefix, out var known))
                 {
-                    AnsiConsole.MarkupLine(
-                        $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+                    trackers[prefix] = (url, folder);
+                    continue;
                 }
+                if (known.Url == url)
+                    continue;
+                var conflict = new Diagnostic(
+                    DiagnosticCodes.WorkspaceTrackerConflict,
+                    $"The members '{known.Member}' and '{folder}' link the tracker '{prefix}' to different URLs. The docs of a workspace link each identifier one way: give the members one URL for '{prefix}'.",
+                    DiagnosticSeverity.Error,
+                    new Trulic.Compiler.Ast.SourceLocation(0, 0));
+                if (TrulicProjectConfigLoader.TryApplyOverride(conflict, workspace.Config, out var configured))
+                    found.Add((configured, Shown(run.Project.ConfigPath)));
             }
         }
-
-        var failed = outcomes.Count(o => o.Exit != 0);
-        if (failed > 0 || errors > 0)
-        {
-            AnsiConsole.MarkupLine(
-                $"[red]Workspace build failed[/]{(failed > 0 ? $" ({failed} of {outcomes.Count} member(s) failed)" : "")}.");
-            return 1;
-        }
-        AnsiConsole.MarkupLine($"[green]Workspace build passed[/] ({outcomes.Count} member(s)).");
-        return 0;
+        return found;
     }
 
     /// <summary>The members, each after the members it references, else in the order the workspace lists them.</summary>

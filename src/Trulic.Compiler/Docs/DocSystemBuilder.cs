@@ -80,6 +80,7 @@ public static partial class DocSystemBuilder
             built.Add(BuildModule(context, module, diagnostics));
 
         built = Relationships(modules, built, context.HirOf);
+        var compiled = modules;
         List<DocModule> linked = [];
         if (documented is not null)
         {
@@ -113,7 +114,8 @@ public static partial class DocSystemBuilder
             built,
             ReferenceIndex(built),
             [.. GovernanceViews.BuildRequirements(modules, module => context.EnteredOf(module)).Select(entry => Requirement(entry, built))],
-            [.. GovernanceViews.BuildTagGovernance(modules).Select(TagGovernance)],
+            // A tag a referenced project declares still propagates through this project's functions.
+            [.. GovernanceViews.BuildTagGovernance(modules, compiled).Select(TagGovernance)],
             context.Config.Trackers);
         return new DocBuild(system, diagnostics) { Linked = linked };
     }
