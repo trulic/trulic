@@ -253,6 +253,11 @@ internal sealed partial class ExpressionEmitSession
                 return (Converted(operand, from, path.First, AliasPathAt(alias, toAlias.Hops)), toAlias.Hops);
             case BoundConversionKind.Path { Then: BoundConversionKind.Path then } path when StepTarget(from, path.First, operand) is { } step:
                 return BelowAliasEntry(new CoreConversion(operand.Origin, step, operand, path.First), step, then, alias);
+            // A stored container whose contents widen to the alias's base, such as a List<Integer> that lands in an
+            // alias over List<Decimal>: the contents convert to the base, and the value enters every layer.
+            case BoundConversionKind.Contents when _typeAnalysis?.ResolveBaseType(alias) is { AliasHops: > 0 and var hops }
+                                                   && AliasPathAt(alias, hops) is { } @base:
+                return (Converted(operand, from, kind, @base), hops);
             default:
                 return null;
         }

@@ -331,6 +331,157 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         }
         """;
 
+    /// <summary>The <c>.Text</c> projection of each value kind the evaluator renders: an enum member with and
+    /// without an alias, through a member read and through a match arm, and the scalars, a rational among them.</summary>
+    internal const string TextFixture = """
+        module Probe.Text
+
+        enum Channel {
+          Web
+          Store = 5
+          Phone as "call_center"
+        }
+
+        pure ChannelText(channel: Channel): String
+          verify "each member" {
+            (Channel.Web) == "Web"
+            (Channel.Store) == "Store"
+            (Channel.Phone) == "call_center"
+          }
+        {
+          return channel.Text;
+        }
+
+        pure ArmText(channel: Channel): String
+          verify "the arm" {
+            (Channel.Web) == "online"
+            (Channel.Phone) == "call_center"
+          }
+        {
+          return match channel {
+            Web => "online"
+            Store => "in store"
+            Phone => channel.Text
+          };
+        }
+
+        pure IntegerText(n: Integer): String
+          verify "integers" {
+            (0) == "0"
+            (-42) == "-42"
+            (9223372036854775807) == "9223372036854775807"
+          }
+        {
+          return n.Text;
+        }
+
+        pure DecimalText(amount: Decimal): String
+          verify "decimals" {
+            (1.50) == "1.5"
+            (-2.5) == "-2.5"
+            (0) == "0"
+          }
+        {
+          return amount.Text;
+        }
+
+        pure ProductText(a: Decimal, b: Decimal): String
+          verify "a product of decimals is a rational" {
+            (1.5, 1.0) == "3/2"
+            (0.1, 3) == "3/10"
+          }
+        {
+          return (a * b).Text;
+        }
+
+        pure FlagText(flag: Boolean): String
+          verify "booleans" {
+            (true) == "true"
+            (false) == "false"
+          }
+        {
+          return flag.Text;
+        }
+
+        pure StringText(text: String): String
+          verify "strings" {
+            ("a \"b\"") == "a \"b\"!"
+            ("") == "!"
+          }
+        {
+          return text.Text + "!";
+        }
+        """;
+
+    /// <summary>A stored container that lands in a checked alias over a wider container: its contents convert to the
+    /// alias's element type before the alias checks them, and a failed check rejects to the caller. The alias over a
+    /// container of the same element type is the twin that took a conversion already.</summary>
+    internal const string WiderAliasFixture = """
+        module Probe.WiderAlias
+
+        shape Holder {
+          Items: List<Integer>
+          Maybe: Option<Integer>
+          example One { Items: [1], Maybe: Some(1) }
+          example Two { Items: [2], Maybe: Some(2) }
+        }
+
+        type Decimals: List<Decimal>
+          check value.contains(1.0) rejects MissingOne("must contain one")
+
+        type MaybeDecimals: Option<Decimal>
+          check value == Some(1.0) rejects Missing("must hold one")
+
+        pure ListIntoAlias(holder: Holder): Decimals
+          rejects Decimals.MissingOne
+          verify "lands" {
+            (Holder.One) == [1.0]
+            (Holder.Two) rejects Decimals.MissingOne
+          }
+        {
+          return holder.Items;
+        }
+
+        type Integers: List<Integer>
+          check value.contains(1) rejects NoOne("must contain one")
+
+        pure SameIntoAlias(holder: Holder): Integers
+          rejects Integers.NoOne
+          verify "lands" {
+            (Holder.One) == [1]
+            (Holder.Two) rejects Integers.NoOne
+          }
+        {
+          return holder.Items;
+        }
+
+        pure Count(items: Decimals): Integer
+          verify "counts" { ([1.0]) == 1 }
+        {
+          return items.Length;
+        }
+
+        pure ArgumentIntoAlias(holder: Holder): Integer
+          rejects Decimals.MissingOne
+          verify "counts" {
+            (Holder.One) == 1
+            (Holder.Two) rejects Decimals.MissingOne
+          }
+        {
+          return Count(holder.Items);
+        }
+
+        pure OptionIntoAlias(holder: Holder): MaybeDecimals
+          rejects MaybeDecimals.Missing
+          verify "lands" {
+            (Holder.One) == Some(1.0)
+            (Holder.Two) rejects MaybeDecimals.Missing
+          }
+        {
+          return holder.Maybe;
+        }
+        """;
+
     /// <summary>Evidence the repository's rows did not reach: a rejection-union value, a landing through a chain of
     /// checked aliases, and a union case written into a message.</summary>
     [Theory]
@@ -338,6 +489,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
     [InlineData("ChainedAlias")]
     [InlineData("InterpolatedCase")]
     [InlineData("Rendering")]
+    [InlineData("Text")]
+    [InlineData("WiderAlias")]
     public void AFixtureTheCorpusDoesNotReach_GivesTheEmittedEvidence(string fixture)
     {
         var source = fixture switch
@@ -345,6 +498,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             "RejectionUnion" => RejectionUnionFixture,
             "ChainedAlias" => ChainedAliasFixture,
             "Rendering" => RenderingFixture,
+            "Text" => TextFixture,
+            "WiderAlias" => WiderAliasFixture,
             _ => InterpolatedCaseFixture,
         };
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([($"probe-{fixture}.trulic", source)]);
@@ -353,6 +508,48 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         Assert.True(comparison.Ran, comparison.Report);
         Assert.True(comparison.Mismatches.Count == 0, comparison.Report);
         Assert.True(comparison.Refusals.Count == 0, comparison.Report);
+    }
+
+    /// <summary>Each row of a fixture passes on the evaluator, so the values the fixture pins are the values the
+    /// evaluator gives, and the parity above holds for passing rows, not only for rows that fail the same way.</summary>
+    [Theory]
+    [InlineData("Text", 17)]
+    [InlineData("WiderAlias", 9)]
+    public void EachRowOfTheFixture_Passes(string fixture, int count)
+    {
+        var source = fixture == "Text" ? TextFixture : WiderAliasFixture;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([($"probe-{fixture}.trulic", source)]);
+        var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
+        Assert.Equal(count, rows.Count);
+        Assert.All(rows, row => Assert.True(
+            row.Result?.State == VerificationState.Verified,
+            $"{row.Result?.EntryName}: {row.Refusal ?? row.Result?.Message ?? row.Result?.Actual}"));
+    }
+
+    /// <summary>The evaluator refuses the <c>.Text</c> of a record: it holds a record in its own form, and its text
+    /// could differ from the text the emitted C# gives.</summary>
+    [Fact]
+    public void TheTextProjectionOfARecord_IsRefused_NotJudged()
+    {
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-record-text.trulic", """
+            module Probe.RecordText
+
+            shape Point {
+              X: Integer
+            }
+
+            pure PointText(x: Integer): String
+              verify "a point" {
+                (1) == "Point { X = 1 }"
+              }
+            {
+              let point: Point = { X: x };
+              return point.Text;
+            }
+            """)]);
+        var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
+        var row = Assert.Single(rows);
+        Assert.Contains("the Text projection of a EvaluatedRecord", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal);
     }
 
     /// <summary>Each field the comparison reads makes a difference when only that field changes.</summary>

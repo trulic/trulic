@@ -41,7 +41,7 @@ internal sealed partial class CoreInterpreter
                     var other => throw Refuse(call, $"the Length of a {Kind(other)}"),
                 };
             case "Text" when arguments.Length == 0:
-                throw Refuse(call, "the Text projection");
+                return TextOf(receiverNode, call, frame);
             case "Key" or "Value" when owner is MapEntry.TypeName or "Option" && arguments.Length == 0:
             {
                 var receiver = Eval(receiverNode, frame);
@@ -126,6 +126,30 @@ internal sealed partial class CoreInterpreter
                 return Text(value, call).Contains(Text(Eval(arguments[0], frame), call));
         }
         return CollectionOperation(call, value, arguments, frame);
+    }
+
+    /// <summary>The <c>.Text</c> projection of <paramref name="receiver"/>, as the emitted <c>TrulicText.Of</c> and
+    /// <c>TrulicText.OfEnum</c> give it (language reference §3.12). An enum member gives its alias, else its name. A
+    /// scalar the evaluator holds as the same runtime value the emitted C# holds goes through <c>TrulicText.Of</c>
+    /// itself; a number does so only when its runtime type is the one its static type names, because the evaluator
+    /// may hold a <c>Decimal</c> as a <see cref="Rational"/>, and the two render differently. Any other value is
+    /// refused: the evaluator holds a record, a case, an alias and a container in its own form, and their text could
+    /// differ from the text the emitted C# gives.</summary>
+    private string TextOf(CoreExpr receiver, CoreNode at, Frame frame)
+    {
+        var value = Eval(receiver, frame);
+        var analysis = frame.Analysis;
+        bool Holds(string builtIn) =>
+            BuiltInNameOf(receiver.Type, analysis) == builtIn && AliasHopsOf(receiver.Type, analysis) == 0;
+        return value switch
+        {
+            EvaluatedEnum member => member.Text,
+            string or bool or Guid or TrulicBytes => TrulicText.Of(value),
+            long when Holds("Integer") => TrulicText.Of(value),
+            decimal when Holds("Decimal") => TrulicText.Of(value),
+            Rational when Holds("Rational") => TrulicText.Of(value),
+            _ => throw Refuse(at, $"the Text projection of a {Kind(value)}"),
+        };
     }
 
     private static string Text(object? value, CoreNode at) => value switch

@@ -944,7 +944,7 @@ internal sealed partial class CoreInterpreter
             && _program.Declaration(declared.ModuleName, declared.Name) is { Decl: CoreEnum @enum } found)
         {
             var member = @enum.Members.FirstOrDefault(each => each.Name == name) ?? throw Refuse(at, $"{declared.Name} has no member {name}");
-            return new EvaluatedEnum($"{declared.ModuleName}.{declared.Name}", @enum.Name, Qualified(found.Module, @enum.Name), member.Name, member.Value);
+            return new EvaluatedEnum($"{declared.ModuleName}.{declared.Name}", @enum.Name, Qualified(found.Module, @enum.Name), member.Name, member.Value, member.WireString);
         }
         if (BuiltInCase(owner, name, frame) is { } builtIn)
             return builtIn;

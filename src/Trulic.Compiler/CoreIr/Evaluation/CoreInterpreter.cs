@@ -485,7 +485,7 @@ internal sealed partial class CoreInterpreter
             return field(member.Member);
         if (member.Member == "Text" && IntrinsicMemberCalls.UniversalProjection(member.Member)
             && member.Object.Type is { } owner && frame.Analysis.DeclaresMember(owner, member.Member) != true)
-            throw Refuse(member, "the Text projection");
+            return TextOf(member.Object, member, frame);
         var receiver = Eval(member.Object, frame);
         return ReadMember(receiver, member.Member, member);
     }
@@ -1120,6 +1120,11 @@ internal sealed partial class CoreInterpreter
                 return (Converted(operand, from, path.First, AliasPathAt(alias, toAlias.Hops, frame.Analysis), frame), toAlias.Hops);
             case BoundConversionKind.Path { Then: BoundConversionKind.Path then } path when StepTarget(from, path.First, operand, frame.Analysis) is { } step:
                 return BelowAliasEntry(new CoreConversion(operand.Origin, step, operand, path.First), step, then, alias, frame);
+            // A stored container whose contents widen to the alias's base, such as a List<Integer> that lands in an
+            // alias over List<Decimal>: the contents convert to the base, and the value enters every layer.
+            case BoundConversionKind.Contents when Resolve(alias, frame.Analysis) is { AliasHops: > 0 and var hops }
+                                                   && AliasPathAt(alias, hops, frame.Analysis) is { } @base:
+                return (Converted(operand, from, kind, @base, frame), hops);
             default:
                 return null;
         }

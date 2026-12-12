@@ -103,7 +103,12 @@ internal sealed record CoreUnion(
 internal sealed record CoreError(CoreOrigin Origin, string Name, Visibility Visibility, ImmutableArray<CoreVariant> Variants)
     : CoreDecl(Origin, Name, Visibility);
 
-internal sealed record CoreEnumMember(CoreOrigin Origin, string Name, long Value) : CoreNode(Origin);
+/// <summary>A member of an enum. <paramref name="Alias"/> is its declared wire string, when it has one.</summary>
+internal sealed record CoreEnumMember(CoreOrigin Origin, string Name, long Value, string? Alias) : CoreNode(Origin)
+{
+    /// <summary>The text of the member: its alias, else its name.</summary>
+    public string WireString => Alias ?? Name;
+}
 
 internal sealed record CoreEnum(CoreOrigin Origin, string Name, Visibility Visibility, ImmutableArray<CoreEnumMember> Members)
     : CoreDecl(Origin, Name, Visibility);

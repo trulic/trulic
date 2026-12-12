@@ -293,6 +293,63 @@ public sealed partial class CoreLowererTests
         Assert.Equal("List<Integer>", held.Operand.Type?.Type.Format());
     }
 
+    /// <summary>A stored container that lands in a checked alias over a wider container holds its values at the
+    /// alias's element type before it lands: the conversion converts the contents, then the landing checks the
+    /// alias.</summary>
+    [Theory]
+    [InlineData("ListIntoAlias", "List<Integer>", "List<Decimal>")]
+    [InlineData("OptionIntoAlias", "Option<Integer>", "Option<Decimal>")]
+    [InlineData("ArgumentIntoAlias", "List<Integer>", "List<Decimal>")]
+    public void StoredContainerIntoAWiderCheckedAlias_ConvertsItsContents_BeforeItLands(string function, string from, string to)
+    {
+        var returned = Returned(Function(WiderAlias, function));
+
+        var contents = Assert.Single(CoreWalk.DescendantsAndSelf(returned).OfType<CoreConversion>(), each => each.Conversion is BoundConversionKind.Contents);
+        Assert.Equal(from, contents.Operand.Type?.Type.Format());
+        Assert.Equal(to, contents.Type?.Type.Format());
+        Assert.Contains(CoreWalk.DescendantsAndSelf(returned).OfType<CoreLanding>(), landing => landing.Aliases.Any(alias => alias.Alias.EndsWith("Decimals", StringComparison.Ordinal)));
+    }
+
+    private const string WiderAlias = """
+        module Probe.WiderAlias
+
+        shape Holder {
+          Items: List<Integer>
+          Maybe: Option<Integer>
+          example One { Items: [1], Maybe: Some(1) }
+        }
+
+        type Decimals: List<Decimal>
+          check value.contains(1.0) rejects MissingOne("must contain one")
+
+        type MaybeDecimals: Option<Decimal>
+          check value == Some(1.0) rejects Missing("must hold one")
+
+        pure ListIntoAlias(): Decimals
+          verify "lands" { () == [1.0] }
+        {
+          return Holder.One.Items;
+        }
+
+        pure OptionIntoAlias(): MaybeDecimals
+          verify "lands" { () == Some(1.0) }
+        {
+          return Holder.One.Maybe;
+        }
+
+        pure Count(items: Decimals): Integer
+          verify "counts" { ([1.0]) == 1 }
+        {
+          return items.Length;
+        }
+
+        pure ArgumentIntoAlias(holder: Holder): Integer
+          verify "counts" { (Holder.One) == 1 }
+        {
+          return Count(holder.Items);
+        }
+        """;
+
     /// <summary>An option a presence test narrows is read through the value it holds.</summary>
     [Fact]
     public void NarrowedOption_IsReadThroughTheValueItHolds()
