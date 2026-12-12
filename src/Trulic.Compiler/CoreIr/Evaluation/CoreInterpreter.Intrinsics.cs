@@ -11,7 +11,8 @@ using Trulic.Runtime.Internal;
 namespace Trulic.Compiler.CoreIr.Evaluation;
 
 /// <summary>The built-in operations the evaluator runs: members of built-in types and operations of collections,
-/// through the same runtime helpers the emitted C# calls. Temporal values, bytes and text projections it refuses.</summary>
+/// through the same runtime helpers the emitted C# calls. It refuses temporal values, and the text projection of a
+/// value it holds in its own form (see <see cref="TextOf"/>).</summary>
 internal sealed partial class CoreInterpreter
 {
     private object? IntrinsicValue(CoreIntrinsicCall call, Frame frame)

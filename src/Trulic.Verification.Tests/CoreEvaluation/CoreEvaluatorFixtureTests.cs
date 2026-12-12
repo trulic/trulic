@@ -473,6 +473,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
           example One { Items: [1], Maybe: Some(1) }
           example Two { Items: [2], Maybe: Some(2) }
           example Empty { Items: [1], Maybe: None }
+          example Long { Items: [1, 1], Maybe: Some(1) }
         }
 
         type Decimals: List<Decimal>
@@ -581,6 +582,16 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
           return holder.Items;
         }
 
+        pure IntoTheOuterLayer(holder: Holder): ShortDecimals
+          rejects ShortDecimals.TooLong
+          verify "the outer layer checks" {
+            (Holder.One) == [1.0]
+            (Holder.Long) rejects ShortDecimals.TooLong
+          }
+        {
+          return holder.Items;
+        }
+
         pure ExpectedWidened(holder: Holder): Decimals
           rejects Decimals.MissingOne
           verify "a widened expectation" {
@@ -635,7 +646,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
     /// evaluator gives, and the parity above holds for passing rows, not only for rows that fail the same way.</summary>
     [Theory]
     [InlineData("Text", 24)]
-    [InlineData("WiderAlias", 22)]
+    [InlineData("WiderAlias", 24)]
     public void EachRowOfTheFixture_Passes(string fixture, int count)
     {
         var source = fixture == "Text" ? TextFixture : WiderAliasFixture;
