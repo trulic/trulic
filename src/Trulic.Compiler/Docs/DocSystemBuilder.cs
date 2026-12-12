@@ -73,7 +73,21 @@ public static partial class DocSystemBuilder
         built = Relationships(modules, built, context.HirOf);
         if (documented is not null)
         {
-            built = [.. built.Where(m => documented.Contains(m.Name))];
+            // A declaration of a module the artifact has no page for is shown, not linked.
+            DocDeclarationTarget? Kept(DocDeclarationTarget? target) =>
+                target is not null && documented.Contains(target.Module) ? target : null;
+            built = [.. built.Where(m => documented.Contains(m.Name)).Select(m => m with
+            {
+                DeclarationLinks = [.. m.DeclarationLinks.Select(links => links with
+                {
+                    Calls = [.. links.Calls.Where(t => Kept(t) is not null)],
+                    CalledBy = [.. links.CalledBy.Where(t => Kept(t) is not null)],
+                    Types = [.. links.Types.Select(type => type with
+                    {
+                        Parts = [.. type.Parts.Select(part => part with { Target = Kept(part.Target) })],
+                    })],
+                })],
+            })];
             diagnostics.RemoveAll(d => !documented.Contains(d.Module));
             modules = [.. modules.Where(m => documented.Contains(m.Name))];
         }
@@ -83,7 +97,6 @@ public static partial class DocSystemBuilder
             context.Run.Evidence?.Total(),
             built,
             [.. built.SelectMany(m => m.DeclarationLinks).Where(d => d.UsedBy.Count > 0)
-                .Where(d => documented is null || d.UsedBy.All(documented.Contains))
                 .OrderBy(d => d.Target.Module, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)
                 .ThenBy(d => d.Target.Name, StringComparer.Ordinal)
                 .Select(d => new DocReferenceEdge(d.Target.Module, d.Target.Name, d.UsedBy, d.Target.Kind))],

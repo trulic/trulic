@@ -46,8 +46,39 @@ public sealed class ProjectBoundaries
         return new ProjectBoundaries(reached);
     }
 
+    /// <summary><paramref name="config"/> with the namespace prefix of each referenced project's modules, as
+    /// <see cref="TrulicProjectConfig.ReferencePrefixes"/>. A name the compiled project declares keeps its prefix.</summary>
+    public TrulicProjectConfig WithReferencePrefixes(
+        TrulicProjectConfig? config, IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string>? paths)
+    {
+        var own = new HashSet<string>(StringComparer.Ordinal);
+        var prefixes = new Dictionary<string, string?>(StringComparer.Ordinal);
+        for (var i = 0; i < modules.Count && paths is not null && i < paths.Count; i++)
+        {
+            if (ProjectOf(paths[i]) is not { } project)
+                continue;
+            if (ReferenceEquals(project, Projects[0]))
+                own.Add(modules[i].Name);
+            else
+                prefixes[modules[i].Name] = project.Config.NamespacePrefix;
+        }
+        foreach (var name in own)
+            prefixes.Remove(name);
+        return (config ?? TrulicProjectConfig.Empty) with { ReferencePrefixes = prefixes };
+    }
+
     /// <summary>The module files of every referenced project.</summary>
     public IEnumerable<string> ReferenceFiles => Projects.Skip(1).SelectMany(p => p.Files);
+
+    /// <summary>The project whose folder holds <paramref name="path"/> most closely, such as an extern's host
+    /// implementation file, or null when no project folder holds it.</summary>
+    public Project? ProjectAt(string? path)
+    {
+        if (path is null || !Path.IsPathRooted(path))
+            return null;
+        return Projects.Where(p => ProjectFolders.IsAtOrBelow(p.Directory, path))
+            .OrderByDescending(p => p.Directory.Length).FirstOrDefault();
+    }
 
     public Project? ProjectOf(string? file) =>
         file is not null && _byFile.TryGetValue(Path.GetFullPath(file), out var project) ? project : null;

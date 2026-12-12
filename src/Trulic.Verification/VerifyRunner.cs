@@ -214,10 +214,31 @@ public static class VerifyRunner
                 }
                 referenceModules.ExceptWith(ownNames);
                 referenceNames.ExceptWith(ownNames);
+
+                // Two referenced projects that declare one module name: each analyzes clean on its own, so only
+                // this compile, which reads both, can see the clash.
+                foreach (var clash in Enumerable.Range(0, Math.Min(parsedModules.Count, absolutePaths.Count))
+                    .Where(i => referenceModules.Contains(parsedModules[i].Name))
+                    .GroupBy(i => parsedModules[i].Name, StringComparer.Ordinal)
+                    .Select(group => (Name: group.Key, Projects: group.Select(i => ReferenceOf(absolutePaths[i])!.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList()))
+                    .Where(clash => clash.Projects.Count > 1)
+                    .OrderBy(clash => clash.Name, StringComparer.Ordinal))
+                {
+                    AddDiagnostics(null, [new CompilerDiagnostic(
+                        DiagnosticCodes.DuplicateModule,
+                        $"Module '{clash.Name}' is declared by the referenced projects {string.Join(" and ", clash.Projects.Select(p => $"'{p}'"))}. Module names must be unique across the projects a compile reads",
+                        DiagnosticSeverity.Error,
+                        new SourceLocation(0, 0))
+                    {
+                        Help = "rename the module in one of the projects",
+                    }]);
+                }
             }
             for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
                 if (ReferenceOf(absolutePaths[i]) is null)
                     moduleFiles[parsedModules[i].Name] = modulePaths[i];
+            if (projects is not null)
+                config = projects.WithReferencePrefixes(config, parsedModules, absolutePaths);
             AddAttributedDiagnostics(analysis.ModuleDiagnostics);
         }
         if (projects is not null)
@@ -238,11 +259,27 @@ public static class VerifyRunner
             cancellationToken,
             loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc));
         branchTables = fragment.BranchTables;
+        // A reference's module or host implementation file that does not build is the reference's error.
+        ProjectBoundaries.Project? BuiltBy(string? file) =>
+            file is null || projects is null ? null
+            : referencePaths.Contains(file) ? ReferenceOf(Path.GetFullPath(file))
+            : projects.ProjectAt(file) is { } owner && !ReferenceEquals(owner, projects.Projects[0]) ? owner : null;
         var referenceBuildErrors = fragment.Diagnostics
-            .Where(d => d.SourceFile is not null && referencePaths.Contains(d.SourceFile)).ToList();
-        AddDiagnostics(null, fragment.Diagnostics.Except(referenceBuildErrors));
-        AddAttributedDiagnostics(ReferenceFailures(referenceBuildErrors.Select(d =>
-            (ReferenceOf(Path.GetFullPath(d.SourceFile!))!, d.SourceFile, d))));
+            .Select(d => (Project: BuiltBy(d.SourceFile), Diagnostic: d))
+            .Where(found => found.Project is not null).ToList();
+        // Generated code has no folder. When a reference's file failed to build and no file of this project did,
+        // the generated code's errors follow from it (a partial method the broken file was to implement).
+        var failedReferences = referenceBuildErrors.Select(found => found.Project).Distinct().ToList();
+        if (failedReferences.Count == 1
+            && !fragment.Diagnostics.Any(d => d.SourceFile is { } file && Path.IsPathRooted(file) && BuiltBy(file) is null))
+        {
+            referenceBuildErrors.AddRange(fragment.Diagnostics
+                .Where(d => d.Code == DiagnosticCodes.GeneratedCodeCompileFailure && d.SourceFile is { } file && !Path.IsPathRooted(file))
+                .Select(d => (failedReferences[0], d)));
+        }
+        AddDiagnostics(null, fragment.Diagnostics.Except(referenceBuildErrors.Select(found => found.Diagnostic)));
+        AddAttributedDiagnostics(ReferenceFailures(referenceBuildErrors.Select(found =>
+            (found.Project!, found.Diagnostic.SourceFile, found.Diagnostic))));
         if (!fragment.Executed || HasErrors(diagnostics, config))
             return MakeRun(Array.Empty<VerificationResult>());
         executed = true;
@@ -337,7 +374,6 @@ public static class VerifyRunner
         {
             cancellationToken.ThrowIfCancellationRequested();
             var scope = projects.SeenFrom(reference);
-            var own = new HashSet<string>(StringComparer.Ordinal);
             var modules = new List<ModuleDecl>();
             var paths = new List<string>();
             foreach (var (path, module, fileDiagnostics) in sources)
@@ -367,6 +403,14 @@ public static class VerifyRunner
             foreach (var md in analysis.ModuleDiagnostics)
                 if (md.ModuleName is not null && fileOf.TryGetValue(md.ModuleName, out var file))
                     findings.Add((reference, file, md.Diagnostic));
+
+            // A host implementation file the reference names must exist, as its own build requires.
+            var own = Enumerable.Range(0, modules.Count).Where(i => ReferenceEquals(projects.ProjectOf(paths[i]), reference)).ToList();
+            VerificationPipeline.CollectExternImplSources(
+                [.. own.Select(i => i < analysis.Modules.Count ? analysis.Modules[i] : modules[i])],
+                [.. own.Select(i => paths[i])],
+                out var implDiagnostics, out _);
+            findings.AddRange(implDiagnostics.Select(d => (reference, d.SourceFile, d)));
         }
         return ReferenceFailures(findings);
     }

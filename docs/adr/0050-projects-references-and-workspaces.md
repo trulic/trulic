@@ -20,7 +20,7 @@ The output of a Trulic compile is a host unit: today one .NET assembly. A later 
 - A module can import a module of its own project or of a project it references directly. An import of a module that only a reference of a reference holds is an error, which names the reference to add.
 - Across a project, a module reaches only a declaration that its own unit exports: a declaration that is not `private`, and not a bare (library-internal) `extern`. These are the declarations that emit as `public` C#, an `export` in TypeScript or `pub` in Rust. Any other reference across a project is an error.
 - A referenced project is a read-only input. The compile of a project reads the modules of its references to resolve names. It does not report their diagnostics, verify their claims, measure their mutants or render their docs; the compile of the referenced project does that. The compile analyzes each reference with that reference's own settings. If a reference does not analyze clean, the compile reports one error that names the reference, and no `diagnostics` entry lowers that error.
-- Each project resolves the identity of its modules with its own `module_names`.
+- Each project resolves the identity of its modules with its own `module_names`, and its modules emit under its own `namespace_prefix`.
 - In the host build, a project emits code only for its own modules. Its emitted code reaches a referenced unit only through that unit's exported surface.
 
 **The host binding agrees with `references`.** `references` is the source of truth, because it does not depend on a target. Each target binds it to its own link: in .NET, a `<ProjectReference>` from the `.csproj` to the `.csproj` of the referenced project. The source generator reports a difference between the two lists.
@@ -28,6 +28,7 @@ The output of a Trulic compile is a host unit: today one .NET assembly. A later 
 **A workspace orchestrates projects.** A `trulic.json` with `"projects": ["src/Billing", "src/Orders"]` is a workspace. A workspace owns no `.trulic` file. A `.trulic` file under the workspace folder and outside every member is an error.
 
 - A member inherits the workspace's settings. A map (`diagnostics`, `trackers`) merges entry by entry, and the member's entry wins. Any other key the member writes replaces the workspace's value. `exclude`, `references` and `projects` do not inherit.
+- A member opened from its own folder finds the workspace above it that lists it, also when the member is a repository of its own.
 - `trulic compile` and `trulic compile fix` in the workspace folder compile every member in the order of the references. The language server opens the member that holds a file.
 - A workspace compile writes one `docs/generated/` under the workspace folder: the docs of all members, the edges between their declarations and one trust report. It writes no docs under the members.
 

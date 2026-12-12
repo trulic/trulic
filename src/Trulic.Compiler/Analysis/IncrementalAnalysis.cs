@@ -119,13 +119,17 @@ internal sealed class IncrementalAnalysis
     internal sealed record Change(IncrementalAnalysis Scope, int ModuleIndex, int DeclarationIndex);
 
     /// <summary>What the analysis of a changed program reports.</summary>
-    /// <param name="Diagnostics">The diagnostics a full analysis of the changed program reports, in no set order.</param>
+    /// <param name="ModuleDiagnostics">The diagnostics a full analysis of the changed program reports, each with
+    /// its module, in no set order.</param>
     /// <param name="Modules">The changed program, as the analysis leaves it.</param>
     /// <param name="Typed">The typing of each module the change does not touch.</param>
     internal sealed record Result(
-        IReadOnlyList<Diagnostic> Diagnostics,
+        IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
         IReadOnlyList<ModuleDecl> Modules,
-        ModuleAnalysisSet Typed);
+        ModuleAnalysisSet Typed)
+    {
+        public IReadOnlyList<Diagnostic> Diagnostics { get; } = [.. ModuleDiagnostics.Select(report => report.Diagnostic)];
+    }
 
     /// <summary>Analyzes the program with the module at <paramref name="moduleIndex"/> replaced by
     /// <paramref name="changed"/>. Returns null, with the reason in <paramref name="fullBecause"/>, when the change is
@@ -190,7 +194,6 @@ internal sealed class IncrementalAnalysis
                 && string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal));
         var diagnostics = _baseline.ModuleDiagnostics.Where(Kept)
             .Concat(analysis.ModuleDiagnostics.Where(InChange))
-            .Select(report => report.Diagnostic)
             .ToList();
 
         var modules = _baseline.Modules.ToArray();

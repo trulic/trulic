@@ -232,6 +232,23 @@ public sealed class ProjectsAndWorkspacesTests : IDisposable
     }
 
     [Fact]
+    public void AMemberThatIsARepositoryOfItsOwn_StillInheritsFromTheWorkspaceThatListsIt()
+    {
+        Write("trulic.json", """{ "projects": ["Outer", "Outer/Inner"], "namespace_prefix": "Acme" }""");
+        Write("Outer/trulic.json", "{}");
+        Write("Outer/Money.trulic");
+        Write("Outer/Inner/trulic.json", "{}");
+        Write("Outer/Inner/Rate.trulic");
+        Directory.CreateDirectory(Path.Combine(_root, "Outer", "Inner", ".git"));
+
+        var inner = TrulicRoot.Find(Path.Combine(_root, "Outer", "Inner"))!;
+
+        Assert.Empty(inner.Diagnostics);
+        Assert.Equal("Acme", inner.Config.NamespacePrefix);
+        Assert.Equal(Path.Combine(_root, "trulic.json"), inner.WorkspaceConfigPath);
+    }
+
+    [Fact]
     public void AMember_FoundFromItsOwnFolder_LeavesTheFolderOfAMemberInsideItAlone()
     {
         Write("trulic.json", """{ "projects": ["Billing", "Billing/Tax"] }""");
@@ -271,6 +288,57 @@ public sealed class ProjectsAndWorkspacesTests : IDisposable
         var billing = TrulicRoot.Find(Path.Combine(_root, "Billing"))!;
 
         Assert.DoesNotContain(billing.Diagnostics, d => d.Code == DiagnosticCodes.ConfigDocsWithoutIndex);
+    }
+
+    [Fact]
+    public void AReferenceCycleThroughFolderLinks_IsTrulic4016()
+    {
+        Write("App/trulic.json", """{ "references": ["../a-link"] }""");
+        Write("App/X.trulic");
+        Write("B/trulic.json", """{ "references": ["../b-link"] }""");
+        Write("B/Y.trulic");
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(_root, "a-link"), Path.Combine(_root, "B"));
+            Directory.CreateSymbolicLink(Path.Combine(_root, "b-link"), Path.Combine(_root, "App"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Windows needs a privilege to create a link; the Linux and macOS runs pin the rule.
+            return;
+        }
+
+        var app = TrulicRoot.Find(Path.Combine(_root, "App"))!;
+
+        var error = Assert.Single(app.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ConfigReferenceCycle, error.Code);
+        Assert.EndsWith("closes a cycle: App -> B -> App. References must not form a cycle.", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFolderAtTheVolumeRoot_KeepsItsSeparator()
+    {
+        var volume = Path.GetPathRoot(_root)!;
+
+        Assert.Equal(volume, ProjectFolders.Resolve(Path.Combine(volume, "App"), ".."));
+        Assert.True(ProjectFolders.IsAtOrBelow(volume, _root));
+    }
+
+    [Theory]
+    [InlineData("references", DiagnosticCodes.ConfigInvalidReference)]
+    [InlineData("projects", DiagnosticCodes.ConfigInvalidProjects)]
+    public void AFolderEntryWithALoneSurrogate_IsADiagnostic(string key, string code)
+    {
+        var config = Write("App/trulic.json", $$"""{ "{{key}}": ["Bad\ud800Path"] }""");
+        Write("App/Orders.trulic");
+
+        var root = TrulicRoot.Open(config);
+
+        var error = Assert.Single(root.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(code, error.Code);
+        Assert.Equal(
+            $"Each '{key}' entry must be a relative folder path, such as \"src/Billing\"; \"Bad\\ud800Path\" is not in '{config}'.",
+            error.Message);
     }
 
     [Fact]

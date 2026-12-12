@@ -166,6 +166,8 @@ public sealed class SemanticAnalyzer
                 ? projects.ResolveIdentities(modules, modulePaths ?? System.Array.Empty<string>())
                 : ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
         var projectOf = projects?.ByModule(resolvedModules, modulePaths);
+        if (projects is not null)
+            config = projects.WithReferencePrefixes(config, resolvedModules, modulePaths);
         var inputs = resolvedModules;
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);

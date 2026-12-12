@@ -32,6 +32,87 @@ public static class ProjectFolders
         }
     }
 
+    /// <summary>The full path with every link resolved, so two paths that lead to one folder are equal; the full
+    /// path itself when the operating system cannot resolve it.</summary>
+    public static string Canonical(string path)
+    {
+        var full = Path.GetFullPath(path);
+        try
+        {
+            return (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? FinalPathWindows(full) : RealPath(full)) ?? full;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return full;
+        }
+    }
+
+    private static string? RealPath(string path)
+    {
+        var utf8 = System.Text.Encoding.UTF8.GetBytes(path + "\0");
+        var resolved = realpath(utf8, IntPtr.Zero);
+        if (resolved == IntPtr.Zero)
+            return null;
+        try
+        {
+            var length = 0;
+            while (Marshal.ReadByte(resolved, length) != 0)
+                length++;
+            var bytes = new byte[length];
+            Marshal.Copy(resolved, bytes, 0, length);
+            return System.Text.Encoding.UTF8.GetString(bytes);
+        }
+        finally
+        {
+            free(resolved);
+        }
+    }
+
+    private static string? FinalPathWindows(string path)
+    {
+        const uint shareAll = 7, openExisting = 3, backupSemantics = 0x02000000;
+        var handle = CreateFileW(path, 0, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
+        if (handle == new IntPtr(-1))
+            return null;
+        try
+        {
+            var buffer = new char[1024];
+            var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+            if (length == 0 || length >= buffer.Length)
+                return null;
+            var final = new string(buffer, 0, (int)length);
+            return final.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + final.Substring(8)
+                : final.StartsWith(@"\\?\", StringComparison.Ordinal) ? final.Substring(4)
+                : final;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    [DllImport("libc", CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static extern IntPtr realpath(byte[] path, IntPtr resolved);
+
+    [DllImport("libc", CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static extern void free(IntPtr pointer);
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr CreateFileW(
+        string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint GetFinalPathNameByHandleW(IntPtr file, [Out] char[] path, uint length, uint flags);
+
+    [DllImport("kernel32", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
+
     /// <summary>How this platform's default file system compares paths.</summary>
     public static StringComparison Comparison =>
         RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
@@ -48,10 +129,18 @@ public static class ProjectFolders
     {
         var f = Trim(folder);
         var p = Trim(path);
-        return string.Equals(f, p, Comparison)
-            || p.StartsWith(f + Path.DirectorySeparatorChar, Comparison);
+        var prefix = f.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? f : f + Path.DirectorySeparatorChar;
+        return string.Equals(f, p, Comparison) || p.StartsWith(prefix, Comparison);
     }
 
-    private static string Trim(string path) =>
-        Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    /// <summary>The full path with no trailing separator, except a volume root (<c>/</c>, <c>C:\</c>), which
+    /// keeps it: <c>C:</c> alone names the current folder of the drive.</summary>
+    private static string Trim(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full);
+        return !string.IsNullOrEmpty(root) && full.Length <= root!.Length
+            ? full
+            : full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
 }

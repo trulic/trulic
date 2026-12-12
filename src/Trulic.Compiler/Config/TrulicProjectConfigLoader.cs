@@ -297,6 +297,19 @@ public static class TrulicProjectConfigLoader
         return formats is null || formats.Count == 0 ? null : new DocsConfig(formats);
     }
 
+    /// <summary>The string, or null when its escapes do not decode to valid UTF-16 (a lone surrogate).</summary>
+    private static string? StringOrNull(JsonElement item)
+    {
+        try
+        {
+            return item.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private static List<string> ParseFolders(
         JsonElement element, string key, string code, string configPath, List<Diagnostic> diagnostics)
     {
@@ -312,7 +325,7 @@ public static class TrulicProjectConfigLoader
         var folders = new List<string>();
         foreach (var item in element.EnumerateArray())
         {
-            var raw = item.ValueKind == JsonValueKind.String ? item.GetString()! : null;
+            var raw = item.ValueKind == JsonValueKind.String ? StringOrNull(item) : null;
             var folder = raw is null ? null : ProjectFolders.Normalize(raw);
             if (folder is null)
             {

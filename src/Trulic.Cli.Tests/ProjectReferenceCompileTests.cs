@@ -89,6 +89,9 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             ["App.Orders.md", "README.md"],
             Directory.GetFiles(Path.Combine(_root, "App", "docs", "generated")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.False(Directory.Exists(Path.Combine(_root, "Lib", "docs")));
+        var page = File.ReadAllText(Path.Combine(_root, "App", "docs", "generated", "App.Orders.md"));
+        Assert.Contains("### `pure Total`(a: `Amount`, b: `Amount`): `Amount`", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Lib.Money.md", page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -130,6 +133,98 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         var baseline = File.ReadAllText(Path.Combine(_root, "App", "mutation-baseline.json"));
         Assert.Contains("\"App.Orders.Total\"", baseline, StringComparison.Ordinal);
         Assert.DoesNotContain("Lib.Money", baseline, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReferencesModules_EmitUnderItsOwnNamespacePrefix()
+    {
+        Write("Lib/trulic.json", """{ "namespace_prefix": "Vendor" }""");
+        Write("Lib/Money.trulic", """
+            module Lib.Money
+
+            pure Limit(n: Integer): Integer
+              verify "keeps" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        Write("Lib/Host.trulic", """
+            extern module Lib.Host impl "Host.impl.cs"
+
+            public extern Cap(n: Integer): Integer
+              because "the host caps"
+              verify "caps" { (1) == 1 }
+            """);
+        Write("Lib/Host.impl.cs", """
+            namespace Lib.Host;
+            public static partial class HostFunctions
+            {
+                private static partial long Cap__Impl(long n) => Vendor.Lib.Money.MoneyFunctions.Limit(n);
+            }
+            """);
+        Write("App/trulic.json", """{ "references": ["../Lib"] }""");
+        Write("App/Use.trulic", """
+            module App.Use
+
+            import Lib.Host
+
+            pure Use(n: Integer): Integer
+              rejects ExternFault
+              verify "uses" {
+                (1) == 1
+              }
+            {
+              return Cap(n);
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--update-baseline");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("\"App.Use.Use\"", File.ReadAllText(Path.Combine(_root, "App", "mutation-baseline.json")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReferencesDiagnostics_DoNotDistinguishTheMembersVariants()
+    {
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Math.trulic", """
+            module Lib.Math
+
+            pure Diff(a: Integer, b: Integer): Integer
+              verify "diffs" {
+                (5, 2) == 3
+                (2, 5) == 3
+              }
+            {
+              if (a > b) {
+                return a - b;
+              }
+              return b - a;
+            }
+            """);
+        Write("App/trulic.json", """{ "references": ["../Lib"], "complexity": { "max": 1 }, "diagnostics": { "TRULIC3023": "error" } }""");
+        Write("App/Gap.trulic", """
+            module App.Gap
+
+            import Lib.Math
+
+            pure Gap(a: Integer, b: Integer): Integer
+              verify "gaps" {
+                (2, 2) == 0
+              }
+            {
+              return Diff(a, b) + a - a;
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--update-baseline");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("1 survivor(s)", output, StringComparison.Ordinal);
+        Assert.Contains("\"ByAnalysis\": 0", File.ReadAllText(Path.Combine(_root, "App", "mutation-baseline.json")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -195,6 +290,37 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         Assert.True(exit == 0, output);
         Assert.DoesNotContain("import", File.ReadAllText(orders), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompileFix_DoesNotImportADeclarationTheReferenceDoesNotExport()
+    {
+        LibAndApp();
+        Write("Lib/Hashing.trulic", """
+            extern module Lib.Hashing impl "Hashing.impl.cs"
+
+            public extern Digest(data: Bytes): Bytes
+              because "the host hashes"
+              verify "empty" { (Bytes.Empty) == Bytes.Empty }
+
+            extern Mix(data: Bytes): Bytes
+            """);
+        Write("Lib/Hashing.impl.cs", "namespace Lib.Hashing;\n");
+        var seal = Write("App/Seal.trulic", """
+            module App.Seal
+
+            pure Seal(data: Bytes): Bytes
+              rejects ExternFault
+              verify "empty" { (Bytes.Empty) == Bytes.Empty }
+            {
+              return Mix(data);
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("import", File.ReadAllText(seal), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -291,6 +417,18 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void AReferencedExternWithNoImplementationFile_IsTrulic4018()
     {
+        AReferencedExternWithNoImplementationFile();
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.StartsWith(
+            "ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Hashing.trulic:1:1: TRULIC3012: extern module 'Lib.Hashing' binds implementation 'Hashing.impl.cs'",
+            ErrorLines(output), StringComparison.Ordinal);
+    }
+
+    private void AReferencedExternWithNoImplementationFile()
+    {
         LibAndApp();
         Write("Lib/Hashing.trulic", """
             extern module Lib.Hashing impl "Hashing.impl.cs"
@@ -299,13 +437,33 @@ public sealed class ProjectReferenceCompileTests : IDisposable
               because "the host hashes"
               verify "empty" { (Bytes.Empty) == Bytes.Empty }
             """);
+    }
+
+    [Fact]
+    public void CompileFix_FixesNothingWhileAReferencedImplementationFileIsMissing()
+    {
+        AReferencedExternWithNoImplementationFile();
+        var orders = Write("App/Orders.trulic", OrdersWithoutImport);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC3012", output, StringComparison.Ordinal);
+        Assert.Equal(OrdersWithoutImport, File.ReadAllText(orders));
+    }
+
+    [Fact]
+    public void AReferencedImplementationFileThatDoesNotCompile_IsTrulic4018()
+    {
+        AReferencedExternWithNoImplementationFile();
+        Write("Lib/Hashing.impl.cs", "namespace Lib.Hashing; this is not C#");
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
 
         Assert.Equal(1, exit);
-        Assert.StartsWith(
-            "ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Hashing.trulic:1:1: TRULIC3012: extern module 'Lib.Hashing' binds implementation 'Hashing.impl.cs'",
-            ErrorLines(output), StringComparison.Ordinal);
+        var errors = ErrorLines(output);
+        Assert.StartsWith("ERR TRULIC4018: The referenced project 'Lib' does not analyze clean", errors, StringComparison.Ordinal);
+        Assert.DoesNotContain("TRULIC0001 ", errors, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -318,6 +476,22 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("ERR TRULIC2060 Copy.trulic(1,1): Module 'Lib.Money' is declared more than once", ErrorLines(output), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AModuleNameTwoReferencesBothDeclare_IsTrulic2060()
+    {
+        LibAndApp();
+        Write("Other/trulic.json", "{}");
+        Write("Other/Money.trulic", Money);
+        Write("App/trulic.json", """{ "references": ["../Lib", "../Other"] }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.StartsWith(
+            "ERR TRULIC2060: Module 'Lib.Money' is declared by the referenced projects 'Lib' and 'Other'. Module names must be unique across the projects a compile reads",
+            ErrorLines(output), StringComparison.Ordinal);
     }
 
     [Fact]

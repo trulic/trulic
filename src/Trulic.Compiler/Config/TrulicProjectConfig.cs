@@ -28,6 +28,10 @@ public sealed record TrulicProjectConfig(
 
     public bool IsWorkspace => Projects is not null;
 
+    /// <summary>The namespace prefix of each module a referenced project owns, by module name: that project's own
+    /// <c>namespace_prefix</c>, so its code emits as its own build emits it (ADR-0050). Never read from a file.</summary>
+    public IReadOnlyDictionary<string, string?>? ReferencePrefixes { get; init; }
+
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
         new Dictionary<string, ConfigSeverityOverride>());

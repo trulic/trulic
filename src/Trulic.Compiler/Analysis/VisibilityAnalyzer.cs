@@ -236,6 +236,11 @@ internal static class VisibilityAnalyzer
 
     private enum ReferenceKind { Type, Function, Declaration }
 
+    /// <summary>Whether <paramref name="module"/> exports a declaration named <paramref name="name"/>: one that
+    /// emits public, so a module of another project may use it (ADR-0050).</summary>
+    internal static bool Exports(ModuleDecl module, string name) =>
+        !IsHidden(module, name, ReferenceKind.Declaration, v => !v.EmitsPublic());
+
     /// <summary>Whether a declaration of that name in <paramref name="module"/> has a visibility that
     /// <paramref name="hidden"/> holds, and for a value reference no namesake reaches past it.</summary>
     private static bool IsHidden(ModuleDecl? module, string name, ReferenceKind kind, Func<Visibility, bool> hidden)

@@ -80,12 +80,14 @@ public static class MissingImportRewriter
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
         // Across projects, an import reaches only the importer's own project and the projects it references.
         var projectOf = projects?.ByModule(analysis.Modules, paths);
-        bool Importable(string from, string target) =>
+        bool Importable(string from, MissingImport import) =>
             projectOf is null
             || !projectOf.TryGetValue(from, out var own)
-            || !projectOf.TryGetValue(target, out var other)
+            || !projectOf.TryGetValue(import.Module, out var other)
             || ReferenceEquals(own, other)
-            || own.References(other);
+            || (own.References(other)
+                && analysis.Modules.FirstOrDefault(m => m.Name == import.Module) is { } declaring
+                && VisibilityAnalyzer.Exports(declaring, import.Name));
 
         var missing = sources.Select(_ => new List<MissingImport>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
@@ -93,7 +95,7 @@ public static class MissingImportRewriter
             if (diagnostic.MissingImport is not { } import
                 || moduleName is null || shared.Contains(moduleName)
                 || !indexOf.TryGetValue(moduleName, out var index)
-                || !Importable(moduleName, import.Module))
+                || !Importable(moduleName, import))
                 continue;
             missing[index].Add(import);
         }
