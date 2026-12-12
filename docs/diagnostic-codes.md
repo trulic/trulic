@@ -271,6 +271,7 @@
 | TRULIC4017 | ConfigInvalidProjects |
 | TRULIC4018 | ReferenceDoesNotAnalyze |
 | TRULIC4019 | SourceOutsideWorkspaceMember |
+| TRULIC4020 | ProjectReferenceMismatch |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

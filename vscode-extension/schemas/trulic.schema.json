@@ -114,7 +114,7 @@
     },
     "references": {
       "type": "array",
-      "description": "The folders of the projects whose modules this project imports, relative to this file (ADR-0050). A module imports only from its own project and the projects listed here (TRULIC2195), and only what they export (TRULIC2196). A folder must hold another project's trulic.json (TRULIC4015), and the references must not form a cycle (TRULIC4016). In .NET, each reference matches a <ProjectReference> of the .csproj.",
+      "description": "The folders of the projects whose modules this project imports, relative to this file (ADR-0050). A module imports only from its own project and the projects listed here (TRULIC2195), and only what they export (TRULIC2196). A folder must hold another project's trulic.json (TRULIC4015), and the references must not form a cycle (TRULIC4016). In .NET, each reference matches a <ProjectReference> of the .csproj (TRULIC4020).",
       "items": { "type": "string", "minLength": 1, "pattern": "^(?!/)(?![A-Za-z]:)[^\\\\]*$" },
       "uniqueItems": true,
       "examples": [["../Billing"]]

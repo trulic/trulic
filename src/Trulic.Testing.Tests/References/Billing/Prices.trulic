@@ -1,0 +1,20 @@
+module Billing.Prices
+
+import Core.Money
+
+rationale {
+  The middle project of the references fixture: it imports Core and is
+  imported by Orders.
+}
+
+/// What an order costs with its fee.
+pure Charge(total: Integer): Integer
+  verify "A small order adds the fee" {
+    (99) == 104
+  }
+  verify "A large order costs its total" {
+    (100) == 100
+  }
+{
+  return total + Fee(total);
+}

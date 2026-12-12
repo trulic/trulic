@@ -1,0 +1,18 @@
+module Core.Money
+
+rationale {
+  The bottom project of the references fixture. Billing imports it, and
+  Orders reaches it only through Billing.
+}
+
+/// The fee an order pays. Orders of a hundred or more pay none.
+pure Fee(total: Integer): Integer
+  verify "Large orders pay no fee" {
+    (100) == 0
+  }
+  verify "Small orders pay five" {
+    (99) == 5
+  }
+{
+  return if (total >= 100) { 0 } else { 5 };
+}

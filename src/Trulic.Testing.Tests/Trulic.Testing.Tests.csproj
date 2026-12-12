@@ -12,11 +12,12 @@
          them. MtpHarness builds them anyway, so the tests drive the same
          ITestFramework contract the platform drives. -->
     <NoWarn>$(NoWarn);TPEXP</NoWarn>
-    <!-- The adopter fixture under Adopter/, the corpus fixtures under Dogfood/
-         and the noisy child under Child/ are projects the tests BUILD, not
-         source this project compiles. Their own bin/obj land inside this
-         directory, so the default globs must skip every one of those subtrees. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Adopter\**;Dogfood\**;Child\**</DefaultItemExcludes>
+    <!-- The adopter fixture under Adopter/, the corpus fixtures under Dogfood/,
+         the projects with references under References/ and the noisy child
+         under Child/ are projects the tests BUILD, not source this project
+         compiles. Their own bin/obj land inside this directory, so the default
+         globs must skip every one of those subtrees. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Adopter\**;Dogfood\**;References\**;Child\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -51,6 +52,11 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>TrulicAdopterFixtureDirectory</_Parameter1>
       <_Parameter2>$(MSBuildThisFileDirectory)Adopter</_Parameter2>
+    </AssemblyAttribute>
+    <!-- ReferenceBuildTests builds the workspace under References/ in place. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrulicReferencesFixtureDirectory</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)References</_Parameter2>
     </AssemblyAttribute>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>TrulicTestingProject</_Parameter1>

@@ -1,0 +1,16 @@
+module Orders.Totals
+
+import Billing.Prices
+
+rationale {
+  The top project of the references fixture. It references Billing only.
+}
+
+/// What a customer owes for an order.
+pure Due(total: Integer): Integer
+  verify "A small order owes the fee" {
+    (99) == 104
+  }
+{
+  return Charge(total);
+}

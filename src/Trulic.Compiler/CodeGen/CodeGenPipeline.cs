@@ -59,6 +59,31 @@ public static class CodeGenPipeline
         EmitMode mode) =>
         EmitProject(modules, modulePaths, config, computeLogicHashes: mode == EmitMode.Verification, mode);
 
+    /// <summary>Emits only the modules <paramref name="emitOnly"/> names. The other modules are the context they
+    /// emit against: the modules of referenced projects, which their own build emits (ADR-0050).</summary>
+    public static IEnumerable<(string HintName, string SourceText)> EmitProject(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        EmitMode mode,
+        ISet<string>? emitOnly)
+    {
+        if (modules is null) throw new System.ArgumentNullException(nameof(modules));
+        if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
+        if (modules.Count != modulePaths.Count)
+        {
+            throw new System.ArgumentException(
+                $"modules ({modules.Count}) and modulePaths ({modulePaths.Count}) must have the same length.",
+                nameof(modulePaths));
+        }
+
+        var production = mode == EmitMode.Production;
+        var branches = production ? null : new BranchTableSession(collectTables: false, branchIdSessionActive: true);
+        return EmitProjectFiles(Analysis.TransitionDecoration.Expand(modules), modulePaths, config,
+            computeLogicHashes: mode == EmitMode.Verification, mode, branches,
+            isProductionEmit: production, keepAllCheckParameters: false, emitOnly);
+    }
+
     internal static IEnumerable<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
@@ -128,9 +153,11 @@ public static class CodeGenPipeline
         EmitMode mode,
         BranchTableSession? branches,
         bool isProductionEmit,
-        bool keepAllCheckParameters)
+        bool keepAllCheckParameters,
+        ISet<string>? emitOnly = null)
     {
         var (orderedModules, orderedPaths) = CanonicalOrder(modules, modulePaths);
+        bool Emits(int k) => emitOnly is null || emitOnly.Contains(orderedModules[k].Name);
 
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
@@ -149,6 +176,8 @@ public static class CodeGenPipeline
             var manifests = emitManifests ? new List<(string HintName, string SourceText)>[orderedModules.Count] : null;
             System.Threading.Tasks.Parallel.For(0, orderedModules.Count, k =>
             {
+                if (!Emits(k))
+                    return;
                 var module = orderedModules[k];
                 var sourceFile = orderedPaths[k];
                 prepared[k] = CSharpEmitter.Prepare(
@@ -160,6 +189,8 @@ public static class CodeGenPipeline
 
             for (int k = 0; k < orderedModules.Count; k++)
             {
+                if (!Emits(k))
+                    continue;
                 var module = orderedModules[k];
                 foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prepared[k], branches, isProductionEmit, keepAllCheckParameters))
                 {
@@ -176,6 +207,8 @@ public static class CodeGenPipeline
         {
             for (int k = 0; k < orderedModules.Count; k++)
             {
+                if (!Emits(k))
+                    continue;
                 var module = orderedModules[k];
                 var sourceFile = orderedPaths[k];
                 var prep = CSharpEmitter.Prepare(

@@ -13,7 +13,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Code, CompilerSeverity Severity), DiagnosticDescriptor> Descriptors = new();
 
-    private static DiagnosticDescriptor DescriptorFor(CompilerDiagnostic diag) =>
+    internal static DiagnosticDescriptor DescriptorFor(CompilerDiagnostic diag) =>
         Descriptors.GetOrAdd((diag.Code, diag.Severity), static key => new DiagnosticDescriptor(
             id: key.Code,
             title: "Trulic diagnostic",
@@ -27,7 +27,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             },
             isEnabledByDefault: true));
 
-    private static CompilerDiagnostic? ApplyOverride(
+    internal static CompilerDiagnostic? ApplyOverride(
         CompilerDiagnostic diag, Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
         if (config is null)
@@ -37,7 +37,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             : null;
     }
 
-    private static Location LocationFor(
+    internal static Location LocationFor(
         CompilerDiagnostic diag, string? filePath, Microsoft.CodeAnalysis.Text.SourceText? sourceText)
     {
         var line = diag.Location.Line;
@@ -64,7 +64,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(startPos, endPos));
     }
 
-    private static bool IsAtOrAboveProject(string configPath, string? projectDirectory)
+    internal static bool IsAtOrAboveProject(string configPath, string? projectDirectory)
     {
         if (projectDirectory is null)
             return true;
@@ -127,17 +127,29 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             .Collect();
 
         var buildOptions = context.AnalyzerConfigOptionsProvider
-            .Select(static (options, _) => (
-                ProjectDir: options.GlobalOptions.TryGetValue("build_property.ProjectDir", out var directory)
+            .Select(static (options, _) => new BuildOptions(
+                options.GlobalOptions.TryGetValue("build_property.ProjectDir", out var directory)
                     && !string.IsNullOrWhiteSpace(directory)
                     ? directory
                     : null,
-                ProductionEmit: options.GlobalOptions.TryGetValue("build_property.TrulicProductionEmit", out var prod)
-                    && string.Equals(prod, "true", System.StringComparison.OrdinalIgnoreCase)));
+                options.GlobalOptions.TryGetValue("build_property.TrulicProductionEmit", out var prod)
+                    && string.Equals(prod, "true", System.StringComparison.OrdinalIgnoreCase),
+                options.GlobalOptions.TryGetValue("build_property.TrulicProjectReferences", out var references)
+                    ? references
+                    : null,
+                !(options.GlobalOptions.TryGetValue("build_property.EnableDefaultTrulicItems", out var defaults)
+                    && string.Equals(defaults?.Trim(), "false", System.StringComparison.OrdinalIgnoreCase))));
 
         context.RegisterSourceOutput(collected.Combine(configs).Combine(buildOptions).WithTrackingName("TrulicProject"), static (spc, input) =>
         {
-            var ((modules, configEntries), (projectDir, productionEmit)) = input;
+            var ((modules, configEntries), options) = input;
+            var (projectDir, productionEmit) = (options.ProjectDir, options.ProductionEmit);
+            var report = new Reporter(spc);
+            if (ProjectBuild.OwnConfig(configEntries, projectDir) is { } ownConfig)
+            {
+                ProjectBuild.Run(report, ownConfig, modules, configEntries, options, spc.CancellationToken);
+                return;
+            }
 
             var allDiagnostics = new System.Collections.Generic.List<(CompilerDiagnostic Diag, string? Path, Microsoft.CodeAnalysis.Text.SourceText? Text)>();
             var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
@@ -164,6 +176,18 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 }
                 config = rootEntry.Config;
                 configDirectory = System.IO.Path.GetDirectoryName(rootEntry.Path);
+                // A member's settings over its workspace's (ADR-0050), as the CLI reads them.
+                if (config is not null && !string.IsNullOrEmpty(configDirectory) && System.IO.Path.IsPathRooted(rootEntry.Path)
+                    && !rootEntry.Diagnostics.Any(static d => d.Severity == CompilerSeverity.Error))
+                {
+                    var opened = Trulic.Compiler.Config.TrulicRoot.Open(rootEntry.Path, ProjectBuild.FilesOf(modules, configEntries));
+                    config = opened.Config;
+                    if (config.IsWorkspace)
+                    {
+                        ProjectBuild.ReportStrays(report, rootEntry.Path, modules, config, configDirectory!);
+                        return;
+                    }
+                }
                 // A bare file name has no folder to read the files against.
                 if (!string.IsNullOrEmpty(configDirectory))
                     sourceRoot = configDirectory;

@@ -1,0 +1,13 @@
+<Project>
+  <!-- The fixture stands in for an adopter's repository with three Trulic
+       projects (ADR-0050), so it deliberately does not inherit
+       src/Directory.Build.props. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TrulicProductionEmit>false</TrulicProductionEmit>
+    <!-- ReferenceBuildTests reads which modules each project emitted. -->
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+</Project>
