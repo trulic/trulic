@@ -32,7 +32,10 @@
     direct references in TrulicProjectReferences, and the generator reports
     TRULIC4020 where they and 'references' disagree. The target also adds up
     to three trulic.json files above each of these folders, so a member
-    finds the workspace that lists it and inherits its settings.
+    finds the workspace that lists it and inherits its settings. A
+    <ProjectReference> with ReferenceOutputAssembly="false", such as one that
+    loads a project as an analyzer, links no types, so it is no Trulic
+    reference.
   -->
   <PropertyGroup>
     <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
@@ -76,7 +79,7 @@
     <ItemGroup>
       <_TrulicTransitiveReference Include="@(_TransitiveProjectReferences->'%(FullPath)')" />
       <_TrulicDirectProject Include="@(ProjectReference->'%(FullPath)')" Exclude="@(_TrulicTransitiveReference)"
-                            Condition="Exists('%(RootDir)%(Directory)trulic.json')" />
+                            Condition="Exists('%(RootDir)%(Directory)trulic.json') and '%(ProjectReference.ReferenceOutputAssembly)' != 'false'" />
     </ItemGroup>
     <MSBuild Projects="@(_TrulicDirectProject)"
              Targets="GetTrulicReferenceFolders"
@@ -101,8 +104,9 @@
     </PropertyGroup>
     <ItemGroup Condition="'$(_TrulicIsProject)' == 'true'">
       <_TrulicReachedFolder Include="@(ProjectReference->'%(RootDir)%(Directory)')"
-                            Condition="Exists('%(RootDir)%(Directory)trulic.json')" />
-      <_TrulicDirectReference Include="@(ProjectReference->'%(FullPath)')" Exclude="@(_TrulicTransitiveReference)" />
+                            Condition="Exists('%(RootDir)%(Directory)trulic.json') and '%(ProjectReference.ReferenceOutputAssembly)' != 'false'" />
+      <_TrulicDirectReference Include="@(ProjectReference->'%(FullPath)')" Exclude="@(_TrulicTransitiveReference)"
+                              Condition="'%(ProjectReference.ReferenceOutputAssembly)' != 'false'" />
     </ItemGroup>
     <RemoveDuplicates Inputs="@(_TrulicReachedFolder)" Condition="'$(_TrulicIsProject)' == 'true'">
       <Output TaskParameter="Filtered" ItemName="_TrulicReferenceFolder" />

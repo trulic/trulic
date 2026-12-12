@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The examples are one Trulic project of the repository's workspace
+       (ADR-0050), so this folder holds its .csproj beside its trulic.json.
+       The source generator compiles them the way an adopter's build does,
+       with this folder's settings over the workspace's. The dogfood gate
+       (ADR-0025) diffs the rows of this build against `trulic compile`
+       over the same project. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Trulic.Examples</AssemblyName>
+    <RootNamespace>Trulic.Examples</RootNamespace>
+    <TrulicProductionEmit>false</TrulicProductionEmit>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The wiring an adopter gets from the package reference, here from
+         the projects in this repository. -->
+    <ProjectReference Include="..\src\Trulic.Runtime\Trulic.Runtime.csproj"
+                      OutputItemType="Analyzer" />
+    <ProjectReference Include="..\src\Trulic.Compiler\Trulic.Compiler.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+    <ProjectReference Include="..\src\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Import Project="..\src\Trulic.SourceGenerator\build\Trulic.SourceGenerator.props" />
+</Project>

@@ -1,9 +1,0 @@
-<Project>
-  <!-- A corpus fixture stands in for an adopter's domain project, so it
-       deliberately does not inherit src/Directory.Build.props. -->
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-</Project>

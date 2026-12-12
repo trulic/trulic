@@ -23,10 +23,20 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
     [Fact]
     public void EveryVariantOfTheRepositoryProject_GetsTheDiagnosticsOfAFullAnalysis()
     {
-        var parity = Compare(Path.Combine(RecordedProjectMetadata.RepositoryRoot, "trulic.json"));
-        output.WriteLine(parity.Report);
-        Assert.True(parity.Mismatches.Count == 0, parity.Report);
-        Assert.True(parity.Incremental > parity.Full, parity.Report);
+        // The repository is a workspace (ADR-0050): each member with its own settings.
+        var workspace = TrulicRoot.Open(Path.Combine(RecordedProjectMetadata.RepositoryRoot, "trulic.json"));
+        Assert.True(workspace.IsWorkspace && workspace.Members.Count > 0);
+        var incremental = 0;
+        var full = 0;
+        foreach (var member in workspace.Members)
+        {
+            var parity = Compare(member.ConfigPath);
+            output.WriteLine(member.Directory + ": " + parity.Report);
+            Assert.True(parity.Mismatches.Count == 0, parity.Report);
+            incremental += parity.Incremental;
+            full += parity.Full;
+        }
+        Assert.True(incremental > full, $"{incremental} incremental, {full} full");
     }
 
     /// <summary>A function that raises a kind only at its entry, through an alias parameter, does not hand that kind on

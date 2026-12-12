@@ -19,15 +19,21 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
 {
     /// <summary>The repository's own project: its examples, patterns and every dogfooded module.</summary>
     [Fact]
-    public void RepositoryProject_EvaluatorEvidenceMatchesEmittedCSharp() =>
-        AssertParity(Path.Combine(RecordedProjectMetadata.RepositoryRoot, "trulic.json"));
+    public void RepositoryProject_EvaluatorEvidenceMatchesEmittedCSharp()
+    {
+        // The repository is a workspace (ADR-0050): each member with its own settings.
+        var workspace = TrulicRoot.Open(Path.Combine(RecordedProjectMetadata.RepositoryRoot, "trulic.json"));
+        Assert.True(workspace.IsWorkspace && workspace.Members.Count > 0);
+        var compared = workspace.Members.Sum(member => AssertParity(member.ConfigPath, requireRows: false));
+        Assert.True(compared > 0, "the evaluator ran no row of the corpus");
+    }
 
     /// <summary>The adopter fixture's domain project.</summary>
     [Fact]
     public void AdopterProject_EvaluatorEvidenceMatchesEmittedCSharp() =>
         AssertParity(Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src", "Trulic.Testing.Tests", "Adopter", "Domain", "trulic.json"));
 
-    private void AssertParity(string configPath)
+    private int AssertParity(string configPath, bool requireRows = true)
     {
         var root = TrulicRoot.Open(configPath);
         Assert.False(root.HasErrors, string.Join(Environment.NewLine, root.Diagnostics.Select(d => d.Message)));
@@ -38,7 +44,8 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
             File.AppendAllText(reportPath, configPath + Environment.NewLine + comparison.Report);
         Assert.True(comparison.Ran, comparison.Report);
         Assert.True(comparison.Mismatches.Count == 0, comparison.Report);
-        Assert.True(comparison.Compared > 0, "the evaluator ran no row of the corpus");
+        Assert.True(!requireRows || comparison.Compared > 0, "the evaluator ran no row of the corpus");
+        return comparison.Compared;
     }
 
     internal static (List<ModuleDecl> Modules, List<string> Paths) Analyze(IReadOnlyList<(string Path, string Source)> files)

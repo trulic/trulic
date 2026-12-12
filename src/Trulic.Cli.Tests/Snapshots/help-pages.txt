@@ -71,6 +71,7 @@ OPTIONS:
     -h, --help           Prints help information
         --name <NAME>    Project name for the host .csproj (default: the directory name)
         --no-csproj      Do not scaffold the host .csproj (for adding Trulic to an existing project)
+        --workspace      Scaffold a workspace instead: a trulic.json whose projects are the folders below that hold a trulic.json
         --force          Overwrite files that already exist (default: existing files are left untouched)
 
 === trulic lsp --help (exit 0) ===
