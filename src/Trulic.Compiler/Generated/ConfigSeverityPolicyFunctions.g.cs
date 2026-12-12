@@ -127,12 +127,14 @@ public static class ConfigSeverityPolicyFunctions
     /// compile). TRULIC4018 (a referenced project that does not analyze,
     /// ADR-0050) is locked too: the reference&apos;s own errors are the project&apos;s
     /// to lower, and a member that lowers the report builds on modules that
-    /// do not.
+    /// do not. So is TRULIC4020 (&apos;references&apos; and the .csproj&apos;s
+    /// &lt;ProjectReference&gt; items disagree): a build that lowers it compiles
+    /// another set of modules than <c>trulic compile</c>.
     /// </summary>
     public static bool IsOverridable(long band, string code)
     {
         #line default
-        #line 162 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 165 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         long @__trulic_match_column3 = ((long)(band));
         string @__trulic_match_column4 = code;
         {
@@ -193,6 +195,10 @@ public static class ConfigSeverityPolicyFunctions
         }
         {
             if (@__trulic_match_column4 is "TRULIC4018")
+                return false;
+        }
+        {
+            if (@__trulic_match_column4 is "TRULIC4020")
                 return false;
         }
         {

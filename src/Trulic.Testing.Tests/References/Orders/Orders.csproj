@@ -6,6 +6,7 @@
   <ItemGroup>
     <!-- ReferenceBuildTests drops it to see TRULIC4020. -->
     <ProjectReference Include="..\Billing\Billing.csproj" Condition="'$(TrulicFixtureDropReference)' != 'true'" />
+    <ProjectReference Include="..\Tax\Tax.csproj" />
     <ProjectReference Include="..\..\..\Trulic.Runtime\Trulic.Runtime.csproj"
                       OutputItemType="Analyzer" />
     <ProjectReference Include="..\..\..\Trulic.Compiler\Trulic.Compiler.csproj"

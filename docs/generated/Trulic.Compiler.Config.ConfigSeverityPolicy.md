@@ -133,7 +133,9 @@ TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
 compile). TRULIC4018 (a referenced project that does not analyze,
 ADR-0050) is locked too: the reference's own errors are the project's
 to lower, and a member that lowers the report builds on modules that
-do not.
+do not. So is TRULIC4020 ('references' and the .csproj's
+<ProjectReference> items disagree): a build that lowers it compiles
+another set of modules than `trulic compile`.
 
 **Rule:** decision table
 
@@ -154,7 +156,8 @@ do not.
 | `_` | `"TRULIC3004"` | `false` | ["Override bands", row 25](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/25) |
 | `_` | `"TRULIC3012"` | `false` | ["Override bands", row 26](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/26) |
 | `_` | `"TRULIC4018"` | `false` | ["Override bands", row 27](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/27) |
-| `_` | `_` | `true` | ["Override bands", row 28](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/28), ["Override bands", row 29](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/29), ["Override bands", row 30](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/30), ["Override bands", row 31](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/31), ["Override bands", row 32](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/32), ["Override bands", row 33](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/33), ["Override bands", row 34](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/34) |
+| `_` | `"TRULIC4020"` | `false` | ["Override bands", row 28](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/28) |
+| `_` | `_` | `true` | ["Override bands", row 29](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/29), ["Override bands", row 30](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/30), ["Override bands", row 31](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/31), ["Override bands", row 32](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/32), ["Override bands", row 33](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/33), ["Override bands", row 34](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/34), ["Override bands", row 35](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/35) |
 
 **Verified behaviors:**
 
@@ -186,17 +189,18 @@ do not.
   - <a id="/functions/IsOverridable/verify/1/row/25"></a>`(3, "TRULIC3004")` == false
   - <a id="/functions/IsOverridable/verify/1/row/26"></a>`(3, "TRULIC3012")` == false
   - <a id="/functions/IsOverridable/verify/1/row/27"></a>`(4, "TRULIC4018")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/28"></a>`(3, "TRULIC3001")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/29"></a>`(3, "TRULIC3019")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/30"></a>`(3, "TRULIC3005")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/31"></a>`(3, "TRULIC3018")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/32"></a>`(3, "TRULIC3025")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/33"></a>`(6, "TRULIC6006")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/34"></a>`(9, "TRULIC9001")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/28"></a>`(4, "TRULIC4020")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/29"></a>`(3, "TRULIC3001")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/30"></a>`(3, "TRULIC3019")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/31"></a>`(3, "TRULIC3005")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/32"></a>`(3, "TRULIC3018")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/33"></a>`(3, "TRULIC3025")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/34"></a>`(6, "TRULIC6006")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/35"></a>`(9, "TRULIC9001")` == true
 
-**Evidence:** 16 outcomes · 16 by rows · CC 16
+**Evidence:** 17 outcomes · 17 by rows · CC 17
 
-**Mutation:** 16 variants · 16 by rows
+**Mutation:** 17 variants · 17 by rows
 
 ## Unions
 
@@ -243,9 +247,9 @@ anything else adjusts its severity.
 
 ## Module evidence
 
-**Evidence:** 26 outcomes · 26 by rows · CC 26
+**Evidence:** 27 outcomes · 27 by rows · CC 27
 
-**Mutation:** 23 variants · 23 by rows
+**Mutation:** 24 variants · 24 by rows
 
 ## Trust
 

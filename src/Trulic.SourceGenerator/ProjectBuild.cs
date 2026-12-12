@@ -78,11 +78,13 @@ internal static class ProjectBuild
     }
 
     /// <summary>The files the build gave the generator, as the files a project opens with.</summary>
-    public static TrulicFiles FilesOf(ImmutableArray<ModuleEntry> modules, ImmutableArray<ConfigEntry> configs) =>
+    public static TrulicFiles FilesOf(
+        ImmutableArray<ModuleEntry> modules, ImmutableArray<ConfigEntry> configs, bool holdsEveryFile = true) =>
         TrulicFiles.InBuild(
             modules.Select(m => (m.Path, ""))
                 .Concat(configs.Select(c => (c.Path, c.Text?.ToString() ?? ""))),
-            NotInBuild);
+            NotInBuild,
+            holdsEveryFile);
 
     public static void Run(
         Reporter report,
@@ -103,7 +105,7 @@ internal static class ProjectBuild
             return;
         }
 
-        var root = TrulicRoot.Open(configPath, FilesOf(modules, configs));
+        var root = TrulicRoot.Open(configPath, FilesOf(modules, configs, options.DefaultItems));
         var config = root.Config;
         if (root.IsWorkspace)
         {
@@ -130,8 +132,8 @@ internal static class ProjectBuild
 
         foreach (var diag in root.Diagnostics)
         {
-            // A project that lists its own files gives the scan only those, so it cannot judge the globs.
-            if (!options.DefaultItems && diag.Code is DiagnosticCodes.ConfigInvalidExclude or DiagnosticCodes.ConfigNoSources)
+            // A project that lists its own files may list none here.
+            if (!options.DefaultItems && diag.Code is DiagnosticCodes.ConfigNoSources)
                 continue;
             Report(diag, configPath, own.Text);
         }
@@ -220,7 +222,7 @@ internal static class ProjectBuild
     {
         if (projectReferences is null)
             yield break;
-        var direct = projectReferences.Split(';')
+        var direct = projectReferences.Split('|', ';')
             .Select(folder => folder.Trim())
             .Where(folder => folder.Length > 0)
             .Select(System.IO.Path.GetFullPath)
@@ -258,9 +260,15 @@ internal static class ProjectBuild
     public static void ReportStrays(
         Reporter report, string configPath, ImmutableArray<ModuleEntry> modules, TrulicProjectConfig config, string directory)
     {
+        var members = (config.Projects ?? [])
+            .Select(folder => ProjectFolders.Resolve(directory, folder))
+            .OfType<string>()
+            .ToList();
         foreach (var entry in modules.OrderBy(m => m.Path, StringComparer.Ordinal))
         {
             if (TrulicSources.RelativeToRoot(directory, entry.Path) is not { } relative || !TrulicSources.IsSource(relative, config.Exclude))
+                continue;
+            if (members.Any(member => ProjectFolders.IsAtOrBelow(member, entry.Path)))
                 continue;
             var stray = new CompilerDiagnostic(
                 DiagnosticCodes.SourceOutsideWorkspaceMember,

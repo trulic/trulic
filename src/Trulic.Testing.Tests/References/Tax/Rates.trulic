@@ -1,0 +1,17 @@
+module Tax.Rates
+
+rationale {
+  A second project Orders references directly, beside Billing.
+}
+
+/// The tax on an order: a flat ten from a hundred up.
+pure Levy(total: Integer): Integer
+  verify "Large orders pay ten" {
+    (100) == 10
+  }
+  verify "Small orders pay none" {
+    (99) == 0
+  }
+{
+  return if (total >= 100) { 10 } else { 0 };
+}

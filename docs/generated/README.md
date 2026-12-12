@@ -81,4 +81,4 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ## System evidence
 
-**Evidence:** 920 outcomes · 917 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 900; mutation: 1041 variants · 953 by rows · 7 by defect · 49 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)
+**Evidence:** 921 outcomes · 918 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 901; mutation: 1042 variants · 954 by rows · 7 by defect · 49 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)

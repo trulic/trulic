@@ -1,4 +1,4 @@
 {
-  "projects": ["Core", "Billing", "Orders"],
+  "projects": ["Core", "Billing", "Tax", "Orders"],
   "namespace_prefix": "Acme"
 }

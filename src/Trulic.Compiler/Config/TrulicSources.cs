@@ -103,7 +103,7 @@ public static class TrulicSources
         var configName = configPath ?? Path.Combine(root, TrulicProjectConfigLoader.FileName);
         if (configPath is null)
             nestedConfigs.Clear();
-        foreach (var glob in exclude.Where(g => !matched.Contains(g)))
+        foreach (var glob in exclude.Where(g => files.HoldsEveryFile && !matched.Contains(g)))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConfigInvalidExclude,

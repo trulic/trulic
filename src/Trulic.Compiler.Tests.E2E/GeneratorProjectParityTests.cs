@@ -218,6 +218,46 @@ public sealed class GeneratorProjectParityTests : IDisposable
         Assert.Empty(generator.Sources);
     }
 
+    [Fact]
+    public void TwoDirectReferences_ThatAgreeWithReferences_BuildClean()
+    {
+        LibAndApp(appConfig: """{ "references": ["../Lib", "../Tax"] }""");
+        Write("Tax/trulic.json", "{}");
+        Write("Tax/Rates.trulic", "module Tax.Rates\n\npure Ten(): Integer\n  verify \"ten\" {\n    () == 10\n  }\n{\n  return 10;\n}\n");
+
+        var generator = RunGenerator("App", projectReferences: ["Lib", "Tax"]);
+
+        AssertSameFindings("App", generator);
+        Assert.DoesNotContain(generator.Diagnostics, d => d.Severity == CompilerSeverity.Error);
+    }
+
+    [Fact]
+    public void AProjectThatListsItsOwnFiles_KeepsThemWhenAnExcludeMatchesAFileItDidNotList()
+    {
+        LibAndApp(appConfig: """{ "references": ["../Lib"], "exclude": ["Draft.trulic"] }""");
+        Write("App/Draft.trulic", "module App.Draft\n");
+
+        var generator = RunGenerator("App", projectReferences: ["Lib"], leaveOut: "App/Draft.trulic", defaultItems: false);
+
+        AssertSameFindings("App", generator);
+        Assert.Contains(generator.Sources, s => s.Hint == "OrdersFunctions.g.cs");
+    }
+
+    [Fact]
+    public void AHostWithNoConfigUnderAWorkspace_DoesNotCallAMembersFileAStray()
+    {
+        Write("trulic.json", """{ "projects": ["Member"] }""");
+        Write("Member/trulic.json", "{}");
+        Write("Member/Member.trulic", "module Member\n");
+        Write("Host/Host.trulic", "module Host\n");
+
+        var generator = RunGenerator("Host", projectReferences: []);
+
+        var stray = Assert.Single(generator.Diagnostics);
+        Assert.Equal(DiagnosticCodes.SourceOutsideWorkspaceMember, stray.Code);
+        Assert.Contains("Host.trulic", stray.Message, StringComparison.Ordinal);
+    }
+
     // ---------------------------------------------------------------------
 
     private sealed record Finding(string Code, CompilerSeverity Severity, string? File, int Line, int Column, string Message);
@@ -226,17 +266,19 @@ public sealed class GeneratorProjectParityTests : IDisposable
 
     /// <summary>The generator as MSBuild drives it in <paramref name="project"/>: every file under the test root
     /// (but <paramref name="leaveOut"/>) as AdditionalTexts, the project folder, and its direct project references.</summary>
-    private GeneratorRun RunGenerator(string project, string[] projectReferences, string? leaveOut = null)
+    private GeneratorRun RunGenerator(string project, string[] projectReferences, string? leaveOut = null, bool defaultItems = true)
     {
         var additional = Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
             .Where(path => path.EndsWith(".trulic", StringComparison.Ordinal) || Path.GetFileName(path) == "trulic.json")
-            .Where(path => leaveOut is null || !ProjectFolders.IsAtOrBelow(Folder(leaveOut), path))
+            .Where(path => leaveOut is null || !ProjectFolders.IsAtOrBelow(Folder(leaveOut), path) && !ProjectFolders.SamePath(Folder(leaveOut), path))
             .Select(path => (AdditionalText)new InMemoryAdditionalText(path, File.ReadAllText(path)))
             .ToList();
         var options = new Dictionary<string, string>
         {
             ["build_property.ProjectDir"] = Folder(project).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
-            ["build_property.TrulicProjectReferences"] = string.Join(";", projectReferences.Select(r => Folder(r) + Path.DirectorySeparatorChar)),
+            // MSBuild joins the folders with '|': in the editorconfig the generator reads, ';' starts a comment.
+            ["build_property.TrulicProjectReferences"] = string.Join("|", projectReferences.Select(r => Folder(r) + Path.DirectorySeparatorChar)),
+            ["build_property.EnableDefaultTrulicItems"] = defaultItems ? "true" : "false",
         };
 
         var compilation = CSharpCompilation.Create(

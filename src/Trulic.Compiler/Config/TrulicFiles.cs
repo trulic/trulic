@@ -23,9 +23,14 @@ public abstract class TrulicFiles
     /// <summary>Why a folder that <c>references</c> names has no <c>trulic.json</c> here.</summary>
     public virtual string MissingReferenceConfig => "holds no trulic.json";
 
+    /// <summary>False when a project lists its own files, so a scan sees only those and cannot tell that an
+    /// <c>exclude</c> glob matches nothing.</summary>
+    public virtual bool HoldsEveryFile => true;
+
     /// <summary>The files a build gives the generator: each <c>.trulic</c> and <c>trulic.json</c> path with its text.</summary>
-    public static TrulicFiles InBuild(IEnumerable<(string Path, string Text)> files, string missingReferenceConfig) =>
-        new BuildFiles(files, missingReferenceConfig);
+    public static TrulicFiles InBuild(
+        IEnumerable<(string Path, string Text)> files, string missingReferenceConfig, bool holdsEveryFile = true) =>
+        new BuildFiles(files, missingReferenceConfig, holdsEveryFile);
 
     public readonly struct Entry
     {
@@ -74,10 +79,12 @@ public abstract class TrulicFiles
         private readonly Dictionary<string, string> _texts = new(ProjectFolders.Comparer);
         private readonly Dictionary<string, Dictionary<string, Entry>> _entries = new(ProjectFolders.Comparer);
         private readonly string _missingReferenceConfig;
+        private readonly bool _holdsEveryFile;
 
-        public BuildFiles(IEnumerable<(string Path, string Text)> files, string missingReferenceConfig)
+        public BuildFiles(IEnumerable<(string Path, string Text)> files, string missingReferenceConfig, bool holdsEveryFile)
         {
             _missingReferenceConfig = missingReferenceConfig;
+            _holdsEveryFile = holdsEveryFile;
             foreach (var (path, text) in files)
             {
                 var full = Path.GetFullPath(path);
@@ -98,6 +105,8 @@ public abstract class TrulicFiles
         }
 
         public override string MissingReferenceConfig => _missingReferenceConfig;
+
+        public override bool HoldsEveryFile => _holdsEveryFile;
 
         public override bool ConfigExists(string path) => _texts.ContainsKey(Path.GetFullPath(path));
 
