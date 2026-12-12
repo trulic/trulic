@@ -401,6 +401,59 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
 
+  macos-collation:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select affected checks
+        id: changes
+        env:
+          CI_LANE: dogfood
+        run: python3 .github/ci/select-changes.py
+
+      - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
+      - name: Build the collation tests and the CLI
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release -p:EnableNETAnalyzers=false
+          dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release -p:EnableNETAnalyzers=false
+
+      - name: macOS host ICU tests
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests"
+
+      - name: Root build on macOS
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          rm -rf .trulic
+          dotnet src/Trulic.Cli/bin/Release/net10.0/trulic.dll compile --update-baseline
+
+      - name: Docs and baseline drift on macOS
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          git add --intent-to-add -- docs/generated mutation-baseline.json
+          if ! git diff --exit-code -- docs/generated mutation-baseline.json; then
+            echo "::error::A build on macOS writes docs or a mutation baseline that differ from the committed ones."
+            exit 1
+          fi
+
   timezone:
     needs: [build]
     if: github.event_name != 'pull_request' && needs.build.outputs.run == 'true'
