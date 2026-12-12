@@ -78,7 +78,8 @@ the four-state verification model. This ADR records the native re-derivation.
 > **Amendment 2026-10-21 (#922).** Mutation analysis is a step of
 > `trulic compile`, not a command of its own: `compile mutate`, its flags, its
 > exit codes and the JSON run artifact are removed. The build ratchets against
-> one `mutation-baseline.json` at the root when present. [ADR-0044](0044-exact-rational-arithmetic.md)
+> one `mutation-baseline.json` at the root when present ([ADR-0050](0050-projects-references-and-workspaces.md):
+> each project's folder holds its own, and a workspace compile ratchets each member against its own). [ADR-0044](0044-exact-rational-arithmetic.md)
 > requires current-producer evidence before unchanged declarations can reuse verdicts.
 > Missing, expired or incomplete live evidence triggers measurement. A survivor on
 > a public declaration is the error `TRULIC3017`, which `trulic.json` can

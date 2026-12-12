@@ -29,7 +29,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         public string[] Reports { get; init; } = [];
 
         [CommandOption("--update-baseline")]
-        [Description("Write mutation-baseline.json at the root with each declaration's hashes, typed variant verdicts and sample evidence")]
+        [Description("Write mutation-baseline.json in the project's folder, or in each member's folder in a workspace, with each declaration's hashes, typed variant verdicts and sample evidence")]
         public bool UpdateBaseline { get; init; }
     }
 
@@ -116,15 +116,17 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
 
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
-        // The language server opened in the workspace folder reads every member's mutation results there.
-        if (!SkipClaimsOverride.Value)
-            Trulic.Verification.Mutation.MutationResults.Merge(workspace.Directory, members.Select(m => m.Directory));
         var errors = 0;
         var found = WorkspaceFindings(workspace, runs);
         foreach (var (diag, file) in found)
             DiagnosticOutput.WriteDiagnosticLine(diag, file);
         var workspaceErrors = found.Where(f => f.Diagnostic.Severity == DiagnosticSeverity.Error).ToList();
         errors += workspaceErrors.Count;
+        // The language server opened in the workspace folder reads every member's mutation results there. A
+        // workspace error, such as one module name in two members (TRULIC2060), makes a name ambiguous, so the
+        // file keeps what the last good build wrote.
+        if (!SkipClaimsOverride.Value && workspaceErrors.Count == 0)
+            Trulic.Verification.Mutation.MutationResults.Merge(workspace.Directory, members.Select(m => m.Directory));
 
         if (outcomes.Select(o => o.Abort).OfType<AbortReport>().FirstOrDefault() is { } abort)
         {

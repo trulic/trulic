@@ -52,7 +52,7 @@ internal static class MutationStatus
         if (!Results(root).TryGetValue(target, out var result)) return null;
         if (workspace.ProjectConfig?.ModuleNames?.Mode == ModuleNamesMode.Folders)
             return new Measured(result, Current: false);
-        var current = CurrentHashes(workspace.GetAnalyzedModules());
+        var current = CurrentHashes(workspace.GetAnalyzedScope(moduleName));
         var isCurrent = current.TryGetValue(target, out var now)
             && string.Equals(now.Logic, result.Logic, StringComparison.Ordinal)
             && string.Equals(now.Rows, result.Rows, StringComparison.Ordinal);
@@ -68,7 +68,7 @@ internal static class MutationStatus
         if (workspace.RootPath is not { } root || workspace.GetDocumentModule(uri) is not { } module) return [];
         var results = Results(root);
         if (results.Count == 0) return [];
-        var modules = workspace.GetAnalyzedModules();
+        var modules = workspace.GetAnalyzedScope(module.Name);
         var current = CurrentHashes(modules);
         var placed = new List<Placed>();
         foreach (var declaration in module.Declarations)

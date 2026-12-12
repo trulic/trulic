@@ -167,7 +167,8 @@ public sealed class InitCommandTests : IDisposable
         Assert.True(File.Exists(PathOf(Path.Combine(".trulic", "mutation-results.json"))));
         Assert.False(File.Exists(PathOf("mutation-baseline.json")));
         Assert.DoesNotContain("TRULIC9001", output, StringComparison.Ordinal);
-        Assert.True(File.Exists(PathOf(Path.Combine("docs", "generated", "Sample.Domain.md"))));
+        Assert.True(File.Exists(PathOf(Path.Combine(
+            "docs", "generated", InitCommand.StarterModuleName(Path.GetFileName(_dir)) + ".md"))));
     }
 
     [Fact]
@@ -361,5 +362,56 @@ public sealed class InitCommandTests : IDisposable
 
         Assert.True(exit == 0, output);
         Assert.DoesNotContain("Note:", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectNestedInAListedMembersFolder_GetsANote()
+    {
+        File.WriteAllText(PathOf("trulic.json"), """{ "projects": ["src/Orders"] }""");
+        Directory.CreateDirectory(PathOf("src/Orders"));
+        File.WriteAllText(PathOf("src/Orders/trulic.json"), "{}");
+
+        var (exit, output) = RunInit(PathOf("src/Orders/Shipping"), "--no-csproj");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("add src/Orders/Shipping to projects in", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Workspace_DoesNotListAWorkspaceBelow_AndSaysWhy()
+    {
+        Directory.CreateDirectory(PathOf("Billing"));
+        File.WriteAllText(PathOf("Billing/trulic.json"), "{}");
+        Directory.CreateDirectory(PathOf("Child/A"));
+        File.WriteAllText(PathOf("Child/trulic.json"), """{ "projects": ["A"] }""");
+        File.WriteAllText(PathOf("Child/A/trulic.json"), "{}");
+
+        var (exit, output) = RunInit(_dir, "--workspace");
+
+        Assert.True(exit == 0, output);
+        var (config, _, _) = Trulic.Compiler.Config.TrulicRoot.SettingsOf(PathOf("trulic.json"));
+        Assert.Equal(["Billing"], config.Projects);
+        Assert.Contains("Child is a workspace", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Billing", "Billing.Domain")]
+    [InlineData("order-service", "OrderService.Domain")]
+    [InlineData("2fa", "Sample2fa.Domain")]
+    [InlineData("---", "Sample.Domain")]
+    public void TheStarterModule_IsNamedForItsFolder(string folder, string module) =>
+        Assert.Equal(module, InitCommand.StarterModuleName(folder));
+
+    [Fact]
+    public void TwoStartersInOneWorkspace_Compile()
+    {
+        Assert.Equal(0, RunInit(PathOf("Billing"), "--no-csproj").ExitCode);
+        Assert.Equal(0, RunInit(PathOf("Orders"), "--no-csproj").ExitCode);
+        Assert.Equal(0, RunInit(_dir, "--workspace").ExitCode);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("Workspace build passed (2 member(s)).", output, StringComparison.Ordinal);
     }
 }

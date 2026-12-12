@@ -606,7 +606,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     }
 
     [Fact]
-    public void TwoMembersThatDeclareOneModule_FailTheWorkspaceBuild_AndWriteNoDocs()
+    public void TwoMembersThatDeclareOneModule_FailTheWorkspaceBuild_AndWriteNoDocs_AndNoMergedMutationResults()
     {
         Write("trulic.json", """{ "projects": ["Lib", "Copy"] }""");
         Write("Lib/trulic.json", "{}");
@@ -621,6 +621,9 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             "TRULIC2060 Copy/Money.trulic(1,1): 'Lib/Money.trulic' and 'Copy/Money.trulic' both declare the module 'Lib.Money'.",
             ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
+        // Each member measured its own Lib.Money.Add; the workspace folder holds neither as the one it names.
+        Assert.True(File.Exists(Path.Combine(_root, "Lib", ".trulic", "mutation-results.json")), output);
+        Assert.False(File.Exists(Path.Combine(_root, ".trulic", "mutation-results.json")));
         var junit = File.ReadAllText(Path.Combine(_root, "out", "junit.xml"));
         Assert.Contains("workspace errors", junit, StringComparison.Ordinal);
         Assert.Contains("TRULIC2060", junit, StringComparison.Ordinal);

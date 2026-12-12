@@ -509,7 +509,20 @@ public sealed class TrulicWorkspace
         }
     }
 
+    /// <summary>The analyzed modules of the project that owns <paramref name="moduleName"/> and of the projects it
+    /// references, as <c>trulic compile</c> in that project's folder analyzes them (ADR-0050), so a hash the build
+    /// recorded for the project compares with the editor's. All analyzed modules when the server holds one system.
+    /// </summary>
+    public IReadOnlyList<ModuleDecl> GetAnalyzedScope(string moduleName)
+    {
+        lock (_gate)
+        {
+            return _projectScopes.TryGetValue(moduleName, out var scope) ? scope : _analyzedModules;
+        }
+    }
+
     private IReadOnlyList<ModuleDecl> _analyzedModules = [];
+    private Dictionary<string, IReadOnlyList<ModuleDecl>> _projectScopes = new(StringComparer.Ordinal);
     private IReadOnlyList<string> _analyzedUris = [];
     private IReadOnlySet<string> _readOnlyUris = new HashSet<string>(StringComparer.Ordinal);
 
@@ -590,6 +603,7 @@ public sealed class TrulicWorkspace
             return;
         }
         _readOnlyUris = new HashSet<string>(StringComparer.Ordinal);
+        _projectScopes = new Dictionary<string, IReadOnlyList<ModuleDecl>>(StringComparer.Ordinal);
         var modules = _documents.Values
             .Where(s => s.Module is not null)
             .Select(s => s.Module!)
@@ -728,6 +742,7 @@ public sealed class TrulicWorkspace
 
         var ownModules = new List<(ModuleDecl Module, string Uri)>();
         var readModules = new List<(ModuleDecl Module, string Uri)>();
+        var scopes = new Dictionary<string, IReadOnlyList<ModuleDecl>>(StringComparer.Ordinal);
         foreach (var project in set.Owned)
         {
             var references = project.References.Select(r => set.Same(r.Project)).ToList();
@@ -749,6 +764,9 @@ public sealed class TrulicWorkspace
             var analysis = SemanticAnalyzer.Analyze(modules, project.Config, paths, project.Directory, boundaries);
             var tables = BuildSymbolTables(modules);
             var hir = analysis.Hir;
+            IReadOnlyList<ModuleDecl> scope = analysis.Modules.Count == modules.Count ? analysis.Modules : modules;
+            for (var i = 0; i < ownCount; i++)
+                scopes[NameAt(analysis, modules, i)] = scope;
 
             // A finding names its module as written or as resolved.
             var findings = new Dictionary<string, List<Diagnostic>>(StringComparer.Ordinal);
@@ -804,6 +822,7 @@ public sealed class TrulicWorkspace
         _analyzedModules = [.. ownModules.Select(m => m.Module), .. readModules.Select(m => m.Module)];
         _analyzedUris = [.. ownModules.Select(m => m.Uri), .. readModules.Select(m => m.Uri)];
         _readOnlyUris = readModules.Select(m => m.Uri).ToHashSet(StringComparer.Ordinal);
+        _projectScopes = scopes;
     }
 
     private static string NameAt(AnalysisResult analysis, List<ModuleDecl> modules, int i) =>

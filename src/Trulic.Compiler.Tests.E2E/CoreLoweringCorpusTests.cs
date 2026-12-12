@@ -12,8 +12,8 @@ using Trulic.Compiler.Tests.Testing;
 
 namespace Trulic.Compiler.Tests.E2E;
 
-/// <summary>Lowers every module of the repository's own Trulic system, the one its root <c>trulic.json</c> names,
-/// to the core IR.</summary>
+/// <summary>Lowers every module of the repository's own Trulic projects, the members its root <c>trulic.json</c>
+/// lists (ADR-0050), to the core IR.</summary>
 public sealed class CoreLoweringCorpusTests
 {
     private static readonly Lazy<Corpus> System = new(Load);
@@ -25,7 +25,9 @@ public sealed class CoreLoweringCorpusTests
     {
         var root = TrulicRoot.Open(Path.Combine(GoldenFile.RepoRoot(), TrulicProjectConfigLoader.FileName));
         Assert.False(root.HasErrors, string.Join("\n", root.Diagnostics));
-        var paths = root.Sources.OrderBy(path => path, StringComparer.Ordinal).ToList();
+        // Module names are unique across the members (TRULIC2060), so they bind as one set.
+        var paths = root.Members.SelectMany(member => member.Sources).OrderBy(path => path, StringComparer.Ordinal).ToList();
+        Assert.NotEmpty(paths);
         var modules = paths.Select(path => TrulicParser.Parse(File.ReadAllText(path))).ToList();
         return new Corpus(modules, paths, root.Config, CoreLowerer.Lower(HirBinder.Bind(modules)));
     }
