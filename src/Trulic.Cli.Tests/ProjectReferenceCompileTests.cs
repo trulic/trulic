@@ -1,0 +1,560 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Cli.Commands;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+/// <summary>
+/// <c>trulic compile</c> in a project with <c>references</c> (ADR-0050): the referenced project's modules resolve
+/// the imports, and the build reports, measures and documents only the project it runs in.
+/// </summary>
+[Collection("CliConsole")]
+public sealed class ProjectReferenceCompileTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-references-" + Guid.NewGuid().ToString("N"));
+
+    public ProjectReferenceCompileTests() => Directory.CreateDirectory(Path.Combine(_root, ".git"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private string Write(string relativePath, string content)
+    {
+        var full = Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, content);
+        return full;
+    }
+
+    private const string Money = """
+        module Lib.Money
+
+        type Amount: Integer
+
+        pure Add(a: Amount, b: Amount): Amount
+          verify "adds" {
+            (Amount(1), Amount(2)) == Amount(3)
+          }
+        {
+          return Amount(a.Value + b.Value);
+        }
+
+        pure Double(a: Amount): Amount
+          verify "doubles" {
+            (Amount(2)) == Amount(4)
+          }
+        {
+          return Add(a, a);
+        }
+        """;
+
+    private const string Orders = """
+        module App.Orders
+
+        import Lib.Money
+
+        pure Total(a: Amount, b: Amount): Amount
+          verify "adds" {
+            (Amount(1), Amount(2)) == Amount(3)
+          }
+        {
+          return Add(a, b);
+        }
+        """;
+
+    private void LibAndApp(string money = Money)
+    {
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Money.trulic", money);
+        Write("App/trulic.json", """{ "references": ["../Lib"], "docs": { "formats": ["markdown"] } }""");
+        Write("App/Orders.trulic", Orders);
+    }
+
+    [Fact]
+    public void AMemberImportsAReferencedModule_AndTheBuildCountsAndDocumentsOnlyItsOwn()
+    {
+        LibAndApp();
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("Lib.Money", output, StringComparison.Ordinal);
+        Assert.Contains("│ Total    │     1 │", output, StringComparison.Ordinal);
+        Assert.Equal(
+            ["App.Orders.md", "README.md"],
+            Directory.GetFiles(Path.Combine(_root, "App", "docs", "generated")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.False(Directory.Exists(Path.Combine(_root, "Lib", "docs")));
+        var page = File.ReadAllText(Path.Combine(_root, "App", "docs", "generated", "App.Orders.md"));
+        Assert.Contains("### `pure Total`(a: `Amount`, b: `Amount`): `Amount`", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Lib.Money.md", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATagOfAReferencedProject_RedactsTheMembersDocs()
+    {
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Tags.trulic", "module Lib.Tags\n\ntag Card propagates blocks [Logging]\n");
+        Write("App/trulic.json", """{ "references": ["../Lib"], "docs": { "formats": ["markdown"] } }""");
+        Write("App/Pay.trulic", """
+            module App.Pay
+
+            import Lib.Tags
+
+            pure Mask(card: @Card String): String
+              verify "masks" {
+                ("4111222233334444") == "****"
+              }
+            {
+              return "****";
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.True(exit == 0, output);
+        var page = File.ReadAllText(Path.Combine(_root, "App", "docs", "generated", "App.Pay.md"));
+        Assert.Contains("`[redacted]` == \"****\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("4111", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheMutationBaseline_RecordsOnlyTheMembersTargets()
+    {
+        LibAndApp();
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--update-baseline");
+
+        Assert.True(exit == 0, output);
+        var baseline = File.ReadAllText(Path.Combine(_root, "App", "mutation-baseline.json"));
+        Assert.Contains("\"App.Orders.Total\"", baseline, StringComparison.Ordinal);
+        Assert.DoesNotContain("Lib.Money", baseline, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReferencesModules_EmitUnderItsOwnNamespacePrefix()
+    {
+        Write("Lib/trulic.json", """{ "namespace_prefix": "Vendor" }""");
+        Write("Lib/Money.trulic", """
+            module Lib.Money
+
+            pure Limit(n: Integer): Integer
+              verify "keeps" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        Write("Lib/Host.trulic", """
+            extern module Lib.Host impl "Host.impl.cs"
+
+            public extern Cap(n: Integer): Integer
+              because "the host caps"
+              verify "caps" { (1) == 1 }
+            """);
+        Write("Lib/Host.impl.cs", """
+            namespace Lib.Host;
+            public static partial class HostFunctions
+            {
+                private static partial long Cap__Impl(long n) => Vendor.Lib.Money.MoneyFunctions.Limit(n);
+            }
+            """);
+        Write("App/trulic.json", """{ "references": ["../Lib"] }""");
+        Write("App/Use.trulic", """
+            module App.Use
+
+            import Lib.Host
+
+            pure Use(n: Integer): Integer
+              rejects ExternFault
+              verify "uses" {
+                (1) == 1
+              }
+            {
+              return Cap(n);
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--update-baseline");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("\"App.Use.Use\"", File.ReadAllText(Path.Combine(_root, "App", "mutation-baseline.json")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReferencesDiagnostics_DoNotDistinguishTheMembersVariants()
+    {
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Math.trulic", """
+            module Lib.Math
+
+            pure Diff(a: Integer, b: Integer): Integer
+              verify "diffs" {
+                (5, 2) == 3
+                (2, 5) == 3
+              }
+            {
+              if (a > b) {
+                return a - b;
+              }
+              return b - a;
+            }
+            """);
+        Write("App/trulic.json", """{ "references": ["../Lib"], "complexity": { "max": 1 }, "diagnostics": { "TRULIC3023": "error" } }""");
+        Write("App/Gap.trulic", """
+            module App.Gap
+
+            import Lib.Math
+
+            pure Gap(a: Integer, b: Integer): Integer
+              verify "gaps" {
+                (2, 2) == 0
+              }
+            {
+              return Diff(a, b) + a - a;
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--update-baseline");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("1 survivor(s)", output, StringComparison.Ordinal);
+        Assert.Contains("\"ByAnalysis\": 0", File.ReadAllText(Path.Combine(_root, "App", "mutation-baseline.json")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReferenceThatNamesItsModulesFromFolders_ResolvesThemWithItsOwnSettings()
+    {
+        LibAndApp(Money.Replace("module Lib.Money", "module Money", StringComparison.Ordinal));
+        Write("Lib/trulic.json", """{ "module_names": { "mode": "folders", "prefix": "Lib" } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--update-baseline");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("\"App.Orders.Total\"", File.ReadAllText(Path.Combine(_root, "App", "mutation-baseline.json")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompileFixInAMember_LeavesTheReferencedProjectsFilesAlone()
+    {
+        LibAndApp(Money.Replace("  return Amount(a.Value + b.Value);", "return Amount(a.Value + b.Value);", StringComparison.Ordinal));
+        var money = File.ReadAllText(Path.Combine(_root, "Lib", "Money.trulic"));
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.True(exit == 0, output);
+        Assert.Equal("  fixed Orders.trulic (2 fix(es))\nFixed 1 of 1 file(s).\n", output);
+        Assert.Equal(money, File.ReadAllText(Path.Combine(_root, "Lib", "Money.trulic")));
+    }
+
+    private const string OrdersWithoutImport = """
+        module App.Orders
+
+        pure Total(a: Amount, b: Amount): Amount
+          verify "adds" {
+            (Amount(1), Amount(2)) == Amount(3)
+          }
+        {
+          return Add(a, b);
+        }
+        """;
+
+    [Fact]
+    public void CompileFix_ImportsAReferencedModuleByTheNameItsOwnSettingsGiveIt()
+    {
+        LibAndApp(Money.Replace("module Lib.Money", "module Money", StringComparison.Ordinal));
+        Write("Lib/trulic.json", """{ "module_names": { "mode": "folders", "prefix": "Lib" } }""");
+        var orders = Write("App/Orders.trulic", OrdersWithoutImport);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.True(exit == 0, output);
+        Assert.StartsWith("module App.Orders\n\nimport Lib.Money { Add, Amount }\n", File.ReadAllText(orders), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompileFix_DoesNotImportAModuleOnlyAReferenceOfAReferenceHolds()
+    {
+        LibAndApp();
+        Write("Mid/trulic.json", """{ "references": ["../Lib"] }""");
+        Write("Mid/Pass.trulic", "module Mid.Pass\n\nimport Lib.Money\n");
+        Write("App/trulic.json", """{ "references": ["../Mid"] }""");
+        var orders = Write("App/Orders.trulic", OrdersWithoutImport);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("import", File.ReadAllText(orders), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompileFix_DoesNotImportADeclarationTheReferenceDoesNotExport()
+    {
+        LibAndApp();
+        Write("Lib/Hashing.trulic", """
+            extern module Lib.Hashing impl "Hashing.impl.cs"
+
+            public extern Digest(data: Bytes): Bytes
+              because "the host hashes"
+              verify "empty" { (Bytes.Empty) == Bytes.Empty }
+
+            extern Mix(data: Bytes): Bytes
+            """);
+        Write("Lib/Hashing.impl.cs", "namespace Lib.Hashing;\n");
+        var seal = Write("App/Seal.trulic", """
+            module App.Seal
+
+            pure Seal(data: Bytes): Bytes
+              rejects ExternFault
+              verify "empty" { (Bytes.Empty) == Bytes.Empty }
+            {
+              return Mix(data);
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("import", File.ReadAllText(seal), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompileFix_FixesNothingWhileAReferenceDoesNotAnalyze()
+    {
+        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+        var orders = Write("App/Orders.trulic", OrdersWithoutImport);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC4018: The referenced project 'Lib' does not analyze clean", output, StringComparison.Ordinal);
+        Assert.Contains("Error: a referenced project does not analyze clean; not fixing.", output, StringComparison.Ordinal);
+        Assert.Equal(OrdersWithoutImport, File.ReadAllText(orders));
+    }
+
+    [Fact]
+    public void AReferenceThatDoesNotAnalyze_IsOneTrulic4018_AndItsOwnErrorsStayItsOwn()
+    {
+        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var reported = Assert.Single(lines, line => line.Contains(" ERR ", StringComparison.Ordinal));
+        Assert.Equal(
+            "  ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Money.trulic:18:17: TRULIC2002: Value 'missing' is not defined",
+            reported.TrimEnd());
+    }
+
+    private const string Bigger = """
+
+        pure Bigger(a: Amount, b: Amount): Amount
+          verify "picks" {
+            (Amount(1), Amount(2)) == Amount(2)
+            (Amount(3), Amount(2)) == Amount(3)
+          }
+        {
+          if (a.Value > b.Value) {
+            return a;
+          }
+          return b;
+        }
+        """;
+
+    private static string ErrorLines(string output) =>
+        string.Join("\n", output.Split('\n').Where(line => line.Contains(" ERR ", StringComparison.Ordinal)).Select(l => l.Trim()));
+
+    [Fact]
+    public void AReferencedProjectsRowsAndClaims_DoNotRunInTheMembersCompile()
+    {
+        LibAndApp(Money.Replace("(Amount(2)) == Amount(4)", "(Amount(2)) == Amount(5)", StringComparison.Ordinal) + """
+
+            pure Same(a: Amount): Amount
+              verify "keeps one" {
+                (Amount(1)) == Amount(1)
+              }
+              verify "is itself" forall (a) {
+                (a) == a
+              }
+            {
+              return a;
+            }
+            """);
+
+        Write("App/Keep.trulic", """
+            module App.Keep
+
+            pure Keep(n: Integer): Integer
+              verify "keeps one" {
+                (1) == 1
+              }
+              verify "is itself" forall (n) {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+        var proofs = Path.Combine(_root, "proofs");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
+            Path.Combine(_root, "App"), "compile", "--verbose", "--report", "proofs=" + proofs);
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("Lib.Money", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("doubles", output, StringComparison.Ordinal);
+        var artifacts = Directory.GetFiles(proofs, "check-result.json", SearchOption.AllDirectories);
+        Assert.Contains(artifacts, file => File.ReadAllText(file).Contains("\"Keep\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(artifacts, file => File.ReadAllText(file).Contains("\"Same\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AReferencedExternWithNoImplementationFile_IsTrulic4018()
+    {
+        AReferencedExternWithNoImplementationFile();
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.StartsWith(
+            "ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Hashing.trulic:1:1: TRULIC3012: extern module 'Lib.Hashing' binds implementation 'Hashing.impl.cs'",
+            ErrorLines(output), StringComparison.Ordinal);
+    }
+
+    private void AReferencedExternWithNoImplementationFile()
+    {
+        LibAndApp();
+        Write("Lib/Hashing.trulic", """
+            extern module Lib.Hashing impl "Hashing.impl.cs"
+
+            public extern Digest(data: Bytes): Bytes
+              because "the host hashes"
+              verify "empty" { (Bytes.Empty) == Bytes.Empty }
+            """);
+    }
+
+    [Fact]
+    public void CompileFix_FixesNothingWhileAReferencedImplementationFileIsMissing()
+    {
+        AReferencedExternWithNoImplementationFile();
+        var orders = Write("App/Orders.trulic", OrdersWithoutImport);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC3012", output, StringComparison.Ordinal);
+        Assert.Equal(OrdersWithoutImport, File.ReadAllText(orders));
+    }
+
+    [Fact]
+    public void AReferencedImplementationFileThatDoesNotCompile_IsTrulic4018()
+    {
+        AReferencedExternWithNoImplementationFile();
+        Write("Lib/Hashing.impl.cs", "namespace Lib.Hashing; this is not C#");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        var errors = ErrorLines(output);
+        Assert.StartsWith("ERR TRULIC4018: The referenced project 'Lib' does not analyze clean", errors, StringComparison.Ordinal);
+        Assert.DoesNotContain("TRULIC0001 ", errors, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AModuleNameTheMemberAndAReferenceBothDeclare_IsTheMembersError()
+    {
+        LibAndApp();
+        Write("App/Copy.trulic", "module Lib.Money\n\ntype Amount: Integer\n");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("ERR TRULIC2060 Copy.trulic(1,1): Module 'Lib.Money' is declared more than once", ErrorLines(output), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AModuleNameTwoReferencesBothDeclare_IsTrulic2060()
+    {
+        LibAndApp();
+        Write("Other/trulic.json", "{}");
+        Write("Other/Money.trulic", Money);
+        Write("App/trulic.json", """{ "references": ["../Lib", "../Other"] }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.StartsWith(
+            "ERR TRULIC2060: Module 'Lib.Money' is declared by the referenced projects 'Lib' and 'Other'. Module names must be unique across the projects a compile reads",
+            ErrorLines(output), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReferenceIsAnalyzedWithItsOwnSettings_NotTheMembers()
+    {
+        LibAndApp(Money + Bigger);
+        Write("App/trulic.json", """{ "references": ["../Lib"], "complexity": { "max": 1 }, "diagnostics": { "TRULIC3023": "error" } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("TRULIC3023", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReferenceWhoseOwnSettingsMakeAWarningAnError_IsTrulic4018()
+    {
+        LibAndApp(Money + Bigger);
+        Write("Lib/trulic.json", """{ "complexity": { "max": 1 }, "diagnostics": { "TRULIC3023": "error" } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.StartsWith(
+            "ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Money.trulic:20:1: TRULIC3023: Function 'Lib.Money.Bigger' has cyclomatic complexity 2",
+            ErrorLines(output), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheMembersSettings_CannotLowerTrulic4018()
+    {
+        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+        Write("App/trulic.json", """{ "references": ["../Lib"], "diagnostics": { "TRULIC4018": "none" } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC4006", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithoutTheReference_TheImportedModuleIsUnknown()
+    {
+        LibAndApp();
+        Write("App/trulic.json", "{}");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Lib.Money", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompileInAWorkspaceFolder_NamesTheWorkspace()
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
+        LibAndApp();
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            $"Error: {Path.Combine(_root, "trulic.json")} is a workspace. Run the command in the folder of one of its members.",
+            string.Join(" ", output.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim())));
+    }
+}

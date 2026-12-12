@@ -90,6 +90,12 @@ A bare `extern` remains library-internal and importable by other Trulic modules;
 invalid. Documentation retains private declarations in a marked Private section
 and records every type's and function's visibility in `docs.json`. Verification
 obligations follow §6.6.1.
+
+Across a project ([ADR-0050](adr/0050-projects-references-and-workspaces.md)),
+a module imports only from a project its own project lists in `references`
+(`TRULIC2195`), and it reaches only what that project exports: a declaration
+that is neither `private` nor a bare `extern` (`TRULIC2196`). These are the
+declarations that emit as public in the project's host unit.
 - **Module-Level Rationale**: High-level business context and documentation lives at the module level.
 
 ```trulic ignore

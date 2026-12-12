@@ -2,9 +2,9 @@
   "version": "0.43",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 899,
+    "cc": 900,
     "coverage": {
-      "byExample": 916,
+      "byExample": 917,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1040,
-      "byRow": 952,
+      "variants": 1041,
+      "byRow": 953,
       "byDefect": 7,
       "byAnalysis": 49,
       "byProof": 0,
@@ -12948,7 +12948,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 0
@@ -12966,7 +12966,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 1
@@ -12984,7 +12984,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 2
@@ -13002,7 +13002,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 3
@@ -13020,7 +13020,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 4
@@ -13038,7 +13038,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 5
@@ -13116,7 +13116,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 6
@@ -13134,7 +13134,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 7
@@ -13152,7 +13152,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 8
@@ -13170,7 +13170,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 9
@@ -13188,7 +13188,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 10
@@ -13206,7 +13206,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 11
@@ -13224,7 +13224,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 12
@@ -13242,7 +13242,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 13
@@ -13260,7 +13260,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "line": 158,
+          "line": 162,
           "column": 10,
           "kind": "Table",
           "ordinal": 14
@@ -13272,7 +13272,20 @@
             "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
             "entry": "IsOverridable_Override_bands_Case27",
             "kind": "row"
-          },
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+          "line": 162,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 15
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
           {
             "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
             "entry": "IsOverridable_Override_bands_Case28",
@@ -13301,6 +13314,11 @@
           {
             "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
             "entry": "IsOverridable_Override_bands_Case33",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+            "entry": "IsOverridable_Override_bands_Case34",
             "kind": "row"
           }
         ]
@@ -36307,7 +36325,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36328,7 +36346,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36349,7 +36367,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36370,7 +36388,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36391,7 +36409,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36412,7 +36430,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 13,
         "siteReached": true,
@@ -36433,7 +36451,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36454,7 +36472,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36475,7 +36493,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36496,7 +36514,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36517,7 +36535,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36538,7 +36556,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36559,7 +36577,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36580,7 +36598,28 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+        "owners": [
+          "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"
+        ],
+        "op": "TableCellFlip",
+        "edit": "false -> true",
+        "occurrence": 11,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -36601,7 +36640,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 33,
+        "oracleRows": 34,
         "disqualifiedRows": 0,
         "executedRows": 7,
         "siteReached": true,
@@ -164924,9 +164963,9 @@
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 25,
+        "cc": 26,
         "coverage": {
-          "byExample": 25,
+          "byExample": 26,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -164934,8 +164973,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 22,
-          "byRow": 22,
+          "variants": 23,
+          "byRow": 23,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -165159,7 +165198,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 0
@@ -165177,7 +165216,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 1
@@ -165195,7 +165234,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 2
@@ -165213,7 +165252,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 3
@@ -165231,7 +165270,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 4
@@ -165249,7 +165288,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 5
@@ -165327,7 +165366,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 6
@@ -165345,7 +165384,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 7
@@ -165363,7 +165402,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 8
@@ -165381,7 +165420,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 9
@@ -165399,7 +165438,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 10
@@ -165417,7 +165456,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 11
@@ -165435,7 +165474,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 12
@@ -165453,7 +165492,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 13
@@ -165471,7 +165510,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-              "line": 158,
+              "line": 162,
               "column": 10,
               "kind": "Table",
               "ordinal": 14
@@ -165483,7 +165522,20 @@
                 "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
                 "entry": "IsOverridable_Override_bands_Case27",
                 "kind": "row"
-              },
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+              "line": 162,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 15
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
               {
                 "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
                 "entry": "IsOverridable_Override_bands_Case28",
@@ -165513,6 +165565,11 @@
                 "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
                 "entry": "IsOverridable_Override_bands_Case33",
                 "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+                "entry": "IsOverridable_Override_bands_Case34",
+                "kind": "row"
               }
             ]
           }
@@ -165533,7 +165590,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165554,7 +165611,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165575,7 +165632,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165596,7 +165653,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165617,7 +165674,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165638,7 +165695,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 13,
             "siteReached": true,
@@ -165659,7 +165716,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165680,7 +165737,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165701,7 +165758,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165722,7 +165779,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165743,7 +165800,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165764,7 +165821,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165785,7 +165842,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165806,7 +165863,28 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+            "owners": [
+              "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"
+            ],
+            "op": "TableCellFlip",
+            "edit": "false -> true",
+            "occurrence": 11,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -165827,7 +165905,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 33,
+            "oracleRows": 34,
             "disqualifiedRows": 0,
             "executedRows": 7,
             "siteReached": true,
@@ -166448,11 +166526,11 @@
           "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
           "kind": "function",
           "declaration": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-          "cc": 15,
+          "cc": 16,
           "evidence": {
-            "cc": 15,
+            "cc": 16,
             "coverage": {
-              "byExample": 15,
+              "byExample": 16,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -166460,8 +166538,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 15,
-              "byRow": 15,
+              "variants": 16,
+              "byRow": 16,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -166475,7 +166553,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -166493,7 +166571,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -166511,7 +166589,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -166529,7 +166607,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -166547,7 +166625,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -166565,7 +166643,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 5
@@ -166643,7 +166721,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 6
@@ -166661,7 +166739,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 7
@@ -166679,7 +166757,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 8
@@ -166697,7 +166775,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 9
@@ -166715,7 +166793,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 10
@@ -166733,7 +166811,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 11
@@ -166751,7 +166829,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 12
@@ -166769,7 +166847,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 13
@@ -166787,7 +166865,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 14
@@ -166799,7 +166877,20 @@
                     "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
                     "entry": "IsOverridable_Override_bands_Case27",
                     "kind": "row"
-                  },
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+                  "line": 162,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 15
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
                   {
                     "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
                     "entry": "IsOverridable_Override_bands_Case28",
@@ -166829,6 +166920,11 @@
                     "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
                     "entry": "IsOverridable_Override_bands_Case33",
                     "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+                    "entry": "IsOverridable_Override_bands_Case34",
+                    "kind": "row"
                   }
                 ]
               }
@@ -166849,7 +166945,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -166870,7 +166966,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -166891,7 +166987,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -166912,7 +167008,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -166933,7 +167029,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -166954,7 +167050,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 13,
                 "siteReached": true,
@@ -166975,7 +167071,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -166996,7 +167092,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -167017,7 +167113,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -167038,7 +167134,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -167059,7 +167155,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -167080,7 +167176,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -167101,7 +167197,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -167122,7 +167218,28 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+                "owners": [
+                  "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"
+                ],
+                "op": "TableCellFlip",
+                "edit": "false -> true",
+                "occurrence": 11,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -167143,7 +167260,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 33,
+                "oracleRows": 34,
                 "disqualifiedRows": 0,
                 "executedRows": 7,
                 "siteReached": true,
@@ -167151,8 +167268,8 @@
               }
             ]
           },
-          "lines": 16,
-          "outcomes": 15
+          "lines": 17,
+          "outcomes": 16
         }
       ],
       "rationale": "Single source of truth for the trulic.json diagnostic-severity rules:\nwhich severity tokens are recognized, how an override renders as a\ndiagnostic severity, which diagnostic codes may be overridden at all\n(band 1 syntax and band 2 semantic codes are locked, with documented\nexceptions), and what applying an override does to a diagnostic. The\nloader calls the functions generated from this module — compiled into\nTrulic.Compiler itself through the checked-in bootstrap snapshot\n(ADR-0018), the first Trulic inside the compiler.",
@@ -168030,7 +168147,7 @@
         },
         {
           "name": "IsOverridable",
-          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Four band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nTRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate, and TRULIC2102\n(value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030\nand carries the same advisory shape: the catch-all it asks for may be\ndead code under a narrowing the language cannot express. Five band-3\ncodes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness\nfloor; TRULIC3002 (Contract Rejection Obligations, #859) is a build\ngate the language reference states unconditionally — an obligation a\nproject config can switch off is a report, not a gate; TRULIC3020 (an\nunproven alias landing, #751) is the gate that keeps a landing from\nthrowing at run time, so lowering it brings the throw back; and\nTRULIC3021 (a proven landing that threw) and TRULIC3024 (a forall claim\nwhose run contradicts Z3, #1049) report a wrong proof. Three\ncodes mean the program could not be built or run, so nothing is\nverified once one stands, and lowering it would pass a build that ran\nnothing (#1276): TRULIC0001 (the generated C# does not compile),\nTRULIC3012 (an extern's implementation file is missing) and TRULIC3004\n(a rejection outside the declared set, which emits C# that does not\ncompile).",
+          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Four band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nTRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate, and TRULIC2102\n(value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030\nand carries the same advisory shape: the catch-all it asks for may be\ndead code under a narrowing the language cannot express. Five band-3\ncodes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness\nfloor; TRULIC3002 (Contract Rejection Obligations, #859) is a build\ngate the language reference states unconditionally — an obligation a\nproject config can switch off is a report, not a gate; TRULIC3020 (an\nunproven alias landing, #751) is the gate that keeps a landing from\nthrowing at run time, so lowering it brings the throw back; and\nTRULIC3021 (a proven landing that threw) and TRULIC3024 (a forall claim\nwhose run contradicts Z3, #1049) report a wrong proof. Three\ncodes mean the program could not be built or run, so nothing is\nverified once one stands, and lowering it would pass a build that ran\nnothing (#1276): TRULIC0001 (the generated C# does not compile),\nTRULIC3012 (an extern's implementation file is missing) and TRULIC3004\n(a rejection outside the declared set, which emits C# that does not\ncompile). TRULIC4018 (a referenced project that does not analyze,\nADR-0050) is locked too: the reference's own errors are the project's\nto lower, and a member that lowers the report builds on modules that\ndo not.",
           "kind": "pure",
           "visibility": "public",
           "returns": "Boolean",
@@ -168081,7 +168198,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -168104,7 +168221,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -168127,7 +168244,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -168150,7 +168267,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -168173,7 +168290,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -168196,7 +168313,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 5
@@ -168219,7 +168336,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 6
@@ -168242,7 +168359,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 7
@@ -168265,7 +168382,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 8
@@ -168288,7 +168405,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 9
@@ -168311,7 +168428,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 10
@@ -168334,7 +168451,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 11
@@ -168357,7 +168474,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 12
@@ -168380,10 +168497,33 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 13
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "\"TRULIC4018\""
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "false"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+                  "line": 162,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 14
                 }
               },
               {
@@ -168403,10 +168543,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                  "line": 158,
+                  "line": 162,
                   "column": 10,
                   "kind": "Table",
-                  "ordinal": 14
+                  "ordinal": 15
                 }
               }
             ]
@@ -168451,7 +168591,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -168491,7 +168631,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -168531,7 +168671,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 2
@@ -168571,7 +168711,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 3
@@ -168611,7 +168751,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -168651,7 +168791,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -168691,7 +168831,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -168731,7 +168871,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -168771,7 +168911,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -168811,7 +168951,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -168851,7 +168991,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -168891,7 +169031,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -168931,7 +169071,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -168971,7 +169111,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -169011,7 +169151,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -169051,7 +169191,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -169091,7 +169231,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -169131,7 +169271,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -169171,7 +169311,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 6
@@ -169211,7 +169351,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 7
@@ -169251,7 +169391,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -169291,7 +169431,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 9
@@ -169331,7 +169471,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 10
@@ -169371,7 +169511,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 11
@@ -169411,7 +169551,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 12
@@ -169451,10 +169591,50 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 13
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "4",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"TRULIC4018\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+                      "line": 162,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 14
                     }
                   ]
                 },
@@ -169491,10 +169671,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
-                      "ordinal": 14
+                      "ordinal": 15
                     }
                   ]
                 },
@@ -169531,10 +169711,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
-                      "ordinal": 14
+                      "ordinal": 15
                     }
                   ]
                 },
@@ -169571,10 +169751,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
-                      "ordinal": 14
+                      "ordinal": 15
                     }
                   ]
                 },
@@ -169611,10 +169791,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
-                      "ordinal": 14
+                      "ordinal": 15
                     }
                   ]
                 },
@@ -169651,10 +169831,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
-                      "ordinal": 14
+                      "ordinal": 15
                     }
                   ]
                 },
@@ -169691,10 +169871,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
-                      "ordinal": 14
+                      "ordinal": 15
                     }
                   ]
                 },
@@ -169731,10 +169911,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
-                      "line": 158,
+                      "line": 162,
                       "column": 10,
                       "kind": "Table",
-                      "ordinal": 14
+                      "ordinal": 15
                     }
                   ]
                 }

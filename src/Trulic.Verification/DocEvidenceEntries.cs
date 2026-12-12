@@ -20,7 +20,7 @@ internal static class DocEvidenceEntries
         var claims = TrulicCoverage.ClaimCredits(run);
         var redaction = new DocMutationRedaction(run.Modules);
         var complexities = DocOutcomeOwners.Complexities(run.Analysis ?? SemanticAnalyzer.Analyze(run.Modules, run.Config));
-        foreach (var module in run.Modules)
+        foreach (var module in run.OwnModules)
         {
             var sourceOwners = DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module, run.Modules))
                 .Select(owner => owner with { Cc = DocOutcomeOwners.ComplexityOf(complexities, owner.Target) }).ToArray();

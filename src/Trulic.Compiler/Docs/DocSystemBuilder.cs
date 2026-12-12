@@ -35,26 +35,30 @@ public sealed record DocBuild(DocSystem System, IReadOnlyList<DocDiagnostic> Dia
 
 public static partial class DocSystemBuilder
 {
+    /// <param name="documented">The modules the build renders, by name, or null for every module. The others
+    /// still decide what a rendered page shows, such as which fields a tag redacts (ADR-0050).</param>
     public static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult? analysis = null,
         TrulicProjectConfig? config = null,
-        DocRunFacts? run = null) =>
-        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run);
+        DocRunFacts? run = null,
+        ISet<string>? documented = null) =>
+        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run, documented);
 
     internal static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         DocInferredTypes inferred,
         TrulicProjectConfig? config,
         DocRunFacts? run) =>
-        Build(modules, inferred, analysis: null, config, run);
+        Build(modules, inferred, analysis: null, config, run, documented: null);
 
     private static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         DocInferredTypes inferred,
         AnalysisResult? analysis,
         TrulicProjectConfig? config,
-        DocRunFacts? run)
+        DocRunFacts? run,
+        ISet<string>? documented)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
@@ -67,6 +71,26 @@ public static partial class DocSystemBuilder
             built.Add(BuildModule(context, module, diagnostics));
 
         built = Relationships(modules, built, context.HirOf);
+        if (documented is not null)
+        {
+            // A declaration of a module the artifact has no page for is shown, not linked.
+            DocDeclarationTarget? Kept(DocDeclarationTarget? target) =>
+                target is not null && documented.Contains(target.Module) ? target : null;
+            built = [.. built.Where(m => documented.Contains(m.Name)).Select(m => m with
+            {
+                DeclarationLinks = [.. m.DeclarationLinks.Select(links => links with
+                {
+                    Calls = [.. links.Calls.Where(t => Kept(t) is not null)],
+                    CalledBy = [.. links.CalledBy.Where(t => Kept(t) is not null)],
+                    Types = [.. links.Types.Select(type => type with
+                    {
+                        Parts = [.. type.Parts.Select(part => part with { Target = Kept(part.Target) })],
+                    })],
+                })],
+            })];
+            diagnostics.RemoveAll(d => !documented.Contains(d.Module));
+            modules = [.. modules.Where(m => documented.Contains(m.Name))];
+        }
         var system = new DocSystem(
             DocSystem.ArtifactVersion,
             DocSystem.ExactNumericModel,

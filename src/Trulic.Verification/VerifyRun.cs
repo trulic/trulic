@@ -45,6 +45,26 @@ public sealed record VerifyRun(
 
     public Trulic.Compiler.Config.TrulicProjectConfig? Config { get; init; }
 
+    /// <summary>The modules of referenced projects (ADR-0050): in <see cref="Modules"/> so names resolve, but
+    /// the run reports, measures and documents none of them.</summary>
+    public IReadOnlySet<string> ReferenceModules { get; init; } = new HashSet<string>();
+
+    public IEnumerable<Trulic.Compiler.Ast.ModuleDecl> OwnModules =>
+        ReferenceModules.Count == 0 ? Modules : Modules.Where(m => !ReferenceModules.Contains(m.Name));
+
+    /// <summary>Whether a target (<c>Module.Name</c>) belongs to the project under compile.</summary>
+    public bool IsOwnTarget(string target)
+    {
+        if (ReferenceModules.Count == 0)
+            return true;
+        string? owner = null;
+        foreach (var module in Modules)
+            if (target.StartsWith(module.Name + ".", System.StringComparison.Ordinal)
+                && (owner is null || module.Name.Length > owner.Length))
+                owner = module.Name;
+        return owner is null || !ReferenceModules.Contains(owner);
+    }
+
     public bool HasFailures =>
         Internal.VerificationPipeline.TheBuildRejects(Diagnostics, Config) ||
         Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified);

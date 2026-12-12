@@ -436,6 +436,10 @@ public static class DiagnosticCodes
 
     public const string ReservedEmitNamespace = "TRULIC2194";
 
+    public const string ImportFromUnreferencedProject = "TRULIC2195";
+
+    public const string DeclarationNotExported = "TRULIC2196";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
@@ -458,6 +462,16 @@ public static class DiagnosticCodes
     public const string ConfigNestedRoot = "TRULIC4013";
 
     public const string ConfigNoSources = "TRULIC4014";
+
+    public const string ConfigInvalidReference = "TRULIC4015";
+
+    public const string ConfigReferenceCycle = "TRULIC4016";
+
+    public const string ConfigInvalidProjects = "TRULIC4017";
+
+    public const string ReferenceDoesNotAnalyze = "TRULIC4018";
+
+    public const string SourceOutsideWorkspaceMember = "TRULIC4019";
 
     public const string RenameBuiltInSymbol = "TRULIC5001";
 

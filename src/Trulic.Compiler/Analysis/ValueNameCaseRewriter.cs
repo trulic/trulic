@@ -20,7 +20,8 @@ public static class ValueNameCaseRewriter
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
-        string? configDirectory = null)
+        string? configDirectory = null,
+        ProjectBoundaries? projects = null)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
         var unchanged = sources.Select(s => new RewriteResult(s, 0)).ToList();
@@ -35,7 +36,7 @@ public static class ValueNameCaseRewriter
             return unchanged;
 
         // The analysis keeps one rewritten module per source, in order.
-        var analyses = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory).Analyses!;
+        var analyses = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects).Analyses!;
         return sources
             .Select((source, i) => flagged[i].Count == 0
                 ? unchanged[i]

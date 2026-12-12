@@ -91,12 +91,13 @@ public static class VerifyRunner
         string? configDirectory,
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         CancellationToken cancellationToken,
-        bool execute = true)
+        bool execute = true,
+        ProjectBoundaries? projects = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         return RunParsedCore(
             sources, cacheRoot,
-            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute);
+            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute, projects);
     }
 
     private static VerifyRun RunParsedCore(
@@ -106,32 +107,37 @@ public static class VerifyRunner
         string? configDirectory,
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         CancellationToken cancellationToken,
-        bool execute = true)
+        bool execute = true,
+        ProjectBoundaries? projects = null)
     {
         var diagnostics = new List<CompilerDiagnostic>();
+        // The modules of referenced projects, by resolved name, and every name a diagnostic of one may carry.
+        var referenceModules = new HashSet<string>(StringComparer.Ordinal);
+        var referenceNames = new HashSet<string>(StringComparer.Ordinal);
+        ProjectBoundaries.Project? ReferenceOf(string? file) =>
+            projects?.ProjectOf(file) is { } project && !ReferenceEquals(project, projects.Projects[0]) ? project : null;
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var parsedModules = new List<ModuleDecl>();
         var modulePaths = new List<string>();
         var absolutePaths = new List<string>();
 
-        void AddDiagnostics(string? moduleName, IEnumerable<CompilerDiagnostic> newDiagnostics)
-        {
-            foreach (var d in newDiagnostics)
-            {
-                diagnostics.Add(d);
-                moduleDiagnostics.Add(new ModuleDiagnostic(moduleName, d));
-            }
-        }
+        void AddDiagnostics(string? moduleName, IEnumerable<CompilerDiagnostic> newDiagnostics) =>
+            AddAttributedDiagnostics(newDiagnostics.Select(d => new ModuleDiagnostic(moduleName, d)));
 
+        // A referenced project's findings are its own compile's to report (ADR-0050).
         void AddAttributedDiagnostics(IEnumerable<ModuleDiagnostic> attributed)
         {
             foreach (var md in attributed)
             {
+                if (md.ModuleName is not null && referenceNames.Contains(md.ModuleName))
+                    continue;
                 diagnostics.Add(md.Diagnostic);
                 moduleDiagnostics.Add(md);
             }
         }
+
+        bool IsOwnResult(string? sourceFile) => ReferenceOf(sourceFile) is null;
 
         IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> branchTables =
             new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>();
@@ -149,8 +155,9 @@ public static class VerifyRunner
         var executed = false;
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
-            new(diagnostics, results)
+            new(diagnostics, referenceModules.Count == 0 ? results : [.. results.Where(r => IsOwnResult(r.SourceFile))])
             {
+                ReferenceModules = referenceModules,
                 Config = config,
                 StoppedBeforeRunning = StoppedBeforeRunning(
                     execute, parsedModules.Any(m => ManifestSurface.EmitsManifest(m, parsedModules)), executed),
@@ -159,7 +166,7 @@ public static class VerifyRunner
                 Modules = parsedModules,
                 ModulePaths = modulePaths,
                 BranchTables = branchTables,
-                SkippedClaims = skippedClaims,
+                SkippedClaims = referenceModules.Count == 0 ? skippedClaims : [.. skippedClaims.Where(c => IsOwnResult(c.SourceFile))],
                 Analysis = analysisResult,
                 ClaimOutcomes = claimOutcomes,
                 DeadOutcomes = deadOutcomes,
@@ -170,8 +177,11 @@ public static class VerifyRunner
         foreach (var (path, module, fileDiagnostics) in sources)
         {
             var attributionKey = module?.Name ?? path;
-            AddDiagnostics(attributionKey, fileDiagnostics);
-            moduleFiles[attributionKey] = path;
+            if (ReferenceOf(path) is null)
+            {
+                AddDiagnostics(attributionKey, fileDiagnostics);
+                moduleFiles[attributionKey] = path;
+            }
             if (module is not null)
             {
                 parsedModules.Add(module);
@@ -182,23 +192,94 @@ public static class VerifyRunner
 
         if (parsedModules.Count > 0)
         {
-            var analysis = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory);
+            var written = parsedModules;
+            var analysis = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory, projects);
             analysisResult = analysis;
-            AddAttributedDiagnostics(analysis.ModuleDiagnostics);
             parsedModules = analysis.Modules.ToList();
+            if (projects is not null)
+            {
+                // A module belongs to the project whose folder holds its file; an own module keeps a name a
+                // reference shares, so a clash between them is reported here.
+                var ownNames = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
+                {
+                    var names = new[] { parsedModules[i].Name, written[i].Name };
+                    if (ReferenceOf(absolutePaths[i]) is null)
+                        ownNames.UnionWith(names);
+                    else
+                    {
+                        referenceModules.Add(parsedModules[i].Name);
+                        referenceNames.UnionWith(names);
+                    }
+                }
+                referenceModules.ExceptWith(ownNames);
+                referenceNames.ExceptWith(ownNames);
+
+                // Two referenced projects that declare one module name: each analyzes clean on its own, so only
+                // this compile, which reads both, can see the clash.
+                foreach (var clash in Enumerable.Range(0, Math.Min(parsedModules.Count, absolutePaths.Count))
+                    .Where(i => referenceModules.Contains(parsedModules[i].Name))
+                    .GroupBy(i => parsedModules[i].Name, StringComparer.Ordinal)
+                    .Select(group => (Name: group.Key, Projects: group.Select(i => ReferenceOf(absolutePaths[i])!.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList()))
+                    .Where(clash => clash.Projects.Count > 1)
+                    .OrderBy(clash => clash.Name, StringComparer.Ordinal))
+                {
+                    AddDiagnostics(null, [new CompilerDiagnostic(
+                        DiagnosticCodes.DuplicateModule,
+                        $"Module '{clash.Name}' is declared by the referenced projects {string.Join(" and ", clash.Projects.Select(p => $"'{p}'"))}. Module names must be unique across the projects a compile reads",
+                        DiagnosticSeverity.Error,
+                        new SourceLocation(0, 0))
+                    {
+                        Help = "rename the module in one of the projects",
+                    }]);
+                }
+            }
             for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
-                moduleFiles[parsedModules[i].Name] = modulePaths[i];
+                if (ReferenceOf(absolutePaths[i]) is null)
+                    moduleFiles[parsedModules[i].Name] = modulePaths[i];
+            if (projects is not null)
+                config = projects.WithReferencePrefixes(config, parsedModules, absolutePaths);
+            AddAttributedDiagnostics(analysis.ModuleDiagnostics);
         }
+        if (projects is not null)
+            AddAttributedDiagnostics(ReferenceFailures(projects, sources, cancellationToken));
         if (HasErrors(diagnostics, config) || !execute) return MakeRun(Array.Empty<VerificationResult>());
+
+        // Only the project's own rows, claims and landings run; its references are verified by their own compile.
+        var referencePaths = new HashSet<string>(
+            modulePaths.Where((path, i) => referenceModules.Contains(parsedModules[i].Name)), StringComparer.Ordinal);
+        IReadOnlySet<string>? ownModules = projects is null
+            ? null
+            : parsedModules.Select(m => m.Name).Where(name => !referenceModules.Contains(name)).ToHashSet(StringComparer.Ordinal);
 
         var references = VerificationPipeline.BuildReferences();
         var fragment = ExecutionStage.Run(
             parsedModules, modulePaths, config, references,
-            entryFilter: null,
+            entryFilter: referencePaths.Count == 0 ? null : entry => !referencePaths.Contains(entry.SourceFile),
             cancellationToken,
             loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc));
         branchTables = fragment.BranchTables;
-        AddDiagnostics(null, fragment.Diagnostics);
+        // A reference's module or host implementation file that does not build is the reference's error.
+        ProjectBoundaries.Project? BuiltBy(string? file) =>
+            file is null || projects is null ? null
+            : referencePaths.Contains(file) ? ReferenceOf(Path.GetFullPath(file))
+            : projects.ProjectAt(file) is { } owner && !ReferenceEquals(owner, projects.Projects[0]) ? owner : null;
+        var referenceBuildErrors = fragment.Diagnostics
+            .Select(d => (Project: BuiltBy(d.SourceFile), Diagnostic: d))
+            .Where(found => found.Project is not null).ToList();
+        // Generated code has no folder. When a reference's file failed to build and no file of this project did,
+        // the generated code's errors follow from it (a partial method the broken file was to implement).
+        var failedReferences = referenceBuildErrors.Select(found => found.Project).Distinct().ToList();
+        if (failedReferences.Count == 1
+            && !fragment.Diagnostics.Any(d => d.SourceFile is { } file && Path.IsPathRooted(file) && BuiltBy(file) is null))
+        {
+            referenceBuildErrors.AddRange(fragment.Diagnostics
+                .Where(d => d.Code == DiagnosticCodes.GeneratedCodeCompileFailure && d.SourceFile is { } file && !Path.IsPathRooted(file))
+                .Select(d => (failedReferences[0], d)));
+        }
+        AddDiagnostics(null, fragment.Diagnostics.Except(referenceBuildErrors.Select(found => found.Diagnostic)));
+        AddAttributedDiagnostics(ReferenceFailures(referenceBuildErrors.Select(found =>
+            (found.Project!, found.Diagnostic.SourceFile, found.Diagnostic))));
         if (!fragment.Executed || HasErrors(diagnostics, config))
             return MakeRun(Array.Empty<VerificationResult>());
         executed = true;
@@ -207,7 +288,8 @@ public static class VerifyRunner
 
         var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
         var deadOutput = DeadOutcomeRule.Run(
-            parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt, cancellationToken: cancellationToken);
+            parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt,
+            cancellationToken: cancellationToken, limitToModules: ownModules);
         results = results.Concat(DeadOutcomeRule.ResourceResults(deadOutput, parsedModules, modulePaths)).ToArray();
         deadOutcomes = deadOutput.Dead;
         AddAttributedDiagnostics(deadOutput.Findings.Select(f =>
@@ -219,6 +301,7 @@ public static class VerifyRunner
         var propertyOutput = verifiedProofQuerySink is null
             ? ProofConjectureDispatcher.Run(
                 parsedModules, modulePaths, cache, targetHashes,
+                limitToModules: ownModules,
                 collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
                 maxParallelSmt: maxParallelSmt,
                 cancellationToken: cancellationToken,
@@ -229,6 +312,7 @@ public static class VerifyRunner
                 verifiedProofQuerySink,
                 maxParallelSmt,
                 skipTargets: rowsFailed,
+                limitToModules: ownModules,
                 cancellationToken: cancellationToken);
         cache?.Flush();
         skippedClaims = propertyOutput.Skipped;
@@ -250,13 +334,14 @@ public static class VerifyRunner
         AddAttributedDiagnostics(obligation.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
         untakenOutcomes = UntakenByTarget(obligation);
-        suggestedRows = [.. obligation.Where(f => f.Row is not null).Select(f => f.Row!)];
+        suggestedRows = [.. obligation.Where(f => f.Row is not null && !referenceModules.Contains(parsedModules[f.Row.ModuleIndex].Name)).Select(f => f.Row!)];
 
         var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
         var witnessedVariants = RejectionWitnessIndex.Build(parsedModules, results);
         var landingCache = cache is not null ? new LandingProofCache(cache, targetHashes) : null;
         var moduleVcOutput = ModuleVcGenerator.Run(
             parsedModules, modulePaths, verifiedProofs,
+            limitToModules: ownModules,
             witnessedVariants: witnessedVariants,
             maxParallelSmt: maxParallelSmt,
             cancellationToken: cancellationToken,
@@ -277,6 +362,82 @@ public static class VerifyRunner
         cancellationToken.ThrowIfCancellationRequested();
         if (cacheRoot is not null) callerContext?.Save(cacheRoot);
         return MakeRun(results);
+    }
+
+    /// <summary>Each referenced project analyzed as its own compile would: with its own settings and only the
+    /// projects it reaches. One error per project that does not analyze clean.</summary>
+    internal static IEnumerable<ModuleDiagnostic> ReferenceFailures(
+        ProjectBoundaries projects, IReadOnlyList<ParsedSource> sources, CancellationToken cancellationToken)
+    {
+        var findings = new List<(ProjectBoundaries.Project, string?, CompilerDiagnostic)>();
+        foreach (var reference in projects.Projects.Skip(1))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var scope = projects.SeenFrom(reference);
+            var modules = new List<ModuleDecl>();
+            var paths = new List<string>();
+            foreach (var (path, module, fileDiagnostics) in sources)
+            {
+                var project = projects.ProjectOf(path);
+                if (project is null || !scope.Projects.Contains(project))
+                    continue;
+                if (ReferenceEquals(project, reference))
+                    findings.AddRange(fileDiagnostics.Select(d => (reference, (string?)path, d)));
+                if (module is null)
+                    continue;
+                modules.Add(module);
+                paths.Add(Path.GetFullPath(path));
+            }
+            if (modules.Count == 0)
+                continue;
+            var analysis = SemanticAnalyzer.Analyze(
+                modules, reference.Config, paths, reference.Directory, scope.Projects.Count > 1 ? scope : null);
+            var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (var i = 0; i < modules.Count; i++)
+                if (ReferenceEquals(projects.ProjectOf(paths[i]), reference))
+                {
+                    fileOf[modules[i].Name] = paths[i];
+                    if (i < analysis.Modules.Count)
+                        fileOf[analysis.Modules[i].Name] = paths[i];
+                }
+            foreach (var md in analysis.ModuleDiagnostics)
+                if (md.ModuleName is not null && fileOf.TryGetValue(md.ModuleName, out var file))
+                    findings.Add((reference, file, md.Diagnostic));
+
+            // A host implementation file the reference names must exist, as its own build requires.
+            var own = Enumerable.Range(0, modules.Count).Where(i => ReferenceEquals(projects.ProjectOf(paths[i]), reference)).ToList();
+            VerificationPipeline.CollectExternImplSources(
+                [.. own.Select(i => i < analysis.Modules.Count ? analysis.Modules[i] : modules[i])],
+                [.. own.Select(i => paths[i])],
+                out var implDiagnostics, out _);
+            findings.AddRange(implDiagnostics.Select(d => (reference, d.SourceFile, d)));
+        }
+        return ReferenceFailures(findings);
+    }
+
+    /// <summary>One error per referenced project whose findings hold an error under its own settings.</summary>
+    private static IEnumerable<ModuleDiagnostic> ReferenceFailures(
+        IEnumerable<(ProjectBoundaries.Project Project, string? File, CompilerDiagnostic Diagnostic)> findings)
+    {
+        foreach (var group in findings.GroupBy(f => f.Project))
+        {
+            var errors = group
+                .Where(f => Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(f.Diagnostic, group.Key.Config, out var kept)
+                    && kept.Severity == DiagnosticSeverity.Error)
+                .ToList();
+            if (errors.Count == 0)
+                continue;
+            var (_, file, first) = errors[0];
+            var at = file is null ? "" : $"{Path.GetRelativePath(group.Key.Directory, file)}:{first.Location.Line}:{first.Location.Column}: ";
+            yield return new ModuleDiagnostic(null, new CompilerDiagnostic(
+                DiagnosticCodes.ReferenceDoesNotAnalyze,
+                $"The referenced project '{group.Key.Name}' does not analyze clean ({errors.Count} error(s)); the first is {at}{first.Code}: {first.Message}",
+                DiagnosticSeverity.Error,
+                new SourceLocation(0, 0))
+            {
+                Help = $"run `trulic compile` in '{group.Key.Directory}' and fix its errors",
+            });
+        }
     }
 
     internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(

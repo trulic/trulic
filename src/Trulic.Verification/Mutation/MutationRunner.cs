@@ -918,7 +918,7 @@ internal sealed class MutationRunner : IMutationRunner
         analysisTally.Record(fullBecause);
         if (changed is not null)
         {
-            analysisRejected = Internal.VerificationPipeline.TheBuildRejects(changed.Diagnostics, variantConfig);
+            analysisRejected = Internal.VerificationPipeline.TheBuildRejects(baseline.Judging(changed.ModuleDiagnostics), variantConfig);
             analyzedModules = changed.Modules;
             typed = changed.Typed;
         }
@@ -976,7 +976,7 @@ internal sealed class MutationRunner : IMutationRunner
                 }
                 var analysis = SemanticAnalyzer.AnalyzeForMutation(
                     subMods, variantConfig, subAbs, scope.ConfigDirectory);
-                analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
+                analysisRejected = Internal.VerificationPipeline.TheBuildRejects(baseline.Judging(analysis), variantConfig);
                 var analyzedByName = new Dictionary<string, ModuleDecl>(analysis.Modules.Count, StringComparer.Ordinal);
                 foreach (var m in analysis.Modules)
                     analyzedByName[m.Name] = m;
@@ -990,7 +990,7 @@ internal sealed class MutationRunner : IMutationRunner
             {
                 var analysis = SemanticAnalyzer.AnalyzeForMutation(
                     scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
-                analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
+                analysisRejected = Internal.VerificationPipeline.TheBuildRejects(baseline.Judging(analysis), variantConfig);
                 analyzedModules = analysis.Modules;
                 typed = analysis.Analyses;
             }
@@ -999,7 +999,7 @@ internal sealed class MutationRunner : IMutationRunner
         {
             var analysis = SemanticAnalyzer.AnalyzeForMutation(
                 scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
-            analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
+            analysisRejected = Internal.VerificationPipeline.TheBuildRejects(baseline.Judging(analysis), variantConfig);
             analyzedModules = analysis.Modules;
             typed = analysis.Analyses;
         }

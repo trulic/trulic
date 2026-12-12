@@ -17,6 +17,21 @@ public sealed record TrulicProjectConfig(
 
     public DocsConfig Docs { get; init; } = DocsConfig.Default;
 
+    /// <summary>The member folders of a workspace, relative to its folder; null when the file is a project.</summary>
+    public IReadOnlyList<string>? Projects { get; init; }
+
+    /// <summary>The folders of the projects this project imports from, relative to its folder.</summary>
+    public IReadOnlyList<string> References { get; init; } = [];
+
+    /// <summary>The top-level keys the file writes, so a member replaces only those of its workspace.</summary>
+    public IReadOnlyCollection<string> WrittenKeys { get; init; } = [];
+
+    public bool IsWorkspace => Projects is not null;
+
+    /// <summary>The namespace prefix of each module a referenced project owns, by module name: that project's own
+    /// <c>namespace_prefix</c>, so its code emits as its own build emits it (ADR-0050). Never read from a file.</summary>
+    public IReadOnlyDictionary<string, string?>? ReferencePrefixes { get; init; }
+
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
         new Dictionary<string, ConfigSeverityOverride>());

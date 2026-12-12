@@ -124,12 +124,15 @@ public static class ConfigSeverityPolicyFunctions
     /// nothing (#1276): TRULIC0001 (the generated C# does not compile),
     /// TRULIC3012 (an extern&apos;s implementation file is missing) and TRULIC3004
     /// (a rejection outside the declared set, which emits C# that does not
-    /// compile).
+    /// compile). TRULIC4018 (a referenced project that does not analyze,
+    /// ADR-0050) is locked too: the reference&apos;s own errors are the project&apos;s
+    /// to lower, and a member that lowers the report builds on modules that
+    /// do not.
     /// </summary>
     public static bool IsOverridable(long band, string code)
     {
         #line default
-        #line 158 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 162 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         long @__trulic_match_column3 = ((long)(band));
         string @__trulic_match_column4 = code;
         {
@@ -186,6 +189,10 @@ public static class ConfigSeverityPolicyFunctions
         }
         {
             if (@__trulic_match_column4 is "TRULIC3012")
+                return false;
+        }
+        {
+            if (@__trulic_match_column4 is "TRULIC4018")
                 return false;
         }
         {

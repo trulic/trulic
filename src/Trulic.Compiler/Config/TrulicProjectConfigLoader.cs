@@ -136,9 +136,14 @@ public static class TrulicProjectConfigLoader
         IReadOnlyList<SourceGlob> exclude = [];
         DocsConfig? docs = null;
         ComplexityConfig? complexity = null;
+        List<string>? projects = null;
+        List<string> references = [];
+        var written = new List<string>();
 
         foreach (var prop in root.EnumerateObject())
         {
+            if (prop.Name != "$schema")
+                written.Add(prop.Name);
             switch (prop.Name)
             {
                 case "$schema":
@@ -184,6 +189,14 @@ public static class TrulicProjectConfigLoader
                     docs = ParseDocs(prop.Value, configPath, diagnostics);
                     break;
 
+                case "projects":
+                    projects = ParseFolders(prop.Value, "projects", DiagnosticCodes.ConfigInvalidProjects, configPath, diagnostics);
+                    break;
+
+                case "references":
+                    references = ParseFolders(prop.Value, "references", DiagnosticCodes.ConfigInvalidReference, configPath, diagnostics);
+                    break;
+
                 default:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConfigUnknownField,
@@ -199,7 +212,19 @@ public static class TrulicProjectConfigLoader
             Complexity = complexity,
             Exclude = exclude,
             Docs = docs ?? DocsConfig.Default,
+            Projects = projects,
+            References = references,
+            WrittenKeys = written,
         };
+
+        if (projects is not null && references.Count > 0)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigInvalidProjects,
+                $"'{configPath}' lists both 'projects' and 'references'. A workspace owns no module, so it references no project: move 'references' into the member that imports from them.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+        }
 
         if (docs is not null && !docs.Renders(DocsConfig.Markdown) && !docs.Renders(DocsConfig.Html))
         {
@@ -270,6 +295,81 @@ public static class TrulicProjectConfigLoader
         }
 
         return formats is null || formats.Count == 0 ? null : new DocsConfig(formats);
+    }
+
+    /// <summary>The string, or null when its escapes do not decode to valid UTF-16 (a lone surrogate).</summary>
+    private static string? StringOrNull(JsonElement item)
+    {
+        try
+        {
+            return item.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static List<string> ParseFolders(
+        JsonElement element, string key, string code, string configPath, List<Diagnostic> diagnostics)
+    {
+        void Invalid(string message) => diagnostics.Add(new Diagnostic(
+            code, $"{message} in '{configPath}'.", DiagnosticSeverity.Error, FileLocation));
+
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            Invalid($"'{key}' must be an array of folder paths");
+            return [];
+        }
+
+        var folders = new List<string>();
+        foreach (var item in element.EnumerateArray())
+        {
+            var raw = item.ValueKind == JsonValueKind.String ? StringOrNull(item) : null;
+            var folder = raw is null ? null : ProjectFolders.Normalize(raw);
+            if (folder is null)
+            {
+                Invalid($"Each '{key}' entry must be a relative folder path, such as \"src/Billing\"; {item.GetRawText()} is not");
+                continue;
+            }
+            if (folders.Contains(folder, StringComparer.Ordinal))
+            {
+                Invalid($"'{key}' lists the folder '{folder}' twice");
+                continue;
+            }
+            folders.Add(folder);
+        }
+        return folders;
+    }
+
+    /// <summary>A member's settings over its workspace's (ADR-0050): a map merges by entry and the member's
+    /// entry wins, any other key the member writes replaces the workspace's, and the keys that name files or
+    /// folders of one file stay its own.</summary>
+    public static TrulicProjectConfig Inherit(TrulicProjectConfig workspace, TrulicProjectConfig member)
+    {
+        bool Writes(string key) => member.WrittenKeys.Contains(key);
+        var trackers = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in workspace.Trackers.Concat(member.Trackers))
+            trackers[entry.Key] = entry.Value;
+        var severities = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal);
+        foreach (var entry in workspace.Diagnostics.Concat(member.Diagnostics))
+            severities[entry.Key] = entry.Value;
+        return new TrulicProjectConfig(
+            trackers,
+            severities,
+            Writes("trulic_lang") ? member.TrulicLang : workspace.TrulicLang,
+            Writes("verify") ? member.Verify : workspace.Verify,
+            Writes("namespace_prefix") ? member.NamespacePrefix : workspace.NamespacePrefix,
+            Writes("formatting") ? member.Formatting : workspace.Formatting,
+            Writes("module_names") ? member.ModuleNames : workspace.ModuleNames)
+        {
+            Complexity = Writes("complexity") ? member.Complexity : workspace.Complexity,
+            Docs = Writes("docs") ? member.Docs : workspace.Docs,
+            Exclude = member.Exclude,
+            References = member.References,
+            Projects = member.Projects,
+            WrittenKeys = member.WrittenKeys,
+        };
     }
 
     private static List<SourceGlob> ParseExclude(

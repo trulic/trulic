@@ -55,7 +55,7 @@ internal static class DocsOutput
         var activeHooks = hooks ?? CurrentHooks.Value;
         var config = system.Config;
         var formats = config.Docs;
-        var modules = run.Modules;
+        var modules = run.OwnModules.ToList();
         var outputDir = Path.GetFullPath(Path.Combine(system.Directory, DefaultOutput));
         var parentDir = Path.GetDirectoryName(outputDir)!;
         var id = Guid.NewGuid().ToString("N");
@@ -109,7 +109,7 @@ internal static class DocsOutput
             var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence, coverage) : null;
             var callerCredit = verified ? CallerRows.DocCredit(run, coverage) : null;
             var build = DocSystemBuilder.Build(
-                modules,
+                run.Modules,
                 run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
                 config,
                 new DocRunFacts
@@ -124,7 +124,8 @@ internal static class DocsOutput
                             .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal)
                         : null,
                     Evidence = evidenceReport,
-                });
+                },
+                run.ReferenceModules.Count == 0 ? null : modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal));
             foreach (var found in build.Diagnostics)
                 Report(found.Diagnostic, FileOf(found.Module));
             var docs = build.System;

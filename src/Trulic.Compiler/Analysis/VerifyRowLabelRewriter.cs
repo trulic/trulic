@@ -19,12 +19,13 @@ public static class VerifyRowLabelRewriter
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
-        string? configDirectory = null)
+        string? configDirectory = null,
+        ProjectBoundaries? projects = null)
     {
         if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
             return sources.Select(source => new RewriteResult(source, 0)).ToList();
 
-        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
+        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
 
         var diagnostics = sources.Select(_ => new List<Diagnostic>()).ToList();

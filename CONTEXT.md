@@ -338,9 +338,19 @@ The documentation of the whole system, which every `trulic compile` writes into 
 What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and a **sampled mutation equivalence**. Coverage and mutation figures are not part of it; [Rendered evidence](docs/language-reference.md#612-mutation-analysis) places them. A module with none says "No trust entries".
 _Avoid_: risk list, assumptions (a proof's assumptions, `TRULIC3018`, are a different thing).
 
+**Project**:
+One compilation unit ([ADR-0050](docs/adr/0050-projects-references-and-workspaces.md)): one `trulic.json` and every `.trulic` file under its folder except files in `bin/`, `obj/`, `.git/` and `node_modules/`, the files its `exclude` globs match, and the folders of other projects. A command acts on the project of the first `trulic.json` at or above the folder it runs in (the search stops at a folder that holds `.git`). A project compiles to one host unit, in .NET the assembly of the `.csproj` in its folder. A project with no source is `TRULIC4014`; an `exclude` glob that matches no file is `TRULIC4010`; a second `trulic.json` below a project is `TRULIC4013` unless an `exclude` glob matches it or a workspace lists both. `.gitignore` is not read.
+_Avoid_: system (the projects one command acts on), solution.
+
+**Reference**:
+A project that another project names in its `references` (ADR-0050). A module imports only from its own project and the projects its project references directly (`TRULIC2195`), and only the declarations that project exports: every declaration that is not `private` and not a bare `extern` (`TRULIC2196`). A referenced project is a read-only input: the compile reads its modules to resolve names and reports, verifies, measures and documents none of them. A reference that does not analyze clean is one `TRULIC4018`.
+
+**Workspace**:
+A `trulic.json` that lists `projects` (ADR-0050). It owns no module (`TRULIC4019`), and each member inherits its settings. It is not the editor's open folder.
+
 **System**:
-Everything one root `trulic.json` holds (#922): the folder of the first `trulic.json` at or above the folder a command runs in (the search stops at a folder that holds `.git`), and every `.trulic` file under it except files in `bin/`, `obj/`, `.git/` and `node_modules/` and the files its `exclude` globs match. Every CLI command acts on one whole system (a system with no source is `TRULIC4014`), the source generator compiles the system's files in each project, and the language server opens the system of its folder. An `exclude` glob that matches no file is `TRULIC4010`; a second `trulic.json` below the root is `TRULIC4013` unless an `exclude` glob matches it, which makes that folder a system of its own. `.gitignore` is not read.
-_Avoid_: project (a .NET project is one `.csproj`), workspace (the editor's open folder), input directory.
+The projects one command acts on: a project and its references.
+_Avoid_: input directory.
 
 **Emit namespace**:
 The C# namespace a module's generated code lands in. Resolved per module as: `trulic.json` `namespace_prefix`, else the resolved module name unchanged. Always `{prefix}.{ModuleName}` — the module name is the immutable suffix, never replaced. A host-binding concern only: imports, `fulfills`, doc-artifact identity, and verification grouping keep using the Trulic module name. There is no file-level `namespace` clause — it was removed (ADR-0014). See [ADR-0006](docs/adr/0006-emit-namespace-prefix-not-replacement.md).

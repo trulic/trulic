@@ -191,8 +191,11 @@ public static class TrulicCoverage
     public static IReadOnlyList<FunctionCoverage> Compute(VerifyRun run)
     {
         ArgumentNullException.ThrowIfNull(run);
-        return Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables,
+        var coverage = Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables,
             ClaimCredits(run), run.DeadOutcomes, run.Analysis);
+        return run.ReferenceModules.Count == 0
+            ? coverage
+            : [.. coverage.Where(function => !run.ReferenceModules.Contains(function.ModuleName))];
     }
 
     public static IReadOnlyList<ClaimCredit> ClaimCredits(VerifyRun run)

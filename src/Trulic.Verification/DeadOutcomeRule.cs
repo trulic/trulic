@@ -44,6 +44,7 @@ public static class DeadOutcomeRule
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? reachable = null,
         int maxParallelSmt = 1,
         IReadOnlySet<string>? targets = null,
+        IReadOnlySet<string>? limitToModules = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -56,6 +57,8 @@ public static class DeadOutcomeRule
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
+            if (limitToModules is not null && !limitToModules.Contains(name))
+                continue;
             bool Asked(FunctionDecl function) => targets is null || targets.Contains(CheckOwners.Target(modules[i], function));
             bool AskedOwner(TransitionOwners.Owner owner) => targets is null || targets.Contains(owner.Target) || targets.Contains(owner.Host);
             if (!CheckOwners.Functions(modules[i]).Any(f => f.Body is not null && Asked(f))

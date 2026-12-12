@@ -66,8 +66,9 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<ModuleDecl> modules,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? modulePaths = null,
-        string? configDirectory = null) =>
-        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true);
+        string? configDirectory = null,
+        ProjectBoundaries? projects = null) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true, projects: projects);
 
     internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(IReadOnlyList<ModuleDecl> modules) =>
         AnalyzeCore(modules, null, null, null, preconditionAdvice: false);
@@ -129,7 +130,7 @@ public sealed class SemanticAnalyzer
     private static AnalysisResult AnalyzeCore(
         IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths, string? configDirectory, bool preconditionAdvice,
-        IncrementalAnalysis.Change? change = null)
+        IncrementalAnalysis.Change? change = null, ProjectBoundaries? projects = null)
     {
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
@@ -159,9 +160,14 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        var (resolvedModules, identityDiagnostics) = change is null
-            ? ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory)
-            : (modules, System.Array.Empty<ModuleDiagnostic>());
+        var (resolvedModules, identityDiagnostics) = change is not null
+            ? (modules, System.Array.Empty<ModuleDiagnostic>())
+            : projects is not null
+                ? projects.ResolveIdentities(modules, modulePaths ?? System.Array.Empty<string>())
+                : ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
+        var projectOf = projects?.ByModule(resolvedModules, modulePaths);
+        if (projects is not null)
+            config = projects.WithReferencePrefixes(config, resolvedModules, modulePaths);
         var inputs = resolvedModules;
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
@@ -169,6 +175,10 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<ModuleDiagnostic> Reported() => analysed is { } done
             ? done.ModuleDiagnostics
             : throw new System.InvalidOperationException("BoundModule.Diagnostics cannot be read before analysis completes.");
+
+        if (projectOf is not null)
+            foreach (var module in Targets())
+                AddModuleDiagnostics(module.Name, ProjectBoundaries.UnreferencedImports(module, projectOf));
 
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
@@ -616,7 +626,7 @@ public sealed class SemanticAnalyzer
                 .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && d.Diagnostic.Code != DiagnosticCodes.DeadContractMember)
                 .Select(d => d.Diagnostic.Location));
-            AddModuleDiagnostics(module.Name, VisibilityAnalyzer.PrivateReferences(module, analysis, refusedAt));
+            AddModuleDiagnostics(module.Name, VisibilityAnalyzer.PrivateReferences(module, analysis, refusedAt, projectOf));
         }
 
         var sourceErrors = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error

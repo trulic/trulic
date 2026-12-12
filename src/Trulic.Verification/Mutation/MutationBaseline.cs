@@ -70,6 +70,19 @@ internal sealed class MutationBaseline
 
     public string? ConfigDirectory { get; }
 
+    /// <summary>The modules of referenced projects (ADR-0050). A variant changes none of them, and their
+    /// diagnostics are their own compile's, so no variant analysis is judged by them.</summary>
+    public IReadOnlySet<string> ReferenceModules { get; private init; } = new HashSet<string>();
+
+    /// <summary>The diagnostics of <paramref name="analysis"/> that judge a variant: not a reference module's.</summary>
+    public IReadOnlyList<CompilerDiagnostic> Judging(AnalysisResult analysis) =>
+        ReferenceModules.Count == 0 ? analysis.Diagnostics : Judging(analysis.ModuleDiagnostics);
+
+    public IReadOnlyList<CompilerDiagnostic> Judging(IReadOnlyList<ModuleDiagnostic> diagnostics) =>
+        [.. diagnostics
+            .Where(md => md.ModuleName is null || !ReferenceModules.Contains(md.ModuleName))
+            .Select(md => md.Diagnostic)];
+
     public IReadOnlyList<VerificationResult> Results { get; }
 
     public IReadOnlyList<VerificationResult> OracleRows { get; }
@@ -97,6 +110,9 @@ internal sealed class MutationBaseline
         bool skipFailedDeclarations = false)
     {
         ArgumentNullException.ThrowIfNull(run);
+        // A referenced project's modules emit under its own namespace prefix, as the run emitted them.
+        if (config is not null && run.Config?.ReferencePrefixes is { } prefixes)
+            config = config with { ReferencePrefixes = prefixes };
 
         var diagnostics = config is null
             ? run.Diagnostics
@@ -138,6 +154,7 @@ internal sealed class MutationBaseline
             run.Results, oracle, refused, run.BranchTables, skippedRows)
         {
             UntakenOutcomes = NamesUntakenOutcomes(config) ? run.UntakenOutcomes : NoOutcomes,
+            ReferenceModules = run.ReferenceModules,
         });
     }
 
