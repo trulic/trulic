@@ -26,7 +26,7 @@ internal sealed partial class CoreInterpreter
         var receiverNode = call.Arguments[0];
         var arguments = call.Arguments.RemoveAt(0);
         var owner = BuiltInNameOf(call.Owner, analysis) ?? BuiltInNameOf(receiverNode.Type, analysis);
-        if (owner == "Bytes")
+        if (owner == "Bytes" && call.Name != "Text")
             return BytesMemberValue(call, receiverNode, arguments, frame);
         if (owner is not null && TemporalMembers.Of(owner, call.Name) is not null)
             throw Refuse(call, $"the temporal built-in {call.Name}");
@@ -132,9 +132,10 @@ internal sealed partial class CoreInterpreter
     /// <c>TrulicText.OfEnum</c> give it (language reference §3.12). An enum member gives its alias, else its name. A
     /// scalar the evaluator holds as the same runtime value the emitted C# holds goes through <c>TrulicText.Of</c>
     /// itself; a number does so only when its runtime type is the one its static type names, because the evaluator
-    /// may hold a <c>Decimal</c> as a <see cref="Rational"/>, and the two render differently. Any other value is
-    /// refused: the evaluator holds a record, a case, an alias and a container in its own form, and their text could
-    /// differ from the text the emitted C# gives.</summary>
+    /// may hold a <c>Decimal</c> as a <see cref="Rational"/>, and the two render differently. An alias over a
+    /// built-in scalar reaches this below its alias layers, because its read lowers through them. Any other value is
+    /// refused: the evaluator holds a record, a case, an option, a container and an alias over a declared type in its
+    /// own form, and their text could differ from the text the emitted C# gives.</summary>
     private string TextOf(CoreExpr receiver, CoreNode at, Frame frame)
     {
         var value = Eval(receiver, frame);

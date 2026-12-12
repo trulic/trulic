@@ -257,7 +257,7 @@ internal sealed partial class ExpressionEmitSession
             // alias over List<Decimal>: the contents convert to the base, and the value enters every layer.
             case BoundConversionKind.Contents when _typeAnalysis?.ResolveBaseType(alias) is { AliasHops: > 0 and var hops }
                                                    && AliasPathAt(alias, hops) is { } @base:
-                return (Converted(operand, from, kind, @base), hops);
+                return (ConversionValue(new CoreConversion(operand.Origin, @base, operand, kind)), hops);
             default:
                 return null;
         }

@@ -385,6 +385,16 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
           return amount.Text;
         }
 
+        pure LiteralText(flag: Boolean): String
+          verify "a written decimal is normalized" {
+            (true) == "1.5"
+            (false) == "0"
+          }
+        {
+          let amount: Decimal = if (flag) { 1.50 } else { -0.0 };
+          return amount.Text;
+        }
+
         pure ProductText(a: Decimal, b: Decimal): String
           verify "a product of decimals is a rational" {
             (1.5, 1.0) == "3/2"
@@ -401,6 +411,44 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
           }
         {
           return flag.Text;
+        }
+
+        pure BytesText(bytes: Bytes): String
+          verify "bytes" {
+            (Bytes.FromString("ab")) == "6162"
+            (Bytes.Empty) == ""
+          }
+        {
+          return bytes.Text;
+        }
+
+        pure UuidText(flag: Boolean): String
+          verify "a uuid" {
+            (true) == "00000000-0000-0000-0000-000000000000"
+          }
+        {
+          return Uuid.Empty.Text;
+        }
+
+        type Name: String
+          check value.Length >= 1 rejects EmptyName("not empty")
+
+        type Amount: Decimal
+
+        pure NameText(name: Name): String
+          verify "an alias over text" {
+            ("ab") == "ab"
+          }
+        {
+          return name.Text;
+        }
+
+        pure AmountText(amount: Amount): String
+          verify "an alias over a number" {
+            (-2.5) == "-2.5"
+          }
+        {
+          return amount.Text;
         }
 
         pure StringText(text: String): String
@@ -424,6 +472,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
           Maybe: Option<Integer>
           example One { Items: [1], Maybe: Some(1) }
           example Two { Items: [2], Maybe: Some(2) }
+          example Empty { Items: [1], Maybe: None }
         }
 
         type Decimals: List<Decimal>
@@ -471,11 +520,83 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
           return Count(holder.Items);
         }
 
+        pure FromList(n: Integer): Decimals
+          rejects Decimals.MissingOne
+          verify "a written list" {
+            (1) == [1.0]
+            (2) rejects Decimals.MissingOne
+          }
+        {
+          return [n];
+        }
+
+        pure FromRepeat(n: Integer): Decimals
+          rejects Decimals.MissingOne
+          verify "a repeated list" {
+            (1) == [1.0, 1.0]
+            (2) rejects Decimals.MissingOne
+          }
+        {
+          return List.Repeat(n, 2);
+        }
+
+        pure FromSome(n: Integer): MaybeDecimals
+          rejects MaybeDecimals.Missing
+          verify "a written option" {
+            (1) == Some(1.0)
+            (2) rejects MaybeDecimals.Missing
+          }
+        {
+          return Some(n);
+        }
+
+        type Ints: List<Integer>
+
+        shape Aliased {
+          Items: Ints
+          example One { Items: [1] }
+          example Two { Items: [2] }
+        }
+
+        pure FromAlias(aliased: Aliased): Decimals
+          rejects Decimals.MissingOne
+          verify "an aliased list" {
+            (Aliased.One) == [1.0]
+            (Aliased.Two) rejects Decimals.MissingOne
+          }
+        {
+          return aliased.Items;
+        }
+
+        type ShortDecimals: Decimals
+          check value.Length <= 1 rejects TooLong("at most one")
+
+        pure IntoTwoLayers(holder: Holder): ShortDecimals
+          rejects Decimals.MissingOne
+          verify "two layers" {
+            (Holder.One) == [1.0]
+            (Holder.Two) rejects Decimals.MissingOne
+          }
+        {
+          return holder.Items;
+        }
+
+        pure ExpectedWidened(holder: Holder): Decimals
+          rejects Decimals.MissingOne
+          verify "a widened expectation" {
+            (Holder.One) == Holder.One.Items
+            (Holder.Two) rejects Decimals.MissingOne
+          }
+        {
+          return holder.Items;
+        }
+
         pure OptionIntoAlias(holder: Holder): MaybeDecimals
           rejects MaybeDecimals.Missing
           verify "lands" {
             (Holder.One) == Some(1.0)
             (Holder.Two) rejects MaybeDecimals.Missing
+            (Holder.Empty) rejects MaybeDecimals.Missing
           }
         {
           return holder.Maybe;
@@ -513,8 +634,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
     /// <summary>Each row of a fixture passes on the evaluator, so the values the fixture pins are the values the
     /// evaluator gives, and the parity above holds for passing rows, not only for rows that fail the same way.</summary>
     [Theory]
-    [InlineData("Text", 17)]
-    [InlineData("WiderAlias", 9)]
+    [InlineData("Text", 24)]
+    [InlineData("WiderAlias", 22)]
     public void EachRowOfTheFixture_Passes(string fixture, int count)
     {
         var source = fixture == "Text" ? TextFixture : WiderAliasFixture;
@@ -526,30 +647,54 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             $"{row.Result?.EntryName}: {row.Refusal ?? row.Result?.Message ?? row.Result?.Actual}"));
     }
 
-    /// <summary>The evaluator refuses the <c>.Text</c> of a record: it holds a record in its own form, and its text
-    /// could differ from the text the emitted C# gives.</summary>
-    [Fact]
-    public void TheTextProjectionOfARecord_IsRefused_NotJudged()
+    /// <summary>The evaluator refuses the <c>.Text</c> of a value it holds in its own form, a record, an alias over an
+    /// enum and an option, because its text could differ from the text the emitted C# gives.</summary>
+    [Theory]
+    [InlineData("""
+        shape Point {
+          X: Integer
+        }
+
+        pure Shown(x: Integer): String
+          verify "a point" {
+            (1) == "Point { X = 1 }"
+          }
+        {
+          let point: Point = { X: x };
+          return point.Text;
+        }
+        """, "EvaluatedRecord")]
+    [InlineData("""
+        enum Channel {
+          Web
+          Phone as "call_center"
+        }
+
+        type Preferred: Channel
+
+        pure Shown(channel: Preferred): String
+          verify "an alias over an enum" {
+            (Channel.Phone) == "call_center"
+          }
+        {
+          return channel.Text;
+        }
+        """, "EvaluatedAlias")]
+    [InlineData("""
+        pure Shown(x: Integer): String
+          verify "an option" {
+            (1) == "Some(1)"
+          }
+        {
+          return Some(x).Text;
+        }
+        """, "Option`1")]
+    public void TheTextProjectionOfAValueInTheEvaluatorsOwnForm_IsRefused_NotJudged(string declarations, string kind)
     {
-        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-record-text.trulic", """
-            module Probe.RecordText
-
-            shape Point {
-              X: Integer
-            }
-
-            pure PointText(x: Integer): String
-              verify "a point" {
-                (1) == "Point { X = 1 }"
-              }
-            {
-              let point: Point = { X: x };
-              return point.Text;
-            }
-            """)]);
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-refused-text.trulic", "module Probe.RefusedText\n\n" + declarations)]);
         var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
         var row = Assert.Single(rows);
-        Assert.Contains("the Text projection of a EvaluatedRecord", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal);
+        Assert.Contains($"the Text projection of a {kind}", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal);
     }
 
     /// <summary>Each field the comparison reads makes a difference when only that field changes.</summary>

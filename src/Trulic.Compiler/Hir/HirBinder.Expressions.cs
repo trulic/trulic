@@ -59,13 +59,13 @@ internal sealed partial class HirBinder
     /// <summary><paramref name="operand"/> at the base of the checked alias it lands in, when the operand is a stored
     /// container whose element types are narrower than the base's, such as a <c>List&lt;Integer&gt;</c> that lands in
     /// an alias over <c>List&lt;Decimal&gt;</c>. The contents convert first, so the alias wraps, and its checks read,
-    /// values of its own element type. An operand that is an alias itself, as a literal the typing gives the alias's
-    /// own type is, does not convert.</summary>
+    /// values of its own element type. The operand may be an alias over its own container. An operand of the slot's
+    /// own type, as a literal the typing gives the alias's type is, does not convert.</summary>
     private BoundExpr ContentsBeforeAlias(AstNode node, BoundExpr operand) =>
         (_facts.SlotAt(node) ?? _facts.MisfitSlotAt(node)) is { } slot
         && _analysis.ResolveBaseType(slot) is { AliasHops: > 0, Base: var @base }
-        && operand.Type is { } own && !ModuleAnalysis.SameType(own, @base)
-        && _analysis.ResolveBaseType(own) is { AliasHops: 0 }
+        && operand.Type is { } own && !ModuleAnalysis.SameType(own, slot)
+        && _analysis.ResolveBaseType(own) is { Base: var ownBase } && !ModuleAnalysis.SameType(ownBase, @base)
         && ConversionLattice.IsStoredContainer(own, _analysis) && ConversionLattice.IsStoredContainer(@base, _analysis)
             ? new BoundConversion(node, @base, operand, new BoundConversionKind.Contents())
             : operand;

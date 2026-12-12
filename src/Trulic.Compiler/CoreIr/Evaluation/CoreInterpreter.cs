@@ -1124,7 +1124,7 @@ internal sealed partial class CoreInterpreter
             // alias over List<Decimal>: the contents convert to the base, and the value enters every layer.
             case BoundConversionKind.Contents when Resolve(alias, frame.Analysis) is { AliasHops: > 0 and var hops }
                                                    && AliasPathAt(alias, hops, frame.Analysis) is { } @base:
-                return (Converted(operand, from, kind, @base, frame), hops);
+                return (ConversionValue(new CoreConversion(operand.Origin, @base, operand, kind), frame), hops);
             default:
                 return null;
         }

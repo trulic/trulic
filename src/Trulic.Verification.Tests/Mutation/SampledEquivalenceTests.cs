@@ -467,7 +467,8 @@ public class SampledEquivalenceTests
     [Fact]
     public void UnsupportedInterpreter_CannotAgreeWithItself()
     {
-        const string body = "let shown = n.Text; return n;";
+        // The Core-IR evaluator refuses the Text projection of a list.
+        const string body = "let shown = [n].Text; return n;";
         var result = Check(DecimalSource, body, body, new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
         Assert.Equal(1, result.Sampling!.Lost);
