@@ -199,7 +199,7 @@ public sealed class TrulicRoot
                 else if (ProjectFolders.SamePath(target, directory))
                     problem = "is this project's own folder";
                 else if (!files.ConfigExists(targetConfig!))
-                    problem = files.MissingReferenceConfig;
+                    problem = files.MissingReferenceConfig(target!);
                 if (problem is not null)
                 {
                     diagnostics.Add(Error(DiagnosticCodes.ConfigInvalidReference,

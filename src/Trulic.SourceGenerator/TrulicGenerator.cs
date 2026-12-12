@@ -25,7 +25,11 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 CompilerSeverity.Warning => Microsoft.CodeAnalysis.DiagnosticSeverity.Warning,
                 _ => Microsoft.CodeAnalysis.DiagnosticSeverity.Info,
             },
-            isEnabledByDefault: true));
+            isEnabledByDefault: true,
+            // A code trulic.json cannot lower, NoWarn and .editorconfig cannot lower either.
+            customTags: Trulic.Compiler.Config.TrulicProjectConfigLoader.IsOverridable(key.Code)
+                ? System.Array.Empty<string>()
+                : [WellKnownDiagnosticTags.NotConfigurable]));
 
     internal static CompilerDiagnostic? ApplyOverride(
         CompilerDiagnostic diag, Trulic.Compiler.Config.TrulicProjectConfig? config)
@@ -184,7 +188,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                     config = opened.Config;
                     if (config.IsWorkspace)
                     {
-                        ProjectBuild.ReportStrays(report, rootEntry.Path, modules, config, configDirectory!);
+                        ProjectBuild.ReportStrays(report, rootEntry.Path, opened);
                         return;
                     }
                 }

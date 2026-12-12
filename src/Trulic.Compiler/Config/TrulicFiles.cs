@@ -20,17 +20,24 @@ public abstract class TrulicFiles
     /// <summary>The path a link in <paramref name="path"/> leads to, so one project read by two paths is one project.</summary>
     public abstract string Canonical(string path);
 
-    /// <summary>Why a folder that <c>references</c> names has no <c>trulic.json</c> here.</summary>
-    public virtual string MissingReferenceConfig => "holds no trulic.json";
+    /// <summary>Why <paramref name="folder"/>, which <c>references</c> names, has no <c>trulic.json</c> here.</summary>
+    public virtual string MissingReferenceConfig(string folder) => "holds no trulic.json";
 
-    /// <summary>False when a project lists its own files, so a scan sees only those and cannot tell that an
-    /// <c>exclude</c> glob matches nothing.</summary>
-    public virtual bool HoldsEveryFile => true;
+    /// <summary>False for the folder of a project that lists its own files: a scan of it sees only those, so it
+    /// cannot tell that an <c>exclude</c> glob matches nothing.</summary>
+    public virtual bool HoldsEveryFileUnder(string root) => true;
 
-    /// <summary>The files a build gives the generator: each <c>.trulic</c> and <c>trulic.json</c> path with its text.</summary>
+    /// <summary>The files a build gives the generator: each <c>.trulic</c> and <c>trulic.json</c> path with its text.
+    /// <paramref name="listedRoot"/> is the folder of a project that lists its own files, if any.
+    /// <paramref name="builtFolders"/> are the folders the build reaches through its own links, so a reference to
+    /// one that has no <c>trulic.json</c> holds none; a reference to any other folder gets
+    /// <paramref name="notInBuild"/>.</summary>
     public static TrulicFiles InBuild(
-        IEnumerable<(string Path, string Text)> files, string missingReferenceConfig, bool holdsEveryFile = true) =>
-        new BuildFiles(files, missingReferenceConfig, holdsEveryFile);
+        IEnumerable<(string Path, string Text)> files,
+        string? listedRoot = null,
+        IReadOnlyCollection<string>? builtFolders = null,
+        string? notInBuild = null) =>
+        new BuildFiles(files, listedRoot, builtFolders ?? [], notInBuild);
 
     public readonly struct Entry
     {
@@ -78,13 +85,16 @@ public abstract class TrulicFiles
     {
         private readonly Dictionary<string, string> _texts = new(ProjectFolders.Comparer);
         private readonly Dictionary<string, Dictionary<string, Entry>> _entries = new(ProjectFolders.Comparer);
-        private readonly string _missingReferenceConfig;
-        private readonly bool _holdsEveryFile;
+        private readonly string? _listedRoot;
+        private readonly IReadOnlyCollection<string> _builtFolders;
+        private readonly string? _notInBuild;
 
-        public BuildFiles(IEnumerable<(string Path, string Text)> files, string missingReferenceConfig, bool holdsEveryFile)
+        public BuildFiles(
+            IEnumerable<(string Path, string Text)> files, string? listedRoot, IReadOnlyCollection<string> builtFolders, string? notInBuild)
         {
-            _missingReferenceConfig = missingReferenceConfig;
-            _holdsEveryFile = holdsEveryFile;
+            _listedRoot = listedRoot;
+            _builtFolders = builtFolders;
+            _notInBuild = notInBuild;
             foreach (var (path, text) in files)
             {
                 var full = Path.GetFullPath(path);
@@ -104,9 +114,13 @@ public abstract class TrulicFiles
             }
         }
 
-        public override string MissingReferenceConfig => _missingReferenceConfig;
+        public override string MissingReferenceConfig(string folder) =>
+            _notInBuild is null || _builtFolders.Any(built => ProjectFolders.SamePath(built, folder))
+                ? base.MissingReferenceConfig(folder)
+                : _notInBuild;
 
-        public override bool HoldsEveryFile => _holdsEveryFile;
+        public override bool HoldsEveryFileUnder(string root) =>
+            _listedRoot is null || !ProjectFolders.SamePath(_listedRoot, root);
 
         public override bool ConfigExists(string path) => _texts.ContainsKey(Path.GetFullPath(path));
 

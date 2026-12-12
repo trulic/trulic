@@ -23,7 +23,7 @@ The output of a Trulic compile is a host unit: today one .NET assembly. A later 
 - Each project resolves the identity of its modules with its own `module_names`, and its modules emit under its own `namespace_prefix`.
 - In the host build, a project emits code only for its own modules. Its emitted code reaches a referenced unit only through that unit's exported surface.
 
-**The host binding agrees with `references`.** `references` is the source of truth, because it does not depend on a target. Each target binds it to its own link: in .NET, a `<ProjectReference>` from the `.csproj` to the `.csproj` of the referenced project. The source generator reports a difference between the two lists (`TRULIC4020`).
+**The host binding agrees with `references`.** `references` is the source of truth, because it does not depend on a target. Each target binds it to its own link: in .NET, a `<ProjectReference>` from the `.csproj` to the `.csproj` of the referenced project. The source generator reports a difference between the two lists (`TRULIC4020`), an error that neither `diagnostics` nor `NoWarn` lowers.
 
 - The build gives the generator the `.trulic` files and the `trulic.json` of each referenced project, also the projects it reaches through other projects. The generator opens the project by the rules the CLI uses, so both report the same findings for it. A reference that the build does not give is `TRULIC4015`.
 - The build also gives the generator up to three `trulic.json` files above each of these folders, so a member finds the workspace that lists it.

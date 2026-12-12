@@ -79,12 +79,25 @@ internal static class ProjectBuild
 
     /// <summary>The files the build gave the generator, as the files a project opens with.</summary>
     public static TrulicFiles FilesOf(
-        ImmutableArray<ModuleEntry> modules, ImmutableArray<ConfigEntry> configs, bool holdsEveryFile = true) =>
+        ImmutableArray<ModuleEntry> modules,
+        ImmutableArray<ConfigEntry> configs,
+        string? listedRoot = null,
+        IReadOnlyCollection<string>? directFolders = null) =>
         TrulicFiles.InBuild(
             modules.Select(m => (m.Path, ""))
                 .Concat(configs.Select(c => (c.Path, c.Text?.ToString() ?? ""))),
-            NotInBuild,
-            holdsEveryFile);
+            listedRoot,
+            directFolders,
+            NotInBuild);
+
+    /// <summary>The folders of the .csproj's direct <c>&lt;ProjectReference&gt;</c> items, or null when the build
+    /// gives none.</summary>
+    private static List<string>? DirectFolders(string? projectReferences) =>
+        projectReferences?.Split('|', ';')
+            .Select(folder => folder.Trim())
+            .Where(folder => folder.Length > 0)
+            .Select(System.IO.Path.GetFullPath)
+            .ToList();
 
     public static void Run(
         Reporter report,
@@ -105,7 +118,8 @@ internal static class ProjectBuild
             return;
         }
 
-        var root = TrulicRoot.Open(configPath, FilesOf(modules, configs, options.DefaultItems));
+        var direct = DirectFolders(options.ProjectReferences);
+        var root = TrulicRoot.Open(configPath, FilesOf(modules, configs, options.DefaultItems ? null : directory, direct));
         var config = root.Config;
         if (root.IsWorkspace)
         {
@@ -125,18 +139,19 @@ internal static class ProjectBuild
                 report.Report(reported, path, text);
         }
 
-        foreach (var mismatch in Mismatches(root, configs, options.ProjectReferences))
-            Report(mismatch, configPath, own.Text);
-        if (hasErrors)
-            return;
-
+        var mismatches = Mismatches(root, configs, direct).ToList();
         foreach (var diag in root.Diagnostics)
         {
             // A project that lists its own files may list none here.
             if (!options.DefaultItems && diag.Code is DiagnosticCodes.ConfigNoSources)
                 continue;
+            // A reference with no <ProjectReference> is the mismatch below, not a second error.
+            if (mismatches.Count > 0 && diag.Code == DiagnosticCodes.ConfigInvalidReference && diag.Message.Contains(NotInBuild))
+                continue;
             Report(diag, configPath, own.Text);
         }
+        foreach (var mismatch in mismatches)
+            Report(mismatch, configPath, own.Text);
         if (hasErrors)
             return;
 
@@ -218,15 +233,10 @@ internal static class ProjectBuild
     /// <c>&lt;ProjectReference&gt;</c> to a project with no <c>trulic.json</c> in its folder is not a Trulic
     /// reference, so it may stay out of <c>references</c>.</summary>
     private static IEnumerable<CompilerDiagnostic> Mismatches(
-        TrulicRoot root, ImmutableArray<ConfigEntry> configs, string? projectReferences)
+        TrulicRoot root, ImmutableArray<ConfigEntry> configs, List<string>? direct)
     {
-        if (projectReferences is null)
+        if (direct is null)
             yield break;
-        var direct = projectReferences.Split('|', ';')
-            .Select(folder => folder.Trim())
-            .Where(folder => folder.Length > 0)
-            .Select(System.IO.Path.GetFullPath)
-            .ToList();
         var listed = root.Config.References
             .Select(folder => (Folder: folder, Path: ProjectFolders.Resolve(root.Directory, folder)))
             .Where(reference => reference.Path is not null)
@@ -256,27 +266,14 @@ internal static class ProjectBuild
     private static CompilerDiagnostic Mismatch(string message, string help) =>
         new(DiagnosticCodes.ProjectReferenceMismatch, message, CompilerSeverity.Error, new SourceLocation(0, 0)) { Help = help };
 
-    /// <summary>A workspace owns no module (ADR-0050): each source under it that the build gives is an error.</summary>
-    public static void ReportStrays(
-        Reporter report, string configPath, ImmutableArray<ModuleEntry> modules, TrulicProjectConfig config, string directory)
+    /// <summary>A workspace owns no module (ADR-0050). Its scan leaves its members' folders and the projects its
+    /// <c>exclude</c> globs give away alone, and reports each other source the build gives.</summary>
+    public static void ReportStrays(Reporter report, string configPath, TrulicRoot workspace)
     {
-        var members = (config.Projects ?? [])
-            .Select(folder => ProjectFolders.Resolve(directory, folder))
-            .OfType<string>()
-            .ToList();
-        foreach (var entry in modules.OrderBy(m => m.Path, StringComparer.Ordinal))
+        foreach (var diag in TrulicProjectConfigLoader.ApplyOverrides(
+            workspace.Diagnostics.Where(d => d.Code == DiagnosticCodes.SourceOutsideWorkspaceMember).ToList(), workspace.Config))
         {
-            if (TrulicSources.RelativeToRoot(directory, entry.Path) is not { } relative || !TrulicSources.IsSource(relative, config.Exclude))
-                continue;
-            if (members.Any(member => ProjectFolders.IsAtOrBelow(member, entry.Path)))
-                continue;
-            var stray = new CompilerDiagnostic(
-                DiagnosticCodes.SourceOutsideWorkspaceMember,
-                $"'{relative}' is under the workspace '{configPath}' but in no member. A workspace owns no module: move the file into a member, list its folder in 'projects', or exclude it.",
-                CompilerSeverity.Error,
-                new SourceLocation(0, 0));
-            if (TrulicGenerator.ApplyOverride(stray, config) is { } reported)
-                report.Report(reported, entry.Path, entry.Text);
+            report.Report(diag, configPath, null);
         }
     }
 }

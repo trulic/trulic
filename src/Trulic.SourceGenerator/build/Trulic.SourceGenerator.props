@@ -69,8 +69,9 @@
   <!-- The folders of the Trulic projects this project reaches through its
        <ProjectReference> items: each one whose folder holds a trulic.json,
        and what that project reaches in turn. It asks each referenced project
-       for its own, so it does not depend on the SDK's transitive references
-       (DisableTransitiveProjectReferences). -->
+       for its own, so it also works with DisableTransitiveProjectReferences;
+       _TrulicReferenceInputs adds the SDK's transitive references too, for a
+       reference without these props or with per-framework references. -->
   <Target Name="GetTrulicReferenceFolders" Returns="@(_TrulicReachedFolder)">
     <ItemGroup>
       <_TrulicTransitiveReference Include="@(_TransitiveProjectReferences->'%(FullPath)')" />
@@ -98,6 +99,11 @@
     <PropertyGroup>
       <_TrulicIsProject Condition="Exists('$(MSBuildProjectDirectory)/trulic.json')">true</_TrulicIsProject>
     </PropertyGroup>
+    <ItemGroup Condition="'$(_TrulicIsProject)' == 'true'">
+      <_TrulicReachedFolder Include="@(ProjectReference->'%(RootDir)%(Directory)')"
+                            Condition="Exists('%(RootDir)%(Directory)trulic.json')" />
+      <_TrulicDirectReference Include="@(ProjectReference->'%(FullPath)')" Exclude="@(_TrulicTransitiveReference)" />
+    </ItemGroup>
     <RemoveDuplicates Inputs="@(_TrulicReachedFolder)" Condition="'$(_TrulicIsProject)' == 'true'">
       <Output TaskParameter="Filtered" ItemName="_TrulicReferenceFolder" />
     </RemoveDuplicates>
@@ -125,9 +131,12 @@
     </ItemGroup>
     <PropertyGroup>
       <!-- '|', not ';': the generator reads this from an editorconfig, where ';' starts a comment. -->
-      <TrulicProjectReferences Condition="'$(_TrulicIsProject)' == 'true'">@(_TrulicDirectProject->'%(RootDir)%(Directory)', '|')</TrulicProjectReferences>
+      <TrulicProjectReferences Condition="'$(_TrulicIsProject)' == 'true'">@(_TrulicDirectReference->'%(RootDir)%(Directory)', '|')</TrulicProjectReferences>
     </PropertyGroup>
+  </Target>
 
+  <!-- Every build that imports these props, with or without a trulic.json. -->
+  <Target Name="_TrulicInputsHash" AfterTargets="ResolveProjectReferences">
     <!-- CoreCompile reruns when an input file changes, but not when one is
          added or deleted. A hash of the input paths makes a changed set an
          input too, so a deleted module of a reference fails the next build. -->

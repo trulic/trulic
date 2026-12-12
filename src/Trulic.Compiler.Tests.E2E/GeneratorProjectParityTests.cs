@@ -258,6 +258,54 @@ public sealed class GeneratorProjectParityTests : IDisposable
         Assert.Contains("Host.trulic", stray.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AnOverrideOfTrulic4020_IsReportedBesideTheMismatch()
+    {
+        LibAndApp(appConfig: """{ "references": ["../Lib"], "diagnostics": { "TRULIC4020": "none" } }""");
+
+        var generator = RunGenerator("App", projectReferences: []);
+
+        Assert.Contains(generator.Diagnostics, d => d.Code == DiagnosticCodes.ConfigNonOverridableDiagnosticCode);
+        Assert.Contains(generator.Diagnostics, d => d.Code == DiagnosticCodes.ProjectReferenceMismatch && d.Severity == CompilerSeverity.Error);
+    }
+
+    [Fact]
+    public void AReferencesUnmatchedExclude_IsReportedEvenWhenTheImporterListsItsOwnFiles()
+    {
+        LibAndApp(libConfig: """{ "exclude": ["Nothing.trulic"] }""");
+
+        var generator = RunGenerator("App", projectReferences: ["Lib"], defaultItems: false);
+
+        AssertSameFindings("App", generator);
+        Assert.Contains(generator.Diagnostics, d => d.Code == DiagnosticCodes.ConfigInvalidReference);
+    }
+
+    [Fact]
+    public void AReferencedFolderWithAProjectReferenceButNoTrulicJson_IsTrulic4015AsInTheCli()
+    {
+        LibAndApp();
+        File.Delete(Path.Combine(Folder("Lib"), "trulic.json"));
+
+        var generator = RunGenerator("App", projectReferences: ["Lib"]);
+
+        AssertSameFindings("App", generator);
+        Assert.Equal([DiagnosticCodes.ConfigInvalidReference], generator.Diagnostics.Select(d => d.Code));
+    }
+
+    [Fact]
+    public void AHostWithNoConfigUnderAWorkspace_LeavesAProjectTheWorkspaceExcludesAlone()
+    {
+        Write("trulic.json", """{ "projects": ["Member"], "exclude": ["Host/Detached/trulic.json"] }""");
+        Write("Member/trulic.json", "{}");
+        Write("Member/Member.trulic", "module Member\n");
+        Write("Host/Detached/trulic.json", "{}");
+        Write("Host/Detached/Draft.trulic", "module Draft\n");
+
+        var generator = RunGenerator("Host", projectReferences: []);
+
+        Assert.DoesNotContain(generator.Diagnostics, d => d.Code == DiagnosticCodes.SourceOutsideWorkspaceMember);
+    }
+
     // ---------------------------------------------------------------------
 
     private sealed record Finding(string Code, CompilerSeverity Severity, string? File, int Line, int Column, string Message);

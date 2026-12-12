@@ -88,6 +88,29 @@ public sealed class PropsReferenceTests : IDisposable
         var separator = Path.DirectorySeparatorChar;
         Assert.Contains($"{separator}core{separator}Money.trulic", output, StringComparison.Ordinal);
         Assert.Contains($"{separator}lib{separator}Prices.trulic", output, StringComparison.Ordinal);
+        Assert.Matches($@"direct=\[[^\]|]*{Regex.Escape($"{separator}lib{separator}")}\|[^\]|]*{Regex.Escape($"{separator}plain{separator}")}\]", output);
+    }
+
+    [Fact]
+    public void A_Reference_Without_The_Props_Still_Brings_The_Sdks_Transitive_References()
+    {
+        Write("core/trulic.json", "{}");
+        Write("core/Money.trulic", "module Core.Money\n");
+        Write("core/Core.proj", "<Project />");
+        // Lib does not import the props, so it cannot name what it reaches; the SDK's transitive list still does.
+        Write("lib/trulic.json", """{ "references": ["../core"] }""");
+        Write("lib/Lib.proj", """<Project><ItemGroup><ProjectReference Include="../core/Core.proj" /></ItemGroup></Project>""");
+        Write("app/trulic.json", """{ "references": ["../lib"] }""");
+        Probe("app/App.proj", references: """
+            <ProjectReference Include="../lib/Lib.proj" />
+            <ProjectReference Include="../core/Core.proj" />
+            <_TransitiveProjectReferences Include="../core/Core.proj" />
+            """);
+
+        var output = Run("app/App.proj");
+
+        var separator = Path.DirectorySeparatorChar;
+        Assert.Contains($"{separator}core{separator}Money.trulic", output, StringComparison.Ordinal);
         Assert.Matches($@"direct=\[[^\]|]*{Regex.Escape($"{separator}lib{separator}")}\]", output);
     }
 }

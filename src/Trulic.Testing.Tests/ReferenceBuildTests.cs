@@ -96,6 +96,15 @@ public sealed class ReferenceBuildTests
     }
 
     [Fact]
+    public void NoWarn_Does_Not_Lower_Trulic4020()
+    {
+        var build = BuildOrders("-p:TrulicFixtureDropReference=true \"-p:NoWarn=TRULIC4020\"");
+
+        Assert.NotEqual(0, build.ExitCode);
+        Assert.Contains("error TRULIC4020", build.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Trulic_Compile_Compiles_The_Same_Project_Clean()
     {
         // A copy, so the CLI's docs and cache do not land in the checkout.
