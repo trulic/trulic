@@ -396,6 +396,81 @@ public class IncrementalDriverTests : IDisposable
     /// holds only the rows a run asked for.
     /// </summary>
     [Fact]
+    public void ExecuteEntries_PureClosure_RunsOnTheEvaluator_WithTheEvidenceOfTheEmittedCSharp()
+    {
+        // A closure with no extern module runs its rows on the Core-IR evaluator (ADR-0049); each row, passing or
+        // failing, gives the evidence the compiled C# gives.
+        var module = Parse("""
+            module Test.Evaluated
+
+            pure Classify(n: Integer): Integer
+              verify "classify" {
+                (10) == 1
+                (60) == 3
+                (200) == 5
+              }
+            {
+              if (n > 100) { return 4; }
+              if (n > 50)  { return 3; }
+              if (n > 0)   { return 1; }
+              return 0;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("evaluated.trulic", module) }, configuredSeverities: null);
+        var run = driver.ExecuteEntries(driver.ListEntries().Where(e => e.Kind == EntryKind.Verify));
+
+        Assert.True(driver.RowsOnEvaluator);
+        Assert.Null(driver.EvaluatorRefusal);
+        var compiled = Trulic.Verification.Internal.ExecutionStage.Run(
+            [module], ["evaluated.trulic"], config: null, Trulic.Verification.Internal.VerificationPipeline.BuildReferences(), entryFilter: null,
+            System.Threading.CancellationToken.None);
+        Assert.Equal(3, run.Results.Count);
+        Assert.Contains(run.Results, r => r.State == VerificationState.Failed);
+        foreach (var result in run.Results)
+        {
+            var expected = Assert.Single(compiled.Results, r => r.EntryName == result.EntryName);
+            Assert.Empty(Trulic.Verification.Internal.CoreEvaluatorParity.Differences(
+                expected, compiled.BranchTables, result, run.BranchTables));
+        }
+    }
+
+    [Fact]
+    public void ExecuteEntries_RowTheEvaluatorRefuses_CompilesTheClosure_AndSaysWhy()
+    {
+        // The evaluator holds no Date, so it refuses the row, and the whole load compiles: one load never mixes the
+        // evidence of two branch tables.
+        var module = Parse("""
+            module Test.Days
+
+            pure Size(day: Date): Integer
+              verify "size" {
+                ("2026-01-03") == 3
+              }
+            {
+              if (day.Day == 3) { return 3; }
+              return 2;
+            }
+
+            pure Twice(n: Integer): Integer
+              verify "twice" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("days.trulic", module) }, configuredSeverities: null);
+        var run = driver.ExecuteEntries(driver.ListEntries().Where(e => e.Kind == EntryKind.Verify));
+
+        Assert.False(driver.RowsOnEvaluator);
+        Assert.Contains("Test.Days.Size", driver.EvaluatorRefusal, StringComparison.Ordinal);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
     public void ExecuteEntries_DeadOutcomeReport_CarriesTheRowsAndTheOutcomesTheyTook()
     {
         var module = Parse("""
@@ -1557,6 +1632,9 @@ public class IncrementalDriverTests : IDisposable
 
         var first = driver.ExecuteEntries(driver.ListEntries());
         Assert.DoesNotContain(first.Diagnostics, d => d.Code == "TRULIC3011");
+        // A closure with an extern module compiles: only the load gates its host code.
+        Assert.False(driver.RowsOnEvaluator);
+        Assert.Null(driver.EvaluatorRefusal);
 
         // Edit the impl to an impure body without touching the .trulic, and
         // bump the mtime so the staleness check fires deterministically.
