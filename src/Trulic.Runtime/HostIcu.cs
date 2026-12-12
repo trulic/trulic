@@ -14,6 +14,7 @@ namespace Trulic.Runtime;
 internal sealed class HostIcu
 {
     private const int LocaleValid = 1;
+    private const string MacIcuPath = "/usr/lib/libicucore.dylib";
     private static readonly string[] RequiredExports =
     [
         "ucol_open", "ucol_close", "ucol_strcoll", "ucol_getLocaleByType",
@@ -205,7 +206,14 @@ internal sealed class HostIcu
             if (module == IntPtr.Zero) throw new PlatformNotSupportedException("The host ICU library cannot be opened.");
             return new HostIcu(module, LinuxSuffix(path));
         }
-        throw new PlatformNotSupportedException("Collation requires a Windows or Linux host ICU library.");
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        {
+            // .NET loads the same library. It exists only in the dyld shared cache, so a file check on the path fails; its exports carry no version suffix.
+            var module = Dlopen(MacIcuPath, 2);
+            if (module == IntPtr.Zero) throw new PlatformNotSupportedException("The host ICU library cannot be opened.");
+            return new HostIcu(module, string.Empty);
+        }
+        throw new PlatformNotSupportedException("Collation requires a Windows, Linux, or macOS host ICU library.");
     }
 
     private static bool InvariantGlobalizationEnabled()

@@ -1813,7 +1813,9 @@ and calls `sort(key, Collation)`. The selector must return `String`, and the hos
 supplies the collation table. A verify row supplies a BCP 47 identifier such as
 `sv-SE` or `zh-u-co-stroke`; omission uses the ordinal default. Analysis validates
 the identifier against its current host data, while the runtime retains the same
-check for a moved manifest. The proof tier refuses this operation because it has
+check for a moved manifest. The host data is the operating system's ICU on Windows,
+Linux, and macOS. Another host, or a process in invariant globalization mode, refuses
+every identifier. The proof tier refuses this operation because it has
 no pinned host table ([ADR-0034](adr/0034-collation-is-a-capability.md)).
 The runtime API makes `Collation.For` caller-owned and disposable. A `Collation.From`
 wrapper leaves its comparer under host ownership, while the shared `Collation.Ordinal`
