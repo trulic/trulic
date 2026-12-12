@@ -105,7 +105,7 @@ public class LspWireProvenanceTests
             Assert.NotSame(LspSerializer.Instance, production);
 
             await DrainAsync(serverToClient.Reader);
-            new LanguageServerLiveDecorationPublisher(server).Publish(Decorations());
+            new LanguageServerLiveDecorationPublisher(server, new TrulicWorkspace()).Publish(Decorations());
             var wire = await ReadUntilAsync(serverToClient.Reader, "trulic/liveDecorations");
 
             Assert.Contains(

@@ -128,7 +128,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(workspace);
         var snapshot = workspace.CaptureAnalysisSnapshot();
-        var hashes = ComputeDeclarationHashes(snapshot.AnalyzedModules);
+        var hashes = ComputeDeclarationHashes(snapshot);
         var hostStamps = HostSourceStamps.ComputeForModules(snapshot.AnalyzedModules, snapshot.ModuleUris);
         var implToTargets = hostStamps.Count > 0
             ? ComputeImplToTargets(snapshot.AnalyzedModules, snapshot.ModuleUris, snapshot.RootPath)
@@ -418,7 +418,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             }
 
             var snapshot = targetWorkspace.CaptureAnalysisSnapshot();
-            var currentHashes = ComputeDeclarationHashes(snapshot.AnalyzedModules);
+            var currentHashes = ComputeDeclarationHashes(snapshot);
             var configFingerprint = ComputeConfigFingerprint(snapshot.ProjectConfig);
             var boundImplFiles = LiveMutationPlanner.BoundImplFilesOf(snapshot.AnalyzedModules, snapshot.ModuleUris);
             var implSetChanged = boundImplFiles.Count != knownImplPaths.Count
@@ -1445,14 +1445,33 @@ internal sealed class LiveMutationCoordinator : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(admission)),
     };
 
+    /// <summary>The hashes of each declaration the editor measures: every declaration but those of a referenced
+    /// project's modules, which the server reads and does not measure (ADR-0050).</summary>
     private static Dictionary<string, (string Logic, string Rows)> ComputeDeclarationHashes(
-        IReadOnlyList<ModuleDecl> modules)
+        TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot)
     {
+        var modules = snapshot.AnalyzedModules;
         var current = MutationStatus.CurrentHashes(modules);
+        var readOnly = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < modules.Count && i < snapshot.ModuleUris.Count; i++)
+            if (snapshot.ReadOnlyUris.Contains(snapshot.ModuleUris[i]))
+                readOnly.Add(modules[i].Name);
         var map = new Dictionary<string, (string, string)>(current.Count, StringComparer.Ordinal);
         foreach (var (target, entry) in current)
-            map[target] = (entry.Logic, entry.Rows);
+            if (readOnly.Count == 0 || !readOnly.Contains(ModuleOf(target, modules)))
+                map[target] = (entry.Logic, entry.Rows);
         return map;
+    }
+
+    /// <summary>The module that declares <paramref name="target"/>: the longest module name it starts with.</summary>
+    private static string ModuleOf(string target, IReadOnlyList<ModuleDecl> modules)
+    {
+        var best = "";
+        foreach (var module in modules)
+            if (module.Name.Length > best.Length && target.Length > module.Name.Length
+                && target.StartsWith(module.Name, StringComparison.Ordinal) && target[module.Name.Length] == '.')
+                best = module.Name;
+        return best;
     }
 
     private static string ComputeConfigFingerprint(TrulicProjectConfig? config)

@@ -33,7 +33,8 @@ The output of a Trulic compile is a host unit: today one .NET assembly. A later 
 
 - A member inherits the workspace's settings. A map (`diagnostics`, `trackers`) merges entry by entry, and the member's entry wins. Any other key the member writes replaces the workspace's value. `exclude`, `references` and `projects` do not inherit.
 - A member opened from its own folder finds the workspace above it that lists it, also when the member is a repository of its own.
-- `trulic compile` and `trulic compile fix` in the workspace folder compile every member in the order of the references. The language server opens the member that holds a file.
+- `trulic compile` and `trulic compile fix` in the workspace folder compile every member in the order of the references.
+- The language server opens the `trulic.json` of its folder by the rules the CLI uses. In a workspace folder, it holds every member, and it analyzes each member with that member's references and settings. A file reports what `trulic compile` in the folder of its member reports. The server reads a referenced project that it does not own to resolve names. It does not report, verify or measure that project.
 - A workspace compile writes one `docs/generated/` under the workspace folder: the docs of all members, the edges between their declarations and one trust report. It writes no docs under the members.
 
 **Nesting.** A second `trulic.json` below a project is `TRULIC4013`, unless an `exclude` glob matches it or a workspace above lists both as members. A `trulic.json` with neither key is a project with no references, as before this decision.
@@ -53,3 +54,4 @@ This keeps [ADR-0016](0016-verification-channels-not-dotnet-build.md) and [ADR-0
 - An adopter whose repository root holds one `trulic.json` keeps one project. Splitting it into members is a choice, not a requirement.
 - A compile of a project analyzes its references' sources too. The cost grows with the size of the references, not with their verification.
 - In the host build, a member finds its workspace only when the workspace's `trulic.json` is one of the three above the member's folder.
+- In a workspace folder, the language server reads the build's mutation results of the workspace folder only, not those of each member.

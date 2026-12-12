@@ -60,8 +60,23 @@ public sealed class TrulicRoot
     public static TrulicRoot Open(string configPath, TrulicFiles files) =>
         new Opener(files).Open(Path.GetFullPath(configPath));
 
+    /// <summary>The settings in effect for the project of <paramref name="configPath"/>: its own over those of the
+    /// workspace that lists it. Reads no source folder.</summary>
+    public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics) SettingsOf(string configPath) =>
+        new Opener(TrulicFiles.Disk).Settings(Path.GetFullPath(configPath));
+
     private sealed class Opener(TrulicFiles files)
     {
+        public (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics) Settings(string configPath)
+        {
+            var (own, diagnostics) = files.LoadConfig(configPath);
+            if (own.IsWorkspace || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)
+                || FindWorkspace(System.IO.Path.GetDirectoryName(configPath)!) is not { } workspace)
+                return (own, diagnostics);
+            var config = TrulicProjectConfigLoader.Inherit(workspace.Config, own);
+            return (config, TrulicProjectConfigLoader.ApplyOverrides(diagnostics, config));
+        }
+
         private readonly Dictionary<string, TrulicRoot> _opened = new(ProjectFolders.Comparer);
         private readonly List<string> _opening = [];
 
