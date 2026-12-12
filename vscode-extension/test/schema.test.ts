@@ -111,3 +111,22 @@ describe("trulic.json diagnostics severity overrides", () => {
     ).toBe(true);
   });
 });
+
+describe("trulic.json projects and references (ADR-0050)", () => {
+  it("accepts a workspace and a project with references", () => {
+    expect(isValidConfig({ projects: ["src/Billing", "src/Orders"] })).toBe(true);
+    expect(isValidConfig({ references: ["../Billing"] })).toBe(true);
+  });
+
+  it("rejects a file that is both a workspace and a project with references", () => {
+    expect(
+      isValidConfig({ projects: ["src/Billing"], references: ["../Lib"] }),
+    ).toBe(false);
+  });
+
+  it("rejects a rooted folder and a repeated folder", () => {
+    expect(isValidConfig({ references: ["/abs"] })).toBe(false);
+    expect(isValidConfig({ references: ["C:/abs"] })).toBe(false);
+    expect(isValidConfig({ projects: ["a", "a"] })).toBe(false);
+  });
+});

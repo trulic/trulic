@@ -141,7 +141,9 @@ internal static class MutationGateRunner
         }
 
         var baseline = baselineResult.Value;
-        var current = MutationRatchet.Current(baseline.Modules, baseline.UntakenOutcomes);
+        var current = MutationRatchet.Current(baseline.Modules, baseline.UntakenOutcomes)
+            .Where(entry => run.IsOwnTarget(entry.Key))
+            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var currentMeasurements = MutationResults.Read(rootDirectory);
 
         // Compute the changed-target set once instead of re-evaluating per consumer.

@@ -73,6 +73,18 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             modules.Add(module);
         }
 
+        // A reference's modules resolve names for the fixes; the command writes only this project's files.
+        foreach (var filePath in Trulic.Compiler.Analysis.ProjectBoundaries.For(system)?.ReferenceFiles ?? [])
+        {
+            var source = File.ReadAllText(filePath);
+            var (module, _) = TrulicParser.TryParse(source);
+            if (module is null)
+                continue;
+            systemSources.Add(source);
+            systemPaths.Add(filePath);
+            modules.Add(module);
+        }
+
         var forallBindings = systemSources.Select(source => ForallBindingRewriter.Rewrite(source, modules)).ToArray();
         var imports = MissingImportRewriter.Rewrite(
             forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory);

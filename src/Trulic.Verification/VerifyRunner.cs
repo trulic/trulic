@@ -91,12 +91,13 @@ public static class VerifyRunner
         string? configDirectory,
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         CancellationToken cancellationToken,
-        bool execute = true)
+        bool execute = true,
+        ProjectBoundaries? projects = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         return RunParsedCore(
             sources, cacheRoot,
-            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute);
+            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute, projects);
     }
 
     private static VerifyRun RunParsedCore(
@@ -106,32 +107,42 @@ public static class VerifyRunner
         string? configDirectory,
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         CancellationToken cancellationToken,
-        bool execute = true)
+        bool execute = true,
+        ProjectBoundaries? projects = null)
     {
         var diagnostics = new List<CompilerDiagnostic>();
+        var referenceModules = new HashSet<string>(StringComparer.Ordinal);
+        var referenceFindings = new List<(ProjectBoundaries.Project Project, string? File, CompilerDiagnostic Diagnostic)>();
+        ProjectBoundaries.Project? ReferenceOf(string? file) =>
+            projects?.ProjectOf(file) is { } project && !ReferenceEquals(project, projects.Projects[0]) ? project : null;
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? FileOf(string? moduleName) =>
+            moduleName is not null && moduleFiles.TryGetValue(moduleName, out var file) ? file : null;
         var parsedModules = new List<ModuleDecl>();
         var modulePaths = new List<string>();
         var absolutePaths = new List<string>();
 
-        void AddDiagnostics(string? moduleName, IEnumerable<CompilerDiagnostic> newDiagnostics)
-        {
-            foreach (var d in newDiagnostics)
-            {
-                diagnostics.Add(d);
-                moduleDiagnostics.Add(new ModuleDiagnostic(moduleName, d));
-            }
-        }
+        void AddDiagnostics(string? moduleName, IEnumerable<CompilerDiagnostic> newDiagnostics) =>
+            AddAttributedDiagnostics(newDiagnostics.Select(d => new ModuleDiagnostic(moduleName, d)));
 
+        // A referenced project's findings are its own compile's to report (ADR-0050).
         void AddAttributedDiagnostics(IEnumerable<ModuleDiagnostic> attributed)
         {
             foreach (var md in attributed)
             {
+                if (md.ModuleName is not null && referenceModules.Contains(md.ModuleName))
+                {
+                    var file = FileOf(md.ModuleName);
+                    referenceFindings.Add((ReferenceOf(file)!, file, md.Diagnostic));
+                    continue;
+                }
                 diagnostics.Add(md.Diagnostic);
                 moduleDiagnostics.Add(md);
             }
         }
+
+        bool IsOwnResult(string? sourceFile) => ReferenceOf(sourceFile) is null;
 
         IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> branchTables =
             new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>();
@@ -149,8 +160,9 @@ public static class VerifyRunner
         var executed = false;
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
-            new(diagnostics, results)
+            new(diagnostics, referenceModules.Count == 0 ? results : [.. results.Where(r => IsOwnResult(r.SourceFile))])
             {
+                ReferenceModules = referenceModules,
                 Config = config,
                 StoppedBeforeRunning = StoppedBeforeRunning(
                     execute, parsedModules.Any(m => ManifestSurface.EmitsManifest(m, parsedModules)), executed),
@@ -159,7 +171,7 @@ public static class VerifyRunner
                 Modules = parsedModules,
                 ModulePaths = modulePaths,
                 BranchTables = branchTables,
-                SkippedClaims = skippedClaims,
+                SkippedClaims = referenceModules.Count == 0 ? skippedClaims : [.. skippedClaims.Where(c => IsOwnResult(c.SourceFile))],
                 Analysis = analysisResult,
                 ClaimOutcomes = claimOutcomes,
                 DeadOutcomes = deadOutcomes,
@@ -170,7 +182,10 @@ public static class VerifyRunner
         foreach (var (path, module, fileDiagnostics) in sources)
         {
             var attributionKey = module?.Name ?? path;
-            AddDiagnostics(attributionKey, fileDiagnostics);
+            if (ReferenceOf(path) is { } reference)
+                referenceFindings.AddRange(fileDiagnostics.Select(d => (reference, (string?)path, d)));
+            else
+                AddDiagnostics(attributionKey, fileDiagnostics);
             moduleFiles[attributionKey] = path;
             if (module is not null)
             {
@@ -182,13 +197,18 @@ public static class VerifyRunner
 
         if (parsedModules.Count > 0)
         {
-            var analysis = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory);
+            var analysis = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory, projects);
             analysisResult = analysis;
-            AddAttributedDiagnostics(analysis.ModuleDiagnostics);
             parsedModules = analysis.Modules.ToList();
             for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
+            {
                 moduleFiles[parsedModules[i].Name] = modulePaths[i];
+                if (ReferenceOf(absolutePaths[i]) is not null)
+                    referenceModules.Add(parsedModules[i].Name);
+            }
+            AddAttributedDiagnostics(analysis.ModuleDiagnostics);
         }
+        AddAttributedDiagnostics(ReferenceFailures(referenceFindings));
         if (HasErrors(diagnostics, config) || !execute) return MakeRun(Array.Empty<VerificationResult>());
 
         var references = VerificationPipeline.BuildReferences();
@@ -250,7 +270,7 @@ public static class VerifyRunner
         AddAttributedDiagnostics(obligation.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
         untakenOutcomes = UntakenByTarget(obligation);
-        suggestedRows = [.. obligation.Where(f => f.Row is not null).Select(f => f.Row!)];
+        suggestedRows = [.. obligation.Where(f => f.Row is not null && !referenceModules.Contains(parsedModules[f.Row.ModuleIndex].Name)).Select(f => f.Row!)];
 
         var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
         var witnessedVariants = RejectionWitnessIndex.Build(parsedModules, results);
@@ -277,6 +297,31 @@ public static class VerifyRunner
         cancellationToken.ThrowIfCancellationRequested();
         if (cacheRoot is not null) callerContext?.Save(cacheRoot);
         return MakeRun(results);
+    }
+
+    /// <summary>One error per referenced project whose sources do not analyze clean under its own settings.</summary>
+    private static IEnumerable<ModuleDiagnostic> ReferenceFailures(
+        IEnumerable<(ProjectBoundaries.Project Project, string? File, CompilerDiagnostic Diagnostic)> findings)
+    {
+        foreach (var group in findings.GroupBy(f => f.Project))
+        {
+            var errors = group
+                .Where(f => Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(f.Diagnostic, group.Key.Config, out var kept)
+                    && kept.Severity == DiagnosticSeverity.Error)
+                .ToList();
+            if (errors.Count == 0)
+                continue;
+            var (_, file, first) = errors[0];
+            var at = file is null ? "" : $"{Path.GetRelativePath(group.Key.Directory, file)}:{first.Location.Line}:{first.Location.Column}: ";
+            yield return new ModuleDiagnostic(null, new CompilerDiagnostic(
+                DiagnosticCodes.ReferenceDoesNotAnalyze,
+                $"The referenced project '{group.Key.Name}' does not analyze clean ({errors.Count} error(s)); the first is {at}{first.Code}: {first.Message}",
+                DiagnosticSeverity.Error,
+                new SourceLocation(0, 0))
+            {
+                Help = $"run `trulic compile` in '{group.Key.Directory}' and fix its errors",
+            });
+        }
     }
 
     internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(

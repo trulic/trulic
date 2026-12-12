@@ -215,6 +215,8 @@
 | TRULIC2192 | ReservedTransitionReceiverParameter |
 | TRULIC2193 | RecursiveGenericGrowth |
 | TRULIC2194 | ReservedEmitNamespace |
+| TRULIC2195 | ImportFromUnreferencedProject |
+| TRULIC2196 | DeclarationNotExported |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
@@ -264,6 +266,11 @@
 | TRULIC4012 | ConfigDocsWithoutIndex |
 | TRULIC4013 | ConfigNestedRoot |
 | TRULIC4014 | ConfigNoSources |
+| TRULIC4015 | ConfigInvalidReference |
+| TRULIC4016 | ConfigReferenceCycle |
+| TRULIC4017 | ConfigInvalidProjects |
+| TRULIC4018 | ReferenceDoesNotAnalyze |
+| TRULIC4019 | SourceOutsideWorkspaceMember |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

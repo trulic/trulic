@@ -178,7 +178,7 @@ internal sealed class MutationRunner : IMutationRunner
         var incremental = scopes.Values.DistinctBy(scope => scope.Key).ToDictionary(
             scope => scope.Key,
             scope => new Lazy<IncrementalAnalysis>(() => IncrementalAnalysis.Of(
-                scope.Modules, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory)),
+                scope.Modules, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory, baseline.Projects)),
             StringComparer.Ordinal);
         var analysisTally = new AnalysisTally();
 
@@ -975,7 +975,7 @@ internal sealed class MutationRunner : IMutationRunner
                     subAbs.Add(scope.AbsolutePaths[k]);
                 }
                 var analysis = SemanticAnalyzer.AnalyzeForMutation(
-                    subMods, variantConfig, subAbs, scope.ConfigDirectory);
+                    subMods, variantConfig, subAbs, scope.ConfigDirectory, baseline.Projects);
                 analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
                 var analyzedByName = new Dictionary<string, ModuleDecl>(analysis.Modules.Count, StringComparer.Ordinal);
                 foreach (var m in analysis.Modules)
@@ -989,7 +989,7 @@ internal sealed class MutationRunner : IMutationRunner
             else
             {
                 var analysis = SemanticAnalyzer.AnalyzeForMutation(
-                    scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
+                    scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory, baseline.Projects);
                 analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
                 analyzedModules = analysis.Modules;
                 typed = analysis.Analyses;
@@ -998,7 +998,7 @@ internal sealed class MutationRunner : IMutationRunner
         else
         {
             var analysis = SemanticAnalyzer.AnalyzeForMutation(
-                scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
+                scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory, baseline.Projects);
             analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
             analyzedModules = analysis.Modules;
             typed = analysis.Analyses;

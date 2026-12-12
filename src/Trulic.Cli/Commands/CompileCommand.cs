@@ -4,6 +4,7 @@ using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli.Build;
 using Trulic.Cli.ProofChecking;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
@@ -122,6 +123,14 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             }
         }
 
+        var projects = ProjectBoundaries.For(system);
+        foreach (var path in projects?.ReferenceFiles ?? [])
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (module, parseDiagnostics) = TrulicParser.TryParse(File.ReadAllText(path));
+            sources.Add(new ParsedSource(path, module, parseDiagnostics));
+        }
+
         var proofQueries = reports.PathOf(k => k is ReportKind.Variants.Proofs) is null
             ? null
             : new List<VerifiedProofQuery>();
@@ -132,7 +141,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             system.Directory,
             proofQueries is null ? null : proofQueries.Add,
             cancellationToken,
-            execute: verifies);
+            execute: verifies,
+            projects);
         sw.Stop();
 
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)

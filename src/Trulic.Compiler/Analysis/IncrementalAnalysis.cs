@@ -81,10 +81,11 @@ internal sealed class IncrementalAnalysis
         IReadOnlyList<ModuleDecl> modules,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths,
-        string? configDirectory)
+        string? configDirectory,
+        ProjectBoundaries? projects = null)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
-        var baseline = SemanticAnalyzer.AnalyzeForMutation(modules, config, modulePaths, configDirectory);
+        var baseline = SemanticAnalyzer.AnalyzeForMutation(modules, config, modulePaths, configDirectory, projects);
         return new IncrementalAnalysis(modules, config, baseline, UnavailableFor(modules, baseline, config));
     }
 

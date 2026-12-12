@@ -198,6 +198,8 @@ TRULIC2191	TableRowWidthMismatch
 TRULIC2192	ReservedTransitionReceiverParameter
 TRULIC2193	RecursiveGenericGrowth
 TRULIC2194	ReservedEmitNamespace
+TRULIC2195	ImportFromUnreferencedProject
+TRULIC2196	DeclarationNotExported
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -237,6 +239,11 @@ TRULIC4011	GeneratorNoProjectConfig
 TRULIC4012	ConfigDocsWithoutIndex
 TRULIC4013	ConfigNestedRoot
 TRULIC4014	ConfigNoSources
+TRULIC4015	ConfigInvalidReference
+TRULIC4016	ConfigReferenceCycle
+TRULIC4017	ConfigInvalidProjects
+TRULIC4018	ReferenceDoesNotAnalyze
+TRULIC4019	SourceOutsideWorkspaceMember
 TRULIC5001	RenameBuiltInSymbol
 TRULIC5002	RenameOutsideWorkspace
 TRULIC5003	RenameInformationalSymbol

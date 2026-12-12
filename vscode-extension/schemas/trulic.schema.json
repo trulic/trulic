@@ -2,9 +2,10 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json",
   "title": "Trulic Project Configuration",
-  "description": "Project-wide configuration for the Trulic compiler: tracker URL templates and diagnostic severity overrides.",
+  "description": "Configuration of a Trulic project or workspace: tracker URL templates, diagnostic severity overrides, sources, references and members.",
   "type": "object",
   "additionalProperties": false,
+  "not": { "required": ["projects", "references"] },
   "properties": {
     "$schema": {
       "type": "string",
@@ -103,6 +104,20 @@
         "pattern": "^(?!!)(?!/)[^\\\\]*$"
       },
       "examples": [["samples/bad/**", "src/*.Tests/**"]]
+    },
+    "projects": {
+      "type": "array",
+      "description": "Makes this trulic.json a workspace (ADR-0050): the folders of its member projects, relative to this file. Each member is a folder below this one with a trulic.json of its own (TRULIC4017), and a member inherits this file's settings. A workspace owns no .trulic file: a module outside every member is TRULIC4019. A workspace lists no 'references'.",
+      "items": { "type": "string", "minLength": 1, "pattern": "^(?!/)(?![A-Za-z]:)[^\\\\]*$" },
+      "uniqueItems": true,
+      "examples": [["src/Billing", "src/Orders"]]
+    },
+    "references": {
+      "type": "array",
+      "description": "The folders of the projects whose modules this project imports, relative to this file (ADR-0050). A module imports only from its own project and the projects listed here (TRULIC2195), and only what they export (TRULIC2196). A folder must hold another project's trulic.json (TRULIC4015), and the references must not form a cycle (TRULIC4016). In .NET, each reference matches a <ProjectReference> of the .csproj.",
+      "items": { "type": "string", "minLength": 1, "pattern": "^(?!/)(?![A-Za-z]:)[^\\\\]*$" },
+      "uniqueItems": true,
+      "examples": [["../Billing"]]
     },
     "complexity": {
       "type": "object",

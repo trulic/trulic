@@ -70,6 +70,9 @@ internal sealed class MutationBaseline
 
     public string? ConfigDirectory { get; }
 
+    /// <summary>The projects the build spans (ADR-0050); a variant's analysis resolves its modules with them.</summary>
+    public ProjectBoundaries? Projects { get; private init; }
+
     public IReadOnlyList<VerificationResult> Results { get; }
 
     public IReadOnlyList<VerificationResult> OracleRows { get; }
@@ -138,6 +141,7 @@ internal sealed class MutationBaseline
             run.Results, oracle, refused, run.BranchTables, skippedRows)
         {
             UntakenOutcomes = NamesUntakenOutcomes(config) ? run.UntakenOutcomes : NoOutcomes,
+            Projects = run.Analysis?.Projects,
         });
     }
 

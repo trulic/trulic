@@ -1,0 +1,112 @@
+using System.IO;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>The project of each module file in an analysis that spans projects (ADR-0050).</summary>
+public sealed class ProjectBoundaries
+{
+    private readonly Dictionary<string, Project> _byFile;
+
+    /// <param name="projects">Every project of the analysis, the project under compile first.</param>
+    public ProjectBoundaries(IReadOnlyList<Project> projects)
+    {
+        Projects = projects;
+        _byFile = new Dictionary<string, Project>(PathComparer);
+        foreach (var project in projects)
+            foreach (var file in project.Files)
+                _byFile[Path.GetFullPath(file)] = project;
+    }
+
+    public IReadOnlyList<Project> Projects { get; }
+
+    /// <summary>The project under compile and every project it reaches, or null when it references none.</summary>
+    public static ProjectBoundaries? For(TrulicRoot root)
+    {
+        if (root.References.Count == 0)
+            return null;
+        static Project Of(TrulicRoot project) => new(
+            project.Directory,
+            project.Config,
+            project.Sources,
+            [.. project.References.Where(r => r.Direct).Select(r => r.Project.Directory)]);
+        return new ProjectBoundaries([Of(root), .. root.References.Select(r => Of(r.Project))]);
+    }
+
+    /// <summary>The module files of every referenced project.</summary>
+    public IEnumerable<string> ReferenceFiles => Projects.Skip(1).SelectMany(p => p.Files);
+
+    public Project? ProjectOf(string? file) =>
+        file is not null && _byFile.TryGetValue(Path.GetFullPath(file), out var project) ? project : null;
+
+    private static StringComparer PathComparer =>
+        Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    /// <summary>One project: its folder, the settings its modules resolve their identity with, its module files,
+    /// and the folders of the projects its <c>references</c> name.</summary>
+    public sealed record Project(
+        string Directory,
+        TrulicProjectConfig Config,
+        IReadOnlyList<string> Files,
+        IReadOnlyList<string> DirectReferences)
+    {
+        public string Name => Path.GetFileName(Directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+
+        public bool References(Project other) =>
+            DirectReferences.Any(folder => ProjectFolders.SamePath(folder, other.Directory));
+    }
+
+    /// <summary>The project of each module, by its resolved name.</summary>
+    internal IReadOnlyDictionary<string, Project> ByModule(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string>? paths)
+    {
+        var byModule = new Dictionary<string, Project>(StringComparer.Ordinal);
+        for (var i = 0; i < modules.Count && paths is not null && i < paths.Count; i++)
+            if (ProjectOf(paths[i]) is { } project && !byModule.ContainsKey(modules[i].Name))
+                byModule[modules[i].Name] = project;
+        return byModule;
+    }
+
+    /// <summary>Each module's identity under its own project's <c>module_names</c>.</summary>
+    internal (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<ModuleDiagnostic> Diagnostics) ResolveIdentities(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths)
+    {
+        var resolved = modules.ToArray();
+        var diagnostics = new List<ModuleDiagnostic>();
+        foreach (var group in Enumerable.Range(0, modules.Count).GroupBy(i => i < paths.Count ? ProjectOf(paths[i]) : null))
+        {
+            var indices = group.ToList();
+            var (names, found) = ModuleIdentityResolver.Resolve(
+                [.. indices.Select(i => modules[i])],
+                [.. indices.Select(i => i < paths.Count ? paths[i] : "")],
+                group.Key?.Config,
+                group.Key?.Directory);
+            for (var k = 0; k < indices.Count; k++)
+                resolved[indices[k]] = names[k];
+            diagnostics.AddRange(found);
+        }
+        return (resolved, diagnostics);
+    }
+
+    /// <summary>An import of a module whose project is neither the importer's nor one it references directly.</summary>
+    internal static IEnumerable<Diagnostic> UnreferencedImports(
+        ModuleDecl module, IReadOnlyDictionary<string, Project> byModule)
+    {
+        if (!byModule.TryGetValue(module.Name, out var own))
+            yield break;
+        foreach (var import in module.Imports)
+        {
+            if (!byModule.TryGetValue(import.ModulePath, out var other) || ReferenceEquals(other, own) || own.References(other))
+                continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.ImportFromUnreferencedProject,
+                $"'{import.ModulePath}' is a module of the project '{other.Name}', which the project '{own.Name}' does not reference",
+                DiagnosticSeverity.Error,
+                import.Location)
+            {
+                Help = $"add the folder of '{other.Name}' to 'references' in the trulic.json of '{own.Name}'",
+            };
+        }
+    }
+}

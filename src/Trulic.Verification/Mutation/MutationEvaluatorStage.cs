@@ -45,7 +45,7 @@ internal static class MutationEvaluatorStage
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(scope);
         var none = new HashSet<(string, string)>();
-        analysis ??= SemanticAnalyzer.AnalyzeForMutation(scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory);
+        analysis ??= SemanticAnalyzer.AnalyzeForMutation(scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory, baseline.Projects);
         if (VerificationPipeline.TheBuildRejects(analysis.Diagnostics, config))
             return new ScopeTrust(false, none, [], [$"scope {scope.Key}: the baseline scope does not analyze on its own"]);
         var evaluator = TryBuild(

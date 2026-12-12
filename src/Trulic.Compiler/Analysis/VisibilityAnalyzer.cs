@@ -7,18 +7,34 @@ namespace Trulic.Compiler.Analysis;
 internal static class VisibilityAnalyzer
 {
     public static IReadOnlyList<Diagnostic> PrivateReferences(
-        ModuleDecl module, ModuleAnalysis analysis, HashSet<SourceLocation> refusedAt)
+        ModuleDecl module, ModuleAnalysis analysis, HashSet<SourceLocation> refusedAt,
+        IReadOnlyDictionary<string, ProjectBoundaries.Project>? projectOf = null)
     {
         var typed = analysis.Facts;
         var found = new Dictionary<SourceLocation, Diagnostic>();
+        ProjectBoundaries.Project? ownProject = null;
+        projectOf?.TryGetValue(module.Name, out ownProject);
         void Refuse(SourceLocation at, string declaringModule, string name, ReferenceKind kind = ReferenceKind.Type)
         {
             if (string.Equals(declaringModule, module.Name, StringComparison.Ordinal)
                 || refusedAt.Contains(at)
-                || found.ContainsKey(at)
-                || !IsPrivate(analysis.ModuleNamed(declaringModule), name, kind))
+                || found.ContainsKey(at))
                 return;
-            found[at] = SymbolTable.PrivateReference(name, declaringModule, at);
+            var declaring = analysis.ModuleNamed(declaringModule);
+            if (IsHidden(declaring, name, kind, v => v == Visibility.Private))
+                found[at] = SymbolTable.PrivateReference(name, declaringModule, at);
+            else if (ownProject is not null
+                && projectOf!.TryGetValue(declaringModule, out var other)
+                && !ReferenceEquals(other, ownProject)
+                && IsHidden(declaring, name, kind, v => !v.EmitsPublic()))
+                found[at] = new Diagnostic(
+                    DiagnosticCodes.DeclarationNotExported,
+                    $"'{name}' is internal to the project '{other.Name}': a module of the project '{ownProject.Name}' cannot use it",
+                    DiagnosticSeverity.Error,
+                    at)
+                {
+                    Help = $"only what '{other.Name}' exports crosses a project; write `public` on `{name}` in '{declaringModule}' to export it",
+                };
         }
         void RefuseType(AstNode node, BoundType? type)
         {
@@ -160,7 +176,7 @@ internal static class VisibilityAnalyzer
             }
         }
         foreach (var reference in RejectionOwners(module, analysis))
-            if (reference.Domain is { } domain && domain.DeclaringModule == module.Name && IsPrivate(module, domain.Name))
+            if (reference.Domain is { } domain && domain.DeclaringModule == module.Name && IsHidden(module, domain.Name, ReferenceKind.Type, v => v == Visibility.Private))
                 Report(reference.Declaration,
                     VariantDomains.DeclaredTypeName(reference.Declaration) ?? ((FunctionDecl)reference.Declaration).Name,
                     reference.Position, domain.Name, reference.Written.Location);
@@ -211,7 +227,7 @@ internal static class VisibilityAnalyzer
             var next = pending.Pop();
             if (next.Identity is BoundTypeIdentity.Declared declared
                 && string.Equals(declared.ModuleName, module.Name, StringComparison.Ordinal)
-                && IsPrivate(module, declared.Name))
+                && IsHidden(module, declared.Name, ReferenceKind.Type, v => v == Visibility.Private))
                 yield return (declared.Name, next.Type.Location);
             for (var i = next.TypeArguments.Count - 1; i >= 0; i--)
                 pending.Push(next.TypeArguments[i]);
@@ -220,7 +236,9 @@ internal static class VisibilityAnalyzer
 
     private enum ReferenceKind { Type, Function, Declaration }
 
-    private static bool IsPrivate(ModuleDecl? module, string name, ReferenceKind kind = ReferenceKind.Type)
+    /// <summary>Whether a declaration of that name in <paramref name="module"/> has a visibility that
+    /// <paramref name="hidden"/> holds, and for a value reference no namesake reaches past it.</summary>
+    private static bool IsHidden(ModuleDecl? module, string name, ReferenceKind kind, Func<Visibility, bool> hidden)
     {
         if (module is null) return false;
 
@@ -232,7 +250,8 @@ internal static class VisibilityAnalyzer
                 (ReferenceKind.Function, _) => null,
                 _ => VariantDomains.DeclaredTypeName(declaration),
             }, name, StringComparison.Ordinal)).ToList();
-        return declarations.Any(declaration => VisibilityRules.Of(declaration) == Visibility.Private)
-            && (kind != ReferenceKind.Declaration || !declarations.Any(VisibilityRules.IsImportable));
+        return declarations.Any(declaration => VisibilityRules.Of(declaration) is { } v && hidden(v))
+            && (kind != ReferenceKind.Declaration
+                || !declarations.Any(declaration => VisibilityRules.Of(declaration) is not { } v || !hidden(v)));
     }
 }
