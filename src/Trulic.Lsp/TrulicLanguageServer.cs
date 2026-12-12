@@ -29,9 +29,7 @@ public static class TrulicLanguageServer
         MutationProgressMonitor? progressMonitor = null;
         var capabilities = new LspCapabilityState();
 
-        string? initialConfigUri = null;
-        IReadOnlyList<CompilerDiagnostic> initialConfigDiagnostics =
-            Array.Empty<CompilerDiagnostic>();
+        IReadOnlyList<(string ConfigUri, IReadOnlyList<CompilerDiagnostic> Diagnostics)> initialConfigDiagnostics = [];
 
         var server = await LanguageServer.From(options =>
         {
@@ -63,28 +61,20 @@ public static class TrulicLanguageServer
                     var workspaceFolder = ResolveWorkspaceRoot(request);
                     var rootPath = ResolveSystemRoot(workspaceFolder);
                     workspace.WorkspaceFolder = workspaceFolder;
-                    var projectConfig = TryLoadProjectConfig(rootPath, out initialConfigUri, out initialConfigDiagnostics);
-                    workspace.ProjectConfig = projectConfig;
-
-                    if (!string.IsNullOrEmpty(rootPath))
-                    {
-                        var scanDiagnostics = workspace.InitializeRoot(
-                            rootPath,
-                            projectConfig?.Exclude,
-                            TrulicWorkspace.UriToPath(initialConfigUri ?? ""));
-                        initialConfigDiagnostics = [.. initialConfigDiagnostics, .. scanDiagnostics];
-                    }
+                    initialConfigDiagnostics = OpenFolder(workspace, workspaceFolder);
+                    var projectConfig = workspace.ProjectConfig;
 
                     var maxParallelSmt = projectConfig?.Verify?.MaxParallelSmt;
                     LiveVerificationCoordinator created = null!;
                     created = new LiveVerificationCoordinator(
-                        new LanguageServerLiveDecorationPublisher(server),
+                        new LanguageServerLiveDecorationPublisher(server, workspace),
                         maxParallelSmt: maxParallelSmt,
                         onResultsChanged: uri =>
                             PublishMergedDiagnostics(server, workspace, created, uri, capabilities.CodeLensRefreshSupported),
                         cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath,
                         collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false,
-                        configuredSeverities: () => workspace.ProjectConfig);
+                        configuredSeverities: () => workspace.ProjectConfig,
+                        projectRules: ProjectRules(workspace));
                     coordinator = created;
 
                     created.Initialize(CollectWorkspaceModules(workspace));
@@ -98,8 +88,8 @@ public static class TrulicLanguageServer
                 })
                 .OnStarted((languageServer, token) =>
                 {
-                    if (initialConfigUri is not null)
-                        PublishConfigDiagnostics(languageServer, initialConfigUri, initialConfigDiagnostics);
+                    foreach (var (configUri, diagnostics) in initialConfigDiagnostics)
+                        PublishConfigDiagnostics(languageServer, configUri, diagnostics);
                     // A build may already be measuring when the editor starts.
                     progressMonitor = new MutationProgressMonitor(
                         () => workspace.RootPath, new WorkDoneProgressSink(languageServer), TimeProvider.System);
@@ -132,31 +122,6 @@ public static class TrulicLanguageServer
             liveMutation?.Dispose();
             coordinator?.Dispose();
             progressMonitor?.Dispose();
-        }
-    }
-
-    private static TrulicProjectConfig? TryLoadProjectConfig(
-        string? rootPath,
-        out string? configUri,
-        out IReadOnlyList<CompilerDiagnostic> diagnostics)
-    {
-        configUri = null;
-        diagnostics = Array.Empty<CompilerDiagnostic>();
-        if (string.IsNullOrEmpty(rootPath)) return null;
-        try
-        {
-            var configPath = TrulicProjectConfigLoader.FindConfigFile(rootPath);
-            if (configPath is null) return null;
-
-            var (config, diags) = TrulicProjectConfigLoader.Load(configPath);
-            configUri = TrulicWorkspace.PathToUri(configPath);
-            diagnostics = diags;
-            return config;
-        }
-        catch (Exception ex) when (
-            ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
-        {
-            return null;
         }
     }
 
@@ -223,21 +188,62 @@ public static class TrulicLanguageServer
             return null;
         }
 
-        var configPath = TrulicProjectConfigLoader.FindConfigFile(workspaceFolder);
-        if (configPath is null)
-        {
-            workspace.ProjectConfig = null;
-            workspace.InitializeRoot(workspaceFolder);
-            return null;
-        }
+        var previous = workspace.PublishedConfigUris;
+        var published = OpenFolder(workspace, workspaceFolder);
+        foreach (var (configUri, diagnostics) in published)
+            publishConfigDiagnostics(configUri, diagnostics);
+        // A trulic.json that left the projects keeps no finding.
+        foreach (var gone in previous.Except(published.Select(p => p.ConfigUri), StringComparer.Ordinal))
+            publishConfigDiagnostics(gone, []);
+        return published.Count == 0 ? null : TrulicWorkspace.UriToPath(published[0].ConfigUri);
+    }
 
-        var (config, diagnostics) = TrulicProjectConfigLoader.Load(configPath);
-        workspace.ProjectConfig = config;
-        // A new exclude list or root changes which files are sources.
-        var scanDiagnostics = workspace.InitializeRoot(
-            Path.GetDirectoryName(configPath)!, config.Exclude, configPath);
-        publishConfigDiagnostics(TrulicWorkspace.PathToUri(configPath), [.. diagnostics, .. scanDiagnostics]);
-        return configPath;
+    /// <summary>Opens the <c>trulic.json</c> at or above <paramref name="workspaceFolder"/> as <c>trulic compile</c>
+    /// does (ADR-0050) and returns the diagnostics of each <c>trulic.json</c> it reads, the opened one first. A
+    /// workspace, a member of one or a project with references holds each project with the projects it references;
+    /// any other project holds the files under its folder.</summary>
+    internal static IReadOnlyList<(string ConfigUri, IReadOnlyList<CompilerDiagnostic> Diagnostics)> OpenFolder(
+        TrulicWorkspace workspace, string? workspaceFolder)
+    {
+        var published = OpenFolderCore(workspace, workspaceFolder);
+        workspace.PublishedConfigUris = [.. published.Select(p => p.ConfigUri)];
+        return published;
+    }
+
+    private static IReadOnlyList<(string ConfigUri, IReadOnlyList<CompilerDiagnostic> Diagnostics)> OpenFolderCore(
+        TrulicWorkspace workspace, string? workspaceFolder)
+    {
+        if (string.IsNullOrEmpty(workspaceFolder))
+            return [];
+        try
+        {
+            var configPath = TrulicProjectConfigLoader.FindConfigFile(workspaceFolder);
+            if (configPath is null)
+            {
+                workspace.ProjectConfig = null;
+                workspace.InitializeRoot(workspaceFolder);
+                return [];
+            }
+
+            var (config, diagnostics, workspaceConfig) = TrulicRoot.SettingsOf(configPath);
+            // A workspace member opens as the CLI opens it: the folders of members inside it belong to them.
+            if ((config.IsWorkspace || config.References.Count > 0 || workspaceConfig is not null)
+                && !diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error))
+            {
+                return [.. workspace.InitializeProjects(TrulicRoot.Open(configPath))
+                    .Select(c => (TrulicWorkspace.PathToUri(c.ConfigPath), c.Diagnostics))];
+            }
+
+            workspace.ProjectConfig = config;
+            // A new exclude list or root changes which files are sources.
+            var scanDiagnostics = workspace.InitializeRoot(Path.GetDirectoryName(configPath)!, config.Exclude, configPath);
+            return [(TrulicWorkspace.PathToUri(configPath), [.. diagnostics, .. scanDiagnostics])];
+        }
+        catch (Exception ex) when (
+            ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     internal static string? ResolveSystemRoot(string? workspaceFolder)
@@ -290,12 +296,34 @@ public static class TrulicLanguageServer
             server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
     }
 
+    /// <summary>The live driver's view of the projects: it measures only the owned projects' sources, and a
+    /// project's error stops a run of its rows.</summary>
+    internal static Trulic.Verification.DriverProjectRules ProjectRules(TrulicWorkspace workspace) =>
+        new(workspace.IsMeasured, workspace.ProjectBlocker);
+
+    /// <summary>Publishes each open document, other than <paramref name="except"/>, whose analysis findings changed
+    /// since the last publish.</summary>
+    internal static void PublishChangedDiagnostics(
+        ILanguageServerFacade server,
+        TrulicWorkspace workspace,
+        LiveVerificationCoordinator? coordinator,
+        string? except,
+        bool codeLensRefreshSupported)
+    {
+        foreach (var uri in workspace.TakeChangedDiagnostics())
+            if (uri != except && workspace.IsOpenDocument(uri))
+                PublishMergedDiagnostics(server, workspace, coordinator, uri, codeLensRefreshSupported);
+    }
+
     internal static List<LspDiagnostic> BuildMergedDiagnostics(
         TrulicWorkspace workspace,
         LiveVerificationCoordinator? coordinator,
         string uri)
     {
-        var config = workspace.ProjectConfig;
+        // A referenced project's module is read to resolve names; the server reports none of it.
+        if (workspace.IsReadOnly(uri))
+            return [];
+        var config = workspace.ConfigFor(uri);
         IReadOnlyList<CompilerDiagnostic> Configured(IReadOnlyList<CompilerDiagnostic> diagnostics) =>
             config is null ? diagnostics : TrulicProjectConfigLoader.ApplyOverrides(diagnostics, config);
 
@@ -361,9 +389,17 @@ internal sealed class LspCapabilityState
 internal sealed class LanguageServerLiveDecorationPublisher : ILiveDecorationPublisher
 {
     private readonly ILanguageServerFacade _server;
+    private readonly TrulicWorkspace _workspace;
 
-    public LanguageServerLiveDecorationPublisher(ILanguageServerFacade server) => _server = server;
+    public LanguageServerLiveDecorationPublisher(ILanguageServerFacade server, TrulicWorkspace workspace)
+    {
+        _server = server;
+        _workspace = workspace;
+    }
 
+    // A referenced project's module is read to resolve names; the editor shows no verdict on it.
     public void Publish(LiveDecorationsParams payload) =>
-        _server.SendNotification(LiveDecorationsMethod.Name, payload);
+        _server.SendNotification(
+            LiveDecorationsMethod.Name,
+            _workspace.IsReadOnly(payload.Uri) ? payload with { Decorations = [] } : payload);
 }

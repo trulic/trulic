@@ -18,6 +18,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly string? _cacheRoot;
     private readonly bool _collectProofEvidence;
     private readonly Func<Trulic.Compiler.Config.TrulicProjectConfig?>? _configuredSeverities;
+    private readonly DriverProjectRules? _projectRules;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private DriverPool? _pool;
@@ -85,8 +86,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
         int? maxParallelSmt = null,
         Action<string>? onResultsChanged = null,
         string? cacheRoot = null,
-        bool collectProofEvidence = false)
+        bool collectProofEvidence = false,
+        DriverProjectRules? projectRules = null)
     {
+        _projectRules = projectRules;
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _maxParallelSmt = maxParallelSmt;
         _onResultsChanged = onResultsChanged;
@@ -503,7 +506,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
             configuredSeverities: _configuredSeverities,
             withdrawStoppedProof: WithdrawStoppedProof,
             publishDecorations: RecordDecorations,
-            publishResults: OnResults);
+            publishResults: OnResults,
+            projectRules: _projectRules);
         return _pool;
     }
 
@@ -923,7 +927,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             var token = active.Cancellation.Token;
             token.ThrowIfCancellationRequested();
             using var driver = ClosedDriverFactory?.Invoke(modules) ?? IncrementalDriver.Create(
-                modules, cacheRoot: _cacheRoot, configuredSeverities: _configuredSeverities);
+                modules, cacheRoot: _cacheRoot, configuredSeverities: _configuredSeverities, projectRules: _projectRules);
             token.ThrowIfCancellationRequested();
             var entries = driver.ListEntries().Where(e => e.Kind == EntryKind.DeadOutcomes
                 && e.TargetFunction == requested.TargetFunction && e.LogicHash == active.Hash

@@ -29,33 +29,41 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private LoadedStage? _loaded;
     private bool _stale = true;
 
+    private readonly DriverProjectRules? _projectRules;
+
     private IncrementalDriver(
         List<ModuleSnapshot> modules,
         string? cacheRoot,
         bool collectProofEvidence,
-        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities)
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
+        DriverProjectRules? projectRules = null)
     {
+        _projectRules = projectRules;
         _modules = modules;
         _cacheRoot = cacheRoot;
         _collectProofEvidence = collectProofEvidence;
         _configuredSeverities = configuredSeverities ?? (static () => null);
         _references = VerificationPipeline.BuildReferences();
         _targetHashes = LogicHasher.ComputeTargetHashes(_modules.Select(m => m.Module).ToList());
-        _entries = BuildEntries(_modules, _targetHashes, _collectProofEvidence);
+        _entries = Measured(BuildEntries(_modules, _targetHashes, _collectProofEvidence));
     }
 
     public static IncrementalDriver Create(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> modules,
         Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         string? cacheRoot = null,
-        bool collectProofEvidence = false)
+        bool collectProofEvidence = false,
+        DriverProjectRules? projectRules = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var snapshots = modules
             .Select(p => new ModuleSnapshot(p.FilePath, p.Module))
             .ToList();
-        return new IncrementalDriver(snapshots, cacheRoot, collectProofEvidence, configuredSeverities);
+        return new IncrementalDriver(snapshots, cacheRoot, collectProofEvidence, configuredSeverities, projectRules);
     }
+
+    private List<EntryDescriptor> Measured(List<EntryDescriptor> entries) =>
+        _projectRules is { } rules ? entries.Where(e => rules.Measures(e.SourceFile)).ToList() : entries;
 
     public void ApplyEdit(string filePath, ModuleDecl newModule)
     {
@@ -85,7 +93,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private void Reindex()
     {
         _targetHashes = LogicHasher.ComputeTargetHashes(_modules.Select(m => m.Module).ToList());
-        _entries = BuildEntries(_modules, _targetHashes, _collectProofEvidence);
+        _entries = Measured(BuildEntries(_modules, _targetHashes, _collectProofEvidence));
         _stale = true;
     }
 
@@ -131,6 +139,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var pathList = _modules.Select(m => m.FilePath).ToList();
 
         var severities = _configuredSeverities();
+        // A finding only the project's analysis sees, such as an import across projects that references do not
+        // allow, stops the run as trulic compile stops it.
+        if (_projectRules?.Blocker([.. requestedList.Select(d => d.SourceFile).Distinct(StringComparer.Ordinal)]) is { } blocker)
+            return new DriverRun(diagnostics, results) { StoppedBy = blocker };
         if (!EnsureStageLoaded(moduleList, pathList, severities, diagnostics, cancellationToken))
             return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
 
@@ -804,6 +816,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         diagnostics.FirstOrDefault(d => VerificationPipeline.StopsTheRun(d, severities))
         ?? diagnostics.FirstOrDefault(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
 }
+
+/// <summary>How a driver reads modules that belong to projects (ADR-0050).</summary>
+/// <param name="Measures">False for a file of a referenced project: the driver lists no entry for it.</param>
+/// <param name="Blocker">An error of the projects of the requested entries' files that stops a run, or null.</param>
+public sealed record DriverProjectRules(
+    Func<string, bool> Measures,
+    Func<IReadOnlyList<string>, CompilerDiagnostic?> Blocker);
 
 public sealed record DriverRun(
     IReadOnlyList<CompilerDiagnostic> Diagnostics,

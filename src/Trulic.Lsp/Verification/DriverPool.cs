@@ -58,7 +58,8 @@ internal sealed class DriverPool : IDisposable
         Action<DriverRun>? publishCoverage = null,
         Action<VerificationResult>? withdrawStoppedProof = null,
         Action<IReadOnlyList<LiveDecoration>>? publishDecorations = null,
-        Action<IReadOnlyList<VerificationResult>>? publishResults = null)
+        Action<IReadOnlyList<VerificationResult>>? publishResults = null,
+        DriverProjectRules? projectRules = null)
     {
         _publishDeadOutcomes = publishDeadOutcomes ?? (static _ => { });
         _publishCoverage = publishCoverage ?? (static _ => { });
@@ -76,7 +77,7 @@ internal sealed class DriverPool : IDisposable
         _publishRunDiagnostics = publishRunDiagnostics;
         _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(
             modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence,
-            configuredSeverities: configuredSeverities));
+            configuredSeverities: configuredSeverities, projectRules: projectRules));
     }
 
     public IReadOnlyList<EntryDescriptor> CurrentEntries
