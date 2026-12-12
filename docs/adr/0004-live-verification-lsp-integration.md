@@ -11,6 +11,12 @@ The scheduler's resource-lifetime contract is defined by `VerificationScheduler.
 > **Amendment 2026-12-12 (#1649, [ADR-0049](0049-core-ir-evaluator.md)).**
 > Live mutation no longer reads the warm `IncrementalDriver`: a pure import closure runs its
 > mutation baseline rows on the Core-IR evaluator, and `IMutationBaselineSource` is deleted.
+> Live verification runs on the evaluator too. When a closure with no extern module loads after
+> an edit, `IncrementalDriver` runs every row of the closure once on the evaluator and serves each
+> request from those results, so it emits, compiles and loads nothing. A closure with an extern
+> module, and a closure with a row the evaluator refuses, compiles as below; the whole load
+> compiles, so one load never mixes the evidence of two sets of branch tables. Proof, module VC
+> and dead-outcome work is unchanged and reads the rows of the load.
 
 > **Amendment 2026-12-01 (#1463, [ADR-0046](0046-live-editor-mutation-evidence.md)).**
 > `IncrementalDriver` exposes an internal warm-baseline handoff (`IMutationBaselineSource`)

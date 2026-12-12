@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
@@ -133,8 +134,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
         if (!EnsureStageLoaded(moduleList, pathList, severities, diagnostics, cancellationToken))
             return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
 
-        var stage = _loaded!.Stage;
-        var manifestEntries = stage.DiscoverManifestEntries();
+        var stage = _loaded!.Rows;
+        var manifestEntries = stage.Entries;
         var filteredVerify = manifestEntries
             .Where(e => requestedKeys.Contains((e.Name, e.TargetFunction)))
             .ToList();
@@ -212,7 +213,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         {
             DeadOutcomes = deadReports,
             ClaimOutcomes = claimOutcomes,
-            BranchTables = _loaded.BranchTables,
+            BranchTables = _loaded.Rows.BranchTables,
         };
     }
 
@@ -233,10 +234,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
             .ToList();
         var loaded = _loaded!;
         if (pending.Count > 0)
-            rows.AddRange(loaded.Stage.Execute(pending, cancellationToken));
-        var rowOutcomes = Coverage.RowOutcomes.Of(rows, loaded.BranchTables);
+            rows.AddRange(loaded.Rows.Execute(pending, cancellationToken));
+        var rowOutcomes = Coverage.RowOutcomes.Of(rows, loaded.Rows.BranchTables);
         var output = DeadOutcomeRule.Run(
-            moduleList, VerifyRunner.OutcomesTakenByRows(rows, loaded.BranchTables),
+            moduleList, VerifyRunner.OutcomesTakenByRows(rows, loaded.Rows.BranchTables),
             maxParallelSmt: 1, targets, cancellationToken);
         var reports = new List<DeadOutcomeReport>(requested.Count);
         var transitionHosts = TransitionDecoration.Expand(moduleList).SelectMany(TransitionOwners.Of)
@@ -261,7 +262,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 function is null ? 0UL : DeadOutcomeRule.Fingerprint(function), findings)
             {
                 Rows = [.. rowOutcomes.Where(r => string.Equals(r.Row.TargetFunction, descriptor.TargetFunction, StringComparison.Ordinal))],
-                Sites = loaded.BranchTables,
+                Sites = loaded.Rows.BranchTables,
                 OperationalLosses = losses.Where(loss => transitionHosts.GetValueOrDefault(loss.TargetFunction, loss.TargetFunction) == descriptor.TargetFunction).ToArray(),
                 Dead = output.Dead.GetValueOrDefault(descriptor.TargetFunction) ?? new HashSet<Coverage.OutcomeKey>(),
                 OwnerDead = output.Dead.Where(pair => transitionHosts.GetValueOrDefault(pair.Key) == descriptor.TargetFunction)
@@ -644,6 +645,17 @@ public sealed class IncrementalDriver : IIncrementalDriver
             return false;
 
         DisposeLoadContext();
+        string? refusal = null;
+        if (!moduleList.Any(m => m.IsExtern || m.ImplPaths.Count > 0)
+            && EvaluatedRows.TryRun(analysis, pathList, out refusal, cancellationToken) is { } evaluated)
+        {
+            EvaluatorRefusal = null;
+            _loaded = new LoadedStage(evaluated, analysis, new Dictionary<string, string>(StringComparer.Ordinal));
+            _stale = false;
+            return true;
+        }
+        EvaluatorRefusal = refusal;
+
         var load = ExecutionStage.Load(
             moduleList, pathList, config: null, _references, cancellationToken);
         diagnostics.AddRange(load.Diagnostics);
@@ -656,16 +668,23 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var implStamps = load.ImplStamps is not null
             ? new Dictionary<string, string>(load.ImplStamps, StringComparer.Ordinal)
             : HostSourceStamps.ComputeForPaths(load.ImplFiles);
-        _loaded = new LoadedStage(load.Stage, analysis, load.BranchTables, implStamps);
+        _loaded = new LoadedStage(new CompiledRows(load.Stage, load.BranchTables), analysis, implStamps);
         _stale = false;
         return true;
     }
+
+    /// <summary>Whether the rows of the current load ran on the Core-IR evaluator rather than compiled C#.</summary>
+    internal bool RowsOnEvaluator => _loaded?.Rows is EvaluatedRows;
+
+    /// <summary>Why the evaluator did not run the rows of the last load of a closure with no extern module, if it did
+    /// not.</summary>
+    internal string? EvaluatorRefusal { get; private set; }
 
     private void DisposeLoadContext()
     {
         if (_loaded is not null)
         {
-            _loaded.Stage.Dispose();
+            _loaded.Rows.Dispose();
             _loaded = null;
         }
     }
@@ -675,10 +694,110 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private sealed record ModuleSnapshot(string FilePath, ModuleDecl Module);
 
     private sealed record LoadedStage(
-        ExecutionStage Stage,
+        IRowStage Rows,
         AnalysisResult Analysis,
-        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables,
         IReadOnlyDictionary<string, string> ImplStamps);
+
+    /// <summary>The verify rows of one load, the branch tables their evidence indexes, and how to run them.</summary>
+    private interface IRowStage : IDisposable
+    {
+        IReadOnlyList<VerifyEntry> Entries { get; }
+
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables { get; }
+
+        IReadOnlyList<VerificationResult> Execute(IReadOnlyList<VerifyEntry> entries, CancellationToken cancellationToken);
+    }
+
+    /// <summary>The rows of the emitted C#, compiled and loaded in a collectible load context.</summary>
+    private sealed class CompiledRows(
+        ExecutionStage stage,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables) : IRowStage
+    {
+        private IReadOnlyList<VerifyEntry>? _entries;
+
+        public IReadOnlyList<VerifyEntry> Entries => _entries ??= stage.DiscoverManifestEntries();
+
+        public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables => branchTables;
+
+        public IReadOnlyList<VerificationResult> Execute(
+            IReadOnlyList<VerifyEntry> entries, CancellationToken cancellationToken) =>
+            stage.Execute(entries, cancellationToken);
+
+        public void Dispose() => stage.Dispose();
+    }
+
+    /// <summary>The rows of a closure with no extern module, run once on the Core-IR evaluator when the closure loads
+    /// (ADR-0049). Every row runs, in manifest order, so all the evidence of a load indexes one set of branch tables;
+    /// a later request reads the results it holds.</summary>
+    private sealed class EvaluatedRows : IRowStage
+    {
+        private readonly Dictionary<VerifyEntry, VerificationResult> _results;
+
+        private EvaluatedRows(
+            IReadOnlyList<VerifyEntry> entries,
+            Dictionary<VerifyEntry, VerificationResult> results,
+            IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+        {
+            Entries = entries;
+            _results = results;
+            BranchTables = branchTables;
+        }
+
+        public IReadOnlyList<VerifyEntry> Entries { get; }
+
+        public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables { get; }
+
+        public IReadOnlyList<VerificationResult> Execute(
+            IReadOnlyList<VerifyEntry> entries, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return entries.Select(entry => _results[entry]).ToList();
+        }
+
+        public void Dispose()
+        {
+        }
+
+        /// <summary>Runs every row of <paramref name="analysis"/> on an evaluator over it. Returns null, with the reason
+        /// in <paramref name="refusal"/>, when the evaluator cannot lower the program or refuses a row: the load then
+        /// compiles the rows as C#.</summary>
+        public static EvaluatedRows? TryRun(
+            AnalysisResult analysis, IReadOnlyList<string> modulePaths, out string? refusal, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CoreEvaluator evaluator;
+            try
+            {
+                evaluator = CoreEvaluator.Build(analysis.Modules, modulePaths, config: null, typed: analysis.Analyses);
+            }
+#pragma warning disable CA1031 // A program the evaluator cannot lower compiles as C#; the reason is kept.
+            catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+            {
+                refusal = $"the evaluator cannot lower the program: {ex.Message}";
+                return null;
+            }
+
+            // One row at a time: the first refusal ends the run, and the load compiles.
+            var entries = new List<VerifyEntry>(evaluator.Rows.Count);
+            var byEntry = new Dictionary<VerifyEntry, VerificationResult>(ReferenceEqualityComparer.Instance);
+            foreach (var row in evaluator.Rows)
+            {
+                var result = VerificationExecutor.Run(
+                    [row.Entry], recordCalls: true, captureTraceOnFailure: true, cancellationToken)[0];
+                if (row.Refusal is { } reason)
+                {
+                    refusal = $"{row.Entry.TargetFunction} {row.Entry.Name}: {reason}";
+                    return null;
+                }
+                entries.Add(row.Entry);
+                byEntry[row.Entry] = result;
+            }
+
+            refusal = null;
+            return new EvaluatedRows(entries, byEntry, evaluator.BranchTables);
+        }
+    }
 
     private static CompilerDiagnostic? StoppedBy(
         IReadOnlyList<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? severities) =>
