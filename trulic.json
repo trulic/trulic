@@ -1,4 +1,14 @@
 {
+  "projects": [
+    "src/Trulic.Compiler",
+    "src/Trulic.Verification.Execution",
+    "src/Trulic.Verification",
+    "src/Trulic.Lsp",
+    "src/Trulic.Cli",
+    "stdlib",
+    "patterns",
+    "examples"
+  ],
   "formatting": {
     "indentStyle": "Spaces2"
   },
@@ -12,7 +22,6 @@
     "PRIV": "https://example.com/privacy/{id}"
   },
   "exclude": [
-    "examples/MutationUnderConstrained.trulic",
     "samples/bad/**",
     "samples/refactors/**",
     "src/Trulic.Compiler.Tests/**",

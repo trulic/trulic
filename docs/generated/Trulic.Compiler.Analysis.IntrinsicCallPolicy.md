@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.IntrinsicCallPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > One policy owns each intrinsic member's receiver shape, argument roles,

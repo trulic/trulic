@@ -1,5 +1,7 @@
 # Module: Commerce.Orders
 
+_Project: `examples`_
+
 ## Rationale
 
 > An order's amount due is its total less a discount, and an unpaid draft

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.MatchPatternPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > Whether a match arm's literal pattern can ever match its subject. Both

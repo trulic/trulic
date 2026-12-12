@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.VerificationPolicy
 
+_Project: `src/Trulic.Verification.Execution`_
+
 ## Rationale
 
 > Single source of truth for how the four-state verification outcome model

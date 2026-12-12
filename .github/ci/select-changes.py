@@ -19,7 +19,6 @@ DOGFOOD_PREFIXES = (
 
 DOGFOOD_FILES = {
     "trulic.json",
-    "mutation-baseline.json",
     "src/Directory.Build.props",
     "src/Directory.Build.targets",
     "src/Directory.Packages.props",
@@ -42,7 +41,8 @@ def select(paths, event="pull_request"):
             net = dogfood = True
         elif path == "vscode-extension/schemas/trulic.schema.json":
             net = True
-        elif path.startswith(DOGFOOD_PREFIXES) or path in DOGFOOD_FILES:
+        elif path.startswith(DOGFOOD_PREFIXES) or path in DOGFOOD_FILES or path.endswith(("/trulic.json", "/mutation-baseline.json")):
+            # A workspace member's settings and baseline (ADR-0050) change what the dogfood build checks.
             net = dogfood = True
         elif path.startswith(("src/", "eng/")):
             net = True

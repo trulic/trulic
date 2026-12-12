@@ -1,5 +1,7 @@
 # Module: Examples.Collation
 
+_Project: `examples`_
+
 ## Rationale
 
 > A contextual rule names the linguistic order it needs. The host supplies

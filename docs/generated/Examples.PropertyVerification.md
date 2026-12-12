@@ -1,5 +1,7 @@
 # Module: Examples.PropertyVerification
 
+_Project: `examples`_
+
 ## Rationale
 
 > A `verify` block with `forall` is Trulic's property-based

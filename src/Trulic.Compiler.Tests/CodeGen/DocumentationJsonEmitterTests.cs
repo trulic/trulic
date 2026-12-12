@@ -486,7 +486,8 @@ public class DocumentationJsonEmitterTests
     public void EveryRenderedTypePosition_HasOneProjectionEntry()
     {
         var root = Trulic.Compiler.Config.TrulicRoot.Find(GoldenFile.RepoRoot())!;
-        var modules = root.Sources.Select(path => TrulicParser.Parse(File.ReadAllText(path))).ToList();
+        // The repository is a workspace (ADR-0050): every member's modules.
+        var modules = root.Members.SelectMany(member => member.Sources).Select(path => TrulicParser.Parse(File.ReadAllText(path))).ToList();
         var model = DocSystemBuilder.Build(modules).System;
         var positions = new List<(string Module, string Kind, string Name, string Type)>();
         foreach (var module in model.Modules)

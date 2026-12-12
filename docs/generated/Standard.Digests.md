@@ -1,5 +1,7 @@
 # Module: Standard.Digests
 
+_Project: `stdlib`_
+
 **Used by (imports):** [Standard.Security](Standard.Security.md)
 
 ## Rationale

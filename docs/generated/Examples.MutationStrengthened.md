@@ -1,5 +1,7 @@
 # Module: Examples.MutationStrengthened
 
+_Project: `examples`_
+
 ## Rationale
 
 > The strengthened half of the mutation-analysis worked pair

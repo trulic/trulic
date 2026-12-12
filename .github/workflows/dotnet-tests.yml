@@ -250,9 +250,9 @@ jobs:
 
       - name: Docs and baseline drift
         run: |
-          git add --intent-to-add -- docs/generated mutation-baseline.json
-          if ! git diff --exit-code -- docs/generated mutation-baseline.json; then
-            echo "::error::The committed docs or mutation baseline differ from what this build wrote. Run \`trulic compile --update-baseline\` and commit docs/generated and mutation-baseline.json."
+          git add --intent-to-add -- docs/generated ':(glob)**/mutation-baseline.json'
+          if ! git diff --exit-code -- docs/generated ':(glob)**/mutation-baseline.json'; then
+            echo "::error::The committed docs or mutation baseline differ from what this build wrote. Run \`trulic compile --update-baseline\` and commit docs/generated and each member's mutation-baseline.json."
             exit 1
           fi
 
@@ -448,8 +448,8 @@ jobs:
       - name: Docs and baseline drift on macOS
         if: steps.changes.outputs.run == 'true'
         run: |
-          git add --intent-to-add -- docs/generated mutation-baseline.json
-          if ! git diff --exit-code -- docs/generated mutation-baseline.json; then
+          git add --intent-to-add -- docs/generated ':(glob)**/mutation-baseline.json'
+          if ! git diff --exit-code -- docs/generated ':(glob)**/mutation-baseline.json'; then
             echo "::error::A build on macOS writes docs or a mutation baseline that differ from the committed ones."
             exit 1
           fi

@@ -23,7 +23,7 @@ The output of a Trulic compile is a host unit: today one .NET assembly. A later 
 - Each project resolves the identity of its modules with its own `module_names`, and its modules emit under its own `namespace_prefix`.
 - In the host build, a project emits code only for its own modules. Its emitted code reaches a referenced unit only through that unit's exported surface.
 
-**The host binding agrees with `references`.** `references` is the source of truth, because it does not depend on a target. Each target binds it to its own link: in .NET, a `<ProjectReference>` from the `.csproj` to the `.csproj` of the referenced project. The source generator reports a difference between the two lists (`TRULIC4020`), an error that neither `diagnostics` nor `NoWarn` lowers.
+**The host binding agrees with `references`.** `references` is the source of truth, because it does not depend on a target. Each target binds it to its own link: in .NET, a `<ProjectReference>` from the `.csproj` to the `.csproj` of the referenced project. The source generator reports a difference between the two lists (`TRULIC4020`), an error that neither `diagnostics` nor `NoWarn` lowers. A `<ProjectReference>` with `ReferenceOutputAssembly="false"`, such as one that loads a project as an analyzer, links no types, so it is not a reference.
 
 - The build gives the generator the `.trulic` files and the `trulic.json` of each referenced project, also the projects it reaches through other projects. The generator opens the project by the rules the CLI uses, so both report the same findings for it. A reference that the build does not give is `TRULIC4015`.
 - The build also gives the generator up to three `trulic.json` files above each of these folders, so a member finds the workspace that lists it.
@@ -53,6 +53,8 @@ This keeps [ADR-0016](0016-verification-channels-not-dotnet-build.md) and [ADR-0
 
 - A project that imports another project's module must list it in `references`, and a .NET project needs the matching `<ProjectReference>`.
 - An adopter whose repository root holds one `trulic.json` keeps one project. Splitting it into members is a choice, not a requirement.
+- `trulic init --workspace` writes a workspace whose `projects` are the folders below that hold a `trulic.json`. `trulic init` in a folder below a workspace that does not list it says to add the folder to `projects`.
+- This repository is a workspace. Its members are the public `examples/`, `stdlib/` and `patterns/`, and the dogfooded projects under `src/`, each with its own `trulic.json` and mutation baseline. `examples/` also holds a `.csproj`, so the dogfood gate (ADR-0025) builds it as an adopter's build does.
 - A compile of a project analyzes its references' sources too. The cost grows with the size of the references, not with their verification.
 - In the host build, a member finds its workspace only when the workspace's `trulic.json` is one of the three above the member's folder.
-- In a workspace folder, the language server reads the build's mutation results of the workspace folder only, not those of each member.
+- A workspace compile writes every member's mutation results to the workspace folder too, and the language server opened in a workspace folder reads that file. Its mutation progress shows the member being measured.

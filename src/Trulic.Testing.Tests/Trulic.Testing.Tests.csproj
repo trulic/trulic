@@ -12,7 +12,7 @@
          them. MtpHarness builds them anyway, so the tests drive the same
          ITestFramework contract the platform drives. -->
     <NoWarn>$(NoWarn);TPEXP</NoWarn>
-    <!-- The adopter fixture under Adopter/, the corpus fixtures under Dogfood/,
+    <!-- The adopter fixture under Adopter/, the broken corpus fixture under Dogfood/,
          the projects with references under References/ and the noisy child
          under Child/ are projects the tests BUILD, not source this project
          compiles. Their own bin/obj land inside this directory, so the default
@@ -65,12 +65,6 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>TrulicBuildConfiguration</_Parameter1>
       <_Parameter2>$(Configuration)</_Parameter2>
-    </AssemblyAttribute>
-    <!-- The CLI builds a copy of each corpus. The gate maps the report's
-         paths back to the checkout to compare the rows. -->
-    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-      <_Parameter1>TrulicDogfoodFixtureDirectory</_Parameter1>
-      <_Parameter2>$(MSBuildThisFileDirectory)Dogfood</_Parameter2>
     </AssemblyAttribute>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>TrulicRepositoryRoot</_Parameter1>

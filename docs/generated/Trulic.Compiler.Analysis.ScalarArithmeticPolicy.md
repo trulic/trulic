@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ScalarArithmeticPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > What an operator over two built-in scalars denotes, and which names are

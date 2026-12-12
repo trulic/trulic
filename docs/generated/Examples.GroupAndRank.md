@@ -1,5 +1,7 @@
 # Module: Examples.GroupAndRank
 
+_Project: `examples`_
+
 ## Rationale
 
 > A group-and-rank rule: sum a measure per key, drop the rows that do not

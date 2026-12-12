@@ -1,5 +1,7 @@
 # Module: Examples.Core
 
+_Project: `examples`_
+
 **Imports:** [Examples.Shared](Examples.Shared.md)
 
 **Used by (imports):** [Examples.EventsAndProjections](Examples.EventsAndProjections.md)

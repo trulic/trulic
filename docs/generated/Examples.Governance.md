@@ -1,5 +1,7 @@
 # Module: Examples.Governance
 
+_Project: `examples`_
+
 **Imports:** [Examples.Shared](Examples.Shared.md)
 
 ## Rationale

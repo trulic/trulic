@@ -1,5 +1,7 @@
 # Module: Examples.CourierDispatch
 
+_Project: `examples`_
+
 ## Rationale
 
 > Dispatch rules for a courier fleet. A job goes to the nearest free courier

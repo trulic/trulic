@@ -1,5 +1,7 @@
 # Module: Patterns.Money
 
+_Project: `patterns`_
+
 ## Rationale
 
 > Currency-safe monetary arithmetic: every operation either matches

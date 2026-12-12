@@ -167,7 +167,8 @@ public sealed class InitCommandTests : IDisposable
         Assert.True(File.Exists(PathOf(Path.Combine(".trulic", "mutation-results.json"))));
         Assert.False(File.Exists(PathOf("mutation-baseline.json")));
         Assert.DoesNotContain("TRULIC9001", output, StringComparison.Ordinal);
-        Assert.True(File.Exists(PathOf(Path.Combine("docs", "generated", "Sample.Domain.md"))));
+        Assert.True(File.Exists(PathOf(Path.Combine(
+            "docs", "generated", InitCommand.StarterModuleName(Path.GetFileName(_dir)) + ".md"))));
     }
 
     [Fact]
@@ -289,5 +290,128 @@ public sealed class InitCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.True(File.Exists(Path.Combine(fresh, Path.Combine("domain", "Sample.trulic"))));
+    }
+
+    // ---------------------------------------------------------------------
+    // Workspaces (ADR-0050)
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public void Workspace_ListsTheFoldersBelowThatHoldATrulicJson()
+    {
+        Directory.CreateDirectory(PathOf("src/Orders"));
+        File.WriteAllText(PathOf("src/Orders/trulic.json"), "{}");
+        Directory.CreateDirectory(PathOf("Billing"));
+        File.WriteAllText(PathOf("Billing/trulic.json"), "{}");
+        Directory.CreateDirectory(PathOf("Billing/bin/Debug"));
+        File.WriteAllText(PathOf("Billing/bin/Debug/trulic.json"), "{}");
+
+        var (exit, output) = RunInit(_dir, "--workspace");
+
+        Assert.True(exit == 0, output);
+        Assert.Equal(
+            """
+            {
+              "$schema": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json",
+              "projects": [
+                "Billing",
+                "src/Orders"
+              ]
+            }
+
+            """.ReplaceLineEndings("\n"),
+            ReadFile("trulic.json"));
+        Assert.False(File.Exists(PathOf(Path.Combine("domain", "Sample.trulic"))));
+        Assert.Empty(Directory.GetFiles(_dir, "*.csproj"));
+        Assert.True(File.Exists(PathOf(Path.Combine(".config", "dotnet-tools.json"))));
+        Assert.Contains("Initialized Trulic workspace", output, StringComparison.Ordinal);
+        var (config, diagnostics, _) = Trulic.Compiler.Config.TrulicRoot.SettingsOf(PathOf("trulic.json"));
+        Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(["Billing", "src/Orders"], config.Projects);
+    }
+
+    [Fact]
+    public void Workspace_WithNoProjectBelow_WritesAnEmptyListAndSaysWhatToDo()
+    {
+        var (exit, output) = RunInit(_dir, "--workspace");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("\"projects\": []", ReadFile("trulic.json"), StringComparison.Ordinal);
+        Assert.Contains("No folder below holds a trulic.json.", output, StringComparison.Ordinal);
+        var (_, diagnostics, _) = Trulic.Compiler.Config.TrulicRoot.SettingsOf(PathOf("trulic.json"));
+        Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void AProjectBelowAWorkspaceThatDoesNotListIt_GetsANote()
+    {
+        File.WriteAllText(PathOf("trulic.json"), """{ "projects": [] }""");
+
+        var (exit, output) = RunInit(PathOf("Orders"), "--no-csproj");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("add Orders to projects in", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectAWorkspaceListsAlready_GetsNoNote()
+    {
+        File.WriteAllText(PathOf("trulic.json"), """{ "projects": ["Orders"] }""");
+
+        var (exit, output) = RunInit(PathOf("Orders"), "--no-csproj");
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("Note:", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectNestedInAListedMembersFolder_GetsANote()
+    {
+        File.WriteAllText(PathOf("trulic.json"), """{ "projects": ["src/Orders"] }""");
+        Directory.CreateDirectory(PathOf("src/Orders"));
+        File.WriteAllText(PathOf("src/Orders/trulic.json"), "{}");
+
+        var (exit, output) = RunInit(PathOf("src/Orders/Shipping"), "--no-csproj");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("add src/Orders/Shipping to projects in", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Workspace_DoesNotListAWorkspaceBelow_AndSaysWhy()
+    {
+        Directory.CreateDirectory(PathOf("Billing"));
+        File.WriteAllText(PathOf("Billing/trulic.json"), "{}");
+        Directory.CreateDirectory(PathOf("Child/A"));
+        File.WriteAllText(PathOf("Child/trulic.json"), """{ "projects": ["A"] }""");
+        File.WriteAllText(PathOf("Child/A/trulic.json"), "{}");
+
+        var (exit, output) = RunInit(_dir, "--workspace");
+
+        Assert.True(exit == 0, output);
+        var (config, _, _) = Trulic.Compiler.Config.TrulicRoot.SettingsOf(PathOf("trulic.json"));
+        Assert.Equal(["Billing"], config.Projects);
+        Assert.Contains("Child is a workspace", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Billing", "Billing.Domain")]
+    [InlineData("order-service", "OrderService.Domain")]
+    [InlineData("2fa", "Sample2fa.Domain")]
+    [InlineData("---", "Sample.Domain")]
+    public void TheStarterModule_IsNamedForItsFolder(string folder, string module) =>
+        Assert.Equal(module, InitCommand.StarterModuleName(folder));
+
+    [Fact]
+    public void TwoStartersInOneWorkspace_Compile()
+    {
+        Assert.Equal(0, RunInit(PathOf("Billing"), "--no-csproj").ExitCode);
+        Assert.Equal(0, RunInit(PathOf("Orders"), "--no-csproj").ExitCode);
+        Assert.Equal(0, RunInit(_dir, "--workspace").ExitCode);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("Workspace build passed (2 member(s)).", output, StringComparison.Ordinal);
     }
 }

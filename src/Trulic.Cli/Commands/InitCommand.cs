@@ -22,6 +22,10 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         [Description("Do not scaffold the host .csproj (for adding Trulic to an existing project)")]
         public bool NoCsproj { get; init; }
 
+        [CommandOption("--workspace")]
+        [Description("Scaffold a workspace instead: a trulic.json whose projects are the folders below that hold a trulic.json")]
+        public bool Workspace { get; init; }
+
         [CommandOption("--force")]
         [Description("Overwrite files that already exist (default: existing files are left untouched)")]
         public bool Force { get; init; }
@@ -31,6 +35,8 @@ public sealed class InitCommand : Command<InitCommand.Settings>
     {
         var targetDir = Path.GetFullPath(settings.Directory);
         System.IO.Directory.CreateDirectory(targetDir);
+        if (settings.Workspace)
+            return InitWorkspace(targetDir, settings);
 
         var projectName = SanitizeProjectName(settings.Name ?? new DirectoryInfo(targetDir).Name);
         var version = TrulicVersion.Current;
@@ -54,7 +60,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
 
         WriteFile(
             Path.Combine("domain", "Sample.trulic"),
-            StarterModule());
+            StarterModule(StarterModuleName(new DirectoryInfo(targetDir).Name)));
 
         WriteFile("trulic.json", StarterConfig());
 
@@ -66,15 +72,180 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         EnsureGitignore(targetDir, created, skipped);
 
         PrintSummary(targetDir, settings.Directory, projectName, created, skipped);
+        if (WorkspaceAbove(targetDir) is { } workspace)
+        {
+            var folder = Path.GetRelativePath(Path.GetDirectoryName(workspace)!, targetDir).Replace('\\', '/');
+            AnsiConsole.WriteLine();
+            AnsiConsole.MarkupLine(
+                $"[yellow]Note:[/] add [bold]{Markup.Escape(folder)}[/] to [cyan]projects[/] in {Markup.Escape(workspace)}, so the workspace compiles it.");
+        }
         return 0;
+    }
+
+    /// <summary>A workspace (ADR-0050) over the projects below <paramref name="targetDir"/>: each folder that holds
+    /// a trulic.json is a member. It owns no module and needs no .csproj.</summary>
+    private static int InitWorkspace(string targetDir, Settings settings)
+    {
+        var created = new List<string>();
+        var skipped = new List<string>();
+        var projects = ProjectsBelow(targetDir, out var workspaces);
+        var config = Path.Combine(targetDir, "trulic.json");
+        if (File.Exists(config) && !settings.Force)
+        {
+            skipped.Add("trulic.json");
+        }
+        else
+        {
+            File.WriteAllText(config, WorkspaceConfig(projects), new UTF8Encoding(false));
+            created.Add("trulic.json");
+        }
+
+        var manifest = Path.Combine(targetDir, ".config", "dotnet-tools.json");
+        if (File.Exists(manifest) && !settings.Force)
+        {
+            skipped.Add(Path.Combine(".config", "dotnet-tools.json"));
+        }
+        else
+        {
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
+            File.WriteAllText(manifest, ToolManifest(TrulicVersion.Current), new UTF8Encoding(false));
+            created.Add(Path.Combine(".config", "dotnet-tools.json"));
+        }
+        EnsureGitignore(targetDir, created, skipped);
+
+        foreach (var file in created)
+            AnsiConsole.MarkupLine($"  [green]created[/] {Markup.Escape(file)}");
+        foreach (var file in skipped)
+            AnsiConsole.MarkupLine($"  [yellow]exists, skipped[/] {Markup.Escape(file)} [dim](use --force to overwrite)[/]");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine(
+            $"[green]Initialized Trulic workspace[/] in {Markup.Escape(settings.Directory)} with {projects.Count} project(s).");
+        foreach (var workspace in workspaces)
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]Note:[/] {Markup.Escape(workspace)} is a workspace, and a workspace lists projects, not other workspaces. List its projects here instead and remove its trulic.json, or add [bold]{Markup.Escape(workspace)}/**[/] to [cyan]exclude[/].");
+        }
+        if (projects.Count == 0 && workspaces.Count == 0)
+            AnsiConsole.MarkupLine("No folder below holds a trulic.json. Run [cyan]trulic init <folder>[/] for each project, then list the folders in [cyan]projects[/].");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[bold]Next steps:[/]");
+        AnsiConsole.MarkupLine("  [cyan]dotnet tool restore[/]      restore the pinned trulic CLI");
+        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile[/]    verify every project and render the docs of the workspace");
+        return 0;
+    }
+
+    private static readonly HashSet<string> SkippedFolders = new(StringComparer.Ordinal) { "bin", "obj", ".git", ".trulic", "node_modules" };
+
+    /// <summary>The folders below <paramref name="root"/> that hold a project's trulic.json, relative to it with
+    /// <c>/</c> between segments, in ordinal order. <paramref name="workspaces"/> gets the folders that hold a
+    /// workspace's instead; the walk does not enter them.</summary>
+    internal static List<string> ProjectsBelow(string root, out List<string> workspaces)
+    {
+        var found = new List<string>();
+        workspaces = [];
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var folder = pending.Pop();
+            IEnumerable<string> children;
+            try
+            {
+                children = System.IO.Directory.EnumerateDirectories(folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+            foreach (var child in children)
+            {
+                var info = new DirectoryInfo(child);
+                if (SkippedFolders.Contains(info.Name) || info.LinkTarget is not null)
+                    continue;
+                var config = Path.Combine(child, "trulic.json");
+                if (File.Exists(config))
+                {
+                    var relative = Path.GetRelativePath(root, child).Replace('\\', '/');
+                    if (Trulic.Compiler.Config.TrulicProjectConfigLoader.Load(config).Config.IsWorkspace)
+                    {
+                        workspaces.Add(relative);
+                        continue;
+                    }
+                    found.Add(relative);
+                }
+                pending.Push(child);
+            }
+        }
+        found.Sort(StringComparer.Ordinal);
+        workspaces.Sort(StringComparer.Ordinal);
+        return found;
+    }
+
+    private static string WorkspaceConfig(List<string> projects)
+    {
+        var sb = new StringBuilder();
+        sb.Append("{\n");
+        sb.Append("  \"$schema\": \"https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json\",\n");
+        sb.Append("  \"projects\": [");
+        for (var i = 0; i < projects.Count; i++)
+            sb.Append(i == 0 ? "\n" : ",\n").Append("    ").Append(System.Text.Json.JsonSerializer.Serialize(projects[i]));
+        sb.Append(projects.Count == 0 ? "]\n" : "\n  ]\n");
+        sb.Append("}\n");
+        return sb.ToString();
+    }
+
+    /// <summary>The trulic.json of a workspace above <paramref name="targetDir"/> that does not list it yet. The walk
+    /// passes the trulic.json of a project, as a member nested in another member's folder is still the workspace's.
+    /// </summary>
+    private static string? WorkspaceAbove(string targetDir)
+    {
+        for (var dir = Path.GetDirectoryName(targetDir); dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            var candidate = Path.Combine(dir, "trulic.json");
+            if (!File.Exists(candidate))
+                continue;
+            var (config, diagnostics, _) = Trulic.Compiler.Config.TrulicRoot.SettingsOf(candidate);
+            if (diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error))
+                return null;
+            if (!config.IsWorkspace)
+                continue;
+            var listed = config.Projects!.Any(folder =>
+                Trulic.Compiler.Config.ProjectFolders.Resolve(dir, folder) is { } member
+                && Trulic.Compiler.Config.ProjectFolders.SamePath(member, targetDir));
+            return listed ? null : candidate;
+        }
+        return null;
     }
 
     // -------------------------------------------------------------------------
 
-    private static string StarterModule() =>
+    /// <summary>The starter module's name: the project folder's name in Pascal case, then <c>.Domain</c>, so the
+    /// starters of two projects in one workspace do not declare one module (TRULIC2060).</summary>
+    internal static string StarterModuleName(string folderName)
+    {
+        var sb = new StringBuilder();
+        var upper = true;
+        foreach (var c in folderName)
+        {
+            if (char.IsAsciiLetterOrDigit(c))
+            {
+                sb.Append(upper ? char.ToUpperInvariant(c) : c);
+                upper = false;
+            }
+            else
+            {
+                upper = true;
+            }
+        }
+        if (sb.Length == 0 || !char.IsAsciiLetter(sb[0]))
+            sb.Insert(0, "Sample");
+        return sb + ".Domain";
+    }
+
+    private static string StarterModule(string moduleName) =>
         // In the default format (Spaces4), which the starter trulic.json keeps.
-        """
-        module Sample.Domain
+        $$"""
+        module {{moduleName}}
 
         rationale {
             Starter module scaffolded by trulic init. Replace the type and
@@ -115,7 +286,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
 
           <ItemGroup>
             <!-- Compiles every .trulic file under this folder into C# during the
-                 build, with the settings of the trulic.json found above it.
+                 build, with the settings of the trulic.json in this folder.
                  Trulic.Runtime (Option/Result/TrulicList/TrulicMap) flows
                  transitively for the generated code — no separate reference
                  needed. -->

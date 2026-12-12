@@ -1,5 +1,7 @@
 # Module: Trulic.Lsp.ProgressPolicy
 
+_Project: `src/Trulic.Lsp`_
+
 ## Rationale
 
 > When the language server trusts a running build's mutation progress

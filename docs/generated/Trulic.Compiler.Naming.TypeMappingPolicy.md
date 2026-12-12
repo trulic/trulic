@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Naming.TypeMappingPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > The ABI contract for scalar types: which C# type each Trulic scalar

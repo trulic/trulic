@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.CoveragePolicy
 
+_Project: `src/Trulic.Verification`_
+
 ## Rationale
 
 > Single source of truth for which evidence source coverage credits a

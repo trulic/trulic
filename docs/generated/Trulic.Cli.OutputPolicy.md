@@ -1,5 +1,7 @@
 # Module: Trulic.Cli.OutputPolicy
 
+_Project: `src/Trulic.Cli`_
+
 ## Rationale
 
 > The pure decisions behind how `trulic compile` reports while it works:

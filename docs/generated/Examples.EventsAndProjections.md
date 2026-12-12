@@ -1,5 +1,7 @@
 # Module: Examples.EventsAndProjections
 
+_Project: `examples`_
+
 **Imports:** [Examples.Core](Examples.Core.md) { ApplyDiscount, Billable }, [Examples.Shared](Examples.Shared.md)
 
 ## Rationale

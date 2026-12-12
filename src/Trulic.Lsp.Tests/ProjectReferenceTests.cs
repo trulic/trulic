@@ -185,6 +185,30 @@ public sealed class ProjectReferenceTests : IDisposable
     }
 
     [Fact]
+    public void AWorkspaceFolder_TrustsTheMutationResultsTheBuildMeasuredInEachMember()
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
+        LibAndApp();
+        // `trulic compile` measures Lib.Money.Add in Lib, where App's rows of Total, which calls it, do not judge it.
+        var (lib, _) = Open("Lib");
+        var measured = Trulic.Verification.Mutation.MutationRatchet.Current(lib.GetAnalyzedModules())["Lib.Money.Add"];
+        Write(".trulic/mutation-results.json",
+            "{ \"SchemaVersion\": \"" + Trulic.Verification.Mutation.MutationResults.SchemaVersion + "\", \"Catalog\": " + Trulic.Verification.Mutation.MutationRatchet.CatalogVersion
+            + ", \"Toolchain\": \"" + Trulic.Verification.TrulicVersion.ProofCacheKey + "\", \"Declarations\": { \"Lib.Money.Add\": { "
+            + "\"Logic\": \"" + measured.Logic + "\", \"Rows\": \"" + measured.Rows + "\", "
+            + "\"Variants\": 1, \"Killed\": 1, \"Equivalent\": 0, \"Survivors\": [] } } }");
+
+        var (workspace, _) = Open("");
+
+        Assert.NotEqual(
+            measured.Rows,
+            Lsp.Verification.MutationStatus.CurrentHashes(workspace.GetAnalyzedModules())["Lib.Money.Add"].Rows);
+        var status = Lsp.Verification.MutationStatus.Find(workspace, "Lib.Money", "Add");
+        Assert.NotNull(status);
+        Assert.True(status.Current);
+    }
+
+    [Fact]
     public void ANewFile_IsASourceOfTheProjectWhoseFolderHoldsIt_UnderThatProjectsExclude()
     {
         LibAndApp(appConfig: """{ "references": ["../Lib"], "exclude": ["drafts/**"] }""");

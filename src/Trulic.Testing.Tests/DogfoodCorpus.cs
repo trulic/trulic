@@ -44,8 +44,9 @@ public abstract class DogfoodCorpus
     private static readonly XNamespace Trx =
         "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
 
-    /// <param name="fixtureFolder">Folder under <c>Dogfood/</c>.</param>
-    /// <param name="projectFile">The domain project an adopter would build.</param>
+    /// <param name="project">
+    /// The domain project an adopter would build, relative to the repository root.
+    /// </param>
     /// <param name="systemRoot">
     /// The folder that holds the corpus's <c>trulic.json</c>, relative to the
     /// repository root. The CLI uses its config in the copy.
@@ -53,16 +54,16 @@ public abstract class DogfoodCorpus
     /// <param name="corpusPath">
     /// The corpus the CLI copies and builds, relative to the repository root.
     /// </param>
-    protected DogfoodCorpus(string fixtureFolder, string projectFile, string systemRoot, string corpusPath)
+    protected DogfoodCorpus(string project, string systemRoot, string corpusPath)
     {
         var configuration = DotnetCli.Configuration;
         RepositoryRoot = Path.GetFullPath(DotnetCli.Recorded("TrulicRepositoryRoot"));
-        ProjectDirectory = Path.Combine(
-            Path.GetFullPath(DotnetCli.Recorded("TrulicDogfoodFixtureDirectory")), fixtureFolder);
+        var projectFile = Path.GetFullPath(Path.Combine(RepositoryRoot, project));
+        ProjectDirectory = Path.GetDirectoryName(projectFile)!;
         OutputDirectory = Path.Combine(ProjectDirectory, "bin", configuration, "net10.0");
 
         var build = DotnetCli.Run(
-            $"build \"{Path.Combine(ProjectDirectory, projectFile)}\" -c {configuration} --nologo",
+            $"build \"{projectFile}\" -c {configuration} --nologo",
             ProjectDirectory);
         BuildSucceeded = build.ExitCode == 0;
         BuildLog = build.Output;
@@ -103,6 +104,7 @@ public abstract class DogfoodCorpus
     /// <summary>
     /// Copies the root config and the corpus at its root-relative path.
     /// Copy files beside each source so an extern can reach its implementation.
+    /// A workspace root keeps only the members the copy holds.
     /// </summary>
     private static void CopySystem(string root, string corpus, string destination)
     {
@@ -117,6 +119,14 @@ public abstract class DogfoodCorpus
                 {
                     if (!excludes[i]!.GetValue<string>().StartsWith(prefix, StringComparison.Ordinal))
                         excludes.RemoveAt(i);
+                }
+            }
+            if (config["projects"] is JsonArray projects)
+            {
+                for (var i = projects.Count - 1; i >= 0; i--)
+                {
+                    if (!(projects[i]!.GetValue<string>().TrimEnd('/') + "/").StartsWith(prefix, StringComparison.Ordinal))
+                        projects.RemoveAt(i);
                 }
             }
             Directory.CreateDirectory(destination);

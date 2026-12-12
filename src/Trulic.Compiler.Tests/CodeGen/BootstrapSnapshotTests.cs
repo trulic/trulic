@@ -50,10 +50,10 @@ public class BootstrapSnapshotTests
             "Compiler-internal .trulic modules failed analysis:\n" +
             string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        // Discover the config the source generator discovers (the repo-root
-        // trulic.json), so emission-affecting settings such as the namespace
-        // prefix reach the snapshot.
-        var (config, configDiagnostics) = Compiler.Config.TrulicProjectConfigLoader.Discover(CompilerRoot);
+        // The settings the source generator reads: the project's own trulic.json
+        // over the workspace's (ADR-0050), so emission-affecting settings such
+        // as the namespace prefix reach the snapshot.
+        var (config, configDiagnostics, _) = Compiler.Config.TrulicRoot.SettingsOf(Path.Combine(CompilerRoot, "trulic.json"));
         Assert.DoesNotContain(configDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         var emitted = CodeGenPipeline.EmitProject(modules, trulicFiles, config, EmitMode.Production)

@@ -71,7 +71,25 @@ internal static class MutationResults
         IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var results = Project(evidence, reported);
+        Write(root, Project(evidence, reported));
+    }
+
+    /// <summary>The results of a workspace compile (ADR-0050): every member's results in the workspace folder, for
+    /// the language server opened there. Each member's folder keeps its own.</summary>
+    public static void Merge(string root, IEnumerable<string> memberRoots)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(memberRoots);
+        var union = new SortedDictionary<string, Declaration>(StringComparer.Ordinal);
+        foreach (var member in memberRoots)
+            if (TryRead(member, out var results))
+                foreach (var (target, declaration) in results)
+                    union[target] = declaration;
+        Write(root, union);
+    }
+
+    private static void Write(string root, SortedDictionary<string, Declaration> results)
+    {
         try
         {
             var path = Path.Combine(root, RelativePath);
