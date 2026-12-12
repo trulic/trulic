@@ -53,6 +53,8 @@ This keeps [ADR-0016](0016-verification-channels-not-dotnet-build.md) and [ADR-0
 
 - A project that imports another project's module must list it in `references`, and a .NET project needs the matching `<ProjectReference>`.
 - An adopter whose repository root holds one `trulic.json` keeps one project. Splitting it into members is a choice, not a requirement.
+- `trulic init --workspace` writes a workspace whose `projects` are the folders below that hold a `trulic.json`. `trulic init` in a folder below a workspace that does not list it says to add the folder to `projects`.
+- This repository is a workspace. Its members are the public `examples/`, `stdlib/` and `patterns/`, and the dogfooded projects under `src/`, each with its own `trulic.json` and mutation baseline.
 - A compile of a project analyzes its references' sources too. The cost grows with the size of the references, not with their verification.
 - In the host build, a member finds its workspace only when the workspace's `trulic.json` is one of the three above the member's folder.
-- In a workspace folder, the language server reads the build's mutation results of the workspace folder only, not those of each member.
+- A workspace compile writes every member's mutation results to the workspace folder too, and the language server opened in a workspace folder reads that file. Its mutation progress shows the member being measured.

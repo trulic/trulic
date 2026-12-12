@@ -116,6 +116,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
 
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
+        // The language server opened in the workspace folder reads every member's mutation results there.
+        if (!SkipClaimsOverride.Value)
+            Trulic.Verification.Mutation.MutationResults.Merge(workspace.Directory, members.Select(m => m.Directory));
         var errors = 0;
         var found = WorkspaceFindings(workspace, runs);
         foreach (var (diag, file) in found)

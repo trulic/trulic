@@ -1,5 +1,7 @@
 # Module: Examples.CodedDispatch
 
+_Project: `examples`_
+
 ## Rationale
 
 > Coded dispatch rules validate fixed fields and maintain immutable routing

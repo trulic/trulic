@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.VisibilityPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 **Claims:** verified
 
 ## Functions

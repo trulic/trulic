@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.IntegerRangePolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > IntegerRangeAnalyzer supplies range facts from the bound operand and the

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.CapabilityPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > The contextual-capability vocabulary: which names a `using [...]` clause

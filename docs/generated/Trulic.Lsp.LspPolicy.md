@@ -1,5 +1,7 @@
 # Module: Trulic.Lsp.LspPolicy
 
+_Project: `src/Trulic.Lsp`_
+
 ## Rationale
 
 > Single source of truth for how Trulic's symbol vocabulary renders in

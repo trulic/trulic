@@ -1,5 +1,7 @@
 # Module: Examples.TrustEntries
 
+_Project: `examples`_
+
 ## Rationale
 
 > A trust entry (#1047) the examples can show without weakening a claim.

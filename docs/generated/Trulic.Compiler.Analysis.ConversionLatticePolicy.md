@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ConversionLatticePolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > The conversion lattice of the typing pass (#1241, the language reference's

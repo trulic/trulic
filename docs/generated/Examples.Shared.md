@@ -1,5 +1,7 @@
 # Module: Examples.Shared
 
+_Project: `examples`_
+
 **Used by (imports):** [Examples.AdvancedPatterns](Examples.AdvancedPatterns.md), [Examples.Core](Examples.Core.md), [Examples.EventsAndProjections](Examples.EventsAndProjections.md), [Examples.FunctionImports](Examples.FunctionImports.md), [Examples.Governance](Examples.Governance.md)
 
 ## Rationale

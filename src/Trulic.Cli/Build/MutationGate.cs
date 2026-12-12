@@ -74,7 +74,7 @@ internal static class MutationGate
                     AnsiConsole.Console, tally, TimeProvider.System,
                     OutputPolicy.OutputPolicyFunctions.ProgressStyleOf(
                         Console.IsOutputRedirected, AnsiConsole.Console.Profile.Capabilities.Interactive),
-                    verbose, github, system.Directory,
+                    verbose, github, displayRoot ?? system.Directory,
                     new MutationReuse(execContext.ReusedVariants, execContext.ReusedDeclarations),
                     survivor => $"  survived {survivor.Variant.TargetFqn}: {MutationGateRunner.RenderedEdit(survivor.Variant)}"
                         + At(Shown(MutationGateRunner.SourceFileOf(system.Directory, execContext.Baseline, survivor.Variant.TargetFqn)), survivor.Variant));

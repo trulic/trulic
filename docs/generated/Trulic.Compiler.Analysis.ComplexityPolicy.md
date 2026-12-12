@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ComplexityPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > A configured maximum is a source style ceiling for each executable owner.

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.AliasHelpPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > The help of a constrained-alias refusal (TRULIC2093, TRULIC2094). Help is

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Docs.ClaimScopePolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > A page states the evidence the recorded claim result supports.

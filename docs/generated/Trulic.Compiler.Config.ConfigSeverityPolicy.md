@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Config.ConfigSeverityPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > Single source of truth for the trulic.json diagnostic-severity rules:

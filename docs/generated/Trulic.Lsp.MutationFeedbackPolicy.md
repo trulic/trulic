@@ -1,5 +1,7 @@
 # Module: Trulic.Lsp.MutationFeedbackPolicy
 
+_Project: `src/Trulic.Lsp`_
+
 ## Rationale
 
 > Pure decision rules for live editor mutation evidence: admission into live

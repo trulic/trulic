@@ -1,5 +1,7 @@
 # Module: Trulic.Cli.CliPolicy
 
+_Project: `src/Trulic.Cli`_
+
 ## Rationale
 
 > Single source of truth for the CLI's pure command-surface decisions:

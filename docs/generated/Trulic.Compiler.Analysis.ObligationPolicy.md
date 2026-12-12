@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ObligationPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > Single source of truth for the happy-path obligation of a function

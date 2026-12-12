@@ -1,5 +1,7 @@
 # Module: Examples.WeightedSettlement
 
+_Project: `examples`_
+
 ## Rationale
 
 > A two-recipient payment shares a total according to supplied weights.

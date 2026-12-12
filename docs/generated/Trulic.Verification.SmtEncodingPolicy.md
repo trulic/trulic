@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.SmtEncodingPolicy
 
+_Project: `src/Trulic.Verification`_
+
 ## Rationale
 
 > The #268 proof-encoding contract: which SMT sort family each Trulic

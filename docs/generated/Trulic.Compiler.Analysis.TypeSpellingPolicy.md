@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.TypeSpellingPolicy
 
+_Project: `src/Trulic.Compiler`_
+
 ## Rationale
 
 > Each built-in has exactly one spelling (ADR-0038). A name another

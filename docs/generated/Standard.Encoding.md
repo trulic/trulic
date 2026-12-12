@@ -1,5 +1,7 @@
 # Extern module: Standard.Encoding
 
+_Project: `stdlib`_
+
 _Implemented by: `Encoding.impl.cs`_
 
 ## Rationale

@@ -846,4 +846,17 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.Equal(["Lib.Tags"], card["declaredIn"]!.AsArray().Select(d => (string?)d!["module"]));
         Assert.Equal(["App.Pay.Mask"], card["propagatesThrough"]!.AsArray().Select(n => (string?)n));
     }
+
+    [Fact]
+    public void AWorkspaceBuild_WritesEveryMembersMutationResults_InTheWorkspaceFolder()
+    {
+        Workspace();
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.True(exit == 0, output);
+        var results = File.ReadAllText(Path.Combine(_root, ".trulic", "mutation-results.json"));
+        Assert.Contains("\"Lib.Money.Add\"", results, StringComparison.Ordinal);
+        Assert.Contains("\"App.Orders.Total\"", results, StringComparison.Ordinal);
+    }
 }

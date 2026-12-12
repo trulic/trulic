@@ -290,4 +290,76 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.True(File.Exists(Path.Combine(fresh, Path.Combine("domain", "Sample.trulic"))));
     }
+
+    // ---------------------------------------------------------------------
+    // Workspaces (ADR-0050)
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public void Workspace_ListsTheFoldersBelowThatHoldATrulicJson()
+    {
+        Directory.CreateDirectory(PathOf("src/Orders"));
+        File.WriteAllText(PathOf("src/Orders/trulic.json"), "{}");
+        Directory.CreateDirectory(PathOf("Billing"));
+        File.WriteAllText(PathOf("Billing/trulic.json"), "{}");
+        Directory.CreateDirectory(PathOf("Billing/bin/Debug"));
+        File.WriteAllText(PathOf("Billing/bin/Debug/trulic.json"), "{}");
+
+        var (exit, output) = RunInit(_dir, "--workspace");
+
+        Assert.True(exit == 0, output);
+        Assert.Equal(
+            """
+            {
+              "$schema": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json",
+              "projects": [
+                "Billing",
+                "src/Orders"
+              ]
+            }
+
+            """.ReplaceLineEndings("\n"),
+            ReadFile("trulic.json"));
+        Assert.False(File.Exists(PathOf(Path.Combine("domain", "Sample.trulic"))));
+        Assert.Empty(Directory.GetFiles(_dir, "*.csproj"));
+        Assert.True(File.Exists(PathOf(Path.Combine(".config", "dotnet-tools.json"))));
+        Assert.Contains("Initialized Trulic workspace", output, StringComparison.Ordinal);
+        var (config, diagnostics, _) = Trulic.Compiler.Config.TrulicRoot.SettingsOf(PathOf("trulic.json"));
+        Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(["Billing", "src/Orders"], config.Projects);
+    }
+
+    [Fact]
+    public void Workspace_WithNoProjectBelow_WritesAnEmptyListAndSaysWhatToDo()
+    {
+        var (exit, output) = RunInit(_dir, "--workspace");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("\"projects\": []", ReadFile("trulic.json"), StringComparison.Ordinal);
+        Assert.Contains("No folder below holds a trulic.json.", output, StringComparison.Ordinal);
+        var (_, diagnostics, _) = Trulic.Compiler.Config.TrulicRoot.SettingsOf(PathOf("trulic.json"));
+        Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void AProjectBelowAWorkspaceThatDoesNotListIt_GetsANote()
+    {
+        File.WriteAllText(PathOf("trulic.json"), """{ "projects": [] }""");
+
+        var (exit, output) = RunInit(PathOf("Orders"), "--no-csproj");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains("add Orders to projects in", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectAWorkspaceListsAlready_GetsNoNote()
+    {
+        File.WriteAllText(PathOf("trulic.json"), """{ "projects": ["Orders"] }""");
+
+        var (exit, output) = RunInit(PathOf("Orders"), "--no-csproj");
+
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("Note:", output, StringComparison.Ordinal);
+    }
 }
