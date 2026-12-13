@@ -32,9 +32,13 @@ internal abstract record BoundNode(AstNode Syntax)
     /// <summary>Whether the author wrote the construct as a name or a dotted name.</summary>
     public bool IsWrittenName => FormName is nameof(IdentifierExpr) or nameof(QualifiedIdentifierExpr);
 
-    /// <summary>The name, or the first part of the dotted name, that the author wrote; null for any other construct.</summary>
+    /// <summary>The name, or the first part of the dotted name, that the author wrote; null for any other construct. A
+    /// synthesized field read in the dotted form <c>self.Field</c> has <c>self</c> as its head, as a written one does.
+    /// </summary>
     public string? WrittenHead => Synthesized
-        ? WrittenName ?? (WrittenPath is { Count: > 0 } parts ? parts[0] : null)
+        ? this is BoundFieldReference { WrittenWithSelf: true, SelfObject: null }
+            ? "self"
+            : WrittenName ?? (WrittenPath is { Count: > 0 } parts ? parts[0] : null)
         : Syntax switch
         {
             IdentifierExpr id => id.Name,
@@ -88,6 +92,7 @@ internal static class Synthesis
         BoundReference => nameof(IdentifierExpr),
         BoundPath => nameof(QualifiedIdentifierExpr),
         BoundMemberAccess => nameof(MemberAccessExpr),
+        BoundIndex => nameof(IndexExpr),
         BoundBinary => nameof(BinaryExpr),
         BoundUnary => nameof(UnaryExpr),
         BoundCall => nameof(CallExpr),
