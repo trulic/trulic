@@ -185,12 +185,6 @@ internal sealed class CommonEmitContext
             _qualifyCurrentModuleTypes,
             qualifyUserHead: null);
 
-    internal TypeRef? ResolveMemberType(TypeRef ownerType, string memberName)
-    {
-        var owner = _typeAnalysis?.BindType(ownerType);
-        return owner is null ? null : _typeAnalysis!.MemberTypeOf(owner, memberName)?.Type;
-    }
-
     internal void AddAliasReachableDeclaredTypeNames(
         IDictionary<string, string> names, TypeRef aliasType)
     {

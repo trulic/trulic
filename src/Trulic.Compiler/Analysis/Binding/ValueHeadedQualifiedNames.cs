@@ -35,19 +35,18 @@ internal static class ValueHeadedQualifiedNames
         QualifiedIdentifierExpr qualified, BoundSite site, ModuleAnalysis analysis) =>
         KeepsTheStaticReading(qualified.Parts, HeadType(site, qualified.Parts[0]), analysis);
 
-    internal static TypeRef? HeadType(BoundSite site, string head) =>
-        site.Types.TryGetValue(head, out var typed) ? typed
-        : site.Scope.TryGetValue(head, out var name) ? TypeRef.Simple(name)
-        : null;
+    internal static ScopeType? HeadType(BoundSite site, string head) =>
+        ScopeType.In(head, site.Types, site.BoundTypes)
+        ?? (site.Scope.TryGetValue(head, out var name) ? ScopeType.Of(TypeRef.Simple(name)) : null);
 
     internal static bool KeepsTheStaticReading(
-        IReadOnlyList<string> parts, TypeRef? headType, ModuleAnalysis analysis) =>
+        IReadOnlyList<string> parts, ScopeType? headType, ModuleAnalysis analysis) =>
         parts.Count >= 2
         && ColorColorCalls.StaticReading(parts[0], parts[1], headType, analysis)
             is ColorColorCalls.StaticMember.Value or ColorColorCalls.StaticMember.Variant;
 
     internal static bool IsColorColorVariant(
-        IReadOnlyList<string> parts, TypeRef? headType, ModuleAnalysis analysis) =>
+        IReadOnlyList<string> parts, ScopeType? headType, ModuleAnalysis analysis) =>
         WrapsItsUnion(parts, headType, analysis) is { } wrapper
         && (wrapper == Wrapping.Same || !ColorColorCalls.WrapperMember(parts[0], parts[1], headType!, analysis));
 
@@ -58,14 +57,14 @@ internal static class ValueHeadedQualifiedNames
     }
 
     internal static Wrapping? WrapsItsUnion(
-        IReadOnlyList<string> parts, TypeRef? headType, ModuleAnalysis analysis)
+        IReadOnlyList<string> parts, ScopeType? headType, ModuleAnalysis analysis)
     {
         if (parts.Count < 2 || headType is null
             || !analysis.VisibleUnionDeclaresVariant(parts[0], parts[1]))
             return null;
-        if (headType.Name == parts[0])
+        if (headType.Head == parts[0])
             return Wrapping.Same;
-        return analysis.BindType(headType) is { } bound
+        return headType.Bind(analysis) is { } bound
                && analysis.BindType(TypeRef.Simple(parts[0], headType.Location)) is { } union
                && ReachesInArguments(bound, union, analysis, depth: 0)
             ? Wrapping.Wrapper

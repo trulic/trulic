@@ -248,7 +248,10 @@ internal sealed class BoundModule
     public BoundSymbol? SymbolOf(AstNode syntax) => SymbolOf(Node(syntax));
 
     /// <summary>The type a <c>forall</c> binder ranges over: the type written for it, or the one its uses give it.</summary>
-    public TypeRef? RangeOf(ForallBinding binding) => binding.Type ?? TypeOf(binding)?.Type;
+    public ScopeType? RangeOf(ForallBinding binding) =>
+        binding.Type is { } written ? ScopeType.Of(written)
+        : TypeOf(binding) is { } used ? ScopeType.Of(used)
+        : null;
 
     public static BoundSymbol? SymbolOf(BoundNode? node) => node switch
     {

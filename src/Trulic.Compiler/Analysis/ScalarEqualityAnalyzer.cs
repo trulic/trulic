@@ -689,7 +689,7 @@ public static class ScalarEqualityAnalyzer
         }
         if (value is IfExpr or MatchExpr or TableExpr)
         {
-            foreach (var branch in HirReader.After.BranchResults(value, scope, types, analysis))
+            foreach (var branch in HirReader.After.BranchResults(value, scope, types, boundTypes, analysis))
             {
                 if (NoneOutsideOption(
                         branch.Node, target, branch.Scope, branch.Types, branch.BoundTypes,

@@ -15,13 +15,13 @@ internal sealed partial class HirReader
 {
     private readonly ModuleAnalysis? _typing;
     private readonly Func<AstNode, BoundType?>? _known;
-    private readonly IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? _lets;
+    private readonly IReadOnlyDictionary<(SourceLocation, string), ScopeType?>? _lets;
     private readonly Func<MatchExpr, RejectionHandling?>? _handlings;
 
     private HirReader(
         ModuleAnalysis? typing,
         Func<AstNode, BoundType?>? known,
-        IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? lets,
+        IReadOnlyDictionary<(SourceLocation, string), ScopeType?>? lets,
         Func<MatchExpr, RejectionHandling?>? handlings = null)
     {
         _typing = typing;
@@ -43,7 +43,7 @@ internal sealed partial class HirReader
     /// <paramref name="lets"/> holds.</summary>
     internal HirReader With(
         Func<AstNode, BoundType?>? known,
-        IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? lets) =>
+        IReadOnlyDictionary<(SourceLocation, string), ScopeType?>? lets) =>
         new(_typing, known, lets, _handlings);
 
     /// <summary>This reader, reading the rejection handling of each <c>match</c> from <paramref name="handlings"/>, the
@@ -60,7 +60,7 @@ internal sealed partial class HirReader
 
     private Func<AstNode, BoundType?>? KnownTo(ModuleAnalysis analysis) => Types(analysis) ? _known : null;
 
-    private IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? LetsTo(ModuleAnalysis analysis) =>
+    private IReadOnlyDictionary<(SourceLocation, string), ScopeType?>? LetsTo(ModuleAnalysis analysis) =>
         Types(analysis) ? _lets : null;
 
     /// <summary>Whether <paramref name="analysis"/> is mid-typing, so its facts are not there to read yet: it is the

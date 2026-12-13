@@ -62,7 +62,7 @@ internal sealed partial class HirTyping
 
     private (HashSet<AstNode> Named, HashSet<AstNode> Received, HashSet<AstNode> Nested) _reach = ([], [], []);
 
-    private IReadOnlyDictionary<string, TypeRef>? _subjectMembers;
+    private IReadOnlyDictionary<string, ScopeType>? _subjectMembers;
 
     private readonly Dictionary<AstNode, (string Name, BoundType Union, string Variant)> _eventBindings = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _returnSlots = new(ByReference.Instance);
@@ -1185,7 +1185,7 @@ internal sealed partial class HirTyping
     {
         private readonly ExpressionRoot? _root;
         private readonly ModuleAnalysis _analysis;
-        private readonly Dictionary<(SourceLocation, string), TypeRef?> _lets = new();
+        private readonly Dictionary<(SourceLocation, string), ScopeType?> _lets = new();
         private readonly Places _syntactic;
         private readonly Places _live;
         private readonly Dictionary<AstNode, AstNode> _parents = new(ByReference.Instance);
@@ -1217,7 +1217,7 @@ internal sealed partial class HirTyping
             }
         }
 
-        public Dictionary<(SourceLocation, string), TypeRef?> Lets => _lets;
+        public Dictionary<(SourceLocation, string), ScopeType?> Lets => _lets;
 
         public BoundSite? Find(AstNode node)
         {
@@ -1268,8 +1268,8 @@ internal sealed partial class HirTyping
                     if (statements[i] is not LetStatement let || _lets.ContainsKey((let.Location, let.Name))
                         || _live.Find(let.Value) is not { } own || _live.Find(statements[i + 1]) is not { } next)
                         continue;
-                    var inferred = reader.InferLetTypeRef(let, own.Scope, own.Types, _analysis);
-                    if (SameScopeType(inferred, next.Types.TryGetValue(let.Name, out var seen) ? seen : null))
+                    var inferred = reader.InferLetScopeType(let, own.Scope, own.Types, own.BoundTypes, _analysis);
+                    if (SameScopeType(inferred, ScopeTypeOf(next, let.Name)))
                         continue;
                     // Every node after the `let` has it in scope, not only those that read it: the root is walked
                     // again with the type.
@@ -1282,7 +1282,7 @@ internal sealed partial class HirTyping
                 SettleLets(child, reader);
         }
 
-        public void Retype(LetStatement let, TypeRef? type)
+        public void Retype(LetStatement let, ScopeType? type)
         {
             _lets[(let.Location, let.Name)] = type;
             if (_root is null) return;
@@ -1423,9 +1423,8 @@ internal sealed partial class HirTyping
                 FreeIdentifiers.CollectHeads(statement, reads);
                 var scope = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var pair in seed.Scope) scope[pair.Key] = pair.Value;
-                var types = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-                foreach (var pair in seed.Types) types[pair.Key] = pair.Value;
-                var retyped = new Dictionary<string, TypeRef?>(StringComparer.Ordinal);
+                var types = new ScopeTypes(seed.Types, seed.BoundTypes);
+                var retyped = new Dictionary<string, ScopeType?>(StringComparer.Ordinal);
                 foreach (var before in ((Block)_parents[statement]).Statements.TakeWhile(s => !ReferenceEquals(s, statement)))
                     if (before is LetStatement let && reads.Contains(let.Name))
                     {
@@ -1436,17 +1435,17 @@ internal sealed partial class HirTyping
                 {
                     if (pair.Value is { } type && HirReader.ScopeName(type, _analysis) is { } named) scope[pair.Key] = named;
                     else scope.Remove(pair.Key);
-                    if (pair.Value is { } typed) types[pair.Key] = typed;
-                    else types.Remove(pair.Key);
+                    types.Set(pair.Key, pair.Value);
                 }
                 Take(reader.CollectFrom(seed, node, scope, types, _analysis, at => stale.Contains(Place(at))));
             }
         }
 
-        public TypeRef? Reinferred(LetStatement let)
+        public ScopeType? Reinferred(LetStatement let)
         {
             if (Find(let.Value) is not { } own) return null;
-            return HirReader.Typing(_analysis).With(known: null, _lets).InferLetTypeRef(let, own.Scope, own.Types, _analysis);
+            return HirReader.Typing(_analysis).With(known: null, _lets)
+                .InferLetScopeType(let, own.Scope, own.Types, own.BoundTypes, _analysis);
         }
 
         private void Take(IReadOnlyList<BoundSite> sites)
@@ -1454,11 +1453,15 @@ internal sealed partial class HirTyping
             _live.Replace(sites);
         }
 
-        public bool SameScopeType(TypeRef? left, TypeRef? right) =>
-            ReferenceEquals(left, right)
+        public bool SameScopeType(ScopeType? left, ScopeType? right) =>
+            ScopeType.Same(left, right)
             || left is not null && right is not null
-            && _analysis.BindType(left) is { } leftType && _analysis.BindType(right) is { } rightType
+            && left.Bind(_analysis) is { } leftType && right.Bind(_analysis) is { } rightType
             && ModuleAnalysis.SameType(leftType, rightType);
+
+        /// <summary>The type <paramref name="name"/> has at <paramref name="site"/>.</summary>
+        public static ScopeType? ScopeTypeOf(BoundSite site, string name) =>
+            ScopeType.In(name, site.Types, site.BoundTypes);
 
         private bool Within(AstNode node, AstNode holder)
         {
@@ -2364,7 +2367,7 @@ internal sealed partial class HirTyping
             if (next is null || let.TypeAnnotation is not null && !ReferenceEquals(let, typer._unannotated)
                 || sites.FindSyntactic(next) is not { } before)
                 return;
-            var syntactic = before.Types.TryGetValue(let.Name, out var read) ? read : null;
+            var syntactic = SiteIndex.ScopeTypeOf(before, let.Name);
             // A value that reads a retyped `let` reads it at its type.
             var reread = ReadsARetypedLet(let.Value);
             if (reread && sites.Reinferred(let) is { } again) syntactic = again;
@@ -2374,7 +2377,7 @@ internal sealed partial class HirTyping
             if (syntactic is null
                     ? pins.ContainsKey(let) || !(ResultFlow.Branches(let.Value) || let.Value is ListExpr)
                       || !refused && (recorded is not { TypeArguments.Count: > 0 } || UnfinishedWithin(recorded))
-                    : _analysis.BindType(syntactic) is not { } bound || !UnfinishedWithin(bound))
+                    : syntactic.Bind(_analysis) is not { } bound || !UnfinishedWithin(bound))
             {
                 if (reread && !(sites.Lets.TryGetValue((let.Location, let.Name), out var earlier) && sites.SameScopeType(earlier, syntactic)))
                     sites.Retype(let, syntactic);
@@ -2385,13 +2388,13 @@ internal sealed partial class HirTyping
                 // A `let` a use types keeps the scope its syntax reads (§3.3.1).
                 : pins.ContainsKey(let) ? syntactic
                 : refused ? (recorded is null ? syntactic
-                    : typer._readRefused.Contains(let) && !UnfinishedWithin(recorded) ? recorded.Type : null)
+                    : typer._readRefused.Contains(let) && !UnfinishedWithin(recorded) ? ScopeType.Of(recorded) : null)
                 : inAMap ? syntactic
-                : recorded is not null && !UnfinishedWithin(recorded) ? recorded.Type
-                : UnpinnedBeneath(let.Value) ? (IsBuiltInContainer(syntactic ?? recorded?.Type)
+                : recorded is not null && !UnfinishedWithin(recorded) ? ScopeType.Of(recorded)
+                : UnpinnedBeneath(let.Value) ? (IsBuiltInContainer(syntactic is not null ? syntactic.Bind(_analysis) : recorded)
                     && !ResultFlow.Leaves(let.Value).Any(_unpinnedVariants.ContainsKey) ? Holder(let) : null)
                 : syntactic;
-            TypeRef? Holder(LetStatement holder)
+            ScopeType? Holder(LetStatement holder)
             {
                 _unpinnedHolders.Add(holder);
                 return syntactic;
@@ -2408,9 +2411,9 @@ internal sealed partial class HirTyping
                 sites.Retype(let, type);
         }
 
-        private bool IsBuiltInContainer(TypeRef? type) =>
-            type is not null && _analysis.BindType(type) is { } bound
-            && HirReader.BuiltInBaseName(bound, _analysis) is "List" or "Option" or "Map" or "Set" or "Result";
+        private bool IsBuiltInContainer(BoundType? type) =>
+            type is not null
+            && HirReader.BuiltInBaseName(type, _analysis) is "List" or "Option" or "Map" or "Set" or "Result";
 
         private readonly HashSet<LetStatement> _typeless = new(ByReference.Instance);
 
@@ -3479,7 +3482,7 @@ internal sealed partial class HirTyping
             if (GenericVariant(node) is { } generic)
                 return InstantiatedVariant(node, generic, expected);
             if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } colorColor }
-                && _current is { } callSite && callSite.Types.TryGetValue(colorColor.Parts[0], out var headType)
+                && _current is { } callSite && SiteIndex.ScopeTypeOf(callSite, colorColor.Parts[0]) is { } headType
                 && ColorColorCalls.TwoReadings(colorColor, headType, _analysis) != ColorColorCalls.StaticMember.None)
             {
                 _twoReadings.Add(node);
@@ -4016,7 +4019,7 @@ internal sealed partial class HirTyping
             if (parts.Count < 2 || !ValueHead(parts, env, _current))
                 return false;
             var headType = (env.TryGetValue(parts[0], out var bound) ? typer.BindingType(bound) : null)
-                ?? (_current is { } here && here.Types.TryGetValue(parts[0], out var declared) ? _analysis.BindType(declared) : null)
+                ?? (_current is { } here && here.BoundTypes.TryGetValue(parts[0], out var declared) ? declared : null)
                 ?? (_current is { } at
                     ? typer.Reader.Synthesize(new IdentifierExpr(parts[0], new SourceLocation(0, 0)),
                         at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
@@ -5020,7 +5023,9 @@ internal sealed partial class HirTyping
             };
             if (parameters is not null)
                 Sources(call, i => i < parameters.Count && parameters[i] is { } p ? $"parameter '{p.Name}' of {CalleeSpelled(call.Target, "function")}" : null);
-            return parameters?.Select(p => p is null ? null : _analysis.BindType(p.Type)).ToList();
+            return call.Target is MemberAccessExpr
+                ? parameters?.Select(p => p is null ? null : _analysis.BindType(p.Type)).ToList()
+                : _analysis.CallParameterTypes(call.Target, _current?.Binders)?.Select(type => type?.Bind(_analysis)).ToList();
         }
 
         private void Sources(CallExpr call, Func<int, string?> source)
@@ -5293,6 +5298,9 @@ internal sealed partial class HirTyping
                     namedScope[pair.Key] = pair.Value;
                 foreach (var pair in found.Types)
                     namedScope[pair.Key] = HirReader.ScopeName(pair.Value, _analysis);
+                foreach (var pair in found.BoundTypes)
+                    if (!found.Types.ContainsKey(pair.Key))
+                        namedScope[pair.Key] = HirReader.ScopeName(pair.Value);
             }
             return TemporalRejectionSites.RejectingMember(call, namedScope, _analysis, _typed) is { } member
                 ? RejectionSites.HandlingFormOf(member, call.Location)
@@ -5543,7 +5551,8 @@ internal sealed partial class HirTyping
                     else if (pattern is QualifiedIdentifierExpr unimported
                              && ImportSuggestions.UnimportedPatternHead(unimported, subjectKnown: subject is not null,
                                  namesAValue: binders.Any(b => b is IdentifierExpr { } id && id.Name == unimported.Parts[0])
-                                     || _current?.Types.ContainsKey(unimported.Parts[0]) == true,
+                                     || _current is { } typedAt && (typedAt.Types.ContainsKey(unimported.Parts[0])
+                                         || typedAt.BoundTypes.ContainsKey(unimported.Parts[0])),
                                  _analysis) is { } refusal)
                         Hole(pattern, refusal, DiagnosticCodes.UndefinedSymbol);
                     else if (pattern is not QualifiedIdentifierExpr holder
@@ -6245,7 +6254,8 @@ internal sealed partial class HirTyping
         node is QualifiedIdentifierExpr path && path.HeadTypeArguments.Any(argument => _analysis.BindType(argument) is null);
 
     private static bool ValueHead(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env, BoundSite? site) =>
-        env.ContainsKey(parts[0]) || site is { } here && (here.Types.ContainsKey(parts[0]) || here.Binders.Contains(parts[0]));
+        env.ContainsKey(parts[0]) || site is { } here
+            && (here.Types.ContainsKey(parts[0]) || here.BoundTypes.ContainsKey(parts[0]) || here.Binders.Contains(parts[0]));
 
     private Symbol? ResolvePattern(AstNode pattern, BoundType? subject) =>
         pattern switch
@@ -6317,11 +6327,11 @@ internal sealed partial class HirTyping
     private Symbol? ColorColorStatic(IReadOnlyList<string> parts, BoundSite? site)
     {
         if (parts.Count != 2 || site is not { } here
-            || !here.Types.TryGetValue(parts[0], out var headType))
+            || SiteIndex.ScopeTypeOf(here, parts[0]) is not { } headType)
             return null;
         switch (ColorColorCalls.StaticReading(parts[0], parts[1], headType, _analysis))
         {
-            case ColorColorCalls.StaticMember.Variant when _analysis.BindType(headType) is { } owner:
+            case ColorColorCalls.StaticMember.Variant when headType.Bind(_analysis) is { } owner:
                 return WrappedVariant(parts, owner, 0) ?? new Symbol.Variant(_analysis.ResolveBaseType(owner)?.Base ?? owner, parts[1]);
             case ColorColorCalls.StaticMember.Value or ColorColorCalls.StaticMember.Constructor:
                 return new Symbol.BuiltIn(parts[0] + "." + parts[1]);
@@ -6416,7 +6426,7 @@ internal sealed partial class HirTyping
                 ? Reader.Synthesize(new IdentifierExpr(head, new SourceLocation(0, 0)), at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
                 : null)
             ?? (env.TryGetValue(head, out var bound) ? BindingType(bound)
-                : site is { } here && here.Types.TryGetValue(head, out var declared) ? _analysis.BindType(declared)
+                : site is { } here && here.BoundTypes.TryGetValue(head, out var declared) ? declared
                 : null);
         for (var i = 1; i < path.Parts.Count && owner is not null; i++)
         {
@@ -6460,7 +6470,7 @@ internal sealed partial class HirTyping
                     at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
                 : null;
             var headType = env.TryGetValue(head, out var headSymbol) ? BindingType(headSymbol)
-                : site is { } declaredAt && declaredAt.Types.TryGetValue(head, out var declaredHead) ? _analysis.BindType(declaredHead)
+                : site is { } declaredAt && declaredAt.BoundTypes.TryGetValue(head, out var declaredHead) ? declaredHead
                 : null;
             if (owner is null && headType is not null)
             {
@@ -6644,7 +6654,7 @@ internal sealed partial class HirTyping
             || slot is null || _analysis.VariantDomainOf(slot, InjectionScope) is not { } domain || !domain.Declares(name))
             return null;
         var variant = new Symbol.Variant(_analysis.ResolveBaseType(slot)?.Base ?? slot, name);
-        var fits = _analysis.BindType(member) is { } memberType
+        var fits = member.Bind(_analysis) is { } memberType
             && _analysis.ResolveBaseType(memberType)?.Base is { } memberBase
             && ModuleAnalysis.SameType(memberBase, variant.Owner);
         return (variant, fits);

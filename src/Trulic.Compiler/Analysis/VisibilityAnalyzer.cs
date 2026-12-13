@@ -229,7 +229,7 @@ internal static class VisibilityAnalyzer
             if (next.Identity is BoundTypeIdentity.Declared declared
                 && string.Equals(declared.ModuleName, module.Name, StringComparison.Ordinal)
                 && IsHidden(module, declared.Name, ReferenceKind.Type, v => v == Visibility.Private))
-                yield return (declared.Name, next.Type.Location);
+                yield return (declared.Name, next.Location);
             for (var i = next.TypeArguments.Count - 1; i >= 0; i--)
                 pending.Push(next.TypeArguments[i]);
         }

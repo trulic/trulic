@@ -95,7 +95,7 @@ internal static class ConstantListJoin
         && right.Identity is BoundTypeIdentity.BuiltIn { Name: var to }
         && ConversionLattice.IsNumeric(from) && ConversionLattice.IsNumeric(to)
         && ConversionLattice.NumericJoin(from, to) is { } common
-            ? BoundType.Made(common, new BoundTypeIdentity.BuiltIn(common), [], left.Type.Location)
+            ? BoundType.Made(common, new BoundTypeIdentity.BuiltIn(common), [], left.Location)
             : null;
 
     private static BoundType Fill(Shape shape, SourceLocation location, ModuleAnalysis analysis) => shape switch

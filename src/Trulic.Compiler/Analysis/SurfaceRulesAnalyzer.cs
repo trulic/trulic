@@ -623,7 +623,7 @@ internal static class SurfaceRulesAnalyzer
         {
             if (analysis.DomainsOfModule(module.Name) is not { } visible) return null;
             var scope = analysis.VariantInjectionScope();
-            var caseName = UnionCases.NameOf(type.Type);
+            var caseName = UnionCases.NameOf(type.Name);
             var holders = visible.Domains
                 .Where(c => c.DeclaringModule is { } declaring && !visible.IsForeignPrivate(c) && !c.IsError && holds(c)
                     && c.TypeCaseOf(caseName) is not null

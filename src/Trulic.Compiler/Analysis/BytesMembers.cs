@@ -89,7 +89,7 @@ public static class BytesMembers
     private static void Record(ExpressionRoot root, ModuleAnalysis analysis, Dictionary<Site, Found> sites)
     {
         foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
-            Record(site.Node, site.Scope, site.Types, analysis, sites);
+            Record(site.Node, site.Scope, site.Types, site.BoundTypes, analysis, sites);
     }
 
     internal readonly record struct Found(
@@ -149,6 +149,7 @@ public static class BytesMembers
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         Dictionary<Site, Found> sites)
     {
@@ -156,29 +157,29 @@ public static class BytesMembers
         {
             case CallExpr call when AsMemberPath(call.Target, scope) is { } callPath:
                 Add(new Site(call.Location, call.End), callPath, call.Arguments.Count, called: true,
-                    scope, types, analysis, sites);
+                    scope, types, boundTypes, analysis, sites);
                 if (call.Target is QualifiedIdentifierExpr { Parts.Count: > 2 } calledPath)
                 {
                     foreach (var (index, segment) in PathSegments(calledPath, scope))
                     {
                         if (index == calledPath.Parts.Count - 1) break;
                         Add(new Site(calledPath.Location, calledPath.End, index), segment, 0,
-                            called: false, scope, types, analysis, sites);
+                            called: false, scope, types, boundTypes, analysis, sites);
                     }
                 }
                 return;
             case QualifiedIdentifierExpr { Parts.Count: > 2 } longer:
                 foreach (var (index, segment) in PathSegments(longer, scope))
                     Add(new Site(longer.Location, longer.End, index), segment, 0,
-                        called: false, scope, types, analysis, sites);
+                        called: false, scope, types, boundTypes, analysis, sites);
                 return;
             case QualifiedIdentifierExpr qualified when AsMemberPath(qualified, scope) is { } path:
                 Add(new Site(qualified.Location, qualified.End), path, 0, called: false,
-                    scope, types, analysis, sites);
+                    scope, types, boundTypes, analysis, sites);
                 return;
             case MemberAccessExpr access:
                 Add(new Site(access.Location, access.End), access, 0, called: false,
-                    scope, types, analysis, sites);
+                    scope, types, boundTypes, analysis, sites);
                 return;
         }
     }
@@ -190,13 +191,14 @@ public static class BytesMembers
         bool called,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         Dictionary<Site, Found> sites)
     {
         if (!IntrinsicMemberCalls.IsReserved(access.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(access.MemberName)) return;
         if (called && TemporalMembers.CallNames.Contains(access.MemberName)) return;
-        var declared = HirReader.After.Read(access.Object, scope, types, null, analysis);
+        var declared = HirReader.After.Read(access.Object, scope, types, boundTypes, analysis);
         var resolved = declared is null ? null : analysis.ResolveBaseType(declared);
         if (resolved?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Bytes" }) return;
         var hops = resolved.AliasHops;

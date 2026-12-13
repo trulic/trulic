@@ -63,7 +63,7 @@ internal static class PayloadCaseConstruction
     }
 
     internal static Func<AstNode, string?> TableUnionOf(BoundModule hir) => node =>
-        hir.TypeOf(node) is { TypeArguments.Count: 0 } type ? hir.Analysis.BaseTypeName(type.Type) : null;
+        hir.TypeOf(node) is { TypeArguments.Count: 0 } type ? hir.Analysis.BaseTypeName(type) : null;
 
     internal static Func<AstNode, bool> CallsOf(ModuleAnalysis analysis) => TransitionTargets.CallsBy(analysis);
 }

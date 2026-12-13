@@ -1858,7 +1858,7 @@ public class UndefinedReferenceAnalyzerTests
         var analysis = ModuleAnalysis.Build(module, [module]);
         var site = Assert.Single(Trulic.Compiler.Hir.HirReader.After.Collect(
             root, analysis, node => node is CallExpr));
-        Assert.Equal("Marked", site.Types["V"].Name);
+        Assert.Equal("Marked", site.BoundTypes["V"].Name.Head);
     }
 
     [Fact]

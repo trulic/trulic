@@ -276,14 +276,14 @@ internal sealed class BoundFacts
             || _lambdaParameters.TryGetAt((lambda), out type);
     }
 
-    internal void RecordLetScope(SourceLocation let, string name, TypeRef? type) => _letScopes[(let, name)] = type;
+    internal void RecordLetScope(SourceLocation let, string name, ScopeType? type) => _letScopes[(let, name)] = type;
 
-    internal bool TryGetLetScope(SourceLocation let, string name, out TypeRef? type)
+    internal bool TryGetLetScope(SourceLocation let, string name, out ScopeType? type)
     {
         return _letScopes.TryGetValue((let, name), out type);
     }
 
-    private readonly Dictionary<(SourceLocation, string), TypeRef?> _letScopes = new();
+    private readonly Dictionary<(SourceLocation, string), ScopeType?> _letScopes = new();
 
     internal void RecordType(AstNode node, BoundType? type)
     {

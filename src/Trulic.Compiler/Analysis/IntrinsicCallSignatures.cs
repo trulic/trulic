@@ -332,8 +332,8 @@ internal static class IntrinsicCallSignatures
         };
         if (!matches) return null;
         var element = list?[0]
-            ?? (map is not null ? MapEntry.Of(map[0], map[1], receiver.Type.Location, analysis) : null)
-            ?? (text ? analysis.BuiltInType("String", receiver.Type.Location) : null);
+            ?? (map is not null ? MapEntry.Of(map[0], map[1], receiver.Location, analysis) : null)
+            ?? (text ? analysis.BuiltInType("String", receiver.Location) : null);
         return new ResolvedBoundCollectionReceiver(
             receiver, resolved.Base, resolved.AliasHops,
             element, map?[0], map?[1]);

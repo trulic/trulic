@@ -91,7 +91,7 @@ internal static class ResultFlow
         {
             var layers = containers.Split(Separator, System.StringSplitOptions.RemoveEmptyEntries);
             for (var i = layers.Length - 1; i >= 0; i--)
-                type = analysis.BuiltInType(layers[i], [type], type.Type.Location);
+                type = analysis.BuiltInType(layers[i], [type], type.Location);
             return type;
         }
     }

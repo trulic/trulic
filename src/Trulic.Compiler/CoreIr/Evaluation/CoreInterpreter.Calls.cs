@@ -927,7 +927,7 @@ internal sealed partial class CoreInterpreter
         for (var i = 0; i < union.TypeCases.Count; i++)
         {
             if (union.TypeCases[i] is { } caseType && ValueIs(value, caseType, union.Module.Analysis, at))
-                return new EvaluatedTypeUnion(union.Key, union.Name, union.FullName, i, UnionCases.NameOf(caseType.Type), value);
+                return new EvaluatedTypeUnion(union.Key, union.Name, union.FullName, i, UnionCases.NameOf(caseType.Name), value);
         }
         throw Refuse(at, $"a {Kind(value)} that is no type case of {union.Key}");
     }

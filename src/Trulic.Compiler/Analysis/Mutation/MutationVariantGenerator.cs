@@ -530,7 +530,7 @@ internal static class MutationVariantGenerator
         Context ctx, MatchExpr match, BoundSite site, string targetFqn)
     {
         foreach (var branch in HirReader.After.BranchResults(
-            match, site.Scope, site.Types, ctx.Analysis))
+            match, site.Scope, site.Types, site.BoundTypes, ctx.Analysis))
         {
             var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
             AddEnumerableValueStep(

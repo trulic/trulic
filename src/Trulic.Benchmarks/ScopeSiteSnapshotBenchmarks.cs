@@ -97,7 +97,7 @@ public class ScopeSiteSnapshotBenchmarks
             {
                 var type = name == "input" ? root.Types![name]
                     : declarations[int.Parse(name[5..], System.Globalization.CultureInfo.InvariantCulture)].TypeAnnotation;
-                if (!ReferenceEquals(site.Types[name], type) || !ReferenceEquals(site.BoundTypes[name].Type, type)
+                if (!ReferenceEquals(site.Types[name], type) || type is null || site.BoundTypes[name].Location != type.Location
                     || site.BoundTypes[name] is not
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" }, TypeArguments.Count: 0,
                       Name: { Head: "Integer", Arguments.Count: 0 } })

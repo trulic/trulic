@@ -44,7 +44,7 @@ internal static class BuiltInHeadedQualifiedNames
             if (node is CallExpr { Target: QualifiedIdentifierExpr target } && ReferenceEquals(child, target)
                 && ColorColorCalls.TwoReadings(
                     target,
-                    enclosing.Types.TryGetValue(target.Parts[0], out var headType) ? headType : null,
+                    ScopeType.In(target.Parts[0], enclosing.Types, enclosing.BoundTypes),
                     analysis) != ColorColorCalls.StaticMember.None)
                 continue;
             Walk(child, enclosing, byNode, analysis, sites);

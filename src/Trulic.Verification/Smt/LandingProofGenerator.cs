@@ -1105,18 +1105,18 @@ internal static partial class LandingProofGenerator
         private bool IsInput(string name) =>
             !_rebound.Contains(name) && (_root.Scope.ContainsKey(name) || (_root.Types?.ContainsKey(name) ?? false));
 
-        private TypeRef? TypeAt(BoundSite site, string name)
+        private ScopeType? TypeAt(BoundSite site, string name)
         {
-            if (site.Types.TryGetValue(name, out var type))
+            if (ScopeType.In(name, site.Types, site.BoundTypes) is { } type)
                 return type;
             if (!IsInput(name) || !_root.Scope.TryGetValue(name, out var typeName))
                 return null;
             var at = typeName.LastIndexOf(".Variants.", StringComparison.Ordinal);
             var spelled = at >= 0 ? typeName[(at + ".Variants.".Length)..] : typeName;
-            return TypeRef.Simple(spelled, _root.Node.Location);
+            return ScopeType.Of(TypeRef.Simple(spelled, _root.Node.Location));
         }
 
-        private (Expr Term, List<BoolExpr> Facts)? TermFor(BoundSite site, string name, TypeRef type)
+        private (Expr Term, List<BoolExpr> Facts)? TermFor(BoundSite site, string name, ScopeType type)
         {
             var bound = BoundAt(site, name);
             if (site.BindingInitializers.TryGetValue(name, out var initializer))
@@ -1137,7 +1137,7 @@ internal static partial class LandingProofGenerator
         private static BoundType? BoundAt(BoundSite site, string name) =>
             site.BoundTypes.TryGetValue(name, out var bound) ? bound : null;
 
-        private string BaseTypeName(TypeRef type, BoundType? bound) =>
+        private string BaseTypeName(ScopeType type, BoundType? bound) =>
             bound is not null && _hir.Analysis.ResolveBaseType(bound)?.Base.Identity is { } identity
                 ? identity switch
                 {
@@ -1147,7 +1147,7 @@ internal static partial class LandingProofGenerator
                 }
                 : BaseTypeName(type);
 
-        private string BaseTypeName(TypeRef type)
+        private string BaseTypeName(ScopeType type)
         {
             try
             {
@@ -1155,11 +1155,11 @@ internal static partial class LandingProofGenerator
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
-                return type.Name;
+                return type.Head;
             }
         }
 
-        private (Expr Term, List<BoolExpr> Facts)? Bind(string name, TypeRef type, BoundType? bound = null)
+        private (Expr Term, List<BoolExpr> Facts)? Bind(string name, ScopeType type, BoundType? bound = null)
         {
             Expr input;
             string baseName;
@@ -1212,11 +1212,11 @@ internal static partial class LandingProofGenerator
             return (input, facts);
         }
 
-        private BoundType? TryBind(TypeRef type)
+        private BoundType? TryBind(ScopeType type)
         {
             try
             {
-                return _hir.Analysis.BindType(type);
+                return type.Bind(_hir.Analysis);
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {

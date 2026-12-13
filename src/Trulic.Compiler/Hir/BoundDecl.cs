@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
@@ -243,7 +244,7 @@ internal sealed record BoundForall(
 /// <summary>A <c>forall</c> binder. <see cref="Declared"/> is its type as written or inherited from the parameter of the
 /// same name; <see cref="Type"/> is that type bound, or the one type its uses give it. <see cref="UsedAtTwoTypes"/>
 /// holds when its uses give it two types that are not one.</summary>
-internal sealed record BoundForallBinding(AstNode Syntax, string Name, TypeRef? Declared, BoundType? Type, bool UsedAtTwoTypes)
+internal sealed record BoundForallBinding(AstNode Syntax, string Name, ScopeType? Declared, BoundType? Type, bool UsedAtTwoTypes)
     : BoundNode(Syntax)
 {
     public ForallBinding Written => (ForallBinding)Syntax;

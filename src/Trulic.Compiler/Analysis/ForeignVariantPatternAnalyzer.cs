@@ -187,7 +187,7 @@ public static class ForeignVariantPatternAnalyzer
             case MatchExpr match when analysis.HandlingOf(match) is { } handling:
             {
                 var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
-                var success = analysis.BindType(handling.Success);
+                var success = handling.SuccessType(analysis);
                 var successUnion = success is null ? null : analysis.VariantDomainOf(success, injectionScope);
                 foreach (var arm in match.Arms)
                 {

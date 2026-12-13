@@ -15,6 +15,10 @@ internal static class ForallBindingTypes
         ForallBinding binding, Func<string, TypeRef?> inheritedType) =>
         binding.Type ?? inheritedType(binding.Name);
 
-    internal static TypeRef? Resolved(ForallBinding binding, BoundFacts typed) =>
-        binding.Type ?? typed.TypeOf(binding)?.Type;
+    /// <summary>The type <paramref name="binding"/> ranges over: the type written for it, or the one its uses give
+    /// it.</summary>
+    internal static ScopeType? Resolved(ForallBinding binding, BoundFacts typed) =>
+        binding.Type is { } written ? ScopeType.Of(written)
+        : typed.TypeOf(binding) is { } used ? ScopeType.Of(used)
+        : null;
 }

@@ -172,12 +172,14 @@ internal static class RejectionSites
             return null;
 
         domains = owners;
+        var success = TypeRef.Simple(plan.AliasType.Name.Head, plan.AliasType.Location);
         var parts = owners.Select(domain => new RejectionHandling(
-            plan.AliasType.Type,
+            success,
             TypeRef.Simple(domain.Name, call.Location),
             domain.DeclaringModule,
             domain.EffectiveVariants.Select(v => v.Name).ToList())
         {
+            SuccessBound = plan.AliasType,
             ErrorsNamespace = emittedNamespaceOf?.Invoke(domain.DeclaringModule),
         }).ToList();
         if (parts.Count == 1)
@@ -189,11 +191,12 @@ internal static class RejectionSites
             DeclaringModule = declaration.Module.Name,
         };
         return new RejectionHandling(
-            plan.AliasType.Type,
+            success,
             TypeRef.Simple(alias.Name + ".CreateRejection", call.Location),
             declaration.Module.Name,
             merged.EffectiveVariants.Select(v => v.Name).ToList())
         {
+            SuccessBound = plan.AliasType,
             ErrorsNamespace = emittedNamespaceOf?.Invoke(declaration.Module.Name),
             Owners = parts,
         };
@@ -417,7 +420,7 @@ internal static class RejectionSites
 
     private static bool IsTheSuccess(ModuleAnalysis analysis, RejectionHandling handling, BoundType bound, BoundType? renamed)
     {
-        if (analysis.BindType(handling.Success) is not { } success)
+        if (handling.SuccessType(analysis) is not { } success)
             return false;
         var successBase = analysis.ResolveBaseType(success)?.Base ?? success;
         return bound.Identity == success.Identity

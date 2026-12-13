@@ -868,15 +868,27 @@ internal sealed class ModuleAnalysis
     {
         IdentifierExpr id =>
             AliasCall(target, binders) is { } alias
-                ? [new ParamDecl("value", alias.ParameterType.Type, [], target.Location)]
+                ? [AliasParameter(alias, target.Location)]
                 : _callParameterSlots.TryGetValue(id.Name, out var bare) ? bare : null,
         QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
             AliasCall(target, binders) is { } alias
-                ? [new ParamDecl("value", alias.ParameterType.Type, [], target.Location)]
+                ? [AliasParameter(alias, target.Location)]
                 : _callParameterSlots.TryGetValue(string.Join(".", q.Parts), out var qualified)
                     ? qualified : null,
         _ => null,
     };
+
+    // Temporary (#1651): ParamDecl still holds a type node. A reader that binds the slot takes
+    // CallParameterTypes, which gives the alias's parameter bound.
+    private static ParamDecl AliasParameter(BoundAliasCall alias, SourceLocation location) =>
+        new("value", alias.ParameterType.Name.SpelledAt(alias.ParameterType.Location), [], location);
+
+    /// <summary>The type of each parameter a call of <paramref name="target"/> fills, as
+    /// <see cref="CallParameterSlots"/> lists them: an alias call's parameter bound, or each written slot.</summary>
+    public IReadOnlyList<Binding.ScopeType?>? CallParameterTypes(AstNode target, ISet<string>? binders = null) =>
+        AliasCall(target, binders) is { } alias
+            ? [Binding.ScopeType.Of(alias.ParameterType)]
+            : CallParameterSlots(target, binders)?.Select(slot => slot is null ? null : Binding.ScopeType.Of(slot.Type)).ToList();
 
     internal BoundAliasCall? AliasCall(AstNode target, ISet<string>? binders = null)
     {
@@ -1400,11 +1412,39 @@ internal sealed class ModuleAnalysis
         return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring, _module);
     }
 
-    public IReadOnlyList<FieldDecl>? ConstructFields(TypeRef written)
+    /// <summary>The fields a construct spelled <paramref name="written"/> assigns. A field whose type the
+    /// construct's type arguments instantiate carries a type node spelled as the instance, which
+    /// <see cref="ConstructFieldSlots"/> gives bound.</summary>
+    public IReadOnlyList<FieldDecl>? ConstructFields(TypeRef written) =>
+        ConstructFieldSlots(written)?.Select(slot => slot.Type switch
+        {
+            Binding.ScopeType.Bound { Type: var member } =>
+                // Temporary (#1651): FieldDecl still holds a type node.
+                slot.Field with { Type = member.Name.SpelledAt(member.Location) },
+            _ => slot.Field,
+        }).ToList();
+
+    /// <summary>The names of the fields a construct of <paramref name="type"/> assigns, as
+    /// <see cref="ConstructFields"/> lists them for its spelling.</summary>
+    public IEnumerable<string>? ConstructFieldNames(BoundType type)
+    {
+        if (LocalConstructVariant(type.Name.Head.Split('.')) is { } variant)
+            return variant.Fields.Select(field => field.Name);
+        return DeclarationOf(type)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields.Select(field => field.Name),
+            EntityDecl entity => entity.Fields.Select(field => field.Name),
+            _ => null,
+        };
+    }
+
+    /// <summary>The fields a construct spelled <paramref name="written"/> assigns, each with the type its slot
+    /// has: the field's written type, or the member type the construct's type arguments instantiate.</summary>
+    public IReadOnlyList<(FieldDecl Field, Binding.ScopeType Type)>? ConstructFieldSlots(TypeRef written)
     {
         var parts = written.Name.Split('.');
         if (LocalConstructVariant(parts) is { } variant)
-            return variant.Fields;
+            return [.. variant.Fields.Select(field => (field, Binding.ScopeType.Of(field.Type)))];
         if (ConstructType(written) is not { } bound)
             return null;
         var fields = DeclarationOf(bound)?.Declaration switch
@@ -1413,9 +1453,10 @@ internal sealed class ModuleAnalysis
             EntityDecl entity => entity.Fields,
             _ => null,
         };
-        return fields?.Select(field => MemberTypeOf(bound, field.Name) is { } member
-            ? field with { Type = member.Type }
-            : field).ToList();
+        return fields?.Select(field => (field, MemberTypeOf(bound, field.Name) is { } member
+                && !member.Name.Equals(TypeName.Of(field.Type))
+            ? Binding.ScopeType.Of(member)
+            : Binding.ScopeType.Of(field.Type))).ToList();
     }
 
     private UnionVariant? LocalConstructVariant(string[] parts)
@@ -1721,16 +1762,18 @@ internal sealed class ModuleAnalysis
             return DeclaringModuleOf(resolved) is { } owner && BindType(caseType, owner) is { } bound
                 ? BoundTypeOrigins.Through(Instantiated(bound, resolved), resolved)
                 : null;
-        return Remember(BoundTypeOrigins.Derived(resolved.Respelled(
+        return BoundTypeOrigins.Derived(resolved.Respelled(
             $"{resolved.Name.Head}.{caseName}",
-            new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName)), resolved));
+            new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName)), resolved);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Part of the analysis surface its readers call; it no longer reads the analysis's state (#1651).")]
     internal BoundType? UnionOfCase(BoundType type) =>
         type.Identity is BoundTypeIdentity.Case @case
-            ? Remember(BoundTypeOrigins.Derived(type.Respelled(
+            ? BoundTypeOrigins.Derived(type.Respelled(
                 @case.UnionName,
-                new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName)), type))
+                new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName)), type)
             : null;
 
     public bool DeclaresMember(BoundType type, string memberName) =>
@@ -1758,7 +1801,7 @@ internal sealed class ModuleAnalysis
         if (declaration is null
             && resolved.Base.Identity is BoundTypeIdentity.BuiltIn timeType
             && TemporalMembers.Of(timeType.Name, memberName) is { Arity: 0 } component)
-            return BuiltInType(component.Result, resolved.Base.Type.Location);
+            return BuiltInType(component.Result, resolved.Base.Location);
         if (declaration is null) return null;
         var (fields, typeParameters) = declaration.Declaration switch
         {
@@ -1795,16 +1838,22 @@ internal sealed class ModuleAnalysis
         _ => null,
     };
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Part of the analysis surface its readers call; it no longer reads the analysis's state (#1651).")]
     public BoundType BuiltInType(string name, SourceLocation location) =>
-        Remember(BoundType.Made(name, new BoundTypeIdentity.BuiltIn(name), [], location));
+        BoundType.Made(name, new BoundTypeIdentity.BuiltIn(name), [], location);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Part of the analysis surface its readers call; it no longer reads the analysis's state (#1651).")]
     public BoundType BuiltInType(
         string name, IReadOnlyList<BoundType> arguments, SourceLocation location) =>
-        Remember(BoundType.Made(name, new BoundTypeIdentity.BuiltIn(name), arguments, location));
+        BoundType.Made(name, new BoundTypeIdentity.BuiltIn(name), arguments, location);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Part of the analysis surface its readers call; it no longer reads the analysis's state (#1651).")]
     public BoundType Relocate(BoundType type, SourceLocation location) =>
-        Remember(BoundTypeOrigins.Derived(
-            BoundType.Made(type.Name.Head, type.Identity, type.TypeArguments, location), type));
+        BoundTypeOrigins.Derived(
+            BoundType.Made(type.Name.Head, type.Identity, type.TypeArguments, location), type);
 
     public ResolvedBoundType? ResolveBaseType(BoundType type) =>
         WalkAliases(type) is { Base: { } baseType } walk
@@ -2604,6 +2653,17 @@ internal sealed class ModuleAnalysis
     public string BaseTypeName(string typeName, int maxDepth = 32) =>
         BaseTypeName(TypeRef.Simple(typeName), maxDepth);
 
+    /// <summary>The spelling of the head <paramref name="type"/> rests on once every alias layer is left.</summary>
+    public string BaseTypeName(BoundType type) =>
+        ResolveBaseType(type) is { } resolved ? resolved.Base.Name.Head : type.Name.Head;
+
+    public string BaseTypeName(Binding.ScopeType type) => type switch
+    {
+        Binding.ScopeType.Written { Type: var written } => BaseTypeName(written),
+        Binding.ScopeType.Bound { Type: var bound } => BaseTypeName(bound),
+        _ => throw new InvalidOperationException(),
+    };
+
     private ModuleDecl ScopeOf(TypeRef type) =>
         _typeScopes.TryGetValue(type, out var scope) ? scope : _module;
 
@@ -2611,7 +2671,7 @@ internal sealed class ModuleAnalysis
     {
         if (_boundTypes.TryGetValue(type, out var existing)) return existing;
         if (_typeParameters.TryGetValue(type, out var typeParameter))
-            return Remember(BoundType.Of(type, typeParameter, Array.Empty<BoundType>()));
+            return Remember(type, BoundType.Of(type, typeParameter, Array.Empty<BoundType>()));
 
         var ownership = VariantDomains.ResolveTypeOwnership(scope, type.Name, _moduleLookup, qualifiedFrom);
         var declaring = ownership.Declaring;
@@ -2638,13 +2698,15 @@ internal sealed class ModuleAnalysis
             if (bound is null) return null;
             arguments.Add(bound);
         }
-        return Remember(BoundTypeOrigins.Record(BoundType.Of(type, identity, arguments), ownership));
+        return Remember(type, BoundTypeOrigins.Record(BoundType.Of(type, identity, arguments), ownership));
     }
 
-    private BoundType Remember(BoundType type)
+    /// <summary>Keeps <paramref name="bound"/> as the type the written node <paramref name="written"/> binds to,
+    /// so binding the node again gives the same type.</summary>
+    private BoundType Remember(TypeRef written, BoundType bound)
     {
-        _boundTypes[type.Type] = type;
-        return type;
+        _boundTypes[written] = bound;
+        return bound;
     }
 
     private BoundType SubstituteTypeParameters(
@@ -2658,15 +2720,15 @@ internal sealed class ModuleAnalysis
             && string.Equals(parameter.DeclarationName, declarationName, StringComparison.Ordinal)
             && substitutions.TryGetValue(parameter.Name, out var replacement))
         {
-            return Relocate(replacement, type.Type.Location);
+            return Relocate(replacement, type.Location);
         }
         if (type.TypeArguments.Count == 0) return type;
         var arguments = type.TypeArguments
             .Select(argument => SubstituteTypeParameters(
                 argument, moduleName, declarationName, substitutions))
             .ToList();
-        return Remember(BoundTypeOrigins.Derived(
-            BoundType.Made(type.Name.Head, type.Identity, arguments, type.Type.Location), type));
+        return BoundTypeOrigins.Derived(
+            BoundType.Made(type.Name.Head, type.Identity, arguments, type.Location), type);
     }
 
     private static bool SameIdentity(BoundType left, BoundType right)

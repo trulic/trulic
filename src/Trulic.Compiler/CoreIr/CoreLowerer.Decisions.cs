@@ -47,7 +47,7 @@ internal sealed partial class CoreLowerer
     }
 
     private CoreHandling HandlingOf(RejectionHandling handling) => new(
-        _analysis.BindType(handling.Success),
+        handling.SuccessType(_analysis),
         _analysis.BindTypeIn(handling.Errors, handling.ErrorsModule) ?? _analysis.BindType(handling.Errors),
         [.. handling.Kinds], handling.SubjectEmits,
         handling.Owners is { Count: > 0 } owners ? [.. owners.Select(HandlingOf)] : []);

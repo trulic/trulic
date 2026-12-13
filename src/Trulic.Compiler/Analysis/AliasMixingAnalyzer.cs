@@ -431,7 +431,7 @@ public static class AliasMixingAnalyzer
             return type;
         var arguments = resolved.TypeArguments.Select(argument => Raw(argument, analysis, open)).ToList();
         open.Remove(resolved.Name.Format());
-        return BoundType.Made(resolved.Name.Head, resolved.Identity, arguments, resolved.Type.Location);
+        return BoundType.Made(resolved.Name.Head, resolved.Identity, arguments, resolved.Location);
     }
 
     /// <summary>The help of a value converted to an alias it is not: the

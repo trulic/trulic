@@ -31,15 +31,21 @@ internal static class ReceiverResolution
 
     internal static bool ResolvesOnReceiver(
         FunctionDecl function, TypeRef receiverType, IReadOnlyList<TypeRef> receiverTraits,
+        Naming.EmitContext emitContext) =>
+        ResolvesOnReceiver(function, TypeName.Of(receiverType), receiverTraits, emitContext);
+
+    /// <summary>Whether <paramref name="function"/> resolves on a receiver spelled <paramref name="receiverType"/>.</summary>
+    internal static bool ResolvesOnReceiver(
+        FunctionDecl function, TypeName receiverType, IReadOnlyList<TypeRef> receiverTraits,
         Naming.EmitContext emitContext)
     {
-        if (LowersUfcsCall(function, receiverType))
+        if (LowersUfcsCallee(function) && receiverType.Equals(TypeName.Of(function.Params[0].Type)))
             return true;
         if (function.Kind == FunctionKind.Extern || function.Params.Count == 0)
             return false;
         if (!FunctionSurface.EmitsAsExtensionMethod(function, emitContext))
             return false;
-        if (TypeRef.StructurallyEquals(receiverType, function.Params[0].Type))
+        if (receiverType.Equals(TypeName.Of(function.Params[0].Type)))
             return true;
         foreach (var trait in receiverTraits)
             if (TypeRef.StructurallyEquals(trait, function.Params[0].Type))

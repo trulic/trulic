@@ -104,7 +104,7 @@ internal sealed partial class HirReader
 
         if (node is MatchExpr or TableExpr)
         {
-            var branchSites = BranchResults(node, scope, types, analysis);
+            var branchSites = BranchResults(node, scope, types, boundTypes, analysis);
             var expected = node is MatchExpr match ? match.Arms.Count : ((TableExpr)node).Rows.Count;
             if (branchSites.Count != expected) return null;
             var candidates = new List<BoundType>(branchSites.Count);
@@ -512,6 +512,9 @@ internal sealed partial class HirReader
     internal static string ScopeName(TypeRef type, ModuleAnalysis analysis) =>
         analysis.BindType(type) is { } bound ? ScopeName(bound) : type.Name;
 
+    internal static string ScopeName(ScopeType type, ModuleAnalysis analysis) =>
+        type.Bind(analysis) is { } bound ? ScopeName(bound) : type.Head;
+
     internal static bool OpenContainer(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" or "Set" or "Result" }, TypeArguments.Count: 0 };
 
@@ -653,7 +656,7 @@ internal sealed partial class HirReader
         var lambdaScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         lambdaScope[lambda.Parameter] = ScopeName(parameterType);
         var lambdaTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaTypes[lambda.Parameter] = parameterType.Type;
+        lambdaTypes.Remove(lambda.Parameter);
         var lambdaBoundTypes = boundTypes?.ToDictionary(
             pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
             ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
@@ -707,7 +710,7 @@ internal sealed partial class HirReader
         var outerScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         outerScope[outer.Parameter] = ScopeName(accumulator);
         var outerTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        outerTypes[outer.Parameter] = accumulator.Type;
+        outerTypes.Remove(outer.Parameter);
         var outerBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
             ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
         outerBound[outer.Parameter] = accumulator;
@@ -764,7 +767,7 @@ internal sealed partial class HirReader
         foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
         {
             callbackScope[name] = ScopeName(type);
-            callbackTypes[name] = type.Type;
+            callbackTypes.Remove(name);
             callbackBound[name] = type;
         }
         var callbackBinders = binders is null
@@ -780,16 +783,6 @@ internal sealed partial class HirReader
         IReadOnlyDictionary<string, BoundType> BoundTypes,
         ISet<string>? Binders);
 
-    public IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
-        CallExpr call,
-        int argumentIndex,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        ModuleAnalysis analysis) =>
-        CollectionLambdaParameterBoundTypes(call, argumentIndex, scope, types, null, analysis)
-            .Select(type => type?.Type)
-            .ToList();
-
     public IReadOnlyList<BoundType?> CollectionLambdaParameterBoundTypes(
         CallExpr call,
         int argumentIndex,
@@ -798,7 +791,7 @@ internal sealed partial class HirReader
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
-        var member = ResolveMemberPath(call.Target, scope, types, analysis);
+        var member = ResolveMemberPath(call.Target, scope, types, boundTypes, analysis);
         if (member is null) return Array.Empty<BoundType?>();
         var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
         if (contract is null
@@ -838,6 +831,7 @@ internal sealed partial class HirReader
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
         if (node is MemberAccessExpr member) return member;
@@ -845,7 +839,7 @@ internal sealed partial class HirReader
         AstNode receiver = path.Parts.Count == 2
             ? new IdentifierExpr(path.Parts[0], path.Location)
             : path.Prefix(path.Parts.Count - 1);
-        return Read(receiver, scope, types, null, analysis) is null
+        return Read(receiver, scope, types, boundTypes, analysis) is null
             ? null
             : new MemberAccessExpr(receiver, path.Parts[^1], path.Location)
             {
@@ -1142,9 +1136,10 @@ internal sealed partial class HirReader
 
     internal BoundType? SubjectUnionTheNameMisses(
         AstNode subject, string? owner, IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types, ModuleAnalysis analysis, ISet<string>? binders)
+        IReadOnlyDictionary<string, TypeRef> types, IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis, ISet<string>? binders)
     {
-        if ((Read(subject, scope, types, null, analysis, binders) ?? VariantReferenceOf(subject, scope, analysis))
+        if ((Read(subject, scope, types, boundTypes, analysis, binders) ?? VariantReferenceOf(subject, scope, analysis))
                 is not { } bound
             || analysis.ResolveBaseType(bound)?.Base is not { Identity: BoundTypeIdentity.Declared } union
             || owner is not null && analysis.BindType(TypeRef.Simple(owner)) is { } named
@@ -1522,7 +1517,7 @@ internal sealed partial class HirReader
         if (declared is not null) return analysis.IsTypeParameter(declared) ? null : declared.Name;
         if (analysis.BindType(TypeRef.Simple(objType)) is { } owner
             && (analysis.MemberTypeOf(owner, member) ?? AliasValue(owner, member, analysis)) is { } held)
-            return NameHereAt(held, held.Type.Location, analysis);
+            return NameHereAt(held, held.Location, analysis);
         var component = TemporalMembers.Of(analysis.BaseTypeName(objType), member);
         return component is null ? null : Synthesised(component.Value.Result, analysis);
     }
@@ -1586,22 +1581,23 @@ internal sealed partial class HirReader
         return DeclaredName(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
     }
 
-    public TypeRef? InferLetTypeRef(
+    /// <summary>The type <paramref name="let"/> gives its name: its annotation as written, or the type its value
+    /// reads at.</summary>
+    public ScopeType? InferLetScopeType(
         LetStatement let,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
-        if (let.TypeAnnotation is not null) return let.TypeAnnotation;
-        if (HoldsDivisionOrRounding(let.Value))
-        {
-            return ArithmeticResult(let.Value, BuiltInBaseOfParts(let.Value, scope, types, null, analysis, null))
+        if (let.TypeAnnotation is not null) return ScopeType.Of(let.TypeAnnotation);
+        var inferred = HoldsDivisionOrRounding(let.Value)
+            ? ArithmeticResult(let.Value, BuiltInBaseOfParts(let.Value, scope, types, boundTypes, analysis, null))
                 is { } builtIn
-                ? analysis.BuiltInType(builtIn, let.Value.Location)?.Type
-                : null;
-        }
-        return Read(
-            PeelValueAccess(let.Value, scope, analysis), scope, types, null, analysis)?.Type;
+                ? analysis.BuiltInType(builtIn, let.Value.Location)
+                : null
+            : Read(PeelValueAccess(let.Value, scope, analysis), scope, types, boundTypes, analysis);
+        return inferred is null ? null : ScopeType.Of(inferred);
     }
 
     internal Func<AstNode, string?> BuiltInBaseOfParts(
@@ -1694,7 +1690,7 @@ internal sealed partial class HirReader
 
     public static Dictionary<string, string> ExtendWithArmBindings(
         RejectionHandling? handled, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
-        string? subjectOwner, TypeRef? subjectType, BoundType? subjectUnion = null)
+        string? subjectOwner, ScopeType? subjectType, BoundType? subjectUnion = null)
     {
         if (handled is not { } handling)
             return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType, subjectUnion);
@@ -1702,7 +1698,7 @@ internal sealed partial class HirReader
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
         {
-            armScope[value.Name] = ScopeName(handling.Success, analysis);
+            armScope[value.Name] = ScopeName(handling.SuccessScopeType, analysis);
             return armScope;
         }
         foreach (var (name, type) in KindPayloadBindings(arm.Pattern, handling, analysis))
@@ -1713,19 +1709,19 @@ internal sealed partial class HirReader
         return armScope;
     }
 
-    public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
-        RejectionHandling? handled, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
+    public static IEnumerable<(string Name, ScopeType Type)> ArmBindingTypes(
+        RejectionHandling? handled, MatchArm arm, ScopeType? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
         BoundType? subjectUnion = null)
     {
         if (handled is not { } handling)
-            return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis, subjectUnion);
+            return ArmBindingTypes(arm.Pattern, subjectType, subjectOwner, analysis, subjectUnion);
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
-            return [(value.Name, handling.Success)];
+            return [(value.Name, handling.SuccessScopeType)];
         return analysis is null
             ? []
             : KindPayloadBindings(arm.Pattern, handling, analysis)
                 .Where(binding => binding.Type is not null)
-                .Select(binding => (binding.Name, binding.Type!));
+                .Select(binding => (binding.Name, ScopeType.Of(binding.Type!)));
     }
 
     internal static IEnumerable<(string Name, TypeRef? Type)> KindPayloadBindings(
@@ -1754,15 +1750,15 @@ internal sealed partial class HirReader
 
     public static Dictionary<string, string> ExtendWithArmBindings(
         AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
-        string? subjectOwner = null, TypeRef? subjectType = null, BoundType? subjectUnion = null)
+        string? subjectOwner = null, ScopeType? subjectType = null, BoundType? subjectUnion = null)
     {
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var byTypeRef = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
-        foreach (var (name, type) in ArmBindingTypeRefs(
+        var byType = new Dictionary<string, ScopeType>(System.StringComparer.Ordinal);
+        foreach (var (name, type) in ArmBindingTypes(
                      pattern, subjectType, subjectOwner, analysis, subjectUnion))
-            byTypeRef[name] = type;
+            byType[name] = type;
 
         var spelledOwner = WrittenOwners.PatternOwnerSpelling(pattern, analysis);
         var owner = spelledOwner ?? subjectOwner;
@@ -1780,7 +1776,7 @@ internal sealed partial class HirReader
         void Bind(string name, string? declaredType)
         {
             if (name == "_") return;
-            if (declaredType is null && byTypeRef.TryGetValue(name, out var typed))
+            if (declaredType is null && byType.TryGetValue(name, out var typed))
                 declaredType = ScopeName(typed, analysis);
             if (declaredType is not null) armScope[name] = declaredType;
             else armScope.Remove(name);
@@ -1796,8 +1792,8 @@ internal sealed partial class HirReader
         return armScope;
     }
 
-    public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
-        AstNode pattern, TypeRef? subjectType,
+    public static IEnumerable<(string Name, ScopeType Type)> ArmBindingTypes(
+        AstNode pattern, ScopeType? subjectType,
         string? subjectOwner = null, ModuleAnalysis? analysis = null, BoundType? subjectUnion = null)
     {
         if (subjectType is not null)
@@ -1808,31 +1804,28 @@ internal sealed partial class HirReader
                     yield return (id.Name, subjectType);
                     yield break;
                 case BindingPattern binding:
-                    foreach (var inner in ArmBindingTypeRefs(binding.Case, subjectType, subjectOwner, analysis, subjectUnion))
+                    foreach (var inner in ArmBindingTypes(binding.Case, subjectType, subjectOwner, analysis, subjectUnion))
                         yield return inner;
                     if (binding.Case is IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr
                         or ConstructExpr { Bare: true })
                         yield return (binding.Name.Name, subjectType);
                     yield break;
-                case SomeExpr some when subjectType is { Name: "Option", TypeArgs.Count: 1 }:
-                    foreach (var inner in ArmBindingTypeRefs(
-                                 some.Value, subjectType.TypeArgs[0],
-                                 subjectType.TypeArgs[0].Name, analysis))
+                case SomeExpr some when SpelledArguments(subjectType, "Option", 1) is [var held]:
+                    foreach (var inner in ArmBindingTypes(some.Value, held, held.Head, analysis))
                         yield return inner;
                     yield break;
-                case CallExpr call when subjectType is { Name: "Result", TypeArgs.Count: 2 }:
+                case CallExpr call when SpelledArguments(subjectType, "Result", 2) is [var ok, var error]:
                 {
                     var resultVariant = MatchArmSubsumption.VariantName(call);
                     var payload = resultVariant switch
                     {
-                        "Ok" => subjectType.TypeArgs[0],
-                        "Error" => subjectType.TypeArgs[1],
+                        "Ok" => ok,
+                        "Error" => error,
                         _ => null,
                     };
                     if (payload is not null && call.Arguments.Count == 1)
                     {
-                        foreach (var inner in ArmBindingTypeRefs(
-                                     call.Arguments[0], payload, payload.Name, analysis))
+                        foreach (var inner in ArmBindingTypes(call.Arguments[0], payload, payload.Head, analysis))
                             yield return inner;
                     }
                     yield break;
@@ -1851,7 +1844,7 @@ internal sealed partial class HirReader
                 var field = position.Field is not null
                     ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, System.StringComparison.Ordinal))
                     : position.Positional >= 0 && position.Positional < payload.Count ? payload[position.Positional] : null;
-                if (field is not null) yield return (position.Name, field.Type);
+                if (field is not null) yield return (position.Name, ScopeType.Of(field.Type));
             }
             yield break;
         }
@@ -1865,9 +1858,22 @@ internal sealed partial class HirReader
                 : position.Positional >= 0
                     ? analysis.VariantPayloadTypeRef(owner, variant, position.Positional)
                     : null;
-            if (type is not null) yield return (position.Name, type);
+            if (type is not null) yield return (position.Name, ScopeType.Of(type));
         }
     }
+
+    /// <summary>The type arguments of <paramref name="type"/> when it is spelled <paramref name="head"/> with
+    /// <paramref name="arity"/> of them, each as the scope holds it; otherwise null.</summary>
+    private static ScopeType[]? SpelledArguments(ScopeType type, string head, int arity) => type switch
+    {
+        ScopeType.Written { Type: var written }
+            when written.Name == head && written.TypeArgs.Count == arity =>
+            [.. written.TypeArgs.Select(ScopeType.Of)],
+        ScopeType.Bound { Type: var bound }
+            when bound.Name.Head == head && bound.Name.Arguments.Count == arity && bound.TypeArguments.Count == arity =>
+            [.. bound.TypeArguments.Select(ScopeType.Of)],
+        _ => null,
+    };
 
     public readonly record struct ArmBindingPosition(string Name, int Positional, string? Field);
 

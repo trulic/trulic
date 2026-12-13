@@ -185,7 +185,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
 
         if (result.Outcome == ProofDischargeEngine.Outcome.Failed
             && original.Params.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type, analysis))
-            && EquivalenceWitness.Values(original.Params.Select(p => (p.Name, p.Type)), analysis, result.Witness).Values is null)
+            && EquivalenceWitness.Values(original.Params.Select(p => (p.Name, Trulic.Compiler.Analysis.Binding.ScopeType.Of(p.Type))), analysis, result.Witness).Values is null)
             return Refused("the full exact Rational witness could not be read");
 
         return result.Outcome switch
@@ -256,7 +256,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         WitnessModel? witness)
     {
         var (arguments, complete) = EquivalenceWitness.Values(
-            original.Params.Select(p => (p.Name, p.Type)), analysis, witness);
+            original.Params.Select(p => (p.Name, Trulic.Compiler.Analysis.Binding.ScopeType.Of(p.Type))), analysis, witness);
         if (arguments is null) return EquivalenceAssessment.Disproved();
         return EquivalenceAssessment.Disproved(EquivalenceWitness.Describe(original, analysis, arguments))
             with { Arguments = arguments, ArgumentsComplete = complete };
