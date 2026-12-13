@@ -103,15 +103,25 @@ public static class ParserEmitter
     }
 
     /// <summary>The parser members of <paramref name="decl"/>, a declaration of the module <paramref name="registry"/>
-    /// emits.</summary>
+    /// emits. A declaration of any other module is refused: the registry's typed IR cannot describe it, and a
+    /// declaration of the same name there is another type.</summary>
     public static string? EmitMembers(
         Ast.AstNode decl,
         Registry registry,
-        IReadOnlyDictionary<string, string>? genericParameterNames = null) =>
-        LogicHasher.DeclName(decl) is { } name
-        && registry.Session.Core?.Source.Declaration<BoundDecl>(name) is { } declared
-            ? EmitMembers(declared, registry, genericParameterNames)
-            : null;
+        IReadOnlyDictionary<string, string>? genericParameterNames = null)
+    {
+        if (registry.Session.Core?.Source is not { } source)
+            return null;
+        var name = LogicHasher.DeclName(decl);
+        var declared = source.Declarations.FirstOrDefault(d => ReferenceEquals(d.Syntax, decl))
+            ?? (name is not null && source.Syntax.Declarations.Any(d => ReferenceEquals(d, decl))
+                ? source.Declaration<BoundDecl>(name)
+                : null);
+        if (declared is null)
+            throw new ArgumentException(
+                $"'{name}' is not a declaration of {source.Syntax.Name}, the module the parser registry emits.", nameof(decl));
+        return EmitMembers(declared, registry, genericParameterNames);
+    }
 
     internal static string? EmitMembers(
         BoundDecl decl,
