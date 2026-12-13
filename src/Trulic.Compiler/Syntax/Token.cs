@@ -130,6 +130,13 @@ public enum TokenKind
 public sealed record Token(
     TokenKind Kind, string Value, int Line, int Column, int EndLine, int EndColumn)
 {
+    /// <summary>The offset in the source of the token's first character.</summary>
+    public int Start { get; init; }
+
+    /// <summary>The offset in the source just past the token's last character. A token covers
+    /// <c>[Start, End)</c>; text between two tokens is trivia.</summary>
+    public int End { get; init; }
+
     public static readonly Dictionary<string, TokenKind> Keywords = new()
     {
         // Keywords

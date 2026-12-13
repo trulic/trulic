@@ -1,0 +1,338 @@
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Tests.Testing;
+
+namespace Trulic.Compiler.Tests.Syntax;
+
+/// <summary>The lossless tree: every input prints back byte for byte, every token sits where the lexer put
+/// it, and a valid module's tree holds its declarations, statements, expressions, and patterns as distinct
+/// kinds with its comments attached to tokens.</summary>
+public class SyntaxTreeTests
+{
+    [Fact]
+    public void Every_corpus_source_prints_back_exactly()
+    {
+        var failures = new List<string>();
+        foreach (var (name, source) in Corpus())
+        {
+            var tree = SyntaxTree.Parse(source);
+            if (tree.Root.ToFullString() != source)
+                failures.Add(name);
+        }
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void A_source_with_a_token_deleted_or_cut_short_prints_back_exactly()
+    {
+        var failures = new List<string>();
+        var cases = 0;
+        foreach (var (name, source) in Corpus())
+        {
+            var tokens = Lexer.Tokenize(source).Tokens;
+            var step = Math.Max(1, tokens.Count / 24);
+            for (var i = 0; i < tokens.Count - 1; i += step)
+            {
+                var token = tokens[i];
+                var deleted = source.Remove(token.Start, token.End - token.Start);
+                var cut = source.Substring(0, token.End);
+                foreach (var variant in new[] { deleted, cut })
+                {
+                    cases++;
+                    if (SyntaxTree.Parse(variant).Root.ToFullString() != variant)
+                        failures.Add($"{name} @ token {i} ({token.Kind})");
+                }
+            }
+        }
+        Assert.True(cases > 1000, $"only {cases} perturbed sources");
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void Every_token_has_the_lexers_line_and_column()
+    {
+        var failures = new List<string>();
+        foreach (var (name, source) in Corpus())
+        {
+            var lexed = Lexer.Tokenize(source).Tokens;
+            var tree = SyntaxTree.Parse(source).Root.DescendantTokens().ToList();
+            if (tree.Count != lexed.Count)
+            {
+                failures.Add($"{name}: {tree.Count} tree tokens, {lexed.Count} lexed");
+                continue;
+            }
+            for (var i = 0; i < lexed.Count; i++)
+            {
+                var location = tree[i].Location;
+                if (tree[i].Kind != lexed[i].Kind || location.Line != lexed[i].Line || location.Column != lexed[i].Column)
+                {
+                    failures.Add($"{name}: token {i} {tree[i].Kind} at {location.Line}:{location.Column}, lexed {lexed[i].Kind} at {lexed[i].Line}:{lexed[i].Column}");
+                    break;
+                }
+            }
+        }
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void A_valid_source_has_no_error_node_or_skipped_text()
+    {
+        var failures = new List<string>();
+        var valid = 0;
+        foreach (var (name, source) in Corpus())
+        {
+            var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+            if (module is null)
+                continue;
+            valid++;
+            if (tree.Root.DescendantNodes().Any(n => n.Kind == SyntaxKind.Error))
+                failures.Add($"{name}: error node");
+            else if (tree.Root.DescendantTokens().SelectMany(t => t.LeadingTrivia.Concat(t.TrailingTrivia))
+                .Any(t => t.Kind == SyntaxTriviaKind.SkippedText))
+                failures.Add($"{name}: skipped text");
+        }
+        Assert.True(valid > 200, $"only {valid} valid sources");
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void A_valid_modules_declarations_are_the_module_nodes_children_in_order()
+    {
+        var failures = new List<string>();
+        foreach (var (name, source) in Corpus())
+        {
+            var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+            if (module is null)
+                continue;
+            var moduleNode = Assert.Single(tree.Root.ChildNodes(), n => n.Kind == SyntaxKind.Module);
+            var written = moduleNode.ChildNodes().Where(n => n.Kind.ToString().EndsWith("Declaration", StringComparison.Ordinal))
+                .Select(n => n.Kind).ToList();
+            var parsed = module.Declarations.Select(DeclarationKind).ToList();
+            if (!written.SequenceEqual(parsed))
+                failures.Add($"{name}: tree [{string.Join(", ", written)}], module [{string.Join(", ", parsed)}]");
+        }
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void Comments_and_blank_lines_belong_to_the_tokens_around_them()
+    {
+        var tree = SyntaxTree.Parse("""
+            module M // the module
+
+            // a pure function
+            pure F(x: Integer): Integer {
+              return x; /* the input */
+            }
+            """.Replace("\r\n", "\n"));
+
+        var tokens = tree.Root.DescendantTokens().ToList();
+        string Trivia(IReadOnlyList<SyntaxTrivia> trivia) =>
+            string.Join("|", trivia.Select(t => $"{t.Kind}:{t.Text.Replace("\n", "\\n")}"));
+
+        var name = tokens.Single(t => t.Value == "M");
+        Assert.Equal("Whitespace: |LineComment:// the module", Trivia(name.TrailingTrivia));
+        var pure = tokens.Single(t => t.Kind == TokenKind.Pure);
+        Assert.Equal("EndOfLine:\\n|LineComment:// a pure function|EndOfLine:\\n", Trivia(pure.LeadingTrivia));
+        var semicolon = tokens.Single(t => t.Kind == TokenKind.Semicolon);
+        Assert.Equal("Whitespace: |BlockComment:/* the input */", Trivia(semicolon.TrailingTrivia));
+        Assert.Equal(SyntaxKind.ReturnStatement, semicolon.Parent!.Kind);
+    }
+
+    [Fact]
+    public void Patterns_statements_and_expressions_are_distinct_kinds()
+    {
+        var tree = SyntaxTree.Parse("""
+            module M
+
+            union Shape {
+              Circle(Radius: Integer),
+              Square(Side: Integer),
+            }
+
+            pure Area(s: Shape): Integer {
+              let n = 1;
+              return match s {
+                Circle c => c.Radius * 3,
+                Square(side) when side > n => side,
+                _ => 0,
+              };
+            }
+            """.Replace("\r\n", "\n"));
+
+        var function = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.FunctionDeclaration);
+        var body = function.ChildNodes().Single(n => n.Kind == SyntaxKind.Block);
+        Assert.Equal("""
+            Block
+              LBrace {
+              Newline \n
+              LetStatement
+                Let let
+                Identifier n
+                Equals =
+                LiteralExpression
+                  IntegerLiteral 1
+                Semicolon ;
+              Newline \n
+              ReturnStatement
+                Return return
+                MatchExpression
+                  Match match
+                  NameExpression
+                    Identifier s
+                  LBrace {
+                  Newline \n
+                  MatchArm
+                    BoundCasePattern
+                      CasePattern
+                        TypeIdentifier Circle
+                      Identifier c
+                    Arrow =>
+                    ExpressionStatement
+                      BinaryExpression
+                        MemberAccessExpression
+                          NameExpression
+                            Identifier c
+                          Dot .
+                          TypeIdentifier Radius
+                        Star *
+                        LiteralExpression
+                          IntegerLiteral 3
+                  Comma ,
+                  Newline \n
+                  MatchArm
+                    CasePayloadPattern
+                      CasePattern
+                        TypeIdentifier Square
+                      ArgumentList
+                        LParen (
+                        NamePattern
+                          Identifier side
+                        RParen )
+                    GuardClause
+                      When when
+                      BinaryExpression
+                        NameExpression
+                          Identifier side
+                        GreaterThan >
+                        NameExpression
+                          Identifier n
+                    Arrow =>
+                    ExpressionStatement
+                      NameExpression
+                        Identifier side
+                  Comma ,
+                  Newline \n
+                  MatchArm
+                    WildcardPattern
+                      Underscore _
+                    Arrow =>
+                    ExpressionStatement
+                      LiteralExpression
+                        IntegerLiteral 0
+                  Comma ,
+                  Newline \n
+                  RBrace }
+                Semicolon ;
+              Newline \n
+              RBrace }
+
+            """.Replace("\r\n", "\n"), body.Dump());
+    }
+
+    [Fact]
+    public void A_doc_comment_and_a_rationale_are_nodes_of_their_own()
+    {
+        var tree = SyntaxTree.Parse("""
+            module M
+
+            rationale {
+              Why the module exists.
+            }
+
+            /// An order.
+            /// Two lines.
+            shape Order {
+              Id: String
+            }
+            """.Replace("\r\n", "\n"));
+
+        var module = tree.Root.ChildNodes().Single();
+        var rationale = module.ChildNodes().Single(n => n.Kind == SyntaxKind.Rationale);
+        Assert.Equal([TokenKind.Rationale, TokenKind.LBrace, TokenKind.RationaleText, TokenKind.RBrace],
+            rationale.ChildTokens().Select(t => t.Kind));
+        var shape = module.ChildNodes().Single(n => n.Kind == SyntaxKind.ShapeDeclaration);
+        var doc = shape.ChildNodes().First();
+        Assert.Equal(SyntaxKind.DocComment, doc.Kind);
+        Assert.Equal(["/// An order.", "/// Two lines."],
+            doc.ChildTokens().Where(t => t.Kind == TokenKind.DocComment).Select(t => t.Text));
+    }
+
+    [Fact]
+    public void A_parse_error_leaves_an_error_node_and_the_tree_spells_the_source()
+    {
+        const string source = "module M\n\nshape A {\n  Id String\n}\n\npure F(): Integer { return 1 }\n";
+        var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(source);
+
+        Assert.Null(module);
+        Assert.NotEmpty(diagnostics);
+        Assert.Equal(source, tree.Root.ToFullString());
+        Assert.Contains(tree.Root.DescendantNodes(), n => n.Kind == SyntaxKind.Error);
+        Assert.Contains(tree.Root.DescendantNodes(), n => n.Kind == SyntaxKind.FunctionDeclaration);
+    }
+
+    [Fact]
+    public void Characters_the_lexer_drops_are_skipped_text()
+    {
+        const string source = "module M\n\npure F(): Integer { return 1 € 0x; }\n";
+        var tree = SyntaxTree.Parse(source);
+
+        Assert.Equal(source, tree.Root.ToFullString());
+        var skipped = tree.Root.DescendantTokens()
+            .SelectMany(t => t.LeadingTrivia.Concat(t.TrailingTrivia))
+            .Where(t => t.Kind == SyntaxTriviaKind.SkippedText)
+            .Select(t => t.Text);
+        Assert.Equal(["€", "0x"], skipped);
+    }
+
+    private static SyntaxKind DeclarationKind(AstNode declaration) => declaration switch
+    {
+        TypeAliasDecl => SyntaxKind.TypeAliasDeclaration,
+        TraitDecl => SyntaxKind.TraitDeclaration,
+        UnionDecl => SyntaxKind.UnionDeclaration,
+        EnumDecl => SyntaxKind.EnumDeclaration,
+        ErrorDecl => SyntaxKind.ErrorDeclaration,
+        ShapeDecl => SyntaxKind.ShapeDeclaration,
+        EntityDecl => SyntaxKind.EntityDeclaration,
+        FunctionDecl => SyntaxKind.FunctionDeclaration,
+        TagDecl => SyntaxKind.TagDeclaration,
+        ProjectionDecl => SyntaxKind.ProjectionDeclaration,
+        _ => throw new InvalidOperationException(declaration.GetType().Name),
+    };
+
+    /// <summary>Every <c>.trulic</c> file in the repository and every Trulic snippet in its Markdown.</summary>
+    private static IEnumerable<(string Name, string Source)> Corpus()
+    {
+        var root = GoldenFile.RepoRoot();
+        var skip = new[] { "bin", "obj", "node_modules", "artifacts", ".git" };
+        bool Included(string path) =>
+            !Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar).Any(skip.Contains);
+
+        foreach (var file in Directory.EnumerateFiles(root, "*.trulic", SearchOption.AllDirectories)
+                     .Where(Included).OrderBy(f => f, StringComparer.Ordinal))
+            yield return (Path.GetRelativePath(root, file), File.ReadAllText(file));
+
+        var fence = new Regex(@"^```trulic[^\n]*\n(.*?)^```", RegexOptions.Multiline | RegexOptions.Singleline);
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories)
+                     .Where(Included).OrderBy(f => f, StringComparer.Ordinal))
+        {
+            var index = 0;
+            foreach (Match match in fence.Matches(File.ReadAllText(file).Replace("\r\n", "\n")))
+                yield return ($"{Path.GetRelativePath(root, file)}#{index++}", match.Groups[1].Value);
+        }
+    }
+}

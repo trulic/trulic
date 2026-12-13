@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax.Parsing;
 
@@ -7,6 +8,7 @@ public sealed partial class Parser
 
     internal Block ParseBlockInternal()
     {
+        using var node = Node(SyntaxKind.Block);
         var loc = Loc;
         Expect(TokenKind.LBrace, "to open the block");
         SkipNewlines();
@@ -15,6 +17,7 @@ public sealed partial class Parser
         while (Kind != TokenKind.RBrace && Kind != TokenKind.Eof)
         {
             var before = _pos;
+            var depth = TreeDepth;
             try
             {
                 statements.Add(ParseBlockItem());
@@ -23,9 +26,7 @@ public sealed partial class Parser
             {
                 if (_speculationDepth > 0)
                     throw;
-                SyncToStatement();
-                if (_pos == before)
-                    Advance(); // guarantee progress
+                Recover(depth, before, SyncToStatement);
             }
             SkipNewlines();
         }
@@ -72,6 +73,7 @@ public sealed partial class Parser
         ExpectTerminator(TokenKind.Semicolon,
             ContextForSemicolon(statement),
             help: "add a semicolon");
+        _cst?.AbsorbTrailingToken();
 
         return statement;
     }
@@ -122,6 +124,7 @@ public sealed partial class Parser
 
     private LetStatement ParseLetStatement()
     {
+        using var node = Node(SyntaxKind.LetStatement);
         var loc = Loc;
         Advance(); // let
 
@@ -144,6 +147,7 @@ public sealed partial class Parser
 
     private ReturnStatement ParseReturnStatement()
     {
+        using var node = Node(SyntaxKind.ReturnStatement);
         var loc = Loc;
         Advance(); // return
         var value = ParseExpr();
@@ -152,6 +156,7 @@ public sealed partial class Parser
 
     private RejectStatement ParseRejectStatement()
     {
+        using var node = Node(SyntaxKind.RejectStatement);
         var loc = Loc;
         Advance(); // reject
         var error = ParseExpr();
@@ -160,6 +165,7 @@ public sealed partial class Parser
 
     private EmitStatement ParseEmitStatement()
     {
+        using var node = Node(SyntaxKind.EmitStatement);
         var loc = Loc;
         Advance(); // emit
         var evt = ParseExpr();
@@ -168,6 +174,7 @@ public sealed partial class Parser
 
     private ExprStatement ParseExpressionStatement()
     {
+        using var node = Node(SyntaxKind.ExpressionStatement);
         var loc = Loc;
         var expression = ParseExpr();
         return Spanned(new ExprStatement(expression, loc));
@@ -184,6 +191,7 @@ public sealed partial class Parser
 
     private IfStatement ParseIfStatement()
     {
+        using var node = Node(SyntaxKind.IfStatement);
         var loc = Loc;
         Advance(); // if
 
@@ -195,10 +203,11 @@ public sealed partial class Parser
         var thenBlock = ParseBlockInternal();
 
         Block? elseBlock = null;
-        var saved = _pos;
+        var saved = Mark();
         SkipNewlines();
         if (Kind == TokenKind.Else)
         {
+            using var elseClause = Node(SyntaxKind.ElseClause);
             Advance();
             ExpectElseBranch();
             if (Kind == TokenKind.If)
@@ -213,7 +222,7 @@ public sealed partial class Parser
         }
         else
         {
-            _pos = saved;
+            Reset(saved);
         }
 
         return Spanned(new IfStatement(condition, thenBlock, elseBlock, loc));
