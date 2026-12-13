@@ -76,11 +76,12 @@ public static partial class DocSystemBuilder
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();
-        foreach (var module in modules)
+        foreach (var module in context.Hir)
             built.Add(BuildModule(context, module, diagnostics));
 
-        built = Relationships(modules, built, context.HirOf);
-        var compiled = modules;
+        built = Relationships(context.Hir, built, context.HirOfDeclaring);
+        var compiled = context.Hir;
+        var pages = context.Hir;
         List<DocModule> linked = [];
         if (documented is not null)
         {
@@ -105,7 +106,7 @@ public static partial class DocSystemBuilder
             linked = [.. built.Where(m => !documented.Contains(m.Name) && Links(m.Name)).Select(Pruned)];
             built = [.. built.Where(m => documented.Contains(m.Name)).Select(Pruned)];
             diagnostics.RemoveAll(d => !documented.Contains(d.Module));
-            modules = [.. modules.Where(m => documented.Contains(m.Name))];
+            pages = [.. pages.Where(m => documented.Contains(m.Name))];
         }
         var system = new DocSystem(
             DocSystem.ArtifactVersion,
@@ -113,9 +114,9 @@ public static partial class DocSystemBuilder
             context.Run.Evidence?.Total(),
             built,
             ReferenceIndex(built),
-            [.. GovernanceViews.BuildRequirements(modules, module => context.EnteredOf(module)).Select(entry => Requirement(entry, built))],
+            [.. GovernanceViews.BuildRequirements(pages, module => TransitionTargets.EnteredCasesOf(module.Analysis)).Select(entry => Requirement(entry, built))],
             // A tag a referenced project declares still propagates through this project's functions.
-            [.. GovernanceViews.BuildTagGovernance(modules, compiled).Select(TagGovernance)],
+            [.. GovernanceViews.BuildTagGovernance(pages, compiled).Select(TagGovernance)],
             context.Config.Trackers);
         return new DocBuild(system, diagnostics) { Linked = linked };
     }
@@ -138,92 +139,123 @@ public static partial class DocSystemBuilder
             : HirBinder.Bind(modules);
     }
 
-    private sealed class Context(
-        IReadOnlyList<ModuleDecl> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
-        IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run)
+    private sealed class Context
     {
-        public IReadOnlyList<ModuleDecl> Modules { get; } = modules;
+        private readonly IReadOnlyList<ModuleDecl> _modules;
+        private readonly Dictionary<ModuleDecl, BoundModule> _hirOf;
 
-        public IReadOnlyDictionary<string, int> Complexities { get; } = complexities;
-        public TrulicProjectConfig Config { get; } = config;
-        public DocRunFacts Run { get; } = run;
-        public DocInferredTypes Inferred { get; } = inferred;
-
-        public ExternTaintAnalyzer ExternTaint { get; } = ExternTaintAnalyzer.Analyze(modules);
-
-        public HashSet<(string Module, string Name)> Injected { get; } = ExternContracts.InjectedErrors(modules);
-
-        public HashSet<string> RedactingTagNames { get; } = DocRedaction.CollectRedactingTagNames(modules);
-
-        public DocTaggedFields TaggedFields { get; } = DocTaggedFields.Of(modules, DocRedaction.CollectRedactingTagNames(modules));
-
-        public Func<AstNode, string?> RejectionErrors { get; } = inferred.RejectionErrors(modules);
-
-        public HashSet<string> RedactingFunctions { get; } = RedactingReturns(modules, DocRedaction.CollectRedactingTagNames(modules));
-
-        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = ModuleVisibility.BuildModuleLookup(modules);
-
-        private readonly Dictionary<AstNode, BoundModule> _hirOf = HirByModule(modules, hir);
-
-        /// <summary>The typed IR of <paramref name="module"/> over this build's modules, which every page, trust entry
-        /// and relationship of the build reads.</summary>
-        public BoundModule HirOf(ModuleDecl module) =>
-            _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBinder.Bind(module, Modules);
-
-        /// <summary>The state each transition arrow of <paramref name="module"/> enters, as its typing reads it.</summary>
-        public TransitionTargets.EnteredCases EnteredOf(ModuleDecl module) => TransitionTargets.EnteredCasesOf(HirOf(module).Analysis);
-
-        private static Dictionary<AstNode, BoundModule> HirByModule(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<BoundModule> hir)
+        public Context(
+            IReadOnlyList<ModuleDecl> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
+            IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run)
         {
-            var byModule = new Dictionary<AstNode, BoundModule>(ByReference.Instance);
+            _modules = modules;
+            _hirOf = new Dictionary<ModuleDecl, BoundModule>(ModuleIdentity.Instance);
             for (var i = 0; i < modules.Count; i++)
-                if (!byModule.ContainsKey(modules[i]))
-                    byModule[modules[i]] = hir[i];
-            return byModule;
+                if (!_hirOf.ContainsKey(modules[i]))
+                    _hirOf[modules[i]] = hir[i];
+            Hir = [.. modules.Select(module => _hirOf[module])];
+            Complexities = complexities;
+            Config = config;
+            Run = run;
+            Inferred = inferred;
+            ExternTaint = ExternTaintAnalyzer.Analyze(modules);
+            RedactingTagNames = DocRedaction.CollectRedactingTagNames(Hir);
+            TaggedFields = DocTaggedFields.Of(Hir, RedactingTagNames);
+            RejectionErrors = inferred.RejectionErrors(Hir);
+            RedactingFunctions = RedactingReturns(Hir, RedactingTagNames);
+            ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
+        }
+
+        /// <summary>The typed IR of each module of the build, in its order, which every page, trust entry and
+        /// relationship of the build reads.</summary>
+        public IReadOnlyList<BoundModule> Hir { get; }
+
+        public IReadOnlyDictionary<string, int> Complexities { get; }
+        public TrulicProjectConfig Config { get; }
+        public DocRunFacts Run { get; }
+        public DocInferredTypes Inferred { get; }
+
+        public ExternTaintAnalyzer ExternTaint { get; }
+
+        public HashSet<string> RedactingTagNames { get; }
+
+        public DocTaggedFields TaggedFields { get; }
+
+        public Func<BoundExpr, string?> RejectionErrors { get; }
+
+        public HashSet<string> RedactingFunctions { get; }
+
+        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; }
+
+        /// <summary>The typed IR of the module that declares <paramref name="declaration"/>, bound over this build's
+        /// modules when the build holds no such module.</summary>
+        public BoundModule HirOfDeclaring(BoundTypeDeclaration declaration) => HirOf(declaration.Module);
+
+        private BoundModule HirOf(ModuleDecl module) =>
+            _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBinder.Bind(module, _modules);
+
+        /// <summary>The union a <c>transitions</c> block over a field of <paramref name="owner"/> moves, as the module
+        /// that declares it binds it.</summary>
+        public (BoundTypeDeclaration Declaration, BoundUnionDecl Union)? GovernedUnion(BoundRecordDecl owner, BoundModule module) =>
+            TransitionSurface.GovernedUnion(owner, module.Syntax, ModuleLookup) is { } governed
+            && HirOfDeclaring(governed).Node(governed.Declaration) is BoundUnionDecl union
+                ? (governed, union)
+                : null;
+
+        private sealed class ModuleIdentity : IEqualityComparer<ModuleDecl>
+        {
+            public static readonly ModuleIdentity Instance = new();
+            public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
+            public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
     }
 
-    private sealed class ModuleScope(Context context, ModuleDecl module, BoundModule hir)
+    private sealed class ModuleScope(Context context, BoundModule hir)
     {
         public Context Context { get; } = context;
-        public ModuleDecl Module { get; } = module;
         public BoundModule Hir { get; } = hir;
         public ModuleAnalysis Analysis => Hir.Analysis;
-        public string Name => Module.Name;
+        public string Name => Hir.Name;
 
-        public Dictionary<AstNode, List<Diagnostic>> Diagnostics { get; } = new(ByReference.Instance);
+        public Dictionary<BoundDecl, List<Diagnostic>> Diagnostics { get; } = new(SameSyntax.Instance);
 
-        public List<Diagnostic> DiagnosticsOf(AstNode declaration)
+        public List<Diagnostic> DiagnosticsOf(BoundDecl declaration)
         {
             if (!Diagnostics.TryGetValue(declaration, out var list))
                 Diagnostics[declaration] = list = [];
             return list;
         }
 
-        public string? TypeOf(AstNode value) => Context.Inferred.TypeOf(Name, value);
+        public string? TypeOf(BoundExpr value) => Context.Inferred.TypeOf(Name, value);
 
-        public string? InferredOf(AstNode value) => Context.Inferred.InferredOf(Name, value);
+        public string? InferredOf(BoundExpr value) => Context.Inferred.InferredOf(Name, value);
 
         public string TargetOf(string declaration) => Name.Length == 0 ? declaration : Name + "." + declaration;
-
-        public List<int>? ProtectedArguments(CallExpr call) =>
-            DocRowDisclosure.ProtectedArguments(call, Analysis, Context.RedactingTagNames);
     }
 
-    private static DocModule BuildModule(Context context, ModuleDecl module, List<DocDiagnostic> diagnostics)
+    private static DocModule BuildModule(Context context, BoundModule module, List<DocDiagnostic> diagnostics)
     {
-        var scope = new ModuleScope(context, module, context.HirOf(module));
+        var scope = new ModuleScope(context, module);
         var run = context.Run;
         var evidence = run.Evidence;
         var declarations = module.Declarations;
 
         // What the page calls each transition and fact owner on its declaration (#1382).
-        var transitionNames = TransitionOwners.Of(module).ToDictionary(owner => owner.Target, owner => owner.Command is { } command
-            ? owner.Block.Entries.Count(entry => entry.Name == command.Name) > 1
-                ? $"{command.Name}({string.Join(", ", command.Params.Select(p => $"{p.Name}: {p.Type.Format()}"))})"
-                : command.Name
-            : owner.Facts!.Union.Format(), StringComparer.Ordinal);
-        var owners = DocOutcomeOwners.Of(module, scope.Analysis).Select(owner =>
+        var transitionNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var declaration in declarations)
+        {
+            if (((declaration as BoundRecordDecl)?.Transitions ?? (declaration as BoundUnionDecl)?.Transitions) is not { } block)
+                continue;
+            var host = module.Name + "." + declaration.Name;
+            foreach (var command in block.Entries)
+                transitionNames.Add(block.CommandTarget(host, command), block.Entries.Count(entry => entry.Name == command.Name) > 1
+                    ? $"{command.Name}({string.Join(", ", command.Parameters.Select(p => $"{p.Name}: {p.Type.Spelling}"))})"
+                    : command.Name);
+            foreach (var group in block.Handles)
+                transitionNames.Add(BoundTransitions.FactTarget(host, group), group.Union.Spelling);
+        }
+        // Outcome owners and obligations are still read from the written module (#1651).
+        var owners = DocOutcomeOwners.Of(module.Syntax, scope.Analysis).Select(owner =>
         {
             var figures = run.OwnerFigures is not null && run.OwnerFigures.TryGetValue(owner.Target, out var measured) ? measured : null;
             return new DocOutcomeOwner(
@@ -238,7 +270,7 @@ public static partial class DocSystemBuilder
         }).ToList();
 
         var emitNamespace = EmitNamespaceResolver.Resolve(scope.Hir, context.Config);
-        var obligations = DocCallerCredit.ObligationsOf(module, scope.Analysis, run.CallerCredit);
+        var obligations = DocCallerCredit.ObligationsOf(module.Syntax, scope.Analysis, run.CallerCredit);
 
         var built = new DocModule(
             module.Name,
@@ -247,17 +279,17 @@ public static partial class DocSystemBuilder
             owners,
             string.Equals(emitNamespace, module.Name, StringComparison.Ordinal) ? null : emitNamespace,
             module.ImplPaths.ToList(),
-            module.Rationale?.Text.Trim(),
-            [.. module.Imports.Select(import => new DocImport(import.ModulePath, import.Alias, import.TypeList.ToList()))],
-            [.. declarations.OfType<TagDecl>().Select(tag => Tag(context, tag))],
-            [.. declarations.OfType<TypeAliasDecl>().Select(alias => TypeAlias(scope, alias))],
-            [.. declarations.OfType<TraitDecl>().Select(trait => Trait(context, trait))],
-            [.. declarations.OfType<UnionDecl>().Select(union => Union(scope, union))],
-            [.. declarations.OfType<EnumDecl>().Select(Enum)],
-            [.. declarations.OfType<ErrorDecl>().Select(error => Error(scope, error))],
-            [.. declarations.OfType<ShapeDecl>().Select(shape => Shape(scope, shape))],
-            [.. declarations.OfType<EntityDecl>().Select(entity => Entity(scope, entity))],
-            [.. declarations.OfType<FunctionDecl>().Select(function => Function(
+            module.Rationale?.Trim(),
+            [.. module.Imports.Select(import => new DocImport(import.Module, import.Alias, import.Types.ToList()))],
+            [.. module.DeclarationsOf<BoundTagDecl>().Select(tag => Tag(context, tag))],
+            [.. module.DeclarationsOf<BoundTypeAliasDecl>().Select(alias => TypeAlias(scope, alias))],
+            [.. module.DeclarationsOf<BoundTraitDecl>().Select(trait => Trait(context, trait))],
+            [.. module.DeclarationsOf<BoundUnionDecl>().Select(union => Union(scope, union))],
+            [.. module.DeclarationsOf<BoundEnumDecl>().Select(Enum)],
+            [.. module.DeclarationsOf<BoundErrorDecl>().Select(error => Error(scope, error))],
+            [.. module.DeclarationsOf<BoundShapeDecl>().Select(shape => Shape(scope, shape))],
+            [.. module.DeclarationsOf<BoundEntityDecl>().Select(entity => Entity(scope, entity))],
+            [.. module.DeclarationsOf<BoundFunctionDecl>().Select(function => Function(
                 scope, function, obligations.TryGetValue(function.Name, out var owed) ? owed : null))],
             TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
@@ -267,27 +299,20 @@ public static partial class DocSystemBuilder
         foreach (var isPrivate in new[] { false, true })
             foreach (var kind in isPrivate ? PageKinds : PublicPageKinds)
                 foreach (var declaration in declarations.Where(d => d.GetType() == kind
-                             && (VisibilityRules.Of(d) == Visibility.Private) == isPrivate))
+                             && (d.Visibility == Visibility.Private) == isPrivate))
                     if (scope.Diagnostics.TryGetValue(declaration, out var found))
                         diagnostics.AddRange(found.Select(diagnostic => new DocDiagnostic(module.Name, diagnostic)));
 
         return built;
     }
 
-    private sealed class ByReference : IEqualityComparer<AstNode>
-    {
-        public static readonly ByReference Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
-
     private static readonly Type[] PageKinds =
     [
-        typeof(TypeAliasDecl), typeof(TraitDecl), typeof(UnionDecl), typeof(EnumDecl),
-        typeof(ErrorDecl), typeof(ShapeDecl), typeof(EntityDecl), typeof(FunctionDecl),
+        typeof(BoundTypeAliasDecl), typeof(BoundTraitDecl), typeof(BoundUnionDecl), typeof(BoundEnumDecl),
+        typeof(BoundErrorDecl), typeof(BoundShapeDecl), typeof(BoundEntityDecl), typeof(BoundFunctionDecl),
     ];
 
-    private static readonly Type[] PublicPageKinds = [typeof(FunctionDecl), .. PageKinds.Where(kind => kind != typeof(FunctionDecl))];
+    private static readonly Type[] PublicPageKinds = [typeof(BoundFunctionDecl), .. PageKinds.Where(kind => kind != typeof(BoundFunctionDecl))];
 
     private static DocOutcomeOwnerKind OwnerKind(string kind) => kind switch
     {
@@ -306,183 +331,180 @@ public static partial class DocSystemBuilder
         _ => throw new ArgumentOutOfRangeException(nameof(visibility), visibility, "not a visibility"),
     };
 
-    private static string? Docs(DocComment? doc)
+    private static string? Docs(string? doc)
     {
         if (doc is null) return null;
-        var cleaned = DocCommentNormalizer.Normalize(doc.Text);
+        var cleaned = DocCommentNormalizer.Normalize(doc);
         return cleaned.Length == 0 ? null : cleaned;
     }
 
-    private static DocTagUse TagUse(Context context, TagApplication tag) =>
-        new(tag.Name, TrulicExpressionFormatter.FormatTag(context.TaggedFields.Redact(tag)));
+    private static DocTagUse TagUse(Context context, BoundTag tag) => new(tag.Name, context.TaggedFields.Spelled(tag));
 
-    private static List<DocTagUse> TagUses(Context context, IReadOnlyList<TagApplication> tags) =>
+    private static List<DocTagUse> TagUses(Context context, IReadOnlyList<BoundTag> tags) =>
         [.. tags.Select(tag => TagUse(context, tag))];
 
-    private static DocField Field(Context context, FieldDecl field) =>
-        new(field.Name, field.Type.Format(), Docs(field.Doc), TagUses(context, field.Tags));
+    private static DocField Field(Context context, BoundField field) =>
+        new(field.Name, field.Type.Spelling, Docs(field.Doc), TagUses(context, field.Tags));
 
-    private static DocTag Tag(Context context, TagDecl tag) =>
+    private static DocTag Tag(Context context, BoundTagDecl tag) =>
         new(tag.Name, tag.Propagates, tag.Blocks.ToList(), [.. tag.Fields.Select(field => Field(context, field))]);
 
-    private static DocTrait Trait(Context context, TraitDecl trait) =>
+    private static DocTrait Trait(Context context, BoundTraitDecl trait) =>
         new(trait.Name, VisibilityOf(trait.Visibility), Docs(trait.Doc), [.. trait.Fields.Select(field => Field(context, field))]);
 
-    private static DocTypeAlias TypeAlias(ModuleScope scope, TypeAliasDecl alias)
+    private static DocTypeAlias TypeAlias(ModuleScope scope, BoundTypeAliasDecl alias)
     {
         var target = CheckOwners.CheckTarget(scope.Name, alias.Name);
         var diagnostics = scope.DiagnosticsOf(alias);
-        foreach (var block in alias.VerifyBlocks)
+        foreach (var block in alias.Verify)
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
         return new DocTypeAlias(
             alias.Name,
             VisibilityOf(alias.Visibility),
             Docs(alias.Doc),
-            alias.BaseType.Format(),
+            alias.Base.Spelling,
             Checks(scope.Context, alias.Checks, "/types/" + alias.Name, alias.Name),
-            [.. alias.VerifyBlocks.Select(block => Verification(
+            [.. alias.Verify.Select(block => Verification(
                 scope, block, new RowHost(target, alias.Name, VerifyEntryNaming.AliasEntryName, TransitionRows: false), redaction: null, notAllowed: null))]);
     }
 
-    private static DocVariant Variant(Context context, UnionVariant variant, bool injected) =>
+    private static DocVariant Variant(Context context, BoundVariant variant, bool injected) =>
         new(variant.Name, Docs(variant.Doc), [.. variant.Fields.Select(field => Field(context, field))], injected);
 
-    private static DocUnion Union(ModuleScope scope, UnionDecl union)
+    private static DocUnion Union(ModuleScope scope, BoundUnionDecl union)
     {
         var cases = union.TypeCases
-            .Select(typeCase => new DocUnionCase(UnionCases.NameOf(typeCase), DocUnionCaseKind.Type, typeCase.Format(), null, []))
+            .Select(typeCase => new DocUnionCase(typeCase.CaseName, DocUnionCaseKind.Type, typeCase.Spelling, null, []))
             .Concat(union.Variants.Select(variant => new DocUnionCase(
                 variant.Name, DocUnionCaseKind.Inline, null, Docs(variant.Doc), [.. variant.Fields.Select(field => Field(scope.Context, field))])))
             .ToList();
         var (graph, coverage) = union.Transitions is { } transitions
-            ? Transitions(scope, union, transitions, union, "/unions/" + union.Name, scope.TargetOf(union.Name), owner: null)
+            ? Transitions(scope, union, transitions, union, scope.Hir.TypeDeclarationOf(union), "/unions/" + union.Name, scope.TargetOf(union.Name), owner: null)
             : (null, null);
         return new DocUnion(
             union.Name,
             VisibilityOf(union.Visibility),
             Docs(union.Doc),
-            union.TypeParams.ToList(),
+            union.TypeParameters.ToList(),
             [.. union.Variants.Select(variant => Variant(scope.Context, variant, injected: false))],
             cases,
             graph,
             coverage);
     }
 
-    private static DocEnumeration Enum(EnumDecl en) =>
+    private static DocEnumeration Enum(BoundEnumDecl en) =>
         new(en.Name, VisibilityOf(en.Visibility), Docs(en.Doc),
-            [.. en.EffectiveDiscriminants().Select(pair => new DocEnumMember(pair.Member.Name, Docs(pair.Member.Doc), pair.Value, pair.Member.Alias))]);
+            [.. en.Members.Select(member => new DocEnumMember(member.Name, Docs(member.Doc), member.Value, member.Alias))]);
 
-    private static DocError Error(ModuleScope scope, ErrorDecl error)
+    private static DocError Error(ModuleScope scope, BoundErrorDecl error)
     {
         var declared = new HashSet<string>(error.Variants.Select(v => v.Name), StringComparer.Ordinal);
-        var effective = ExternContracts.GetEffectiveErrorVariants(scope.Name, error.Name, error.Variants, scope.Context.Injected);
         return new DocError(
             error.Name,
             VisibilityOf(error.Visibility),
             Docs(error.Doc),
-            [.. effective.Select(variant => Variant(scope.Context, variant, injected: !declared.Contains(variant.Name)))]);
+            [.. scope.Hir.EffectiveVariantsOf(error).Select(variant => Variant(scope.Context, variant, injected: !declared.Contains(variant.Name)))]);
     }
 
-    private static DocShape Shape(ModuleScope scope, ShapeDecl shape)
+    private static DocShape Shape(ModuleScope scope, BoundShapeDecl shape)
     {
         var (graph, coverage) = shape.Transitions is { } transitions
-            ? HostTransitions(scope, shape, transitions, shape.Fields, "/shapes/" + shape.Name, shape.Name)
+            ? HostTransitions(scope, shape, transitions, "/shapes/" + shape.Name)
             : (null, null);
         return new DocShape(
             shape.Name,
             VisibilityOf(shape.Visibility),
             Docs(shape.Doc),
-            shape.TypeParams.ToList(),
-            [.. shape.TraitImpls.Select(t => t.Format())],
+            shape.TypeParameters.ToList(),
+            [.. shape.Traits.Select(t => t.Spelling)],
             TagUses(scope.Context, shape.Tags),
             [.. shape.Fields.Select(field => Field(scope.Context, field))],
             Checks(scope.Context, shape.Checks, "/shapes/" + shape.Name, shape.Name),
-            ImplementBlocks(shape.ImplementBlocks),
+            ImplementBlocks(shape.Implementations),
             [.. shape.Examples.Select(example => Example(scope, example, shape.Fields))],
             graph,
             coverage);
     }
 
-    private static DocEntity Entity(ModuleScope scope, EntityDecl entity)
+    private static DocEntity Entity(ModuleScope scope, BoundEntityDecl entity)
     {
         var (graph, coverage) = entity.Transitions is { } transitions
-            ? HostTransitions(scope, entity, transitions, entity.Fields, "/entities/" + entity.Name, entity.Name)
+            ? HostTransitions(scope, entity, transitions, "/entities/" + entity.Name)
             : (null, null);
         return new DocEntity(
             entity.Name,
             VisibilityOf(entity.Visibility),
             Docs(entity.Doc),
-            entity.TypeParams.ToList(),
-            [.. entity.TraitImpls.Select(t => t.Format())],
+            entity.TypeParameters.ToList(),
+            [.. entity.Traits.Select(t => t.Spelling)],
             TagUses(scope.Context, entity.Tags),
-            ((BoundEntityDecl)scope.Hir.Node(entity)!).Identity.ToList(),
+            entity.Identity.ToList(),
             [.. entity.Fields.Select(field => Field(scope.Context, field))],
             Checks(scope.Context, entity.Checks, "/entities/" + entity.Name, entity.Name),
-            ImplementBlocks(entity.ImplementBlocks),
+            ImplementBlocks(entity.Implementations),
             [.. entity.Examples.Select(example => Example(scope, example, entity.Fields))],
             graph,
             coverage);
     }
 
     private static (DocTransitionGraph?, DocTransitionCoverage?) HostTransitions(
-        ModuleScope scope, AstNode host, TransitionsBlock transitions, IReadOnlyList<FieldDecl> fields, string anchorBase, string name)
+        ModuleScope scope, BoundRecordDecl host, BoundTransitions transitions, string anchorBase)
     {
-        var lookup = scope.Context.ModuleLookup;
-        var statusUnion = TransitionSurface.GovernedUnion(fields, transitions, scope.Module, lookup)
-            ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
-        return Transitions(scope, host, transitions, statusUnion, anchorBase, scope.TargetOf(name),
-            TransitionCoverage.UnionOwner(statusUnion, scope.Module, lookup));
+        var governed = scope.Context.GovernedUnion(host, scope.Hir);
+        return Transitions(scope, host, transitions, governed?.Union, governed?.Declaration, anchorBase, scope.TargetOf(host.Name),
+            TransitionCoverage.UnionOwner(governed?.Declaration, governed?.Union));
     }
 
-    private static List<DocImplementBlock> ImplementBlocks(IReadOnlyList<ImplementBlock> blocks) =>
+    private static List<DocImplementBlock> ImplementBlocks(IReadOnlyList<BoundImplementation> blocks) =>
         [.. blocks.Select(block => new DocImplementBlock(
-            block.TraitName,
-            [.. block.Mappings.Select(m => new DocTraitMapping(m.TraitField, string.Join(".", m.SourcePath)))]))];
+            block.Trait,
+            [.. block.Mappings.Select(m => new DocTraitMapping(m.TraitField, string.Join(".", m.Source)))]))];
 
-    private static DocExample Example(ModuleScope scope, ExampleBlock example, IReadOnlyList<FieldDecl> fields)
+    private static DocExample Example(ModuleScope scope, BoundExample example, IReadOnlyList<BoundField> fields)
     {
         var redacting = scope.Context.RedactingTagNames;
-        var assignments = example.Assignments.Select(assignment =>
+        var assignments = example.Fields.Select(assignment =>
         {
-            var field = assignment.Path.Count > 0 ? fields.FirstOrDefault(f => f.Name == assignment.Path[0]) : null;
+            var field = assignment.Path.Length > 0 ? fields.FirstOrDefault(f => f.Name == assignment.Path[0]) : null;
             var path = string.Join(".", assignment.Path);
             return field is not null && DocRedaction.ShouldRedact(field.Tags, redacting)
                 ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
                 : new DocExampleAssignment(path,
-                    Value(scope, scope.Context.TaggedFields.Redact(assignment.Value)),
+                    scope.Context.TaggedFields.Disclosed(assignment.Value) is { } shown
+                        ? new DocValue.Shown(shown, scope.TypeOf(assignment.Value))
+                        : new DocValue.Redacted(),
                     scope.InferredOf(assignment.Value));
         }).ToList();
-        return new DocExample(example.Name, example.Type?.Format(), Docs(example.Doc), assignments);
+        return new DocExample(example.Name, example.Type?.Spelling, Docs(example.Doc), assignments);
     }
 
-    private static DocFunction Function(ModuleScope scope, FunctionDecl function, FunctionObligations? obligations)
+    private static DocFunction Function(ModuleScope scope, BoundFunctionDecl function, FunctionObligations? obligations)
     {
         var target = scope.TargetOf(function.Name);
         var diagnostics = scope.DiagnosticsOf(function);
         var run = scope.Context.Run;
         var redaction = new RowRedaction(
-            assertion => DocRowDisclosure.RedactedInputs(
-                function, scope.Context.RedactingTagNames, assertion, scope.Hir.Row(assertion)),
+            row => DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, row),
             DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames));
 
-        var effectiveRejects = ExternContracts.GetEffectiveRejects(function);
+        var effectiveRejects = function.EffectiveRejectsType;
         var channels = effectiveRejects is null ? []
-            : function.Kind == FunctionKind.Extern ? [effectiveRejects.Format()]
-            : function.RejectsChannels.Select(c => c.Format()).ToList();
+            : function.IsExtern ? [effectiveRejects.Spelling]
+            : function.Rejects.Select(c => c.Spelling).ToList();
 
         var fulfills = function.Fulfills
-            .Concat(function.VerifyBlocks.SelectMany(v => v.Fulfills))
-            .Concat(function.ForallBlocks.SelectMany(p => p.Fulfills))
+            .Concat(function.Verify.SelectMany(v => v.Fulfills))
+            .Concat(function.Forall.SelectMany(p => p.Fulfills))
             .Distinct()
             .ToList();
         CheckTrackers(scope.Context, fulfills, function.Location, diagnostics);
 
-        var verifications = function.VerifyBlocks.Select(block =>
+        var verifications = function.Verify.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
             return Verification(scope, block, new RowHost(target, function.Name, VerifyEntryNaming.EntryName, TransitionRows: false), redaction, notAllowed: null);
         }).ToList();
-        var foralls = function.ForallBlocks.Select(block =>
+        var foralls = function.Forall.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
             return Forall(scope, block, target, redaction);
@@ -502,7 +524,7 @@ public static partial class DocSystemBuilder
             // #1046: a blank `because` states no reason (TRULIC3019).
             function.Because is { } because && !string.IsNullOrWhiteSpace(because) ? because : null,
             scope.Context.ExternTaint.ReachesExtern(scope.Name + "." + function.Name),
-            function.ReturnType.Format(),
+            function.ReturnType.Spelling,
             obligations is null ? null : new DocObligations(
                 obligations.DocumentationSummary,
                 obligations.HappyPathsMet,
@@ -510,7 +532,7 @@ public static partial class DocSystemBuilder
                 obligations.Rejections.ToList(),
                 obligations.Missing.ToList()),
             TagUses(scope.Context, function.ReturnTags),
-            [.. function.Params.Select(p => new DocParam(p.Name, p.Type.Format(), TagUses(scope.Context, p.Tags)))],
+            [.. function.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope.Context, p.Tags)))],
             effectiveRejects is null ? null : string.Join(" | ", channels),
             channels,
             function.Capabilities.ToList(),

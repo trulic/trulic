@@ -81,6 +81,9 @@ internal sealed class BoundModule
     /// <summary>The spelled error type of a value rejection payload, such as a field holding an error value.</summary>
     public string? ValueErrorSpelling(AstNode payload) => TransitionRejections.ValueErrorSpelling(payload, Analysis);
 
+    /// <summary>As <see cref="ValueErrorSpelling(AstNode)"/>, for a bound payload.</summary>
+    public string? ValueErrorSpelling(BoundExpr payload) => ValueErrorSpelling(payload.Syntax);
+
     public IEnumerable<T> DeclarationsOf<T>() where T : BoundDecl => Declarations.OfType<T>();
 
     private HashSet<(string Module, string Name)>? _injectedErrors;

@@ -1515,6 +1515,15 @@ internal sealed class ModuleAnalysis
     internal BoundTypeIdentity.Declared? VisibleTypeIdentity(TypeRef type) =>
         VisibleTypeHead(type)?.Identity as BoundTypeIdentity.Declared;
 
+    internal BoundTypeIdentity.Declared? VisibleTypeIdentity(Hir.BoundTypeRef type) => VisibleTypeIdentity(type.Written);
+
+    internal BoundType? VisibleTypeHead(Hir.BoundTypeRef type) => VisibleTypeHead(type.Written);
+
+    /// <summary>The declared type the bare name <paramref name="name"/> names where it is written at
+    /// <paramref name="at"/>, or anywhere in the module when null.</summary>
+    internal BoundType? VisibleTypeHead(string name, SourceLocation? at = null) =>
+        VisibleTypeHead(at is null ? TypeRef.Simple(name) : TypeRef.Simple(name, at));
+
     internal BoundType? VisibleTypeHead(TypeRef type)
     {
         if (_typeParameters.ContainsKey(type)) return null;

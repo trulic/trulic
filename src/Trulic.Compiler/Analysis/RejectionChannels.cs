@@ -201,6 +201,11 @@ internal sealed record ChannelEntry(
 
     public string? OwnerModule { get; init; }
 
+    /// <summary>The channel as written, without type arguments.</summary>
+    public string Spelling => Written.Name;
+
+    public SourceLocation Location => Written.Location;
+
     public IEnumerable<RejectionKind> Kinds =>
         Group is null
             ? []

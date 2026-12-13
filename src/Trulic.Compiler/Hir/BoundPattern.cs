@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Hir;
 
@@ -32,6 +33,9 @@ internal abstract record BoundPattern(AstNode Syntax, BoundType? Type, BoundType
     public virtual BoundPattern Case => this;
 
     public bool IsWildcard => Case is BoundWildcardPattern;
+
+    /// <summary>The pattern as the formatter spells it.</summary>
+    public string Spelling => TrulicExpressionFormatter.Format(Syntax);
 
     public IEnumerable<BoundPattern> Descendants()
     {

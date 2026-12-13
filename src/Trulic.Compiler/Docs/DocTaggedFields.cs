@@ -1,5 +1,7 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Docs;
 
@@ -41,6 +43,50 @@ internal sealed class DocTaggedFields
                 }
             }
         return fields;
+    }
+
+    /// <summary>The fields of <paramref name="modules"/> whose tags redact them: by name, and for a case of a union or
+    /// an error, by position.</summary>
+    public static DocTaggedFields Of(IEnumerable<BoundModule> modules, IReadOnlyCollection<string> redacting)
+    {
+        var fields = new DocTaggedFields();
+        foreach (var module in modules)
+            foreach (var declaration in module.Declarations)
+            {
+                switch (declaration)
+                {
+                    case BoundRecordDecl record:
+                        fields.Add(null, record.Fields, redacting);
+                        break;
+                    case BoundUnionDecl union:
+                        foreach (var variant in union.Variants)
+                            fields.Add(variant.Name, variant.Fields, redacting);
+                        break;
+                    case BoundErrorDecl error:
+                        foreach (var variant in error.Variants)
+                            fields.Add(variant.Name, variant.Fields, redacting);
+                        break;
+                    case BoundTraitDecl trait:
+                        fields.Add(null, trait.Fields, redacting);
+                        break;
+                    case BoundTagDecl tag:
+                        fields.Add(null, tag.Fields, redacting);
+                        break;
+                }
+            }
+        return fields;
+    }
+
+    private void Add(string? variant, IReadOnlyList<BoundField> fields, IReadOnlyCollection<string> redacting)
+    {
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (!DocRedaction.ShouldRedact(fields[i].Tags, redacting)) continue;
+            _names.Add(fields[i].Name);
+            if (variant is null) continue;
+            if (!_positions.TryGetValue(variant, out var at)) _positions[variant] = at = [];
+            at.Add(i);
+        }
     }
 
     private void Add(string? variant, IReadOnlyList<FieldDecl> fields, IReadOnlyCollection<string> redacting)
@@ -132,6 +178,16 @@ internal sealed class DocTaggedFields
         }
         return node;
     }
+
+    /// <summary><paramref name="value"/> as the formatter spells it with each value a page hides replaced, or null when
+    /// the page hides the whole value.</summary>
+    public string? Disclosed(BoundExpr value, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null) =>
+        Redact(value.Syntax, protectedArguments) is var disclosed && DocRowDisclosure.IsPlaceholder(disclosed)
+            ? null
+            : TrulicExpressionFormatter.Format(disclosed);
+
+    /// <summary><paramref name="tag"/> as the formatter spells it, with each argument a page hides replaced.</summary>
+    public string Spelled(BoundTag tag) => TrulicExpressionFormatter.FormatTag(Redact(tag.Written));
 
     public TagApplication Redact(TagApplication tag) =>
         IsEmpty ? tag : tag with { Args = [.. tag.Args.Select(RedactField)] };

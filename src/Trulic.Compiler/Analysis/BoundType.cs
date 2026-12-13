@@ -136,6 +136,12 @@ internal sealed record BoundTypeDeclaration(
 
     public string Name => LogicHasher.DeclName(Declaration) ?? string.Empty;
 
+    /// <summary>The name of the module that declares the type.</summary>
+    public string ModuleName => Module.Name;
+
+    /// <summary>Another module can import the declaration.</summary>
+    public bool IsImportable => VisibilityRules.IsImportable(Declaration);
+
     public Visibility Visibility => Declaration switch
     {
         TypeAliasDecl alias => alias.Visibility,

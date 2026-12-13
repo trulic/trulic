@@ -1,15 +1,15 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
-using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Docs;
 
 public static partial class DocSystemBuilder
 {
+    /// <param name="hir">The typed IR of each module of <paramref name="built"/>, in its order.</param>
     private static List<DocModule> Relationships(
-        IReadOnlyList<ModuleDecl> modules, List<DocModule> built, Func<ModuleDecl, BoundModule> hirOf)
+        IReadOnlyList<BoundModule> hir, List<DocModule> built, Func<BoundTypeDeclaration, BoundModule> declaringHir)
     {
+        var modules = hir;
         var candidates = new List<DocDeclarationTarget>();
         var uniqueModules = new HashSet<string>(modules.GroupBy(m => m.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1).Select(group => group.Key), StringComparer.Ordinal);
@@ -33,8 +33,8 @@ public static partial class DocSystemBuilder
         var targets = candidates.GroupBy(t => (t.Module, Function: t.Kind == "function", t.Name))
             .Where(group => group.Count() == 1 && uniqueModules.Contains(group.Key.Module)).Select(group => group.Single()).Where(t => t.Kind != "tag")
             .ToDictionary(t => (t.Module, t.Kind, t.Name));
-        var injections = VariantDomains.InjectionScope.Build(modules);
-        var graph = CallGraph.Build(modules);
+        // The call graph still reads the written modules (#1651).
+        var graph = CallGraph.Build(modules.Select(module => module.Syntax).ToList());
         DocDeclarationTarget? Function(string key) => graph.Modules.TryGetValue(key, out var owner)
             && graph.DisplayNames.TryGetValue(key, out var name)
             && targets.TryGetValue((owner, "function", name), out var target) ? target : null;
@@ -44,20 +44,20 @@ public static partial class DocSystemBuilder
             .Where(edge => edge.From is { } from && edge.To is { } to
                 && (from.Module == to.Module || importableFunctions.Contains((to.Module, to.Name))))
             .Distinct().ToList();
-        var references = CrossModuleGraph.Build(modules, hirOf);
+        var references = CrossModuleGraph.Build(modules, declaringHir);
         var results = new List<DocModule>();
         for (var moduleIndex = 0; moduleIndex < built.Count; moduleIndex++)
         {
             var module = built[moduleIndex];
             var source = modules[moduleIndex];
-            var analysis = hirOf(source).Analysis;
+            var analysis = source.Analysis;
             var links = new List<DocDeclarationLinks>();
             foreach (var target in targets.Values.Where(t => t.Module == module.Name)
                          .OrderBy(t => t.Kind, StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal))
             {
-                var declaration = source.Declarations.Single(d => (d is FunctionDecl) == (target.Kind == "function")
-                    && (d is FunctionDecl function ? function.Name : VariantDomains.DeclaredTypeName(d)) == target.Name);
-                var types = DisplayedTypes(module.Name, declaration, injections).GroupBy(t => t.Format(), StringComparer.Ordinal)
+                var declaration = source.Declarations.Single(d => d is not (BoundProjectionDecl or BoundUnknownDecl)
+                    && (d is BoundFunctionDecl) == (target.Kind == "function") && d.Name == target.Name);
+                var types = DisplayedTypes(source, declaration).GroupBy(t => t.Spelling, StringComparer.Ordinal)
                     .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => TypeText(g.First())).ToList();
                 var users = target.Kind == "function"
                     ? calls.Where(e => e.To == target && e.From!.Module != target.Module).Select(e => e.From!.Module)
@@ -73,27 +73,28 @@ public static partial class DocSystemBuilder
                 DeclarationLinks = links,
             });
 
-            DocTypeText TypeText(TypeRef type)
+            DocTypeText TypeText(BoundTypeRef type)
             {
                 var parts = new List<DocTypePart>();
-                void Write(TypeRef current)
+                void Write(BoundTypeRef current)
                 {
                     DocDeclarationTarget? destination = null;
                     if (analysis.VisibleTypeIdentity(current) is { } identity)
                         destination = targets.Values.SingleOrDefault(t => t.Module == identity.ModuleName
                             && t.Name == identity.Name && t.Kind != "function");
-                    parts.Add(new(current.Name, destination));
-                    if (current.TypeArgs.Count == 0) return;
+                    parts.Add(new(current.Head, destination));
+                    if (current.Arity == 0) return;
                     parts.Add(new("<", null));
-                    for (var index = 0; index < current.TypeArgs.Count; index++)
+                    var arguments = current.Arguments;
+                    for (var index = 0; index < arguments.Length; index++)
                     {
                         if (index > 0) parts.Add(new(", ", null));
-                        Write(current.TypeArgs[index]);
+                        Write(arguments[index]);
                     }
                     parts.Add(new(">", null));
                 }
                 Write(type);
-                return new(type.Format(), parts);
+                return new(type.Spelling, parts);
             }
         }
         return results;
@@ -106,16 +107,15 @@ public static partial class DocSystemBuilder
     private static string Encode(string name) => string.Concat(System.Text.Encoding.UTF8.GetBytes(name)
         .Select(value => value.ToString("x2", System.Globalization.CultureInfo.InvariantCulture)));
 
-    private static IEnumerable<TypeRef> DisplayedTypes(string module, AstNode declaration, VariantDomains.InjectionScope injections) => declaration switch
+    private static IEnumerable<BoundTypeRef> DisplayedTypes(BoundModule module, BoundDecl declaration) => declaration switch
     {
-        TypeAliasDecl d => [d.BaseType],
-        TraitDecl d => d.Fields.Select(f => f.Type),
-        UnionDecl d => d.TypeCases.Concat(VariantDomains.DomainOf(module, d, injections)!.EffectiveVariants.SelectMany(v => v.Fields.Select(f => f.Type))),
-        ErrorDecl d => VariantDomains.DomainOf(module, d, injections)!.EffectiveVariants.SelectMany(v => v.Fields.Select(f => f.Type)),
-        ShapeDecl d => d.Fields.Select(f => f.Type).Concat(d.TraitImpls),
-        EntityDecl d => d.Fields.Select(f => f.Type).Concat(d.TraitImpls),
-        FunctionDecl d => d.Params.Select(p => p.Type).Concat([d.ReturnType]).Concat(
-            d.Kind == FunctionKind.Extern && ExternContracts.GetEffectiveRejects(d) is { } effective ? [effective] : d.RejectsChannels),
+        BoundTypeAliasDecl d => [d.Base],
+        BoundTraitDecl d => d.Fields.Select(f => f.Type),
+        BoundUnionDecl d => d.TypeCases.Concat(d.Variants.SelectMany(v => v.Fields.Select(f => f.Type))),
+        BoundErrorDecl d => module.EffectiveVariantsOf(d).SelectMany(v => v.Fields.Select(f => f.Type)),
+        BoundRecordDecl d => d.Fields.Select(f => f.Type).Concat(d.Traits),
+        BoundFunctionDecl d => d.Parameters.Select(p => p.Type).Concat([d.ReturnType]).Concat(
+            d.IsExtern && d.EffectiveRejectsType is { } effective ? [effective] : d.Rejects),
         _ => [],
     };
 }

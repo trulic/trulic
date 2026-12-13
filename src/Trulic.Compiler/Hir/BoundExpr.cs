@@ -7,7 +7,11 @@ namespace Trulic.Compiler.Hir;
 
 /// <summary>A value. <see cref="Type"/> is the type the binder gives the value itself, before any
 /// <see cref="BoundConversion"/> to its slot; it is null when the binder cannot type it.</summary>
-internal abstract record BoundExpr(AstNode Syntax, BoundType? Type) : BoundNode(Syntax);
+internal abstract record BoundExpr(AstNode Syntax, BoundType? Type) : BoundNode(Syntax)
+{
+    /// <summary>The value as the formatter spells it.</summary>
+    public string Spelling => TrulicExpressionFormatter.Format(Syntax);
+}
 
 internal sealed record BoundLiteral(AstNode Syntax, BoundType? Type, LiteralKind Kind, string Value) : BoundExpr(Syntax, Type);
 

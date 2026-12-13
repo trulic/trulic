@@ -52,8 +52,12 @@ internal static class TransitionTargets
                 : (_own is null ? null : (arrow.Inherited ? EnteredByAny(_own, _all!.Value) : _own)(target))
                     ?? SourceCaseOf(arrow, target);
 
+        public string? Of(Hir.BoundTransitionArrow arrow) => Of((TransitionArrow)arrow.Syntax);
+
         /// <summary>The state <paramref name="block"/> starts in, naming the type case its seed value enters.</summary>
         public string? StartStateOf(TransitionsBlock block) => block.StartStateOf(_own);
+
+        public string? StartStateOf(Hir.BoundTransitions block) => StartStateOf(block.Written);
     }
 
     private static string? SourceCaseOf(TransitionArrow arrow, AstNode target)

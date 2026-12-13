@@ -86,6 +86,9 @@ internal sealed record BoundUnionDecl(
     /// <summary>Whether the union emits as a status column: a closed set of field-less cases that a <c>transitions</c>
     /// block moves, its own or, when <paramref name="governedByAShape"/>, a record's.</summary>
     public bool IsStatusColumn(bool governedByAShape) => TransitionOwnership.IsStatusColumn(Written, governedByAShape);
+
+    /// <summary>The states a <c>transitions</c> block over the union moves between: its type cases, then its cases.</summary>
+    public IReadOnlyList<string> States => TransitionFacts.StatesOf(Written);
 }
 
 internal sealed record BoundErrorDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundVariant> Variants)
@@ -261,6 +264,22 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
     public CheckFailureDescriptor Failure(
         string? aliasName, BoundTypeRef? subjectType, bool allowInference, Func<AstNode, string?>? rejectionIdentity = null) =>
         CheckFailureDescriptor.Of(this, aliasName, subjectType, allowInference, rejectionIdentity);
+
+    /// <summary>The rejection the check names with the owner it resolves to in <paramref name="analysis"/>: an inline
+    /// kind with an empty owner; null when the check rejects with a value or names an owner that does not resolve.</summary>
+    public (RejectionForm Form, string Owner)? DeclaredOwnerIn(ModuleAnalysis analysis) => RejectionForms.DeclaredOwner(Written, analysis);
+
+    /// <summary>The name written before the kind the check rejects with, such as <c>Errors</c> in
+    /// <c>Errors.Bad("…")</c>; null for a bare kind.</summary>
+    public string? WrittenErrorOwner => ErrorOwnerOf(Written.RejectsExpr);
+
+    private static string? ErrorOwnerOf(AstNode rejects) => rejects switch
+    {
+        CallExpr call => ErrorOwnerOf(call.Target),
+        ConstructExpr construct => ErrorOwnerOf(new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Location)),
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^2],
+        _ => null,
+    };
 }
 
 /// <summary>The facts a list of checks gives together.</summary>
@@ -369,6 +388,9 @@ internal sealed record BoundExpectation(
 {
     public VerifyExpectation Written => (VerifyExpectation)Syntax;
 
+    /// <summary>The compared value is written with <c>is</c>.</summary>
+    public bool SpelledIs => Written.SpelledIs;
+
     /// <summary>The rejection a <c>rejects</c> expectation names, or null when it names none.</summary>
     public RejectionForm? RejectsForm => Written.RejectsValue is { } rejects ? RejectionForms.Resolve(rejects) : null;
 
@@ -419,6 +441,9 @@ internal sealed record BoundForallBinding(AstNode Syntax, string Name, ScopeType
     : BoundNode(Syntax)
 {
     public ForallBinding Written => (ForallBinding)Syntax;
+
+    /// <summary>The type written for the binder, or null when it states none.</summary>
+    public string? TypeSpelling => Written.Type?.Format();
 }
 
 /// <summary>A <c>transitions</c> block of a shape, an entity, or a union.</summary>
@@ -516,6 +541,67 @@ internal sealed record BoundTransitions(
     public IReadOnlyList<string> FinalStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>
         TransitionGraph.Of(Written, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).FinalStates;
 
+    /// <summary>The block as written holds the transitions it takes over from the union it decorates, as it does in a
+    /// module whose decorations were folded in before it was bound.</summary>
+    public bool HoldsLent => TransitionDecoration.Decorates(Written);
+
+    /// <summary>The states of <paramref name="union"/>, the union the block moves, that the block starts in.</summary>
+    public IReadOnlyList<string> StartStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>
+        TransitionGraph.Of(Written, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).StartStates;
+
+    /// <summary>Where the block's <c>init</c> is written, else where the block is.</summary>
+    public SourceLocation InitSite => Written.InitLocation ?? Written.Location;
+
+    /// <summary>Where a link of <paramref name="arrow"/>, an arrow of <paramref name="entry"/>, is reported: the arrow
+    /// as written, or for an arrow a decorating block took over, the entry that adds its clauses, else the block.</summary>
+    public SourceLocation SiteOf(BoundTransitionEntry entry, BoundTransitionArrow arrow) =>
+        TransitionDecoration.SiteOf(Written, (TransitionEntry)entry.Syntax, (TransitionArrow)arrow.Syntax);
+
+    /// <summary>The name <paramref name="entry"/> is told apart by among the block's transitions of its name: the
+    /// name, with its position in the block when another transition shares it.</summary>
+    public string OverloadName(BoundTransitionEntry entry) => TransitionChains.OverloadName(Written, (TransitionEntry)entry.Syntax);
+
+    /// <summary>The owner an arrow of <paramref name="entry"/> is keyed by under the owner <paramref name="host"/>: for
+    /// a transition the block takes over from <paramref name="governed"/>, the union's own transition under the union's
+    /// target.</summary>
+    public string ChainOwnerOf(string host, BoundTransitionEntry entry, (BoundUnionDecl Union, string Target)? governed) =>
+        governed is { Union.Written.Transitions: { } own } union
+        && TransitionDecoration.LentEntry((TransitionEntry)entry.Syntax, union.Union.Written) is { } lent
+            ? TransitionChains.ChainOwner(union.Target, own, lent)
+            : TransitionChains.ChainOwner(host, Written, (TransitionEntry)entry.Syntax);
+
+    /// <summary>The block as a page shows it: for a decorating block over <paramref name="stateUnion"/>, each
+    /// transition of the union it takes over, with the union's arrows and the checks, updates and links the block adds
+    /// to them, and with <paramref name="creation"/> the union's creations too; this block for any other.</summary>
+    public BoundTransitions Displayed(BoundUnionDecl? stateUnion, bool creation = false)
+    {
+        var shown = TransitionDecoration.Displayed(Written, stateUnion?.Written, creation);
+        if (ReferenceEquals(shown, Written) || stateUnion?.Transitions is not { } own)
+            return this;
+        var mine = Entries.Where(entry => ((TransitionEntry)entry.Syntax).LentFrom is not null)
+            .ToDictionary(entry => ((TransitionEntry)entry.Syntax).LentFrom!.Value);
+        BoundTransitionEntry Shown(TransitionEntry written)
+        {
+            if (own.Entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, written)) is { } declared)
+                return declared;
+            var at = written.LentFrom!.Value;
+            var entry = mine[at];
+            var union = own.Entries[at];
+            var arrows = written.Arrows.Select((arrow, index) =>
+                index < entry.Arrows.Length && union.Arrows[index] is var from && entry.Arrows[index] is var added
+                    ? new BoundTransitionArrow(
+                        arrow, from.Sources, from.SourcePatterns, from.Target, from.Guard, [.. from.Checks, .. added.Checks],
+                        added.Updates, [.. from.Fulfills, .. added.Fulfills], from.Rationale, from.FromInit, from.FromAny)
+                    {
+                        Inherited = from.Inherited,
+                        ClauseCopy = from.ClauseCopy,
+                    }
+                    : union.Arrows[index]);
+            return entry with { Syntax = written, Arrows = [.. arrows], OtherwiseRejects = union.OtherwiseRejects };
+        }
+        return this with { Syntax = shown, Entries = [.. shown.Entries.Select(Shown)] };
+    }
+
     /// <summary>Where the <c>otherwise</c> of <paramref name="entry"/> is written, or null when it has none.</summary>
     public static (SourceLocation Location, SourceLocation? End)? OtherwiseSite(BoundTransitionEntry entry) =>
         entry.Syntax is TransitionEntry { OtherwiseRejects: { } otherwise } written
@@ -562,6 +648,20 @@ internal sealed record BoundTransitionEntry(
 
     /// <summary>The sources the transition's <c>otherwise</c> rejects: each state no arrow takes whole.</summary>
     public IReadOnlyList<string> OpenSources => TransitionChains.OpenSources((TransitionEntry)Syntax);
+
+    /// <summary>The arrows of the transition that leave <paramref name="source"/>, in order.</summary>
+    public IReadOnlyList<BoundTransitionArrow> Chain(string source) =>
+        [.. TransitionChains.Chain((TransitionEntry)Syntax, source)
+            .Select(written => Arrows.First(arrow => ReferenceEquals(arrow.Syntax, written)))];
+
+    /// <summary>Whether earlier arrows of the transition take every source <paramref name="arrow"/> takes.</summary>
+    public bool Shadowed(BoundTransitionArrow arrow) => TransitionChains.Shadowed((TransitionEntry)Syntax, (TransitionArrow)arrow.Syntax);
+
+    /// <summary>The transition is one a decorating block takes over from the union it decorates.</summary>
+    public bool IsLent => ((TransitionEntry)Syntax).LentFrom is not null;
+
+    /// <summary>The head pattern of a fact binds a name.</summary>
+    public bool HeadBinds => TransitionPatterns.Binds(((TransitionEntry)Syntax).HeadPattern);
 }
 
 /// <summary>One arrow <c>Sources =&gt; Target</c>: its guard, checks, field updates, rationale and <c>fulfills</c> links.</summary>
@@ -586,6 +686,29 @@ internal sealed record BoundTransitionArrow(
 
     /// <summary>The arrow holds a copy of a decorating block's clauses, not the clauses as written.</summary>
     public bool ClauseCopy { get; init; }
+
+    private TransitionArrow Written => (TransitionArrow)Syntax;
+
+    /// <summary>The sources a chain of the arrow's transition keys it by: <c>init</c>, <c>_</c>, or each state it leaves.</summary>
+    public IEnumerable<string> ChainSources => TransitionChains.SourcesOf(Written);
+
+    /// <summary>The state the arrow's target names as written, or null for an arrow that leaves the state unchanged.</summary>
+    public string? TargetState => Written.TargetVariant is { } target ? TransitionGraph.ResolveVariantName(target) : null;
+
+    /// <summary>The pattern the arrow takes <paramref name="state"/> with, as the formatter spells it; null when it
+    /// writes none for that state.</summary>
+    public string? SourceSpelling(string state) =>
+        TransitionPatterns.SourceFor(Written, state) is { } pattern ? TrulicExpressionFormatter.Format(pattern) : null;
+
+    /// <summary>As <see cref="SourceSpelling"/>, for a pattern that binds a name; null for any other.</summary>
+    public string? BindingSourceSpelling(string state) =>
+        TransitionPatterns.SourceFor(Written, state) is { } pattern && TransitionPatterns.Binds(pattern)
+            ? TrulicExpressionFormatter.Format(pattern)
+            : null;
+
+    /// <summary>The arrow only moves the state: no guard, check or update, and a target that names a state
+    /// <paramref name="entered"/> does not read as a type case.</summary>
+    public bool IsPlain(TransitionTargets.EnteredCases entered) => TransitionChains.IsPlain(Written, cases: entered);
 }
 
 /// <summary>A <c>never</c> entry, with its <c>because</c> clause.</summary>
@@ -605,6 +728,18 @@ internal sealed record BoundHandlesGroup(AstNode Syntax, BoundTypeRef Union, Imm
     /// <summary>The error the group's facts reject with, read in <paramref name="analysis"/>; null when they reject with
     /// none.</summary>
     public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.FactError((HandlesGroup)Syntax, analysis);
+
+    /// <summary>The cases the group's facts name, each once, in order.</summary>
+    public IReadOnlyList<string> VariantsNamed => TransitionFacts.VariantsNamed((HandlesGroup)Syntax);
+
+    /// <summary>The states <paramref name="arrow"/>, an arrow of the fact <paramref name="fact"/>, takes that no earlier
+    /// arrow of the case takes, among <paramref name="states"/> for an arrow from any state.</summary>
+    public IReadOnlyList<string> FactArmSources(string fact, BoundTransitionArrow arrow, IReadOnlyList<string>? states) =>
+        TransitionChains.FactArmSources((HandlesGroup)Syntax, fact, (TransitionArrow)arrow.Syntax, states);
+
+    /// <summary>The owner the arrows of the fact <paramref name="fact"/> are keyed by under the owner
+    /// <paramref name="host"/>.</summary>
+    public string FactChainOwner(string host, string fact) => TransitionChains.FactChainOwner(host, (HandlesGroup)Syntax, fact);
 }
 
 internal sealed record BoundImport(AstNode Syntax, string Module, string? Alias, ImmutableArray<string> Types) : BoundNode(Syntax)
