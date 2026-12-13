@@ -56,27 +56,20 @@ public static class TrulicParser
 
     /// <summary>The module of <paramref name="source"/>, as <see cref="TryParse"/>, and the lossless tree of
     /// the same parse. The tree keeps the module for <see cref="SyntaxTree.AstMap"/>.</summary>
-    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) TryParseWithTree(string source)
-    {
-        var (module, diagnostics, _, tree) = ParseWithTree(source, keepModule: true);
-        return (module, diagnostics, tree);
-    }
-
-    /// <summary><see cref="TryParseWithTree"/> with the lexer's result of the same parse.</summary>
-    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, LexResult Lex, SyntaxTree Tree) TryParseWithLexAndTree(string source) =>
+    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) TryParseWithTree(string source) =>
         ParseWithTree(source, keepModule: true);
 
-    private static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, LexResult Lex, SyntaxTree Tree) ParseWithTree(
+    private static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) ParseWithTree(
         string source, bool keepModule)
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
         var lexResult = Lexer.Tokenize(source);
         var (module, diagnostics, green) = Parsing.Parser.ParseModuleWithTree(lexResult.Tokens, source);
         if (lexResult.Diagnostics.Count > 0)
-            return (null, lexResult.Diagnostics, lexResult, new SyntaxTree(source, green, lexResult.Diagnostics));
+            return (null, lexResult.Diagnostics, new SyntaxTree(source, green, lexResult.Diagnostics));
 
         var parsed = diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ? null : module;
-        return (parsed, diagnostics, lexResult, new SyntaxTree(source, green, diagnostics) { Module = keepModule ? parsed : null });
+        return (parsed, diagnostics, new SyntaxTree(source, green, diagnostics) { Module = keepModule ? parsed : null });
     }
 
     public static AstNode ParseExpression(string source) =>

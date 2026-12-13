@@ -386,6 +386,46 @@ public class RefactoringSourceEditTests
         Assert.Equal("module A\n\ntype B: String\n", workspace.GetSyntaxTree("file:///a.trulic")!.Text);
     }
 
+    [Fact]
+    public void Workspace_OpeningLoadingAndUpdatingADocument_BuildsNoTree()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", "module A\n", version: 1);
+        workspace.LoadDiskDocument("file:///b.trulic", "module B\n");
+
+        Assert.False(workspace.HasSyntaxTree("file:///a.trulic"));
+        Assert.False(workspace.HasSyntaxTree("file:///b.trulic"));
+
+        workspace.GetSyntaxTree("file:///a.trulic");
+        Assert.True(workspace.HasSyntaxTree("file:///a.trulic"));
+
+        workspace.UpdateDocument("file:///a.trulic", "module A\n\ntype B: String\n", version: 2);
+        Assert.False(workspace.HasSyntaxTree("file:///a.trulic"));
+    }
+
+    [Fact]
+    public void Workspace_ConcurrentFirstCalls_GetOneTree()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", "module A\n\ntype B: String\n", version: 1);
+        const int callers = 16;
+        using var barrier = new Barrier(callers);
+
+        var trees = new SyntaxTree?[callers];
+        var next = -1;
+        var threads = Enumerable.Range(0, callers).Select(_ => new Thread(Call)).ToList();
+        void Call()
+        {
+            barrier.SignalAndWait();
+            trees[Interlocked.Increment(ref next)] = workspace.GetSyntaxTree("file:///a.trulic");
+        }
+        threads.ForEach(t => t.Start());
+        threads.ForEach(t => t.Join());
+
+        Assert.NotNull(trees[0]);
+        Assert.All(trees, tree => Assert.Same(trees[0], tree));
+    }
+
     private static string Withdraw(string check) =>
         $"module Ex.Checks\n\npure Withdraw(amount: Decimal, balance: Decimal): Decimal\n  {check}\n{{\n  return balance - amount;\n}}\n";
 

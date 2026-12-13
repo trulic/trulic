@@ -473,13 +473,27 @@ public sealed class TrulicWorkspace
         }
     }
 
-    /// <summary>The lossless tree of the document's current version, from the same parse as its module.</summary>
-    internal SyntaxTree? GetSyntaxTree(string uri)
+    /// <summary>True when the tree of the document's current version is built.</summary>
+    internal bool HasSyntaxTree(string uri)
     {
         lock (_gate)
         {
-            return _documents.TryGetValue(uri, out var state) ? state.Tree : null;
+            return _documents.TryGetValue(uri, out var state) && state.Tree.IsBuilt;
         }
+    }
+
+    /// <summary>The lossless tree of the document's current version, built on the first call for that version
+    /// and the same instance after it. The tree keeps no module: a planner finds a node from an <c>Ast/</c>
+    /// location (<see cref="SyntaxTree.FindNode"/>, <see cref="SyntaxTree.FindToken(SourceLocation)"/>), not
+    /// through the module's identity.</summary>
+    internal SyntaxTree? GetSyntaxTree(string uri)
+    {
+        LazySyntaxTree? tree;
+        lock (_gate)
+        {
+            tree = _documents.TryGetValue(uri, out var state) ? state.Tree : null;
+        }
+        return tree?.Value;
     }
 
     public string? GetDocumentContent(string uri)
@@ -644,11 +658,11 @@ public sealed class TrulicWorkspace
     private static DocumentState ParseAndAnalyze(
         string content, bool isOpen, int? version, string? diskContent)
     {
-        var (module, parseDiags, lexResult, tree) = TrulicParser.TryParseWithLexAndTree(content);
+        var (module, parseDiags, lexResult) = TrulicParser.TryParseWithLex(content);
 
         return new DocumentState(content, module, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent)
         {
-            Tree = tree,
+            Tree = new LazySyntaxTree(content),
         };
     }
 
@@ -942,6 +956,27 @@ public sealed class TrulicWorkspace
         public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
         public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
 
-        public required SyntaxTree Tree { get; init; }
+        /// <summary>Shared by the copies of one version; a new version starts with a tree not built.</summary>
+        public required LazySyntaxTree Tree { get; init; }
+    }
+
+    /// <summary>The lossless tree of one document version, parsed on first use and published once, since a
+    /// keystroke parse does not need it.</summary>
+    private sealed class LazySyntaxTree(string content)
+    {
+        private SyntaxTree? _tree;
+
+        public bool IsBuilt => Volatile.Read(ref _tree) is not null;
+
+        public SyntaxTree Value
+        {
+            get
+            {
+                if (Volatile.Read(ref _tree) is { } tree)
+                    return tree;
+                var built = TrulicParser.ParseSyntaxTree(content);
+                return Interlocked.CompareExchange(ref _tree, built, null) ?? built;
+            }
+        }
     }
 }
