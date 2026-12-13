@@ -118,6 +118,24 @@ internal sealed class ModuleAnalysis
 
     internal IReadOnlyList<ModuleDecl> BuiltOver { get; private init; } = [];
 
+    /// <summary>
+    /// Whether the typing reads a row's <c>it(…)</c> the way the proof tier read it before it walked rows as written: as
+    /// a call spelled with the function's name, which a member, binder or parameter in scope shadows. Only the
+    /// property tiers' claim readers set it (<c>ProofClaimKeys.Bind</c>), to keep the verdicts of claims that read
+    /// <c>it(…)</c> where a name in scope shadows the function; every other reader, the direct proof API included,
+    /// types <c>it(…)</c> as the function.
+    /// </summary>
+    internal bool ReadsShadowedSubjectsByName { get; private set; }
+
+    /// <summary>Sets <see cref="ReadsShadowedSubjectsByName"/> before anything reads the typed table.</summary>
+    internal ModuleAnalysis ReadingShadowedSubjectsByName()
+    {
+        if (_typed is not null)
+            throw new InvalidOperationException("The reading of a row's subject is set before the typing runs.");
+        ReadsShadowedSubjectsByName = true;
+        return this;
+    }
+
     internal bool WithCallReturnTypes { get; private init; }
 
     internal bool IsTyping => System.Threading.Volatile.Read(ref _typingThread) == Environment.CurrentManagedThreadId;

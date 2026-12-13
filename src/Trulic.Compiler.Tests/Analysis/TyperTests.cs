@@ -201,7 +201,7 @@ public class TyperTests
 
     /// <summary>
     /// A row's subject keyword is typed as the call only where it applies the
-    /// function (<see cref="SubjectApplicationLowerer.AppliedFunction"/>): a bare
+    /// function (<see cref="SubjectApplications.AppliedFunction"/>): a bare
     /// <c>it</c> over a function that takes no arguments, and <c>it(…)</c>, are
     /// the function's result; a bare <c>it</c> over one that takes an argument
     /// is no call and has no type (TRULIC2128 refuses it).

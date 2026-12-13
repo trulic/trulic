@@ -74,7 +74,7 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool inVerifyRow,
         bool unhandledMatchSubject = false)
     {
-        var applied = SubjectApplicationLowerer.AppliedFunction(node, underTest);
+        var applied = Binding.SubjectApplications.AppliedFunction(node, underTest);
         if (EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied,
                 handlesEmits: inVerifyRow && matchSubject) is { } effect)
         {

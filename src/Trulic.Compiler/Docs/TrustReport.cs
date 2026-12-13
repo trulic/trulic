@@ -46,7 +46,7 @@ internal static class TrustReport
                     StringComparer.Ordinal);
                 foreach (var capability in function.Capabilities
                              .Where(capability => !provided.Contains(capability))
-                             .Concat(SubjectApplicationLowerer.CapabilitiesLeftOut(row.Written, function.Written)))
+                             .Concat(Analysis.Binding.SubjectApplications.CapabilitiesLeftOut(row.Written, function.Written)))
                 {
                     if (ManifestSurface.CapabilityContextAccess(capability) is not null)
                         defaulted.Add(capability);

@@ -1034,6 +1034,120 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Contains("raw String", refused.Message);
     }
 
+    private static string ShadowedSubjectSource(string field, string arms = "_ => true") => $$"""
+        module Test.FieldReject
+
+        shape Payload { {{field}}: Integer }
+
+        error Bad { NoValue }
+
+        pure Pick(n: Integer): Payload
+          rejects Bad
+          check n >= 0 rejects Bad.NoValue
+          verify "positive" { (0) == Payload { {{field}}: 0 } }
+          verify "negative" { (-1) rejects Bad.NoValue }
+          verify "member shadows function" forall (n) where n >= 0 {
+            (n) is { match it(n) { {{arms}} } }
+          }
+        {
+          return Payload { {{field}}: n };
+        }
+        """;
+
+    /// <summary>
+    /// A match over <c>it(…)</c> of a rejecting function, in a field predicate whose result has a member named like
+    /// the function, is proven: the claim reads the subject as the member shadows the function's name there.
+    /// </summary>
+    [Fact]
+    public void AMatchOverTheSubject_WhereAMemberShadowsTheFunction_IsProven()
+    {
+        WriteSource("test.trulic", ShadowedSubjectSource("Pick"));
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pick_member_shadows_function");
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Equal(CrossCheckKind.Confirmed, Assert.IsType<CrossCheck>(claim.CrossCheck).Kind);
+    }
+
+    /// <summary>
+    /// The same claim over a member with another name matches over the rejecting call itself, which the proof tier
+    /// does not encode.
+    /// </summary>
+    [Fact]
+    public void AMatchOverTheSubject_OfARejectingFunction_IsUndischarged()
+    {
+        WriteSource("test.trulic", ShadowedSubjectSource("Size"));
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pick_member_shadows_function");
+        Assert.Equal(VerificationState.Unverified, claim.State);
+        var diag = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
+        Assert.Equal(
+            "Forall claim 'member shadows function' on `Test.FieldReject.Pick` undischarged: encoder could not "
+            + "translate construct: match over `Bad` kinds and a success value of type `Payload` (a match over a "
+            + "rejecting call) is not encoded by the SMT expression encoder: the subject is the call's outcome, "
+            + "which this tier has no sort for",
+            diag.Message);
+    }
+
+    /// <summary>A binder arm over the shadowed subject reads the member's payload, and the claim is proven.</summary>
+    [Fact]
+    public void ABinderArmOverTheSubject_WhereAMemberShadowsTheFunction_IsProven()
+    {
+        WriteSource("test.trulic", ShadowedSubjectSource("Pick", "p => p.Pick >= 0"));
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pick_member_shadows_function");
+        Assert.Equal(VerificationState.Verified, claim.State);
+    }
+
+    /// <summary>
+    /// An error-kind arm over the shadowed subject is a pattern the proof tier does not encode, so the claim stays
+    /// undischarged rather than disproven.
+    /// </summary>
+    [Fact]
+    public void AnErrorKindArmOverTheSubject_WhereAMemberShadowsTheFunction_IsUndischarged()
+    {
+        WriteSource("test.trulic", ShadowedSubjectSource("Pick", "Bad.NoValue => false, _ => true"));
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pick_member_shadows_function");
+        Assert.Equal(VerificationState.Unverified, claim.State);
+        var diag = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
+        Assert.Equal(
+            "Forall claim 'member shadows function' on `Test.FieldReject.Pick` undischarged: encoder could not "
+            + "translate construct: match arm pattern `QualifiedIdentifierExpr` is not encoded by the SMT expression "
+            + "encoder",
+            diag.Message);
+    }
+
+    /// <summary>
+    /// The direct proof API types <c>it(…)</c> as the function even where a member shadows its name, so a match over a
+    /// call that rejects in the domain (<c>it(n - 1)</c> at <c>n = 0</c>) stays unverified instead of proven. Only
+    /// the property tiers' claim readers keep the shadowed reading.
+    /// </summary>
+    [Fact]
+    public void TheDirectProofApi_TypesAShadowedSubjectAsTheFunction_AndDoesNotProveARejectingCall()
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(ShadowedSubjectSource("Pick").Replace(
+            "(n) is { match it(n) { _ => true } }", "(n) is { match it(n - 1) { _ => n > 0 } }", StringComparison.Ordinal));
+        var fn = Assert.Single(module.Declarations.OfType<FunctionDecl>(), f => f.Name == "Pick");
+
+        var result = ProofDischargeEngine.Discharge(Assert.Single(fn.ForallBlocks), fn, module);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, result.Outcome);
+    }
+
     [Fact]
     public void AnUnverifiedForallClaim_EmitsTRULIC3007_AlongsideItsResult()
     {

@@ -802,7 +802,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 judged.Remove(target);
         if (judged.Count == 0) return null;
 
-        var hosts = semanticClosure.SelectMany(TransitionOwners.Of).GroupBy(owner => owner.Target, StringComparer.Ordinal)
+        var hosts = TransitionOwners.Targets(modules).GroupBy(owner => owner.Target, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         var rows = new List<RowOutcomes>();
         foreach (var report in current.Values)

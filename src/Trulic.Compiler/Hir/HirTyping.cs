@@ -2612,7 +2612,7 @@ internal sealed partial class HirTyping
             {
                 var named = true;
                 Symbol.Variant? caseOverMember = null;
-                if (node is ItExpr && SubjectApplicationLowerer.AppliedFunction(node, rowOwner) is { } applied)
+                if (node is ItExpr && SubjectApplications.AppliedFunction(node, rowOwner) is { } applied)
                     _typed.RecordSymbol(node, new Symbol.Declaration(typer._module.Name, applied.Name));
                 if (node is IdentifierExpr or QualifiedIdentifierExpr)
                 {
@@ -3455,7 +3455,8 @@ internal sealed partial class HirTyping
                 RecordMappedResults(mapper.Body);
                 return _analysis.BuiltInType("List", [produced], map.Location);
             }
-            if (SubjectApplicationLowerer.AppliedFunction(node, rowOwner) is { } subject)
+            if (SubjectApplications.AppliedFunction(node, rowOwner) is { } subject
+                && !(node is CallExpr { Target: var applied } && _typed.SubjectReadByName(applied) is not null))
                 return _analysis.BindType(subject.ReturnType);
             if (node is LambdaExpr lambda)
                 return _typed.TryGetLambdaParameter(lambda, out var parameter) && parameter is not null
@@ -4779,7 +4780,18 @@ internal sealed partial class HirTyping
             switch (target)
             {
                 case ItExpr when rowOwner is not null:
-                    _typed.RecordSymbol(target, new Symbol.Declaration(typer._module.Name, rowOwner.Name));
+                    var applied = new Symbol.Declaration(typer._module.Name, rowOwner.Name);
+                    // The engine's typing reads `it(…)` as the call `F(…)` it once rewrote it to, where a member,
+                    // binder or parameter named `F` shadows the function, to keep the verdicts of those claims on
+                    // purpose: the call then names what the shadowing name names, and takes no slots, type or handling
+                    // of the function's.
+                    if (typer._analysis.ReadsShadowedSubjectsByName && env.TryGetValue(rowOwner.Name, out var shadowing))
+                    {
+                        _typed.RecordSymbol(target, shadowing);
+                        _typed.RecordSubjectReadByName(target, applied);
+                        return;
+                    }
+                    _typed.RecordSymbol(target, applied);
                     return;
                 case IdentifierExpr or QualifiedIdentifierExpr:
                 {
@@ -4966,7 +4978,7 @@ internal sealed partial class HirTyping
         {
             if (typer._transitionHeads.TryGetValue(call, out var transition))
                 return call.Arguments.Select(a => transition.Slots.TryGetValue(a, out var slot) ? slot : null).ToList();
-            if (call.Target is ItExpr && rowOwner is not null)
+            if (call.Target is ItExpr && rowOwner is not null && _typed.SubjectReadByName(call.Target) is null)
             {
                 var subjectSlots = call.Arguments.Select((_, i) => PositionalRowSlot(rowOwner, i)).ToList();
                 Sources(call, i => subjectSlots[i] is var (_, name, kind)

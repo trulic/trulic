@@ -65,7 +65,7 @@ public static class DeadOutcomeRule
             if (!CheckOwners.Of(modules[i]).Any(owner => owner.Evaluates && Asked(owner))
                 && !TransitionOwners.Of(modules[i]).Any(AskedOwner))
                 continue;
-            var hir = ProofClaimKeys.Normalize(modules, i);
+            var hir = ProofClaimKeys.Bind(modules, i);
             var normalized = hir.Syntax;
             var projections = TransitionOutcomeFunctions.Build(hir, moduleLookup).ToList();
             if (projections.Count > 0)

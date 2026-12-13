@@ -171,7 +171,7 @@ internal static class MemberCallAnalyzer
                 WalkSubjectApplications(argument, underTest, diagnostics);
             return;
         }
-        if (node is ItExpr && SubjectApplicationLowerer.AppliedFunction(node, underTest) is null)
+        if (node is ItExpr && SubjectApplications.AppliedFunction(node, underTest) is null)
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.FunctionCallArity,
                 $"'{underTest.Name}' takes {Takes(underTest)}, and a bare `it` passes none; "

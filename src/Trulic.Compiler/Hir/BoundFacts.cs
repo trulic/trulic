@@ -164,6 +164,10 @@ internal sealed class BoundFacts
     internal BoundType? TypeOf(AstNode node) =>
         TryGetType(node, out var type) ? type : null;
 
+    /// <summary>The type recorded at the place of <paramref name="node"/>, read past the node itself.</summary>
+    internal BoundType? TypeAtPlaceOf(AstNode node) =>
+        _types.TryGetAt(node, out var type) ? type : null;
+
     internal Conversion ConversionAt(AstNode node)
     {
         return _conversions.TryGetValue(node, out var conversion)
@@ -249,6 +253,10 @@ internal sealed class BoundFacts
         _symbols.TryGetValue(name, out var symbol)
               ? symbol
               : _symbols.TryGetAt((name), out symbol) ? symbol : null;
+
+    /// <summary>The symbol recorded at the place of <paramref name="name"/>, read past the node itself.</summary>
+    internal Symbol? SymbolAtPlaceOf(AstNode name) =>
+        _symbols.TryGetAt(name, out var symbol) ? symbol : null;
 
     internal IEnumerable<(AstNode Node, Symbol Symbol)> ResolvedNames =>
         _symbols.Select(entry => (entry.Key, entry.Value));
@@ -343,6 +351,18 @@ internal sealed class BoundFacts
 
     internal bool UsedAtTwoTypes(AstNode value) =>
         _usedAtTwoTypes.Contains(value);
+
+    private readonly NodeTable<Symbol.Declaration> _subjectsReadByName = new();
+
+    /// <summary>Records that the row's subject <c>it</c> calling <paramref name="function"/> at <paramref name="subject"/>
+    /// is read by the function's name, which a member, binder or parameter in scope there shadows.</summary>
+    internal void RecordSubjectReadByName(AstNode subject, Symbol.Declaration function) =>
+        _subjectsReadByName.Set(subject, function);
+
+    internal Symbol.Declaration? SubjectReadByName(AstNode subject) =>
+        _subjectsReadByName.TryGetValue(subject, out var function)
+            ? function
+            : _subjectsReadByName.TryGetAt(subject, out function) ? function : null;
 
     private readonly NodeSet _operands = new();
 

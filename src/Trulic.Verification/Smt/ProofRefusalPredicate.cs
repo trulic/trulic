@@ -170,6 +170,9 @@ public static class ProofRefusalPredicate
                         if (WalkExpression(arg) is { } argRefusal) return argRefusal;
                     return WalkCallTarget(call);
 
+                case ItExpr subject when SubjectApplied(subject) is { } applied:
+                    return WalkCallee(null, applied, subject.Location, call: null);
+
                 case FieldAssignment fa:
                     return WalkExpression(fa.Value);
 
@@ -202,8 +205,6 @@ public static class ProofRefusalPredicate
 
         private Refusal? WalkCallTarget(CallExpr call)
         {
-            if (_patternDepth > 0) return null;
-
             if (call.Target is QualifiedIdentifierExpr { Parts.Count: 2 } spelling
                 && BuiltInConstructors.Named(spelling.Parts[0], spelling.Parts[1])
                     is { IsValue: false })
@@ -211,8 +212,22 @@ public static class ProofRefusalPredicate
                 return null;
             }
 
-            var (qualifier, name) = ResolveCalleeRef(call.Target);
+            var (qualifier, name) = call.Target is ItExpr subject ? (null, SubjectApplied(subject)) : ResolveCalleeRef(call.Target);
             if (name is null) return null;
+            return WalkCallee(qualifier, name, call.Location, call);
+        }
+
+        /// <summary>The name of the function the subject <c>it</c> of a row applies, or null when it applies none.</summary>
+        private string? SubjectApplied(ItExpr subject) =>
+            _hir.SymbolOf(subject) is BoundDeclarationSymbol { Name: var name } ? name
+                : _hir.SubjectReadByName(subject);
+
+        /// <summary>The first refusal a call of the function <paramref name="name"/> at <paramref name="at"/> meets:
+        /// <paramref name="call"/> is the call, or null for a bare <c>it</c> that applies a function taking no
+        /// arguments.</summary>
+        private Refusal? WalkCallee(string? qualifier, string name, SourceLocation at, CallExpr? call)
+        {
+            if (_patternDepth > 0) return null;
 
             if (_externTaint is not null
                 && _externTaint.CallReachesExtern(qualifier, name, _module, out var externFqn))
@@ -221,25 +236,25 @@ public static class ProofRefusalPredicate
                 return new Refusal(
                     $"call to `{name}` transitively reaches extern `{externName}`{_externTaint.TrustedBecause(externName)}, whose body the SMT encoder cannot see through; " +
                     "use `verify` rows (they execute against the bundled implementation)",
-                    call.Location,
+                    at,
                     Kind.ExternTaint,
                     externName);
             }
 
             if (!_byName.TryGetValue(name, out var callee))
             {
-                if (_buildsPayloadCase(call)) return null;
+                if (call is not null && _buildsPayloadCase(call)) return null;
                 if (_taintOnly) return null;
-                if (call.Target is QualifiedIdentifierExpr { Parts: [.., var owner, "Variants", _] })
+                if (call?.Target is QualifiedIdentifierExpr { Parts: [.., var owner, "Variants", _] })
                 {
                     return new Refusal(
                         $"`{name}` is a case of `{owner}` with a payload, which this tier does not encode",
-                        call.Location,
+                        at,
                         Kind.OutOfModule);
                 }
                 return new Refusal(
                     $"call to `{name}` reaches a function whose body is not visible in this module",
-                    call.Location,
+                    at,
                     Kind.OutOfModule);
             }
 
@@ -249,7 +264,7 @@ public static class ProofRefusalPredicate
                 return new Refusal(
                     $"call to `{name}` reaches extern `{name}`, whose body the SMT encoder cannot see through; " +
                     "use `verify` rows (they execute against the bundled implementation)",
-                    call.Location,
+                    at,
                     Kind.ExternTaint,
                     fqn);
             }
@@ -259,7 +274,7 @@ public static class ProofRefusalPredicate
                 if (_taintOnly) return null;
                 return new Refusal(
                     $"call to `{name}` reaches a function with no visible body",
-                    call.Location,
+                    at,
                     Kind.OutOfModule);
             }
 

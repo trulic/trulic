@@ -987,6 +987,106 @@ public sealed class HirBinderTests
         Assert.Equal((false, false), (plain.Decorated, plain.Decorating));
     }
 
+    private const string Lending = """
+        module Hir.Lending
+
+        error Fault {
+          Blocked
+        }
+
+        union Gate {
+          Open
+          Closed
+
+          transitions {
+            init Open
+            Make: init => Open
+            Go(force: Boolean): Open => Closed
+            Go: Closed => Open
+            Shut: Open => Closed
+          }
+        }
+
+        shape Desk {
+          Gate: Gate
+          Active: Boolean
+
+          transitions on Gate {
+            Shut(note: String)
+              check Active rejects Fault.Blocked
+          }
+        }
+        """;
+
+    [Fact]
+    public void ADecoratingBlock_HoldsEachTransitionItTakesOver_WrittenOrFolded()
+    {
+        static string Show(BoundTransitions block) => string.Join(" | ", block.Lent.Select(lent =>
+            $"{lent.Name}({string.Join(", ", lent.Parameters.Select(p => $"{p.Name}: {p.Type?.Name.Format()}{(p.Own is null ? "" : " own")}"))})"
+            + $" lends {lent.LentParameters} checks {lent.Clauses?.Checks.Length ?? 0} moves {lent.Moves}"))
+            + $" ; starts {block.StartState}";
+
+        var parsed = TrulicParser.Parse(Lending);
+        var written = Declaration<BoundShapeDecl>(HirBinder.Bind([parsed]).Single(), "Desk").Transitions!;
+        var folded = Declaration<BoundShapeDecl>(HirBinder.Bind(TransitionDecoration.Expand([parsed])).Single(), "Desk").Transitions!;
+
+        const string expected = "Go(force: Boolean) lends 1 checks 0 moves True | Go() lends 0 checks 0 moves True"
+            + " | Shut(note: String own) lends 0 checks 1 moves True ; starts Open";
+        Assert.Equal(expected, Show(written));
+        Assert.Equal(expected, Show(folded));
+        Assert.Empty(Declaration<BoundUnionDecl>(HirBinder.Bind([parsed]).Single(), "Gate").Transitions!.Lent);
+    }
+
+    private const string RefusedBench = """
+        module Hir.Refused
+        import Hir.Lending { Gate, Fault }
+
+        shape Bench {
+          Gate: Gate
+          Active: Boolean
+
+          transitions on Gate {
+            Shut
+              check Active rejects Fault.Blocked
+          }
+        }
+        """;
+
+    [Fact]
+    public void TransitionOwners_ReadFromTheFold_NameEachOverloadTheBlockTakesOver()
+    {
+        IReadOnlyList<ModuleDecl> modules = [TrulicParser.Parse(Lending), TrulicParser.Parse(RefusedBench)];
+        (string Target, string Host)[] expected =
+        [
+            ("Hir.Lending.Gate.Make", "Hir.Lending.Gate"),
+            ("Hir.Lending.Gate.Go_1", "Hir.Lending.Gate"),
+            ("Hir.Lending.Gate.Go_2", "Hir.Lending.Gate"),
+            ("Hir.Lending.Gate.Shut", "Hir.Lending.Gate"),
+            ("Hir.Lending.Desk.Go_0", "Hir.Lending.Desk"),
+            ("Hir.Lending.Desk.Go_1", "Hir.Lending.Desk"),
+            ("Hir.Lending.Desk.Shut", "Hir.Lending.Desk"),
+        ];
+        var folded = TransitionDecoration.Expand(modules);
+
+        Assert.Equal(expected, TransitionOwners.Targets(modules));
+        Assert.Equal(expected, TransitionOwners.Targets(folded));
+        Assert.Equal(expected, folded.SelectMany(TransitionOwners.Of).Select(owner => (owner.Target, owner.Host)));
+    }
+
+    [Fact]
+    public void TheFold_CannotBeChangedAfterItIsRead()
+    {
+        var fold = TransitionDecoration.Fold([TrulicParser.Parse(Lending)]);
+        var desk = Assert.Single(Assert.Single(fold.Unions).Decorations);
+        var go = desk.Transitions[0];
+
+        Assert.Throws<NotSupportedException>(() => ((IList<TransitionFold.LentTransition>)desk.Transitions).RemoveAt(1));
+        Assert.Throws<NotSupportedException>(() => ((IList<TransitionFold.Decoration>)fold.Unions[0].Decorations).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<TransitionFold.Union>)fold.Unions).Clear());
+        Assert.Equal(3, desk.Transitions.Count());
+        Assert.Equal("Go_0", desk.NameOf(go));
+    }
+
     private static IEnumerable<AstNode> Descendants(AstNode node) =>
         AstWalk.Children(node).SelectMany(Descendants).Prepend(node);
 

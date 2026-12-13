@@ -39,7 +39,7 @@ public sealed class CallerContext
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(coverage);
         var hashes = IncrementalDriver.DeadOutcomeHashes(modules);
-        var hosts = TransitionDecoration.Expand(modules).SelectMany(TransitionOwners.Of)
+        var hosts = TransitionOwners.Targets(modules)
             .GroupBy(o => o.Target, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Host, StringComparer.Ordinal);
         Update(modules, coverage, completePopulation, hashes, hosts, workspaceModuleNames: null);

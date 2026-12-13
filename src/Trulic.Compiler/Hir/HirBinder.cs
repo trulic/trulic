@@ -329,10 +329,19 @@ internal sealed partial class HirBinder
         return BindTransitions(block, typed);
     }
 
-    private BoundTransitions BindTransitions(TransitionsBlock block, TransitionsBlock typed) => Register(new BoundTransitions(
+    private BoundTransitions BindTransitions(TransitionsBlock block, TransitionsBlock typed)
+    {
+        ImmutableArray<BoundFieldInit>? initRecord = block.InitRecord is null ? null : BindFieldInits(block.InitRecord);
+        ImmutableArray<BoundTransitionEntry> entries = [.. block.Entries.Select(BindTransitionEntry)];
+        return BindTransitions(block, typed, initRecord, entries);
+    }
+
+    private BoundTransitions BindTransitions(
+        TransitionsBlock block, TransitionsBlock typed, ImmutableArray<BoundFieldInit>? initRecord,
+        ImmutableArray<BoundTransitionEntry> entries) => Register(new BoundTransitions(
         block, block.TargetField, [.. block.Capabilities], block.InitState,
-        block.InitRecord is null ? null : BindFieldInits(block.InitRecord),
-        [.. block.Entries.Select(BindTransitionEntry)],
+        initRecord,
+        entries,
         [.. block.Never.Select(never => Register(new BoundNeverTransition(
             never, [.. never.SourceVariants], never.TargetVariant, never.Because, never.Ever, never.FromInit)))],
         [.. block.Handles.Select(group => Register(new BoundHandlesGroup(
@@ -342,7 +351,36 @@ internal sealed partial class HirBinder
         block.WholeRecord, typed.Decorated, typed.Decorating)
     {
         CapabilitiesInForce = [.. typed.Capabilities],
+        Lent = typed.Decorating ? [.. typed.Entries.Select(folded => LentTransition(folded, entries))] : [],
+        StartState = block.InitState ?? (typed.Decorating ? typed.InitState : null),
     });
+
+    /// <summary>A transition of the folded block, read with the clauses of the entry the decorating block writes for
+    /// it or, in a module bound after its decorations were folded in, of the entry that holds them.</summary>
+    private BoundLentTransition LentTransition(TransitionEntry folded, ImmutableArray<BoundTransitionEntry> entries)
+    {
+        var decoration = entries.FirstOrDefault(entry => entry.Name == folded.Name && entry.Clauses is not null);
+        var expanded = decoration is null
+            ? entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, folded))
+              ?? entries.FirstOrDefault(entry => entry.Name == folded.Name && entry.Arrows.Any(arrow => arrow.Inherited))
+            : null;
+        var at = decoration?.Syntax ?? folded;
+        var parameters = ImmutableArray.CreateBuilder<BoundLentParameter>(folded.Params.Count);
+        for (var i = 0; i < folded.Params.Count; i++)
+        {
+            var written = folded.Params[i];
+            var own = i < folded.LentParameters ? null
+                : decoration?.Parameters.FirstOrDefault(parameter => parameter.Name == written.Name)
+                  ?? (expanded is not null && i < expanded.Parameters.Length ? expanded.Parameters[i] : null);
+            parameters.Add(own is not null
+                ? new BoundLentParameter(own.Name, own.Type.Type, own)
+                : new BoundLentParameter(written.Name, _facts.TypeOf(written.Type) ?? _analysis.BindType(written.Type), null));
+        }
+        return new BoundLentTransition(
+            folded.Name, at.Location, at.End, folded.LentParameters, parameters.MoveToImmutable(),
+            decoration?.Clauses ?? expanded?.Arrows.FirstOrDefault(arrow => arrow.Inherited),
+            folded.Arrows.Any(arrow => arrow.Inherited));
+    }
 
     /// <summary>The block as the binder typed it: a decorating block folded into the block it decorates.</summary>
     private TransitionsBlock TypedBlock(TransitionsBlock block)
@@ -379,7 +417,11 @@ internal sealed partial class HirBinder
             arrow.TargetVariant is null ? null : BindExpr(arrow.TargetVariant),
             arrow.Guard is null ? null : BindExpr(arrow.Guard),
             BindChecks(arrow.Checks), BindFieldInits(arrow.WithUpdates), [.. arrow.Fulfills],
-            arrow.StatedRationale, arrow.FromInit, arrow.FromAny));
+            arrow.StatedRationale, arrow.FromInit, arrow.FromAny)
+        {
+            Inherited = arrow.Inherited,
+            ClauseCopy = arrow.ClauseCopy,
+        });
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>

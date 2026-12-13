@@ -302,44 +302,59 @@ public static class TransitionDecoration
 
     public static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules) => Expand(modules, shareWrittenClauses: false);
 
+    /// <summary>How each decorating block of <paramref name="modules"/> folds into the block it decorates.</summary>
+    public static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules) => Fold(modules, new UnionAnalyses(modules));
+
+    private static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
+    {
+        var refused = new HashSet<AstNode>(Refusals(modules, analyses).Select(r => r.Governor.Host), ByReference.Instance);
+        return new TransitionFold([.. Decorations(modules)
+            .Where(decorated => !decorated.Union.Transitions!.Decorated)
+            .Select(decorated => new TransitionFold.Union(decorated.Union, [.. decorated.Governors.Select(governor =>
+            {
+                var block = TransitionOwnership.BlockOf(governor.Host)!;
+                var isRefused = refused.Contains(governor.Host);
+                return new TransitionFold.Decoration(governor, block, isRefused,
+                    isRefused ? [] : TransitionFold.LentTransitions(decorated.Union.Transitions!, block));
+            })]))]);
+    }
+
     /// <summary>Folds each decorating block into the block it decorates. With <paramref name="shareWrittenClauses"/>,
     /// the first arrow an entry's clauses decorate holds the written clause nodes themselves rather than copies, so a
     /// typing pass over the result types the clauses as written.</summary>
     internal static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules, bool shareWrittenClauses)
     {
         var analyses = new UnionAnalyses(modules);
-        var refused = new HashSet<AstNode>(Refusals(modules, analyses).Select(r => r.Governor.Host), ByReference.Instance);
         var replacements = new Dictionary<AstNode, AstNode>(ByReference.Instance);
-        foreach (var (union, governors) in Decorations(modules))
+        foreach (var folded in Fold(modules, analyses).Unions)
         {
-            if (union.Transitions!.Decorated)
-                continue;
-            replacements[union] = union with { Transitions = union.Transitions with { Decorated = true } };
-            var lends = TransitionRejections.Rejects(union.Transitions);
+            var union = folded.Decl;
+            replacements[union] = union with { Transitions = union.Transitions! with { Decorated = true } };
+            var lends = TransitionRejections.Rejects(union.Transitions!);
             var lent = lends
-                ? TransitionRejections.BlockError(union.Transitions, analyses.For(governors[0].UnionModule))
+                ? TransitionRejections.BlockError(union.Transitions!, analyses.For(folded.Decorations[0].Governor.UnionModule))
                 : null;
-            foreach (var governor in governors)
+            foreach (var decoration in folded.Decorations)
             {
-                var block = TransitionOwnership.BlockOf(governor.Host)!;
+                var governor = decoration.Governor;
+                var block = decoration.Block;
                 var written = new HashSet<AstNode>(ByReference.Instance);
-                var kept = refused.Contains(governor.Host) ? null : block with
+                // The substitution is read only for a transition the block takes over, as a union's own block may
+                // repeat a type parameter that a later pass reports.
+                var instance = decoration.Refused || decoration.Transitions.IsEmpty
+                    ? null
+                    : InstanceArguments(union, governor.Host, block);
+                var kept = decoration.Refused ? null : block with
                 {
                     Decorating = true,
-                    InitState = union.Transitions.InitState,
+                    InitState = union.Transitions!.InitState,
                     LentErrorUnion = lends ? lent?.Name ?? "" : null,
                     LentErrorModule = lent?.DeclaringModule,
                     Never = [],
                     Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
                     WrittenCapabilities = block.Capabilities,
-                    Entries = [.. union.Transitions.Entries
-                        .Select((entry, at) => (Entry: entry, At: at))
-                        .Where(lent => !lent.Entry.IsCreation)
-                        .Select(lent => Inherit(
-                            lent.Entry, lent.At,
-                            block.Entries.FirstOrDefault(e => e.Name == lent.Entry.Name && e.Clauses is not null),
-                            InstanceArguments(union, governor.Host, block),
-                            written, shareWrittenClauses))],
+                    Entries = [.. decoration.Transitions.Select(taken => Inherit(
+                        taken.Declared, taken.At, taken.Decoration, instance!, written, shareWrittenClauses))],
                 };
                 replacements[governor.Host] = governor.Host switch
                 {
