@@ -27,7 +27,7 @@ public static class ExtractEngine
         var tree = SyntaxTree.Parse(content);
 
         // The check clause under the cursor
-        var subject = FindCheckAt(module, tree, line);
+        var subject = FindCheckAt(module, tree, line, column);
         if (subject is null)
             return ExtractOutcome.NotApplicable();
 
@@ -129,75 +129,70 @@ public static class ExtractEngine
 
     /// <summary>The lines of a check clause written over <c>value</c>: the clause's tokens with each use of
     /// <paramref name="subjectName"/> renamed, its continuation lines without the clause's indentation, and,
-    /// with <paramref name="comments"/>, the comments in it and after it on its last line.</summary>
+    /// with <paramref name="comments"/>, the comments that go with it (<see cref="RefactorSpan.OfClause"/>).</summary>
     private static List<string> CheckLines(SyntaxNode check, string subjectName, bool comments)
     {
+        var span = comments ? RefactorSpan.OfClause(check) : new RefactorSpan(check.Tree, check.Span.Start, check.Span.End);
         var indentation = SyntaxEdits.Indentation(check).Length;
         var lines = new List<string>();
         var line = new System.Text.StringBuilder();
         var atLineStart = false;
-
-        void EndLine()
-        {
-            lines.Add(line.ToString().TrimEnd());
-            line.Clear();
-            atLineStart = true;
-        }
-
-        void AddTrivia(SyntaxTrivia trivia)
-        {
-            if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
-                EndLine();
-            else if (trivia.Kind == SyntaxTriviaKind.Whitespace)
-                line.Append(atLineStart ? trivia.Text[Math.Min(indentation, trivia.Text.Length)..] : trivia.Text);
-            else if (trivia.IsComment && comments)
-            {
-                line.Append(trivia.Text);
-                atLineStart = false;
-            }
-        }
-
-        var first = check.FirstToken();
-        var last = check.LastToken();
         SyntaxToken? previous = null;
-        foreach (var token in check.DescendantTokens())
+        foreach (var piece in span.Pieces())
         {
-            if (!ReferenceEquals(token, first))
-                foreach (var trivia in token.LeadingTrivia)
-                    AddTrivia(trivia);
-
-            if (token.Kind == TokenKind.Newline)
+            if (piece.IsLineBreak)
             {
-                EndLine();
+                lines.Add(line.ToString().TrimEnd());
+                line.Clear();
+                atLineStart = true;
             }
-            else
+            else if (piece.Trivia is { Kind: SyntaxTriviaKind.Whitespace })
+            {
+                line.Append(atLineStart ? piece.Text[Math.Min(indentation, piece.Text.Length)..] : piece.Text);
+            }
+            else if (piece.Trivia is { IsComment: true })
+            {
+                if (comments)
+                {
+                    line.Append(piece.Text);
+                    atLineStart = false;
+                }
+            }
+            else if (piece.Token is { } token)
             {
                 var renamed = token.Kind == TokenKind.Identifier && token.Text == subjectName
                     && previous?.Kind != TokenKind.Dot;
-                line.Append(renamed ? "value" : token.Text);
+                line.Append(renamed ? "value" : piece.Text);
                 atLineStart = false;
+                previous = token;
             }
-
-            if (!ReferenceEquals(token, last) || comments)
-                foreach (var trivia in token.TrailingTrivia)
-                    AddTrivia(trivia);
-            previous = token;
         }
         lines.Add(line.ToString().TrimEnd());
         return lines;
     }
 
+    /// <summary>The check clause whose span holds the cursor; else the first one that starts on the cursor's
+    /// line.</summary>
     private static (FunctionDecl Function, CheckClause Check, SyntaxNode Node)? FindCheckAt(
-        ModuleDecl module, SyntaxTree tree, int line)
+        ModuleDecl module, SyntaxTree tree, int line, int column)
     {
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        var checks = module.Declarations.OfType<FunctionDecl>()
+            .SelectMany(function => function.Checks.Select(check =>
+                (Function: function, Check: check, Node: RefactorSpan.Node(tree, check.Location, SyntaxKind.CheckClause))))
+            .Where(c => c.Node is not null)
+            .Select(c => (c.Function, c.Check, Node: c.Node!))
+            .ToList();
+        var offset = RefactorPositions.Offset(tree, line, column);
+        foreach (var candidate in checks)
         {
-            foreach (var check in function.Checks)
-            {
-                if (RefactorSpan.Node(tree, check.Location, SyntaxKind.CheckClause) is { } node
-                    && line >= node.Location.Line && line <= node.EndLocation.Line)
-                    return (function, check, node);
-            }
+            var span = RefactorSpan.OfClause(candidate.Node);
+            if (offset >= span.Start && offset <= span.End)
+                return candidate;
+        }
+        foreach (var candidate in checks)
+        {
+            if (candidate.Node.Location.Line == line)
+                return candidate;
         }
         return null;
     }

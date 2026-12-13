@@ -233,12 +233,12 @@ public static class MoveEngine
                 }
                 else if (remaining.Count > 0)
                 {
-                    plan.Add(referencingUri, SyntaxEdits.Replace(node, FormatSelectiveImport(sourceModule.Name, sourceImport.Alias, remaining)));
-                    plan.Add(referencingUri, SyntaxEdits.InsertLineAfter(node, newImportText, indentation: ""), node);
+                    plan.Add(referencingUri, RewriteImport(node, FormatSelectiveImport(sourceModule.Name, sourceImport.Alias, remaining)), node);
+                    plan.Add(referencingUri, InsertLineAfter(node, newImportText));
                 }
                 else
                 {
-                    plan.Add(referencingUri, SyntaxEdits.Replace(node, newImportText));
+                    plan.Add(referencingUri, RewriteImport(node, newImportText), node);
                 }
             }
             else
@@ -385,8 +385,28 @@ public static class MoveEngine
     {
         var module = tree.Root.ChildNode(SyntaxKind.Module);
         var anchor = module?.ChildNodes(SyntaxKind.Import).LastOrDefault() ?? module?.ChildNode(SyntaxKind.ModuleHeader);
-        plan.Add(uri, anchor is null ? null : SyntaxEdits.InsertLineAfter(anchor, text, indentation: ""), anchor);
+        if (anchor is null)
+            plan.Add(uri, null, null);
+        else
+            plan.Add(uri, InsertLineAfter(anchor, text));
     }
+
+    /// <summary>Adds <paramref name="text"/> as a line after <paramref name="anchor"/> and the comments after
+    /// it. When code follows on the anchor's line, the new line goes between the anchor and that code.</summary>
+    private static TextChange InsertLineAfter(SyntaxNode anchor, string text)
+    {
+        if (SyntaxEdits.InsertLineAfter(anchor, text, indentation: "") is { } change)
+            return change;
+        var lineBreak = anchor.Tree.Lines.LineBreak;
+        var end = SyntaxEdits.CommentRunEnd(anchor);
+        var code = anchor.LastToken()!.NextToken()!;
+        return new TextChange(new SourceSpan(end, code.Span.Start - end), lineBreak + text + lineBreak);
+    }
+
+    /// <summary>Replaces the import <paramref name="node"/> with <paramref name="text"/>, or null when a comment
+    /// inside the import would be lost.</summary>
+    private static TextChange? RewriteImport(SyntaxNode node, string text) =>
+        SyntaxEdits.CommentIn(node.Tree, node.Span.Start, node.Span.End) is null ? SyntaxEdits.Replace(node, text) : null;
 
     private static void EnsureImport(
         EditPlan plan, string uri, SyntaxTree tree, ModuleDecl module,
@@ -413,7 +433,7 @@ public static class MoveEngine
                 return; // every wanted name is already imported
 
             var node = ImportNode(tree, existing);
-            plan.Add(uri, node is null ? null : SyntaxEdits.Replace(node, FormatSelectiveImport(moduleName, existing.Alias, merged)), node);
+            plan.Add(uri, node is null ? null : RewriteImport(node, FormatSelectiveImport(moduleName, existing.Alias, merged)), node);
             return;
         }
 
@@ -426,7 +446,7 @@ public static class MoveEngine
         var node = ImportNode(tree, import);
         var remaining = import.TypeList.Where(n => n != name).ToList();
         plan.Add(uri, node is null ? null
-            : remaining.Count > 0 ? SyntaxEdits.Replace(node, FormatSelectiveImport(import.ModulePath, import.Alias, remaining))
+            : remaining.Count > 0 ? RewriteImport(node, FormatSelectiveImport(import.ModulePath, import.Alias, remaining))
             : SyntaxEdits.Remove(node), node);
     }
 

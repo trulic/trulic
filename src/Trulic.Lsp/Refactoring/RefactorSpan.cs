@@ -6,8 +6,10 @@ namespace Trulic.Lsp.Refactoring;
 /// <summary>The text that a move or an extract takes from its tree, with the comments that go with it. A
 /// declaration's text is its node, with its doc comment and its tags; the comments on their own lines directly
 /// above it, with no blank line between; and the comments after it on its last line. A comment that a blank
-/// line separates from the declaration stays where it is. A clause (<see cref="OfClause"/>) takes no comment
-/// from the lines above it.</summary>
+/// line separates from the declaration stays where it is. A clause (<see cref="OfClause"/>) takes the comments
+/// before it on its own line, but none from the lines above it. The comments after a span on its last line are
+/// the whole run (<see cref="SyntaxEdits.CommentRunEnd"/>), also when a block comment in it holds a line
+/// break.</summary>
 internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
 {
     public string Text => Tree.Text[Start..End];
@@ -36,7 +38,8 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
             ? From(node, commentsAbove: true)
             : null;
 
-    /// <summary>The span of <paramref name="clause"/> and the comments after it on its last line.</summary>
+    /// <summary>The span of <paramref name="clause"/> and the comments before it on its first line and after it
+    /// on its last line.</summary>
     public static RefactorSpan OfClause(SyntaxNode clause) => From(clause, commentsAbove: false);
 
     /// <summary>The node of <paramref name="kind"/> that an <c>Ast/</c> record at <paramref name="location"/> was
@@ -44,37 +47,49 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
     public static SyntaxNode? Node(SyntaxTree tree, SourceLocation location, SyntaxKind kind) =>
         tree.FindNode(location, kind: kind);
 
+    /// <summary>One token or trivia of the span, cut to the span.</summary>
+    public readonly record struct Piece(string Text, SyntaxToken? Token, SyntaxTrivia? Trivia)
+    {
+        /// <summary>True for a line break between tokens. A line break inside a comment or a string is not one.</summary>
+        public bool IsLineBreak => Token?.Kind == TokenKind.Newline || Trivia?.Kind == SyntaxTriviaKind.EndOfLine;
+    }
+
+    /// <summary>The tokens and trivia of the span in order, each cut to the span.</summary>
+    public IEnumerable<Piece> Pieces()
+    {
+        for (SyntaxToken? token = Tree.FindToken(Start); token is not null && token.FullSpan.Start < End; token = token.NextToken())
+        {
+            foreach (var trivia in token.LeadingTrivia)
+                if (Cut(trivia.Span) is { } text)
+                    yield return new Piece(text, null, trivia);
+            if (Cut(token.Span) is { } tokenText)
+                yield return new Piece(tokenText, token, null);
+            foreach (var trivia in token.TrailingTrivia)
+                if (Cut(trivia.Span) is { } text)
+                    yield return new Piece(text, null, trivia);
+        }
+    }
+
     /// <summary>The span's text with each line break between tokens written as <paramref name="lineBreak"/>. A
     /// comment or a string keeps the line breaks inside it.</summary>
     public string TextWith(string lineBreak)
     {
         var text = new StringBuilder(End - Start);
-        void Add(SourceSpan span, bool isLineBreak)
-        {
-            var from = Math.Max(span.Start, Start);
-            var to = Math.Min(span.End, End);
-            if (from >= to)
-                return;
-            if (isLineBreak && from == span.Start && to == span.End)
-                text.Append(lineBreak);
-            else
-                text.Append(Tree.Text, from, to - from);
-        }
-
-        for (SyntaxToken? token = Tree.FindToken(Start); token is not null && token.FullSpan.Start < End; token = token.NextToken())
-        {
-            foreach (var trivia in token.LeadingTrivia)
-                Add(trivia.Span, trivia.Kind == SyntaxTriviaKind.EndOfLine);
-            Add(token.Span, token.Kind == TokenKind.Newline);
-            foreach (var trivia in token.TrailingTrivia)
-                Add(trivia.Span, trivia.Kind == SyntaxTriviaKind.EndOfLine);
-        }
+        foreach (var piece in Pieces())
+            text.Append(piece.IsLineBreak ? lineBreak : piece.Text);
         return text.ToString();
     }
 
+    private string? Cut(SourceSpan span)
+    {
+        var from = Math.Max(span.Start, Start);
+        var to = Math.Min(span.End, End);
+        return from < to ? Tree.Text.Substring(from, to - from) : null;
+    }
+
     /// <summary>The change that removes the span. When the span is alone on its lines, the change removes those
-    /// lines, and with <paramref name="blankLineAfter"/> one blank line after them. Otherwise it removes the span
-    /// and the spaces between it and the code next to it on the line.</summary>
+    /// lines, and with <paramref name="blankLineAfter"/> one blank line after them. When code follows it on its
+    /// line, the change removes the span and the spaces up to that code; otherwise only the span.</summary>
     public TextChange Removal(bool blankLineAfter = true)
     {
         if (StartsLine && EndsLine)
@@ -90,12 +105,7 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
             var next = TokenAfter(End)!;
             return new TextChange(new SourceSpan(Start, next.Span.Start - Start), "");
         }
-        var previous = Tree.FindToken(Start).PreviousToken();
-        var start = previous?.Span.End ?? Start;
-        foreach (var trivia in previous?.TrailingTrivia ?? [])
-            if (trivia.Kind != SyntaxTriviaKind.Whitespace)
-                start = trivia.Span.End;
-        return new TextChange(new SourceSpan(start, End - start), "");
+        return new TextChange(new SourceSpan(Start, End - Start), "");
     }
 
     /// <summary>Inserts <paramref name="text"/> after the span, separated from it by a blank line: at the start
@@ -118,12 +128,8 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
                 end = trivia.Span.End;
         for (var token = eof.PreviousToken(); end == 0 && token is not null; token = token.PreviousToken())
         {
-            if (token.Kind == TokenKind.Newline)
-                continue;
-            end = token.Span.End;
-            foreach (var trivia in token.TrailingTrivia)
-                if (trivia.IsComment)
-                    end = trivia.Span.End;
+            if (token.Kind != TokenKind.Newline)
+                end = SyntaxEdits.CommentRunEnd(token);
         }
         return new RefactorSpan(tree, 0, end);
     }
@@ -142,13 +148,13 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
     {
         var first = node.FirstToken()!;
         var start = first.Span.Start;
+        var trivia = first.LeadingTrivia;
+        var i = trivia.Count - 1;
+        for (; i >= 0 && trivia[i].Kind != SyntaxTriviaKind.EndOfLine; i--)
+            if (trivia[i].IsComment)
+                start = trivia[i].Span.Start;
         if (commentsAbove)
         {
-            var trivia = first.LeadingTrivia;
-            var i = trivia.Count - 1;
-            for (; i >= 0 && trivia[i].Kind != SyntaxTriviaKind.EndOfLine; i--)
-                if (trivia[i].IsComment)
-                    start = trivia[i].Span.Start;
             // Each step takes the line above when it holds a comment; a blank line ends the walk.
             while (i >= 0)
             {
@@ -167,11 +173,7 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
         var last = node.LastToken()!;
         while (last.Kind == TokenKind.Newline && last.PreviousToken() is { } previous && previous.Span.Start >= node.Span.Start)
             last = previous;
-        var end = last.Span.End;
-        foreach (var trivia in last.TrailingTrivia)
-            if (trivia.IsComment)
-                end = trivia.Span.End;
-        return new RefactorSpan(node.Tree, start, end);
+        return new RefactorSpan(node.Tree, start, SyntaxEdits.CommentRunEnd(last));
     }
 
     private static SyntaxKind? DeclarationKind(AstNode declaration) => declaration switch

@@ -205,6 +205,111 @@ public class RefactoringSourceEditTests
             ExtractFunction(source, 5, 10, 5, 30, "Subtotal"));
     }
 
+    [Fact]
+    public void Move_IntoTargetEndingInACommentRun_InsertsAfterTheWholeRun()
+    {
+        const string target = "module Mv.Target\n\nshape Unrelated {\n  Id: String\n} /* one\n*/ /* two\n*/\n";
+
+        var (_, into) = Move("module Mv.Source\n\ntype Moved: String\n\ntype Keep: String\n", target, line: 3, column: 6);
+
+        Assert.Equal(target + "\ntype Moved: String\n", into);
+    }
+
+    [Fact]
+    public void Move_DeclarationFollowedByACommentRun_CarriesTheWholeRun()
+    {
+        var source = "module Mv.Source\n\nshape Counter {\n  Count: Integer\n} /* one\n*/ /* two\n*/\n\ntype Keep: String\n";
+
+        var (moved, into) = Move(source, Target, line: 3, column: 7);
+
+        Assert.Equal("module Mv.Source\n\ntype Keep: String\n", moved);
+        Assert.Equal(
+            "module Mv.Target\n\ntype Unrelated: Integer\n\nshape Counter {\n  Count: Integer\n} /* one\n*/ /* two\n*/\n",
+            into);
+    }
+
+    [Fact]
+    public void Move_MergeIntoAnImportThatHoldsAComment_Refuses()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///dep.trulic",
+            "module Mv.Dep\n\nshape Common {\n  Id: String\n}\n\nshape Other {\n  Id: String\n}\n");
+        workspace.OpenDocument("file:///source.trulic",
+            "module Mv.Source\n\nimport Mv.Dep { Common }\n\nshape Holder {\n  Item: Common\n}\n");
+        workspace.OpenDocument("file:///target.trulic",
+            "module Mv.Target\n\nimport Mv.Dep {\n  /* keep this */ Other\n}\n\nshape Unrelated {\n  Item: Other\n}\n");
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 5, 7, "Mv.Target");
+
+        Assert.Null(outcome.Edits);
+        Assert.Equal(DiagnosticCodes.RefactorWouldDropComment, outcome.Refusal?.Code);
+    }
+
+    [Fact]
+    public void Move_SourceImportSharesItsLineWithCode_AddsTheImportOnItsOwnLine()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///dep.trulic", "module Mv.Dep\n\nshape Common {\n  Id: String\n}\n");
+        const string source = "module Mv.Source\n\nimport Mv.Dep { Common } type Keep: String\n\nshape Counter {\n  Count: Integer\n}\n\n"
+            + "pure Use(c: Counter): Counter\n{\n  return c;\n}\n";
+        workspace.OpenDocument("file:///source.trulic", source);
+        workspace.OpenDocument("file:///target.trulic", Target);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 5, 7, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(
+            "module Mv.Source\n\nimport Mv.Dep { Common }\nimport Mv.Target { Counter }\ntype Keep: String\n\n"
+            + "pure Use(c: Counter): Counter\n{\n  return c;\n}\n",
+            ApplyAsEditor(source, outcome.Edits!.Where(e => e.Uri == "file:///source.trulic")));
+    }
+
+    [Fact]
+    public void ExtractType_ClauseFollowedByACommentRun_CarriesTheWholeRun()
+    {
+        var source = Withdraw("check amount >= 0.0 rejects InvalidAmount(\"negative\") /* one\n*/ /* two */");
+
+        Assert.Equal(
+            "module Ex.Checks\n\ntype NonNegativeAmount: Decimal\n  check value >= 0.0 rejects InvalidAmount(\"negative\") /* one\n*/ /* two */\n\n"
+            + "pure Withdraw(amount: NonNegativeAmount, balance: Decimal): Decimal\n{\n  return balance - amount;\n}\n",
+            ExtractType(source, line: 4));
+    }
+
+    [Fact]
+    public void ExtractType_LeadingCommentOnTheClauseLine_GoesToTheAlias()
+    {
+        var source = Withdraw("/* never below zero */ check amount >= 0.0 rejects InvalidAmount(\"negative\")");
+
+        Assert.Equal(
+            "module Ex.Checks\n\ntype NonNegativeAmount: Decimal\n  /* never below zero */ check value >= 0.0 rejects InvalidAmount(\"negative\")\n\n"
+            + "pure Withdraw(amount: NonNegativeAmount, balance: Decimal): Decimal\n{\n  return balance - amount;\n}\n",
+            ExtractType(source, line: 4));
+    }
+
+    [Fact]
+    public void ExtractType_CursorOnACheckThatStartsOnTheContinuationLineOfAnother_ExtractsThatCheck()
+    {
+        var source = "module Ex.Checks\n\npure Register(age: Integer): Integer\n  check age >= 18 rejects AgeError.TooYoung\n"
+            + "    because \"too young\" check age < 50 rejects AgeError.TooOld\n{\n  return age;\n}\n";
+
+        var result = ExtractType(source, line: 5, column: 32);
+
+        Assert.StartsWith(
+            "module Ex.Checks\n\ntype NonNegativeAmount: Integer\n  check value < 50 rejects AgeError.TooOld\n\n", result);
+        Assert.Contains("  check age >= 18 rejects AgeError.TooYoung\n", result);
+    }
+
+    [Fact]
+    public void ExtractFunction_EnclosingFunctionFollowedByACommentRun_InsertsAfterTheWholeRun()
+    {
+        var source = "module Ex.Body\n\npure Price(quantity: Integer, unitPrice: Decimal): Decimal\n{\n  return quantity * unitPrice;\n} /* one\n*/ /* two\n*/\n";
+
+        Assert.Equal(
+            "module Ex.Body\n\npure Price(quantity: Integer, unitPrice: Decimal): Decimal\n{\n  return Subtotal(quantity, unitPrice);\n} /* one\n*/ /* two\n*/\n"
+            + "\npure Subtotal(quantity: Integer, unitPrice: Decimal): Rational\n{\n  return quantity * unitPrice;\n}\n",
+            ExtractFunction(source, 5, 10, 5, 30, "Subtotal"));
+    }
+
     private static string Withdraw(string check) =>
         $"module Ex.Checks\n\npure Withdraw(amount: Decimal, balance: Decimal): Decimal\n  {check}\n{{\n  return balance - amount;\n}}\n";
 
@@ -225,12 +330,12 @@ public class RefactoringSourceEditTests
             ApplyAsEditor(target, outcome.Edits.Where(e => e.Uri == "file:///target.trulic")));
     }
 
-    private static string ExtractType(string source, int line)
+    private static string ExtractType(string source, int line, int column = 3)
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///checks.trulic", source);
 
-        var outcome = ExtractEngine.ExtractType(workspace, "file:///checks.trulic", line, 3, "NonNegativeAmount");
+        var outcome = ExtractEngine.ExtractType(workspace, "file:///checks.trulic", line, column, "NonNegativeAmount");
 
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);

@@ -114,9 +114,21 @@ public static class SyntaxEdits
         // own trailing trivia.
         if (next is { Kind: TokenKind.Newline or TokenKind.Eof })
             return next.Span.Start;
-        // The next token on the line can own comments too: its leading trivia up to a line break.
-        var end = last.FullSpan.End;
-        foreach (var trivia in next?.LeadingTrivia ?? [])
+        return Math.Max(last.FullSpan.End, CommentRunEnd(anchor));
+    }
+
+    /// <summary>The offset after <paramref name="anchor"/> and the run of comments after it on its line: the end
+    /// of the last of these comments, or of the anchor when none follows. The run holds the anchor's trailing
+    /// comments and the comments that the next token owns before its line break, such as those of a line break
+    /// that follows a block comment with a line break inside.</summary>
+    public static int CommentRunEnd(SyntaxElement anchor)
+    {
+        var last = LastToken(anchor) ?? throw new ArgumentException("The anchor has no token.", nameof(anchor));
+        var end = last.Span.End;
+        foreach (var trivia in last.TrailingTrivia)
+            if (trivia.IsComment)
+                end = trivia.Span.End;
+        foreach (var trivia in last.NextToken()?.LeadingTrivia ?? [])
         {
             if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
                 break;
