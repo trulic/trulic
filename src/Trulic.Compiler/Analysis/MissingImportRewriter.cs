@@ -74,6 +74,7 @@ public static class MissingImportRewriter
             var text = newline + (module.Imports.Count > 0 ? "" : newline) + string.Join(newline, lines);
             var end = SyntaxEdits.LineEnd(after);
             insertions.Add(after.LastToken()?.NextToken() is { Kind: not (TokenKind.Newline or TokenKind.Eof) } code
+                    && string.IsNullOrWhiteSpace(tree.Text.Substring(end, code.Span.Start - end))
                 ? new TextChange(new SourceSpan(end, code.Span.Start - end), text + newline)
                 : TextChange.Insert(end, text));
         }
