@@ -91,5 +91,53 @@ internal static class AstSyntaxKinds
     public static IReadOnlyList<SyntaxKind> Of(Type type) => Kinds.TryGetValue(type, out var kinds) ? kinds : [];
 
     public static bool Allows(AstNode node, SyntaxKind kind) =>
-        Kinds.TryGetValue(node.GetType(), out var kinds) && Array.IndexOf(kinds, kind) >= 0;
+        Kinds.TryGetValue(node.GetType(), out var kinds) && Array.IndexOf(kinds, kind) >= 0
+        // A signed number in a pattern, such as `-(1)`, is one literal whose syntax keeps the sign and the
+        // parentheses apart.
+        || node is LiteralExpr { RawValue: var raw } && raw.StartsWith("-", StringComparison.Ordinal) && kind == SyntaxKind.UnaryPattern;
+
+    /// <summary>The Ast nodes the parser makes up, by their type and the kind of the node it makes them up
+    /// from. An Ast node that matches no syntax and is not one of these is a defect of the map or the
+    /// parser, so <see cref="AstSyntaxMap"/> leaves it unmapped.</summary>
+    private static readonly HashSet<(Type, SyntaxKind)> Desugarings =
+    [
+        // `is { F: > 0 }` compares the field, with the read of `F` made up.
+        (typeof(BinaryExpr), SyntaxKind.FieldComparisonExpectation),
+        (typeof(IdentifierExpr), SyntaxKind.FieldComparisonExpectation),
+        // `is { F: v }`: the item and its field assignment share one node.
+        (typeof(FieldAssignment), SyntaxKind.FieldExpectation),
+        // `is { F: { G: v, H: > 0 } }` joins `F.G == v` and `F.H > 0` with a made-up `&&`.
+        (typeof(BinaryExpr), SyntaxKind.FieldExpectation),
+        (typeof(BinaryExpr), SyntaxKind.NestedFieldExpectation),
+        (typeof(QualifiedIdentifierExpr), SyntaxKind.FieldComparisonExpectation),
+        (typeof(QualifiedIdentifierExpr), SyntaxKind.FieldPath),
+        // A comparison pattern such as `> 0` compares a made-up subject.
+        (typeof(IdentifierExpr), SyntaxKind.ComparisonPattern),
+        // A bare name in a match arm binds through a made-up `_` case.
+        (typeof(BindingPattern), SyntaxKind.NamePattern),
+        (typeof(IdentifierExpr), SyntaxKind.NamePattern),
+        // The binder name of `Circle c` is a token of the pattern.
+        (typeof(IdentifierExpr), SyntaxKind.BoundCasePattern),
+        // A payload after the binder, as in `Circle c(r)` or `Box b { W: w }`, rebuilds the case around it.
+        (typeof(CallExpr), SyntaxKind.BoundCasePattern),
+        (typeof(ConstructExpr), SyntaxKind.BoundCasePattern),
+        (typeof(TypeRef), SyntaxKind.CasePattern),
+        // `Some` without a payload matches a made-up `_`.
+        (typeof(IdentifierExpr), SyntaxKind.SomePattern),
+        // A record pattern splits `Home.City: c` into `Home: { City: c }`.
+        (typeof(FieldAssignment), SyntaxKind.FieldPattern),
+        (typeof(FieldAssignment), SyntaxKind.FieldPath),
+        (typeof(ConstructExpr), SyntaxKind.FieldPath),
+        (typeof(TypeRef), SyntaxKind.FieldPath),
+        // `else if` wraps the inner `if` in a block.
+        (typeof(Block), SyntaxKind.IfStatement),
+        // A bare construction `{ F: v }` has a made-up empty type.
+        (typeof(TypeRef), SyntaxKind.ConstructFieldList),
+        // A projection's `init { … }` is a block that builds a made-up `_Init` record.
+        (typeof(Block), SyntaxKind.ProjectionInit),
+        (typeof(ConstructExpr), SyntaxKind.ProjectionInit),
+        (typeof(TypeRef), SyntaxKind.ProjectionInit),
+    ];
+
+    public static bool IsKnownDesugaring(AstNode node, SyntaxKind kind) => Desugarings.Contains((node.GetType(), kind));
 }

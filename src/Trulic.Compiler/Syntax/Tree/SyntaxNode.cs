@@ -79,8 +79,18 @@ public sealed class SyntaxNode : SyntaxElement
         }
     }
 
-    /// <summary>The node's tokens and nodes, in source order.</summary>
-    public IReadOnlyList<SyntaxElement> Children => _children ??= CreateChildren();
+    /// <summary>The node's tokens and nodes, in source order. Every reader, on any thread, gets the same
+    /// instances, so a red node can key a lookup.</summary>
+    public IReadOnlyList<SyntaxElement> Children
+    {
+        get
+        {
+            if (Volatile.Read(ref _children) is { } children)
+                return children;
+            var created = CreateChildren();
+            return Interlocked.CompareExchange(ref _children, created, null) ?? created;
+        }
+    }
 
     public IEnumerable<SyntaxNode> ChildNodes() => Children.OfType<SyntaxNode>();
 

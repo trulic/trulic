@@ -86,6 +86,61 @@ public class AstSyntaxMapTests
     }
 
     [Fact]
+    public void The_desugarings_the_corpus_does_not_hold_map_to_the_syntax_they_come_from()
+    {
+        const string declarations = """
+            module M
+
+            shape Address {
+              City: String
+              Zip: String
+            }
+
+            shape Customer {
+              Home: Address
+              Nick: Option<String>
+            }
+
+            union Shape {
+              Circle(Radius: Integer),
+              Box(W: Integer, H: Integer),
+            }
+
+            """;
+        (string Source, string[] Desugared)[] cases =
+        [
+            ("pure F(s: Shape): Integer {\n  return match s {\n    Circle c(r) => r,\n    Box b { W: w, H: h } => w,\n  };\n}\n",
+            [
+                "CallExpr from BoundCasePattern", "ConstructExpr from BoundCasePattern", "IdentifierExpr from BoundCasePattern",
+                "IdentifierExpr from BoundCasePattern", "TypeRef from CasePattern",
+            ]),
+            ("pure F(c: Customer): Integer {\n  return match c.Nick {\n    Some => 1,\n    None => 0,\n  };\n}\n",
+            ["IdentifierExpr from SomePattern"]),
+            ("pure F(c: Customer): String {\n  return match c {\n    Customer { Home.City: x, Home.Zip: z } => x,\n  };\n}\n",
+            [
+                "ConstructExpr from FieldPath", "FieldAssignment from FieldPath", "FieldAssignment from FieldPath",
+                "FieldAssignment from FieldPath", "TypeRef from FieldPath",
+            ]),
+            ("pure F(c: Customer): Customer\n  verify \"nested\" {\n    (Customer { Home: Address { City: \"Oslo\", Zip: \"1\" }, Nick: None }) is { Home: { City: \"Oslo\", Zip: > \"0\" } }\n  }\n{\n  return c;\n}\n",
+            [
+                "BinaryExpr from FieldComparisonExpectation", "BinaryExpr from FieldExpectation", "BinaryExpr from NestedFieldExpectation",
+                "QualifiedIdentifierExpr from FieldComparisonExpectation", "QualifiedIdentifierExpr from FieldPath",
+            ]),
+        ];
+
+        foreach (var (body, expected) in cases)
+        {
+            var (module, _, tree) = TrulicParser.TryParseWithTree(declarations + body);
+            var map = tree.AstMap!;
+            var nodes = Reachable(module!).Select(e => e.Node).ToList();
+            Assert.All(nodes, node => Assert.NotNull(map.NodeOf(node)));
+            Assert.Equal(
+                expected,
+                nodes.Where(map.IsDesugared).Select(n => $"{n.GetType().Name} from {map.NodeOf(n)!.Kind}").OrderBy(d => d, StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
     public void A_dotted_field_in_a_record_pattern_maps_as_written_and_its_split_is_desugared()
     {
         const string source = """
@@ -120,8 +175,9 @@ public class AstSyntaxMapTests
         var through = Assert.IsType<ConstructExpr>(split.Value);
         var tail = Assert.Single(through.Assignments);
         Assert.Equal(
-            [(nameof(FieldAssignment), true), (nameof(ConstructExpr), true), (nameof(FieldAssignment), true)],
-            new AstNode[] { split, through, tail }.Select(n => (n.GetType().Name, map.IsDesugared(n))));
+            [(nameof(FieldAssignment), SyntaxKind.FieldPattern), (nameof(ConstructExpr), SyntaxKind.FieldPath), (nameof(FieldAssignment), SyntaxKind.FieldPath)],
+            new AstNode[] { split, through, tail }.Select(n => (n.GetType().Name, map.NodeOf(n)!.Kind)));
+        Assert.All(new AstNode[] { split, through, tail }, n => Assert.True(map.IsDesugared(n)));
         Assert.Same(tail.Value, dotted.Value);
         Assert.False(map.IsDesugared(tail.Value));
         Assert.Equal(SyntaxKind.NamePattern, map.NodeOf(tail.Value)!.Kind);
@@ -134,6 +190,65 @@ public class AstSyntaxMapTests
 
         Assert.Null(module);
         Assert.Null(tree.AstMap);
+    }
+
+    [Fact]
+    public void A_tree_parsed_without_its_module_has_no_map()
+    {
+        Assert.Null(SyntaxTree.Parse("module M\n\npure F(): Integer {\n  return 1;\n}\n").AstMap);
+    }
+
+    [Fact]
+    public void A_signed_literal_pattern_maps_as_written_with_or_without_parentheses()
+    {
+        const string source = "module M\n\npure F(n: Integer): Integer {\n  return match n {\n    -1 => 4,\n    -(1) => 5,\n    _ => 0,\n  };\n}\n";
+        var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+        var map = tree.AstMap!;
+
+        var signed = Reachable(module!).Select(e => e.Node).OfType<LiteralExpr>().Where(l => l.RawValue == "-1")
+            .OrderBy(l => l.Location.Line).ToList();
+        Assert.Equal(
+            [("-1", SyntaxKind.LiteralPattern), ("-(1)", SyntaxKind.UnaryPattern)],
+            signed.Select(l => (map.NodeOf(l)!.ToString(), map.NodeOf(l)!.Kind)));
+        Assert.All(signed, l => Assert.Same(l, map.AstOf(map.NodeOf(l)!)));
+    }
+
+    [Fact]
+    public void An_ast_node_that_matches_no_syntax_and_no_known_desugaring_is_unmapped()
+    {
+        var (module, _, tree) = TrulicParser.TryParseWithTree("module M\n\npure F(): Integer {\n  return 1;\n}\n");
+        var function = (FunctionDecl)module!.Declarations[0];
+        var moved = function with { Location = new SourceLocation(1, 8) };
+        var map = AstSyntaxMap.Build(module with { Declarations = [moved] }, tree);
+
+        Assert.Null(map.NodeOf(moved));
+        Assert.False(map.IsDesugared(moved));
+        Assert.Equal(SyntaxKind.Block, map.NodeOf(moved.Body!)!.Kind);
+    }
+
+    [Fact]
+    public void Threads_that_walk_a_fresh_tree_and_read_its_map_see_the_same_nodes()
+    {
+        var source = "module M\n\n" + string.Concat(Enumerable.Range(0, 300).Select(i => $"pure F{i}(x: Integer): Integer {{\n  return x + {i};\n}}\n\n"));
+        for (var round = 0; round < 20; round++)
+        {
+            var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+            using var start = new Barrier(8);
+            var walks = Enumerable.Range(0, 8).Select(i => Task.Run(() =>
+            {
+                start.SignalAndWait();
+                return i % 2 == 0
+                    ? tree.Root.DescendantNodes().Where(n => n.Kind == SyntaxKind.FunctionDeclaration).ToList()
+                    : tree.AstMap!.NodeOf(module!.Declarations[^1]) is { } node ? [node] : [];
+            })).ToArray();
+            Task.WaitAll(walks);
+
+            var map = tree.AstMap!;
+            var declarations = tree.Root.DescendantNodes().Where(n => n.Kind == SyntaxKind.FunctionDeclaration).ToList();
+            Assert.Equal(module!.Declarations, declarations.Select(map.AstOf));
+            foreach (var walked in walks.Where((_, i) => i % 2 == 0))
+                Assert.Equal(declarations, walked.Result);
+        }
     }
 
     // Where the Ast puts a node's location: after the doc comment and the tags the node starts with, and

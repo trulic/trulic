@@ -22,7 +22,8 @@ internal sealed class AstSyntaxMap
     }
 
     /// <summary>The syntax node <paramref name="node"/> was parsed from. For a node that
-    /// <see cref="IsDesugared"/>, the node the parser derived it from.</summary>
+    /// <see cref="IsDesugared"/>, the node the parser derived it from. Null for a node that matches no
+    /// syntax and no known desugaring (<see cref="AstSyntaxKinds.IsKnownDesugaring"/>).</summary>
     public SyntaxNode? NodeOf(AstNode node) => _nodes.TryGetValue(node, out var syntax) ? syntax : null;
 
     /// <summary>The Ast node written as <paramref name="node"/>, or null when no Ast node has it as its own
@@ -39,21 +40,14 @@ internal sealed class AstSyntaxMap
     /// syntax. The second takes a node of an allowed kind that starts at the Ast node, or else one that
     /// holds the token there (a declaration's location skips its doc comment). Each pass looks only below
     /// the syntax of the nearest written ancestor, and an outer node before an inner one. An Ast node that
-    /// neither pass matches is desugared: it maps to the node with its exact span, or else to the
-    /// innermost node that holds the token at its location, or else to its parent's node.</summary>
+    /// neither pass matches maps to the node with its exact span, or else to the innermost node that holds
+    /// the token at its location, or else to its parent's node; it is desugared when that pair is a known
+    /// desugaring, and unmapped otherwise. The tree is indexed once by span, so the first pass is linear in
+    /// the size of the two trees.</summary>
     internal static AstSyntaxMap Build(ModuleDecl module, SyntaxTree tree)
     {
         var map = new AstSyntaxMap();
-        var starts = new Dictionary<SourceLocation, List<SyntaxNode>>();
-        foreach (var node in tree.Root.DescendantNodesAndSelf())
-        {
-            if (!starts.TryGetValue(node.Location, out var list))
-                starts[node.Location] = list = [];
-            list.Add(node);
-        }
-        var tokens = new Dictionary<SourceLocation, SyntaxToken>();
-        foreach (var token in tree.Root.DescendantTokens())
-            tokens[token.Location] = token;
+        var index = new SpanIndex(tree);
 
         var order = new List<(AstNode Node, AstNode? Parent)>();
         Collect(module, null, order, new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance));
@@ -74,11 +68,10 @@ internal sealed class AstSyntaxMap
 
         foreach (var (node, _) in order)
         {
-            if (node.End is not { } end || !starts.TryGetValue(node.Location, out var candidates))
+            if (node.End is not { } end || !index.Exact.TryGetValue((node.Location, end), out var exact))
                 continue;
             var region = RegionOf(node);
-            var match = candidates.FirstOrDefault(c =>
-                map.Free(node, c) && Equals(c.EndLocation, end) && Within(c, region));
+            var match = exact.FirstOrDefault(c => map.Free(node, c) && index.Within(c, region));
             if (match is not null)
                 map.Add(node, match);
         }
@@ -88,10 +81,10 @@ internal sealed class AstSyntaxMap
             if (map._nodes.ContainsKey(node))
                 continue;
             var region = RegionOf(node);
-            var match = starts.TryGetValue(node.Location, out var candidates)
-                ? candidates.FirstOrDefault(c => map.Free(node, c) && Within(c, region))
+            var match = index.Starts.TryGetValue(node.Location, out var starting)
+                ? starting.FirstOrDefault(c => map.Free(node, c) && index.Within(c, region))
                 : null;
-            tokens.TryGetValue(node.Location, out var token);
+            index.Tokens.TryGetValue(node.Location, out var token);
             if (match is null && token is not null)
                 match = Holders(token, region).LastOrDefault(c => map.Free(node, c));
             if (match is not null)
@@ -99,10 +92,13 @@ internal sealed class AstSyntaxMap
                 map.Add(node, match);
                 continue;
             }
-            map._nodes[node] = (node.End is { } end && candidates is not null
-                    ? candidates.FirstOrDefault(c => Equals(c.EndLocation, end) && Within(c, region))
+            var origin = (node.End is { } end && index.Exact.TryGetValue((node.Location, end), out var exact)
+                    ? exact.FirstOrDefault(c => index.Within(c, region))
                     : null)
                 ?? (token is not null ? Holders(token, region).First() : ParentNode(node) ?? region);
+            if (!AstSyntaxKinds.IsKnownDesugaring(node, origin.Kind))
+                continue;
+            map._nodes[node] = origin;
             map._desugared.Add(node);
         }
 
@@ -116,14 +112,6 @@ internal sealed class AstSyntaxMap
     {
         _nodes[node] = syntax;
         _asts[syntax] = node;
-    }
-
-    private static bool Within(SyntaxNode node, SyntaxNode region)
-    {
-        for (var n = node; n is not null; n = n.Parent)
-            if (ReferenceEquals(n, region))
-                return true;
-        return false;
     }
 
     /// <summary>The nodes from the token's parent up to <paramref name="region"/>, inner first.</summary>
@@ -176,4 +164,75 @@ internal sealed class AstSyntaxMap
             .OrderBy(p => p.Name == nameof(ConstructExpr.WrittenAssignments) ? 0 : 1)
             .ThenBy(p => p.MetadataToken)
             .ToArray();
+
+    /// <summary>The start and end of each node of a tree, computed in one walk, with the nodes that start at
+    /// each place and the nodes with each exact span, outer nodes first.</summary>
+    private sealed class SpanIndex
+    {
+        private readonly SyntaxTree _tree;
+        private readonly Dictionary<SyntaxNode, (int Pre, int Last)> _order = new();
+        private int _next;
+
+        public SpanIndex(SyntaxTree tree)
+        {
+            _tree = tree;
+            Visit(tree.Root);
+            foreach (var nodes in Starts.Values)
+                nodes.Reverse();
+            foreach (var nodes in Exact.Values)
+                nodes.Reverse();
+        }
+
+        public Dictionary<SourceLocation, List<SyntaxNode>> Starts { get; } = new();
+
+        public Dictionary<(SourceLocation Start, SourceLocation End), List<SyntaxNode>> Exact { get; } = new();
+
+        public Dictionary<SourceLocation, SyntaxToken> Tokens { get; } = new();
+
+        public bool Within(SyntaxNode node, SyntaxNode region)
+        {
+            var (pre, _) = _order[node];
+            var (first, last) = _order[region];
+            return pre >= first && pre <= last;
+        }
+
+        // Adds each node after its children, so the lists hold inner nodes first until the constructor
+        // reverses them.
+        private (SourceLocation Start, SourceLocation End)? Visit(SyntaxNode node)
+        {
+            var pre = _next++;
+            SourceLocation? start = null;
+            SourceLocation? end = null;
+            foreach (var child in node.Children)
+            {
+                var span = child is SyntaxNode inner ? Visit(inner) : Token((SyntaxToken)child);
+                if (span is { } s)
+                {
+                    start ??= s.Start;
+                    end = s.End;
+                }
+            }
+            _order[node] = (pre, _next - 1);
+            if (start is null || end is null)
+                return null;
+            Add(Starts, start, node);
+            Add(Exact, (start, end), node);
+            return (start, end);
+        }
+
+        private (SourceLocation Start, SourceLocation End) Token(SyntaxToken token)
+        {
+            var span = token.Span;
+            var start = _tree.GetLocation(span.Start);
+            Tokens[start] = token;
+            return (start, _tree.GetLocation(span.End));
+        }
+
+        private static void Add<TKey>(Dictionary<TKey, List<SyntaxNode>> lists, TKey key, SyntaxNode node)
+        {
+            if (!lists.TryGetValue(key, out var list))
+                lists[key] = list = [];
+            list.Add(node);
+        }
+    }
 }
