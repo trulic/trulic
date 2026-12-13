@@ -114,7 +114,7 @@ public static class ExtractEngine
         }
 
         return new ExtractOutcome(
-            changes.Select(c => RangeEdit.From(uri, tree.Lines, c))
+            changes.Select(c => RangeEdit.From(uri, tree.Lines, c, snapshot.Version))
                 .OrderBy(e => e.StartLine).ThenBy(e => e.StartColumn).ToList(), null);
     }
 
@@ -318,7 +318,7 @@ public static class ExtractEngine
             enclosingSpan.InsertAfter(functionText),
         };
 
-        return new ExtractOutcome(changes.Select(c => RangeEdit.From(uri, tree.Lines, c)).ToList(), null);
+        return new ExtractOutcome(changes.Select(c => RangeEdit.From(uri, tree.Lines, c, snapshot.Version)).ToList(), null);
     }
 
     /// <summary>The span from <paramref name="start"/> to <paramref name="end"/> without the whitespace at its

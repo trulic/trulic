@@ -178,9 +178,14 @@ public sealed class TrulicWorkspace
 
     /// <summary>True when <paramref name="uri"/> is a module of a referenced project: the server reads it to resolve
     /// names and reports, verifies and measures none of it.</summary>
-    public bool IsReadOnly(string uri) =>
-        Read(uri, () => _projects is { } set && UriToPath(uri) is { } path
-            && set.ProjectAt(path) is { } project && !set.Owns(project));
+    public bool IsReadOnly(string uri)
+    {
+        // It reads the projects, not the document, so it is no read of the test seam.
+        lock (_gate)
+        {
+            return IsReadOnlyLocked(uri);
+        }
+    }
 
     /// <summary>True when the server holds a workspace or a project with references.</summary>
     public bool HoldsProjects
@@ -638,11 +643,17 @@ public sealed class TrulicWorkspace
         for (var i = 0; i < state.Run.Count; i++)
         {
             var bound = state.Hir is { } hir && i < hir.Modules.Count ? hir.Modules[i] : null;
-            scope.Add(new ScopeModule(state.Run[i].Uri, state.Run[i].Source, bound));
+            scope.Add(new ScopeModule(state.Run[i].Uri, state.Run[i].Source, bound)
+            {
+                Version = _documents.GetValueOrDefault(state.Run[i].Uri)?.Version,
+            });
         }
         var documents = _documents
             .Where(d => d.Value.Source is not null)
-            .Select(d => new ScopeModule(d.Key, d.Value.Source!, d.Value.Hir is { } hir ? hir.Modules[hir.Index] : null))
+            .Select(d => new ScopeModule(d.Key, d.Value.Source!, d.Value.Hir is { } hir ? hir.Modules[hir.Index] : null)
+            {
+                Version = d.Value.Version,
+            })
             .ToList();
         return new DocumentSnapshot(
             uri,

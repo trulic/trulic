@@ -6,11 +6,14 @@ namespace Trulic.Lsp.Refactoring;
 public sealed record RangeEdit(
     string Uri, int StartLine, int StartColumn, int EndLine, int EndColumn, string NewText)
 {
-    internal static RangeEdit From(string uri, LineMap lines, TextChange change)
+    /// <summary>The version of the document the edit was planned against, or null when the client gave none.</summary>
+    public int? Version { get; init; }
+
+    internal static RangeEdit From(string uri, LineMap lines, TextChange change, int? version)
     {
         var start = lines.GetLocation(change.Span.Start);
         var end = lines.GetLocation(change.Span.End);
-        return new RangeEdit(uri, start.Line, start.Column, end.Line, end.Column, change.NewText);
+        return new RangeEdit(uri, start.Line, start.Column, end.Line, end.Column, change.NewText) { Version = version };
     }
 }
 
@@ -52,7 +55,11 @@ public static class MoveEngine
         string targetModuleName,
         string? newModuleUri)
     {
-        var plan = new EditPlan(workspace);
+        // Every document is read from this one snapshot, so the trees, the target and the import graph are of one
+        // moment, and each edit names the version it was planned against.
+        if (workspace.Snapshot(sourceUri) is not { } snapshot)
+            return MoveOutcome.NotADeclaration();
+        var plan = new EditPlan(snapshot);
         if (plan.Tree(sourceUri) is not { } sourceTree
             || ModuleSyntax.Of(sourceTree) is not { Name: { } sourceName } sourceModule)
             return MoveOutcome.NotADeclaration();
@@ -72,7 +79,7 @@ public static class MoveEngine
 
         if (!creatingNew)
         {
-            targetUri = workspace.GetUriForModule(targetModuleName);
+            targetUri = snapshot.Documents.FirstOrDefault(d => d.Source.Name == targetModuleName)?.Uri;
             targetModule = targetUri is null || plan.Tree(targetUri) is not { } tree
                 ? null
                 : ModuleSyntax.Of(tree);
@@ -141,7 +148,7 @@ public static class MoveEngine
 
         // 4. Cycle detection: simulate the import graph after the move
         var refusal = CheckForCycle(
-            workspace, sourceName, targetModuleName, dependsOnSource, sourceStillUses,
+            snapshot, sourceName, targetModuleName, dependsOnSource, sourceStillUses,
             sourceUri, line, column, declName);
         if (refusal is not null)
             return MoveOutcome.Refused(refusal);
@@ -259,13 +266,13 @@ public static class MoveEngine
     }
 
     private static RenameRefusal? CheckForCycle(
-        TrulicWorkspace workspace, string sourceName, string targetModuleName,
+        DocumentSnapshot snapshot, string sourceName, string targetModuleName,
         HashSet<string> dependsOnSource, bool sourceStillUses,
         string sourceUri, int line, int column, string declName)
     {
         var edges = new Dictionary<string, HashSet<string>>();
 
-        foreach (var module in workspace.GetAllSources())
+        foreach (var module in snapshot.Documents.Select(d => d.Source))
         {
             if (!edges.TryGetValue(module.Name, out var imports))
                 edges[module.Name] = imports = new HashSet<string>();

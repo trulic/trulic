@@ -154,7 +154,81 @@ public sealed class RequestSnapshotTests : IDisposable
         var actual = ExtractEngine.ExtractType(workspace, ChecksUri, line, 3, "PositiveCount");
 
         Assert.Null(actual.Refusal);
+        Assert.All(actual.Edits!, edit => Assert.Equal(Read, edit.Version));
         Assert.Equal(expected.Edits, actual.Edits);
+    }
+
+    private static ExecuteCommandParams Command(string name, string arguments) =>
+        new() { Command = name, Arguments = Newtonsoft.Json.Linq.JArray.Parse(arguments) };
+
+    [Fact]
+    public void TheExtractTypeCommand_WithTheArgumentsAClientSends_ExtractsTheCheck()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(ChecksUri, Withdraw, Read);
+
+        var plan = TrulicRefactorCommandHandler.Plan(workspace, fileCreateSupported: false,
+            Command(TrulicRefactorCommandHandler.ExtractTypeCommand, """["file:///checks.trulic", 3, 2, "PositiveCount"]"""));
+
+        Assert.NotNull(plan);
+        Assert.Null(plan.Error);
+        Assert.Equal("Extract type PositiveCount", plan.Label);
+        Assert.Equal(Read, Assert.Single(plan.Edit!.DocumentVersions()).Value);
+        Assert.Equal(
+            "module Ex.Checks\n\ntype PositiveCount: Integer\n  check value > 0 rejects ValidationError.Bad\n\n"
+            + "pure Withdraw(n: PositiveCount, balance: Integer): Integer\n{\n  return balance - n;\n}\n",
+            Apply(Withdraw, Assert.Single(plan.Edit!.DocumentEdits()).Value));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheExtractTypeCommand_WhileTheDocumentChanges_NamesTheVersionItsEditsWerePlannedAgainst(bool readsBlankLines)
+    {
+        var blank = Withdraw.Replace("  check n > 0", "\n\n  check n > 0", StringComparison.Ordinal);
+        var (read, next, line) = readsBlankLines ? (blank, Withdraw, 5) : (Withdraw, blank, 3);
+        var command = Command(TrulicRefactorCommandHandler.ExtractTypeCommand, $"""["{ChecksUri}", {line}, 2, "PositiveCount"]""");
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(ChecksUri, read, Read);
+        var expected = TrulicRefactorCommandHandler.Plan(workspace, fileCreateSupported: false, command);
+        ChangeAfterFirstRead(workspace, ChecksUri, next);
+
+        var actual = TrulicRefactorCommandHandler.Plan(workspace, fileCreateSupported: false, command);
+
+        Assert.NotNull(actual?.Edit);
+        Assert.Equal(Read, Assert.Single(actual.Edit.DocumentVersions()).Value);
+        Assert.Equal(
+            Describe(Assert.Single(expected!.Edit!.DocumentEdits()).Value),
+            Describe(Assert.Single(actual.Edit.DocumentEdits()).Value));
+        Assert.Contains("type PositiveCount: Integer", Apply(read, Assert.Single(actual.Edit.DocumentEdits()).Value), StringComparison.Ordinal);
+    }
+
+    private const string MoveSource = "module Mv.Source\n\nshape Standalone {\n  Id: String\n}\n";
+
+    private const string MoveTarget = "module Mv.Target\n\nshape Other {\n  Id: String\n}\n";
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Move_WhileTheSourceChanges_NamesTheVersionOfEachDocumentItsEditsWerePlannedAgainst(bool readsBlankLines)
+    {
+        var (read, next, line) = readsBlankLines ? ("\n\n" + MoveSource, MoveSource, 5) : (MoveSource, "\n\n" + MoveSource, 3);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", read, Read);
+        workspace.OpenDocument("file:///target.trulic", MoveTarget, 7);
+        var expected = MoveEngine.Move(workspace, "file:///source.trulic", line, 8, "Mv.Target");
+        Assert.NotNull(expected.Edits);
+        ChangeAfterFirstRead(workspace, "file:///source.trulic", next);
+
+        var actual = MoveEngine.Move(workspace, "file:///source.trulic", line, 8, "Mv.Target");
+
+        Assert.Null(actual.Refusal);
+        Assert.Equal(expected.Edits, actual.Edits);
+        Assert.Equal(
+            [("file:///source.trulic", (int?)Read), ("file:///target.trulic", 7)],
+            actual.Edits!.Select(edit => (edit.Uri, edit.Version)).Distinct().OrderBy(pair => pair.Uri, StringComparer.Ordinal));
+        var changes = TrulicRefactorCommandHandler.BuildDocumentChanges(actual.Edits!);
+        Assert.Equal([(int?)Read, 7], changes.Select(change => change.TextDocumentEdit!.TextDocument.Version));
     }
 
     private const string LandingUri = "file:///landing.trulic";

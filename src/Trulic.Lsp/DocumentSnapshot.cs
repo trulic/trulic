@@ -5,7 +5,11 @@ namespace Trulic.Lsp;
 
 /// <summary>One module that an analysis run read: its URI, its parse and the typed module the run bound for it.
 /// <paramref name="Bound"/> is null when the run bound no module for it.</summary>
-internal sealed record ScopeModule(string Uri, SourceModule Source, BoundModule? Bound);
+internal sealed record ScopeModule(string Uri, SourceModule Source, BoundModule? Bound)
+{
+    /// <summary>The version of the document, or null when the client gave none.</summary>
+    public int? Version { get; init; }
+}
 
 /// <summary>
 /// One version of a document with the analysis of that version, captured under one lock of the workspace

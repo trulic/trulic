@@ -34,140 +34,146 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         ClientCapabilities clientCapabilities) =>
         new() { Commands = new Container<string>(MoveCommand, ExtractTypeCommand, ExtractFunctionCommand, ConvertToPreconditionCommand) };
 
+    /// <summary>The edit a refactoring command makes, with its label, or the message of a refusal.</summary>
+    internal sealed record CommandPlan(string Label, WorkspaceEdit? Edit, string? Error)
+    {
+        public static CommandPlan Refused(string error) => new("", null, error);
+    }
+
     public override async Task<MediatR.Unit> Handle(
         ExecuteCommandParams request, CancellationToken cancellationToken)
     {
-        // A referenced project's module is read-only (ADR-0050).
-        if (request.Arguments is [var first, ..] && first?.ToString() is { } target && _workspace.IsReadOnly(target))
+        if (Plan(_workspace, _capabilities.FileCreateSupported, request) is not { } plan)
             return MediatR.Unit.Value;
-        switch (request.Command)
+        if (plan.Error is { } error)
         {
-            case MoveCommand:
-                await HandleMoveAsync(request, cancellationToken).ConfigureAwait(false);
-                break;
-            case ExtractTypeCommand:
-                await HandleExtractTypeAsync(request, cancellationToken).ConfigureAwait(false);
-                break;
-            case ExtractFunctionCommand:
-                await HandleExtractFunctionAsync(request, cancellationToken).ConfigureAwait(false);
-                break;
-            case ConvertToPreconditionCommand:
-                await HandleConvertToPreconditionAsync(request, cancellationToken).ConfigureAwait(false);
-                break;
+            _server.Window.LogError(error);
+            return MediatR.Unit.Value;
         }
+        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams { Label = plan.Label, Edit = plan.Edit! }, cancellationToken)
+            .ConfigureAwait(false);
         return MediatR.Unit.Value;
     }
 
-    private async Task HandleConvertToPreconditionAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    /// <summary>The edit of <paramref name="request"/>, or null when the command makes none. The edits of each document
+    /// name the version they were planned against, so a client whose document has moved on refuses them.</summary>
+    internal static CommandPlan? Plan(TrulicWorkspace workspace, bool fileCreateSupported, ExecuteCommandParams request)
     {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(request);
         var args = request.Arguments;
+        // A referenced project's module is read-only (ADR-0050). A list pattern on a JArray reads its object-key
+        // indexer, which refuses the index it passes, so the first argument is read by its integer index.
+        if (args is { Count: > 0 } && args[0]?.ToString() is { } target && workspace.IsReadOnly(target))
+            return null;
+        return request.Command switch
+        {
+            MoveCommand => PlanMove(workspace, fileCreateSupported, args),
+            ExtractTypeCommand => PlanExtractType(workspace, args),
+            ExtractFunctionCommand => PlanExtractFunction(workspace, args),
+            ConvertToPreconditionCommand => PlanConvertToPrecondition(workspace, args),
+            _ => null,
+        };
+    }
+
+    private static int IntAt(Newtonsoft.Json.Linq.JArray args, int index) => args[index]?.ToObject<int>() ?? 0;
+
+    private static string StringAt(Newtonsoft.Json.Linq.JArray args, int index) => args[index]?.ToString() ?? "";
+
+    private static CommandPlan? PlanConvertToPrecondition(TrulicWorkspace workspace, Newtonsoft.Json.Linq.JArray? args)
+    {
         if (args is null || args.Count < 2)
-            return;
+            return null;
 
-        var uri = args[0]?.ToString() ?? "";
-        var (guardLine, _) = LspPositionConverter.ToTrulic(args[1]?.ToObject<int>() ?? 0, 0);
+        var uri = StringAt(args, 0);
+        var (guardLine, _) = LspPositionConverter.ToTrulic(IntAt(args, 1), 0);
 
-        if (_workspace.PreconditionsOf(uri) is not { } analyzed)
-            return;
+        // The text, the rewrites and the version come from one snapshot.
+        if (workspace.Snapshot(uri) is not { Source: not null } snapshot)
+            return null;
 
-        var source = analyzed.Source;
-        var options = _workspace.ProjectConfig?.Formatting ?? Trulic.Compiler.Formatting.FormattingOptions.Default;
-        var rewrites = analyzed.Rewrites.Where(rewrite => rewrite.Guard.Location.Line == guardLine).ToList();
+        var source = snapshot.Content;
+        var options = workspace.ProjectConfig?.Formatting ?? Trulic.Compiler.Formatting.FormattingOptions.Default;
+        var rewrites = snapshot.PreconditionRewrites.Where(rewrite => rewrite.Guard.Location.Line == guardLine).ToList();
         var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, rewrites, options);
 
         if (plan.Edits is null)
         {
             var reason = plan.Diagnostics.Count > 0 ? plan.Diagnostics[0].Message : "rewrite failed";
-            _server.Window.LogError($"Convert to precondition check: {reason}");
-            return;
+            return CommandPlan.Refused($"Convert to precondition check: {reason}");
         }
 
         if (!plan.Changed)
-            return;
+            return null;
 
-        var lines = new Trulic.Compiler.Syntax.Tree.LineMap(source);
+        var lines = snapshot.Tree.Lines;
         var textEdits = plan.Edits.Select(e => plan.WholeDocument
             ? new TextEdit { Range = WholeDocumentRange(source), NewText = e.NewText }
             : LspTextEdits.From(lines, e)).ToArray();
 
-        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        return new CommandPlan("Convert to precondition check", new WorkspaceEdit
         {
-            Label = "Convert to precondition check",
-            Edit = new WorkspaceEdit
+            DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
             {
-                DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                TextDocument = new OptionalVersionedTextDocumentIdentifier
                 {
-                    TextDocument = new OptionalVersionedTextDocumentIdentifier
-                    {
-                        Uri = DocumentUri.From(uri),
-                        Version = _workspace.GetDocumentVersion(uri),
-                    },
-                    Edits = new TextEditContainer(textEdits),
-                })),
-            },
-        }, cancellationToken).ConfigureAwait(false);
+                    Uri = DocumentUri.From(uri),
+                    Version = snapshot.Version,
+                },
+                Edits = new TextEditContainer(textEdits),
+            })),
+        }, null);
     }
 
     internal static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range WholeDocumentRange(string source) =>
         LspTextEdits.RangeOf(new Trulic.Compiler.Syntax.Tree.LineMap(source), new Trulic.Compiler.Syntax.Tree.SourceSpan(0, source.Length));
 
-    private async Task HandleExtractTypeAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    private static CommandPlan? PlanExtractType(TrulicWorkspace workspace, Newtonsoft.Json.Linq.JArray? args)
     {
-        var args = request.Arguments;
         if (args is null || args.Count < 4)
-            return;
+            return null;
 
-        var uri = args[0]?.ToString() ?? "";
-        var (line, col) = LspPositionConverter.ToTrulic(
-            args[1]?.ToObject<int>() ?? 0, args[2]?.ToObject<int>() ?? 0);
-        var newName = args[3]?.ToString() ?? "";
+        var uri = StringAt(args, 0);
+        var (line, col) = LspPositionConverter.ToTrulic(IntAt(args, 1), IntAt(args, 2));
+        var newName = StringAt(args, 3);
 
-        var outcome = Refactoring.ExtractEngine.ExtractType(_workspace, uri, line, col, newName);
-        await ApplyExtractOutcomeAsync(outcome, $"Extract type {newName}", cancellationToken).ConfigureAwait(false);
+        var outcome = Refactoring.ExtractEngine.ExtractType(workspace, uri, line, col, newName);
+        return ExtractPlan(outcome, $"Extract type {newName}");
     }
 
-    private async Task HandleExtractFunctionAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    private static CommandPlan? PlanExtractFunction(TrulicWorkspace workspace, Newtonsoft.Json.Linq.JArray? args)
     {
-        var args = request.Arguments;
         if (args is null || args.Count < 6)
-            return;
+            return null;
 
-        var uri = args[0]?.ToString() ?? "";
-        var (startLine, startCol) = LspPositionConverter.ToTrulic(
-            args[1]?.ToObject<int>() ?? 0, args[2]?.ToObject<int>() ?? 0);
-        var (endLine, endCol) = LspPositionConverter.ToTrulic(
-            args[3]?.ToObject<int>() ?? 0, args[4]?.ToObject<int>() ?? 0);
-        var newName = args[5]?.ToString() ?? "";
+        var uri = StringAt(args, 0);
+        var (startLine, startCol) = LspPositionConverter.ToTrulic(IntAt(args, 1), IntAt(args, 2));
+        var (endLine, endCol) = LspPositionConverter.ToTrulic(IntAt(args, 3), IntAt(args, 4));
+        var newName = StringAt(args, 5);
 
         var outcome = Refactoring.ExtractEngine.ExtractFunction(
-            _workspace, uri, startLine, startCol, endLine, endCol, newName);
-        await ApplyExtractOutcomeAsync(outcome, $"Extract function {newName}", cancellationToken).ConfigureAwait(false);
+            workspace, uri, startLine, startCol, endLine, endCol, newName);
+        return ExtractPlan(outcome, $"Extract function {newName}");
     }
 
-    private async Task ApplyExtractOutcomeAsync(
-        Refactoring.ExtractOutcome outcome, string label, CancellationToken cancellationToken)
+    private static CommandPlan? ExtractPlan(Refactoring.ExtractOutcome outcome, string label)
     {
         if (outcome.Refusal is { } refusal)
-        {
-            _server.Window.LogError($"[{refusal.Code}] {refusal.Message}");
-            return;
-        }
+            return CommandPlan.Refused($"[{refusal.Code}] {refusal.Message}");
 
         if (outcome.Edits is null || outcome.Edits.Count == 0)
-            return;
+            return null;
 
-        var documentChanges = BuildDocumentChanges(outcome.Edits);
-        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        return new CommandPlan(label, new WorkspaceEdit
         {
-            Label = label,
-            Edit = new WorkspaceEdit
-            {
-                DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
-            },
-        }, cancellationToken).ConfigureAwait(false);
+            DocumentChanges = new Container<WorkspaceEditDocumentChange>(BuildDocumentChanges(outcome.Edits)),
+        }, null);
     }
 
-    private List<WorkspaceEditDocumentChange> BuildDocumentChanges(
+    /// <summary>One versioned document edit for each document of <paramref name="rangeEdits"/>. A document's edits were
+    /// planned against one version, which each of them names, so the edit names that version and not the document's
+    /// version now.</summary>
+    internal static List<WorkspaceEditDocumentChange> BuildDocumentChanges(
         IReadOnlyList<Refactoring.RangeEdit> rangeEdits)
     {
         var documentChanges = new List<WorkspaceEditDocumentChange>();
@@ -191,7 +197,7 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
                 TextDocument = new OptionalVersionedTextDocumentIdentifier
                 {
                     Uri = DocumentUri.From(uriGroup.Key),
-                    Version = _workspace.GetDocumentVersion(uriGroup.Key),
+                    Version = uriGroup.First().Version,
                 },
                 Edits = new TextEditContainer(edits),
             }));
@@ -199,38 +205,33 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         return documentChanges;
     }
 
-    private async Task HandleMoveAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    private static CommandPlan? PlanMove(TrulicWorkspace workspace, bool fileCreateSupported, Newtonsoft.Json.Linq.JArray? args)
     {
-        var args = request.Arguments;
         if (args is null || args.Count < 4)
-            return;
+            return null;
 
-        var sourceUri = args[0]?.ToString() ?? "";
-        var lspLine = args[1]?.ToObject<int>() ?? 0;
-        var lspCharacter = args[2]?.ToObject<int>() ?? 0;
-        var targetModule = args[3]?.ToString() ?? "";
+        var sourceUri = StringAt(args, 0);
+        var lspLine = IntAt(args, 1);
+        var lspCharacter = IntAt(args, 2);
+        var targetModule = StringAt(args, 3);
         var newModuleUri = args.Count > 4 ? args[4]?.ToString() : null;
 
-        if (newModuleUri is not null && !_capabilities.FileCreateSupported)
+        if (newModuleUri is not null && !fileCreateSupported)
         {
-            _server.Window.LogError(
+            return CommandPlan.Refused(
                 $"[{Trulic.Compiler.Diagnostics.DiagnosticCodes.RefactorRequiresFileOperations}] " +
                 "Cannot move to a new module: the client does not support workspace file operations.");
-            return;
         }
 
         var (line, col) = LspPositionConverter.ToTrulic(lspLine, lspCharacter);
         var outcome = Refactoring.MoveEngine.Move(
-            _workspace, sourceUri, line, col, targetModule, newModuleUri);
+            workspace, sourceUri, line, col, targetModule, newModuleUri);
 
         if (outcome.Refusal is { } refusal)
-        {
-            _server.Window.LogError($"[{refusal.Code}] {refusal.Message}");
-            return;
-        }
+            return CommandPlan.Refused($"[{refusal.Code}] {refusal.Message}");
 
         if (outcome.Edits is null || outcome.Edits.Count == 0)
-            return;
+            return null;
 
         var documentChanges = new List<WorkspaceEditDocumentChange>();
 
@@ -259,13 +260,9 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
 
         documentChanges.AddRange(BuildDocumentChanges(outcome.Edits));
 
-        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        return new CommandPlan($"Move to {targetModule}", new WorkspaceEdit
         {
-            Label = $"Move to {targetModule}",
-            Edit = new WorkspaceEdit
-            {
-                DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
-            },
-        }, cancellationToken).ConfigureAwait(false);
+            DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
+        }, null);
     }
 }
