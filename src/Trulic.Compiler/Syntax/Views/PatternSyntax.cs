@@ -1,0 +1,188 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Tree;
+
+namespace Trulic.Compiler.Syntax.Views;
+
+/// <summary><c>_</c>. The Ast record is an <see cref="IdentifierExpr"/> named <c>_</c>.</summary>
+internal sealed class WildcardPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxToken? NameToken => AsName(Node.FirstToken());
+
+    public string? Name => NameToken?.Value;
+}
+
+/// <summary>A lowercase name that binds the matched value. The Ast record is an
+/// <see cref="IdentifierExpr"/>; at the top of a match arm or a table row, the Ast wraps it in a
+/// <see cref="BindingPattern"/> of a made-up <c>_</c> case.</summary>
+internal sealed class NamePatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxToken? NameToken => AsName(Node.FirstToken());
+
+    public string? Name => NameToken?.Value;
+}
+
+/// <summary>A case such as <c>Open</c> or <c>Status.Open</c>. The Ast record is an
+/// <see cref="IdentifierExpr"/> or a <see cref="QualifiedIdentifierExpr"/>.</summary>
+internal sealed class CasePatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public IReadOnlyList<SyntaxToken> PartTokens => QualifiedNames.PartTokens(Node);
+
+    public IReadOnlyList<string> Parts => [.. PartTokens.Select(t => t.Value)];
+
+    /// <summary>The parts joined with dots, or null where a parse error left the name out.</summary>
+    public string? Name => PartTokens.Count == 0 ? null : string.Join(".", Parts);
+
+    public IReadOnlyList<TypeReferenceSyntax> HeadTypeArguments => QualifiedNames.HeadTypeArguments(Node);
+}
+
+/// <summary>A case with a payload, <c>Circle(r)</c>. The Ast record is <see cref="CallExpr"/>.</summary>
+internal sealed class CasePayloadPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxView? Target => ValueAt(0);
+
+    public IReadOnlyList<SyntaxView> Arguments => ItemsOf(SyntaxKind.ArgumentList);
+}
+
+/// <summary>A case with a binder, <c>Circle c</c>, <c>Circle c(r)</c> or <c>Box b { W: w }</c>. The Ast
+/// record is <see cref="BindingPattern"/>. The Ast's binder is a made-up <see cref="IdentifierExpr"/>
+/// for <see cref="NameToken"/>, and for a payload after the binder the Ast's case is a made-up
+/// <see cref="CallExpr"/> or <see cref="ConstructExpr"/> around <see cref="Case"/>.</summary>
+internal sealed class BoundCasePatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    /// <summary>The case before the binder.</summary>
+    public SyntaxView? Case => ValueAt(0);
+
+    public SyntaxToken? NameToken => Token(TokenKind.Identifier);
+
+    public string? Name => NameToken?.Value;
+
+    /// <summary>The payload <c>(r)</c> after the binder, or null.</summary>
+    public IReadOnlyList<SyntaxView>? Arguments => Child(SyntaxKind.ArgumentList) is { } list ? ListItems(list) : null;
+
+    /// <summary>The payload <c>{ W: w }</c> after the binder, or null.</summary>
+    public IReadOnlyList<FieldAssignmentSyntax>? Fields =>
+        Child(SyntaxKind.ConstructFieldList) is { } list ? [.. ListItems(list).OfType<FieldAssignmentSyntax>()] : null;
+}
+
+/// <summary><c>Customer { Home.City: c }</c> or a bare <c>{ F: p }</c>. The Ast record is
+/// <see cref="ConstructExpr"/>. The view gives the fields as written
+/// (<see cref="ConstructExpr.WrittenAssignments"/>); the Ast's <see cref="ConstructExpr.Assignments"/>
+/// split a dotted field <c>Home.City: c</c> into <c>Home: { City: c }</c>.</summary>
+internal sealed class RecordPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    /// <summary>The written type, or null for a bare pattern; the Ast makes up an empty type for it.</summary>
+    public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
+
+    public IReadOnlyList<FieldAssignmentSyntax> Fields => [.. ItemsOf(SyntaxKind.ConstructFieldList).OfType<FieldAssignmentSyntax>()];
+
+    public bool TrailingComma => Child(SyntaxKind.ConstructFieldList) is { } list && TrailingCommaBefore(list, TokenKind.RBrace);
+
+    public bool Bare => Type is null;
+}
+
+/// <summary>A generic type as a case, <c>Box&lt;Money&gt;</c>. The Ast record is
+/// <see cref="Ast.TypeCasePattern"/>.</summary>
+internal sealed class TypeCasePatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
+}
+
+/// <summary>A literal, also a signed number such as <c>-1</c>. The Ast record is
+/// <see cref="LiteralExpr"/>.</summary>
+internal sealed class LiteralPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxToken? LiteralToken => Node.ChildTokens().LastOrDefault();
+
+    public LiteralKind LiteralKind => LiteralToken is { } token ? Literals.KindOf(token) : LiteralKind.None;
+
+    /// <summary><inheritdoc cref="Literals.RawValueOf"/> A sign is part of the value.</summary>
+    public string? RawValue => LiteralToken is { } token ? (Token(TokenKind.Minus) is null ? "" : "-") + Literals.RawValueOf(token) : null;
+}
+
+/// <summary><c>&gt;= 5</c>. The Ast record is a <see cref="BinaryExpr"/> whose left operand is a made-up
+/// <c>_</c> subject.</summary>
+internal sealed class ComparisonPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxToken? OperatorToken => Node.FirstToken();
+
+    public string? Operator => OperatorToken?.Value;
+
+    /// <summary>The value compared with, the Ast's <see cref="BinaryExpr.Right"/>.</summary>
+    public SyntaxView? Right => ValueAt(0);
+}
+
+/// <summary><c>Some(p)</c>, or <c>Some</c> without a payload. The Ast record is <see cref="SomeExpr"/>;
+/// without a payload, its value is a made-up <c>_</c>.</summary>
+internal sealed class SomePatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    /// <summary>The payload pattern, or null for <c>Some</c> without one.</summary>
+    public SyntaxView? Value => ValueAt(0);
+
+    public bool NoPayload => Token(TokenKind.LParen) is null;
+}
+
+/// <summary><c>None</c>. The Ast record is <see cref="NoneExpr"/>.</summary>
+internal sealed class NonePatternSyntax(SyntaxNode node) : PatternSyntax(node);
+
+/// <summary><c>p op q</c> in a pattern, or a chain <c>&gt; 0 &amp;&amp; &lt; 9</c> of field comparisons in an
+/// <c>is { … }</c> expectation. The Ast record is <see cref="BinaryExpr"/>.</summary>
+internal sealed class BinaryPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxView? Left => Operand(0);
+
+    public SyntaxToken? OperatorToken => Node.ChildTokens().FirstOrDefault(t => t.Kind != TokenKind.Newline);
+
+    public string? Operator => OperatorToken?.Value;
+
+    public SyntaxView? Right => Operand(1);
+
+    // A field comparison is an operand of a chain, though it is not a value elsewhere.
+    private SyntaxView? Operand(int index)
+    {
+        foreach (var child in Node.Children)
+        {
+            if (child is SyntaxNode node && (SyntaxViews.IsValue(node.Kind) || node.Kind == SyntaxKind.FieldComparisonExpectation)
+                && index-- == 0)
+                return Unwrapped(node);
+        }
+        return null;
+    }
+}
+
+/// <summary><c>-p</c> or <c>!p</c> in a pattern. The Ast record is <see cref="UnaryExpr"/>, except for a
+/// sign before a parenthesized number, <c>-(1)</c>: the Ast folds it into one <see cref="LiteralExpr"/>
+/// <c>-1</c>.</summary>
+internal sealed class UnaryPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxToken? OperatorToken => Node.FirstToken();
+
+    public string? Operator => OperatorToken?.Value;
+
+    public SyntaxView? Operand => ValueAt(0);
+}
+
+/// <summary>A pattern in parentheses. The Ast has no record for it: an accessor of a parent view gives the
+/// inner pattern.</summary>
+internal sealed class ParenthesizedPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxView? Pattern => ValueAt(0);
+}
+
+/// <summary><c>[p, q]</c> in a pattern. The Ast record is <see cref="ListExpr"/>.</summary>
+internal sealed class ListPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public IReadOnlyList<SyntaxView> Elements => ListItems(Node);
+
+    public bool TrailingComma => TrailingCommaBefore(Node, TokenKind.RBracket);
+}
+
+/// <summary><c>x.Member</c> in a pattern. The Ast record is <see cref="MemberAccessExpr"/>.</summary>
+internal sealed class MemberAccessPatternSyntax(SyntaxNode node) : PatternSyntax(node)
+{
+    public SyntaxView? Object => ValueAt(0);
+
+    /// <summary>The name after the dot, or null where a parse error left it out.</summary>
+    public SyntaxToken? MemberToken => AsName(TokenAfter(TokenKind.Dot));
+
+    public string? MemberName => MemberToken?.Value;
+}

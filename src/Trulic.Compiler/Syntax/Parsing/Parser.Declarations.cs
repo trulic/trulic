@@ -193,7 +193,7 @@ public sealed partial class Parser
         return Spanned(new RationaleBlock(NormalizeRationale(content), loc));
     }
 
-    private static string NormalizeRationale(string text)
+    internal static string NormalizeRationale(string text)
     {
         var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
 

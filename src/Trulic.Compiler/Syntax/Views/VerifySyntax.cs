@@ -1,0 +1,213 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Tree;
+
+namespace Trulic.Compiler.Syntax.Views;
+
+/// <summary><c>verify "name" fulfills ("ref") { rows }</c>. The Ast record is <see cref="VerifyBlock"/>.</summary>
+internal sealed class VerifyBlockSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    public string? Name => Token(TokenKind.StringLiteral)?.Value;
+
+    public IReadOnlyList<VerifyRowSyntax> Assertions => Children<VerifyRowSyntax>(SyntaxKind.VerifyRow);
+
+    public IReadOnlyList<string> Fulfills => FunctionDeclarationSyntax.FulfillsReferences(Child(SyntaxKind.FulfillsClause));
+
+    public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
+}
+
+/// <summary><c>verify "name" forall (x: T) where c { rows }</c>. The Ast record is
+/// <see cref="ForallBlock"/>.</summary>
+internal sealed class ForallBlockSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    public string? Name => Token(TokenKind.StringLiteral)?.Value;
+
+    public IReadOnlyList<ForallBindingSyntax> Bindings =>
+        Child(SyntaxKind.ForallBindingList) is { } list ? [.. list.ChildNodes(SyntaxKind.ForallBinding).Select(n => new ForallBindingSyntax(n))] : [];
+
+    public SyntaxView? Where => Child(SyntaxKind.WhereClause) is { } clause ? ValueAt(clause, 0) : null;
+
+    public IReadOnlyList<VerifyRowSyntax> Assertions => Children<VerifyRowSyntax>(SyntaxKind.VerifyRow);
+
+    public IReadOnlyList<string> Fulfills => FunctionDeclarationSyntax.FulfillsReferences(Child(SyntaxKind.FulfillsClause));
+}
+
+/// <summary><c>n: Type</c> in <c>forall (…)</c>. The Ast record is <see cref="ForallBinding"/>.</summary>
+internal sealed class ForallBindingSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    public SyntaxToken? NameToken => AsName(Node.FirstToken());
+
+    public string? Name => NameToken?.Value;
+
+    public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
+}
+
+/// <summary>One row of a verify block: inputs, then an expectation. The Ast record is
+/// <see cref="VerifyAssertion"/>.</summary>
+internal sealed class VerifyRowSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    /// <summary>The inputs <c>(a, label: b)</c> of a function row, a labeled input as a
+    /// <see cref="FieldAssignmentSyntax"/>; the transition call of a transitions row; or the sequence of
+    /// facts, then the state after <c>from</c>.</summary>
+    public IReadOnlyList<SyntaxView> Inputs
+    {
+        get
+        {
+            if (Child(SyntaxKind.VerifyInputList) is { } list)
+                return ListItems(list);
+            var inputs = new List<SyntaxView>();
+            if (Child<VerifyFactSequenceSyntax>(SyntaxKind.VerifyFactSequence) is { } sequence)
+                inputs.Add(sequence);
+            else if (ValueAt(0) is { } call)
+                inputs.Add(call);
+            if (Child(SyntaxKind.VerifyFromClause) is { } from && ValueAt(from, 0) is { } state)
+                inputs.Add(state);
+            return inputs;
+        }
+    }
+
+    public VerifyExpectationSyntax? Expected =>
+        Node.ChildNodes().Select(Of).OfType<VerifyExpectationSyntax>().FirstOrDefault();
+
+    /// <summary>Whether the inputs start with <c>it(</c>.</summary>
+    public bool SubjectExplicit => Child(SyntaxKind.VerifyInputList)?.ChildToken(TokenKind.It) is not null;
+
+    /// <summary>Whether a sequence of facts starts <c>from</c> a state.</summary>
+    public bool StartsFromState => Child(SyntaxKind.VerifyFromClause) is not null;
+}
+
+/// <summary><c>[fact, fact]</c>: the facts a row of a transitions or projection verify block folds. The
+/// Ast record is <see cref="ListExpr"/>.</summary>
+internal sealed class VerifyFactSequenceSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    public IReadOnlyList<SyntaxView> Elements => ListItems(Node);
+
+    public bool TrailingComma => TrailingCommaBefore(Node, TokenKind.RBracket);
+}
+
+/// <summary>The expectation of a verify row: <c>== v</c>, <c>is v</c>, <c>is not v</c>,
+/// <c>is { items }</c>, <c>&gt;= v</c> or <c>rejects e</c>. The Ast record is
+/// <see cref="VerifyExpectation"/>.</summary>
+internal sealed class VerifyExpectationSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    /// <summary>The value compared with: after <c>==</c>, <c>is</c>, <c>is not</c> or a comparison.</summary>
+    public SyntaxView? EqualityValue => Kind is SyntaxKind.RejectsExpectation or SyntaxKind.IsPatternExpectation ? null : ValueAt(0);
+
+    /// <summary>The items of <c>is { … }</c>, or null.</summary>
+    public IReadOnlyList<FieldExpectationSyntax>? PatternItems =>
+        Kind == SyntaxKind.IsPatternExpectation ? Children<FieldExpectationSyntax>(SyntaxKind.FieldExpectation) : null;
+
+    public SyntaxView? RejectsValue => Kind == SyntaxKind.RejectsExpectation ? ValueAt(0) : null;
+
+    /// <summary>The events after <c>emits</c>, or null.</summary>
+    public IReadOnlyList<SyntaxView>? EmitsValues => Child(SyntaxKind.EmitsClause) is { } emits ? ListItems(emits) : null;
+
+    /// <summary>The tags after <c>tagged</c> or <c>not tagged</c>, or null.</summary>
+    public IReadOnlyList<TagApplicationSyntax>? TaggedWith =>
+        Tagged is { } tagged ? [.. tagged.ChildNodes(SyntaxKind.TagApplication).Select(n => new TagApplicationSyntax(n))] : null;
+
+    public string ComparisonOp => Kind switch
+    {
+        SyntaxKind.IsNotExpectation => "!=",
+        SyntaxKind.ComparisonExpectation => Node.FirstToken()?.Value ?? "==",
+        _ => "==",
+    };
+
+    /// <summary>A trailing comma in <c>is { … }</c> or in the list after <c>emits</c>.</summary>
+    public bool TrailingComma =>
+        Kind == SyntaxKind.IsPatternExpectation ? TrailingCommaBefore(Node, TokenKind.RBrace)
+        : Child(SyntaxKind.EmitsClause) is { } emits && TrailingCommaBefore(emits, TokenKind.RBracket);
+
+    public bool NotTagged => Tagged?.ChildToken(TokenKind.Not) is not null;
+
+    /// <summary>Whether the parser marks the expectation as spelled with <c>is</c>: <c>is v</c> and
+    /// <c>is not v</c>, but not <c>is v tagged [...]</c> or <c>is { … }</c>.</summary>
+    public bool SpelledIs => Kind == SyntaxKind.IsNotExpectation || (Kind == SyntaxKind.IsExpectation && Tagged is null);
+
+    private SyntaxNode? Tagged => Child(SyntaxKind.TaggedClause);
+}
+
+/// <summary>One item of an <c>is { … }</c> expectation: <c>F: v</c>, <c>F: &gt; 0 &amp;&amp; &lt; 9</c>,
+/// <c>F: { G: v }</c>, or a bare predicate. The Ast record is <see cref="VerifyPatternItem"/>, at the top
+/// of the expectation; the Ast lowers a nested item to a comparison. The Ast's
+/// <see cref="VerifyPatternItem.Field"/> is a made-up <see cref="FieldAssignment"/> of
+/// <see cref="Path"/> and <see cref="Value"/>; a single comparison is a made-up <see cref="BinaryExpr"/>
+/// over a made-up read of the field; a nested item is a made-up conjunction of such comparisons.</summary>
+internal sealed class FieldExpectationSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    /// <summary>The field path before the colon, or null for a bare predicate.</summary>
+    public IReadOnlyList<string>? Path => Child(SyntaxKind.FieldPath) is { } path ? Names(path) : null;
+
+    public bool ColonBound => Child(SyntaxKind.FieldPath) is not null;
+
+    /// <summary>The value after the colon, for <c>F: v</c>; null for every other form.</summary>
+    public SyntaxView? Value => Classify(out var part) == Form.Value ? Unwrapped(part!) : null;
+
+    /// <summary>A bare predicate, a <see cref="FieldComparisonExpectationSyntax"/>, a
+    /// <see cref="BinaryPatternSyntax"/> chain of them, or a <see cref="NestedFieldExpectationSyntax"/>; null
+    /// for <c>F: v</c>.</summary>
+    public SyntaxView? Predicate => Classify(out var part) is Form.Bare or Form.Comparison or Form.Nested ? Unwrapped(part!) : null;
+
+    /// <summary>The path of a comparison chain, as the Ast's <see cref="VerifyPatternItem.BoundPath"/>.</summary>
+    public IReadOnlyList<string>? BoundPath => Classify(out _) == Form.Comparison ? Path : null;
+
+    private enum Form
+    {
+        Missing,
+        Bare,
+        Value,
+        Comparison,
+        Nested,
+    }
+
+    // Each item has one written form, which the parser decides by the token after the colon: a comparison
+    // operator starts a chain, `{` starts a nested item, and anything else is a value. A value can itself be
+    // a pattern operation such as `a && b`, so the form comes from the start of the chain, not the kind.
+    private Form Classify(out SyntaxNode? part)
+    {
+        var colonBound = false;
+        foreach (var child in Node.Children)
+        {
+            if (child is not SyntaxNode node)
+                continue;
+            if (node.Kind == SyntaxKind.FieldPath)
+            {
+                colonBound = true;
+                continue;
+            }
+            part = node;
+            if (node.Kind == SyntaxKind.NestedFieldExpectation)
+                return Form.Nested;
+            if (StartsWithComparison(node))
+                return Form.Comparison;
+            if (SyntaxViews.IsValue(node.Kind))
+                return colonBound ? Form.Value : Form.Bare;
+        }
+        part = null;
+        return Form.Missing;
+    }
+
+    private static bool StartsWithComparison(SyntaxNode node)
+    {
+        while (node.Kind == SyntaxKind.BinaryPattern && node.ChildNodes().FirstOrDefault() is { } left)
+            node = left;
+        return node.Kind == SyntaxKind.FieldComparisonExpectation;
+    }
+}
+
+/// <summary><c>&gt; 0</c> after a field in an <c>is { … }</c> expectation. The Ast record is a made-up
+/// <see cref="BinaryExpr"/> whose left operand is a made-up read of the field.</summary>
+internal sealed class FieldComparisonExpectationSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    public SyntaxToken? OperatorToken => Node.FirstToken();
+
+    public string? Operator => OperatorToken?.Value;
+
+    public SyntaxView? Right => ValueAt(0);
+}
+
+/// <summary><c>{ G: v, H: &gt; 0 }</c> after a field in an <c>is { … }</c> expectation. The Ast lowers it
+/// to a made-up conjunction of comparisons.</summary>
+internal sealed class NestedFieldExpectationSyntax(SyntaxNode node) : SyntaxView(node)
+{
+    public IReadOnlyList<FieldExpectationSyntax> Items => Children<FieldExpectationSyntax>(SyntaxKind.FieldExpectation);
+}
