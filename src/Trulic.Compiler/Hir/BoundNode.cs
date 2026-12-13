@@ -116,9 +116,6 @@ internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode
 {
     public TypeRef Written => (TypeRef)Syntax;
 
-    /// <summary>The name as written, with its dots and without its type arguments.</summary>
-    public string WrittenName => Written.Name;
-
     public string Spelling => Written.Format();
 
     /// <summary>The name the type is written with, without its type arguments.</summary>

@@ -354,7 +354,7 @@ public static class CompletionProvider
         var receiverBoundType = typedReceiver
             ?? ReceiverTypeAt(hir, identBeforeDot, line, column)
             ?? (receiverType is null ? null : hir.BindWritten(receiverType));
-        var receiverHead = receiverBoundType?.Name.Head ?? receiverType?.WrittenName;
+        var receiverHead = receiverBoundType?.Name.Head ?? receiverType?.Head;
 
         // A binding typed as the owner itself (`Zone: Zone`) still reaches the constructors, as in BuiltInConstructorAnalyzer.
         if (beforeIdent?.Kind != TokenKind.Dot
