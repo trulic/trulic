@@ -581,8 +581,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .Take(2)
                 .ToList();
             // CheckOwner and the dead-outcome rule still read the Ast (phase 3 of #1651).
-            var function = named.Count == 1 && AstBridge.Declaration<Trulic.Compiler.Ast.FunctionDecl>(parsed.Module, named[0]) is { } written
-                ? Trulic.Compiler.Analysis.CheckOwner.OfFunction(parsed.Name, written)
+            var function = named.Count == 1
+                ? Trulic.Compiler.Analysis.CheckOwner.OfFunction(
+                    parsed.Name, AstBridge.Declaration<Trulic.Compiler.Ast.FunctionDecl>(parsed.Module, named[0]))
                 : null;
             if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
                 continue;
