@@ -24,6 +24,67 @@ internal sealed class UnboundHir(BoundModule? known)
     public BoundNode PayloadItem(AstNode node) =>
         node is FieldAssignment named ? PatternField(named) : Pattern(node);
 
+    /// <summary>A function no binding reached, such as one the verification engine builds for a transition claim, with
+    /// each part the module binds read as that part.</summary>
+    public BoundFunctionDecl Function(FunctionDecl function) =>
+        known?.NodeExactly(function) as BoundFunctionDecl
+        ?? new BoundFunctionDecl(
+            function, function.Name, function.Visibility, function.Doc?.Text, function.Kind,
+            [.. function.Params.Select(Parameter)], TypeRef(function.ReturnType), [],
+            [.. function.RejectsChannels.Select(TypeRef)], [.. function.Capabilities],
+            [.. function.Checks.Select(Check)], [.. function.VerifyBlocks.Select(Verify)], [.. function.ForallBlocks.Select(Forall)],
+            function.Body is null ? null : (BoundBlock)HirBinder.Unwrap(Top(function.Body)), [.. function.Fulfills], function.Because);
+
+    /// <summary>A value a declaration holds, such as a check's condition, read through the typed IR of the module that
+    /// declares it, as a reader binds a value it is handed alone.</summary>
+    private BoundExpr Top(AstNode node) => known is null ? Expression(node) : known.Owning(node).Bind(node);
+
+    public BoundParameter Parameter(ParamDecl parameter) =>
+        known?.NodeExactly(parameter) as BoundParameter
+        ?? new BoundParameter(parameter, parameter.Name, TypeRef(parameter.Type), []);
+
+    public BoundTypeRef TypeRef(TypeRef type) => known?.NodeExactly(type) as BoundTypeRef ?? new BoundTypeRef(type, null);
+
+    public BoundCheck Check(CheckClause check) =>
+        known?.NodeExactly(check) as BoundCheck
+        ?? new BoundCheck(check, check.Label, Top(check.Condition), Top(check.RejectsExpr), check.Because);
+
+    public BoundVerify Verify(VerifyBlock block) =>
+        known?.NodeExactly(block) as BoundVerify
+        ?? new BoundVerify(block, block.Name, [.. block.Assertions.Select(Row)], [.. block.Fulfills], block.Doc?.Text);
+
+    public BoundForall Forall(ForallBlock block) =>
+        known?.NodeExactly(block) as BoundForall
+        ?? new BoundForall(
+            block, block.Name,
+            [.. block.Bindings.Select(binding => known?.NodeExactly(binding) as BoundForallBinding
+                ?? new BoundForallBinding(binding, binding.Name, null, null, false))],
+            block.Where is null ? null : Top(block.Where),
+            [.. block.Assertions.Select(Row)], [.. block.Fulfills]);
+
+    /// <summary>A row no binding reached: its inputs fill no slot the typing gave.</summary>
+    public BoundVerifyRow Row(VerifyAssertion row) =>
+        known?.NodeExactly(row) as BoundVerifyRow
+        ?? new BoundVerifyRow(
+            row, [.. row.Inputs.Select(input => new BoundRowInput(input, Top(input), null))], [],
+            Expectation(row.Expected), row.SubjectExplicit, row.StartsFromState);
+
+    private BoundExpectation Expectation(VerifyExpectation expected) =>
+        known?.NodeExactly(expected) as BoundExpectation
+        ?? new BoundExpectation(
+            expected,
+            expected.EqualityValue is null ? null : Top(expected.EqualityValue),
+            expected.ComparisonOp,
+            expected.PatternItems is null ? null : [.. expected.PatternItems.Select(item => new BoundExpectationItem(
+                item,
+                item.Field is null ? null : (BoundFieldInit)HirBinder.Unwrap(Top(item.Field)),
+                item.Predicate is null ? null : Top(item.Predicate),
+                item.BoundPath is null ? null : [.. item.BoundPath]))],
+            expected.RejectsValue is null ? null : Top(expected.RejectsValue),
+            expected.EmitsValues is null ? null : [.. expected.EmitsValues.Select(Top)],
+            null,
+            expected.NotTagged);
+
     private BoundRecordPatternField PatternField(FieldAssignment field) =>
         known?.NodeExactly(field) as BoundRecordPatternField
         ?? new BoundRecordPatternField(field, [.. field.Path], Pattern(field.Value));
@@ -114,8 +175,6 @@ internal sealed class UnboundHir(BoundModule? known)
                 return new BoundErrorExpr(node, null, [.. AstWalk.Children(node).Select(Expression)]);
         }
     }
-
-    private BoundTypeRef TypeRef(TypeRef type) => known?.NodeExactly(type) as BoundTypeRef ?? new BoundTypeRef(type, null);
 
     private BoundPattern PatternCore(AstNode pattern) => pattern switch
     {

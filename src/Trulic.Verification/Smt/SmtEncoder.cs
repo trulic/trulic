@@ -9,6 +9,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 
@@ -18,7 +19,7 @@ internal sealed partial class SmtEncoder : IDisposable
 {
     private readonly Context _ctx;
 
-    private readonly FunctionDecl? _function;
+    private readonly BoundFunctionDecl? _function;
 
     private readonly bool _ownsContext;
 
@@ -49,7 +50,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private readonly List<int> _calleeCheckFloors = new();
 
-    private readonly List<(CheckClause Clause, Environment Frame)> _calleeCheckSources = new();
+    private readonly List<(BoundCheck Clause, Environment Frame)> _calleeCheckSources = new();
 
     private readonly List<string> _calleeCheckOwners = new();
 
@@ -74,7 +75,7 @@ internal sealed partial class SmtEncoder : IDisposable
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(hir);
 
-        _function = function;
+        _function = hir.BindFunction(function);
         _ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         _ownsContext = true;
         var analysis = hir.Analysis;
@@ -148,7 +149,7 @@ internal sealed partial class SmtEncoder : IDisposable
             ? builtIn.Name
             : null;
 
-    private FunctionDecl Function => _function
+    private BoundFunctionDecl Function => _function
         ?? throw new InvalidOperationException(
             "this encoder was built for the module-VC tier, which discharges no proof row "
             + "and has no enclosing function.");
@@ -183,7 +184,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
         try
         {
-            return DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery);
+            return DischargeInternal(_hir.BindForall(proof), collectProofEvidence, captureVerifiedQuery);
         }
         catch (SlotObligationRefusalException ex)
         {
@@ -221,7 +222,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private DischargeResult DomainInput(
         IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<RowEncoding> rows, IReadOnlyList<BoolExpr> goals,
-        Expr[] evaluations, ForallBlock proof, IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
+        Expr[] evaluations, BoundForall proof, IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
         IReadOnlyList<UnionInput> unionInputs, IReadOnlyList<RecordInput> recordInputs)
     {
         using var solver = SolverBounds.NewSolver(_ctx, 0);
@@ -255,7 +256,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private DischargeResult DischargeInternal(
-        ForallBlock proof,
+        BoundForall proof,
         bool collectProofEvidence,
         Action<string>? captureVerifiedQuery)
     {
@@ -320,8 +321,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
         var globalObEnd = _exprEncoder.OverflowObligations.Count;
 
-        var rows = new List<RowEncoding>(proof.Assertions.Count);
-        foreach (var assertion in proof.Assertions)
+        var rows = new List<RowEncoding>(proof.Rows.Length);
+        foreach (var assertion in proof.Rows)
         {
             rows.Add(EncodeAssertion(assertion, env));
         }
@@ -563,7 +564,7 @@ internal sealed partial class SmtEncoder : IDisposable
             VerificationFailureReason.DefectFreedomUnproven);
 
     private static DischargeResult BuildFailure(
-        RemoteModel model, IReadOnlyList<BoolExpr> goals, ForallBlock proof,
+        RemoteModel model, IReadOnlyList<BoolExpr> goals, BoundForall proof,
         IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
         IReadOnlyList<UnionInput> unionInputs, IReadOnlyList<RecordInput> recordInputs, Func<string, bool> minted,
         string? lead = null)
@@ -711,7 +712,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private sealed record RecordInput(string Name, string Type, IReadOnlyList<SmtExprEncoder.FieldRead> Fields);
 
-    private List<RecordInput> RecordInputs(ForallBlock proof, Environment env, IReadOnlyList<UnionInput> unionInputs, int since)
+    private List<RecordInput> RecordInputs(BoundForall proof, Environment env, IReadOnlyList<UnionInput> unionInputs, int since)
     {
         var inputs = new List<RecordInput>();
         var names = proof.Bindings.Select(b => b.Name)
@@ -726,7 +727,7 @@ internal sealed partial class SmtEncoder : IDisposable
         return inputs;
     }
 
-    private List<UnionInput> UnionInputs(ForallBlock proof, Environment env)
+    private List<UnionInput> UnionInputs(BoundForall proof, Environment env)
     {
         var inputs = new List<UnionInput>();
         var names = proof.Bindings.Select(
@@ -748,7 +749,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private List<(string Param, IReadOnlyList<string> Path, Expr Value)> EncodeRecordFields(
-        ForallBlock proof, Environment env)
+        BoundForall proof, Environment env)
     {
         var fields = new List<(string Param, IReadOnlyList<string> Path, Expr Value)>();
         if (!ResolveRecordWitnesses) return fields;
@@ -758,7 +759,7 @@ internal sealed partial class SmtEncoder : IDisposable
             if (_hir.RangeOf(binding) is not { } type) continue;
             CollectRecordFields(
                 binding.Name,
-                new IdentifierExpr(binding.Name, binding.Location),
+                SynthesizedName(binding.Name, binding.Location),
                 type.Head,
                 [],
                 env,
@@ -769,13 +770,13 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private void CollectRecordFields(
-        string param, AstNode receiver, string typeName, IReadOnlyList<string> path, Environment env,
+        string param, BoundExpr receiver, string typeName, IReadOnlyList<string> path, Environment env,
         List<(string Param, IReadOnlyList<string> Path, Expr Value)> fields)
     {
         if (path.Count > 2 || _analysis.AggregateEqualityFor(typeName) is not { } record) return;
         foreach (var (name, type) in record.FieldSignature)
         {
-            var access = new MemberAccessExpr(receiver, name, receiver.Location);
+            var access = SynthesizedField(receiver, name);
             IReadOnlyList<string> fieldPath = [.. path, name];
             if (_analysis.AggregateEqualityFor(type) is not null)
             {
@@ -833,21 +834,21 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private static (int Index, int Line) FindFailingRow(
-        RemoteModel model, IReadOnlyList<BoolExpr> goals, ForallBlock proof)
+        RemoteModel model, IReadOnlyList<BoolExpr> goals, BoundForall proof)
     {
         for (int i = 0; i < goals.Count; i++)
         {
             if (string.Equals(model.Eval(goals[i]), "false", StringComparison.Ordinal))
-                return (i, proof.Assertions[i].Location.Line);
+                return (i, proof.Rows[i].Location.Line);
         }
         return (-1, 0);
     }
 
     private void AssumeChecks(
-        IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions,
+        IReadOnlyList<BoundCheck> checks, Environment env, List<BoolExpr> assumptions,
         List<int>? floors = null, BoolExpr? guard = null,
         List<UnsatCoreAssumption>? tracked = null,
-        List<(CheckClause Clause, Environment Frame)>? sources = null,
+        List<(BoundCheck Clause, Environment Frame)>? sources = null,
         string? owner = null)
     {
         foreach (var check in checks)
@@ -874,7 +875,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private void AssumeBindingAliasChecks(
-        ForallBlock proof, Environment env, List<BoolExpr> assumptions,
+        BoundForall proof, Environment env, List<BoolExpr> assumptions,
         List<UnsatCoreAssumption> tracked)
     {
         void AssumeFor(string name, BoundType? type)
@@ -883,7 +884,7 @@ internal sealed partial class SmtEncoder : IDisposable
             if (!env.TryGet(name, out var z3Const)) return;
             var aliasEnv = new Environment();
             aliasEnv.Bind("value", z3Const);
-            AssumeChecks(_analysis.AliasChecksOf(type), aliasEnv, assumptions, tracked: tracked);
+            AssumeChecks(_hir.Checks(_analysis.AliasChecksOf(type)), aliasEnv, assumptions, tracked: tracked);
             _exprEncoder.AssumeRecordChecks(z3Const, _analysis.RecordOf(type));
         }
 
@@ -901,13 +902,13 @@ internal sealed partial class SmtEncoder : IDisposable
         int ObligationEnd);
 
     private List<RowSlotLandingCheck> EncodeRowSlotLandingChecks(
-        ParamDecl parameter,
+        BoundParameter parameter,
         Expr input,
         Environment callEnv,
         bool tolerateUnknownChecks)
     {
         var encoded = new List<RowSlotLandingCheck>();
-        if (_analysis.BindType(parameter.Type) is not { } bound)
+        if (_analysis.BindType(parameter.Type.Written) is not { } bound)
         {
             if (tolerateUnknownChecks)
                 return encoded;
@@ -917,7 +918,7 @@ internal sealed partial class SmtEncoder : IDisposable
         aliasEnv.Bind("value", input);
         var aliasChecks = _analysis.AliasDeclarationsOf(bound)
             .Reverse()
-            .SelectMany(declaration => ((TypeAliasDecl)declaration.Declaration).Checks);
+            .SelectMany(declaration => _hir.Checks(((TypeAliasDecl)declaration.Declaration).Checks));
         foreach (var check in aliasChecks)
         {
             var mark = _exprEncoder.OverflowObligations.Count;
@@ -947,7 +948,7 @@ internal sealed partial class SmtEncoder : IDisposable
         try
         {
             AssumeRecordChecks(
-                new IdentifierExpr(parameter.Name, parameter.Location),
+                SynthesizedName(parameter.Name, parameter.Location),
                 bound,
                 callEnv,
                 recordChecks,
@@ -974,7 +975,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private void AssumeRowSlotLandingChecks(
-        ParamDecl parameter,
+        BoundParameter parameter,
         Expr input,
         Environment callEnv,
         List<BoolExpr> assumptions,
@@ -1002,12 +1003,12 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>A row input and the parameter it fills.</summary>
-    private sealed record ParameterInput(AstNode Input, string Name);
+    private sealed record ParameterInput(BoundExpr Input, string Name);
 
-    private List<ParameterInput> ParameterInputsOf(VerifyAssertion assertion)
+    private List<ParameterInput> ParameterInputsOf(BoundVerifyRow assertion)
     {
-        var paramCount = Function.Params.Count;
-        var rowInputs = _hir.Row(assertion)?.InputsBySlot().ToList() ?? [];
+        var paramCount = Function.Parameters.Length;
+        var rowInputs = assertion.InputsBySlot().ToList();
         if (rowInputs.Any(input => input.Slot!.Kind == BoundRowSlotKind.Capability))
         {
             throw new EncoderRefusalException(
@@ -1016,11 +1017,11 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         var typedInputs = rowInputs
             .Where(input => input.Slot!.Kind == BoundRowSlotKind.Parameter)
-            .Select(input => new ParameterInput(input.Written, input.Slot!.Name))
+            .Select(input => new ParameterInput(WrittenValue(input), input.Slot!.Name))
             .ToList();
-        var parameterInputs = assertion.Inputs.Count == paramCount
-            && (TransitionClaimFunctions.IsHidden(Function) || typedInputs.Count == 0)
-                ? assertion.Inputs.Select((input, index) => new ParameterInput(input, Function.Params[index].Name)).ToList()
+        var parameterInputs = assertion.Inputs.Length == paramCount
+            && (TransitionClaimFunctions.IsHidden(Function.Name) || typedInputs.Count == 0)
+                ? assertion.Inputs.Select((input, index) => new ParameterInput(input.Value, Function.Parameters[index].Name)).ToList()
                 : typedInputs;
         if (parameterInputs.Count != paramCount)
         {
@@ -1030,7 +1031,7 @@ internal sealed partial class SmtEncoder : IDisposable
         return parameterInputs;
     }
 
-    private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env)
+    private RowEncoding EncodeAssertion(BoundVerifyRow assertion, Environment env)
     {
         var parameterInputs = ParameterInputsOf(assertion);
 
@@ -1045,14 +1046,14 @@ internal sealed partial class SmtEncoder : IDisposable
         var callEnv = new Environment();
         foreach (var parameterInput in parameterInputs)
         {
-            var parameter = Function.Params.FirstOrDefault(candidate =>
+            var parameter = Function.Parameters.FirstOrDefault(candidate =>
                     string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
                 ?? throw new EncoderUnknownException($"row input names no parameter `{parameterInput.Name}`");
             var inputStart = _exprEncoder.OverflowObligations.Count;
-            var inputSlot = _analysis.BaseTypeName(parameter.Type);
+            var inputSlot = _analysis.BaseTypeName(parameter.Type.Written);
             var inputExpr = Encode(parameterInput.Input, env, inputSlot);
-            RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", _exprEncoder.Bind(parameterInput.Input));
-            BindIntoSlot(inputExpr, parameter.Type, parameter.Name);
+            RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
+            BindIntoSlot(inputExpr, parameter.Type.Written, parameter.Name);
             callEnv.Bind(parameter.Name, inputExpr);
             regions.Add(new DefectRegion(
                 inputStart,
@@ -1090,7 +1091,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
         var passedRowChecks = new List<BoolExpr>(rowPreconditions);
         var bodyStart = _exprEncoder.OverflowObligations.Count;
-        var rejecting = ExternContracts.GetEffectiveRejects(Function) is not null;
+        var rejecting = Rejecting(Function);
         _rejectionArms = rejecting ? new List<(BoolExpr, string?)>() : null;
         _modelledLandings.Clear();
         Expr lhsValue;
@@ -1111,8 +1112,8 @@ internal sealed partial class SmtEncoder : IDisposable
         regions.Add(new DefectRegion(
             bodyStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, bodyGated));
 
-        var expectation = assertion.Expected;
-        if (expectation.RejectsValue is { } rejected)
+        var expectation = assertion.Expectation;
+        if (expectation.Rejects is { } rejected)
             return EncodeRejectsRow(
                 assertion,
                 rejected,
@@ -1127,7 +1128,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 "the function rejects through its body, which a comparison of two calls does not model");
         Expr? rhsValue = null;
         BoolExpr? patternComparison = null;
-        if (expectation.PatternItems is { Count: > 0 } items && !CompareCalleeRejections)
+        if (expectation.PatternItems is { Length: > 0 } items && !CompareCalleeRejections)
         {
             var patternStart = _exprEncoder.OverflowObligations.Count;
             _inRowPattern = true;
@@ -1147,15 +1148,15 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         else
         {
-            if (expectation.EqualityValue is null)
+            if (expectation.Equality is null)
             {
                 throw new EncoderUnknownException("expectation has no comparable value");
             }
 
             var rhsStart = _exprEncoder.OverflowObligations.Count;
             rhsValue = Encode(
-                expectation.EqualityValue, env,
-                _analysis.BaseTypeName(Function.ReturnType));
+                expectation.Equality, env,
+                _analysis.BaseTypeName(Function.ReturnType.Written));
             regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
             if (CompareCalleeRejections)
@@ -1177,7 +1178,7 @@ internal sealed partial class SmtEncoder : IDisposable
             _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
         }
 
-        var comparison = patternComparison ?? BuildComparison(lhsValue, rhsValue!, expectation.ComparisonOp);
+        var comparison = patternComparison ?? BuildComparison(lhsValue, rhsValue!, expectation.Comparison);
         BoolExpr? bodyRejects = arms.Count > 0 ? Disjoin(arms.Select(arm => arm.When)) : null;
         if (bodyRejects is not null)
             comparison = _ctx.MkImplies(_ctx.MkNot(bodyRejects), comparison);
@@ -1199,8 +1200,8 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private RowEncoding EncodeRejectsRow(
-        VerifyAssertion assertion,
-        AstNode rejected,
+        BoundVerifyRow assertion,
+        BoundExpr rejected,
         Environment callEnv,
         List<(BoolExpr When, string? Kind)> bodyArms,
         int calleeMark,
@@ -1210,9 +1211,9 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         if (CompareCalleeRejections)
             throw new EncoderUnknownException("a `rejects` row is not a comparison of two calls");
-        if (RejectionForms.Resolve(rejected) is { HasPayload: true })
+        if (assertion.Expectation.RejectsForm is { HasPayload: true })
             throw new EncoderUnknownException("the `rejects` row states a payload, which the SMT tier does not compare");
-        var channels = RejectionChannels.Of(Function, _analysis.RejectionDomains);
+        var channels = ChannelsOf(Function);
         _channelFrames.Add((channels, ScopeOf(Function)));
         string? wanted;
         var arms = new List<(BoolExpr When, string? Kind)>();
@@ -1224,7 +1225,7 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 if (Encode(check.Condition, callEnv) is not BoolExpr holds)
                     throw new EncoderUnknownException("`check` precondition did not encode as Boolean");
-                arms.Add((_ctx.MkAnd(passed, _ctx.MkNot(holds)), KindIdentity(check.RejectsExpr)));
+                arms.Add((_ctx.MkAnd(passed, _ctx.MkNot(holds)), KindIdentity(check.Rejects)));
                 passed = _ctx.MkAnd(passed, holds);
             }
             foreach (var arm in bodyArms)
@@ -1285,9 +1286,9 @@ internal sealed partial class SmtEncoder : IDisposable
         };
     }
 
-    private BoolExpr EncodePattern(IReadOnlyList<VerifyPatternItem> items, Expr result, Environment env)
+    private BoolExpr EncodePattern(IReadOnlyList<BoundExpectationItem> items, Expr result, Environment env)
     {
-        var resultType = _analysis.BaseTypeName(Function.ReturnType);
+        var resultType = _analysis.BaseTypeName(Function.ReturnType.Written);
         var conjuncts = new List<BoolExpr>(items.Count);
         foreach (var item in items)
         {
@@ -1319,7 +1320,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private RowEncoding CompareCalls(
-        VerifyAssertion assertion,
+        BoundVerifyRow assertion,
         int calleeMark,
         int bodyCalleeEnd,
         Expr lhsValue,
@@ -1352,7 +1353,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 "the two sides inline different callee checks, so their rejections cannot be compared");
         }
 
-        var comparison = BuildComparison(lhsValue, rhsValue, assertion.Expected.ComparisonOp);
+        var comparison = BuildComparison(lhsValue, rhsValue, assertion.Expectation.Comparison);
         BoolExpr rightPassed = Conjoin(rightChecks.GetRange(0, own));
         var conjuncts = new List<BoolExpr> { rightPassed };
         BoolExpr leftPassed = _ctx.MkTrue();
@@ -1415,12 +1416,12 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private (string Key, RejectionKind? Kind, IReadOnlyList<AstNode> Payload) CalleeRejection(
-        CheckClause check, string owner, int position)
+        BoundCheck check, string owner, int position)
     {
-        if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+        if (check.RejectionForm is not { } form)
             return ($"#{position}", null, []);
         var kind = _functionsByName.TryGetValue(owner, out var callee)
-            ? KindIn(RejectionChannels.Of(callee, _analysis.RejectionDomains), form, ScopeOf(callee))
+            ? KindIn(ChannelsOf(_hir.BindFunction(callee)), form, ScopeOf(_hir.BindFunction(callee)))
             : null;
         if (kind is null)
             return ($"#{position}", null, form.PositionalPayload ?? form.NamedPayload?.Select(a => a.Value).ToList() ?? []);
@@ -1476,8 +1477,8 @@ internal sealed partial class SmtEncoder : IDisposable
         _ => _ctx.MkAnd(conditions.ToArray()),
     };
 
-    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what, BoundExpr? source = null) =>
-        RefuseSlotMismatch(written, slot.Type, $"parameter `{slot.Name}`", what, source);
+    private void RefuseSlotMismatch(Expr written, BoundParameter slot, string what, BoundExpr? source = null) =>
+        RefuseSlotMismatch(written, slot.Type.Written, $"parameter `{slot.Name}`", what, source);
 
     private void RefuseSlotMismatch(
         Expr written, TypeRef slotType, string slotDescription, string what, BoundExpr? source = null)
@@ -1518,7 +1519,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
     {
-        var rowType = _analysis.BaseTypeName(Function.ReturnType);
+        var rowType = _analysis.BaseTypeName(Function.ReturnType.Written);
         SmtExprEncoder.SharedBaseType(op, rowType, _exprEncoder.BaseTypeOf(rhs));
         if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
         if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
@@ -1535,7 +1536,7 @@ internal sealed partial class SmtEncoder : IDisposable
         };
     }
 
-    private Expr EncodeFunctionBody(FunctionDecl fn, Environment env)
+    private Expr EncodeFunctionBody(BoundFunctionDecl fn, Environment env)
     {
         if (fn.Body is null)
         {
@@ -1544,13 +1545,13 @@ internal sealed partial class SmtEncoder : IDisposable
                 + "body to inline");
         }
         var framed = _rejectionArms is not null;
-        var channels = framed ? RejectionChannels.Of(fn, _analysis.RejectionDomains) : null;
+        var channels = framed ? ChannelsOf(fn) : null;
         if (framed)
             _channelFrames.Add((channels!, ScopeOf(fn)));
         _bodyDepth++;
         try
         {
-            var value = EncodeBlock(BindBlock(fn.Body), env, _analysis.BaseTypeName(fn.ReturnType))
+            var value = EncodeBlock(fn.Body, env, _analysis.BaseTypeName(fn.ReturnType.Written))
                 ?? throw new EncoderUnknownException(
                     $"`{fn.Name}` rejects on every path, so the tier has no value to compare");
             if (channels is { IsEmpty: false })
@@ -1565,9 +1566,9 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
-    private void RefuseUnmodelledLandings(FunctionDecl fn, ChannelSet channels)
+    private void RefuseUnmodelledLandings(BoundFunctionDecl fn, ChannelSet channels)
     {
-        foreach (var landing in LandingSites.InFunction(fn, _analysis))
+        foreach (var landing in LandingSites.InFunction(fn.Written, _analysis))
             if (!_modelledLandings.Contains(landing.Node)
                 && RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, _analysis).Count > 0)
                 throw new EncoderUnknownException(
@@ -1579,10 +1580,7 @@ internal sealed partial class SmtEncoder : IDisposable
         return EncodeBlock(block, env.Fork(), resultBaseType, startIndex: 0);
     }
 
-    /// <summary>A body block as typed IR, read through the typed IR of the module whose value it is.</summary>
-    private BoundBlock BindBlock(AstNode block) => (BoundBlock)HirBinder.Unwrap(_exprEncoder.Bind(block));
-
-    private string? KindIdentity(BoundExpr written) => KindIdentity(written.Syntax);
+    private string? KindIdentity(BoundExpr written) => written.Synthesized ? null : KindIdentity(written.Syntax);
 
     private string? KindIdentity(AstNode written)
     {
@@ -1597,8 +1595,9 @@ internal sealed partial class SmtEncoder : IDisposable
             ? kind
             : null;
 
-    private RejectionScope ScopeOf(FunctionDecl function)
+    private RejectionScope ScopeOf(BoundFunctionDecl bound)
     {
+        var function = bound.Written;
         if (_scopes.TryGetValue(function, out var cached))
             return cached;
         var declaring = _analysis.VisibleModules.FirstOrDefault(module =>
@@ -1612,6 +1611,9 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private void RecordLandingRejections(BoundExpr value, Expr encoded)
     {
+        // A construct the engine made lands nowhere an author wrote.
+        if (value.Synthesized)
+            return;
         if (_inRowPattern && LandingSites.RecordLandingAt(value.Syntax, _analysis) is { } built)
             throw new EncoderRefusalException(
                 $"the `is {{ … }}` row builds `{built.Declaring.Name}.{built.Record.Name}`, a record with checks, "
@@ -1844,27 +1846,28 @@ internal sealed partial class SmtEncoder : IDisposable
                 + $"makes it, and this module's `{name}` is not that function");
         }
 
-        if (!_functionsByName.TryGetValue(name, out var callee))
+        if (!_functionsByName.TryGetValue(name, out var calleeDecl))
         {
             throw new EncoderUnknownException(
                 $"call to `{name}` is not encoded by the SMT expression encoder: no function of "
                 + "this module answers that name");
         }
 
-        if (callee.Params.Count != arguments.Count)
+        var callee = _hir.BindFunction(calleeDecl);
+        if (callee.Parameters.Length != arguments.Count)
         {
             throw new EncoderUnknownException(
-                $"call to `{name}` has {arguments.Count} arg(s); expected {callee.Params.Count}");
+                $"call to `{name}` has {arguments.Count} arg(s); expected {callee.Parameters.Length}");
         }
 
         var callEnv = new Environment();
-        for (int i = 0; i < callee.Params.Count; i++)
+        for (int i = 0; i < callee.Parameters.Length; i++)
         {
-            var argSlot = _analysis.BaseTypeName(callee.Params[i].Type);
+            var argSlot = _analysis.BaseTypeName(callee.Parameters[i].Type.Written);
             var argExpr = Encode(arguments[i], env, argSlot);
-            RefuseSlotMismatch(argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`", arguments[i]);
-            BindIntoSlot(argExpr, callee.Params[i].Type, callee.Params[i].Name);
-            callEnv.Bind(callee.Params[i].Name, argExpr);
+            RefuseSlotMismatch(argExpr, callee.Parameters[i], $"argument {i + 1} to `{callee.Name}`", arguments[i]);
+            BindIntoSlot(argExpr, callee.Parameters[i].Type.Written, callee.Parameters[i].Name);
+            callEnv.Bind(callee.Parameters[i].Name, argExpr);
         }
 
         if (_function is null)
@@ -1901,10 +1904,39 @@ internal sealed partial class SmtEncoder : IDisposable
         }
 
         RefuseSlotMismatch(
-            returned, callee.ReturnType, $"the return of `{callee.Name}`",
+            returned, callee.ReturnType.Written, $"the return of `{callee.Name}`",
             $"the value `{callee.Name}` returns");
         return returned;
     }
+
+    /// <summary>The rejection channels <paramref name="function"/> declares.</summary>
+    private ChannelSet ChannelsOf(BoundFunctionDecl function) =>
+        RejectionChannels.Of(function.Written, _analysis.RejectionDomains);
+
+    /// <summary>Whether <paramref name="function"/> rejects, through a clause of its own or an extern's host.</summary>
+    private static bool Rejecting(BoundFunctionDecl function) =>
+        ExternContracts.GetEffectiveRejects(function.Written) is not null;
+
+    /// <summary>The value a row input holds, without the label of a named input.</summary>
+    private static BoundExpr WrittenValue(BoundRowInput input) =>
+        input.Syntax is FieldAssignment && HirBinder.Unwrap(input.Value) is BoundFieldInit named ? named.Value : input.Value;
+
+    /// <summary>A read of the input <paramref name="name"/> the engine makes itself, standing at <paramref name="at"/>.</summary>
+    private static BoundUnresolvedReference SynthesizedName(string name, SourceLocation at) =>
+        new BoundUnresolvedReference(Synthesis.NoSyntax, null, name) { Synthesized = true, SynthesizedAt = at };
+
+    /// <summary>A read of the field <paramref name="member"/> off <paramref name="receiver"/> the engine makes itself,
+    /// standing where the receiver stands. A field off <c>self</c> reads as the field, as a written <c>self.F</c> does.</summary>
+    private static BoundExpr SynthesizedField(BoundExpr receiver, string member) =>
+        receiver is BoundUnresolvedReference { Synthesized: true, Name: "self" }
+            ? new BoundFieldReference(Synthesis.NoSyntax, null, member, new BoundFieldSymbol(member), WrittenWithSelf: true)
+            {
+                SelfObject = receiver, Synthesized = true, SynthesizedAt = receiver.Location,
+            }
+            : new BoundMemberAccess(Synthesis.NoSyntax, null, receiver, member, null)
+            {
+                Synthesized = true, SynthesizedAt = receiver.Location,
+            };
 
     private void SeedInputBaseType(Expr z3Const, ScopeType type)
     {

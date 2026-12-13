@@ -6,6 +6,7 @@ using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 
@@ -41,8 +42,9 @@ internal sealed partial class SmtEncoder
         public IReadOnlyList<(string Name, Expr Constant)> Inputs { get; init; } = [];
     }
 
-    internal OutcomeEncoding? EncodeOutcomes(ForallBlock? claim, bool boundaryParser = false)
+    internal OutcomeEncoding? EncodeOutcomes(ForallBlock? written, bool boundaryParser = false)
     {
+        var claim = written is null ? null : _hir.BindForall(written);
         _calleeCheckAssumptions.Clear();
         _calleeCheckEvidence.Clear();
         _calleeCheckFloors.Clear();
@@ -66,7 +68,7 @@ internal sealed partial class SmtEncoder
                 inputs.Add((binding.Name, type));
             }
             if (claim is null)
-                inputs.AddRange(Function.Params.Select(param => (param.Name, ScopeType.Of(param.Type))));
+                inputs.AddRange(Function.Parameters.Select(param => (param.Name, ScopeType.Of(param.Type.Written))));
             foreach (var (name, type) in inputs)
             {
                 var z3Const = _ctx.MkConst(_ctx.MkSymbol(name), SortForType(type));
@@ -81,8 +83,8 @@ internal sealed partial class SmtEncoder
                 var checks = new List<BoolExpr>();
                 var aliasObligations = _exprEncoder.OverflowObligations.Count;
                 AssumeChecks(
-                    type is ScopeType.Bound { Type: var bound } ? _analysis.AliasChecksOf(bound)
-                    : _analysis.AliasChecksOf(((ScopeType.Written)type).Type),
+                    _hir.Checks(type is ScopeType.Bound { Type: var bound } ? _analysis.AliasChecksOf(bound)
+                    : _analysis.AliasChecksOf(((ScopeType.Written)type).Type)),
                     aliasEnv, checks);
                 for (var i = aliasObligations; i < _exprEncoder.OverflowObligations.Count; i++)
                     checks.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
@@ -92,7 +94,7 @@ internal sealed partial class SmtEncoder
                     throw new EncoderUnknownException($"`{type.Head}` names two records");
                 var recordChecks = new List<RecordCheckAssumption>();
                 AssumeRecordChecks(
-                    new IdentifierExpr(name, type.Location),
+                    SynthesizedName(name, type.Location),
                     type.Bind(_analysis),
                     env,
                     recordChecks,
@@ -126,11 +128,11 @@ internal sealed partial class SmtEncoder
         }
         _exprEncoder.DropObligationsSince(0);
 
-        var rows = claim?.Assertions.Select(assertion => (VerifyAssertion?)assertion).ToList()
+        var rows = claim?.Rows.Select(assertion => (BoundVerifyRow?)assertion).ToList()
             ?? [null];
         var rowChecks = new List<IReadOnlyList<(BoolExpr, int)>?>();
         var outcomes = new List<OutcomeReach>();
-        var rejecting = ExternContracts.GetEffectiveRejects(Function) is not null;
+        var rejecting = Rejecting(Function);
         for (var row = 0; row < rows.Count; row++)
         {
             var landingChecks = new List<(BoolExpr, int)>();
@@ -147,13 +149,13 @@ internal sealed partial class SmtEncoder
                 {
                     foreach (var parameterInput in ParameterInputsOf(assertion))
                     {
-                        var parameter = Function.Params.FirstOrDefault(candidate =>
+                        var parameter = Function.Parameters.FirstOrDefault(candidate =>
                                 string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
                             ?? throw new EncoderUnknownException(
                                 $"row input names no parameter `{parameterInput.Name}`");
-                        var value = Encode(parameterInput.Input, env, _analysis.BaseTypeName(parameter.Type));
-                        RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`", _exprEncoder.Bind(parameterInput.Input));
-                        BindIntoSlot(value, parameter.Type, parameter.Name);
+                        var value = Encode(parameterInput.Input, env, _analysis.BaseTypeName(parameter.Type.Written));
+                        RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
+                        BindIntoSlot(value, parameter.Type.Written, parameter.Name);
                         callEnv.Bind(parameter.Name, value);
                         landingChecks.AddRange(EncodeRowSlotLandingChecks(
                                 parameter,
@@ -165,7 +167,7 @@ internal sealed partial class SmtEncoder
                 }
                 else
                 {
-                    foreach (var param in Function.Params)
+                    foreach (var param in Function.Parameters)
                         if (env.TryGet(param.Name, out var bound)) callEnv.Bind(param.Name, bound);
                 }
                 _rejectionArms = rejecting ? new List<(BoolExpr, string?)>() : null;
@@ -202,8 +204,8 @@ internal sealed partial class SmtEncoder
                 };
                 foreach (var check in Function.Checks)
                 {
-                    var roots = TransitionClaimFunctions.IsHidden(Function)
-                        ? CodeRootEnumerator.Enumerate(_analysis.Module, Function, _analysis.BuiltOver, boundaryParser)
+                    var roots = TransitionClaimFunctions.IsHidden(Function.Name)
+                        ? CodeRootEnumerator.Enumerate(_analysis.Module, Function.Written, _analysis.BuiltOver, boundaryParser)
                         : CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver, boundaryParser);
                     var root = roots
                         .FirstOrDefault(root => root.Kind == CodeRootKind.CheckCondition
@@ -246,7 +248,7 @@ internal sealed partial class SmtEncoder
     }
 
     private void AssumeRecordChecks(
-        AstNode receiver, BoundType? type, Environment env,
+        BoundExpr receiver, BoundType? type, Environment env,
         List<RecordCheckAssumption> aliases, int depth, bool includeNested,
         bool tolerateUnknownChecks,
         bool preserveCheckObligations = false)
@@ -269,7 +271,7 @@ internal sealed partial class SmtEncoder
         var fieldEnv = new Environment();
         foreach (var field in fields)
         {
-            var access = new MemberAccessExpr(receiver, field.Name, receiver.Location);
+            var access = SynthesizedField(receiver, field.Name);
             if (includeNested)
                 AssumeRecordChecks(access,
                     _analysis.MemberTypeOf(record, field.Name)
@@ -292,7 +294,7 @@ internal sealed partial class SmtEncoder
             }
         }
         if (checks.Count == 0) return;
-        foreach (var check in checks)
+        foreach (var check in _hir.Checks(checks))
         {
             var mark = _exprEncoder.OverflowObligations.Count;
             try

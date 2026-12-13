@@ -175,11 +175,17 @@ internal static class RejectionProducibility
         };
     }
 
-    private static bool IsLiteralTrue(BoundExpr node)
-        => HirBinder.Unwrap(node) is BoundLiteral { Kind: LiteralKind.Boolean } lit && lit.Value is "true";
+    private static bool IsLiteralTrue(BoundExpr node) => TryAsBooleanLiteral(node) == true;
 
     private static bool? TryAsBooleanLiteral(BoundExpr? node)
-        => node is not null && HirBinder.Unwrap(node) is BoundLiteral { Kind: LiteralKind.Boolean } lit ? lit.Value is "true" : null;
+    {
+        if (node is null || HirBinder.Unwrap(node) is not BoundLiteral { Kind: LiteralKind.Boolean } literal)
+            return null;
+        // The walk read a constant condition off a literal as written; a bound literal comes from one alone.
+        System.Diagnostics.Debug.Assert(literal.Synthesized || literal.Syntax is LiteralExpr,
+            "a Boolean literal of the typed IR comes from a written literal");
+        return literal.Value is "true";
+    }
 
     private readonly record struct GuardTerm(BoundExpr Condition, bool Polarity);
 

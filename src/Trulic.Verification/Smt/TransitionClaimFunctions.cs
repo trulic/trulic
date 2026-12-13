@@ -24,8 +24,10 @@ internal static class TransitionClaimFunctions
 
     private const string HiddenPrefix = "__transition_";
 
-    internal static bool IsHidden(FunctionDecl function) =>
-        function.Name.StartsWith(HiddenPrefix, StringComparison.Ordinal);
+    internal static bool IsHidden(FunctionDecl function) => IsHidden(function.Name);
+
+    /// <summary>Whether the function named <paramref name="name"/> is one a claim builds for a transition.</summary>
+    internal static bool IsHidden(string name) => name.StartsWith(HiddenPrefix, StringComparison.Ordinal);
 
     public static IReadOnlyList<Claim> Build(ModuleDecl module, ModuleAnalysis analysis)
     {

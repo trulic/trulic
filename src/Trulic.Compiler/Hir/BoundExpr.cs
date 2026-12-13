@@ -15,7 +15,7 @@ internal abstract record BoundExpr(AstNode Syntax, BoundType? Type) : BoundNode(
     /// <summary>The receiver and the member when the value is written as a member access such as <c>order.Total</c> or
     /// <c>self.Total</c>; null for any other form, a dotted name included.</summary>
     public (BoundExpr Object, string Member)? WrittenMemberAccess =>
-        Syntax is MemberAccessExpr
+        Synthesized || Syntax is MemberAccessExpr
             ? HirBinder.Unwrap(this) switch
             {
                 BoundMemberAccess member => (member.Object, member.Member),
@@ -194,12 +194,15 @@ internal sealed record BoundBlock(AstNode Syntax, BoundType? Type, ImmutableArra
 {
     /// <summary>How the block is written: braces, one expression statement such as an arm body, or one other
     /// statement.</summary>
-    public BoundBlockForm Form => Syntax switch
+    public BoundBlockForm Form => Synthesized ? SynthesizedForm : Syntax switch
     {
         Block => BoundBlockForm.Block,
         ExprStatement => BoundBlockForm.ExpressionStatement,
         _ => BoundBlockForm.Statement,
     };
+
+    /// <summary>How a synthesized block would be written.</summary>
+    public BoundBlockForm SynthesizedForm { get; init; } = BoundBlockForm.Block;
 }
 
 /// <summary>How a <see cref="BoundBlock"/> is written.</summary>

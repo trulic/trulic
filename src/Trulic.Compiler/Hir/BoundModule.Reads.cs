@@ -8,29 +8,30 @@ namespace Trulic.Compiler.Hir;
 
 /// <summary>What the typing decided at the construct a bound node was bound from, for a reader that walks bound nodes.
 /// Each read keys on the node's written construct, so a node of another binding of the construct, or one
-/// <see cref="UnboundHir"/> made, reads the same decision; a construct no binding reached reads none.</summary>
+/// <see cref="UnboundHir"/> made, reads the same decision; a construct no binding reached, and a synthesized node
+/// (<see cref="BoundNode.Synthesized"/>), reads none.</summary>
 internal sealed partial class BoundModule
 {
     /// <summary>The typed IR of the module that declares the construct <paramref name="node"/> was bound from.</summary>
-    public BoundModule Owning(BoundNode node) => Owning(node.Syntax);
+    public BoundModule Owning(BoundNode node) => node.Synthesized ? this : Owning(node.Syntax);
 
     /// <summary>The module whose check <paramref name="node"/> is part of, when that is another module's.</summary>
-    public ModuleDecl? ForeignCheckOwner(BoundNode node) => Analysis.ForeignCheckOwner(node.Syntax);
+    public ModuleDecl? ForeignCheckOwner(BoundNode node) => node.Synthesized ? null : Analysis.ForeignCheckOwner(node.Syntax);
 
     /// <summary>What the construct of <paramref name="node"/> resolves to.</summary>
-    public BoundSymbol? SymbolAt(BoundNode node) => SymbolOf(node.Syntax);
+    public BoundSymbol? SymbolAt(BoundNode node) => node.Synthesized ? null : SymbolOf(node.Syntax);
 
     /// <summary>The type the construct of <paramref name="node"/> has.</summary>
-    public BoundType? TypeAt(BoundNode node) => TypeOf(node.Syntax);
+    public BoundType? TypeAt(BoundNode node) => node.Synthesized ? null : TypeOf(node.Syntax);
 
     /// <summary>As <see cref="ReadsPresentValue(AstNode)"/>, at the construct of <paramref name="node"/>.</summary>
-    public bool ReadsPresentValue(BoundNode node) => ReadsPresentValue(node.Syntax);
+    public bool ReadsPresentValue(BoundNode node) => !node.Synthesized && ReadsPresentValue(node.Syntax);
 
     /// <summary>As <see cref="ConversionAt(AstNode)"/>, at the construct of <paramref name="node"/>.</summary>
-    public BoundConversionKind? ConversionAt(BoundNode node) => ConversionAt(node.Syntax);
+    public BoundConversionKind? ConversionAt(BoundNode node) => node.Synthesized ? null : ConversionAt(node.Syntax);
 
     /// <summary>The pattern this module binds for the construct of <paramref name="node"/>.</summary>
-    public BoundPattern? PatternAt(BoundNode node) => Pattern(node.Syntax);
+    public BoundPattern? PatternAt(BoundNode node) => node.Synthesized ? null : Pattern(node.Syntax);
 
     /// <summary>As <see cref="PathPrefixTypeOf(QualifiedIdentifierExpr, int)"/>, for a node written as a dotted name.</summary>
     public BoundType? PathPrefixTypeAt(BoundNode path, int parts) =>
@@ -94,7 +95,8 @@ internal sealed partial class BoundModule
     /// binds for it.</summary>
     public BoundFunctionDecl FunctionOf(FunctionDecl function) =>
         Owning(function).NodeExactly(function) as BoundFunctionDecl
-        ?? throw new InvalidOperationException($"Function '{function.Name}' is not declared in a module this one was analysed with.");
+        ?? throw new InvalidOperationException(
+            $"function `{function.Name}` is declared in no module that module `{Syntax.Name}` was analysed with, so it has no typed IR there");
 
     /// <summary>A pattern read as the value it is written as, such as a table cell <c>Status.Active</c>.</summary>
     public BoundExpr ValueOf(BoundPattern pattern) => Owning(pattern).Bind(pattern.Syntax);
@@ -137,6 +139,27 @@ internal sealed partial class BoundModule
     /// <summary>As <see cref="Bind(AstNode)"/>, for a position a case pattern destructures: a pattern, or a
     /// <c>Field: pattern</c>.</summary>
     public BoundNode BindPayloadItem(AstNode syntax) => new UnboundHir(this).PayloadItem(syntax);
+
+    /// <summary>As <see cref="Bind(AstNode)"/>, for a function: the one its declaring module binds, or, for one no
+    /// binding reached, its parts read as <see cref="UnboundHir"/> reads them.</summary>
+    public BoundFunctionDecl BindFunction(FunctionDecl function) =>
+        Owning(function).NodeExactly(function) as BoundFunctionDecl ?? new UnboundHir(this).Function(function);
+
+    /// <summary>As <see cref="BindFunction"/>, for a <c>forall</c> block.</summary>
+    public BoundForall BindForall(ForallBlock block) =>
+        Owning(block).NodeExactly(block) as BoundForall ?? new UnboundHir(this).Forall(block);
+
+    /// <summary>As <see cref="BindFunction"/>, for a verify row.</summary>
+    public BoundVerifyRow BindRow(VerifyAssertion row) =>
+        Owning(row).NodeExactly(row) as BoundVerifyRow ?? new UnboundHir(this).Row(row);
+
+    /// <summary>The type a <c>forall</c> binder ranges over, as <see cref="RangeOf(ForallBinding)"/> reads it.</summary>
+    public ScopeType? RangeOf(BoundForallBinding binding) =>
+        binding.Synthesized
+            ? binding.Declared ?? (binding.Type is { } type ? ScopeType.Of(type) : null)
+            : binding.Written.Type is { } written ? ScopeType.Of(written)
+            : TypeOf(binding.Syntax) is { } used ? ScopeType.Of(used)
+            : null;
 
     internal BoundExpr? SlottedExactly(AstNode syntax) =>
         _slotted.TryGetValue(syntax, out var wrapped) ? wrapped
