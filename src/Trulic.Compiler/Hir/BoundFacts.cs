@@ -352,6 +352,18 @@ internal sealed class BoundFacts
     internal bool UsedAtTwoTypes(AstNode value) =>
         _usedAtTwoTypes.Contains(value);
 
+    private readonly NodeTable<Symbol.Declaration> _subjectsReadByName = new();
+
+    /// <summary>Records that the row's subject <c>it</c> calling <paramref name="function"/> at <paramref name="subject"/>
+    /// is read by the function's name, which a member, binder or parameter in scope there shadows.</summary>
+    internal void RecordSubjectReadByName(AstNode subject, Symbol.Declaration function) =>
+        _subjectsReadByName.Set(subject, function);
+
+    internal Symbol.Declaration? SubjectReadByName(AstNode subject) =>
+        _subjectsReadByName.TryGetValue(subject, out var function)
+            ? function
+            : _subjectsReadByName.TryGetAt(subject, out function) ? function : null;
+
     private readonly NodeSet _operands = new();
 
     internal void RecordOperand(AstNode operand)

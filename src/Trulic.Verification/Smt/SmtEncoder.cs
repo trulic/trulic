@@ -1866,7 +1866,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
     /// <summary>The name of the function the subject <c>it</c> of a row applies, or null when it applies none.</summary>
     private string? SubjectApplied(ItExpr subject) =>
-        _hir.SymbolOf(subject) is BoundDeclarationSymbol { Name: var name } ? name : null;
+        _hir.SymbolOf(subject) is BoundDeclarationSymbol { Name: var name } ? name
+            : _hir.SubjectReadByName(subject);
 
     /// <summary>A call of the function named <paramref name="name"/> with <paramref name="arguments"/> in its
     /// parameter order, its body inlined over them. <paramref name="call"/> is the call, or the bare <c>it</c> that

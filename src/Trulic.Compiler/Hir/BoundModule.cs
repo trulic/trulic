@@ -141,6 +141,11 @@ internal sealed class BoundModule
         return null;
     }
 
+    /// <summary>The name of the function the row's subject <c>it</c> calls at <paramref name="subject"/> when the typing
+    /// reads that call by the function's name (see <see cref="ModuleAnalysis.ReadsShadowedSubjectsByName"/>) and a
+    /// member, binder or parameter in scope shadows the name; null otherwise.</summary>
+    public string? SubjectReadByName(ItExpr subject) => Analysis.Facts.SubjectReadByName(subject)?.Name;
+
     /// <summary>The rejection handling of a <c>match</c> over a call that rejects, or null when its arms take values.</summary>
     public RejectionHandling? HandlingOf(MatchExpr match) => (Node(match) as BoundMatch)?.Handled;
 
