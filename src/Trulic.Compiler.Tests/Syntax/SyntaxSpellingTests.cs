@@ -31,29 +31,211 @@ public class SyntaxSpellingTests
 
         Assert.True(parity.Mismatches.Count == 0, string.Join("\n", parity.Mismatches));
         Assert.True(parity.Written > 18000, $"only {parity.Written} written nodes compared");
-        // Every kind the printer spells is compared.
-        Assert.Equal(Enum.GetValues<SyntaxKind>().Where(SyntaxSpelling.Spells), parity.Kinds.Keys);
-        // A part that the parser made up has no node of its own: it maps to the written node around it, which
-        // spells the whole. A reader that holds such a part keeps the formatter until the Ast goes.
+        // The printer spells each kind that a formatted Ast type is written as, and each kind is compared.
+        Assert.Equal(PrintableKinds(), Enum.GetValues<SyntaxKind>().Where(SyntaxSpelling.Spells));
+        Assert.Equal(PrintableKinds(), parity.Kinds.Keys);
+        // A node of a printable kind that no Ast node, written or made up, maps to, by the kind of its parent.
         Assert.Equal(
             [
-                // `Circle c(r)` and `Box b { W: w }`: the case rebuilt around the payload after the binder.
-                "CallExpr at BoundCasePattern",
-                "ConstructExpr at BoundCasePattern",
-                // The binder name of `Circle c`.
-                "IdentifierExpr at BoundCasePattern",
-                // The `_` subject of `> 0`.
-                "IdentifierExpr at ComparisonPattern",
-                // The read of `Zip` in `Zip: > "0"`.
-                "IdentifierExpr at FieldComparisonExpectation",
-                // The `_` case of a bare binder `n` in a match arm.
-                "IdentifierExpr at NamePattern",
-                // The `_` payload of `Some` without one.
-                "IdentifierExpr at SomePattern",
-                // The read of `Home.Zip` in `Home: { Zip: > "0" }`.
-                "QualifiedIdentifierExpr at FieldComparisonExpectation",
+                // A transition source that names a case: the Ast keeps the name.
+                "CasePattern in TransitionArrow",
+                "CasePattern in TransitionSourceList",
+                // `B: > 0` or `B: { … }` inside `A: { … }`: the Ast keeps only the predicate.
+                "FieldExpectation in NestedFieldExpectation",
+                // The parts of `-(1)`, which the Ast folds into one literal.
+                "LiteralPattern in ParenthesizedPattern",
+                // `A: { B: v }` with one item: the Ast keeps only the item.
+                "NestedFieldExpectation in FieldExpectation",
+                // The parentheses of `-(1)`.
+                "ParenthesizedPattern in UnaryPattern",
+                // `Box<Integer> b { … }`: the Ast keeps only the type.
+                "TypeCasePattern in BoundCasePattern",
+                // The type arguments of `Wrap<Integer>.Held h { … }`, which the made-up type drops.
+                "TypeReference in TypeArgumentList",
+                // The head `Account` of a `rejects Account.Bad` channel, which the Ast joins into one name.
+                "TypeReference in TypeReference",
             ],
-            parity.Desugared.Keys);
+            parity.Uncompared.Keys);
+        // A part that the parser made up maps to the written node around it, which spells the whole; the
+        // spelling of each is pinned in Each_made_up_part_spells_apart_from_the_node_it_maps_to.
+        Assert.Equal(MadeUpParts.Keys, parity.Desugared.Keys);
+    }
+
+    // The Ast types the formatter spells; it spells an `if`, a `match` and a `table` as a placeholder.
+    private static readonly Type[] Formatted =
+    [
+        typeof(LiteralExpr), typeof(IdentifierExpr), typeof(ItExpr), typeof(QualifiedIdentifierExpr), typeof(BinaryExpr),
+        typeof(UnaryExpr), typeof(RoundedExpr), typeof(CallExpr), typeof(MemberAccessExpr), typeof(IndexExpr),
+        typeof(WithExpr), typeof(ConstructExpr), typeof(SomeExpr), typeof(NoneExpr), typeof(BindingPattern),
+        typeof(TypeCasePattern), typeof(LambdaExpr), typeof(ListExpr), typeof(FieldAssignment),
+        typeof(IndexedFieldAssignment), typeof(IfExpr), typeof(MatchExpr), typeof(TableExpr), typeof(TypeRef),
+        typeof(TagApplication),
+    ];
+
+    private static IEnumerable<SyntaxKind> PrintableKinds()
+    {
+        Assert.All(Formatted, type => Assert.NotEmpty(AstSyntaxKinds.KindsOf(type)));
+        return Formatted.SelectMany(AstSyntaxKinds.KindsOf)
+            .Concat(
+            [
+                // Parentheses have no Ast record: they spell as what they hold.
+                SyntaxKind.ParenthesizedExpression, SyntaxKind.ParenthesizedPattern,
+                // The predicate of an `is { … }` item, which the parser builds from these.
+                SyntaxKind.FieldExpectation, SyntaxKind.NestedFieldExpectation, SyntaxKind.FieldComparisonExpectation,
+            ])
+            .Distinct().Order();
+    }
+
+    // Each part that the parser made up and that spells apart from its node: the formatter's spelling, then the
+    // printer's spelling of the node it maps to. A reader that holds such a part keeps the formatter until the
+    // Ast goes.
+    private static readonly SortedDictionary<string, string> MadeUpParts = new(StringComparer.Ordinal)
+    {
+        // The inner conjunctions of `F: { … }` with three items or more.
+        ["BinaryExpr at NestedFieldExpectation"] = "`Home.Zip > \"0\" && Home.Zip == \"1\"` | `Home.Zip > \"0\" && Home.Zip == \"1\" && Home.Zip == \"2\"`",
+        // The case rebuilt around the payload after the binder of `Circle c(r)` and `Box b { W: x }`.
+        ["CallExpr at BoundCasePattern"] = "`Circle(r)` | `Circle c(r)`",
+        ["ConstructExpr at BoundCasePattern"] = "`Box { W: x }` | `Box b { W: x }`, `Wrap.Held { Value: v }` | `Wrap.Held h { Value: v }`",
+        // The binder name of a bound case.
+        ["IdentifierExpr at BoundCasePattern"] = "`b` | `Box b { W: x }`, `c` | `Circle c(r)`, `h` | `Wrap.Held h { Value: v }`",
+        // The `_` subject of `> 0`.
+        ["IdentifierExpr at ComparisonPattern"] = "`_` | `_ > 0`",
+        // The read of the field in `Total: > 0`.
+        ["IdentifierExpr at FieldComparisonExpectation"] = "`Total` | `Total > 0`",
+        // The `_` case of a bare binder `m` in a match arm.
+        ["IdentifierExpr at NamePattern"] = "`_` | `m`",
+        // The `_` payload of `Some` without one.
+        ["IdentifierExpr at SomePattern"] = "`_` | `Some`",
+        // The read of the field in `Home: { Zip: > "0" }`.
+        ["QualifiedIdentifierExpr at FieldComparisonExpectation"] = "`Home.Zip` | `Home.Zip > \"0\"`",
+        // The type of `Wrap<Integer>.Held h { Value: v }`, which drops the type arguments.
+        ["TypeRef at CasePattern"] = "`Wrap.Held` | `Wrap<Integer>.Held`",
+    };
+
+    [Fact]
+    public void Each_made_up_part_spells_apart_from_the_node_it_maps_to()
+    {
+        var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(MadeUpSource);
+        Assert.True(module is not null, string.Join("\n", diagnostics.Select(d => d.Message)));
+        var parity = new Parity();
+        parity.Compare("made up", module, tree);
+
+        Assert.Empty(parity.Mismatches);
+        Assert.Equal(MadeUpParts, parity.Desugared);
+    }
+
+    private const string MadeUpSource = """
+        module M
+
+        union Shape {
+          Circle(Radius: Integer),
+          Box(W: Integer),
+        }
+
+        union Wrap<T> {
+          Held(Value: T),
+        }
+
+        pure Pick(s: Shape, w: Wrap<Integer>, n: Integer, o: Option<Integer>): Integer {
+          let a = match s {
+            Circle c(r) => r,
+            Box b { W: x } => x,
+            _ => 0,
+          };
+          let b = match w {
+            Wrap<Integer>.Held h { Value: v } => v,
+          };
+          let c = match n {
+            > 0 => 1,
+            m => m,
+          };
+          return match o {
+            Some => a + b + c,
+            None => 0,
+          };
+        }
+
+        pure Same(o: Order): Order
+          verify "fields" {
+            (o) is { Total: > 0, Home: { Zip: > "0", Zip: "1", Zip: "2" } }
+          }
+        {
+          return o;
+        }
+        """;
+
+    [Theory]
+    [InlineData("Home: { Zip: \"0\", City: \"x\" }", "Home.Zip == \"0\" && Home.City == \"x\"")]
+    [InlineData("Home: { Zip: \"0\" }", "Home.Zip == \"0\"")]
+    [InlineData("Home: { Zip: > \"0\" && < \"9\", City: \"x\" }", "Home.Zip > \"0\" && Home.Zip < \"9\" && Home.City == \"x\"")]
+    [InlineData("Home: { City: \"x\", Zip: > \"0\" || < \"9\" }", "Home.City == \"x\" && (Home.Zip > \"0\" || Home.Zip < \"9\")")]
+    [InlineData("A: { E: 3, B.C: { D: 1, F: 2 } }", "A.E == 3 && (A.B.C.D == 1 && A.B.C.F == 2)")]
+    [InlineData("Total: 0", "Total: 0")]
+    [InlineData("Total: > 0", "Total > 0")]
+    [InlineData("(Total > 0)", "Total > 0")]
+    public void A_field_expectation_spells_the_predicate_it_checks(string item, string spelled)
+    {
+        var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(Expectation(item));
+        Assert.True(module is not null, string.Join("\n", diagnostics.Select(d => d.Message)));
+
+        Assert.Equal(spelled, SyntaxSpelling.Spell(First(tree.Root, SyntaxKind.FieldExpectation)));
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    // Recovery closes the chain with its last operand missing.
+    [InlineData(" + ]", " + ")]
+    public void A_long_chain_spells_on_a_small_stack(string tail, string spelledTail)
+    {
+        const int terms = 20000;
+        var tree = TrulicParser.ParseSyntaxTree(
+            $"module M\n\npure F(): Integer {{\n  return {string.Join(" + ", Enumerable.Repeat("1", terms))}{tail};\n}}\n");
+        var chain = First(tree.Root, SyntaxKind.BinaryExpression);
+
+        string? spelled = null;
+        var thread = new Thread(() => spelled = SyntaxSpelling.Spell(chain), 1 << 20);
+        thread.Start();
+        thread.Join();
+
+        Assert.Equal(string.Join(" + ", Enumerable.Repeat("1", terms)) + spelledTail, spelled);
+    }
+
+    [Fact]
+    public void A_field_comparison_chain_spells_in_work_linear_in_its_length()
+    {
+        var (small, large) = (Allocated(1500), Allocated(3000));
+
+        Assert.True(large < 3 * small, $"{small} bytes for 1500 comparisons, {large} bytes for 3000");
+
+        static long Allocated(int comparisons)
+        {
+            var tree = TrulicParser.ParseSyntaxTree(
+                Expectation($"A.B: {{ C.D: {string.Join(" && ", Enumerable.Repeat("> 0", comparisons))} }}"));
+            var chain = First(tree.Root, SyntaxKind.BinaryPattern);
+            SyntaxSpelling.Spell(chain);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var spelled = SyntaxSpelling.Spell(chain);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(string.Join(" && ", Enumerable.Repeat("A.B.C.D > 0", comparisons)), spelled);
+            return allocated;
+        }
+    }
+
+    private static string Expectation(string item) =>
+        $"module M\n\npure Same(o: Order): Order\n  verify \"v\" {{\n    (o) is {{ {item} }}\n  }}\n{{\n  return o;\n}}\n";
+
+    // The first node of the kind, outermost first, found without recursion.
+    private static SyntaxNode First(SyntaxNode root, SyntaxKind kind)
+    {
+        var queue = new Queue<SyntaxNode>([root]);
+        while (queue.TryDequeue(out var node))
+        {
+            if (node.Kind == kind)
+                return node;
+            foreach (var child in node.ChildNodes())
+                queue.Enqueue(child);
+        }
+        throw new InvalidOperationException($"no {kind}");
     }
 
     [Theory]
@@ -94,15 +276,21 @@ public class SyntaxSpellingTests
 
         public SortedDictionary<string, string> Desugared { get; } = new(StringComparer.Ordinal);
 
+        public SortedDictionary<string, int> Uncompared { get; } = new(StringComparer.Ordinal);
+
         public List<string> Mismatches { get; } = [];
+
+        private readonly SortedDictionary<string, SortedSet<string>> _desugared = new(StringComparer.Ordinal);
 
         public void Compare(string name, ModuleDecl module, SyntaxTree tree)
         {
             var map = tree.AstMap!;
+            var compared = new HashSet<SyntaxNode>();
             foreach (var node in tree.Root.DescendantNodes())
             {
                 if (!SyntaxSpelling.Spells(node.Kind) || map.AstOf(Inner(node)) is not { } ast)
                     continue;
+                compared.Add(node);
                 Written++;
                 Count(node.Kind);
                 var (expected, actual) = (Formatted(ast), SyntaxSpelling.Spell(node));
@@ -114,11 +302,27 @@ public class SyntaxSpellingTests
             {
                 if (!map.IsDesugared(ast) || map.NodeOf(ast) is not { } node || !SyntaxSpelling.Spells(node.Kind))
                     continue;
+                compared.Add(node);
                 var (expected, actual) = (Formatted(ast), SyntaxSpelling.Spell(node));
                 if (string.Equals(expected, actual, StringComparison.Ordinal))
+                {
                     Count(node.Kind);
-                else
-                    Desugared.TryAdd($"{ast.GetType().Name} at {node.Kind}", $"{name}: `{expected}` / `{actual}`");
+                    continue;
+                }
+                var key = $"{ast.GetType().Name} at {node.Kind}";
+                if (!_desugared.TryGetValue(key, out var spellings))
+                    _desugared[key] = spellings = new(StringComparer.Ordinal);
+                spellings.Add($"`{expected}` | `{actual}`");
+                Desugared[key] = string.Join(", ", spellings);
+            }
+
+            foreach (var node in tree.Root.DescendantNodes())
+            {
+                if (SyntaxSpelling.Spells(node.Kind) && !compared.Contains(node))
+                {
+                    var key = $"{node.Kind} in {node.Parent?.Kind}";
+                    Uncompared[key] = Uncompared.TryGetValue(key, out var count) ? count + 1 : 1;
+                }
             }
         }
 
@@ -128,6 +332,8 @@ public class SyntaxSpellingTests
         {
             TypeRef type => type.Format(),
             TagApplication tag => TrulicExpressionFormatter.FormatTag(tag),
+            // A reader of an `is { … }` item quotes what it checks.
+            VerifyPatternItem item => TrulicExpressionFormatter.Format(item.Predicate ?? item.Field),
             _ => TrulicExpressionFormatter.Format(ast),
         };
 
@@ -180,6 +386,20 @@ public class SyntaxSpellingTests
               let e = d * 2.0 rounded Away to 1;
               let f = "tab\there" + "back\\slash";
               return Wrap<Decimal>.Held(a + b + c + e).Value;
+            }
+            """);
+        yield return ("made up", MadeUpSource);
+        yield return ("expectations", """
+            module M
+
+            pure Same(o: Order): Order
+              verify "fields" {
+                (o) is { Home: { Zip: "0", City: "x" }, Home: { Zip: "0" }, Total: 0, Total: > 0 }
+                (o) is { Home: { Zip: > "0" && < "9", City: "x" }, Home: { City: "x", Zip: > "0" || < "9" } }
+                (o) is { A: { E: 3, B.C: { D: 1, F: 2 } }, A: { B: { D: 1, F: 2 }, E: 3 }, (Total > 0) }
+              }
+            {
+              return o;
             }
             """);
         yield return ("patterns", """

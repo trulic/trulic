@@ -12,23 +12,18 @@ namespace Trulic.Compiler.Syntax;
 /// <see cref="Ast.TypeRef.Format"/> writes it. It reads only the tokens: it drops trivia and parentheses,
 /// writes the formatter's spaces and parentheses, and writes each literal by its value.
 /// <para>Where the parser desugars, the printer writes what the Ast node holds: a comparison pattern
-/// <c>&gt; 0</c> as <c>_ &gt; 0</c>, a field comparison <c>Zip: &gt; "0"</c> as <c>Zip &gt; "0"</c>, a sign before a
-/// parenthesized number <c>-(1)</c> as <c>-1</c>, a bound case <c>Circle(r) c</c> as <c>Circle c(r)</c>, and an
-/// <c>if</c>, a <c>match</c> or a <c>table</c> as the formatter's placeholder. A part that the parser made up,
-/// such as the binder of <c>Circle c</c>, has no node of its own, so a reader that holds one keeps the
-/// formatter.</para></summary>
+/// <c>&gt; 0</c> as <c>_ &gt; 0</c>, a sign before a parenthesized number <c>-(1)</c> as <c>-1</c>, a bound case
+/// <c>Circle(r) c</c> as <c>Circle c(r)</c>, and an <c>if</c>, a <c>match</c> or a <c>table</c> as the formatter's
+/// placeholder. An item of an <c>is { … }</c> expectation spells the predicate it checks: <c>Zip: &gt; "0"</c> as
+/// <c>Zip &gt; "0"</c>, and <c>Home: { Zip: "0", City: "x" }</c> as <c>Home.Zip == "0" &amp;&amp; Home.City == "x"</c>;
+/// <c>F: v</c> at the top of the expectation spells as itself. A part that the parser made up, such as the binder
+/// of <c>Circle c</c>, has no node of its own, so a reader that holds one keeps the formatter.</para>
+/// <para>The work is linear in the size of the node, and no chain of operands recurses.</para></summary>
 internal static class SyntaxSpelling
 {
     /// <summary>The spelling of <paramref name="node"/>, or an empty string for null. A missing part of a tree
     /// with parse errors spells as an empty string.</summary>
-    public static string Spell(SyntaxNode? node)
-    {
-        if (node is null)
-            return "";
-        var writer = new Writer(new StringBuilder(node.Span.Length));
-        writer.Write(node);
-        return writer.ToString();
-    }
+    public static string Spell(SyntaxNode? node) => node is null ? "" : new Writer(EnclosingFieldPath(node)).Write(node);
 
     /// <inheritdoc cref="Spell(SyntaxNode?)"/>
     public static string Spell(SyntaxView? view) => Spell(view?.Node);
@@ -37,7 +32,8 @@ internal static class SyntaxSpelling
     /// other kind as <c>&lt;Kind&gt;</c>.</summary>
     public static bool Spells(SyntaxKind kind) => SyntaxViews.IsValue(kind) || kind is
         SyntaxKind.FieldAssignment or SyntaxKind.FieldPattern or SyntaxKind.MapEntry or SyntaxKind.VerifyLabeledInput
-        or SyntaxKind.IndexedFieldAssignment or SyntaxKind.VerifyFactSequence or SyntaxKind.FieldComparisonExpectation
+        or SyntaxKind.IndexedFieldAssignment or SyntaxKind.VerifyFactSequence or SyntaxKind.FieldExpectation
+        or SyntaxKind.NestedFieldExpectation or SyntaxKind.FieldComparisonExpectation
         or SyntaxKind.TypeReference or SyntaxKind.TagApplication;
 
     private static int Precedence(string? op) => op switch
@@ -51,34 +47,80 @@ internal static class SyntaxSpelling
         _ => 0,
     };
 
+    private static readonly int ConjunctionPrecedence = Precedence("&&");
     private static readonly int AdditivePrecedence = Precedence("+");
     private static readonly int MultiplicativePrecedence = Precedence("*");
 
-    private sealed class Writer(StringBuilder text)
-    {
-        public override string ToString() => text.ToString();
+    /// <summary>Sets the path of the field that the field comparisons after it read.</summary>
+    private sealed record FieldPathScope(string Path);
 
-        public void Write(SyntaxNode? syntax)
+    /// <summary>Writes a node from an explicit stack of work: text to append, a node to expand, or a field path
+    /// to set. Expanding a node adds its parts to the stack in order, so a chain never recurses.</summary>
+    private sealed class Writer(string fieldPath)
+    {
+        private readonly StringBuilder _text = new();
+        private readonly Stack<object> _work = new();
+        private readonly List<object> _parts = [];
+        private string _fieldPath = fieldPath;
+
+        public string Write(SyntaxNode root)
         {
-            var node = Through(syntax);
-            if (node is null)
+            _work.Push(root);
+            while (_work.Count > 0)
+            {
+                switch (_work.Pop())
+                {
+                    case string text:
+                        _text.Append(text);
+                        break;
+                    case FieldPathScope scope:
+                        _fieldPath = scope.Path;
+                        break;
+                    case var node:
+                        _parts.Clear();
+                        Expand((SyntaxNode)node);
+                        for (var i = _parts.Count - 1; i >= 0; i--)
+                            _work.Push(_parts[i]);
+                        break;
+                }
+            }
+            return _text.ToString();
+        }
+
+        private void Add(string? text)
+        {
+            if (text is { Length: > 0 })
+                _parts.Add(text);
+        }
+
+        private void Add(SyntaxNode? node)
+        {
+            if (node is not null)
+                _parts.Add(node);
+        }
+
+        private void Add(SyntaxView? view) => Add(view?.Node);
+
+        private void Expand(SyntaxNode syntax)
+        {
+            if (Through(syntax) is not { } node)
                 return;
             switch (SyntaxView.Of(node))
             {
                 case LiteralExpressionSyntax literal:
-                    Literal(literal.LiteralToken, signed: false);
+                    Add(LiteralText(literal.LiteralToken, signed: false));
                     break;
                 case LiteralPatternSyntax literal:
-                    Literal(literal.LiteralToken, signed: node.ChildToken(TokenKind.Minus) is not null);
+                    Add(LiteralText(literal.LiteralToken, signed: node.ChildToken(TokenKind.Minus) is not null));
                     break;
                 case NameExpressionSyntax name:
-                    text.Append(name.Name);
+                    Add(name.Name);
                     break;
                 case NamePatternSyntax name:
-                    text.Append(name.Name);
+                    Add(name.Name);
                     break;
                 case WildcardPatternSyntax wildcard:
-                    text.Append(wildcard.Name);
+                    Add(wildcard.Name);
                     break;
                 case QualifiedNameExpressionSyntax qualified:
                     Qualified(qualified.PartTokens, qualified.HeadTypeArguments);
@@ -87,7 +129,7 @@ internal static class SyntaxSpelling
                     Qualified(casePattern.PartTokens, casePattern.HeadTypeArguments);
                     break;
                 case ItExpressionSyntax:
-                    text.Append("it");
+                    Add("it");
                     break;
                 case BinaryExpressionSyntax binary:
                     Binary(binary.Left?.Node, binary.Operator, binary.Right?.Node);
@@ -101,13 +143,26 @@ internal static class SyntaxSpelling
                     break;
                 case FieldComparisonExpectationSyntax comparison:
                     // The Ast compares a made-up read of the field the expectation names.
-                    Binary(null, comparison.Operator, comparison.Right?.Node, leftText: FieldPathOf(node));
+                    Binary(null, comparison.Operator, comparison.Right?.Node, leftText: _fieldPath);
+                    break;
+                case FieldExpectationSyntax field:
+                    FieldExpectation(field);
+                    break;
+                case NestedFieldExpectationSyntax nested:
+                    // The Ast joins the items with made-up `&&`s, the first item innermost.
+                    var items = nested.Items;
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        if (i > 0)
+                            Add(" && ");
+                        Operand(items[i].Node, ConjunctionPrecedence, isRight: i > 0);
+                    }
                     break;
                 case UnaryExpressionSyntax unary:
                     Unary(unary.Operator, unary.Operand?.Node);
                     break;
                 case UnaryPatternSyntax when FoldedLiteral(node) is { } literal:
-                    Literal(literal, signed: true);
+                    Add(LiteralText(literal, signed: true));
                     break;
                 case UnaryPatternSyntax unary:
                     Unary(unary.Operator, unary.Operand?.Node);
@@ -128,16 +183,16 @@ internal static class SyntaxSpelling
                     MemberAccess(member.Object?.Node, member.MemberName);
                     break;
                 case IndexExpressionSyntax index:
-                    Write(index.Collection?.Node);
-                    text.Append('[');
-                    Write(index.Index?.Node);
-                    text.Append(']');
+                    Add(index.Collection);
+                    Add("[");
+                    Add(index.Index);
+                    Add("]");
                     break;
                 case WithExpressionSyntax with:
-                    Write(with.Base?.Node);
-                    text.Append(" with { ");
+                    Add(with.Base);
+                    Add(" with { ");
                     Items(with.Assignments);
-                    text.Append(" }");
+                    Add(" }");
                     break;
                 case ConstructExpressionSyntax construct:
                     Construct(construct.Type, construct.Assignments);
@@ -149,23 +204,24 @@ internal static class SyntaxSpelling
                     Some(some.Value?.Node);
                     break;
                 case SomePatternSyntax { NoPayload: true }:
-                    text.Append("Some");
+                    Add("Some");
                     break;
                 case SomePatternSyntax some:
                     Some(some.Value?.Node);
                     break;
                 case NoneExpressionSyntax or NonePatternSyntax:
-                    text.Append("None");
+                    Add("None");
                     break;
                 case BoundCasePatternSyntax bound:
                     BoundCase(bound);
                     break;
                 case TypeCasePatternSyntax typeCase:
-                    Type(typeCase.Type);
+                    Add(typeCase.Type);
                     break;
                 case LambdaExpressionSyntax lambda:
-                    text.Append(lambda.Parameter).Append(" => ");
-                    Write(lambda.Body?.Node);
+                    Add(lambda.Parameter);
+                    Add(" => ");
+                    Add(lambda.Body);
                     break;
                 case ListExpressionSyntax list:
                     List(list.Elements);
@@ -177,14 +233,14 @@ internal static class SyntaxSpelling
                     List(sequence.Elements);
                     break;
                 case FieldAssignmentSyntax { IsMapEntry: true } entry:
-                    Write(entry.Key?.Node);
-                    text.Append(": ");
-                    Write(entry.Value?.Node);
+                    Add(entry.Key);
+                    Add(": ");
+                    Add(entry.Value);
                     break;
                 case FieldAssignmentSyntax field:
-                    Dotted(field.Path);
-                    text.Append(": ");
-                    Write(field.Value?.Node);
+                    Add(string.Join(".", field.Path));
+                    Add(": ");
+                    Add(field.Value);
                     break;
                 case IndexedFieldAssignmentSyntax indexed:
                     IndexedField(indexed);
@@ -196,39 +252,16 @@ internal static class SyntaxSpelling
                     Tag(tag);
                     break;
                 case IfExpressionSyntax:
-                    text.Append("<IfExpr>");
+                    Add("<IfExpr>");
                     break;
                 case MatchExpressionSyntax:
-                    text.Append("<MatchExpr>");
+                    Add("<MatchExpr>");
                     break;
                 case TableExpressionSyntax:
-                    text.Append("<TableExpr>");
+                    Add("<TableExpr>");
                     break;
                 default:
-                    text.Append('<').Append(node.Kind).Append('>');
-                    break;
-            }
-        }
-
-        private void Literal(SyntaxToken? token, bool signed)
-        {
-            if (token is null)
-                return;
-            if (signed)
-                text.Append('-');
-            switch (token.Kind)
-            {
-                case TokenKind.StringLiteral:
-                    text.Append('"').Append(CSharpSpelling.EscapeStringLiteral(token.Value)).Append('"');
-                    break;
-                case TokenKind.True:
-                    text.Append("true");
-                    break;
-                case TokenKind.False:
-                    text.Append("false");
-                    break;
-                default:
-                    text.Append(token.Value);
+                    Add($"<{node.Kind}>");
                     break;
             }
         }
@@ -241,8 +274,8 @@ internal static class SyntaxSpelling
                 if (i > 0 && i == parts.Count - 1 && headTypeArguments.Count > 0)
                     TypeArguments(headTypeArguments);
                 if (i > 0)
-                    text.Append('.');
-                text.Append(parts[i].Value);
+                    Add(".");
+                Add(parts[i].Value);
             }
         }
 
@@ -250,10 +283,12 @@ internal static class SyntaxSpelling
         {
             var precedence = Precedence(op);
             if (leftText is not null)
-                text.Append(leftText);
+                Add(leftText);
             else
                 Operand(left, precedence, isRight: false);
-            text.Append(' ').Append(op).Append(' ');
+            Add(" ");
+            Add(op);
+            Add(" ");
             Operand(right, precedence, isRight: true);
         }
 
@@ -268,9 +303,38 @@ internal static class SyntaxSpelling
             Parenthesized(node, parenthesized);
         }
 
+        // An item of an `is { … }` expectation: the predicate the Ast builds for it.
+        private void FieldExpectation(FieldExpectationSyntax field)
+        {
+            var path = field.Path is { } names ? Joined(_fieldPath, names) : null;
+            if (field.Value is { } value)
+            {
+                // At the top, `F: v` is a field assignment; inside `G: { … }` it compares the field.
+                if (field.Node.Parent?.Kind == SyntaxKind.NestedFieldExpectation)
+                    Binary(null, "==", value.Node, leftText: path);
+                else
+                {
+                    Add(string.Join(".", field.Path ?? []));
+                    Add(": ");
+                    Add(value);
+                }
+            }
+            else if (field.Predicate is { } predicate)
+            {
+                if (path is null)
+                {
+                    Add(predicate);
+                    return;
+                }
+                _parts.Add(new FieldPathScope(path));
+                Add(predicate);
+                _parts.Add(new FieldPathScope(_fieldPath));
+            }
+        }
+
         private void Unary(string? op, SyntaxNode? operand)
         {
-            text.Append(op);
+            Add(op);
             var node = Through(operand);
             Parenthesized(node, BinaryOperator(node) is not null || IsRounded(node) || IsUnary(node));
         }
@@ -280,24 +344,26 @@ internal static class SyntaxSpelling
             var operand = Through(rounded.Operand?.Node);
             Parenthesized(operand,
                 BinaryOperator(operand) is { } op && Precedence(op) < MultiplicativePrecedence || IsRounded(operand));
-            text.Append(" rounded ").Append(rounded.RoundingMode).Append(' ');
+            Add(" rounded ");
+            Add(rounded.RoundingMode);
+            Add(" ");
             if (rounded.Increment is { } increment)
             {
-                text.Append("by ");
-                Write(increment.Node);
+                Add("by ");
+                Add(increment);
             }
             else
             {
-                text.Append("to ").Append(rounded.DecimalPlaces.ToString(CultureInfo.InvariantCulture));
+                Add("to " + rounded.DecimalPlaces.ToString(CultureInfo.InvariantCulture));
             }
         }
 
         private void Call(SyntaxNode? target, IReadOnlyList<SyntaxView> arguments)
         {
-            Write(target);
-            text.Append('(');
+            Add(target);
+            Add("(");
             Items(arguments);
-            text.Append(')');
+            Add(")");
         }
 
         private void MemberAccess(SyntaxNode? obj, string? member)
@@ -305,14 +371,15 @@ internal static class SyntaxSpelling
             var node = Through(obj);
             Parenthesized(node, BinaryOperator(node) is not null || IsUnary(node) || node?.Kind is
                 SyntaxKind.RoundedExpression or SyntaxKind.WithExpression or SyntaxKind.LambdaExpression);
-            text.Append('.').Append(member);
+            Add(".");
+            Add(member);
         }
 
         private void Some(SyntaxNode? value)
         {
-            text.Append("Some(");
-            Write(value);
-            text.Append(')');
+            Add("Some(");
+            Add(value);
+            Add(")");
         }
 
         private void Construct(TypeReferenceSyntax? type, IReadOnlyList<SyntaxView> fields)
@@ -320,8 +387,8 @@ internal static class SyntaxSpelling
             // A bare `{ … }` names no type; the slot it fills gives it one.
             if (type is { Name: not null })
             {
-                Type(type);
-                text.Append(' ');
+                Add(type);
+                Add(" ");
             }
             BareFields(fields);
         }
@@ -330,12 +397,12 @@ internal static class SyntaxSpelling
         {
             if (fields.Count == 0)
             {
-                text.Append("{}");
+                Add("{}");
                 return;
             }
-            text.Append("{ ");
+            Add("{ ");
             Items(fields);
-            text.Append(" }");
+            Add(" }");
         }
 
         // The formatter writes `Case binder(payload)` and `Case binder { fields }` whether the payload comes
@@ -345,62 +412,66 @@ internal static class SyntaxSpelling
             var head = Through(bound.Case?.Node);
             if (bound.Arguments is { } arguments)
             {
-                Write(head);
-                text.Append(' ').Append(bound.Name);
-                text.Append('(');
+                Add(head);
+                Binder(bound.Name);
+                Add("(");
                 Items(arguments);
-                text.Append(')');
+                Add(")");
             }
             else if (bound.Fields is { } fields)
             {
                 CaseType(head);
-                text.Append(' ').Append(bound.Name).Append(' ');
+                Binder(bound.Name);
+                Add(" ");
                 BareFields(fields);
             }
             else if (SyntaxView.Of(head) is CasePayloadPatternSyntax payload)
             {
-                Write(payload.Target?.Node);
-                text.Append(' ').Append(bound.Name);
-                text.Append('(');
+                Add(payload.Target);
+                Binder(bound.Name);
+                Add("(");
                 Items(payload.Arguments);
-                text.Append(')');
+                Add(")");
             }
             else if (SyntaxView.Of(head) is RecordPatternSyntax { Bare: false } record)
             {
-                Type(record.Type);
-                text.Append(' ').Append(bound.Name).Append(' ');
+                Add(record.Type);
+                Binder(bound.Name);
+                Add(" ");
                 BareFields(record.Fields);
             }
             else
             {
-                Write(head);
-                text.Append(' ').Append(bound.Name);
+                Add(head);
+                Binder(bound.Name);
             }
         }
 
-        // The type the Ast makes up for a case with fields after its binder: its dotted name, or the type of
-        // a generic case.
+        private void Binder(string? name) => Add(" " + name);
+
+        // The type the Ast makes up for a case with fields after its binder: its dotted name without the type
+        // arguments of its head, or the type of a generic case.
         private void CaseType(SyntaxNode? head)
         {
             switch (SyntaxView.Of(head))
             {
                 case TypeCasePatternSyntax typeCase:
-                    Type(typeCase.Type);
+                    Add(typeCase.Type);
                     break;
                 case CasePatternSyntax casePattern:
-                    Dotted(casePattern.Parts);
+                    Add(string.Join(".", casePattern.Parts));
                     break;
                 default:
-                    Write(head);
+                    Add(head);
                     break;
             }
         }
 
         private void List(IReadOnlyList<SyntaxView> elements)
         {
-            text.Append('[');
+            Add("[");
             Items(elements);
-            text.Append(']');
+            Add("]");
         }
 
         private void IndexedField(IndexedFieldAssignmentSyntax indexed)
@@ -409,48 +480,41 @@ internal static class SyntaxSpelling
             for (var i = 0; i < segments.Count; i++)
             {
                 if (i > 0)
-                    text.Append('.');
-                text.Append(segments[i].FieldName);
+                    Add(".");
+                Add(segments[i].FieldName);
                 if (segments[i].Index is { } index)
                 {
-                    text.Append('[');
-                    Write(index.Node);
-                    text.Append(']');
+                    Add("[");
+                    Add(index);
+                    Add("]");
                 }
             }
-            text.Append(": ");
-            Write(indexed.Value?.Node);
+            Add(": ");
+            Add(indexed.Value);
         }
 
-        private void Type(TypeReferenceSyntax? type)
+        private void Type(TypeReferenceSyntax type)
         {
-            if (type is null)
-                return;
-            text.Append(type.Name);
+            Add(type.Name);
             if (type.TypeArgs is { Count: > 0 } arguments)
                 TypeArguments(arguments);
         }
 
         private void TypeArguments(IReadOnlyList<TypeReferenceSyntax> arguments)
         {
-            text.Append('<');
-            for (var i = 0; i < arguments.Count; i++)
-            {
-                if (i > 0)
-                    text.Append(", ");
-                Type(arguments[i]);
-            }
-            text.Append('>');
+            Add("<");
+            Items(arguments);
+            Add(">");
         }
 
         private void Tag(TagApplicationSyntax tag)
         {
-            text.Append('@').Append(tag.Name);
+            Add("@" + tag.Name);
             if (tag.Args is { Count: > 0 } arguments)
             {
-                text.Append('(');
+                Add("(");
                 Items(arguments);
-                text.Append(')');
+                Add(")");
             }
         }
 
@@ -459,40 +523,67 @@ internal static class SyntaxSpelling
             for (var i = 0; i < items.Count; i++)
             {
                 if (i > 0)
-                    text.Append(", ");
-                Write(items[i].Node);
-            }
-        }
-
-        private void Dotted(IReadOnlyList<string> names)
-        {
-            for (var i = 0; i < names.Count; i++)
-            {
-                if (i > 0)
-                    text.Append('.');
-                text.Append(names[i]);
+                    Add(", ");
+                Add(items[i]);
             }
         }
 
         private void Parenthesized(SyntaxNode? node, bool parenthesized)
         {
             if (parenthesized)
-                text.Append('(');
-            Write(node);
+                Add("(");
+            Add(node);
             if (parenthesized)
-                text.Append(')');
+                Add(")");
         }
     }
 
-    // The operator of a node the Ast holds as a binary operation, or null.
-    private static string? BinaryOperator(SyntaxNode? node) => SyntaxView.Of(node) switch
+    private static string? LiteralText(SyntaxToken? token, bool signed)
     {
-        BinaryExpressionSyntax binary => binary.Operator ?? "",
-        BinaryPatternSyntax binary => binary.Operator ?? "",
-        ComparisonPatternSyntax comparison => comparison.Operator ?? "",
-        FieldComparisonExpectationSyntax comparison => comparison.Operator ?? "",
-        _ => null,
-    };
+        if (token is null)
+            return null;
+        var value = token.Kind switch
+        {
+            TokenKind.StringLiteral => "\"" + CSharpSpelling.EscapeStringLiteral(token.Value) + "\"",
+            TokenKind.True => "true",
+            TokenKind.False => "false",
+            _ => token.Value,
+        };
+        return signed ? "-" + value : value;
+    }
+
+    // The operator of a node the Ast holds as a binary operation, or null. An item of a nested expectation is
+    // the comparison or the conjunction the Ast builds for it.
+    private static string? BinaryOperator(SyntaxNode? node)
+    {
+        while (true)
+        {
+            switch (SyntaxView.Of(node))
+            {
+                case BinaryExpressionSyntax binary:
+                    return binary.Operator ?? "";
+                case BinaryPatternSyntax binary:
+                    return binary.Operator ?? "";
+                case ComparisonPatternSyntax comparison:
+                    return comparison.Operator ?? "";
+                case FieldComparisonExpectationSyntax comparison:
+                    return comparison.Operator ?? "";
+                case NestedFieldExpectationSyntax nested:
+                    var items = nested.Items;
+                    if (items.Count != 1)
+                        return items.Count > 1 ? "&&" : null;
+                    node = items[0].Node;
+                    break;
+                case FieldExpectationSyntax field when node!.Parent?.Kind == SyntaxKind.NestedFieldExpectation:
+                    if (field.Value is not null)
+                        return "==";
+                    node = Through(field.Predicate?.Node);
+                    break;
+                default:
+                    return null;
+            }
+        }
+    }
 
     private static bool IsRounded(SyntaxNode? node) => node?.Kind == SyntaxKind.RoundedExpression;
 
@@ -509,20 +600,25 @@ internal static class SyntaxSpelling
             ? number
             : null;
 
-    // The field a comparison of an `is { … }` expectation reads: the paths of the field expectations around
-    // it, outermost first.
-    private static string FieldPathOf(SyntaxNode comparison)
+    // The path of the field that the expectations around a node read, outermost first: empty outside an
+    // `is { … }` item. The writer extends it as it enters a nested item, so it walks the ancestors once.
+    private static string EnclosingFieldPath(SyntaxNode node)
     {
-        var parts = new List<IReadOnlyList<string>>();
-        for (var node = comparison.Parent; node?.Kind is SyntaxKind.BinaryPattern or SyntaxKind.ParenthesizedPattern
-                 or SyntaxKind.FieldExpectation or SyntaxKind.NestedFieldExpectation; node = node.Parent)
+        List<IReadOnlyList<string>>? paths = null;
+        for (var ancestor = node.Parent; ancestor?.Kind is SyntaxKind.BinaryPattern or SyntaxKind.ParenthesizedPattern
+                 or SyntaxKind.FieldExpectation or SyntaxKind.NestedFieldExpectation; ancestor = ancestor.Parent)
         {
-            if (SyntaxView.Of(node) is FieldExpectationSyntax { Path: { } path })
-                parts.Add(path);
+            if (SyntaxView.Of(ancestor) is FieldExpectationSyntax { Path: { } path })
+                (paths ??= []).Add(path);
         }
-        parts.Reverse();
-        return string.Join(".", parts.SelectMany(p => p));
+        if (paths is null)
+            return "";
+        paths.Reverse();
+        return string.Join(".", paths.SelectMany(p => p));
     }
+
+    private static string Joined(string prefix, IReadOnlyList<string> names) =>
+        prefix.Length == 0 ? string.Join(".", names) : prefix + "." + string.Join(".", names);
 
     // The node inside any parentheses around it.
     private static SyntaxNode? Through(SyntaxNode? node)
