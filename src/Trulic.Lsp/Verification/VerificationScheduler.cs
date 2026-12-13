@@ -148,7 +148,7 @@ public sealed class VerificationScheduler : IDisposable
     }
 
     public async Task<IReadOnlyList<VerificationResult>> ApplyEditAsync(
-        string filePath, ModuleDecl module, CancellationToken cancellationToken = default)
+        string filePath, SourceModule module, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         ArgumentNullException.ThrowIfNull(module);

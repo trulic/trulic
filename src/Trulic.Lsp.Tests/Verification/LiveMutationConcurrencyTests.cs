@@ -322,7 +322,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
         mutation.Initialize(workspace);
 
         workspace.UpdateDocument(uri, SimpleModule("Editor.Lane", 12), version: 2);
-        await liveVerify.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        await liveVerify.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         mutation.OnWorkspaceChanged(workspace, uri);
 
         // Start a real mutation batch: the baseline is captured, then variant execution pauses at gatedStage.
@@ -331,7 +331,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
 
         // Apply a fresh edit on the instant verification lane while mutation is held.
         workspace.UpdateDocument(uri, SimpleModule("Editor.Lane", 14), version: 3);
-        var instantTask = liveVerify.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        var instantTask = liveVerify.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         var finished = await Task.WhenAny(instantTask, Task.Delay(HangGuard.Bound));
 
         Assert.True(finished == instantTask,

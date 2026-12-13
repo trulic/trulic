@@ -35,15 +35,15 @@ namespace Trulic.Benchmarks;
 [Config(typeof(PercentileConfig))]
 public class LspLiveVerificationBenchmarks : IDisposable
 {
-    private List<(string Path, ModuleDecl Module)> _corpus = null!;
+    private List<(string Path, SourceModule Module)> _corpus = null!;
     private LiveVerificationCoordinator _coordinator = null!;
     private RecordingPublisher _publisher = null!;
-    private (string Path, ModuleDecl ModuleA, ModuleDecl ModuleB) _editPair;
-    private (string Path, ModuleDecl Comment) _commentPair;
-    private ModuleDecl _proofEditModule = null!;
+    private (string Path, SourceModule ModuleA, SourceModule ModuleB) _editPair;
+    private (string Path, SourceModule Comment) _commentPair;
+    private SourceModule _proofEditModule = null!;
     private string _proofEditPath = null!;
     private string _proofFeedbackPath = null!;
-    private ModuleDecl _proofFeedbackSeed = null!;
+    private SourceModule _proofFeedbackSeed = null!;
     private int _proofFeedbackCounter;
     // The edited document's source text, kept in memory so the parse-phase
     // benchmark measures parse cost without touching disk (the canonical edit
@@ -168,7 +168,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
               return n * 3;
             }
             """;
-        var module = TrulicParser.TryParse(source).Module!;
+        var module = SourceModule.Parse(source);
 
         _publisher.Clear();
         await _coordinator.OnDocumentChangedAsync(_proofFeedbackPath, module).ConfigureAwait(false);
@@ -188,18 +188,18 @@ public class LspLiveVerificationBenchmarks : IDisposable
 
     // ----- Diagnostic per-phase benchmarks (not part of the SLO surface)
 
-    /// <summary>Phase isolation: parse only, no analysis or emission.</summary>
+    /// <summary>Phase isolation: the editor's parse of a document, no analysis or emission.</summary>
     [Benchmark(Description = "Phase: Parse only")]
     public void Phase_ParseOnly()
     {
-        _ = TrulicParser.TryParse(_editSource);
+        _ = SourceModule.TryParseWithLex(_editSource);
     }
 
     /// <summary>Phase isolation: semantic analysis on the warm corpus.</summary>
     [Benchmark(Description = "Phase: Semantic analysis")]
     public void Phase_SemanticOnly()
     {
-        var modules = _corpus.Select(c => c.Module).ToList();
+        var modules = _corpus.Select(c => c.Module.Module).ToList();
         _ = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze(modules);
     }
 
@@ -207,15 +207,15 @@ public class LspLiveVerificationBenchmarks : IDisposable
     [Benchmark(Description = "Phase: LogicHasher.ComputeTargetHashes")]
     public void Phase_LogicHasher()
     {
-        var modules = _corpus.Select(c => c.Module).ToList();
+        var modules = _corpus.Select(c => c.Module.Module).ToList();
         _ = Trulic.Compiler.Analysis.LogicHasher.ComputeTargetHashes(modules);
     }
 
     // ----- Helpers
 
-    private static List<(string Path, ModuleDecl Module)> LoadCorpus()
+    private static List<(string Path, SourceModule Module)> LoadCorpus()
     {
-        var corpus = new List<(string, ModuleDecl)>();
+        var corpus = new List<(string, SourceModule)>();
         foreach (var dirName in new[] { "examples", "stdlib" })
         {
             var dir = Path.Combine(AppContext.BaseDirectory, dirName);
@@ -223,7 +223,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
             foreach (var file in Directory.GetFiles(dir, "*.trulic", SearchOption.AllDirectories))
             {
                 var source = File.ReadAllText(file);
-                var (module, _) = TrulicParser.TryParse(source);
+                var (module, _) = SourceModule.TryParse(source);
                 if (module is not null)
                     corpus.Add((file, module));
             }
@@ -231,7 +231,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
         return corpus;
     }
 
-    private (string Path, ModuleDecl ModuleA, ModuleDecl ModuleB) BuildBodyEditPair()
+    private (string Path, SourceModule ModuleA, SourceModule ModuleB) BuildBodyEditPair()
     {
         const string moduleASource = """
             module Bench.Edit
@@ -260,11 +260,11 @@ public class LspLiveVerificationBenchmarks : IDisposable
         _editSource = moduleASource;
         return (
             Path.Combine(AppContext.BaseDirectory, "bench-edit.trulic"),
-            TrulicParser.TryParse(moduleASource).Module!,
-            TrulicParser.TryParse(moduleBSource).Module!);
+            SourceModule.Parse(moduleASource),
+            SourceModule.Parse(moduleBSource));
     }
 
-    private (string Path, ModuleDecl Comment) BuildCommentOnlyEdit()
+    private (string Path, SourceModule Comment) BuildCommentOnlyEdit()
     {
         const string source = """
             module Bench.Comment
@@ -280,10 +280,10 @@ public class LspLiveVerificationBenchmarks : IDisposable
             """;
         return (
             Path.Combine(AppContext.BaseDirectory, "bench-comment.trulic"),
-            TrulicParser.TryParse(source).Module!);
+            SourceModule.Parse(source));
     }
 
-    private (string Path, ModuleDecl Module) BuildProofEdit()
+    private (string Path, SourceModule Module) BuildProofEdit()
     {
         const string source = """
             module Bench.Proof
@@ -301,14 +301,14 @@ public class LspLiveVerificationBenchmarks : IDisposable
             """;
         return (
             Path.Combine(AppContext.BaseDirectory, "bench-proof.trulic"),
-            TrulicParser.TryParse(source).Module!);
+            SourceModule.Parse(source));
     }
 
     /// <summary>
     /// Seed module for the proof-feedback benchmark; the benchmark itself
     /// replaces the proof claim per invocation (counter starts past the seed).
     /// </summary>
-    private static (string Path, ModuleDecl Module) BuildProofFeedbackSeed()
+    private static (string Path, SourceModule Module) BuildProofFeedbackSeed()
     {
         const string source = """
             module Bench.ProofFeedback
@@ -326,7 +326,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
             """;
         return (
             Path.Combine(AppContext.BaseDirectory, "bench-proof-feedback.trulic"),
-            TrulicParser.TryParse(source).Module!);
+            SourceModule.Parse(source));
     }
 
     private sealed class RecordingPublisher : ILiveDecorationPublisher

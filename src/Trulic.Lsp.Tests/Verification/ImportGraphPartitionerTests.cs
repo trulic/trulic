@@ -116,9 +116,9 @@ public class ImportGraphPartitionerTests
             second.Select(c => c.Members[0].FilePath).OrderBy(p => p, System.StringComparer.Ordinal));
     }
 
-    private static ModuleDecl Parse(string source)
+    private static SourceModule Parse(string source)
     {
-        var (module, diagnostics) = TrulicParser.TryParse(source);
+        var (module, diagnostics) = SourceModule.TryParse(source);
         Assert.NotNull(module);
         Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         return module;

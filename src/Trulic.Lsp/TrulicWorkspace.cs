@@ -123,7 +123,7 @@ public sealed class TrulicWorkspace
                 if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
                     continue;
 
-                _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
+                _documents[uri] = ParseAndAnalyze(uri, content, isOpen: false, version: null, diskContent: content);
             }
 
             foreach (var uri in _documents.Where(d => !d.Value.IsOpen && !sources.Contains(d.Key)).Select(d => d.Key).ToList())
@@ -301,7 +301,7 @@ public sealed class TrulicWorkspace
             if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
                 return;
 
-            _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
+            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: false, version: null, diskContent: content);
             ReanalyzeAll();
         }
     }
@@ -366,7 +366,7 @@ public sealed class TrulicWorkspace
             _symbolGraph = null;
             var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
 
-            _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
+            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: true, version, diskContent);
             ReanalyzeAll();
         }
     }
@@ -378,7 +378,7 @@ public sealed class TrulicWorkspace
             _symbolGraph = null;
             var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
 
-            _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
+            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: true, version, diskContent);
             ReanalyzeAll();
         }
     }
@@ -419,7 +419,7 @@ public sealed class TrulicWorkspace
             if (_documents.TryGetValue(uri, out var state) && state.DiskContent is not null)
             {
                 _documents[uri] = ParseAndAnalyze(
-                    state.DiskContent, isOpen: false, version: null, diskContent: state.DiskContent);
+                    uri, state.DiskContent, isOpen: false, version: null, diskContent: state.DiskContent);
             }
             else
             {
@@ -444,6 +444,15 @@ public sealed class TrulicWorkspace
         lock (_gate)
         {
             return _documents.TryGetValue(uri, out var state) ? state.Module : null;
+        }
+    }
+
+    /// <summary>The parsed module of the document, or null when it does not parse.</summary>
+    public SourceModule? GetDocumentSource(string uri)
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.Source : null;
         }
     }
 
@@ -478,7 +487,7 @@ public sealed class TrulicWorkspace
     {
         lock (_gate)
         {
-            return _documents.TryGetValue(uri, out var state) && state.Tree.IsBuilt;
+            return _documents.TryGetValue(uri, out var state) && state.HasSyntaxTree;
         }
     }
 
@@ -488,12 +497,25 @@ public sealed class TrulicWorkspace
     /// through the module's identity.</summary>
     internal SyntaxTree? GetSyntaxTree(string uri)
     {
-        LazySyntaxTree? tree;
+        DocumentState? state;
         lock (_gate)
         {
-            tree = _documents.TryGetValue(uri, out var state) ? state.Tree : null;
+            state = _documents.GetValueOrDefault(uri);
         }
-        return tree?.Value;
+        return state?.SyntaxTree;
+    }
+
+    /// <summary>The tree of the document's current version when that version's text is
+    /// <paramref name="content"/>, else null. The text is compared before the tree is built, so a request
+    /// that read an older version builds no tree for the newer one.</summary>
+    internal SyntaxTree? GetSyntaxTree(string uri, string content)
+    {
+        DocumentState? state;
+        lock (_gate)
+        {
+            state = _documents.GetValueOrDefault(uri);
+        }
+        return state is not null && string.Equals(state.Content, content, StringComparison.Ordinal) ? state.SyntaxTree : null;
     }
 
     public string? GetDocumentContent(string uri)
@@ -511,6 +533,18 @@ public sealed class TrulicWorkspace
             return _documents.Values
                 .Where(s => s.Module is not null)
                 .Select(s => s.Module!)
+                .ToList();
+        }
+    }
+
+    /// <summary>The parsed module of each document that parses.</summary>
+    public IReadOnlyList<SourceModule> GetAllSources()
+    {
+        lock (_gate)
+        {
+            return _documents.Values
+                .Where(s => s.Source is not null)
+                .Select(s => s.Source!)
                 .ToList();
         }
     }
@@ -656,14 +690,28 @@ public sealed class TrulicWorkspace
     }
 
     private static DocumentState ParseAndAnalyze(
-        string content, bool isOpen, int? version, string? diskContent)
+        string uri, string content, bool isOpen, int? version, string? diskContent)
     {
-        var (module, parseDiags, lexResult) = TrulicParser.TryParseWithLex(content);
+        var (source, parseDiags, lexResult) = SourceModule.TryParseWithLex(content, LocalPathOrNull(uri));
 
-        return new DocumentState(content, module, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent)
+        return new DocumentState(content, source, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent)
         {
-            Tree = new LazySyntaxTree(content),
+            UnparsedTree = source is null ? new LazySyntaxTree(content) : null,
         };
+    }
+
+    /// <summary>The local path of <paramref name="uri"/>, or null when it names none, such as a path with a null
+    /// character.</summary>
+    private static string? LocalPathOrNull(string uri)
+    {
+        try
+        {
+            return UriToPath(uri);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
     }
 
     private void ReanalyzeAll()
@@ -935,7 +983,7 @@ public sealed class TrulicWorkspace
         // The CLI's check, so a reference whose host implementation file is missing fails here as there.
         var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(
                 boundaries,
-                [.. referenceFiles.Select(f => new Trulic.Verification.ParsedSource(f.Path, f.State.Module, f.State.ParseDiagnostics))],
+                [.. referenceFiles.Select(f => new Trulic.Verification.ParsedSource(f.Path, f.State.Source, f.State.ParseDiagnostics))],
                 CancellationToken.None)
             .Select(f => f.Diagnostic).ToList();
         _referenceFailures[project.Directory] = (referenceFiles, failures);
@@ -944,7 +992,7 @@ public sealed class TrulicWorkspace
 
     private sealed record DocumentState(
         string Content,
-        ModuleDecl? Module,
+        SourceModule? Source,
         IReadOnlyList<Token> Tokens,
         IReadOnlyList<Diagnostic> ParseDiagnostics,
         IReadOnlyList<Diagnostic> Diagnostics,
@@ -953,15 +1001,22 @@ public sealed class TrulicWorkspace
         int? Version,
         string? DiskContent)
     {
+        public ModuleDecl? Module => Source?.Module;
         public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
         public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
 
-        /// <summary>Shared by the copies of one version; a new version starts with a tree not built.</summary>
-        public required LazySyntaxTree Tree { get; init; }
+        /// <summary>The tree of a version that does not parse, which has no <see cref="Source"/> to hold it.
+        /// Shared by the copies of one version.</summary>
+        public LazySyntaxTree? UnparsedTree { get; init; }
+
+        /// <summary>The one lossless tree of this version, built on first use.</summary>
+        public SyntaxTree SyntaxTree => Source?.Tree ?? UnparsedTree!.Value;
+
+        public bool HasSyntaxTree => Source?.HasTree ?? UnparsedTree!.IsBuilt;
     }
 
-    /// <summary>The lossless tree of one document version, parsed on first use and published once, since a
-    /// keystroke parse does not need it.</summary>
+    /// <summary>The lossless tree of a document version that does not parse, parsed on first use and published
+    /// once, since a keystroke parse does not need it.</summary>
     private sealed class LazySyntaxTree(string content)
     {
         private SyntaxTree? _tree;

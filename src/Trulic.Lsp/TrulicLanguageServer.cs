@@ -138,13 +138,13 @@ public static class TrulicLanguageServer
         });
     }
 
-    internal static IReadOnlyList<(string FilePath, ModuleDecl Module)>
+    internal static IReadOnlyList<(string FilePath, SourceModule Module)>
         CollectWorkspaceModules(TrulicWorkspace workspace)
     {
-        var modules = new List<(string, ModuleDecl)>();
+        var modules = new List<(string, SourceModule)>();
         foreach (var uri in workspace.GetAllDocumentUris())
         {
-            var module = workspace.GetDocumentModule(uri);
+            var module = workspace.GetDocumentSource(uri);
             if (module is not null)
                 modules.Add((uri, module));
         }
@@ -164,7 +164,7 @@ public static class TrulicLanguageServer
         {
             case FileChangeType.Created:
             case FileChangeType.Changed:
-                var module = workspace.GetDocumentModule(canonicalUri);
+                var module = workspace.GetDocumentSource(canonicalUri);
                 if (module is not null)
                     await coordinator.OnDocumentChangedAsync(canonicalUri, module).ConfigureAwait(false);
                 else

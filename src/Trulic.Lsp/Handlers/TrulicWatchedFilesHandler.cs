@@ -194,7 +194,7 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                     foreach (var uri in before.Union(after, StringComparer.Ordinal))
                         await coordinator.InvalidateFileAsync(uri).ConfigureAwait(false);
                     foreach (var uri in after)
-                        if (_workspace.GetDocumentModule(uri) is { } module)
+                        if (_workspace.GetDocumentSource(uri) is { } module)
                             await coordinator.OnDocumentChangedAsync(uri, module, cancellationToken).ConfigureAwait(false);
                 }
                 else

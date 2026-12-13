@@ -368,11 +368,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
 
         var projects = ProjectBoundaries.For(root);
         var sources = root.Sources.Concat(projects?.ReferenceFiles ?? [])
-            .Select(path =>
-            {
-                var (module, diagnostics) = TrulicParser.TryParse(File.ReadAllText(path));
-                return new ParsedSource(path, module, diagnostics);
-            })
+            .Select(path => ParsedSource.Parse(path, File.ReadAllText(path)))
             .ToList();
         var run = VerifyRunner.RunParsed(
             sources, cacheRoot: null, root.Config, root.Directory, verifiedProofQuerySink: null,

@@ -66,7 +66,7 @@ public sealed class SchedulerCancelledDrainTests
             Task waiter = operation switch
             {
                 WaitingOperation.Remove => scheduler.RemoveModuleAsync("a.trulic"),
-                WaitingOperation.Edit => scheduler.ApplyEditAsync("a.trulic", new ModuleDecl("M", [], [], null, new SourceLocation(1, 1))),
+                WaitingOperation.Edit => scheduler.ApplyEditAsync("a.trulic", SourceModule.Parse("module M\n")),
                 _ => scheduler.ExecuteAllAsync(),
             };
             dispose = Task.Run(scheduler.Dispose);
@@ -98,7 +98,7 @@ public sealed class SchedulerCancelledDrainTests
         Task? dispose = null;
         try
         {
-            var module = new ModuleDecl("M", [], [], null, new SourceLocation(1, 1));
+            var module = SourceModule.Parse("module M\n");
             await pool.ApplyEditAsync([("a.trulic", module)], "a.trulic", module, CancellationToken.None);
             await driver.Entered.Task.WaitAsync(HangGuard.Bound);
             var remove = pool.RemoveModuleAsync([], "a.trulic");
@@ -169,7 +169,7 @@ public sealed class SchedulerCancelledDrainTests
         public int DisposeCount => Volatile.Read(ref _disposed);
         public bool DisposedWhileExecuting { get; private set; }
         public bool Removed { get; private set; }
-        public void ApplyEdit(string path, ModuleDecl module) { }
+        public void ApplyEdit(string path, SourceModule module) { }
         public void RemoveModule(string path) { Removed = true; }
         public IReadOnlyList<EntryDescriptor> ListEntries() => Removed ? [] :
             [new("row", "a.trulic", 1, 1, "M.F", EntryKind.Verify, VcTier.Fast, 1)];

@@ -1,17 +1,16 @@
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Verification;
 
 internal static class ImportGraphPartitioner
 {
-    internal sealed record Component(IReadOnlyList<(string FilePath, ModuleDecl Module)> Members);
+    internal sealed record Component(IReadOnlyList<(string FilePath, SourceModule Module)> Members);
 
     internal static IReadOnlyList<Component> Partition(
-        IReadOnlyList<(string FilePath, ModuleDecl Module)> modules)
+        IReadOnlyList<(string FilePath, SourceModule Module)> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
 
-        var byFile = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var byFile = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
         foreach (var (filePath, module) in modules)
             byFile[filePath] = module;
 
@@ -31,13 +30,13 @@ internal static class ImportGraphPartitioner
 
             foreach (var import in module.Imports)
             {
-                if (nameToFiles.TryGetValue(import.ModulePath, out var targetFiles))
+                if (nameToFiles.TryGetValue(import, out var targetFiles))
                     foreach (var target in targetFiles)
                         uf.Union(filePath, target);
             }
         }
 
-        var byRoot = new Dictionary<string, List<(string FilePath, ModuleDecl Module)>>(StringComparer.Ordinal);
+        var byRoot = new Dictionary<string, List<(string FilePath, SourceModule Module)>>(StringComparer.Ordinal);
         foreach (var (filePath, module) in byFile)
         {
             var root = uf.Find(filePath);
@@ -61,8 +60,8 @@ internal static class ImportGraphPartitioner
     /// same-name and undirected-import relation, with <paramref name="seed"/>
     /// at index 0.
     /// </summary>
-    internal static List<ModuleDecl> ComponentOf(
-        IReadOnlyList<ModuleDecl> modules, ModuleDecl seed)
+    internal static List<SourceModule> ComponentOf(
+        IReadOnlyList<SourceModule> modules, SourceModule seed)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(seed);
@@ -70,7 +69,7 @@ internal static class ImportGraphPartitioner
         if (seed.Imports.Count == 0 && !AnyOtherReferences(modules, seed))
             return [seed];
 
-        var byName = new Dictionary<string, List<ModuleDecl>>(StringComparer.Ordinal);
+        var byName = new Dictionary<string, List<SourceModule>>(StringComparer.Ordinal);
         var importersByName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
@@ -79,8 +78,8 @@ internal static class ImportGraphPartitioner
             list.Add(module);
             foreach (var import in module.Imports)
             {
-                if (!importersByName.TryGetValue(import.ModulePath, out var importers))
-                    importersByName[import.ModulePath] = importers = [];
+                if (!importersByName.TryGetValue(import, out var importers))
+                    importersByName[import] = importers = [];
                 importers.Add(module.Name);
             }
         }
@@ -95,8 +94,8 @@ internal static class ImportGraphPartitioner
             {
                 foreach (var module in declared)
                     foreach (var import in module.Imports)
-                        if (visitedNames.Add(import.ModulePath))
-                            queue.Enqueue(import.ModulePath);
+                        if (visitedNames.Add(import))
+                            queue.Enqueue(import);
             }
             if (importersByName.TryGetValue(name, out var importers))
             {
@@ -106,7 +105,7 @@ internal static class ImportGraphPartitioner
             }
         }
 
-        var result = new List<ModuleDecl> { seed };
+        var result = new List<SourceModule> { seed };
         foreach (var module in modules)
         {
             if (!ReferenceEquals(module, seed) && visitedNames.Contains(module.Name))
@@ -120,8 +119,8 @@ internal static class ImportGraphPartitioner
     /// reachable from <paramref name="seedFiles"/> under same-name and
     /// undirected-import edges.
     /// </summary>
-    internal static List<(string FilePath, ModuleDecl Module)> ComponentOf(
-        IReadOnlyDictionary<string, ModuleDecl> modules,
+    internal static List<(string FilePath, SourceModule Module)> ComponentOf(
+        IReadOnlyDictionary<string, SourceModule> modules,
         IReadOnlyCollection<string> seedFiles)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -140,7 +139,7 @@ internal static class ImportGraphPartitioner
                 return [(onlyFile, onlyModule)];
         }
 
-        var byName = new Dictionary<string, List<ModuleDecl>>(StringComparer.Ordinal);
+        var byName = new Dictionary<string, List<SourceModule>>(StringComparer.Ordinal);
         var importersByName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var module in modules.Values)
         {
@@ -149,8 +148,8 @@ internal static class ImportGraphPartitioner
             list.Add(module);
             foreach (var import in module.Imports)
             {
-                if (!importersByName.TryGetValue(import.ModulePath, out var importers))
-                    importersByName[import.ModulePath] = importers = [];
+                if (!importersByName.TryGetValue(import, out var importers))
+                    importersByName[import] = importers = [];
                 importers.Add(module.Name);
             }
         }
@@ -169,8 +168,8 @@ internal static class ImportGraphPartitioner
             {
                 foreach (var module in declared)
                     foreach (var import in module.Imports)
-                        if (visitedNames.Add(import.ModulePath))
-                            queue.Enqueue(import.ModulePath);
+                        if (visitedNames.Add(import))
+                            queue.Enqueue(import);
             }
             if (importersByName.TryGetValue(name, out var importers))
             {
@@ -180,7 +179,7 @@ internal static class ImportGraphPartitioner
             }
         }
 
-        var result = new List<(string FilePath, ModuleDecl Module)>();
+        var result = new List<(string FilePath, SourceModule Module)>();
         foreach (var (filePath, module) in modules)
         {
             if (visitedNames.Contains(module.Name))
@@ -189,7 +188,7 @@ internal static class ImportGraphPartitioner
         return result;
     }
 
-    private static bool AnyOtherReferences(IReadOnlyList<ModuleDecl> modules, ModuleDecl seed)
+    private static bool AnyOtherReferences(IReadOnlyList<SourceModule> modules, SourceModule seed)
     {
         for (var i = 0; i < modules.Count; i++)
         {
@@ -198,14 +197,14 @@ internal static class ImportGraphPartitioner
             if (string.Equals(module.Name, seed.Name, StringComparison.Ordinal))
                 return true;
             for (var j = 0; j < module.Imports.Count; j++)
-                if (string.Equals(module.Imports[j].ModulePath, seed.Name, StringComparison.Ordinal))
+                if (string.Equals(module.Imports[j], seed.Name, StringComparison.Ordinal))
                     return true;
         }
         return false;
     }
 
     private static bool AnyOtherReferences(
-        IReadOnlyDictionary<string, ModuleDecl> modules, string seedFile, string seedName)
+        IReadOnlyDictionary<string, SourceModule> modules, string seedFile, string seedName)
     {
         foreach (var (filePath, module) in modules)
         {
@@ -213,7 +212,7 @@ internal static class ImportGraphPartitioner
             if (string.Equals(module.Name, seedName, StringComparison.Ordinal))
                 return true;
             for (var j = 0; j < module.Imports.Count; j++)
-                if (string.Equals(module.Imports[j].ModulePath, seedName, StringComparison.Ordinal))
+                if (string.Equals(module.Imports[j], seedName, StringComparison.Ordinal))
                     return true;
         }
         return false;

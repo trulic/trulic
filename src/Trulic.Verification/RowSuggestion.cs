@@ -249,10 +249,11 @@ public static class RowSuggestion
         var trees = new List<SyntaxTree>();
         for (var i = 0; i < sources.Count; i++)
         {
-            var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(sources[i]);
+            var path = paths?[i] ?? $"source{i}.trulic";
+            var (module, diagnostics, tree) = SourceModule.TryParseWithTree(sources[i], path);
             if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 return unchanged;
-            parsed.Add(new ParsedSource(paths?[i] ?? $"source{i}.trulic", module, diagnostics));
+            parsed.Add(new ParsedSource(path, module, diagnostics));
             trees.Add(tree);
         }
         var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken, projects: projects);

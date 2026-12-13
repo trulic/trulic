@@ -174,7 +174,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         continue;
                     var spelling = capabilities.FirstOrDefault(
                         candidate => string.Equals(candidate, label, StringComparison.OrdinalIgnoreCase));
-                    tree ??= SyntaxTree.Parse(source);
+                    tree ??= TreeOf(uri, source);
                     if (spelling is null || tree.FindToken(named.Location) is not { } written)
                         continue;
                     yield return QuickFix(uri, $"Use capability label `{spelling}`", [diagnostic],
@@ -184,7 +184,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 continue;
             }
 
-            tree ??= SyntaxTree.Parse(source);
+            tree ??= TreeOf(uri, source);
             var labelled = tree;
             var typedActions = _workspace.ReadHir(uri, module =>
             {
@@ -304,11 +304,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             .GroupBy(d => d.Import!)
             .ToList();
         if (wanted.Count == 0) yield break;
-        var source = _workspace.GetDocumentContent(uri);
-        if (source is null) yield break;
-        // One parse for the request: each import is planned on the same tree.
-        var (module, parseDiagnostics, tree) = Trulic.Compiler.Syntax.TrulicParser.TryParseWithTree(source);
-        if (module is null || parseDiagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)) yield break;
+        // Each import is planned on the tree of the document version.
+        if (_workspace.GetDocumentSource(uri) is not { } parsed) yield break;
+        var (module, tree) = (parsed.Module, parsed.Tree);
         foreach (var group in wanted)
         {
             var import = group.Key;
@@ -373,7 +371,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     && x.Group.Union.Location.Column - 1 == diagnostic.Range.Start.Character);
             if (found.Group is not { } group || found.Block.Entries.Any(e => e.Name == variant))
                 continue;
-            tree ??= SyntaxTree.Parse(source);
+            tree ??= TreeOf(uri, source);
             // The group's `}` stands alone on its line, and the new fact goes on the line before it.
             if (tree.FindNode(group.Location, kind: SyntaxKind.FactGroup) is not { } groupNode
                 || groupNode.LastToken() is not { Kind: TokenKind.RBrace } close
@@ -408,7 +406,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .FirstOrDefault(f => f.Body is not null && HoldsNodeAt(f.Body, line, column));
             var declarable = diagnostic.Message.Contains("declare the rejection", StringComparison.Ordinal);
             var fixes = new List<LandingQuickFixes.Fix>();
-            tree ??= SyntaxTree.Parse(source);
+            tree ??= TreeOf(uri, source);
             if (function is not null && declarable
                 && LandingQuickFixes.DeclareRejection(tree, function, reading) is { } declared)
                 fixes.Add(declared);
@@ -426,7 +424,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var candidates = diagnostics.Where(d => d.Code?.String is DiagnosticCodes.DeadContractMember
             or DiagnosticCodes.UnknownVariantPattern).ToList();
         if (candidates.Count == 0 || _workspace.GetDocumentContent(uri) is not { } source) yield break;
-        var tree = SyntaxTree.Parse(source);
+        var tree = TreeOf(uri, source);
         var offered = new HashSet<SourceFix>();
         foreach (var diagnostic in _workspace.GetDiagnostics(uri))
         {
@@ -540,6 +538,11 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
+    /// <summary>The tree of <paramref name="source"/>: the workspace's tree of the document version while the
+    /// document still holds that text, so the requests on one version share one tree.</summary>
+    private SyntaxTree TreeOf(string uri, string source) =>
+        _workspace.GetSyntaxTree(uri, source) ?? SyntaxTree.Parse(source);
+
     private static bool HoldsNodeAt(AstNode root, int line, int column)
     {
         if (root.Location.Line == line && root.Location.Column == column)
@@ -558,7 +561,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
             return component is null
                 ? static _ => null
-                : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes([.. component.Members.Select(m => m.Module)]);
+                : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes([.. component.Members.Select(m => m.Module.Module)]);
         });
         return target => hashes.Value(target);
     }
@@ -590,11 +593,11 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (currentHash(report.TargetFunction) != report.LogicHash)
                 continue;
             var current = finding with { Function = function };
-            tree ??= SyntaxTree.Parse(source);
+            tree ??= TreeOf(uri, source);
             if (Trulic.Verification.DeadOutcomeRemoval.Plan(tree, current) is not { } removal) continue;
             var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);
             var others = TrulicLanguageServer.CollectWorkspaceModules(_workspace)
-                .Select(m => m.Module)
+                .Select(m => m.Module.Module)
                 .Where(m => !ReferenceEquals(m, module))
                 .ToList();
             if (!Trulic.Verification.DeadOutcomeRemoval.KeepsAnalysis(source, output, others, _workspace.ProjectConfig))
@@ -665,7 +668,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     ? Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, name[6..])
                     : $"{module.Name}.{name}") != hash)
                 continue;
-            tree ??= SyntaxTree.Parse(source);
+            tree ??= TreeOf(uri, source);
             if (PlanSuggestedRowEdit(tree, module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
             yield return VersionedQuickFix(uri, version,
@@ -755,7 +758,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (function is null && alias is null) continue;
             TextEdit textEdit;
             string ownerName;
-            tree ??= SyntaxTree.Parse(source);
+            tree ??= TreeOf(uri, source);
             if (function is not null)
             {
                 if (VerifyRowInsertion.For(tree, function, row) is not { } edit) continue;

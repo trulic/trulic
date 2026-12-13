@@ -66,7 +66,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
         var merged = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri);
         var dead = Assert.Single(merged, d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
@@ -93,7 +93,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
         var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
@@ -110,7 +110,7 @@ public class DeadOutcomeLiveTests
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
         var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
@@ -133,7 +133,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
         // `trulic compile` reads the same override and reports a warning
@@ -166,7 +166,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
         string Published() => Whole(Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
@@ -196,12 +196,12 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
         // `n > 0` leaves 0 to the else, so it is live.
         workspace.UpdateDocument(Uri, DeadElse.Replace("if (n >= 0)", "if (n > 0)", StringComparison.Ordinal));
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count == 0);
 
         Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
@@ -253,13 +253,13 @@ public class DeadOutcomeLiveTests
         using var coordinator = new LiveVerificationCoordinator(
             new RecordingPublisher(), onResultsChanged: _ => Publish(), configuredSeverities: () => lowered);
         live = coordinator;
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
         workspace.UpdateDocument(Uri, "module M\n");
         Publish(); // the server's publish on the edit, before the driver hears of it
         Assert.Equal("TRULIC3022 Error", published.Last());
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
 
         Assert.Equal("", published.Last());
     }
@@ -270,7 +270,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
         var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
@@ -343,7 +343,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
         var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
@@ -358,7 +358,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
         // The document moves on before the live run sees it: the stored
@@ -374,7 +374,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
         Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
 
@@ -394,7 +394,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
         Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
 
@@ -445,8 +445,8 @@ public class DeadOutcomeLiveTests
         workspace.OpenDocument(LibUri, Lib);
         workspace.OpenDocument(AppUri, App);
         var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(LibUri, workspace.GetDocumentModule(LibUri)!);
-        await coordinator.OnDocumentChangedAsync(AppUri, workspace.GetDocumentModule(AppUri)!);
+        await coordinator.OnDocumentChangedAsync(LibUri, workspace.GetDocumentSource(LibUri)!);
+        await coordinator.OnDocumentChangedAsync(AppUri, workspace.GetDocumentSource(AppUri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(AppUri).Count > 0);
         var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, AppUri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);

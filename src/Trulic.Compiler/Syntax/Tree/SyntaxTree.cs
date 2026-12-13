@@ -134,7 +134,16 @@ public sealed class SyntaxTree
         return null;
     }
 
-    internal SyntaxToken[] Tokens =>_tokens ??= Root.DescendantTokens().ToArray();
+    internal SyntaxToken[] Tokens
+    {
+        get
+        {
+            if (Volatile.Read(ref _tokens) is { } tokens)
+                return tokens;
+            var built = Root.DescendantTokens().ToArray();
+            return Interlocked.CompareExchange(ref _tokens, built, null) ?? built;
+        }
+    }
 
     /// <summary>The index of <paramref name="token"/> in <see cref="Tokens"/>.</summary>
     internal int IndexOf(SyntaxToken token)

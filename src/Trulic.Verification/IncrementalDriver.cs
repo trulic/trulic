@@ -50,7 +50,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     }
 
     public static IncrementalDriver Create(
-        IReadOnlyList<(string FilePath, ModuleDecl Module)> modules,
+        IReadOnlyList<(string FilePath, SourceModule Module)> modules,
         Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         string? cacheRoot = null,
         bool collectProofEvidence = false,
@@ -66,7 +66,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private List<EntryDescriptor> Measured(List<EntryDescriptor> entries) =>
         _projectRules is { } rules ? entries.Where(e => rules.Measures(e.SourceFile)).ToList() : entries;
 
-    public void ApplyEdit(string filePath, ModuleDecl newModule)
+    public void ApplyEdit(string filePath, SourceModule newModule)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         ArgumentNullException.ThrowIfNull(newModule);
@@ -704,7 +704,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
     public void Dispose() => DisposeLoadContext();
 
-    private sealed record ModuleSnapshot(string FilePath, ModuleDecl Module);
+    private sealed record ModuleSnapshot(string FilePath, SourceModule Source)
+    {
+        public ModuleDecl Module => Source.Module;
+    }
 
     private sealed record LoadedStage(
         IRowStage Rows,

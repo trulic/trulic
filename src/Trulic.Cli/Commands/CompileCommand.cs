@@ -305,7 +305,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             cancellationToken.ThrowIfCancellationRequested();
             var text = File.ReadAllText(path);
-            var (module, parseDiagnostics, tree) = TrulicParser.TryParseWithTree(text);
+            var (module, parseDiagnostics, tree) = SourceModule.TryParseWithTree(text, path);
             sources.Add(new ParsedSource(path, module, parseDiagnostics));
             if (module is null)
                 continue;
@@ -331,8 +331,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         foreach (var path in projects?.ReferenceFiles ?? [])
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (module, parseDiagnostics) = TrulicParser.TryParse(File.ReadAllText(path));
-            sources.Add(new ParsedSource(path, module, parseDiagnostics));
+            sources.Add(ParsedSource.Parse(path, File.ReadAllText(path)));
         }
 
         var proofQueries = member is not null

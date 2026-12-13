@@ -269,10 +269,11 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
     {
         cancellationToken.ThrowIfCancellationRequested();
         var uri = request.TextDocument.Uri.ToString();
-        var module = _workspace.GetDocumentModule(uri);
+        var parsed = _workspace.GetDocumentSource(uri);
         // A referenced project's module is not verified here, so it shows no verdict (ADR-0050).
-        if (module is null || _workspace.IsReadOnly(uri))
+        if (parsed is null || _workspace.IsReadOnly(uri))
             return Task.FromResult<CodeLensContainer?>(new CodeLensContainer());
+        var module = parsed.Module;
 
         static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range At(int line, int column)
         {
@@ -302,7 +303,7 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
         {
             lspLenses.AddRange(ObligationCodeLensProvider.GetCodeLenses(
                 module, _workspace.GetAllModules(), source,
-                coordinator?.MeasuredObligationsForFile(uri, module, _workspace.GetAllModules)).Select(l => new CodeLens
+                coordinator?.MeasuredObligationsForFile(uri, parsed, _workspace.GetAllSources)).Select(l => new CodeLens
             {
                 Range = At(l.Line, l.Column),
                 Command = new Command

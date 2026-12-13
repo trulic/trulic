@@ -143,7 +143,7 @@ public class LiveVerificationCoordinatorTests
         var edited1 = Parse(editedV1);
         var caller = Parse(callerSource);
         var solo1 = Parse(soloV1);
-        var seed = new System.Collections.Generic.List<(string FilePath, ModuleDecl Module)>
+        var seed = new System.Collections.Generic.List<(string FilePath, SourceModule Module)>
         {
             ("edited.trulic", edited1),
             ("caller.trulic", caller),
@@ -305,18 +305,18 @@ public class LiveVerificationCoordinatorTests
             }]);
 
         // Seed caller history for Prefix.Sub.Beta.
-        context.Update([modAB, callerAB], [betaCoverage], completePopulation: false);
+        context.Update([modAB.Module, callerAB.Module], [betaCoverage], completePopulation: false);
         Assert.Contains("Prefix.SubCaller.UseBeta", context.Sentence("Prefix.Sub.Beta", key), StringComparison.Ordinal);
 
         // Component-scoped update for `Prefix` (a prefix of `Prefix.Sub`) with `Prefix.Sub` still in workspace keeps Prefix.Sub.Beta.
-        var hashesA = IncrementalDriver.DeadOutcomeHashes([modA]);
+        var hashesA = IncrementalDriver.DeadOutcomeHashes([modA.Module]);
         var hostsA = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
-        context.Update([modA], [], completePopulation: true, hashesA, hostsA,
+        context.Update([modA.Module], [], completePopulation: true, hashesA, hostsA,
             new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal) { "Prefix", "Prefix.Sub", "Prefix.SubCaller" });
         Assert.Contains("Prefix.SubCaller.UseBeta", context.Sentence("Prefix.Sub.Beta", key), StringComparison.Ordinal);
 
         // Once `Prefix.Sub` leaves the workspace, the component-scoped complete-population update prunes its stale entry.
-        context.Update([modA], [], completePopulation: true, hashesA, hostsA,
+        context.Update([modA.Module], [], completePopulation: true, hashesA, hostsA,
             new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal) { "Prefix" });
         Assert.Equal("", context.Sentence("Prefix.Sub.Beta", key));
     }
@@ -442,7 +442,7 @@ public class LiveVerificationCoordinatorTests
             """);
 
         var diagnostics = coordinator.ExtraDiagnosticsForFile(
-            "pairing.trulic", () => new List<ModuleDecl> { v2 });
+            "pairing.trulic", () => new List<SourceModule> { v2 });
 
         Assert.Empty(diagnostics.Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column})"));
     }
@@ -910,10 +910,10 @@ public class LiveVerificationCoordinatorTests
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var calls = 0;
-        IReadOnlyList<ModuleDecl> Closure()
+        IReadOnlyList<SourceModule> Closure()
         {
             calls++;
-            return Array.Empty<ModuleDecl>();
+            return Array.Empty<SourceModule>();
         }
 
         // Untracked file: no closure needed.
@@ -1514,9 +1514,9 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "stopped.trulic", stopped));
     }
 
-    private static ModuleDecl Parse(string source)
+    private static SourceModule Parse(string source)
     {
-        var (module, _) = TrulicParser.TryParse(source);
+        var (module, _) = SourceModule.TryParse(source);
         Assert.NotNull(module);
         return module;
     }

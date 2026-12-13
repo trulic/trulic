@@ -4,7 +4,7 @@ namespace Trulic.Verification;
 
 public interface IIncrementalDriver : System.IDisposable
 {
-    void ApplyEdit(string filePath, Trulic.Compiler.Ast.ModuleDecl newModule);
+    void ApplyEdit(string filePath, Trulic.Compiler.Syntax.SourceModule newModule);
 
     void RemoveModule(string filePath);
 

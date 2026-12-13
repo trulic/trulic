@@ -320,7 +320,7 @@ public sealed class ProjectReferenceTests : IDisposable
     [Fact]
     public void ADriverWithProjectRules_ListsNoEntryOfAReadOnlyFile_AndStopsOnTheBlocker()
     {
-        var lib = TrulicParser.Parse(Money);
+        var lib = SourceModule.Parse(Money);
         var blocker = new CompilerDiagnostic(DiagnosticCodes.ImportFromUnreferencedProject, "blocked", DiagnosticSeverity.Error, new SourceLocation(1, 1));
         var measured = Trulic.Verification.IncrementalDriver.Create([("lib", lib)], configuredSeverities: null);
         Assert.NotEmpty(measured.ListEntries());
@@ -554,11 +554,7 @@ public sealed class ProjectReferenceTests : IDisposable
         var root = TrulicRoot.Open(Path.Combine(Folder(project), TrulicProjectConfigLoader.FileName));
         var projects = ProjectBoundaries.For(root);
         var sources = root.Sources.Concat(projects?.ReferenceFiles ?? [])
-            .Select(path =>
-            {
-                var (module, diagnostics) = TrulicParser.TryParse(File.ReadAllText(path));
-                return new ParsedSource(path, module, diagnostics);
-            })
+            .Select(path => ParsedSource.Parse(path, File.ReadAllText(path)))
             .ToList();
         var run = VerifyRunner.RunParsed(
             sources, cacheRoot: null, root.Config, root.Directory, verifiedProofQuerySink: null,

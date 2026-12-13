@@ -39,6 +39,34 @@ public class TrulicWorkspaceTests
         """;
 
     [Fact]
+    public void AFileUriWithNoLocalPath_StillParses()
+    {
+        var workspace = new TrulicWorkspace();
+        const string uri = "file:///tmp/foo%00.trulic";
+
+        workspace.OpenDocument(uri, "module M\n");
+
+        Assert.Equal("M", workspace.GetDocumentModule(uri)?.Name);
+        Assert.Null(workspace.GetDocumentSource(uri)!.Path);
+    }
+
+    [Fact]
+    public void ARequestThatReadAnOlderVersion_GetsNoTree_AndBuildsNoneForTheNewVersion()
+    {
+        var workspace = new TrulicWorkspace();
+        const string uri = "file:///versions.trulic";
+        workspace.OpenDocument(uri, "module A\n", version: 1);
+        var older = workspace.GetDocumentContent(uri)!;
+
+        workspace.UpdateDocument(uri, "module B\n", version: 2);
+
+        Assert.Null(workspace.GetSyntaxTree(uri, older));
+        Assert.False(workspace.HasSyntaxTree(uri));
+        var current = workspace.GetSyntaxTree(uri, "module B\n");
+        Assert.Same(workspace.GetSyntaxTree(uri), current);
+    }
+
+    [Fact]
     public void OpenDocument_StoresContent()
     {
         var workspace = new TrulicWorkspace();

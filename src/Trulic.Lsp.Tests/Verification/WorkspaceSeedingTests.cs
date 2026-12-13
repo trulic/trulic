@@ -80,7 +80,7 @@ public class WorkspaceSeedingTests
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
-        var app = workspace.GetDocumentModule("file:///app.trulic");
+        var app = workspace.GetDocumentSource("file:///app.trulic");
         Assert.NotNull(app);
         await coordinator.OnDocumentChangedAsync("file:///app.trulic", app);
 
@@ -105,13 +105,13 @@ public class WorkspaceSeedingTests
         // lib; drive the sync path explicitly.
         coordinator.Initialize(new[]
         {
-            ("file:///app.trulic", workspace.GetDocumentModule("file:///app.trulic")!),
+            ("file:///app.trulic", workspace.GetDocumentSource("file:///app.trulic")!),
         });
 
         await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
             workspace, coordinator, "file:///lib.trulic", FileChangeType.Created);
 
-        var app = workspace.GetDocumentModule("file:///app.trulic")!;
+        var app = workspace.GetDocumentSource("file:///app.trulic")!;
         await coordinator.OnDocumentChangedAsync("file:///app.trulic", app);
 
         Assert.Contains(
