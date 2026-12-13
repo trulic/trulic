@@ -62,12 +62,12 @@ public static class DeadOutcomeRemoval
                     .ThenByDescending(f => f.Key.OutcomeId))
                 {
                     var function = module is null
-                        ? finding.Function
-                        : CheckOwners.Functions(module)
-                            .FirstOrDefault(f => string.Equals(CheckOwners.Target(module, f), CheckOwners.Target(baseline.Analysis.Modules[index], finding.Function), StringComparison.Ordinal));
+                        ? finding.Owner
+                        : CheckOwners.Of(module)
+                            .FirstOrDefault(owner => string.Equals(owner.Target, finding.Owner.Target, StringComparison.Ordinal));
                     if (function is null) continue;
                     tree ??= SyntaxTree.Parse(current[index]);
-                    if (Plan(tree, finding with { Function = function }) is not { } edit)
+                    if (Plan(tree, finding with { Owner = function }) is not { } edit)
                         continue;
                     var output = Apply(current[index], edit);
                     if (output.Length >= current[index].Length || !refused.Add((index, output))) continue;
@@ -152,7 +152,7 @@ public static class DeadOutcomeRemoval
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(finding);
         if (finding.IsTransitionOwner) return null;
-        var fn = finding.Function;
+        var fn = finding.Owner;
         var key = finding.Key;
         var sites = DecisionSites.Of(fn);
         var at = new SourceLocation(key.Line, key.Column);

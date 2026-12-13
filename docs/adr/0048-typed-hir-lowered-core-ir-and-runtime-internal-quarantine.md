@@ -40,7 +40,7 @@ This amends [ADR-0030](0030-a-call-head-is-a-spelling-not-a-call.md), which desc
 
 ## Consequences
 
-- A pass reads one tree. `Ast/` holds written syntax, spans, and the small provenance marks of the decoration fold (`Decorating`, `Inherited`, `ClauseCopy`, `LentParameters`, `WrittenCapabilities`) and check-owner projections (`IsCheckOwnerProjection`).
+- A pass reads one tree. `Ast/` holds written syntax, spans, and the small provenance marks of the decoration fold (`Decorating`, `Inherited`, `ClauseCopy`, `LentParameters`, `WrittenCapabilities`). A check owner is a `CheckOwner` record over the written declaration, not syntax (#1651).
 - The SMT encoder and the conjecture sampler read the Typed IR over the written module (`Smt/EngineModules`), not the Core IR. Migrating SMT encoding onto Core IR remains follow-up work.
 - `TransitionDecoration.Expand` still folds each decorating `transitions on` block into its host before typing. It is a fold of syntax, and it shares the written clause nodes.
 - Pipelines that build their own analyses, such as `CSharpEmitter` and `CodeGenPipeline`, still bind and type modules independently of `SemanticAnalyzer`; sharing `AnalysisResult.Hir` across those entry points remains follow-up work.

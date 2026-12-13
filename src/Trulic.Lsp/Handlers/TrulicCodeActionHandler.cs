@@ -584,15 +584,15 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (coordinator.DeadOutcomeFindingAt(uri, line, column, diagnostic.Message) is not var (report, finding))
                 continue;
             var named = module.Declarations.OfType<FunctionDecl>()
-                .Where(f => string.Equals(f.Name, finding.Function.Name, StringComparison.Ordinal))
+                .Where(f => string.Equals(f.Name, finding.Owner.Name, StringComparison.Ordinal))
                 .Take(2)
                 .ToList();
-            var function = named.Count == 1 ? named[0] : null;
+            var function = named.Count == 1 ? Trulic.Compiler.Analysis.CheckOwner.OfFunction(module.Name, named[0]) : null;
             if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
                 continue;
             if (currentHash(report.TargetFunction) != report.LogicHash)
                 continue;
-            var current = finding with { Function = function };
+            var current = finding with { Owner = function };
             tree ??= TreeOf(uri, source);
             if (Trulic.Verification.DeadOutcomeRemoval.Plan(tree, current) is not { } removal) continue;
             var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);

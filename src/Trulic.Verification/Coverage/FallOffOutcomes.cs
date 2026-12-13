@@ -10,11 +10,10 @@ namespace Trulic.Verification.Coverage;
 public static class FallOffOutcomes
 {
     internal static IReadOnlySet<OutcomeKey> Of(
-        FunctionDecl fn, ModuleAnalysis analysis, IReadOnlyList<EmittedBranchSite> sites)
+        Block? body, ModuleAnalysis analysis, IReadOnlyList<EmittedBranchSite> sites)
     {
-        ArgumentNullException.ThrowIfNull(fn);
         var keys = new HashSet<OutcomeKey>();
-        if (fn.Body is not null) Visit(fn.Body, keys, analysis, sites);
+        if (body is not null) Visit(body, keys, analysis, sites);
         return keys;
     }
 

@@ -9,12 +9,9 @@ public static class DocOutcomeOwners
 {
     internal static IEnumerable<DocOutcomeOwner> Of(ModuleDecl module, ModuleAnalysis analysis)
     {
-        foreach (var function in CheckOwners.Functions(module).Where(function => function.Body is not null || function.Checks.Count > 0))
-        {
-            var target = CheckOwners.Target(module, function);
-            yield return new(target, CheckOwners.DeclarationTarget(target), function.IsCheckOwnerProjection ? "check" : "function",
-                CyclomaticComplexity.Of(function, analysis), function.Location);
-        }
+        foreach (var owner in CheckOwners.Of(module).Where(owner => owner.Evaluates || owner.Checks.Count > 0))
+            yield return new(owner.Target, CheckOwners.DeclarationTarget(owner.Target), owner.IsCheckedType ? "check" : "function",
+                CyclomaticComplexity.Of(owner, analysis), owner.Location);
         foreach (var owner in TransitionOwners.Of(module))
             yield return new(owner.Target, owner.Host, owner.Command is null ? "facts" : "transition", owner.Complexity(analysis), owner.Command?.Location ?? owner.Facts!.Location);
     }

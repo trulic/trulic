@@ -217,10 +217,10 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
     {
         var name = SimpleName(variant.TargetFqn);
-        var original = CheckOwners.Functions(originalModule)
-            .SingleOrDefault(owner => owner.IsCheckOwnerProjection && owner.Name == name);
-        var candidate = CheckOwners.Functions(variant.Module)
-            .SingleOrDefault(owner => owner.IsCheckOwnerProjection && owner.Name == name);
+        var original = CheckOwners.Of(originalModule)
+            .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
+        var candidate = CheckOwners.Of(variant.Module)
+            .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
         if (original is null || candidate is null)
             return Refused("the alias has no checked evaluation owner");
         if (original.Checks.Count != candidate.Checks.Count
@@ -228,10 +228,9 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 !SameText(left.Condition, right.Condition) || !SameText(left.RejectsExpr, right.RejectsExpr)).Count(changed => changed) != 1)
             return Refused("the alias variant does not edit one existing check");
 
-        FunctionDecl Project(FunctionDecl owner) => owner with
+        FunctionDecl Project(CheckOwner owner) => EncodedOwner.Of(owner) with
         {
             Name = EquivalenceChecker.AliasProjectionName,
-            IsCheckOwnerProjection = false,
             VerifyBlocks = Array.Empty<VerifyBlock>(),
         };
         var projected = originalModule with

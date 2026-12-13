@@ -191,8 +191,6 @@ public record FunctionDecl(
     SourceLocation Location
 ) : AstNode(Location)
 {
-    internal bool IsCheckOwnerProjection { get; init; }
-
     public IReadOnlyList<ForallBlock> ForallBlocks { get; init; } = Array.Empty<ForallBlock>();
 
     public IReadOnlyList<TypeRef> MoreRejects { get; init; } = Array.Empty<TypeRef>();

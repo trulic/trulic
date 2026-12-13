@@ -53,7 +53,7 @@ internal static class MutationRatchet
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private static Dictionary<(int Line, int Column), int> Places(FunctionDecl declaration)
+    private static Dictionary<(int Line, int Column), int> Places(CheckOwner declaration)
     {
         var places = new Dictionary<(int, int), int>();
         if (declaration.Body is null) return places;
@@ -75,25 +75,24 @@ internal static class MutationRatchet
         var logic = LogicHasher.ComputeTargetHashes(modules);
         var rows = LogicHasher.ComputeRowHashes(modules);
         var current = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        var declarations = modules.SelectMany(module => CheckOwners.Functions(module)
-            .Select(fn => (Target: CheckOwners.Target(module, fn), Function: fn)))
+        var declarations = modules.SelectMany(CheckOwners.Of)
             .ToLookup(owner => CheckOwners.DeclarationTarget(owner.Target), StringComparer.Ordinal);
         foreach (var (target, hash) in logic)
         {
             var rowsHash = rows.TryGetValue(target, out var r) ? r : 0UL;
             foreach (var owner in declarations[target])
             {
-                if (!owner.Function.Visibility.EmitsPublic())
-                    rowsHash = LogicHasher.Combine(rowsHash, (ulong)owner.Function.Visibility);
+                if (!owner.Visibility.EmitsPublic())
+                    rowsHash = LogicHasher.Combine(rowsHash, (ulong)owner.Visibility);
                 if (untakenOutcomes is not null && untakenOutcomes.TryGetValue(owner.Target, out var untaken) && untaken.Count > 0)
-                    rowsHash = WithUntaken(rowsHash, untaken, owner.Function);
+                    rowsHash = WithUntaken(rowsHash, untaken, owner);
             }
             current[target] = new Entry(FormatLogicHash(hash), FormatLogicHash(rowsHash));
         }
         return current;
     }
 
-    private static ulong WithUntaken(ulong rowsHash, IReadOnlySet<Coverage.OutcomeKey> untaken, FunctionDecl? declaration)
+    private static ulong WithUntaken(ulong rowsHash, IReadOnlySet<Coverage.OutcomeKey> untaken, CheckOwner? declaration)
     {
         var places = declaration is null ? new Dictionary<(int, int), int>() : Places(declaration);
         var start = declaration?.Location.Line ?? 0;

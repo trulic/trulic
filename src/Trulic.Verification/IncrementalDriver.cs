@@ -261,14 +261,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
         {
             var findings = output.Findings
                 .Where(f => string.Equals(transitionHosts.GetValueOrDefault(
-                    CheckOwners.Target(moduleList[f.ModuleIndex], f.Function), CheckOwners.Target(moduleList[f.ModuleIndex], f.Function)),
+                    f.Owner.Target, f.Owner.Target),
                     descriptor.TargetFunction, StringComparison.Ordinal))
                 .ToList();
             var function = moduleList
                 .Select((module, i) => (module, i))
                 .Where(m => string.Equals(pathList[m.i], descriptor.SourceFile, StringComparison.Ordinal))
-                .SelectMany(m => CheckOwners.Functions(m.module)
-                    .Where(f => string.Equals(CheckOwners.Target(m.module, f), descriptor.TargetFunction, StringComparison.Ordinal)))
+                .SelectMany(m => CheckOwners.Of(m.module)
+                    .Where(owner => string.Equals(owner.Target, descriptor.TargetFunction, StringComparison.Ordinal)))
                 .FirstOrDefault();
             reports.Add(new DeadOutcomeReport(
                 descriptor.Name, descriptor.TargetFunction, descriptor.SourceFile, descriptor.LogicHash,
@@ -356,10 +356,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
         foreach (var snapshot in modules)
         {
             var functionEntries = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var fn in CheckOwners.Functions(snapshot.Module))
+            foreach (var fn in CheckOwners.Of(snapshot.Module))
             {
-                if (fn.Body is null) continue;
-                var fqn = CheckOwners.Target(snapshot.Module, fn);
+                if (!fn.Evaluates) continue;
+                var fqn = fn.Target;
                 functionEntries.TryAdd(fqn, entries.Count);
                 entries.Add(new EntryDescriptor(
                     Name: DeadOutcomeEntryName(CheckOwners.LocalTarget(fqn)),
@@ -428,7 +428,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         IReadOnlyDictionary<string, ulong> targetHashes,
         IReadOnlyDictionary<string, ulong> rowHashes,
         string targetFunction,
-        FunctionDecl fn)
+        CheckOwner fn)
     {
         targetHashes.TryGetValue(CheckOwners.DeclarationTarget(targetFunction), out var hash);
         hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(targetFunction));
@@ -448,9 +448,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var hashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
-            foreach (var fn in CheckOwners.Functions(module))
-                if (fn.Body is not null)
-                    hashes.TryAdd(CheckOwners.Target(module, fn), DeadOutcomeHash(targetHashes, rowHashes, CheckOwners.Target(module, fn), fn));
+            foreach (var fn in CheckOwners.Of(module))
+                if (fn.Evaluates)
+                    hashes.TryAdd(fn.Target, DeadOutcomeHash(targetHashes, rowHashes, fn.Target, fn));
             foreach (var (name, block, _) in TransitionRowOwners(module))
             {
                 // One entry with a function of the same name (review B8).
@@ -477,9 +477,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
         {
             ArgumentNullException.ThrowIfNull(targetFunction);
             var functions = modules
-                .SelectMany(m => CheckOwners.Functions(m)
-                    .Where(f => f.Body is not null
-                        && string.Equals(CheckOwners.Target(m, f), targetFunction, StringComparison.Ordinal)))
+                .SelectMany(m => CheckOwners.Of(m)
+                    .Where(owner => owner.Evaluates
+                        && string.Equals(owner.Target, targetFunction, StringComparison.Ordinal)))
                 .Take(2)
                 .ToList();
             if (functions.Count != 1) return null;
@@ -527,13 +527,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
-            foreach (var fn in CheckOwners.Functions(module))
+            foreach (var fn in CheckOwners.Of(module))
             {
                 ulong hash = 0;
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var assertion in block.Assertions)
                         hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion));
-                map[CheckOwners.Target(module, fn)] = hash;
+                map[fn.Target] = hash;
             }
         }
         return map;

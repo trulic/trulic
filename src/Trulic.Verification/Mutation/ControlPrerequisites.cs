@@ -19,14 +19,13 @@ internal static class ControlPrerequisites
     {
         var all = new Dictionary<string, List<Prerequisite>>(StringComparer.Ordinal);
         foreach (var module in modules)
-            foreach (var fn in CheckOwners.Functions(module))
+            foreach (var owner in CheckOwners.Of(module))
             {
-                if (fn.Body is null) continue;
+                if (!owner.Evaluates) continue;
                 var found = new List<Prerequisite>();
-                foreach (var check in fn.Checks) Guard(check.Condition, found, BranchSiteKind.Check);
-                var sites = branchTables.GetValueOrDefault(CheckOwners.Target(module, fn));
-                Visit(fn.Body, found, sites);
-                if (found.Count > 0) all[CheckOwners.Target(module, fn)] = found;
+                foreach (var check in owner.Checks) Guard(check.Condition, found, BranchSiteKind.Check);
+                if (owner.Body is { } body) Visit(body, found, branchTables.GetValueOrDefault(owner.Target));
+                if (found.Count > 0) all[owner.Target] = found;
             }
         return all;
     }

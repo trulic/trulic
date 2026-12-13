@@ -323,17 +323,16 @@ internal sealed class EquivalenceChecker(
         var candidate = candidateScope.Single(module => module.Name == variant.Module.Name);
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
         {
-            var leftAlias = CheckOwners.Functions(original)
-                .SingleOrDefault(owner => owner.IsCheckOwnerProjection && owner.Name == name);
-            var rightAlias = CheckOwners.Functions(candidate)
-                .SingleOrDefault(owner => owner.IsCheckOwnerProjection && owner.Name == name);
+            var leftAlias = CheckOwners.Of(original)
+                .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
+            var rightAlias = CheckOwners.Of(candidate)
+                .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
             if (leftAlias is null || rightAlias is null) return (null, false);
-            FunctionDecl Project(FunctionDecl owner) => owner with
+            FunctionDecl Project(CheckOwner owner) => EncodedOwner.Of(owner) with
             {
                 Name = AliasProjectionName,
-                ReturnType = owner.Params[0].Type,
-                Body = new Block([], new IdentifierExpr(owner.Params[0].Name, owner.Location), owner.Location),
-                IsCheckOwnerProjection = false,
+                ReturnType = owner.Inputs[0].Type,
+                Body = new Block([], new IdentifierExpr(owner.Inputs[0].Name, owner.Location), owner.Location),
                 VerifyBlocks = Array.Empty<VerifyBlock>(),
             };
             var leftProjection = Project(leftAlias);

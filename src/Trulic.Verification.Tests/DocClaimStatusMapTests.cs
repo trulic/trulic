@@ -504,6 +504,7 @@ public class DocClaimStatusMapTests
         // `compile fix` can merge it (#744 D5): analysis drops it, so no row
         // is emitted under it.
         var carriers = typeof(ModuleDecl).Assembly.GetTypes()
+            .Where(t => typeof(AstNode).IsAssignableFrom(t))
             .Where(t => t.GetProperties().Any(pr =>
                 pr.PropertyType == typeof(IReadOnlyList<VerifyBlock>)))
             .Select(t => t.Name)

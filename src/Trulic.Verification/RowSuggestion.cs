@@ -42,25 +42,25 @@ public static class RowSuggestion
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
             var asked = RowOwners(modules[i])
-                .Where(f => f.Body is not null && untaken.ContainsKey(CheckOwners.Target(modules[i], f)))
-                .Select(f => CheckOwners.Target(modules[i], f))
+                .Where(owner => owner.Evaluates && untaken.ContainsKey(owner.Target))
+                .Select(owner => owner.Target)
                 .ToHashSet(StringComparer.Ordinal);
             if (asked.Count == 0) continue;
             var hir = ProofClaimKeys.Normalize(modules, i);
             var normalized = hir.Syntax;
             var analysis = hir.Analysis;
             var functions = RowOwners(normalized)
-                .Where(f => f.Body is not null && asked.Contains(CheckOwners.Target(normalized, f)))
-                .GroupBy(f => CheckOwners.Target(normalized, f), StringComparer.Ordinal)
+                .Where(owner => owner.Evaluates && asked.Contains(owner.Target))
+                .GroupBy(owner => owner.Target, StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single());
             foreach (var fn in functions)
             {
-                var target = CheckOwners.Target(normalized, fn);
-                if (fn.Capabilities.Count > 0) continue;
+                var target = fn.Target;
+                if (fn.Function is { Capabilities.Count: > 0 }) continue;
                 var keys = untaken[target];
                 IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, OutcomeReachability.ModelInput>> found;
-                try { found = OutcomeReachability.InputsReaching(fn, hir, externTaint, keys); }
+                try { found = OutcomeReachability.InputsReaching(EncodedOwner.Of(fn), hir, externTaint, keys); }
                 catch (EncoderResourceException exception)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -76,11 +76,11 @@ public static class RowSuggestion
     }
 
     private static (string Inputs, string Row)? Spell(
-        FunctionDecl fn, ModuleAnalysis analysis, OutcomeKey key,
+        CheckOwner fn, ModuleAnalysis analysis, OutcomeKey key,
         IReadOnlyDictionary<string, OutcomeReachability.ModelInput> values)
     {
         var literals = new List<string>();
-        foreach (var parameter in fn.Params)
+        foreach (var parameter in fn.Inputs)
         {
             if (!values.TryGetValue(parameter.Name, out var input)) return null;
             var baseType = analysis.BaseTypeName(parameter.Type);
@@ -98,9 +98,9 @@ public static class RowSuggestion
                 return null;
             literals.Add(literal);
         }
-        var inputs = string.Join(", ", fn.Params.Select((p, i) => $"{p.Name} = {literals[i]}"));
+        var inputs = string.Join(", ", fn.Inputs.Select((p, i) => $"{p.Name} = {literals[i]}"));
         var assertion = key is { Kind: BranchSiteKind.Check, OutcomeId: 0 }
-            && !fn.IsCheckOwnerProjection && ExternContracts.GetEffectiveRejects(fn) is null
+            && fn.Function is { } function && ExternContracts.GetEffectiveRejects(function) is null
             && fn.Checks.Any(check => check.Condition.Location == new SourceLocation(key.Line, key.Column)
                 && GuardLeaves.Of(check.Condition).Count == 1)
             ? "rejects"
@@ -205,9 +205,8 @@ public static class RowSuggestion
         return source[..start] + text + source[node.Span.End..];
     }
 
-    private static IEnumerable<FunctionDecl> RowOwners(ModuleDecl module) =>
-        CheckOwners.Functions(module).Where(function => module.Declarations.Any(declaration =>
-            declaration.Location == function.Location && declaration is FunctionDecl or TypeAliasDecl));
+    private static IEnumerable<CheckOwner> RowOwners(ModuleDecl module) =>
+        CheckOwners.Of(module).Where(owner => owner.Declaration is FunctionDecl or TypeAliasDecl);
 
     private static AstNode? Only(ModuleDecl module, string name)
     {

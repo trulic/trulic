@@ -316,10 +316,10 @@ public static class TrulicCoverage
             var analysis = ModuleAnalysis.Build(module, modules);
             var path = modulePaths[i];
             var owners = DocOutcomeOwners.Of(module, analysis).Select(owner => owner.Target).ToHashSet(StringComparer.Ordinal);
-            foreach (var fn in CheckOwners.Functions(module))
+            foreach (var fn in CheckOwners.Of(module))
             {
-                var target = CheckOwners.Target(module, fn);
-                if (fn.Body is null)
+                var target = fn.Target;
+                if (!fn.Evaluates)
                 {
                     if (owners.Contains(target))
                         coverage.Add(new FunctionCoverage(target, module.Name, path, [])
@@ -329,7 +329,7 @@ public static class TrulicCoverage
                         });
                     continue;
                 }
-                var ends = StatementEnds(fn.Body);
+                var ends = fn.Body is { } body ? StatementEnds(body) : new Dictionary<int, int>();
                 var runs = (rowsByTarget.GetValueOrDefault(target) ?? [])
                     .Select(r => RowRun.Of(r.Row, r.Credited, target, ends, fn.Checks))
                     .OrderBy(r => r.Own ? 0 : 1)
@@ -338,7 +338,7 @@ public static class TrulicCoverage
                 var decisions = sites.GetValueOrDefault(target)
                     ?? Array.Empty<EmittedBranchSite>();
                 var dead = new HashSet<OutcomeKey>(deadOutcomes?.GetValueOrDefault(target) ?? noDead);
-                dead.UnionWith(FallOffOutcomes.Of(fn, analysis, decisions));
+                dead.UnionWith(FallOffOutcomes.Of(fn.Body, analysis, decisions));
                 var evidence = new ClaimEvidence([.. claimsByTarget[target]], dead);
                 coverage.Add(new FunctionCoverage(
                     target, module.Name, path,
@@ -614,7 +614,7 @@ public static class TrulicCoverage
         DecisionSites Decisions);
 
     private static List<LineCoverage> CollectLines(
-        FunctionDecl fn,
+        CheckOwner fn,
         IReadOnlyList<EmittedBranchSite> sites,
         IReadOnlyList<RowRun> rows,
         ClaimEvidence evidence)
@@ -640,7 +640,7 @@ public static class TrulicCoverage
             });
         }
 
-        Walk(fn.Body!, state, chain);
+        if (fn.Body is { } body) Walk(body, state, chain);
         return state.Lines.ToLines();
     }
 

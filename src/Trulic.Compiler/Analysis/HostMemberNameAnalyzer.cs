@@ -13,7 +13,7 @@ internal static class HostMemberNameAnalyzer
     {
         foreach (var declaration in module.Declarations)
         {
-            if (declaration is FunctionDecl { IsCheckOwnerProjection: false } function
+            if (declaration is FunctionDecl function
                 && FunctionSurface.EmitsParameterlessMethod(function)
                 && ReservedMemberNames.ParameterlessObjectMethods.Contains(function.Name))
             {
