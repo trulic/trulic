@@ -250,7 +250,7 @@ public static class RowSuggestion
         for (var i = 0; i < sources.Count; i++)
         {
             var path = paths?[i] ?? $"source{i}.trulic";
-            var (module, diagnostics, tree) = SourceModule.TryParse(sources[i], path);
+            var (module, diagnostics, tree) = SourceModule.TryParseWithTree(sources[i], path);
             if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 return unchanged;
             parsed.Add(new ParsedSource(path, module, diagnostics));

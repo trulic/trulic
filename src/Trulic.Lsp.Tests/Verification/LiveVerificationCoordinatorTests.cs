@@ -1516,7 +1516,7 @@ public class LiveVerificationCoordinatorTests
 
     private static SourceModule Parse(string source)
     {
-        var (module, _, _) = SourceModule.TryParse(source);
+        var (module, _) = SourceModule.TryParse(source);
         Assert.NotNull(module);
         return module;
     }

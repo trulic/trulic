@@ -487,7 +487,7 @@ public sealed class TrulicWorkspace
     {
         lock (_gate)
         {
-            return _documents.TryGetValue(uri, out var state) && state.Tree.IsBuilt;
+            return _documents.TryGetValue(uri, out var state) && state.HasSyntaxTree;
         }
     }
 
@@ -497,12 +497,12 @@ public sealed class TrulicWorkspace
     /// through the module's identity.</summary>
     internal SyntaxTree? GetSyntaxTree(string uri)
     {
-        LazySyntaxTree? tree;
+        DocumentState? state;
         lock (_gate)
         {
-            tree = _documents.TryGetValue(uri, out var state) ? state.Tree : null;
+            state = _documents.GetValueOrDefault(uri);
         }
-        return tree?.Value;
+        return state?.SyntaxTree;
     }
 
     public string? GetDocumentContent(string uri)
@@ -679,12 +679,26 @@ public sealed class TrulicWorkspace
     private static DocumentState ParseAndAnalyze(
         string uri, string content, bool isOpen, int? version, string? diskContent)
     {
-        var (source, parseDiags, _, lexResult) = SourceModule.TryParseWithLex(content, UriToPath(uri));
+        var (source, parseDiags, lexResult) = SourceModule.TryParseWithLex(content, LocalPathOrNull(uri));
 
         return new DocumentState(content, source, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent)
         {
-            Tree = new LazySyntaxTree(content),
+            UnparsedTree = source is null ? new LazySyntaxTree(content) : null,
         };
+    }
+
+    /// <summary>The local path of <paramref name="uri"/>, or null when it names none, such as a path with a null
+    /// character.</summary>
+    private static string? LocalPathOrNull(string uri)
+    {
+        try
+        {
+            return UriToPath(uri);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
     }
 
     private void ReanalyzeAll()
@@ -978,12 +992,18 @@ public sealed class TrulicWorkspace
         public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
         public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
 
-        /// <summary>Shared by the copies of one version; a new version starts with a tree not built.</summary>
-        public required LazySyntaxTree Tree { get; init; }
+        /// <summary>The tree of a version that does not parse, which has no <see cref="Source"/> to hold it.
+        /// Shared by the copies of one version.</summary>
+        public LazySyntaxTree? UnparsedTree { get; init; }
+
+        /// <summary>The one lossless tree of this version, built on first use.</summary>
+        public SyntaxTree SyntaxTree => Source?.Tree ?? UnparsedTree!.Value;
+
+        public bool HasSyntaxTree => Source?.HasTree ?? UnparsedTree!.IsBuilt;
     }
 
-    /// <summary>The lossless tree of one document version, parsed on first use and published once, since a
-    /// keystroke parse does not need it.</summary>
+    /// <summary>The lossless tree of a document version that does not parse, parsed on first use and published
+    /// once, since a keystroke parse does not need it.</summary>
     private sealed class LazySyntaxTree(string content)
     {
         private SyntaxTree? _tree;

@@ -39,6 +39,18 @@ public class TrulicWorkspaceTests
         """;
 
     [Fact]
+    public void AFileUriWithNoLocalPath_StillParses()
+    {
+        var workspace = new TrulicWorkspace();
+        const string uri = "file:///tmp/foo%00.trulic";
+
+        workspace.OpenDocument(uri, "module M\n");
+
+        Assert.Equal("M", workspace.GetDocumentModule(uri)?.Name);
+        Assert.Null(workspace.GetDocumentSource(uri)!.Path);
+    }
+
+    [Fact]
     public void OpenDocument_StoresContent()
     {
         var workspace = new TrulicWorkspace();

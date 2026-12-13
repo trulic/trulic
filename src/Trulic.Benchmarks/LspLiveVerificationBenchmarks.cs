@@ -188,11 +188,11 @@ public class LspLiveVerificationBenchmarks : IDisposable
 
     // ----- Diagnostic per-phase benchmarks (not part of the SLO surface)
 
-    /// <summary>Phase isolation: parse only, no analysis or emission.</summary>
+    /// <summary>Phase isolation: the editor's parse of a document, no analysis or emission.</summary>
     [Benchmark(Description = "Phase: Parse only")]
     public void Phase_ParseOnly()
     {
-        _ = TrulicParser.TryParse(_editSource);
+        _ = SourceModule.TryParseWithLex(_editSource);
     }
 
     /// <summary>Phase isolation: semantic analysis on the warm corpus.</summary>
@@ -223,7 +223,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
             foreach (var file in Directory.GetFiles(dir, "*.trulic", SearchOption.AllDirectories))
             {
                 var source = File.ReadAllText(file);
-                var (module, _, _) = SourceModule.TryParse(source);
+                var (module, _) = SourceModule.TryParse(source);
                 if (module is not null)
                     corpus.Add((file, module));
             }

@@ -118,7 +118,7 @@ public class ImportGraphPartitionerTests
 
     private static SourceModule Parse(string source)
     {
-        var (module, diagnostics, _) = SourceModule.TryParse(source);
+        var (module, diagnostics) = SourceModule.TryParse(source);
         Assert.NotNull(module);
         Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         return module;

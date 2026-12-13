@@ -305,7 +305,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             cancellationToken.ThrowIfCancellationRequested();
             var text = File.ReadAllText(path);
-            var (module, parseDiagnostics, tree) = SourceModule.TryParse(text, path);
+            var (module, parseDiagnostics, tree) = SourceModule.TryParseWithTree(text, path);
             sources.Add(new ParsedSource(path, module, parseDiagnostics));
             if (module is null)
                 continue;

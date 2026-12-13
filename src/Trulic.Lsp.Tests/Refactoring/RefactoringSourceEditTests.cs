@@ -387,6 +387,27 @@ public class RefactoringSourceEditTests
     }
 
     [Fact]
+    public void Workspace_TheTreeOfAVersion_IsItsModulesTree_OrItsOwnWhenTheParseFails()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", "module A\n", version: 1);
+
+        Assert.Same(workspace.GetDocumentSource("file:///a.trulic")!.Tree, workspace.GetSyntaxTree("file:///a.trulic"));
+
+        const string broken = "module A\n\nshape {\n";
+        workspace.UpdateDocument("file:///a.trulic", broken, version: 2);
+        Assert.Null(workspace.GetDocumentSource("file:///a.trulic"));
+        Assert.False(workspace.HasSyntaxTree("file:///a.trulic"));
+
+        var tree = workspace.GetSyntaxTree("file:///a.trulic");
+        workspace.OpenDocument("file:///b.trulic", "module B\n", version: 1);
+
+        Assert.Equal(broken, tree!.Root.ToFullString());
+        Assert.True(workspace.HasSyntaxTree("file:///a.trulic"));
+        Assert.Same(tree, workspace.GetSyntaxTree("file:///a.trulic"));
+    }
+
+    [Fact]
     public void Workspace_OpeningLoadingAndUpdatingADocument_BuildsNoTree()
     {
         var workspace = new TrulicWorkspace();

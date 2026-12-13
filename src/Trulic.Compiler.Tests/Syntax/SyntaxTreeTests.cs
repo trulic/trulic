@@ -389,6 +389,19 @@ public class SyntaxTreeTests
         _ => throw new InvalidOperationException(declaration.GetType().Name),
     };
 
+    [Fact]
+    public void ConcurrentFirstReads_OfTheTokens_GetOneArray()
+    {
+        var source = "module Test.Tokens\n\n" + string.Concat(Enumerable.Range(0, 400).Select(i =>
+            $"pure F{i}(n: Integer): Integer {{ return n + {i}; }}\n"));
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var tree = SyntaxTree.Parse(source);
+            var arrays = SourceModuleTests.ReadTogether(8, () => tree.Tokens);
+            Assert.All(arrays, tokens => Assert.Same(arrays[0], tokens));
+        }
+    }
+
     /// <summary>Every <c>.trulic</c> file in the repository and every Trulic snippet in its Markdown.</summary>
     internal static IEnumerable<(string Name, string Source)> Corpus()
     {

@@ -624,7 +624,7 @@ internal sealed record ParsedSource(string Path, SourceModule? Source, IReadOnly
 
     public static ParsedSource Parse(string path, string text)
     {
-        var (source, diagnostics, _) = SourceModule.TryParse(text, path);
+        var (source, diagnostics) = SourceModule.TryParse(text, path);
         return new ParsedSource(path, source, diagnostics);
     }
 }
