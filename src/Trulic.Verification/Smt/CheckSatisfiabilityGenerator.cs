@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -12,38 +11,37 @@ namespace Trulic.Verification.Smt;
 internal static class CheckSatisfiabilityGenerator
 {
     public static void Run(
-        ModuleDecl module, string sourceFile, BoundModule hir,
+        string sourceFile, BoundModule hir,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
         List<VerificationResult> results, List<Diagnostic> diagnostics) =>
-        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, hir), verifiedProofs, results, diagnostics);
+        ModuleVcSubject.RunAll(CollectSubjects(sourceFile, hir), verifiedProofs, results, diagnostics);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        ModuleDecl module,
         string sourceFile,
         BoundModule hir)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case TypeAliasDecl alias when alias.Checks.Count > 0:
-                    var aliasUninterpreted = IsUninterpretedBaseSort(hir, alias.BaseType.Name);
+                case BoundTypeAliasDecl alias when alias.Checks.Length > 0:
+                    var aliasUninterpreted = IsUninterpretedBaseSort(hir, alias.Base.Head);
                     subjects.Add(new ModuleVcSubject(
                         EntryName: $"vc.check.{alias.Name}",
                         SourceFile: sourceFile,
                         Line: alias.Location.Line,
                         Column: alias.Location.Column,
-                        TargetFunction: $"{module.Name}.{alias.Name}",
+                        TargetFunction: $"{hir.Name}.{alias.Name}",
                         Claim: ModuleVcClaim.CheckSatisfiability,
                         Tier: aliasUninterpreted ? VcTier.Background : VcTier.Fast,
                         Discharge: (s, ctx) => DischargeTypeAlias(s, hir, alias, ctx.Diagnostics)));
                     break;
-                case ShapeDecl shape when shape.Checks.Count > 0:
-                    subjects.Add(CollectShape(module, sourceFile, hir, shape.Name, shape.Fields, shape.Checks, shape.Location));
+                case BoundShapeDecl shape when shape.Checks.Length > 0:
+                    subjects.Add(CollectShape(sourceFile, hir, shape.Name, shape.Fields, shape.Checks, shape.Location));
                     break;
-                case EntityDecl entity when entity.Checks.Count > 0:
-                    subjects.Add(CollectShape(module, sourceFile, hir, entity.Name, entity.Fields, entity.Checks, entity.Location));
+                case BoundEntityDecl entity when entity.Checks.Length > 0:
+                    subjects.Add(CollectShape(sourceFile, hir, entity.Name, entity.Fields, entity.Checks, entity.Location));
                     break;
             }
         }
@@ -51,18 +49,17 @@ internal static class CheckSatisfiabilityGenerator
     }
 
     private static ModuleVcSubject CollectShape(
-        ModuleDecl module,
         string sourceFile,
         BoundModule hir,
         string typeName,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<BoundField> fields,
+        IReadOnlyList<BoundCheck> checks,
         SourceLocation location)
     {
         var anyUninterpreted = false;
         foreach (var field in fields)
         {
-            if (IsUninterpretedBaseSort(hir, field.Type.Name))
+            if (IsUninterpretedBaseSort(hir, field.Type.Head))
             {
                 anyUninterpreted = true;
                 break;
@@ -73,7 +70,7 @@ internal static class CheckSatisfiabilityGenerator
             SourceFile: sourceFile,
             Line: location.Line,
             Column: location.Column,
-            TargetFunction: $"{module.Name}.{typeName}",
+            TargetFunction: $"{hir.Name}.{typeName}",
             Claim: ModuleVcClaim.CheckSatisfiability,
             Tier: anyUninterpreted ? VcTier.Background : VcTier.Fast,
             Discharge: (s, ctx) => DischargeShape(s, hir, fields, checks, ctx.Diagnostics));
@@ -82,21 +79,21 @@ internal static class CheckSatisfiabilityGenerator
     private static VerificationResult DischargeTypeAlias(
         ModuleVcSubject subject,
         BoundModule hir,
-        TypeAliasDecl alias,
+        BoundTypeAliasDecl alias,
         List<Diagnostic> diagnostics)
     {
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var encoder = SmtEncoder.ForModuleVc(ctx, hir);
-            var baseTypeName = hir.Analysis.BaseTypeName(alias.BaseType);
+            var baseTypeName = hir.Analysis.BaseTypeName(alias.Base.Written);
             var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
             var valueConst = ctx.MkConst("value", sort);
             encoder.NoteInput(valueConst, baseTypeName);
             var env = new Dictionary<string, Expr> { ["value"] = valueConst };
 
-            var allChecks = new List<CheckClause>(alias.Checks);
-            allChecks.AddRange(hir.Analysis.AliasChecksOf(alias.BaseType));
+            var allChecks = new List<BoundCheck>(alias.Checks);
+            allChecks.AddRange(hir.Checks(hir.Analysis.AliasChecksOf(alias.Base.Written)));
 
             return DischargeExistential(
                 subject, ctx, encoder, allChecks, System.Array.Empty<BoolExpr>(), env,
@@ -118,8 +115,8 @@ internal static class CheckSatisfiabilityGenerator
     private static VerificationResult DischargeShape(
         ModuleVcSubject subject,
         BoundModule hir,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<BoundField> fields,
+        IReadOnlyList<BoundCheck> checks,
         List<Diagnostic> diagnostics)
     {
         try
@@ -131,17 +128,17 @@ internal static class CheckSatisfiabilityGenerator
             var fieldAliasChecks = new List<BoolExpr>();
             foreach (var field in fields)
             {
-                var baseTypeName = hir.Analysis.BaseTypeName(field.Type);
+                var baseTypeName = hir.Analysis.BaseTypeName(field.Type.Written);
                 var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
                 var fieldConst = ctx.MkConst(field.Name, sort);
                 encoder.NoteInput(fieldConst, baseTypeName);
                 env[field.Name] = fieldConst;
                 if (IsUninterpreted(ctx, sort)) anyUninterpreted = true;
 
-                foreach (var clause in hir.Analysis.AliasChecksOf(field.Type))
+                foreach (var check in hir.Checks(hir.Analysis.AliasChecksOf(field.Type.Written)))
                 {
                     var aliasEnv = new Dictionary<string, Expr> { ["value"] = fieldConst };
-                    fieldAliasChecks.Add(encoder.EncodeBool(clause.Condition, aliasEnv));
+                    fieldAliasChecks.Add(encoder.EncodeBool(check.Condition, aliasEnv));
                 }
             }
 
@@ -180,7 +177,7 @@ internal static class CheckSatisfiabilityGenerator
         ModuleVcSubject subject,
         Context ctx,
         SmtExprEncoder encoder,
-        IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<BoundCheck> checks,
         IReadOnlyList<BoolExpr> preEncodedConditions,
         IReadOnlyDictionary<string, Expr> env,
         bool sortIsUninterpreted)
@@ -189,9 +186,9 @@ internal static class CheckSatisfiabilityGenerator
         var sourceFile = subject.SourceFile;
         var target = subject.TargetFunction;
         var conditions = new List<BoolExpr>(preEncodedConditions);
-        foreach (var clause in checks)
+        foreach (var check in checks)
         {
-            conditions.Add(encoder.EncodeBool(clause.Condition, env));
+            conditions.Add(encoder.EncodeBool(check.Condition, env));
         }
 
         conditions.AddRange(encoder.DomainAxioms);

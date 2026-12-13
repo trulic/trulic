@@ -3,7 +3,6 @@ using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 
@@ -12,22 +11,21 @@ namespace Trulic.Verification.Smt;
 internal static class MatchExhaustivenessGenerator
 {
     public static void Run(
-        ModuleDecl module, string sourceFile, BoundModule hir,
+        string sourceFile, BoundModule hir,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
         List<VerificationResult> results, List<Diagnostic> diagnostics) =>
-        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, hir), verifiedProofs, results, diagnostics);
+        ModuleVcSubject.RunAll(CollectSubjects(sourceFile, hir), verifiedProofs, results, diagnostics);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        ModuleDecl module,
         string sourceFile,
         BoundModule hir)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module, hir.Analysis.BuiltOver))
+        foreach (var root in hir.CodeRoots())
         {
             if (root.Copy) continue;
-            foreach (var site in hir.SitesIn(root, static n => n is MatchExpr))
-                CollectMatch(sourceFile, hir, root, site, (MatchExpr)site.Node, subjects);
+            foreach (var (site, match) in hir.MatchSitesIn(root))
+                CollectMatch(sourceFile, hir, root, site, match, subjects);
         }
         return subjects;
     }
@@ -37,10 +35,10 @@ internal static class MatchExhaustivenessGenerator
         BoundModule hir,
         CodeRoot root,
         BoundSite site,
-        MatchExpr match,
+        BoundMatch match,
         List<ModuleVcSubject> subjects)
     {
-        if (MatchArmSubsumption.GuardCoverSubjectOf(match, site, hir.Analysis) is not { } modeled) return;
+        if (hir.GuardCoverSubjectOf(match, site) is not { } modeled) return;
         var declaredTypeName = modeled.DeclaredTypeName;
         var subjectType = modeled.TypeName;
         var subjectVariants = modeled.Variants;
@@ -50,8 +48,7 @@ internal static class MatchExhaustivenessGenerator
 
         if (!hir.GuardCoverOwns(match, modeled)) return;
 
-        var unmodelledContext = MatchArmSubsumption.GuardCoverContextDecline(
-            match, modeled, site, root.ContextName, hir.Analysis);
+        var unmodelledContext = hir.GuardCoverContextDecline(match, modeled, site, root.ContextName);
 
         var otherNames = hir.GuardCoverOtherNames(match, modeled, site)
             .Select(name => (Name: name, DeclaredTypeName: site.Scope[name]))
@@ -74,7 +71,7 @@ internal static class MatchExhaustivenessGenerator
         ModuleVcSubject subject,
         BoundModule hir,
         string contextName,
-        MatchExpr match,
+        BoundMatch match,
         string subjectName,
         string subjectType,
         string declaredTypeName,
@@ -123,8 +120,8 @@ internal static class MatchExhaustivenessGenerator
             foreach (var (term, typeName) in otherConsts.Prepend((subjectConst, declaredTypeName)))
             {
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
-                foreach (var clause in hir.Analysis.CollectInheritedChecks(typeName))
-                    legalInputs.Add(encoder.EncodeBool(clause.Condition, valueEnv));
+                foreach (var check in hir.Checks(hir.Analysis.CollectInheritedChecks(typeName)))
+                    legalInputs.Add(encoder.EncodeBool(check.Condition, valueEnv));
                 if (encoder.RepresentableRange(term, hir.Analysis.BaseTypeName(typeName)) is { } range)
                     legalInputs.Add(range);
             }

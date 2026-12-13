@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Hir;
@@ -57,10 +58,60 @@ internal sealed partial class BoundModule
 
     /// <summary>As <see cref="ClosedByUnguardedArms(MatchExpr, IReadOnlyCollection{string}?, CoverageDomain?)"/>, for a
     /// bound <c>match</c>.</summary>
-    public bool ClosedByUnguardedArms(BoundMatch match, IReadOnlyCollection<string>? subjectVariants) =>
-        match.Syntax is MatchExpr written && ClosedByUnguardedArms(written, subjectVariants);
+    public bool ClosedByUnguardedArms(
+        BoundMatch match, IReadOnlyCollection<string>? subjectVariants, CoverageDomain? subjectDomain = null) =>
+        match.Syntax is MatchExpr written && ClosedByUnguardedArms(written, subjectVariants, subjectDomain);
 
-    /// <summary>As <see cref="ClosedByUnguardedArms(BoundMatch, IReadOnlyCollection{string}?)"/>, read off the arms
+    /// <summary>The roots of this module's values: each function body, check, transition and row, as the verification
+    /// tiers walk them.</summary>
+    public IEnumerable<CodeRoot> CodeRoots() => CodeRootEnumerator.Enumerate(Syntax, Analysis.BuiltOver);
+
+    /// <summary>Each <c>match</c> of <paramref name="root"/>, with what the walk to it establishes.</summary>
+    public IReadOnlyList<(BoundSite Site, BoundMatch Match)> MatchSitesIn(CodeRoot root) =>
+        [.. SitesIn(root, static node => node is MatchExpr)
+            .Select(site => (site, (BoundMatch)HirBinder.Unwrap(Bind(site.Node))))];
+
+    /// <summary>The subject the guards of <paramref name="match"/> decide over at <paramref name="site"/>, when the
+    /// subject is one name of a type whose values the guards can cover.</summary>
+    public GuardCoverSubject? GuardCoverSubjectOf(BoundMatch match, BoundSite site) =>
+        MatchArmSubsumption.GuardCoverSubjectOf((MatchExpr)match.Syntax, site, Analysis);
+
+    /// <summary>As <see cref="GuardCoverOwns(MatchExpr, GuardCoverSubject)"/>, for a bound <c>match</c>.</summary>
+    public bool GuardCoverOwns(BoundMatch match, GuardCoverSubject subject) =>
+        GuardCoverOwns((MatchExpr)match.Syntax, subject);
+
+    /// <summary>As <see cref="GuardCoverOtherNames(MatchExpr, GuardCoverSubject, BoundSite)"/>, for a bound
+    /// <c>match</c>.</summary>
+    public IReadOnlyList<string> GuardCoverOtherNames(BoundMatch match, GuardCoverSubject subject, BoundSite site) =>
+        GuardCoverOtherNames((MatchExpr)match.Syntax, subject, site);
+
+    /// <summary>Why the guards of <paramref name="match"/> at <paramref name="site"/> are not encoded, or null when they
+    /// are.</summary>
+    public string? GuardCoverContextDecline(BoundMatch match, GuardCoverSubject subject, BoundSite site, string contextName) =>
+        MatchArmSubsumption.GuardCoverContextDecline((MatchExpr)match.Syntax, subject, site, contextName, Analysis);
+
+    /// <summary>The function declaration this module, or the module that declares <paramref name="function"/>,
+    /// binds for it.</summary>
+    public BoundFunctionDecl FunctionOf(FunctionDecl function) =>
+        Owning(function).NodeExactly(function) as BoundFunctionDecl
+        ?? throw new InvalidOperationException($"Function '{function.Name}' is not declared in a module this one was analysed with.");
+
+    /// <summary>A pattern read as the value it is written as, such as a table cell <c>Status.Active</c>.</summary>
+    public BoundExpr ValueOf(BoundPattern pattern) => Owning(pattern).Bind(pattern.Syntax);
+
+    /// <summary>Each of <paramref name="checks"/> as typed IR, read through the typed IR of the module that declares
+    /// it.</summary>
+    public IReadOnlyList<BoundCheck> Checks(IEnumerable<CheckClause> checks) => [.. checks.Select(CheckOf)];
+
+    /// <summary><paramref name="check"/> as typed IR, read through the typed IR of the module that declares it.</summary>
+    public BoundCheck CheckOf(CheckClause check)
+    {
+        var owner = Owning(check.Condition);
+        return owner.NodeExactly(check) as BoundCheck
+            ?? new BoundCheck(check, check.Label, owner.Bind(check.Condition), owner.Bind(check.RejectsExpr), check.Because);
+    }
+
+    /// <summary>As <see cref="ClosedByUnguardedArms(BoundMatch, IReadOnlyCollection{string}?, CoverageDomain?)"/>, read off the arms
     /// alone, with no analysis to type them.</summary>
     public static bool ClosedByUnguardedArmsUntyped(BoundMatch match, IReadOnlyCollection<string>? subjectVariants) =>
         match.Syntax is MatchExpr written
