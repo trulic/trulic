@@ -7,7 +7,7 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// Diagnostic <see cref="Trulic.Compiler.Ast.SourceLocation"/> carries only
+/// Diagnostic <see cref="Trulic.Compiler.Syntax.SourceLocation"/> carries only
 /// line/column — no file. Across a multi-file project the same (line,col) is
 /// therefore ambiguous, so <c>trulic compile</c> must attribute each semantic
 /// diagnostic to its owning module's file. These tests

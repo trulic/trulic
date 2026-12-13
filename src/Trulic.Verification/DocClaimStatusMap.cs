@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
 
 using Trulic.Verification.VerificationPolicy;
 using PolicyBadge = Trulic.Verification.VerificationPolicy.ClaimBadge;

@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -75,7 +76,7 @@ public class IfRejectRewriterTests
         Assert.Null(result.Output);
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
-        Assert.Equal(new Ast.SourceLocation(10, 19), diagnostic.Location);
+        Assert.Equal(new SourceLocation(10, 19), diagnostic.Location);
     }
 
     [Fact]

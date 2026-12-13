@@ -94,7 +94,7 @@ public class ComplexityConfigTests
             var field = section.StartsWith('{') ? "complexity.max" : "complexity";
             var requirement = field == "complexity.max" ? "a positive integer" : "an object";
             Assert.Equal((DiagnosticCodes.ConfigJsonParseError, DiagnosticSeverity.Error,
-                $"'{field}' in 'trulic.json' must be {requirement}.", new Trulic.Compiler.Ast.SourceLocation(0, 0)),
+                $"'{field}' in 'trulic.json' must be {requirement}.", new Trulic.Compiler.Syntax.SourceLocation(0, 0)),
                 (diagnostics[0].Code, diagnostics[0].Severity, diagnostics[0].Message, diagnostics[0].Location));
         }
         var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(TestRepo.RepoRoot(), "vscode-extension/schemas/trulic.schema.json")));

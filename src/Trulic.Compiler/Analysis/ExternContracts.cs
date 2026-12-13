@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 

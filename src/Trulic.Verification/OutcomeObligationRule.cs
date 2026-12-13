@@ -8,6 +8,7 @@ using Trulic.Compiler.Formatting;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using Obligation = Trulic.Compiler.Analysis.ObligationPolicy;
 

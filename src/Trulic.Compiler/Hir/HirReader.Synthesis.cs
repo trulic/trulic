@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax;
 using ArithmeticPolicy = Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
 namespace Trulic.Compiler.Hir;

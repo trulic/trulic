@@ -1,5 +1,5 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Coverage;
 

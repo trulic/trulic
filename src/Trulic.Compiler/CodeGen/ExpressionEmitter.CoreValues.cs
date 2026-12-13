@@ -9,6 +9,7 @@ using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CodeGen;
 

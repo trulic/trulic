@@ -9,6 +9,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;

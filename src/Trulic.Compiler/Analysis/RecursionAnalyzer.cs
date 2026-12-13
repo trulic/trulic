@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 

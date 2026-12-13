@@ -6,6 +6,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming.TypeMappingPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 

@@ -665,7 +665,7 @@ public class TrulicProjectConfigLoaderTests
         Assert.Single(diagnostics);
         Assert.Empty(config.Diagnostics);
         var error = new Diagnostic(DiagnosticCodes.NonExhaustiveVariantMatch,
-            "missing", DiagnosticSeverity.Error, new Trulic.Compiler.Ast.SourceLocation(1, 1));
+            "missing", DiagnosticSeverity.Error, new Trulic.Compiler.Syntax.SourceLocation(1, 1));
         Assert.Same(error, Assert.Single(TrulicProjectConfigLoader.ApplyOverrides([error], config)));
     }
 
@@ -767,7 +767,7 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void ApplyOverrides_EmptyConfig_ReturnsSameDiagnostics()
     {
-        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new Ast.SourceLocation(1, 1));
+        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
         var result = TrulicProjectConfigLoader.ApplyOverrides([diag], TrulicProjectConfig.Empty);
         Assert.Same(diag, result[0]);
     }
@@ -775,7 +775,7 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void ApplyOverrides_OverrideToError_ChangesSeverity()
     {
-        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new Ast.SourceLocation(1, 1));
+        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
         var config = new TrulicProjectConfig(
             new Dictionary<string, string>(),
             new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.Error });
@@ -789,7 +789,7 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void ApplyOverrides_OverrideToNone_SuppressesDiagnostic()
     {
-        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new Ast.SourceLocation(1, 1));
+        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
         var config = new TrulicProjectConfig(
             new Dictionary<string, string>(),
             new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.None });
@@ -802,7 +802,7 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void ApplyOverrides_UnmatchedCode_PassesThrough()
     {
-        var diag = new Diagnostic("TRULIC3005", "msg", DiagnosticSeverity.Warning, new Ast.SourceLocation(1, 1));
+        var diag = new Diagnostic("TRULIC3005", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
         var config = new TrulicProjectConfig(
             new Dictionary<string, string>(),
             new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.None });
@@ -1339,7 +1339,7 @@ public class TrulicProjectConfigLoaderTests
 
         var original = new Diagnostic(
             "TRULIC3006", "Proof refused: non-exact operation",
-            DiagnosticSeverity.Warning, new Trulic.Compiler.Ast.SourceLocation(1, 1));
+            DiagnosticSeverity.Warning, new Trulic.Compiler.Syntax.SourceLocation(1, 1));
         var overridden = TrulicProjectConfigLoader.ApplyOverrides(new[] { original }, config);
 
         var result = Assert.Single(overridden);

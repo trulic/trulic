@@ -1014,7 +1014,7 @@ public class ValueMatchExhaustivenessTests
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, diagnostic.Code);
-        Assert.Equal(new Trulic.Compiler.Ast.SourceLocation(4, 5), diagnostic.Location);
+        Assert.Equal(new Trulic.Compiler.Syntax.SourceLocation(4, 5), diagnostic.Location);
     }
 
     [Fact]

@@ -226,7 +226,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                     DiagnosticCodes.WorkspaceTrackerConflict,
                     $"The members '{known.Member}' and '{folder}' link the tracker '{prefix}' to different URLs. The docs of a workspace link each identifier one way: give the members one URL for '{prefix}'.",
                     DiagnosticSeverity.Error,
-                    new Trulic.Compiler.Ast.SourceLocation(0, 0));
+                    new Trulic.Compiler.Syntax.SourceLocation(0, 0));
                 if (TrulicProjectConfigLoader.TryApplyOverride(conflict, workspace.Config, out var configured))
                     found.Add((configured, Shown(run.Project.ConfigPath)));
             }
@@ -323,7 +323,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                     DiagnosticCodes.FileNotFormatted,
                     "File is not formatted. Run `trulic compile fix`.",
                     DiagnosticSeverity.Warning,
-                    new Trulic.Compiler.Ast.SourceLocation(1, 1)), relative));
+                    new Trulic.Compiler.Syntax.SourceLocation(1, 1)), relative));
             }
         }
 

@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Policy = Trulic.Verification.MutationPolicy;
 

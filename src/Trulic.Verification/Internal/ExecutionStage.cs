@@ -12,6 +12,7 @@ using Trulic.Runtime.Internal.Verification;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification.Internal;
@@ -192,7 +193,7 @@ internal sealed class ExecutionStage : IDisposable
                     Code: Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratedCodeCompileFailure,
                     Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
                     Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                    Location: new Trulic.Compiler.Ast.SourceLocation(line, col))
+                    Location: new Trulic.Compiler.Syntax.SourceLocation(line, col))
                 {
                     SourceFile = string.IsNullOrEmpty(span.Path) ? null : span.Path,
                 });

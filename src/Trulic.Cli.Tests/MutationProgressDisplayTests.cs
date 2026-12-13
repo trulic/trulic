@@ -8,7 +8,7 @@ using Spectre.Console.Testing;
 using Trulic.Cli.Build;
 using Trulic.Cli.Output;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using Xunit;
 using ProgressStyle = Trulic.Cli.OutputPolicy.ProgressStyle;

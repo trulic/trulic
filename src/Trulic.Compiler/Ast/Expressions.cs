@@ -1,6 +1,6 @@
-namespace Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
-public enum LiteralKind { String, Integer, Decimal, Boolean, None, HexByte }
+namespace Trulic.Compiler.Ast;
 
 public record LiteralExpr(
     LiteralKind Kind,

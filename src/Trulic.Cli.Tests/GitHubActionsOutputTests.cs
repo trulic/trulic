@@ -5,8 +5,8 @@ using System.Threading;
 using Trulic.Cli.Build;
 using Trulic.Cli.Commands;
 using Trulic.Cli.Output;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Xunit;
 
 namespace Trulic.Cli.Tests;

@@ -1,4 +1,4 @@
-namespace Trulic.Compiler.Ast;
+namespace Trulic.Compiler.Syntax;
 
 public enum FunctionKind
 {

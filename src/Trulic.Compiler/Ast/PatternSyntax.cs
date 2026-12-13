@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Ast;
 

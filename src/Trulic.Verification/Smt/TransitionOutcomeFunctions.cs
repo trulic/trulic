@@ -7,6 +7,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Smt;
 

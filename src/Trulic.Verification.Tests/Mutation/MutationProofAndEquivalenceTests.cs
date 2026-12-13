@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using Xunit;
@@ -1549,7 +1548,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         // A target that is not a function in the module refuses.
         var phantom = new MutationVariant(
             module, "Probe.MutationProverScope.Phantom",
-            MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(1, 1), null, "<", "<=");
+            MutationOp.RelationalSwap, new Trulic.Compiler.Syntax.SourceLocation(1, 1), null, "<", "<=");
         var refusal = prover.Check(module, baseline.Modules, phantom, default);
         Assert.Equal(EquivalenceVerdict.Refused, refusal.Verdict);
         Assert.Equal(
@@ -1610,7 +1609,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var changed = Baseline(source.Replace("check " + condition + " rejects Invalid",
             "check " + replacement + " rejects Invalid", StringComparison.Ordinal));
         var variant = new MutationVariant(changed.Modules[0], "Probe.AliasEquivalence.Amount",
-            MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(4, 9), null,
+            MutationOp.RelationalSwap, new Trulic.Compiler.Syntax.SourceLocation(4, 9), null,
             condition, replacement, MutationSubjectKind.TypeAlias);
         var assessment = new SmtEquivalenceProver().Check(baseline.Modules[0], baseline.Modules, variant, default);
         Assert.Equal(expected, assessment.Verdict.ToString());
@@ -1670,7 +1669,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(
             source.Replace("(value <= 0.0 || value >= 2.0) && value <= 3.0", "value <= 3.0", StringComparison.Ordinal));
         var variant = new MutationVariant(changed, "Probe.AliasOperandWitnessDomain.Child",
-            MutationOp.CheckOperandDrop, new Trulic.Compiler.Ast.SourceLocation(7, 9), null,
+            MutationOp.CheckOperandDrop, new Trulic.Compiler.Syntax.SourceLocation(7, 9), null,
             "(value <= 0.0 || value >= 2.0) && value <= 3.0", "value <= 3.0",
             MutationSubjectKind.TypeAlias);
 
@@ -1990,7 +1989,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(
             source.Replace(condition, replacement, StringComparison.Ordinal));
         var variant = new MutationVariant(changed, "Probe.AliasOperandWitness.Amount",
-            MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(4, 9), null,
+            MutationOp.RelationalSwap, new Trulic.Compiler.Syntax.SourceLocation(4, 9), null,
             condition, replacement, MutationSubjectKind.TypeAlias);
 
         var assessment = new EquivalenceChecker().Check(
@@ -2034,7 +2033,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             : actualSource.Replace("Floor by 0.01", "Ceiling by 0.01", StringComparison.Ordinal);
         var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(changedSource);
         var variant = new MutationVariant(changed, "Probe.PartialCheckEquivalence.Allocate",
-            MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(5, 9), null,
+            MutationOp.RelationalSwap, new Trulic.Compiler.Syntax.SourceLocation(5, 9), null,
             "Floor", replacement, MutationSubjectKind.Function);
         var result = new SmtEquivalenceProver().Check(baseline.Modules[0], baseline.Modules, variant, default);
         Assert.True(expected == result.Verdict.ToString(), $"Expected {expected}, got {result.Verdict}: {result.Cause}");
@@ -2059,7 +2058,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(
             source.Replace("value >= 1", "value > 1", StringComparison.Ordinal));
         var variant = new MutationVariant(changed, "Probe.ParentEquivalence.Amount", MutationOp.RelationalSwap,
-            new Trulic.Compiler.Ast.SourceLocation(2, 1), null, ">=", ">", MutationSubjectKind.TypeAlias);
+            new Trulic.Compiler.Syntax.SourceLocation(2, 1), null, ">=", ">", MutationSubjectKind.TypeAlias);
         var assessment = new EquivalenceChecker().Check(baseline.Modules[0], baseline.Modules, variant, default);
         Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
         Assert.Equal("value = 1", assessment.Witness);
@@ -2089,7 +2088,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             ? source.Replace("n >= 0.0", "n > 0.0", StringComparison.Ordinal)
             : source.Replace("Floor", "Ceiling", StringComparison.Ordinal));
         var variant = new MutationVariant(changed, "Probe.CheckProjection.Allocate", MutationOp.RelationalSwap,
-            new Trulic.Compiler.Ast.SourceLocation(6, 9), null, condition, "changed", MutationSubjectKind.Function);
+            new Trulic.Compiler.Syntax.SourceLocation(6, 9), null, condition, "changed", MutationSubjectKind.Function);
         var assessment = new SmtEquivalenceProver().Check(original, [original], variant, default);
         Assert.True(expected == assessment.Verdict.ToString(), assessment.Cause);
         Assert.Null(assessment.Witness);
@@ -2477,7 +2476,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             """);
         var variant = new MutationVariant(
             mutated, "Probe.ExternEquivalence.Adjust", MutationOp.RelationalSwap,
-            new Trulic.Compiler.Ast.SourceLocation(5, 9), null, ">", ">=",
+            new Trulic.Compiler.Syntax.SourceLocation(5, 9), null, ">", ">=",
             MutationSubjectKind.Function);
 
         var assessment = new SmtEquivalenceProver().Check(
@@ -2504,7 +2503,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         AssertAnalysisClean(module);
         var malformed = new MutationVariant(
             null!, "Probe.InternalEquivalence.Id", MutationOp.RelationalSwap,
-            new Trulic.Compiler.Ast.SourceLocation(2, 1), null, ">", ">=",
+            new Trulic.Compiler.Syntax.SourceLocation(2, 1), null, ">", ">=",
             MutationSubjectKind.Function);
 
         var assessment = new SmtEquivalenceProver().Check(

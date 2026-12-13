@@ -8,6 +8,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.MutationPolicy;
 
 namespace Trulic.Verification.Mutation;

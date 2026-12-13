@@ -1,3 +1,5 @@
+using Trulic.Compiler.Syntax;
+
 namespace Trulic.Compiler.Ast;
 
 public record ModuleDecl(

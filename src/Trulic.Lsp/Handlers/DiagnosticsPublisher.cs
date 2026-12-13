@@ -102,7 +102,7 @@ public static class DiagnosticsPublisher
         })];
 
     public static IReadOnlyList<LspDiagnostic> ConvertDeadOutcomes(
-        IReadOnlyList<(TrulicDiagnostic Diagnostic, Trulic.Compiler.Ast.SourceLocation? End)> deadOutcomes) =>
+        IReadOnlyList<(TrulicDiagnostic Diagnostic, Trulic.Compiler.Syntax.SourceLocation? End)> deadOutcomes) =>
         [.. deadOutcomes.Select(dead =>
         {
             var start = new Position(Math.Max(0, dead.Diagnostic.Location.Line - 1), Math.Max(0, dead.Diagnostic.Location.Column - 1));
