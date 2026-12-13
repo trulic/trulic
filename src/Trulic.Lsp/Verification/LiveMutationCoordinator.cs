@@ -1047,6 +1047,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 scope.Config,
                 scope.Modules,
                 scope.Uris,
+                SourcesOf(scope, snapshot),
                 batchTargets,
                 runModuleNames,
                 boundImplFiles,
@@ -1377,6 +1378,17 @@ internal sealed class LiveMutationCoordinator : IDisposable
     }
 
     /// <summary>The targets each host file reaches, each in its own project's scope (ADR-0050).</summary>
+    /// <summary>The parse of each module of <paramref name="scope"/>, by module name: the text its variants edit.</summary>
+    private static Dictionary<string, SourceModule> SourcesOf(
+        TrulicWorkspace.AnalysisScope scope, TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot)
+    {
+        var sources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
+        for (var i = 0; i < scope.Modules.Count && i < scope.Uris.Count; i++)
+            if (snapshot.Sources.TryGetValue(scope.Uris[i], out var source))
+                sources.TryAdd(scope.Modules[i].Name, source);
+        return sources;
+    }
+
     private static Dictionary<string, HashSet<string>> ComputeImplToTargets(TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot)
     {
         var map = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);

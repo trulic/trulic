@@ -580,20 +580,20 @@ public static class VariantConstructionAnalyzer
     }
 
     /// <summary>The module with <paramref name="call"/> replaced: in code, as
-    /// <see cref="Mutation.MutationRewriter"/> replaces a mutation site, or in
+    /// <see cref="AstSplice"/> replaces a node, or in
     /// the other positions <see cref="RootNodes"/> reads: a verify row, a
     /// <c>forall</c>'s <c>where</c>, a transition's source pattern or fact
     /// head, an example, a field's default and a tag's argument. Null where
     /// it is in none.</summary>
     private static ModuleDecl? ReplaceIn(ModuleDecl module, CallExpr call, ConstructExpr brace)
     {
-        if (Mutation.MutationRewriter.ReplaceInModule(module, call, brace) is { } inCode)
+        if (AstSplice.ReplaceInModule(module, call, brace) is { } inCode)
             return inCode;
         AstNode? Swap(AstNode? node)
         {
             if (node is null)
                 return null;
-            var replaced = Mutation.MutationRewriter.Replace(node, call, brace);
+            var replaced = AstSplice.Replace(node, call, brace);
             return ReferenceEquals(node, replaced) ? null : replaced;
         }
         FieldAssignment? Value(FieldAssignment field) =>

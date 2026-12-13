@@ -98,9 +98,8 @@ public class IncrementalLogicHashTests
     [Fact]
     public void IncrementalHash_MatchesFullTargetAndSpecifiedHashes_AcrossMultiModuleMutations()
     {
-        var shared = TrulicParser.Parse(SharedSource);
-        var app = TrulicParser.Parse(AppSource);
-        var baseline = new[] { shared, app };
+        var sources = new[] { SourceModule.Parse(SharedSource), SourceModule.Parse(AppSource) };
+        var baseline = sources.Select(source => source.Module).ToArray();
         var hashState = LogicHasher.CreateBaselineHashState(baseline);
         var selectedSubjects = new[]
         {
@@ -113,7 +112,7 @@ public class IncrementalLogicHashTests
         var checkedCount = 0;
         for (var modIdx = 0; modIdx < baseline.Length; modIdx++)
         {
-            var variants = MutationVariantGenerator.Generate(baseline[modIdx], baseline);
+            var variants = MutationVariantGenerator.Generate(baseline[modIdx], baseline, sources[modIdx]);
             Assert.NotEmpty(variants);
             foreach (var variant in variants)
             {
@@ -143,7 +142,7 @@ public class IncrementalLogicHashTests
     [Fact]
     public void IncrementalHash_MatchesFullHashes_WhenAMutationMovesTheRejectionsAShapeDeclares()
     {
-        var module = TrulicParser.Parse("""
+        var source = SourceModule.Parse("""
             module FastParity.Box
 
             shape Box {
@@ -164,9 +163,10 @@ public class IncrementalLogicHashTests
               return Box { A: a, B: b };
             }
             """);
+        var module = source.Module;
         Assert.Empty(ErrorSignature(SemanticAnalyzer.Analyze([module]).Diagnostics));
 
-        var shapeVariants = MutationVariantGenerator.Generate(module, [module])
+        var shapeVariants = MutationVariantGenerator.Generate(source)
             .Where(variant => variant.TargetFqn == "FastParity.Box.Box")
             .ToList();
         Assert.NotEmpty(shapeVariants);

@@ -162,7 +162,7 @@ internal abstract record MutationEditedPart
                 var counterpart = AstClone.Correspondence(written, parse)
                     .FirstOrDefault(pair => ReferenceEquals(pair.Node, Target)).Copy
                     ?? throw new InvalidOperationException("The edited node is not in the new parse.");
-                var put = MutationRewriter.ReplaceInDeclaration(declaration, place, counterpart);
+                var put = AstSplice.ReplaceInDeclaration(declaration, place, counterpart);
                 return ReferenceEquals(put, declaration)
                     ? throw new InvalidOperationException("The edited node is not in the mutated declaration.")
                     : put;

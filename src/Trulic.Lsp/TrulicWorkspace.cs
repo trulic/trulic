@@ -605,6 +605,7 @@ public sealed class TrulicWorkspace
     private IReadOnlyList<ModuleDecl> _analyzedModules = [];
     private Dictionary<string, AnalysisScope> _projectScopes = new(StringComparer.Ordinal);
     private IReadOnlyList<string> _analyzedUris = [];
+    private IReadOnlyDictionary<string, SourceModule> _analyzedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
     private IReadOnlySet<string> _readOnlyUris = new HashSet<string>(StringComparer.Ordinal);
 
     internal sealed record WorkspaceAnalysisSnapshot(
@@ -616,6 +617,10 @@ public sealed class TrulicWorkspace
     {
         /// <summary>The module files of referenced projects, which the server reads and does not measure.</summary>
         public IReadOnlySet<string> ReadOnlyUris { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>The parse each analyzed module came from, by URI: the text a mutation variant edits.</summary>
+        public IReadOnlyDictionary<string, SourceModule> Sources { get; init; } =
+            new Dictionary<string, SourceModule>(StringComparer.Ordinal);
 
         /// <summary>The scope of each module an owned project analyzed, by module name.</summary>
         public IReadOnlyDictionary<string, AnalysisScope> ProjectScopes { get; init; } =
@@ -660,7 +665,7 @@ public sealed class TrulicWorkspace
                 _projectConfig,
                 _analyzedModules,
                 _analyzedUris,
-                diags) { ReadOnlyUris = _readOnlyUris, ProjectScopes = _projectScopes };
+                diags) { ReadOnlyUris = _readOnlyUris, ProjectScopes = _projectScopes, Sources = _analyzedSources };
         }
     }
 
@@ -741,6 +746,7 @@ public sealed class TrulicWorkspace
         {
             _analyzedModules = [];
             _analyzedUris = [];
+            _analyzedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
             return;
         }
         var moduleUris = _documents.Where(d => d.Value.Module is not null).Select(d => d.Key).ToList();
@@ -750,6 +756,8 @@ public sealed class TrulicWorkspace
         var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
         _analyzedModules = analysisResult.Modules;
         _analyzedUris = moduleUris;
+        _analyzedSources = _documents.Where(d => d.Value.Source is not null)
+            .ToDictionary(d => d.Key, d => d.Value.Source!, StringComparer.Ordinal);
         var hir = analysisResult.Hir;
         var hirByUri = new Dictionary<string, (IReadOnlyList<BoundModule>, int)>(StringComparer.Ordinal);
         for (var i = 0; i < moduleUris.Count && i < hir.Count; i++)
@@ -868,6 +876,7 @@ public sealed class TrulicWorkspace
         List<ProjectFile> FilesOf(TrulicRoot project) =>
             byProject.TryGetValue(project.Directory, out var files) ? files : [];
 
+        var analyzedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
         var ownModules = new List<(ModuleDecl Module, string Uri)>();
         var readModules = new List<(ModuleDecl Module, string Uri)>();
         var scopes = new Dictionary<string, AnalysisScope>(StringComparer.Ordinal);
@@ -928,6 +937,7 @@ public sealed class TrulicWorkspace
             {
                 var (uri, state, path) = run[i];
                 var isOwn = i < ownCount;
+                analyzedSources[uri] = state.Source!;
                 // A module of another owned project takes its findings from that project's own analysis.
                 if (!isOwn && (updated.ContainsKey(uri) || set.ProjectAt(path) is not { } holder || set.Owns(holder)))
                     continue;
@@ -957,6 +967,7 @@ public sealed class TrulicWorkspace
         _analyzedUris = [.. ownModules.Select(m => m.Uri), .. readModules.Select(m => m.Uri)];
         _readOnlyUris = readModules.Select(m => m.Uri).ToHashSet(StringComparer.Ordinal);
         _projectScopes = scopes;
+        _analyzedSources = analyzedSources;
     }
 
     private static string NameAt(AnalysisResult analysis, List<ModuleDecl> modules, int i) =>

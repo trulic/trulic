@@ -670,7 +670,11 @@ internal sealed class MutationRunner : IMutationRunner
         var all = new List<(int ModuleIndex, MutationVariant Variant)>();
         for (var m = 0; m < baseline.Modules.Count; m++)
         {
-            var variants = MutationRatchet.InRunOrder(_variantSource.VariantsOf(baseline.Modules[m], baseline.Modules, baseline.SourceOf(baseline.Modules[m])));
+            // A variant is an edit of the module's text (ADR 0051), so every module the run mutates has its parse.
+            var source = baseline.SourceOf(baseline.Modules[m])
+                ?? throw new InvalidOperationException(
+                    $"The mutation baseline holds no text for module '{baseline.Modules[m].Name}', so no variant of it can be written.");
+            var variants = MutationRatchet.InRunOrder(_variantSource.VariantsOf(baseline.Modules[m], baseline.Modules, source));
             for (var i = 0; i < variants.Count; i++)
             {
                 if (options.TargetFqn is not null

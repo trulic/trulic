@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.Verification.Internal;
 
@@ -15,12 +16,14 @@ namespace Trulic.Verification.Mutation;
 internal static class EvaluatedMutationBaseline
 {
     /// <summary>Runs every row of the modules in <paramref name="runModuleNames"/> on an evaluator over
-    /// <paramref name="analysis"/>, and builds the baseline from their results and the evaluator's branch tables.
+    /// <paramref name="analysis"/>, and builds the baseline from their results, the evaluator's branch tables and
+    /// <paramref name="sources"/>, the parse of each module by name.
     /// Returns null, with the reason in <paramref name="refusal"/>, when the evaluator cannot lower the program or
     /// refuses a row: the baseline then runs as compiled C#.</summary>
     public static Result<MutationBaseline, MutationBaselineRejection>? Capture(
         AnalysisResult analysis,
         IReadOnlyList<string> modulePaths,
+        IReadOnlyDictionary<string, SourceModule> sources,
         IReadOnlySet<string> runModuleNames,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         string? configDirectory,
@@ -61,6 +64,7 @@ internal static class EvaluatedMutationBaseline
             Modules = analysis.Modules,
             ModulePaths = modulePaths,
             BranchTables = evaluator.BranchTables,
+            Sources = sources,
         };
         return MutationBaseline.From(run, config, configDirectory, skipFailedDeclarations: true);
     }

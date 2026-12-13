@@ -1,6 +1,5 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Mutation;
 
 namespace Trulic.Compiler.Docs;
 
@@ -120,7 +119,7 @@ internal sealed class DocTaggedFields
         {
             var redacted = Redact(child, protectedArguments);
             if (ReferenceEquals(child, redacted)) continue;
-            var updated = MutationRewriter.Replace(node, child, redacted);
+            var updated = AstSplice.Replace(node, child, redacted);
             // An unsupported replacement edge must redact the composite it cannot safely rebuild.
             if (ReferenceEquals(updated, node))
                 return node is FieldAssignment field

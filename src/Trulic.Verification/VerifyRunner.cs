@@ -119,6 +119,7 @@ public static class VerifyRunner
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var parsedModules = new List<ModuleDecl>();
         var parsedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
+        var parsedInOrder = new List<SourceModule>();
         var modulePaths = new List<string>();
         var absolutePaths = new List<string>();
 
@@ -187,7 +188,7 @@ public static class VerifyRunner
             if (module is not null)
             {
                 parsedModules.Add(module);
-                parsedSources.TryAdd(module.Name, source!);
+                parsedInOrder.Add(source!);
                 modulePaths.Add(path);
                 absolutePaths.Add(Path.GetFullPath(path));
             }
@@ -209,6 +210,9 @@ public static class VerifyRunner
             for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
                 if (ReferenceOf(absolutePaths[i]) is null)
                     moduleFiles[parsedModules[i].Name] = modulePaths[i];
+            // By the name the analysis gives, which a folder-named project derives from the file's place.
+            for (var i = 0; i < parsedModules.Count && i < parsedInOrder.Count; i++)
+                parsedSources.TryAdd(parsedModules[i].Name, parsedInOrder[i]);
             if (projects is not null)
                 config = projects.WithReferencePrefixes(config, parsedModules, absolutePaths);
             AddAttributedDiagnostics(analysis.ModuleDiagnostics);

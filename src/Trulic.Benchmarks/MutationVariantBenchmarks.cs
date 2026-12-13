@@ -23,6 +23,7 @@ public class MutationVariantBenchmarks
     private string _tempDir = null!;
     private string[] _paths = null!;
     private IReadOnlyList<ModuleDecl> _baselineModules = null!;
+    private IReadOnlyList<SourceModule> _baselineSources = null!;
     private IReadOnlyList<ModuleDecl> _variantModules = null!;
     private MetadataReference[] _references = null!;
     private GeneratorVariantSource _variantSource = null!;
@@ -44,8 +45,8 @@ public class MutationVariantBenchmarks
             WriteSource("app-variant.trulic", AppVariantSource),
         };
 
-        _baselineModules = AnalyzeClean(_paths, "baseline");
-        _variantModules = AnalyzeClean(variantPaths, "variant");
+        (_baselineModules, _baselineSources) = AnalyzeClean(_paths, "baseline");
+        (_variantModules, _) = AnalyzeClean(variantPaths, "variant");
         _references = VerificationPipeline.BuildReferences();
         _variantSource = new GeneratorVariantSource();
 
@@ -110,10 +111,10 @@ public class MutationVariantBenchmarks
     private int CountVariants()
     {
         var total = 0;
-        foreach (var module in _baselineModules)
+        for (var i = 0; i < _baselineModules.Count; i++)
         {
             var variants = (System.Collections.IEnumerable)VariantsOfMethod.Invoke(
-                _variantSource, [module, _baselineModules, null])!;
+                _variantSource, [_baselineModules[i], _baselineModules, _baselineSources[i]])!;
             total += variants.Cast<object>().Count();
         }
         return total;
@@ -129,12 +130,13 @@ public class MutationVariantBenchmarks
     /// <summary>Parse + analyze once (the [GlobalSetup] contract: benchmarks
     /// measure their own stage, not the front end), failing loudly on any
     /// error — an analysis-rejected corpus is one production never executes.</summary>
-    private static IReadOnlyList<ModuleDecl> AnalyzeClean(IReadOnlyList<string> paths, string corpus)
+    private static (IReadOnlyList<ModuleDecl> Analyzed, IReadOnlyList<SourceModule> Parsed) AnalyzeClean(
+        IReadOnlyList<string> paths, string corpus)
     {
-        var parsed = new List<ModuleDecl>();
+        var parsed = new List<SourceModule>();
         foreach (var path in paths)
         {
-            var (module, diagnostics) = TrulicParser.TryParse(File.ReadAllText(path));
+            var (module, diagnostics) = SourceModule.TryParse(File.ReadAllText(path));
             if (module is null || diagnostics.Any(d => d.Severity == TrulicDiagnosticSeverity.Error))
                 throw new InvalidOperationException(
                     $"Benchmark corpus '{corpus}' failed to parse: {path}");
@@ -142,7 +144,7 @@ public class MutationVariantBenchmarks
         }
 
         var analysis = SemanticAnalyzer.Analyze(
-            parsed, config: null, paths.Select(Path.GetFullPath).ToList(), configDirectory: null);
+            parsed.Select(source => source.Module).ToList(), config: null, paths.Select(Path.GetFullPath).ToList(), configDirectory: null);
         var errors = analysis.Diagnostics
             .Where(d => d.Severity == TrulicDiagnosticSeverity.Error)
             .Select(d => $"{d.Code}: {d.Message}")
@@ -150,7 +152,7 @@ public class MutationVariantBenchmarks
         if (errors.Count > 0)
             throw new InvalidOperationException(
                 $"Benchmark corpus '{corpus}' is not analysis-clean:\n" + string.Join("\n", errors));
-        return analysis.Modules;
+        return (analysis.Modules, parsed);
     }
 
     private static void AssertExecuted(ExecutionStage.RunFragment fragment, string corpus)

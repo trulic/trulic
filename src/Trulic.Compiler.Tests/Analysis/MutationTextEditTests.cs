@@ -8,8 +8,8 @@ using Trulic.Compiler.Tests.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
-/// <summary>Operator swaps written as edits of the module's text (ADR 0051): the edited text parses to the module
-/// that rewriting the Ast gives, and the variant keeps its identity.</summary>
+/// <summary>Mutation variants written as edits of the module's text (ADR 0051): the edit changes the written tokens,
+/// the edited text parses, and the variant keeps its identity.</summary>
 public class MutationTextEditTests
 {
     [Fact]
@@ -36,7 +36,7 @@ public class MutationTextEditTests
 
         var variants = MutationVariantGenerator.Generate(source.Module, [source.Module], source)
             .Select(variant => $"{variant.Op} {variant.Original} -> {variant.Replacement}: "
-                + (variant.Edit is { } edit ? Changed(text, edit.Text) : "(Ast)"))
+                + (variant.Edit is { } edit ? Changed(text, edit.Text) : "(no edit)"))
             .ToList();
 
         Assert.Equal(
@@ -59,12 +59,65 @@ public class MutationTextEditTests
     }
 
     [Fact]
-    public void A_text_edit_variant_parses_to_the_module_the_Ast_rewrite_gives_over_the_corpus()
+    public void An_edit_of_a_clause_a_shape_adds_to_its_unions_arrows_reaches_each_arrow_with_a_node_of_its_own()
+    {
+        const string text = """
+            module Probe.Decorated
+
+            error OrderError {
+              WrongAmount
+            }
+
+            union OrderStatus {
+              Draft
+              Held
+              Paid
+
+              transitions {
+                init Draft
+                Pay {
+                  Draft => Paid
+                  Held => Paid
+                }
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Integer
+
+              transitions on Status {
+                Pay(amount: Integer)
+                  check amount == Total rejects OrderError.WrongAmount
+              }
+            }
+            """;
+        var source = SourceModule.Parse(text);
+        var module = Assert.Single(SemanticAnalyzer.Analyze([source.Module]).Modules);
+
+        var variant = Assert.Single(MutationVariantGenerator.Generate(module, [module], source),
+            v => v.TargetFqn == "Probe.Decorated.Order" && v.Original == "==");
+        Assert.Contains("check amount != Total", variant.Edit!.Text, StringComparison.Ordinal);
+
+        var order = Assert.IsType<ShapeDecl>(variant.Module.Declarations.Single(d => d is ShapeDecl));
+        var conditions = order.Transitions!.Entries.Single(e => e.Name == "Pay").Arrows
+            .SelectMany(arrow => arrow.Checks).Select(check => Assert.IsType<BinaryExpr>(check.Condition)).ToList();
+        Assert.Equal(["!=", "!="], conditions.Select(condition => condition.Operator));
+        Assert.False(ReferenceEquals(conditions[0], conditions[1]));
+        // The union's own graph is not edited.
+        Assert.Same(module.Declarations.Single(d => d is UnionDecl), variant.Module.Declarations.Single(d => d is UnionDecl));
+    }
+
+    /// <summary>Each variant over the corpus is a text edit that parses, and its module differs from the original in
+    /// the edited declaration alone. The variants the generator lists without the text name the same mutations, so
+    /// a reader of the identities alone, such as the editor placing a survivor, sees the variants the build runs. The
+    /// edits first matched the Ast rewrites they replace, node for node, over this corpus (#1651).</summary>
+    [Fact]
+    public void A_variant_is_a_text_edit_that_changes_its_declaration_alone_over_the_corpus()
     {
         var failures = new List<string>();
         var edits = Enum.GetValues<MutationOp>().ToDictionary(op => op, _ => 0);
         var parenthesized = 0;
-        var rewrites = new List<string>();
         foreach (var (name, sources) in Programs())
         {
             // The generator reads the modules the analysis gives, as the build's mutation step does.
@@ -74,35 +127,34 @@ public class MutationTextEditTests
             for (var m = 0; m < modules.Count; m++)
             {
                 var module = modules[m];
-                var rewritten = MutationVariantGenerator.Generate(module, modules);
+                var listed = MutationVariantGenerator.Generate(module, modules);
                 var edited = MutationVariantGenerator.Generate(module, modules, sources[m]);
-                if (rewritten.Count != edited.Count)
+                if (listed.Count != edited.Count)
                 {
-                    failures.Add($"{name} {module.Name}: {edited.Count} variants with the text, {rewritten.Count} without");
+                    failures.Add($"{name} {module.Name}: {edited.Count} variants with the text, {listed.Count} without");
                     continue;
                 }
                 for (var i = 0; i < edited.Count; i++)
                 {
-                    var (expected, actual) = (rewritten[i], edited[i]);
-                    var at = $"{name} {module.Name}: {actual.Op} {actual.Original} -> {actual.Replacement} at {actual.Location.Line}:{actual.Location.Column}";
-                    if (Identity(expected) != Identity(actual))
-                        failures.Add($"{at}: identity {Identity(actual)}, expected {Identity(expected)}");
-                    if (actual.Edit is not { } edit)
+                    var (named, variant) = (listed[i], edited[i]);
+                    var at = $"{name} {module.Name}: {variant.Op} {variant.Original} -> {variant.Replacement} at {variant.Location.Line}:{variant.Location.Column}";
+                    if (Identity(named) != Identity(variant))
+                        failures.Add($"{at}: identity {Identity(variant)}, listed {Identity(named)}");
+                    if (named.Edit is not null || variant.Edit is not { } edit)
                     {
-                        rewrites.Add(at);
+                        failures.Add($"{at}: not a text edit");
                         continue;
                     }
-                    edits[actual.Op]++;
+                    edits[variant.Op]++;
                     if (edit.Changes.Count > 1)
                         parenthesized++;
-                    if (Difference(expected.Module, actual.Module, module) is { } difference)
+                    if (Difference(variant.Module, module, edit.Declaration) is { } difference)
                         failures.Add($"{at}: {difference}");
                 }
             }
         }
 
         Assert.True(failures.Count == 0, $"{failures.Count} failures:\n" + string.Join("\n", failures.Take(60)));
-        Assert.True(rewrites.Count == 0, $"{rewrites.Count} variants rewrite the Ast:\n" + string.Join("\n", rewrites.Take(60)));
         Assert.All(Enum.GetValues<MutationOp>(), op => Assert.True(edits[op] > 0, $"no {op} edit in the corpus"));
         Assert.True(edits.Values.Sum() > 1000, $"only {edits.Values.Sum()} text edits");
         Assert.True(parenthesized > 0, "no edit that adds parentheses");
@@ -135,25 +187,26 @@ public class MutationTextEditTests
     private static string Identity(MutationVariant v) =>
         $"{v.TargetFqn}|{v.Op}|{v.Location}|{v.End}|{v.Original}|{v.Replacement}|{v.SubjectKind}|{v.RemovedOperand}|{v.RemovedConnective}";
 
-    // The edited declaration compares by structure, without places; every other declaration stays the original's.
-    private static string? Difference(ModuleDecl expected, ModuleDecl actual, ModuleDecl original)
+    // The edited declaration differs from the original's in structure, not only in places; every other declaration
+    // stays the original's.
+    private static string? Difference(ModuleDecl variant, ModuleDecl original, AstNode edited)
     {
-        if (expected.Declarations.Count != actual.Declarations.Count)
-            return $"{actual.Declarations.Count} declarations, expected {expected.Declarations.Count}";
-        for (var k = 0; k < actual.Declarations.Count; k++)
+        if (variant.Declarations.Count != original.Declarations.Count)
+            return $"{variant.Declarations.Count} declarations, the original has {original.Declarations.Count}";
+        for (var k = 0; k < variant.Declarations.Count; k++)
         {
-            var kept = ReferenceEquals(actual.Declarations[k], original.Declarations[k]);
-            if (kept != ReferenceEquals(expected.Declarations[k], original.Declarations[k]))
-                return $"declaration {k} is {(kept ? "kept" : "edited")}, unlike the Ast rewrite";
-            if (!kept && Structure(expected.Declarations[k], actual.Declarations[k], $"declaration {k}") is { } difference)
-                return difference;
+            var kept = ReferenceEquals(variant.Declarations[k], original.Declarations[k]);
+            if (kept == ReferenceEquals(original.Declarations[k], edited))
+                return $"declaration {k} is {(kept ? "kept" : "edited")}";
+            if (!kept && Structure(original.Declarations[k], variant.Declarations[k], $"declaration {k}") is null)
+                return $"declaration {k} reads as the original";
         }
         return null;
     }
 
     private static string? Structure(object? expected, object? actual, string path)
     {
-        // A place compares as no difference, also where a node the Ast rewrite built has none.
+        // A place compares as no difference, also where one side has none.
         if (expected is SourceLocation or NameSpan || actual is SourceLocation or NameSpan)
             return null;
         if (expected is null || actual is null)
