@@ -62,6 +62,72 @@ internal static class TransitionPatterns
     public static IReadOnlyList<IdentifierExpr> BindersAt(TransitionEntry entry, TransitionArrow arrow) =>
         [.. Binders(entry.HeadPattern), .. SourceBinders(arrow)];
 
+    /// <summary>The names <see cref="BindersAt(TransitionEntry, TransitionArrow)"/> gives for the entry and the arrow
+    /// as written: the binders of a fact's head, then those of the first source that binds.</summary>
+    public static IReadOnlyList<string> BindersAt(Syntax.Views.SyntaxView entry, Syntax.Views.TransitionArrowSyntax arrow) =>
+        [
+            .. entry is Syntax.Views.FactSyntax fact ? BoundNames(fact.HeadPattern) : [],
+            .. arrow.Sources.Select(BoundNames).FirstOrDefault(names => names.Count > 0) ?? [],
+        ];
+
+    /// <summary>The names a written pattern binds, nested binders first, as <see cref="HirReader.ArmBindingIdentifiers(AstNode)"/>
+    /// gives them for the Ast record.</summary>
+    public static IReadOnlyList<string> BoundNames(Syntax.Views.SyntaxView? pattern)
+    {
+        var names = new List<string>();
+        void Walk(Syntax.Views.SyntaxView? node)
+        {
+            switch (node)
+            {
+                case Syntax.Views.NamePatternSyntax { Name: { } name } when name != "_" && HirReader.IsValueName(name):
+                    names.Add(name);
+                    break;
+                case Syntax.Views.NameExpressionSyntax { Name: { } name } when name != "_" && HirReader.IsValueName(name):
+                    names.Add(name);
+                    break;
+                case Syntax.Views.ParenthesizedPatternSyntax parenthesized:
+                    Walk(parenthesized.Pattern);
+                    break;
+                case Syntax.Views.ParenthesizedExpressionSyntax parenthesized:
+                    Walk(parenthesized.Expression);
+                    break;
+                case Syntax.Views.BoundCasePatternSyntax bound:
+                    Walk(bound.Case);
+                    foreach (var argument in bound.Arguments ?? [])
+                        Walk(argument);
+                    foreach (var field in bound.Fields ?? [])
+                        Walk(field.Value);
+                    if (bound.Name is { } binder)
+                        names.Add(binder);
+                    break;
+                case Syntax.Views.SomePatternSyntax some:
+                    Walk(some.Value);
+                    break;
+                case Syntax.Views.SomeExpressionSyntax some:
+                    Walk(some.Value);
+                    break;
+                case Syntax.Views.CasePayloadPatternSyntax payload:
+                    foreach (var argument in payload.Arguments)
+                        Walk(argument);
+                    break;
+                case Syntax.Views.CallExpressionSyntax call:
+                    foreach (var argument in call.Arguments)
+                        Walk(argument);
+                    break;
+                case Syntax.Views.RecordPatternSyntax record:
+                    foreach (var field in record.Fields)
+                        Walk(field.Value);
+                    break;
+                case Syntax.Views.ConstructExpressionSyntax construct:
+                    foreach (var field in construct.Assignments)
+                        Walk(field.Value);
+                    break;
+            }
+        }
+        Walk(pattern);
+        return names;
+    }
+
     public static IEnumerable<IdentifierExpr> AllSourceBinders(TransitionArrow arrow) =>
         arrow.SourcePatterns?.SelectMany(Binders) ?? [];
     public static (string TypeName, TypeRef? Type) HeldBy(

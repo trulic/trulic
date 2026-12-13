@@ -14,6 +14,11 @@ internal static class UnionCases
     public static IReadOnlyList<UnionVariant> Of(UnionDecl union) =>
         union.TypeCases.Count == 0 ? union.Variants : CasesOf.GetValue(union, Build);
 
+    /// <summary>The names of the cases <see cref="Of(UnionDecl)"/> gives for the union written as
+    /// <paramref name="union"/>: its type cases first, then its variants.</summary>
+    public static IReadOnlyList<string> NamesOf(Syntax.Views.UnionDeclarationSyntax union) =>
+        [.. union.TypeCases.Select(type => NameOf(TypeName.Of(type))), .. union.Variants.Select(variant => variant.Name ?? "")];
+
     public static TypeRef? TypeOf(UnionVariant variant) =>
         TypeCases.TryGetValue(variant, out var type) ? type : null;
 

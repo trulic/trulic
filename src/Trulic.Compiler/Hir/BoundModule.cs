@@ -401,6 +401,9 @@ internal sealed partial class BoundModule
     /// node is in no code root.</summary>
     public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(SelfFieldNormalizer.Written(syntax));
 
+    /// <summary>The type <see cref="ModuleAnalysis.BindType(TypeRef)"/> binds the written type <paramref name="type"/> to.</summary>
+    public BoundType? BindWritten(BoundTypeRef type) => Analysis.BindType(type.Written);
+
     /// <summary>The scope at <paramref name="node"/>, as the typing walk last saw it.</summary>
     public BoundScope? ScopeAt(BoundNode node) => ScopeAt(node.Syntax);
 

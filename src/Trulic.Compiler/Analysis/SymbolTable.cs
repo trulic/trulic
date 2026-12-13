@@ -37,6 +37,34 @@ public record SymbolEntry(string Name, AstNode Declaration, string ModuleName)
         _ => false,
     };
 
+    /// <summary>Whether the declaration is a union.</summary>
+    public bool IsUnion => Declaration is UnionDecl;
+
+    /// <summary>Whether the declaration is a type alias.</summary>
+    public bool IsTypeAlias => Declaration is TypeAliasDecl;
+
+    /// <summary>The cases of a union, its type cases first and then its variants; null for any other declaration.</summary>
+    public IReadOnlyList<string>? UnionCaseNames => Declaration is UnionDecl union ? TransitionFacts.StatesOf(union) : null;
+
+    /// <summary>Each rejection that a check of an alias, a shape or an entity names without an owner, in written order,
+    /// with the message of its check; null for any other declaration.</summary>
+    public IReadOnlyList<(string Variant, string? Message)>? OwnRejections => Declaration switch
+    {
+        TypeAliasDecl alias => OwnRejectionsOf(alias.Checks),
+        ShapeDecl shape => OwnRejectionsOf(shape.Checks),
+        EntityDecl entity => OwnRejectionsOf(entity.Checks),
+        _ => null,
+    };
+
+    private static List<(string Variant, string? Message)> OwnRejectionsOf(IReadOnlyList<CheckClause> checks)
+    {
+        var rejections = new List<(string Variant, string? Message)>();
+        foreach (var check in checks)
+            if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form)
+                rejections.Add((form.Variant, AliasRejectionKinds.MessageOf(check)));
+        return rejections;
+    }
+
     private static bool NamesRejection(IReadOnlyList<CheckClause> checks, string name) =>
         checks.Any(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
             && string.Equals(form.Variant, name, StringComparison.Ordinal));

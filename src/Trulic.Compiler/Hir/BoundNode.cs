@@ -32,6 +32,20 @@ internal abstract record BoundNode(AstNode Syntax)
     /// <summary>Whether the author wrote the construct as a name or a dotted name.</summary>
     public bool IsWrittenName => FormName is nameof(IdentifierExpr) or nameof(QualifiedIdentifierExpr);
 
+    /// <summary>The name, or the first part of the dotted name, that the author wrote; null for any other construct.</summary>
+    public string? WrittenHead => Synthesized
+        ? WrittenName ?? (WrittenPath is { Count: > 0 } parts ? parts[0] : null)
+        : Syntax switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr { Parts.Count: > 0 } path => path.Parts[0],
+            _ => null,
+        };
+
+    /// <summary>Whether the author wrote the construct as a name, a member access, a call or an index: the forms that
+    /// a <c>.member</c> can follow.</summary>
+    public bool IsWrittenReceiver => FormName is nameof(IdentifierExpr) or nameof(MemberAccessExpr) or nameof(CallExpr) or nameof(IndexExpr);
+
     /// <summary>The name of the written form, such as <c>CallExpr</c> or <c>Block</c>, as a refusal names a form it
     /// does not read. A synthesized construct names the form it would be written as.</summary>
     public string FormName => Synthesized ? Synthesis.FormNameOf(this) : Syntax.GetType().Name;
@@ -101,6 +115,9 @@ internal sealed class SameSyntax : IEqualityComparer<BoundNode>
 internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode(Syntax)
 {
     public TypeRef Written => (TypeRef)Syntax;
+
+    /// <summary>The name as written, with its dots and without its type arguments.</summary>
+    public string WrittenName => Written.Name;
 
     public string Spelling => Written.Format();
 

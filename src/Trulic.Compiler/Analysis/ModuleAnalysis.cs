@@ -1739,6 +1739,23 @@ internal sealed class ModuleAnalysis
             ? DeclarationOf(baseType)
             : null;
 
+    /// <summary>The names of the fields of the shape, entity or trait that <see cref="ResolvedDeclarationOf"/> gives,
+    /// in written order; empty for any other type.</summary>
+    public IReadOnlyList<string> FieldNamesOf(BoundType type) => ResolvedDeclarationOf(type)?.Declaration switch
+    {
+        ShapeDecl shape => [.. shape.Fields.Select(field => field.Name)],
+        EntityDecl entity => [.. entity.Fields.Select(field => field.Name)],
+        TraitDecl trait => [.. trait.Fields.Select(field => field.Name)],
+        _ => [],
+    };
+
+    /// <summary>The type that the first parameter of the pure function <paramref name="function"/> binds to here;
+    /// null for a function of another kind or with no parameter.</summary>
+    public BoundType? PureReceiverTypeOf(SymbolEntry function) =>
+        function.Declaration is FunctionDecl { Kind: FunctionKind.Pure, Params.Count: > 0 } pure
+            ? BindType(pure.Params[0].Type)
+            : null;
+
     public IReadOnlyList<BoundTypeDeclaration> AliasDeclarationsOf(TypeRef type) =>
         BindType(type) is { } bound ? AliasDeclarationsOf(bound) : Array.Empty<BoundTypeDeclaration>();
 
