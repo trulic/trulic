@@ -164,6 +164,85 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         await mutation.WorkIdle.WaitAsync(HangGuard.Bound);
     }
 
+    /// <summary>In a workspace, the rows of another member that calls a declaration do not judge it: `trulic compile`
+    /// measures Lib.Gate.Big in Lib, where no row holds 20, so `>` -> `>=` survives there although App's row would
+    /// kill it (ADR-0050).</summary>
+    [Fact]
+    public async Task InAWorkspace_TheRowsOfAnotherMember_DoNotKillAVariant()
+    {
+        var evidence = await MeasureLibGateAsync("return Big(n);");
+
+        Assert.Equal(Policy.LiveEvidenceState.Current, evidence.State);
+        Assert.Equal(1, evidence.Counts!.Variants);
+        Assert.Equal(0, evidence.Counts.ByRow);
+        Assert.Equal(1, evidence.Counts.Survivors);
+    }
+
+    /// <summary>`trulic compile` in Lib measures Lib.Gate.Big although App, which imports it, does not compile.</summary>
+    [Fact]
+    public async Task InAWorkspace_AnErrorInAnotherMember_DoesNotBlockMeasurement()
+    {
+        var evidence = await MeasureLibGateAsync("return \"no\";");
+
+        Assert.Equal(Policy.LiveEvidenceState.Current, evidence.State);
+    }
+
+    /// <summary>A workspace of Lib, whose Lib.Gate.Big has no row at 20, and App, which imports it with
+    /// <paramref name="appBody"/> as the body of a function whose row holds 20; then an edit of Lib's rows.</summary>
+    private async Task<LiveMutationSnapshot> MeasureLibGateAsync(string appBody)
+    {
+        var ws = Path.Combine(_root, "ws");
+        Directory.CreateDirectory(Path.Combine(ws, ".git"));
+        void Write(string relative, string text)
+        {
+            var full = Path.Combine(ws, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, text.ReplaceLineEndings("\n"));
+        }
+        static string Gate(int big) => $$"""
+            module Lib.Gate
+
+            pure Big(n: Integer): Boolean
+              verify "sizes" {
+                ({{big}}) == true
+                (10) == false
+              }
+            {
+              return n > 20;
+            }
+            """;
+        Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Gate.trulic", Gate(30));
+        Write("App/trulic.json", """{ "references": ["../Lib"] }""");
+        Write("App/Orders.trulic", """
+            module App.Orders
+
+            import Lib.Gate
+
+            pure AtTwenty(n: Integer): Boolean
+              verify "edge" {
+                (20) == false
+              }
+            {
+              BODY
+            }
+            """.Replace("BODY", appBody, StringComparison.Ordinal));
+        var workspace = new TrulicWorkspace();
+        TrulicLanguageServer.OpenFolder(workspace, ws);
+        var uri = TrulicWorkspace.PathToUri(Path.Combine(ws, "Lib", "Gate.trulic"));
+        workspace.OpenDocument(uri, Gate(30).ReplaceLineEndings("\n"), version: 1);
+
+        using var mutation = new LiveMutationCoordinator(
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+        mutation.Initialize(workspace);
+        workspace.UpdateDocument(uri, Gate(40).ReplaceLineEndings("\n"), version: 2);
+        mutation.OnWorkspaceChanged(workspace, uri);
+        await AdvanceAndWaitAsync(mutation);
+
+        return mutation.GetLiveEvidence(workspace, "Lib.Gate", "Big");
+    }
+
     [Fact]
     public async Task UnsavedEdit_AndCrossFileCallerRow_UpdateHover_EvaluateTheBaseline_AndExcludeUnrelated()
     {

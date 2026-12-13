@@ -131,12 +131,12 @@ internal sealed class LiveMutationCoordinator : IDisposable
         var hashes = ComputeDeclarationHashes(snapshot);
         var hostStamps = HostSourceStamps.ComputeForModules(snapshot.AnalyzedModules, snapshot.ModuleUris);
         var implToTargets = hostStamps.Count > 0
-            ? ComputeImplToTargets(snapshot.AnalyzedModules, snapshot.ModuleUris, snapshot.RootPath)
+            ? ComputeImplToTargets(snapshot)
             : new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var hostReachable = hostStamps.Count > 0
-            ? ComputeHostReachableModules(snapshot.AnalyzedModules, snapshot.ModuleUris)
+            ? ComputeHostReachableModules(snapshot)
             : new HashSet<string>(StringComparer.Ordinal);
-        var configFingerprint = ComputeConfigFingerprint(snapshot.ProjectConfig);
+        var configFingerprint = ComputeConfigFingerprint(snapshot);
         var closureErrors = ComputeModulesWithClosureErrors(snapshot);
 
         lock (_gate)
@@ -191,7 +191,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             ? MutationStatus.BuildResultsFileStamp(workspace.RootPath)
             : null;
         var configFingerprintAtEvent = captureBuildStamp
-            ? ComputeConfigFingerprint(workspace.ProjectConfig)
+            ? ComputeConfigFingerprint(workspace.ProjectConfig, workspace.GetProjectScopes())
             : null;
 
         List<string>? pathsToCheck = null;
@@ -357,9 +357,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
         if (stored is null)
             return new LiveMutationSnapshot(Policy.LiveEvidenceState.Unmeasured);
 
-        var analyzed = workspace.GetAnalyzedModules();
-        var current = MutationStatus.CurrentHashes(analyzed, target);
-        var currentConfig = ComputeConfigFingerprint(workspace.ProjectConfig);
+        var current = MutationStatus.CurrentHashes(workspace.GetAnalyzedScope(moduleName), target);
+        var currentConfig = ComputeConfigFingerprint(workspace.ProjectConfig, workspace.GetProjectScopes());
         if (current is not var (logic, rows)
             || !string.Equals(stored.LogicHash, logic, StringComparison.Ordinal)
             || !string.Equals(stored.RowsHash, rows, StringComparison.Ordinal)
@@ -419,7 +418,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
 
             var snapshot = targetWorkspace.CaptureAnalysisSnapshot();
             var currentHashes = ComputeDeclarationHashes(snapshot);
-            var configFingerprint = ComputeConfigFingerprint(snapshot.ProjectConfig);
+            var configFingerprint = ComputeConfigFingerprint(snapshot);
             var boundImplFiles = LiveMutationPlanner.BoundImplFilesOf(snapshot.AnalyzedModules, snapshot.ModuleUris);
             var implSetChanged = boundImplFiles.Count != knownImplPaths.Count
                 || boundImplFiles.Any(p => !knownImplPaths.Contains(p));
@@ -433,7 +432,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             {
                 computedHostStamps = HostSourceStamps.ComputeForPaths(boundImplFiles);
                 computedImplToTargets = computedHostStamps.Count > 0
-                    ? ComputeImplToTargets(snapshot.AnalyzedModules, snapshot.ModuleUris, snapshot.RootPath)
+                    ? ComputeImplToTargets(snapshot)
                     : new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
             }
 
@@ -441,7 +440,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             if (checkHostStamps || needInitialSeed || implSetChanged || moduleNamesChanged)
             {
                 computedHostReachable = boundImplFiles.Count > 0
-                    ? ComputeHostReachableModules(snapshot.AnalyzedModules, snapshot.ModuleUris)
+                    ? ComputeHostReachableModules(snapshot)
                     : new HashSet<string>(StringComparer.Ordinal);
             }
 
@@ -596,12 +595,14 @@ internal sealed class LiveMutationCoordinator : IDisposable
 
                     if (changedHostModules.Count > 0)
                     {
-                        var hostModuleAffected = LiveMutationPlanner.AffectedByHostChanges(
-                            snapshot.AnalyzedModules,
-                            snapshot.ModuleUris,
-                            snapshot.RootPath,
-                            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-                            changedHostModules);
+                        var hostModuleAffected = snapshot.Scopes.SelectMany(scope => LiveMutationPlanner.AffectedByHostChanges(
+                                scope.Modules,
+                                scope.Uris,
+                                snapshot.RootPath,
+                                new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                                changedHostModules)
+                            .Where(target => scope.Owned.Contains(ModuleOf(target, scope.Modules))))
+                            .ToHashSet(StringComparer.Ordinal);
                         foreach (var target in hostModuleAffected)
                         {
                             invalidated.Add(target);
@@ -884,12 +885,25 @@ internal sealed class LiveMutationCoordinator : IDisposable
         }
 
         var planStart = Stopwatch.GetTimestamp();
-        var planned = LiveMutationPlanner.Plan(
-            snapshot.AnalyzedModules,
-            snapshot.ModuleUris,
-            snapshot.RootPath,
-            targetsToRun,
-            editedModuleName);
+        // Each target in its own project's scope, as `trulic compile` measures it (ADR-0050): rows of another
+        // member that calls it do not judge it there.
+        var analyzedIndexByName = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < snapshot.AnalyzedModules.Count; i++)
+            analyzedIndexByName.TryAdd(snapshot.AnalyzedModules[i].Name, i);
+        var planned = new List<LiveMutationTarget>();
+        foreach (var group in targetsToRun
+            .GroupBy(target => snapshot.ScopeOf(LiveMutationPlanner.ResolveModuleName(target, analyzedIndexByName)).Key, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal))
+        {
+            var scope = snapshot.ScopeOf(LiveMutationPlanner.ResolveModuleName(group.First(), analyzedIndexByName));
+            planned.AddRange(LiveMutationPlanner.Plan(
+                    scope.Modules,
+                    scope.Uris,
+                    snapshot.RootPath,
+                    group.ToHashSet(StringComparer.Ordinal),
+                    editedModuleName)
+                .Select(target => target with { ScopeKey = scope.Key + "|" + target.ScopeKey }));
+        }
         var planMs = Stopwatch.GetElapsedTime(planStart).TotalMilliseconds;
 
         var plannedByName = planned.ToDictionary(t => t.TargetFqn, StringComparer.Ordinal);
@@ -1026,12 +1040,13 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 }
             }
 
+            var scope = snapshot.ScopeOf(batchTargets[0].ModuleName);
             var request = new LiveMutationBatchRequest(
                 snapshotVersion,
                 snapshot.RootPath,
-                snapshot.ProjectConfig,
-                snapshot.AnalyzedModules,
-                snapshot.ModuleUris,
+                scope.Config,
+                scope.Modules,
+                scope.Uris,
                 batchTargets,
                 runModuleNames,
                 boundImplFiles,
@@ -1361,19 +1376,30 @@ internal sealed class LiveMutationCoordinator : IDisposable
         return false;
     }
 
-    private static Dictionary<string, HashSet<string>> ComputeImplToTargets(
-        IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<string> modulePaths,
-        string? configDirectory)
+    /// <summary>The targets each host file reaches, each in its own project's scope (ADR-0050).</summary>
+    private static Dictionary<string, HashSet<string>> ComputeImplToTargets(TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot)
     {
         var map = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var scope in snapshot.Scopes)
+            ComputeImplToTargets(scope.Modules, scope.Uris, snapshot.RootPath, scope.Owned, map);
+        return map;
+    }
+
+    private static void ComputeImplToTargets(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        string? configDirectory,
+        IReadOnlySet<string> owned,
+        Dictionary<string, HashSet<string>> map)
+    {
         if (modules.Count == 0 || !modules.Any(m => m.ImplPaths.Count > 0))
-            return map;
+            return;
 
         var absolutePaths = modulePaths.Select(VerificationPipeline.ResolveSourcePath).ToList();
         var hostNames = MutationScope.HostNamesOf(modules, modulePaths);
         for (var i = 0; i < modules.Count; i++)
         {
+            if (!owned.Contains(modules[i].Name)) continue;
             var scope = MutationScope.Of(modules, modulePaths, absolutePaths, configDirectory, i, hostNames);
             var implFiles = LiveMutationPlanner.BoundImplFilesOf(scope.Modules, scope.ModulePaths);
             if (implFiles.Count == 0) continue;
@@ -1390,7 +1416,15 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 }
             }
         }
-        return map;
+    }
+
+    /// <summary>The modules a host file reaches, each in its own project's scope (ADR-0050).</summary>
+    private static HashSet<string> ComputeHostReachableModules(TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot)
+    {
+        var reachable = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var scope in snapshot.Scopes)
+            reachable.UnionWith(ComputeHostReachableModules(scope.Modules, scope.Uris).Where(scope.Owned.Contains));
+        return reachable;
     }
 
     private static HashSet<string> ComputeHostReachableModules(
@@ -1446,20 +1480,30 @@ internal sealed class LiveMutationCoordinator : IDisposable
     };
 
     /// <summary>The hashes of each declaration the editor measures: every declaration but those of a referenced
-    /// project's modules, which the server reads and does not measure (ADR-0050).</summary>
+    /// project's modules, which the server reads and does not measure (ADR-0050). Each is hashed in its own
+    /// project's scope, as <c>trulic compile</c> measures it.</summary>
     private static Dictionary<string, (string Logic, string Rows)> ComputeDeclarationHashes(
         TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot)
     {
         var modules = snapshot.AnalyzedModules;
-        var current = MutationStatus.CurrentHashes(modules);
-        var readOnly = new HashSet<string>(StringComparer.Ordinal);
+        var measured = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         for (var i = 0; i < modules.Count && i < snapshot.ModuleUris.Count; i++)
+        {
             if (snapshot.ReadOnlyUris.Contains(snapshot.ModuleUris[i]))
-                readOnly.Add(modules[i].Name);
-        var map = new Dictionary<string, (string, string)>(current.Count, StringComparer.Ordinal);
-        foreach (var (target, entry) in current)
-            if (readOnly.Count == 0 || !readOnly.Contains(ModuleOf(target, modules)))
-                map[target] = (entry.Logic, entry.Rows);
+                continue;
+            var key = snapshot.ScopeOf(modules[i].Name).Key;
+            if (!measured.TryGetValue(key, out var names))
+                measured[key] = names = new HashSet<string>(StringComparer.Ordinal);
+            names.Add(modules[i].Name);
+        }
+        var map = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
+        foreach (var (key, names) in measured)
+        {
+            var scope = snapshot.ScopeOf(names.First());
+            foreach (var (target, entry) in MutationStatus.CurrentHashes(scope.Modules))
+                if (names.Contains(ModuleOf(target, scope.Modules)))
+                    map[target] = (entry.Logic, entry.Rows);
+        }
         return map;
     }
 
@@ -1472,6 +1516,24 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 && target.StartsWith(module.Name, StringComparison.Ordinal) && target[module.Name.Length] == '.')
                 best = module.Name;
         return best;
+    }
+
+    private static string ComputeConfigFingerprint(TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot) =>
+        ComputeConfigFingerprint(snapshot.ProjectConfig, TrulicWorkspace.DistinctScopes(snapshot.ProjectScopes));
+
+    /// <summary>The settings of the folder the server opened and, in a workspace or a project with references, each
+    /// owned project's settings and modules (ADR-0050): a module that moves to another project, or a project whose
+    /// settings change, measures again.</summary>
+    private static string ComputeConfigFingerprint(TrulicProjectConfig? config, IReadOnlyList<TrulicWorkspace.AnalysisScope> projects)
+    {
+        if (projects.Count == 0) return ComputeConfigFingerprint(config);
+        var text = new System.Text.StringBuilder(ComputeConfigFingerprint(config));
+        foreach (var project in projects)
+        {
+            text.Append('#').Append(project.Key).Append('=').Append(ComputeConfigFingerprint(project.Config)).Append(':')
+                .AppendJoin(",", project.Owned.Order(StringComparer.Ordinal));
+        }
+        return text.ToString();
     }
 
     private static string ComputeConfigFingerprint(TrulicProjectConfig? config)
@@ -1500,22 +1562,33 @@ internal sealed class LiveMutationCoordinator : IDisposable
         return null;
     }
 
+    /// <summary>The modules whose closure holds an error, each in its own project's scope (ADR-0050): an error in a
+    /// member that imports a reference does not block the reference's own project.</summary>
     private static HashSet<string> ComputeModulesWithClosureErrors(
         TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot)
     {
         var errored = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var scope in snapshot.Scopes)
+            errored.UnionWith(ComputeModulesWithClosureErrors(snapshot, scope).Where(scope.Owned.Contains));
+        return errored;
+    }
+
+    private static HashSet<string> ComputeModulesWithClosureErrors(
+        TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot, TrulicWorkspace.AnalysisScope scope)
+    {
+        var errored = new HashSet<string>(StringComparer.Ordinal);
         var moduleNames = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < snapshot.AnalyzedModules.Count && i < snapshot.ModuleUris.Count; i++)
+        for (var i = 0; i < scope.Modules.Count && i < scope.Uris.Count; i++)
         {
-            var module = snapshot.AnalyzedModules[i];
-            var uri = snapshot.ModuleUris[i];
+            var module = scope.Modules[i];
+            var uri = scope.Uris[i];
             moduleNames.Add(module.Name);
 
             if (snapshot.DiagnosticsByUri.TryGetValue(uri, out var diags) && diags.Count > 0)
             {
-                var effective = snapshot.ProjectConfig is null
+                var effective = scope.Config is null
                     ? diags
-                    : TrulicProjectConfigLoader.ApplyOverrides(diags, snapshot.ProjectConfig);
+                    : TrulicProjectConfigLoader.ApplyOverrides(diags, scope.Config);
                 if (effective.Any(d =>
                     d.Severity == DiagnosticSeverity.Error
                     && d.Code != DiagnosticCodes.UntakenOutcome))
@@ -1529,7 +1602,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
         do
         {
             added = false;
-            foreach (var module in snapshot.AnalyzedModules)
+            foreach (var module in scope.Modules)
             {
                 if (errored.Contains(module.Name))
                 {

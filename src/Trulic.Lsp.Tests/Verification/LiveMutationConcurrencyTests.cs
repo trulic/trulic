@@ -106,6 +106,68 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
     }
 
     [Fact]
+    public async Task InAWorkspace_ADeclarationIsMeasuredInItsOwnProject_AsTrulicCompileMeasuresIt()
+    {
+        // App.Orders.Total calls Lib.Money.Add. `trulic compile` measures Add in Lib, where Total's rows do not judge it.
+        var ws = Path.Combine(_root, "ws");
+        Directory.CreateDirectory(Path.Combine(ws, ".git"));
+        void Write(string relative, string text)
+        {
+            var full = Path.Combine(ws, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, text);
+        }
+        static string Money(int one) => $$"""
+            module Lib.Money
+
+            pure Add(a: Integer, b: Integer): Integer
+              verify "adds" {
+                ({{one}}, 2) == {{one + 2}}
+              }
+            {
+              return a + b;
+            }
+            """;
+        Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Money.trulic", Money(1));
+        Write("App/trulic.json", """{ "references": ["../Lib"] }""");
+        Write("App/Orders.trulic", """
+            module App.Orders
+
+            import Lib.Money
+
+            pure Total(a: Integer, b: Integer): Integer
+              verify "adds" {
+                (1, 2) == 3
+              }
+            {
+              return Add(a, b);
+            }
+            """);
+        var workspace = new TrulicWorkspace();
+        TrulicLanguageServer.OpenFolder(workspace, ws);
+        var uri = TrulicWorkspace.PathToUri(Path.Combine(ws, "Lib", "Money.trulic"));
+        workspace.OpenDocument(uri, Money(1));
+
+        using var fake = new GatedFakeExecutor(honorCancellation: true);
+        using var coordinator = new LiveMutationCoordinator(fake, _time, TimeSpan.FromMilliseconds(100), maxWorkers: 1);
+        coordinator.Initialize(workspace);
+        workspace.UpdateDocument(uri, Money(4), version: 2);
+        coordinator.OnWorkspaceChanged(workspace, uri);
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+
+        var call = await fake.WaitForCallAsync(0);
+        Assert.Equal(["Lib.Money.Add"], call.Request.Targets.Select(t => t.TargetFqn));
+        Assert.Equal(["Lib.Money"], call.Request.AllModules.Select(m => m.Name));
+        Assert.DoesNotContain("App.Orders", call.Request.RunModuleNames);
+        call.Release(new DocMutationCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0));
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        Assert.Equal(Policy.LiveEvidenceState.Current, coordinator.GetLiveEvidence(workspace, "Lib.Money", "Add").State);
+    }
+
+    [Fact]
     public async Task SupersededSnapshotResult_IsRejected_AndNegativeControlExposesBypass()
     {
         // First run with the production freshness guard: a late result from snapshot 1
