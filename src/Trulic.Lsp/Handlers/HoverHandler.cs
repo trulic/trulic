@@ -6,8 +6,6 @@ using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax.Views;
-// Hover formats SymbolTable declarations, which are Ast records, and calls Analysis APIs that take them (phase 3 of #1651).
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Handlers;
 
@@ -42,23 +40,21 @@ public static class HoverProvider
         var sourceUri = source is not null && string.Equals(source.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
             ? uri
             : workspace.GetUriForModule(result.Symbol.ModuleName);
-        Func<AstNode, string?> rejectedError = payload => sourceUri is null
-            ? null
-            : workspace.ReadHir(sourceUri, bound => bound.ValueErrorSpelling(payload));
-        var cases = sourceUri is null ? null : workspace.ReadHir(sourceUri, bound => TransitionTargets.EnteredCasesOf(bound.Analysis));
-        var markdown = FormatSymbol(result.Symbol, rejectedError, cases);
+        var bound = sourceUri is null ? null : workspace.ReadHir(sourceUri, static bound => bound);
+        var declaration = DeclaringView(workspace, result.Symbol);
+        var markdown = FormatSymbol(result.Symbol, declaration, bound);
         if (markdown is null)
             return InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
-        if (result.Symbol.Declaration is UnionDecl union && module is not null && IsOnFactGroupHead(module, line, column))
+        if (result.Symbol.IsUnion && module is not null && IsOnFactGroupHead(module, line, column))
             markdown = AppendStatus(markdown,
-                $"Facts: every state takes every variant of `{union.Name}`. A fact has already happened, " +
+                $"Facts: every state takes every variant of `{result.Symbol.Name}`. A fact has already happened, " +
                     "so a state cannot refuse it; a state with no arrow for a variant is `TRULIC2029`.");
 
-        var parts = states is not null && sourceUri is not null
-            ? StatusParts(result.Symbol.Declaration, sourceUri, states)
+        var parts = states is not null && sourceUri is not null && declaration is not null
+            ? StatusParts(declaration, sourceUri, states)
             : [];
-        if (LogicHasher.DeclName(result.Symbol.Declaration) is { } name)
+        if (result.Symbol.MeasuredName is { } name)
         {
             var measured = MutationStatus.Find(workspace, result.Symbol.ModuleName, name);
             var live = liveMutation?.GetLiveEvidence(workspace, result.Symbol.ModuleName, name, states);
@@ -93,19 +89,9 @@ public static class HoverProvider
         if (token is null || !TemporalMembers.CallNames.Contains(token.Value)) return null;
 
         return workspace.ReadHir(uri, module =>
-        {
-            var analysis = module.Analysis;
-            foreach (var pair in TemporalRejectionSites.Collect(module.Syntax, analysis).Decisions)
-            {
-                var member = pair.Value.Member;
-                if (member.Name != token.Value || pair.Key.Target.End is not { } end
-                    || end.Line != token.EndLine || end.Column != token.EndColumn)
-                    continue;
-                var description = TemporalRejectionSites.Explain(pair.Key, member, analysis);
-                return new HoverResult($"```trulic\n{member.Receiver}{TemporalMembers.Spelling(member)}: {member.Result}\n```\n\n{description}");
-            }
-            return null;
-        });
+            module.TemporalCallEndingAt(token.Value, new SourceLocation(token.EndLine, token.EndColumn)) is var (member, description)
+                ? new HoverResult($"```trulic\n{member.Receiver}{TemporalMembers.Spelling(member)}: {member.Result}\n```\n\n{description}")
+                : null);
     }
 
     private static bool IsOnFactGroupHead(ModuleSyntax module, int line, int column) =>
@@ -127,26 +113,25 @@ public static class HoverProvider
         if (workspace.GetSymbolGraph().FindSymbolAt(uri, line, column) is not { Kind: SymbolKind.Variant } key)
             return null;
         // An alias's, a shape's or an entity's own rejection.
-        var owner = workspace.GetAllModules()
+        var owner = workspace.GetAllSources()
             .Where(m => string.Equals(m.Name, key.Module, StringComparison.Ordinal))
-            .SelectMany(m => m.Declarations)
+            .SelectMany(m => ModuleSyntax.Of(m.Tree)?.Declarations ?? [])
             .Select(d => d switch
             {
-                TypeAliasDecl a => (Name: a.Name, Checks: a.Checks),
-                ShapeDecl s => (Name: s.Name, Checks: s.Checks),
-                EntityDecl e => (Name: e.Name, Checks: e.Checks),
-                _ => ((string Name, IReadOnlyList<CheckClause> Checks)?)null,
+                TypeAliasDeclarationSyntax a => (Name: a.Name, Checks: a.Checks),
+                RecordDeclarationSyntax r => (Name: r.Name, Checks: r.Checks),
+                _ => ((string? Name, IReadOnlyList<CheckClauseSyntax> Checks)?)null,
             })
             .FirstOrDefault(o => o is { } found && string.Equals(found.Name, key.Container, StringComparison.Ordinal));
         var check = owner?.Checks.FirstOrDefault(c =>
-            RejectionForms.Resolve(c.RejectsExpr) is { Owner: null } form
+            RejectionForms.ResolveWritten(c.RejectsExpr) is { Owner: null } form
             && string.Equals(form.Variant, key.Name, StringComparison.Ordinal));
         if (owner is not { } type || check is null)
             return null;
         var sb = new StringBuilder();
         sb.Append("```trulic\n(rejection) ").Append(type.Name).Append('.').AppendLine(key.Name);
         sb.AppendLine("```");
-        sb.Append("Raised when `").Append(TrulicExpressionFormatter.Format(check.Condition))
+        sb.Append("Raised when `").Append(SyntaxSpelling.Spell(check.Condition))
           .Append("` does not hold for a `").Append(type.Name).Append("`.");
         if (AliasRejectionKinds.MessageOf(check) is { } message)
         {
@@ -181,44 +166,56 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    private static string? FormatSymbol(
-        SymbolEntry symbol, Func<AstNode, string?> rejectedError, TransitionTargets.EnteredCases? cases)
+    /// <summary>The written declaration of <paramref name="symbol"/>, in the document that holds it; null for a built-in
+    /// type. A declaration of that document that the view does not place where the symbol table does is a defect, so
+    /// it throws.</summary>
+    private static DeclarationSyntax? DeclaringView(TrulicWorkspace workspace, SymbolEntry symbol)
     {
-        return symbol.Declaration switch
+        if (symbol.IsBuiltIn || workspace.GetAllSources().FirstOrDefault(symbol.IsDeclaredIn) is not { } source)
+            return null;
+        return ModuleSyntax.Of(source.Tree)?.Declarations.FirstOrDefault(d => d.Location == symbol.Location)
+            ?? throw new InvalidOperationException(
+                $"No declaration of the tree of {source.Name} starts at {symbol.Location.Line}:{symbol.Location.Column}, where `{symbol.Name}` is declared.");
+    }
+
+    private static string? FormatSymbol(SymbolEntry symbol, DeclarationSyntax? declaration, BoundModule? declaring)
+    {
+        if (symbol.IsBuiltIn)
+            return $"```trulic\n(built-in) {symbol.Name}\n```";
+        return declaration switch
         {
-            ShapeDecl s => FormatShape(s),
-            EntityDecl e => FormatEntity(e),
-            UnionDecl u => FormatUnion(u, rejectedError, cases),
-            EnumDecl en => FormatEnum(en),
-            ErrorDecl e => FormatError(e),
-            TraitDecl t => FormatTrait(t),
-            TypeAliasDecl a => FormatTypeAlias(a),
-            FunctionDecl f => FormatFunction(f),
-            TagDecl tag => FormatTag(tag),
-            BuiltInMarker b => $"```trulic\n(built-in) {b.TypeName}\n```",
+            ShapeDeclarationSyntax s => FormatShape(s),
+            EntityDeclarationSyntax e => FormatEntity(e),
+            UnionDeclarationSyntax u => FormatUnion(symbol, u, declaring),
+            EnumDeclarationSyntax en => FormatEnum(en),
+            ErrorDeclarationSyntax e => FormatError(e),
+            TraitDeclarationSyntax t => FormatTrait(t),
+            TypeAliasDeclarationSyntax a => FormatTypeAlias(a),
+            FunctionDeclarationSyntax f => FormatFunction(f),
+            TagDeclarationSyntax tag => FormatTag(tag),
             _ => null,
         };
     }
 
-    private static List<string> StatusParts(AstNode declaration, string sourceUri, VerificationStateStore states)
+    private static List<string> StatusParts(DeclarationSyntax declaration, string sourceUri, VerificationStateStore states)
     {
         IReadOnlyList<VerificationResult?> rows;
         IReadOnlyList<VerificationResult?> claims = [];
         switch (declaration)
         {
-            case FunctionDecl fn:
+            case FunctionDeclarationSyntax fn:
                 rows = [.. fn.VerifyBlocks.SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
                     .Select(i => states.TryGet(
-                        sourceUri, VerifyEntryNaming.EntryName(fn.Name, v.Name, i, v.Assertions.Count))))];
+                        sourceUri, VerifyEntryNaming.EntryName(fn.Name ?? "", v.Name ?? "", i, v.Assertions.Count))))];
                 claims = [
                     .. fn.ForallBlocks.Select(f => states.TryGet(
-                        sourceUri, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, f.Name))),
+                        sourceUri, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name ?? "", f.Name ?? ""))),
                 ];
                 break;
-            case TypeAliasDecl alias:
+            case TypeAliasDeclarationSyntax alias:
                 rows = [.. alias.VerifyBlocks.SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
                     .Select(i => states.TryGet(
-                        sourceUri, VerifyEntryNaming.AliasEntryName(alias.Name, v.Name, i, v.Assertions.Count))))];
+                        sourceUri, VerifyEntryNaming.AliasEntryName(alias.Name ?? "", v.Name ?? "", i, v.Assertions.Count))))];
                 break;
             default:
                 return [];
@@ -261,7 +258,7 @@ public static class HoverProvider
             ? $"{markdown}\n---\n{status}\n"
             : $"{markdown}\n{status}\n";
 
-    private static string FormatEntity(EntityDecl e)
+    private static string FormatEntity(EntityDeclarationSyntax e)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\nentity ").Append(e.Name);
@@ -275,14 +272,14 @@ public static class HoverProvider
         sb.AppendLine();
 
         foreach (var field in e.Fields)
-            sb.Append("  ").Append(field.Name).Append(": ").AppendLine(field.Type.Name);
+            sb.Append("  ").Append(field.Name).Append(": ").AppendLine(field.Type?.Name);
 
         sb.Append("```");
         AppendDocComment(sb, e.Doc);
         return sb.ToString();
     }
 
-    private static string FormatShape(ShapeDecl s)
+    private static string FormatShape(ShapeDeclarationSyntax s)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\nshape ").Append(s.Name);
@@ -293,39 +290,49 @@ public static class HoverProvider
         sb.AppendLine();
 
         foreach (var field in s.Fields)
-            sb.Append("  ").Append(field.Name).Append(": ").AppendLine(field.Type.Name);
+            sb.Append("  ").Append(field.Name).Append(": ").AppendLine(field.Type?.Name);
 
         sb.Append("```");
         AppendDocComment(sb, s.Doc);
         return sb.ToString();
     }
 
-    private static string FormatUnion(UnionDecl u, Func<AstNode, string?> rejectedError, TransitionTargets.EnteredCases? cases)
+    private static string FormatUnion(SymbolEntry symbol, UnionDeclarationSyntax u, BoundModule? declaring)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\nunion ").AppendLine(u.Name);
 
-        foreach (var v in u.Variants)
-        {
-            sb.Append("  ").Append(v.Name);
-            if (v.Fields.Count > 0)
-                sb.Append('(').Append(string.Join(", ",
-                    v.Fields.Select(f => $"{f.Name}: {f.Type.Name}"))).Append(')');
-            sb.AppendLine();
-        }
+        AppendVariants(sb, u.Variants);
 
         if (u.Transitions is { } transitions)
-            AppendTransitions(sb, u, transitions, rejectedError, cases);
+            AppendTransitions(sb, symbol, transitions, declaring);
         else
             sb.Append("```");
         AppendDocComment(sb, u.Doc);
         return sb.ToString();
     }
 
-    private static void AppendTransitions(
-        StringBuilder sb, UnionDecl union, TransitionsBlock transitions, Func<AstNode, string?> rejectedError,
-        TransitionTargets.EnteredCases? cases)
+    private static void AppendVariants(StringBuilder sb, IReadOnlyList<UnionVariantSyntax> variants)
     {
+        foreach (var v in variants)
+        {
+            sb.Append("  ").Append(v.Name);
+            if (v.Fields.Count > 0)
+                sb.Append('(').Append(string.Join(", ",
+                    v.Fields.Select(f => $"{f.Name}: {f.Type?.Name}"))).Append(')');
+            sb.AppendLine();
+        }
+    }
+
+    /// <summary>Lists the arrows of the union's own block as written. The error an <c>otherwise</c> rejects with comes
+    /// from <paramref name="declaring"/>, the typed module that declares the union, when there is one; an
+    /// <c>otherwise</c> it does not hold at the written location is a defect, so it throws.</summary>
+    private static void AppendTransitions(
+        StringBuilder sb, SymbolEntry union, TransitionsBlockSyntax transitions, BoundModule? declaring)
+    {
+        var otherwise = declaring?.AllNodes().OfType<BoundTransitionEntry>()
+            .Select(entry => entry.OtherwiseRejects).OfType<BoundExpr>()
+            .GroupBy(payload => payload.Location).ToDictionary(group => group.Key, group => group.First());
         sb.AppendLine("```");
         sb.AppendLine("Transitions, summarized (clauses left out):");
         sb.AppendLine();
@@ -335,23 +342,30 @@ public static class HoverProvider
         {
             var head = entry.Params.Count == 0
                 ? entry.Name
-                : $"{entry.Name}({string.Join(", ", entry.Params.Select(p => $"{p.Name}: {p.Type.Format()}"))})";
+                : $"{entry.Name}({string.Join(", ", entry.Params.Select(p => $"{p.Name}: {SyntaxSpelling.Spell(p.Type)}"))})";
             foreach (var arrow in entry.Arrows)
             {
+                var sourceVariants = TransitionPatterns.SourceStates(arrow);
                 var sources = arrow.FromInit
                     ? "init"
-                    : arrow.SourceVariants.Count == 1
-                        ? arrow.SourceVariants[0]
-                        : $"[{string.Join(", ", arrow.SourceVariants)}]";
-                var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
+                    : sourceVariants.Count == 1
+                        ? sourceVariants[0]
+                        : $"[{string.Join(", ", sourceVariants)}]";
+                var target = arrow.TargetVariant is { } t ? SyntaxSpelling.Spell(t) : "unchanged";
                 // A guard (#744) tells the arrows of one chain apart.
-                var guard = arrow.Guard is { } g ? " when " + TrulicExpressionFormatter.Format(g) : "";
+                var guard = arrow.Guard is { } g ? " when " + SyntaxSpelling.Spell(g) : "";
                 sb.Append("- ").AppendLine(CodeSpan($"{head}: {sources} => {target}{guard}"));
             }
-            if (entry.OtherwiseRejects is { } otherwise)
+            if (entry.OtherwiseRejects is { } rejects)
+            {
+                var error = otherwise is null
+                    ? null
+                    : declaring!.ValueErrorSpelling(otherwise.GetValueOrDefault(rejects.Location)
+                        ?? throw new InvalidOperationException(
+                            $"The typed module holds no `otherwise` at {rejects.Location.Line}:{rejects.Location.Column}."));
                 sb.Append("- ").AppendLine(CodeSpan(
-                    $"{head}: otherwise rejects {TrulicExpressionFormatter.Format(otherwise)}"
-                    + (rejectedError(otherwise) is { } error ? $": {error}" : "")));
+                    $"{head}: otherwise rejects {SyntaxSpelling.Spell(rejects)}" + (error is null ? "" : $": {error}")));
+            }
         }
         foreach (var claim in transitions.Never)
         {
@@ -361,7 +375,9 @@ public static class HoverProvider
             sb.Append("- ").AppendLine(CodeSpan($"{(claim.Ever ? "never ever " : "never ")}{sources} => {claim.TargetVariant}"));
         }
 
-        var graph = TransitionGraph.Of(transitions, union, entered: null, cases);
+        var cases = declaring is null ? null : TransitionTargets.EnteredCasesOf(declaring.Analysis);
+        // TransitionGraph still reads the Ast (phase 3 of #1651).
+        var graph = TransitionGraph.OfOwnTransitions(union, cases)!;
         var parts = new List<string>();
         if (graph.StartStates.Count > 0)
             parts.Add("Starts as " + string.Join(", ", graph.StartStates.Select(state => $"`{state}`")));
@@ -386,7 +402,7 @@ public static class HoverProvider
         return fence + pad + text + pad + fence;
     }
 
-    private static string FormatEnum(EnumDecl en)
+    private static string FormatEnum(EnumDeclarationSyntax en)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\nenum ").AppendLine(en.Name);
@@ -406,55 +422,48 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    private static string FormatError(ErrorDecl e)
+    private static string FormatError(ErrorDeclarationSyntax e)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\nerror ").AppendLine(e.Name);
 
-        foreach (var v in e.Variants)
-        {
-            sb.Append("  ").Append(v.Name);
-            if (v.Fields.Count > 0)
-                sb.Append('(').Append(string.Join(", ",
-                    v.Fields.Select(f => $"{f.Name}: {f.Type.Name}"))).Append(')');
-            sb.AppendLine();
-        }
+        AppendVariants(sb, e.Variants);
 
         sb.Append("```");
         AppendDocComment(sb, e.Doc);
         return sb.ToString();
     }
 
-    private static string FormatTrait(TraitDecl t)
+    private static string FormatTrait(TraitDeclarationSyntax t)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\ntrait ").AppendLine(t.Name);
 
         foreach (var field in t.Fields)
-            sb.Append("  ").Append(field.Name).Append(": ").AppendLine(field.Type.Name);
+            sb.Append("  ").Append(field.Name).Append(": ").AppendLine(field.Type?.Name);
 
         sb.Append("```");
         AppendDocComment(sb, t.Doc);
         return sb.ToString();
     }
 
-    private static string FormatTypeAlias(TypeAliasDecl a)
+    private static string FormatTypeAlias(TypeAliasDeclarationSyntax a)
     {
         var sb = new StringBuilder();
-        sb.Append("```trulic\ntype ").Append(a.Name).Append(": ").AppendLine(a.BaseType.Name);
+        sb.Append("```trulic\ntype ").Append(a.Name).Append(": ").AppendLine(a.BaseType?.Name);
         sb.Append("```");
         AppendDocComment(sb, a.Doc);
         return sb.ToString();
     }
 
-    private static string FormatFunction(FunctionDecl f)
+    private static string FormatFunction(FunctionDeclarationSyntax f)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\n");
-        sb.Append(f.Kind.ToString().ToLowerInvariant()).Append(' ').Append(f.Name);
+        sb.Append(f.FunctionKind.ToString().ToLowerInvariant()).Append(' ').Append(f.Name);
         sb.Append('(');
-        sb.Append(string.Join(", ", f.Params.Select(p => $"{p.Name}: {p.Type.Name}")));
-        sb.Append("): ").Append(f.ReturnType.Name);
+        sb.Append(string.Join(", ", f.Params.Select(p => $"{p.Name}: {p.Type?.Name}")));
+        sb.Append("): ").Append(f.ReturnType?.Name);
 
         if (f.Rejects is not null)
             sb.Append(" rejects ").Append(f.Rejects.Name);
@@ -471,7 +480,7 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    private static string FormatTag(TagDecl tag)
+    private static string FormatTag(TagDeclarationSyntax tag)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\ntag ").Append(tag.Name);
@@ -487,7 +496,7 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    private static void AppendDocComment(StringBuilder sb, DocComment? doc)
+    private static void AppendDocComment(StringBuilder sb, DocCommentSyntax? doc)
     {
         if (doc is not null)
         {

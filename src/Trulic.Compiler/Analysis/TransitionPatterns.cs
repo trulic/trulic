@@ -20,6 +20,34 @@ internal static class TransitionPatterns
         _ => null,
     };
 
+    /// <summary>The state <see cref="StateName(AstNode)"/> gives for the written pattern <paramref name="pattern"/>.</summary>
+    public static string? StateName(Syntax.Views.SyntaxView? pattern) => pattern switch
+    {
+        Syntax.Views.BoundCasePatternSyntax bound => bound.Case is Syntax.Views.WildcardPatternSyntax ? null : StateName(bound.Case),
+        Syntax.Views.NamePatternSyntax { Name: { } name } => UppercaseName(name),
+        Syntax.Views.NameExpressionSyntax { Name: { } name } => UppercaseName(name),
+        Syntax.Views.CasePatternSyntax { Parts: { Count: > 0 } parts } => parts.Count == 1 ? UppercaseName(parts[0]) : parts[parts.Count - 1],
+        Syntax.Views.QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => parts[parts.Count - 1],
+        Syntax.Views.TypeCasePatternSyntax { Type: { } type } => UnionCases.NameOf(TypeName.Of(type)),
+        Syntax.Views.CasePayloadPatternSyntax
+        {
+            Target: Syntax.Views.NameExpressionSyntax or Syntax.Views.QualifiedNameExpressionSyntax
+                or Syntax.Views.CasePatternSyntax or Syntax.Views.TypeCasePatternSyntax,
+        } payload => StateName(payload.Target),
+        Syntax.Views.CallExpressionSyntax { Target: Syntax.Views.NameExpressionSyntax or Syntax.Views.QualifiedNameExpressionSyntax } call
+            => StateName(call.Target),
+        Syntax.Views.RecordPatternSyntax { Type: { } type } => UnionCases.NameOf(TypeName.Of(type)),
+        Syntax.Views.ConstructExpressionSyntax { Type: { } type } => UnionCases.NameOf(TypeName.Of(type)),
+        Syntax.Views.ParenthesizedPatternSyntax parenthesized => StateName(parenthesized.Pattern),
+        _ => null,
+    };
+
+    /// <summary>The states that <see cref="TransitionArrow.SourceVariants"/> holds for the written arrow.</summary>
+    public static IReadOnlyList<string> SourceStates(Syntax.Views.TransitionArrowSyntax arrow) =>
+        [.. arrow.Sources.Select(StateName).OfType<string>()];
+
+    private static string? UppercaseName(string name) => name.Length > 0 && char.IsUpper(name[0]) ? name : null;
+
     public static AstNode? FirstTest(AstNode pattern)
     {
         static AstNode? Leaf(AstNode leaf) =>

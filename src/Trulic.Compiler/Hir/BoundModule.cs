@@ -401,6 +401,19 @@ internal sealed partial class BoundModule
     /// node is in no code root.</summary>
     public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(SelfFieldNormalizer.Written(syntax));
 
+    /// <summary>The temporal member call named <paramref name="name"/> whose name ends at <paramref name="end"/>, with
+    /// what its rejection rule says about it; null when there is none.</summary>
+    public (TemporalMembers.Member Member, string Explanation)? TemporalCallEndingAt(string name, SourceLocation end)
+    {
+        foreach (var pair in TemporalRejectionSites.Collect(Syntax, Analysis).Decisions)
+        {
+            var member = pair.Value.Member;
+            if (member.Name == name && pair.Key.Target.End is { } at && at.Line == end.Line && at.Column == end.Column)
+                return (member, TemporalRejectionSites.Explain(pair.Key, member, Analysis));
+        }
+        return null;
+    }
+
     /// <summary>The type <see cref="ModuleAnalysis.BindType(TypeRef)"/> binds the written type <paramref name="type"/> to.</summary>
     public BoundType? BindWritten(BoundTypeRef type) => Analysis.BindType(type.Written);
 

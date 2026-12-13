@@ -37,6 +37,14 @@ public record SymbolEntry(string Name, AstNode Declaration, string ModuleName)
         _ => false,
     };
 
+    /// <summary>Whether <paramref name="source"/> holds the declaration.</summary>
+    public bool IsDeclaredIn(SourceModule source) =>
+        source.Module.Declarations.Any(declaration => ReferenceEquals(declaration, Declaration));
+
+    /// <summary>The name that mutation results and logic hashes key the declaration by; null for a declaration that has
+    /// none, such as a tag or a built-in type.</summary>
+    public string? MeasuredName => LogicHasher.DeclName(Declaration);
+
     /// <summary>Whether the declaration is a union.</summary>
     public bool IsUnion => Declaration is UnionDecl;
 

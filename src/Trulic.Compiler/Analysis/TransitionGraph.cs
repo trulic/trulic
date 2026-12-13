@@ -127,6 +127,13 @@ public sealed class TransitionGraph
 
     public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, [], null, null);
 
+    /// <summary>The graph of the union's own <c>transitions</c> block; null when <paramref name="union"/> is not a union
+    /// with one.</summary>
+    internal static TransitionGraph? OfOwnTransitions(SymbolEntry union, TransitionTargets.EnteredCases? cases) =>
+        union.Declaration is UnionDecl { Transitions: { } transitions } declared
+            ? Of(transitions, declared, entered: null, cases)
+            : null;
+
     private static TransitionGraph Of(
         TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation,
         Func<AstNode, string?>? entered, TransitionTargets.EnteredCases? cases)
