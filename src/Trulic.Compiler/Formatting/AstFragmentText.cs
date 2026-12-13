@@ -1,4 +1,3 @@
-using System.Text;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Formatting;
@@ -137,6 +136,7 @@ internal static class AstFragmentText
         RoundedExpr r => Operand(r.Operand, pattern) + " rounded " + r.RoundingMode
             + (r.Increment is not null ? " by " + Expr(r.Increment, pattern) : " to " + r.DecimalPlaces.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         CallExpr c => Operand(c.Target, pattern) + Arguments(c.Arguments, pattern),
+        // `Shape.Area` would read as one qualified name, so a type-like object takes parentheses.
         MemberAccessExpr m => (m.Object is IdentifierExpr { Name: [>= 'A' and <= 'Z', ..] } or QualifiedIdentifierExpr
             ? "(" + Expr(m.Object, pattern) + ")"
             : Operand(m.Object, pattern)) + "." + m.MemberName,

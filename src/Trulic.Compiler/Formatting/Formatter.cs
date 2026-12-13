@@ -123,37 +123,6 @@ public static class Formatter
         return builder.MissingComments(node.Span).Any() ? text : printed;
     }
 
-    public static string FormatExpression(Ast.AstNode expr, FormattingOptions? options = null)
-    {
-        if (expr == null) throw new System.ArgumentNullException(nameof(expr));
-        options ??= FormattingOptions.Default;
-        var doc = new AstFragmentDocBuilder().BuildExpr(expr);
-        return DocPrinter.Print(doc, options).TrimEnd('\n');
-    }
-
-    internal static string FormatPattern(Ast.AstNode pattern) => FormatDefault(builder => builder.BuildPatternDoc(pattern));
-
-    internal static string FormatBlock(Ast.Block block) => FormatDefault(builder => builder.BuildBlockDoc(block));
-
-    internal static string FormatArmBody(Ast.AstNode body) => FormatDefault(builder => builder.BuildArmBodyDoc(body));
-
-    private static string FormatDefault(System.Func<AstFragmentDocBuilder, Doc> build) =>
-        DocPrinter.Print(build(new AstFragmentDocBuilder()), FormattingOptions.Default).TrimEnd('\n');
-
-    public static string FormatMatchArm(Ast.MatchArm arm) => FormatLine(builder => builder.BuildArmLine(arm));
-
-    public static string FormatTableRow(Ast.TableRow row) => FormatLine(builder => builder.BuildTableRow(row));
-
-    public static string FormatVerifyRow(Ast.VerifyAssertion row, bool function = true) =>
-        FormatLine(builder => builder.BuildRowLine(row, function));
-
-    private static string FormatLine(System.Func<AstFragmentDocBuilder, Doc> build)
-    {
-        var doc = build(new AstFragmentDocBuilder());
-        var options = FormattingOptions.Default with { LineWidth = int.MaxValue / 2 };
-        return DocPrinter.Print(doc, options).TrimEnd('\n');
-    }
-
     internal static string DetectNewline(string source)
     {
         var i = source.IndexOf('\n');

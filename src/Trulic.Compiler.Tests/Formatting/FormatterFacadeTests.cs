@@ -6,12 +6,12 @@ namespace Trulic.Compiler.Tests.Formatting;
 
 /// <summary>
 /// The formatter's public surface at the edges the snapshot corpus cannot
-/// reach: the failure results, the argument guards, and the node-level entry
-/// points that accept a SYNTHESIZED tree (#440). <c>FormatExpression</c> and
-/// <c>FormatVerifyRow</c> take any <see cref="AstNode"/> a caller builds — the
-/// <c>if</c>-reject rewrite (#209) hands over an extracted condition — so the
-/// builder's fallback arms are reachable API behaviour, not dead code, and
-/// what they print is pinned here rather than assumed.
+/// reach: the failure results, the argument guards, and the fragments of a
+/// SYNTHESIZED node (#440). A caller can spell any <see cref="AstNode"/> it
+/// builds with <see cref="AstFragmentText"/> — the <c>if</c>-reject rewrite
+/// (#209) hands over an extracted condition — so its fallback arms are
+/// reachable behaviour, and what the fragment entries print for them is
+/// pinned here rather than assumed.
 /// </summary>
 public class FormatterFacadeTests
 {
@@ -58,7 +58,7 @@ public class FormatterFacadeTests
         Assert.Throws<ArgumentNullException>(() => Formatter.Format((string)null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.Format((Trulic.Compiler.Syntax.Tree.SyntaxTree)null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.FormatOrThrow(null!));
-        Assert.Throws<ArgumentNullException>(() => Formatter.FormatExpression((string)null!));
+        Assert.Throws<ArgumentNullException>(() => Formatter.FormatExpression(null!));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class FormatterFacadeTests
     {
         var literal = new LiteralExpr(LiteralKind.None, "whatever the raw value says", Origin);
 
-        Assert.Equal("None", Formatter.FormatExpression(literal), StringComparer.Ordinal);
+        Assert.Equal("None", Formatter.FormatExpression(AstFragmentText.Expression(literal)), StringComparer.Ordinal);
     }
 
     [Theory]
@@ -96,27 +96,27 @@ public class FormatterFacadeTests
     [InlineData(LiteralKind.HexByte, "0x48", "0x48")]
     public void EveryLiteralKind_RendersItsSourceSpelling(LiteralKind kind, string raw, string expected)
     {
-        Assert.Equal(expected, Formatter.FormatExpression(new LiteralExpr(kind, raw, Origin)), StringComparer.Ordinal);
+        Assert.Equal(expected, Formatter.FormatExpression(AstFragmentText.Expression(new LiteralExpr(kind, raw, Origin))), StringComparer.Ordinal);
     }
 
     /// <summary>
-    /// A node kind the expression builder has no case for renders as a comment
-    /// marker naming it. That is deliberately NOT valid source: a caller that
-    /// hands over an unformattable node gets something a reader can see, and
-    /// <c>NoCorpusOutput_FallsBackToTheUnsupportedNodeMarker</c>
-    /// asserts no real file ever contains one.
+    /// A node kind <see cref="AstFragmentText"/> has no expression case for
+    /// spells as a comment marker naming it. That is deliberately NOT an
+    /// expression, so the fragment entry gives the text back as it is: a
+    /// caller that hands over an unformattable node gets something a reader
+    /// can see.
     /// </summary>
     [Fact]
     public void UnsupportedExpressionNode_RendersAsANamedMarker()
     {
         var block = new Block(Array.Empty<AstNode>(), null, Origin);
 
-        Assert.Equal("/* unsupported expr: Block */", Formatter.FormatExpression(block), StringComparer.Ordinal);
+        Assert.Equal("/* unsupported expr: Block */", Formatter.FormatExpression(AstFragmentText.Expression(block)), StringComparer.Ordinal);
     }
 
     /// <summary>
     /// A colon-bound item whose predicate is not a comparison cannot be
-    /// factored, and the parser never builds one. The builder declines to the
+    /// factored, and the parser never builds one. The spelling declines to the
     /// BARE form, which keeps the predicate a predicate: the colon form would
     /// re-parse as a <c>Field: value</c> equality, moving the expression into
     /// the <c>Field</c> slot and leaving <c>Predicate</c> null. Losing the
@@ -134,7 +134,7 @@ public class FormatterFacadeTests
             new AstNode[] { new LiteralExpr(LiteralKind.Integer, "1", Origin) },
             new VerifyExpectation(null, new[] { item }, null, null, null, Origin),
             Origin);
-        Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow(assertion), StringComparer.Ordinal);
+        Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(assertion, function: true)), StringComparer.Ordinal);
 
         // The reason the bare form is the safe decline, measured on real
         // source: it keeps the expression a predicate, and the colon form does
