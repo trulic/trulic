@@ -256,6 +256,7 @@ TRULIC5007	MoveTargetIsExternModule
 TRULIC5008	RefactorRequiresFileOperations
 TRULIC5009	ExtractInvalidSelection
 TRULIC5010	RenameAmbiguousSymbol
+TRULIC5011	RefactorWouldDropComment
 TRULIC6001	IfRejectShouldBePrecondition
 TRULIC6002	LetBoundIfRejectShouldBePrecondition
 TRULIC6003	CompoundIfRejectShouldBePrecondition

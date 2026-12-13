@@ -1,7 +1,17 @@
+using Trulic.Compiler.Syntax.Tree;
+
 namespace Trulic.Lsp.Refactoring;
 
 public sealed record RangeEdit(
-    string Uri, int StartLine, int StartColumn, int EndLine, int EndColumn, string NewText);
+    string Uri, int StartLine, int StartColumn, int EndLine, int EndColumn, string NewText)
+{
+    internal static RangeEdit From(string uri, LineMap lines, TextChange change)
+    {
+        var start = lines.GetLocation(change.Span.Start);
+        var end = lines.GetLocation(change.Span.End);
+        return new RangeEdit(uri, start.Line, start.Column, end.Line, end.Column, change.NewText);
+    }
+}
 
 public sealed record CreatedFile(string Uri, string Content);
 
@@ -42,15 +52,12 @@ public static class MoveEngine
         string? newModuleUri)
     {
         var sourceModule = workspace.GetDocumentModule(sourceUri);
-        var sourceContent = workspace.GetDocumentContent(sourceUri);
-        if (sourceModule is null || sourceContent is null)
+        var plan = new EditPlan(workspace);
+        if (sourceModule is null || plan.Tree(sourceUri) is not { } sourceTree)
             return MoveOutcome.NotADeclaration();
 
-        var sourceLines = SplitLines(sourceContent);
-
         // 1. The declaration under the cursor
-        var declaration = FindTopLevelDeclarationAt(sourceModule, sourceLines, line);
-        if (declaration is null)
+        if (FindTopLevelDeclarationAt(sourceModule, sourceTree, line, column) is not var (declaration, span))
             return MoveOutcome.NotADeclaration();
 
         var declName = NameOf(declaration);
@@ -84,12 +91,12 @@ public static class MoveEngine
             }
         }
 
-        // 3. The declaration's full text span (docs, tags, nested blocks)
-        var (startLine, endLine) = GetDeclarationSpan(sourceModule, declaration, sourceLines);
-        var declText = string.Join("\n", sourceLines.Skip(startLine - 1).Take(endLine - startLine + 1));
-
-        // 4. Dependency analysis via the symbol graph
+        // 3. Dependency analysis via the symbol graph
         var graph = workspace.GetSymbolGraph();
+        bool InSpan(SymbolSpan reference) =>
+            reference.Uri == sourceUri
+            && sourceTree.GetOffset(new SourceLocation(reference.Line, reference.Column)) is var offset
+            && offset >= span.Start && offset < span.End;
 
         // What the moved declaration needs (references inside its span)
         var dependsOnSource = new HashSet<string>();
@@ -97,8 +104,7 @@ public static class MoveEngine
 
         foreach (var reference in graph.AllReferences)
         {
-            if (reference.Span.Uri != sourceUri ||
-                reference.Span.Line < startLine || reference.Span.Line > endLine)
+            if (!InSpan(reference.Span))
                 continue;
 
             var key = reference.Key;
@@ -121,9 +127,7 @@ public static class MoveEngine
 
         // Who needs the moved declaration (references outside its span)
         var declKey = KeyOf(declaration, declName, sourceModule.Name);
-        var externalRefs = graph.GetReferences(declKey)
-            .Where(r => !(r.Span.Uri == sourceUri && r.Span.Line >= startLine && r.Span.Line <= endLine))
-            .ToList();
+        var externalRefs = graph.GetReferences(declKey).Where(r => !InSpan(r.Span)).ToList();
 
         var sourceStillUses = externalRefs.Any(r => r.Span.Uri == sourceUri && r.Usage != UsageKind.Import);
         var referencingUris = externalRefs
@@ -132,38 +136,24 @@ public static class MoveEngine
             .Distinct()
             .ToList();
 
-        // 5. Cycle detection: simulate the import graph after the move
+        // 4. Cycle detection: simulate the import graph after the move
         var refusal = CheckForCycle(
             workspace, sourceModule, targetModuleName, dependsOnSource, sourceStillUses,
             sourceUri, line, column, declName);
         if (refusal is not null)
             return MoveOutcome.Refused(refusal);
 
-        // 6. Build the edits
-        var edits = new List<RangeEdit>();
-
-        var deleteEnd = endLine;
-        if (deleteEnd < sourceLines.Length && string.IsNullOrWhiteSpace(sourceLines[deleteEnd]))
-            deleteEnd++;
-
-        edits.Add(deleteEnd < sourceLines.Length
-            ? new RangeEdit(sourceUri, startLine, 1, deleteEnd + 1, 1, "")
-            : new RangeEdit(sourceUri, startLine, 1, deleteEnd, sourceLines[deleteEnd - 1].Length + 1, ""));
-
-        var sourceTokens = workspace.GetTokens(sourceUri);
+        // 5. Build the edits
+        plan.Add(sourceUri, span.Removal());
 
         if (sourceStillUses)
-        {
-            var edit = EnsureImport(sourceUri, sourceModule, sourceTokens, targetModuleName, new[] { declName });
-            if (edit is not null)
-                edits.Add(edit);
-        }
+            EnsureImport(plan, sourceUri, sourceTree, sourceModule, targetModuleName, [declName]);
 
         foreach (var import in sourceModule.Imports)
         {
             var stillUsed = graph.AllReferences.Any(r =>
                 r.Span.Uri == sourceUri &&
-                (r.Span.Line < startLine || r.Span.Line > endLine) &&
+                !InSpan(r.Span) &&
                 r.Usage != UsageKind.Import &&
                 r.Key.Module == import.ModulePath);
 
@@ -173,7 +163,10 @@ public static class MoveEngine
             var mergedBy6b = sourceStillUses && import.ModulePath == targetModuleName;
 
             if (!stillUsed && usedByMovedDeclaration && !mergedBy6b)
-                edits.Add(new RangeEdit(sourceUri, import.Location.Line, 1, import.Location.Line + 1, 1, ""));
+            {
+                var node = ImportNode(sourceTree, import);
+                plan.Add(sourceUri, node is null ? null : SyntaxEdits.Remove(node), node);
+            }
         }
 
         var neededImports = new List<(string Module, IReadOnlyCollection<string> Names)>();
@@ -185,50 +178,38 @@ public static class MoveEngine
         CreatedFile? newFile = null;
         if (creatingNew)
         {
+            var lineBreak = sourceTree.Lines.LineBreak;
             var importLines = neededImports
-                .Select(im => $"import {im.Module} {{ {string.Join(", ", im.Names.OrderBy(n => n, StringComparer.Ordinal))} }}")
+                .Select(im => FormatSelectiveImport(im.Module, null, im.Names.OrderBy(n => n, StringComparer.Ordinal)))
                 .ToList();
-            var importBlock = importLines.Count > 0 ? string.Join("\n", importLines) + "\n\n" : "";
+            var importBlock = importLines.Count > 0 ? string.Join(lineBreak, importLines) + lineBreak + lineBreak : "";
             newFile = new CreatedFile(
                 newModuleUri!,
-                $"module {targetModuleName}\n\n{importBlock}{declText}\n");
+                $"module {targetModuleName}{lineBreak}{lineBreak}{importBlock}{span.TextWith(lineBreak)}{lineBreak}");
         }
-        else
+        else if (plan.Tree(targetUri!) is { } targetTree)
         {
-            var targetContent = workspace.GetDocumentContent(targetUri!) ?? "";
-            var targetLines = SplitLines(targetContent);
-            var targetTokens = workspace.GetTokens(targetUri!);
-
             var invalidImport = targetModule!.Imports.FirstOrDefault(
                 i => i.ModulePath == sourceModule.Name && i.TypeList.Contains(declName));
             if (invalidImport is not null)
-                edits.Add(RewriteWithout(targetUri!, invalidImport, declName));
+                RewriteWithout(plan, targetUri!, targetTree, invalidImport, declName);
 
             foreach (var (module, names) in neededImports)
-            {
-                var edit = EnsureImport(targetUri!, targetModule!, targetTokens, module, names);
-                if (edit is not null)
-                    edits.Add(edit);
-            }
+                EnsureImport(plan, targetUri!, targetTree, targetModule!, module, names);
 
-            // The declaration is appended after the last non-blank line
-            var lastContentLine = targetLines.Length;
-            while (lastContentLine > 0 && string.IsNullOrWhiteSpace(targetLines[lastContentLine - 1]))
-                lastContentLine--;
-
-            edits.Add(new RangeEdit(
-                targetUri!, lastContentLine + 1, 1, lastContentLine + 1, 1,
-                "\n" + declText + "\n"));
+            plan.Add(targetUri!, RefactorSpan.Content(targetTree).InsertAfter(span.TextWith(targetTree.Lines.LineBreak)));
+        }
+        else
+        {
+            return MoveOutcome.NotADeclaration();
         }
 
-        // 6e. Referencing modules: re-point their imports at the new home
+        // 5e. Referencing modules: re-point their imports at the new home
         foreach (var referencingUri in referencingUris)
         {
             var referencingModule = workspace.GetDocumentModule(referencingUri);
-            if (referencingModule is null)
+            if (referencingModule is null || plan.Tree(referencingUri) is not { } referencingTree)
                 continue;
-
-            var referencingTokens = workspace.GetTokens(referencingUri);
 
             var sourceImport = referencingModule.Imports
                 .FirstOrDefault(i => i.ModulePath == sourceModule.Name);
@@ -238,36 +219,45 @@ public static class MoveEngine
 
             if (selectivelyImportsDecl && alreadyImportsTarget)
             {
-                edits.Add(RewriteWithout(referencingUri, sourceImport!, declName));
-
-                var mergeEdit = EnsureImport(
-                    referencingUri, referencingModule, referencingTokens, targetModuleName, new[] { declName });
-                if (mergeEdit is not null)
-                    edits.Add(mergeEdit);
+                RewriteWithout(plan, referencingUri, referencingTree, sourceImport!, declName);
+                EnsureImport(plan, referencingUri, referencingTree, referencingModule, targetModuleName, [declName]);
             }
             else if (selectivelyImportsDecl)
             {
                 var remaining = sourceImport!.TypeList.Where(n => n != declName).ToList();
-                var newImportText = $"import {targetModuleName} {{ {declName} }}";
-                var rewritten = remaining.Count > 0
-                    ? $"{FormatSelectiveImport(sourceModule.Name, sourceImport.Alias, remaining)}\n{newImportText}\n"
-                    : $"{newImportText}\n";
-
-                edits.Add(new RangeEdit(
-                    referencingUri, sourceImport.Location.Line, 1, sourceImport.Location.Line + 1, 1,
-                    rewritten));
+                var newImportText = FormatSelectiveImport(targetModuleName, null, [declName]);
+                if (ImportNode(referencingTree, sourceImport) is not { } node)
+                {
+                    plan.Add(referencingUri, null, null);
+                }
+                else if (remaining.Count > 0)
+                {
+                    plan.Add(referencingUri, RewriteImport(node, FormatSelectiveImport(sourceModule.Name, sourceImport.Alias, remaining)), node);
+                    plan.AddLineAfter(referencingUri, node, newImportText);
+                }
+                else
+                {
+                    plan.Add(referencingUri, RewriteImport(node, newImportText), node);
+                }
             }
             else
             {
-                var edit = EnsureImport(
-                    referencingUri, referencingModule, referencingTokens, targetModuleName, new[] { declName });
-                if (edit is not null)
-                    edits.Add(edit);
+                EnsureImport(plan, referencingUri, referencingTree, referencingModule, targetModuleName, [declName]);
             }
         }
 
+        if (plan.Unlocated)
+            return MoveOutcome.NotADeclaration();
+        if (plan.DroppedComment is var (droppedUri, droppedLine))
+        {
+            return MoveOutcome.Refused(new RenameRefusal(
+                DiagnosticCodes.RefactorWouldDropComment,
+                $"Cannot move '{declName}': the edit of '{droppedUri}' would drop the comment on line {droppedLine}.",
+                sourceUri, line, column));
+        }
+
         return new MoveOutcome(
-            edits.OrderBy(e => e.Uri).ThenBy(e => e.StartLine).ToList(), null, newFile);
+            plan.ToRangeEdits().OrderBy(e => e.Uri).ThenBy(e => e.StartLine).ToList(), null, newFile);
     }
 
     private static RenameRefusal? CheckForCycle(
@@ -339,83 +329,23 @@ public static class MoveEngine
         return Dfs(start) ? path : null;
     }
 
-    private static AstNode? FindTopLevelDeclarationAt(ModuleDecl module, string[] lines, int line)
+    private static (AstNode Declaration, RefactorSpan Span)? FindTopLevelDeclarationAt(
+        ModuleDecl module, SyntaxTree tree, int line, int column)
     {
-        foreach (var decl in module.Declarations)
+        var spans = module.Declarations
+            .Select(d => (Declaration: d, Span: RefactorSpan.OfDeclaration(tree, d)))
+            .Where(d => d.Span is not null)
+            .Select(d => (d.Declaration, Span: d.Span!))
+            .ToList();
+        var at = RefactorPositions.IndexAt(spans.Select(c => c.Span).ToList(), RefactorPositions.Offset(tree, line, column));
+        if (at >= 0)
+            return spans[at];
+        foreach (var candidate in spans)
         {
-            var (start, end) = GetDeclarationSpan(module, decl, lines);
-            if (line >= start && line <= end)
-                return decl;
+            if (line >= candidate.Span.StartLine && line <= candidate.Span.EndLine)
+                return candidate;
         }
         return null;
-    }
-
-    internal static (int StartLine, int EndLine) GetDeclarationSpan(
-        ModuleDecl module, AstNode declaration, string[] lines)
-    {
-        var ordered = module.Declarations.OrderBy(d => d.Location.Line).ToList();
-        var index = ordered.IndexOf(declaration);
-
-        var start = AdjustedStartLine(declaration);
-
-        int end;
-        if (index >= 0 && index < ordered.Count - 1)
-        {
-            end = AdjustedStartLine(ordered[index + 1]) - 1;
-        }
-        else
-        {
-            end = lines.Length;
-        }
-
-        // Trim trailing blank lines off the span
-        while (end > start && string.IsNullOrWhiteSpace(lines[end - 1]))
-            end--;
-
-        return (start, end);
-    }
-
-    private static int AdjustedStartLine(AstNode declaration)
-    {
-        var candidates = new List<int> { declaration.Location.Line };
-
-        void Consider(SourceLocation? location)
-        {
-            if (location is { Line: > 0 })
-                candidates.Add(location.Line);
-        }
-
-        switch (declaration)
-        {
-            case ShapeDecl shape:
-                Consider(shape.Doc?.Location);
-                foreach (var tag in shape.Tags) Consider(tag.Location);
-                break;
-            case EntityDecl entity:
-                Consider(entity.Doc?.Location);
-                foreach (var tag in entity.Tags) Consider(tag.Location);
-                break;
-            case FunctionDecl function:
-                Consider(function.Doc?.Location);
-                break;
-            case TypeAliasDecl alias:
-                Consider(alias.Doc?.Location);
-                break;
-            case UnionDecl union:
-                Consider(union.Doc?.Location);
-                break;
-            case EnumDecl en:
-                Consider(en.Doc?.Location);
-                break;
-            case ErrorDecl error:
-                Consider(error.Doc?.Location);
-                break;
-            case TraitDecl trait:
-                Consider(trait.Doc?.Location);
-                break;
-        }
-
-        return candidates.Min();
     }
 
     private static string? NameOf(AstNode declaration) => declaration switch
@@ -443,25 +373,36 @@ public static class MoveEngine
         return new SymbolKey(kind, moduleName, "", name);
     }
 
-    private static int ImportInsertionLine(ModuleDecl module)
-    {
-        if (module.Imports.Count > 0)
-            return module.Imports.Max(i => i.Location.Line) + 1;
+    private static SyntaxNode? ImportNode(SyntaxTree tree, ImportDecl import) =>
+        RefactorSpan.Node(tree, import.Location, SyntaxKind.Import);
 
-        return module.Location.Line + 1;
+    /// <summary>Adds the line of a new import after the last import, or after the module header.</summary>
+    private static void InsertImport(EditPlan plan, string uri, SyntaxTree tree, string text)
+    {
+        var module = tree.Root.ChildNode(SyntaxKind.Module);
+        var anchor = module?.ChildNodes(SyntaxKind.Import).LastOrDefault() ?? module?.ChildNode(SyntaxKind.ModuleHeader);
+        if (anchor is null)
+            plan.Add(uri, null, null);
+        else
+            plan.AddLineAfter(uri, anchor, text);
     }
 
-    private static RangeEdit? EnsureImport(
-        string uri, ModuleDecl module, IReadOnlyList<Token> tokens,
+    /// <summary>Replaces the import <paramref name="node"/> with <paramref name="text"/>, or null when a comment
+    /// inside the import would be lost.</summary>
+    private static TextChange? RewriteImport(SyntaxNode node, string text) =>
+        SyntaxEdits.CommentIn(node.Tree, node.Span.Start, node.Span.End) is null ? SyntaxEdits.Replace(node, text) : null;
+
+    private static void EnsureImport(
+        EditPlan plan, string uri, SyntaxTree tree, ModuleDecl module,
         string moduleName, IEnumerable<string> names)
     {
         var wanted = names.Where(n => n.Length > 0).ToList();
         if (wanted.Count == 0)
-            return null;
+            return;
 
         // A whole-module import (`import Mod`) already brings every name.
         if (module.Imports.Any(i => i.ModulePath == moduleName && i.TypeList.Count == 0))
-            return null;
+            return;
 
         var existing = module.Imports.FirstOrDefault(
             i => i.ModulePath == moduleName && i.TypeList.Count > 0);
@@ -473,27 +414,24 @@ public static class MoveEngine
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToList();
             if (merged.Count == existing.TypeList.Count)
-                return null; // every wanted name is already imported
+                return; // every wanted name is already imported
 
-            return new RangeEdit(
-                uri, existing.Location.Line, 1, existing.Location.Line + 1, 1,
-                FormatSelectiveImport(moduleName, existing.Alias, merged) + "\n");
+            var node = ImportNode(tree, existing);
+            plan.Add(uri, node is null ? null : RewriteImport(node, FormatSelectiveImport(moduleName, existing.Alias, merged)), node);
+            return;
         }
 
-        var line = ImportInsertionLine(module);
-        return new RangeEdit(
-            uri, line, 1, line, 1,
-            FormatSelectiveImport(moduleName, null, wanted.OrderBy(n => n, StringComparer.Ordinal)) + "\n");
+        InsertImport(plan, uri, tree,
+            FormatSelectiveImport(moduleName, null, wanted.OrderBy(n => n, StringComparer.Ordinal)));
     }
 
-    private static RangeEdit RewriteWithout(string uri, ImportDecl import, string name)
+    private static void RewriteWithout(EditPlan plan, string uri, SyntaxTree tree, ImportDecl import, string name)
     {
+        var node = ImportNode(tree, import);
         var remaining = import.TypeList.Where(n => n != name).ToList();
-        return remaining.Count > 0
-            ? new RangeEdit(
-                uri, import.Location.Line, 1, import.Location.Line + 1, 1,
-                FormatSelectiveImport(import.ModulePath, import.Alias, remaining) + "\n")
-            : new RangeEdit(uri, import.Location.Line, 1, import.Location.Line + 1, 1, "");
+        plan.Add(uri, node is null ? null
+            : remaining.Count > 0 ? RewriteImport(node, FormatSelectiveImport(import.ModulePath, import.Alias, remaining))
+            : SyntaxEdits.Remove(node), node);
     }
 
     private static string FormatSelectiveImport(string modulePath, string? alias, IEnumerable<string> names)
@@ -501,7 +439,4 @@ public static class MoveEngine
         var aliasClause = string.IsNullOrEmpty(alias) ? "" : $" as {alias}";
         return $"import {modulePath}{aliasClause} {{ {string.Join(", ", names)} }}";
     }
-
-    private static string[] SplitLines(string content) =>
-        content.Replace("\r\n", "\n").Split('\n');
 }
