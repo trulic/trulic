@@ -274,6 +274,36 @@ public class ManifestEmitterTests
         Assert.Empty(outputs);
     }
 
+    /// <summary>A module with no verify row, claim or judged value emits no manifest when another module it imports has
+    /// rows. The written module answers before the emitter binds it.</summary>
+    [Fact]
+    public void ModuleWithoutVerificationEntries_EmitsNoManifest_BesideAnImportedModuleWithRows()
+    {
+        var library = TrulicParser.Parse("""
+            module Test.Lib
+
+            pure Double(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var module = TrulicParser.Parse("""
+            module Test.App
+            import Test.Lib
+
+            pure Quadruple(n: Integer): Integer
+            {
+              return Double(Double(n));
+            }
+            """);
+
+        Assert.Empty(ManifestEmitter.Emit(module, [module, library]));
+        Assert.Single(ManifestEmitter.Emit(library, [module, library]));
+    }
+
     [Fact]
     public void Multiple_Assertions_In_Block_Produce_Separate_Entries()
     {

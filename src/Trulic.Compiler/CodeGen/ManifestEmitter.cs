@@ -45,11 +45,13 @@ internal sealed class ManifestEmitSession
                 ? importedModules
                 : [module, .. importedModules];
 
-        var hir = prepared?.Hir ?? HirBinder.Bind(module, scope ?? [module]);
-        if (!ManifestSurface.EmitsManifest(hir))
+        var analysis = prepared?.SourceAnalysis ?? ModuleAnalysis.Build(module, scope ?? [module]);
+        // Without a prepared module, the written module answers first: most modules emit no manifest, and binding the
+        // whole module costs far more than the check (#1651).
+        if (prepared is null ? !ManifestSurface.EmitsManifest(module, () => analysis) : !ManifestSurface.EmitsManifest(prepared.Hir))
             yield break;
 
-        var analysis = prepared?.SourceAnalysis ?? ModuleAnalysis.Build(module, scope ?? [module]);
+        var hir = prepared?.Hir ?? HirBinder.Bind(module, scope ?? [module]);
         _analysis = analysis;
         _hir = hir;
         _core = prepared?.Core ?? CoreLowerer.Lower(hir);

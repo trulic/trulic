@@ -367,7 +367,7 @@ internal sealed class TransitionEmitSession
             {
                 EmitTransitionMethod(
                     writer, operation, entry, selfType, typeParamList, fields, state, errorType,
-                    trans.Capabilities, renames, context, trans.Decorated, stateUnion);
+                    trans.Capabilities, renames, context, trans.DecorationsFoldedIn, stateUnion);
             }
             finally
             {

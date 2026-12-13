@@ -464,6 +464,12 @@ internal sealed record BoundTransitions(
 {
     public TransitionsBlock Written => (TransitionsBlock)Syntax;
 
+    /// <summary>Whether the module the binder was given has the decorations of this union's block folded in. Generated
+    /// C# makes the transitions of such a block <c>internal</c>, so a decorating record owns the public entry. A module
+    /// given as written, as the standalone emitter takes it, keeps them <c>public</c>. <see cref="Decorated"/> holds the
+    /// fold either way.</summary>
+    public bool DecorationsFoldedIn => Written.Decorated;
+
     /// <summary>Whether the block lowers to an <c>Initial</c> record its <c>init</c> seeds, for an owner with
     /// <paramref name="typeParams"/>.</summary>
     public bool GeneratesInitial(IReadOnlyList<string> typeParams) => TransitionOwnership.GeneratesInitial(Written, typeParams);

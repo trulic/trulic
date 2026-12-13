@@ -31,7 +31,8 @@ internal static class ShapeEmitter
             nestedMembers, rejectionIdentity, session);
 
     /// <remarks>The fields of a trait the record implements, which may be another module's, come from
-    /// <see cref="Analysis.ModuleAnalysis.TraitFieldTypes"/>.</remarks>
+    /// <see cref="Analysis.ModuleAnalysis.TraitFieldTypes(BoundTypeRef)"/>: the trait the record's module sees under
+    /// that name, never another module's trait of the same name.</remarks>
     internal static string EmitRecord(
         BoundRecordDecl decl,
         IReadOnlyList<string>? identityFields,
@@ -259,7 +260,12 @@ internal static class ShapeEmitter
 
         foreach (var impl in implementBlocks)
         {
-            if (analysis.TraitFieldTypes(impl.Trait) is not { } traitFieldTypes)
+            var traitType = traitImpls.FirstOrDefault(t =>
+                string.Equals(t.Head, impl.Trait, StringComparison.Ordinal));
+            var traitFields = traitType is null
+                ? analysis.TraitFieldTypes(impl.Trait, impl.Location)
+                : analysis.TraitFieldTypes(traitType);
+            if (traitFields is not { } traitFieldTypes)
                 continue;
 
             foreach (var mapping in impl.Mappings)
@@ -269,8 +275,6 @@ internal static class ShapeEmitter
 
                 var csharpType = session.Common.ResolveType(fieldType, context, substituteTypeParameter);
                 var sourcePath = string.Join(".", mapping.Source);
-                var traitType = traitImpls.FirstOrDefault(t =>
-                    string.Equals(t.Head, impl.Trait, StringComparison.Ordinal));
                 var traitName = traitType is null
                     ? EmittedTypeNames.ForTrait(impl.Trait)
                     : session.Common.ResolveType(traitType, context);

@@ -1718,4 +1718,89 @@ public class CSharpEmitterTests
         Assert.Contains("Rational.ParseExact(\"0.123456789012345678901234567891\")", combined, StringComparison.Ordinal);
         Assert.Contains("Rational.ParseExact(\"1\")", combined, StringComparison.Ordinal);
     }
+
+    private const string DecoratedGraph = """
+        module Decoration.Graph
+        union Gate {
+          Open
+          Ready
+          Closed
+          transitions {
+            init Open
+            Go(force: Boolean) {
+              Open => Ready
+              Ready => Closed
+            }
+            Reset: Closed => Open
+          }
+        }
+        """;
+
+    private const string DecoratingDesk = """
+        module Decoration.Use
+        import Decoration.Graph { Gate }
+        error Fault { Blocked }
+        union Log { Kept }
+        shape Desk {
+          Gate: Gate
+          Active: Boolean
+          Count: Integer
+
+          transitions on Gate {
+            init { Gate: Gate.Open, Active: true, Count: 0 }
+            Go
+              check Active rejects Fault.Blocked
+              with { Count: Count + 1 }
+
+            Log {
+              Kept: _ => with { Count: Count + 1 }
+            }
+
+            verify "cross-module decoration" {
+              Go(Desk { Gate: Gate.Open, Active: true, Count: 0 }, true) is { Gate: Gate.Ready, Count: 1 }
+              Reset(Desk { Gate: Gate.Closed, Active: true, Count: 0 }) is { Gate: Gate.Open, Count: 1 }
+              Go(Desk { Gate: Gate.Ready, Active: false, Count: 0 }, false) rejects Fault.Blocked
+              [Log.Kept] is { Count: 1 }
+            }
+          }
+        }
+        """;
+
+    /// <summary>The access modifier of each transition method of <c>GateTransitions</c> in <paramref name="emitted"/>.</summary>
+    private static Dictionary<string, string> GateTransitionAccess(IEnumerable<(string HintName, string SourceText)> emitted) =>
+        emitted
+            .SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot().DescendantNodes()
+                .OfType<ClassDeclarationSyntax>()
+                .Where(type => type.Identifier.Text == "GateTransitions"))
+            .SelectMany(type => type.Members.OfType<MethodDeclarationSyntax>())
+            .ToDictionary(
+                method => method.Identifier.Text,
+                method => method.Modifiers.First(modifier => modifier.Text is "public" or "internal").Text);
+
+    /// <summary>The standalone emitter writes the module it is given as written: another module's decoration does not
+    /// make the union's transitions internal, so a consumer of that module alone still calls them.</summary>
+    [Fact]
+    public void StandaloneEmission_KeepsADecoratedUnionsTransitionsPublic()
+    {
+        var graph = TrulicParser.Parse(DecoratedGraph);
+        var use = TrulicParser.Parse(DecoratingDesk);
+
+        var access = GateTransitionAccess(CSharpEmitter.Emit(graph, [graph, use]));
+
+        Assert.Equal("public", access["Go"]);
+        Assert.Equal("public", access["Reset"]);
+    }
+
+    /// <summary>Project emission folds the decoration in: the transitions of the decorated union's block are internal,
+    /// so the decorating record owns the public entries.</summary>
+    [Fact]
+    public void ProjectEmission_MakesADecoratedUnionsTransitionsInternal()
+    {
+        var modules = new[] { TrulicParser.Parse(DecoratedGraph), TrulicParser.Parse(DecoratingDesk) };
+
+        var access = GateTransitionAccess(CodeGenPipeline.EmitProject(modules, ["Graph.trulic", "Use.trulic"], config: null));
+
+        Assert.Equal("internal", access["Go"]);
+        Assert.Equal("internal", access["Reset"]);
+    }
 }

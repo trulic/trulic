@@ -1497,13 +1497,21 @@ internal sealed class ModuleAnalysis
     internal IReadOnlyList<BoundType?> TypeCaseTypesOf(BoundTypeDeclaration declaration) =>
         declaration.Declaration is UnionDecl union ? [.. union.TypeCases.Select(BindType)] : [];
 
-    /// <summary>The fields of the trait <paramref name="name"/> that the first module this analysis reads declares, by
-    /// name, each with its written type and the type that binds to where it is written; null when no module declares
-    /// that trait.</summary>
-    internal IReadOnlyDictionary<string, Hir.BoundTypeRef>? TraitFieldTypes(string name) =>
-        (BuiltOver.Count > 0 ? BuiltOver : [Module]).SelectMany(module => module.Declarations).OfType<TraitDecl>()
-            .FirstOrDefault(trait => string.Equals(trait.Name, name, StringComparison.Ordinal)) is { } found
-            ? found.Fields.ToDictionary(field => field.Name, field => new Hir.BoundTypeRef(field.Type, BindType(field.Type)))
+    /// <summary>The fields of the trait <paramref name="trait"/> names where it is written, by name, each with its
+    /// written type and the type that binds to in the module that declares the trait; null when it names no
+    /// trait.</summary>
+    internal IReadOnlyDictionary<string, Hir.BoundTypeRef>? TraitFieldTypes(Hir.BoundTypeRef trait) =>
+        TraitFieldTypes(TypeNamedBy(trait));
+
+    /// <summary>The fields of the trait the bare name <paramref name="name"/> names where this module reads it at
+    /// <paramref name="at"/>, as <see cref="TraitFieldTypes(Hir.BoundTypeRef)"/> gives them.</summary>
+    internal IReadOnlyDictionary<string, Hir.BoundTypeRef>? TraitFieldTypes(string name, SourceLocation at) =>
+        TraitFieldTypes(BindTypeNamed(name, at));
+
+    private Dictionary<string, Hir.BoundTypeRef>? TraitFieldTypes(BoundType? trait) =>
+        trait is not null && DeclarationOf(trait) is { Declaration: TraitDecl declared, Module: var module }
+            ? declared.Fields.ToDictionary(
+                field => field.Name, field => new Hir.BoundTypeRef(field.Type, BindTypeIn(field.Type, module.Name)))
             : null;
 
     internal int? StringAliasHops(TypeRef type) =>
