@@ -5,7 +5,14 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
-public record SymbolEntry(string Name, AstNode Declaration, string ModuleName);
+public record SymbolEntry(string Name, AstNode Declaration, string ModuleName)
+{
+    /// <summary>Whether the name is a built-in type, which no module declares.</summary>
+    public bool IsBuiltIn => Declaration is BuiltInMarker;
+
+    /// <summary>Where the declaration starts.</summary>
+    public SourceLocation Location => Declaration.Location;
+}
 
 public sealed class SymbolTable
 {

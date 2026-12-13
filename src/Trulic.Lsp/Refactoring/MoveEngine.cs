@@ -1,4 +1,5 @@
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -51,28 +52,30 @@ public static class MoveEngine
         string targetModuleName,
         string? newModuleUri)
     {
-        var sourceModule = workspace.GetDocumentModule(sourceUri);
         var plan = new EditPlan(workspace);
-        if (sourceModule is null || plan.Tree(sourceUri) is not { } sourceTree)
+        if (workspace.GetDocumentSource(sourceUri) is null || plan.Tree(sourceUri) is not { } sourceTree
+            || ModuleSyntax.Of(sourceTree) is not { Name: { } sourceName } sourceModule)
             return MoveOutcome.NotADeclaration();
 
         // 1. The declaration under the cursor
         if (FindTopLevelDeclarationAt(sourceModule, sourceTree, line, column) is not var (declaration, span))
             return MoveOutcome.NotADeclaration();
 
-        var declName = NameOf(declaration);
-        if (declName is null)
+        // A projection has no name a move can carry.
+        if (declaration is ProjectionDeclarationSyntax || declaration.Name is not { } declName)
             return MoveOutcome.NotADeclaration();
 
         // 2. The target module
         var creatingNew = newModuleUri is not null;
         string? targetUri = null;
-        ModuleDecl? targetModule = null;
+        ModuleSyntax? targetModule = null;
 
         if (!creatingNew)
         {
             targetUri = workspace.GetUriForModule(targetModuleName);
-            targetModule = targetUri is null ? null : workspace.GetDocumentModule(targetUri);
+            targetModule = targetUri is null || workspace.GetDocumentSource(targetUri) is null || plan.Tree(targetUri) is not { } tree
+                ? null
+                : ModuleSyntax.Of(tree);
 
             if (targetModule is null)
             {
@@ -113,7 +116,7 @@ public static class MoveEngine
             if (key.Module == "builtin" || key.Name == declName)
                 continue;
 
-            if (key.Module == sourceModule.Name)
+            if (key.Module == sourceName)
             {
                 dependsOnSource.Add(key.Name);
             }
@@ -126,7 +129,7 @@ public static class MoveEngine
         }
 
         // Who needs the moved declaration (references outside its span)
-        var declKey = KeyOf(declaration, declName, sourceModule.Name);
+        var declKey = KeyOf(declaration, declName, sourceName);
         var externalRefs = graph.GetReferences(declKey).Where(r => !InSpan(r.Span)).ToList();
 
         var sourceStillUses = externalRefs.Any(r => r.Span.Uri == sourceUri && r.Usage != UsageKind.Import);
@@ -138,7 +141,7 @@ public static class MoveEngine
 
         // 4. Cycle detection: simulate the import graph after the move
         var refusal = CheckForCycle(
-            workspace, sourceModule, targetModuleName, dependsOnSource, sourceStillUses,
+            workspace, sourceName, targetModuleName, dependsOnSource, sourceStillUses,
             sourceUri, line, column, declName);
         if (refusal is not null)
             return MoveOutcome.Refused(refusal);
@@ -151,27 +154,25 @@ public static class MoveEngine
 
         foreach (var import in sourceModule.Imports)
         {
+            var path = import.ModulePath ?? "";
             var stillUsed = graph.AllReferences.Any(r =>
                 r.Span.Uri == sourceUri &&
                 !InSpan(r.Span) &&
                 r.Usage != UsageKind.Import &&
-                r.Key.Module == import.ModulePath);
+                r.Key.Module == path);
 
-            var usedByMovedDeclaration = dependsOnOthers.ContainsKey(import.ModulePath) ||
-                import.ModulePath == targetModuleName;
+            var usedByMovedDeclaration = dependsOnOthers.ContainsKey(path) ||
+                path == targetModuleName;
 
-            var mergedBy6b = sourceStillUses && import.ModulePath == targetModuleName;
+            var mergedBy6b = sourceStillUses && path == targetModuleName;
 
             if (!stillUsed && usedByMovedDeclaration && !mergedBy6b)
-            {
-                var node = ImportNode(sourceTree, import);
-                plan.Add(sourceUri, node is null ? null : SyntaxEdits.Remove(node), node);
-            }
+                plan.Add(sourceUri, SyntaxEdits.Remove(import.Node), import.Node);
         }
 
         var neededImports = new List<(string Module, IReadOnlyCollection<string> Names)>();
         if (dependsOnSource.Count > 0)
-            neededImports.Add((sourceModule.Name, dependsOnSource));
+            neededImports.Add((sourceName, dependsOnSource));
         foreach (var (module, names) in dependsOnOthers.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             neededImports.Add((module, names));
 
@@ -190,9 +191,9 @@ public static class MoveEngine
         else if (plan.Tree(targetUri!) is { } targetTree)
         {
             var invalidImport = targetModule!.Imports.FirstOrDefault(
-                i => i.ModulePath == sourceModule.Name && i.TypeList.Contains(declName));
+                i => i.ModulePath == sourceName && i.TypeList.Contains(declName));
             if (invalidImport is not null)
-                RewriteWithout(plan, targetUri!, targetTree, invalidImport, declName);
+                RewriteWithout(plan, targetUri!, invalidImport, declName);
 
             foreach (var (module, names) in neededImports)
                 EnsureImport(plan, targetUri!, targetTree, targetModule!, module, names);
@@ -207,32 +208,29 @@ public static class MoveEngine
         // 5e. Referencing modules: re-point their imports at the new home
         foreach (var referencingUri in referencingUris)
         {
-            var referencingModule = workspace.GetDocumentModule(referencingUri);
-            if (referencingModule is null || plan.Tree(referencingUri) is not { } referencingTree)
+            if (workspace.GetDocumentSource(referencingUri) is null || plan.Tree(referencingUri) is not { } referencingTree
+                || ModuleSyntax.Of(referencingTree) is not { } referencingModule)
                 continue;
 
             var sourceImport = referencingModule.Imports
-                .FirstOrDefault(i => i.ModulePath == sourceModule.Name);
+                .FirstOrDefault(i => i.ModulePath == sourceName);
             var alreadyImportsTarget = referencingModule.Imports.Any(i => i.ModulePath == targetModuleName);
 
             var selectivelyImportsDecl = sourceImport is not null && sourceImport.TypeList.Contains(declName);
 
             if (selectivelyImportsDecl && alreadyImportsTarget)
             {
-                RewriteWithout(plan, referencingUri, referencingTree, sourceImport!, declName);
+                RewriteWithout(plan, referencingUri, sourceImport!, declName);
                 EnsureImport(plan, referencingUri, referencingTree, referencingModule, targetModuleName, [declName]);
             }
             else if (selectivelyImportsDecl)
             {
                 var remaining = sourceImport!.TypeList.Where(n => n != declName).ToList();
                 var newImportText = FormatSelectiveImport(targetModuleName, null, [declName]);
-                if (ImportNode(referencingTree, sourceImport) is not { } node)
+                var node = sourceImport.Node;
+                if (remaining.Count > 0)
                 {
-                    plan.Add(referencingUri, null, null);
-                }
-                else if (remaining.Count > 0)
-                {
-                    plan.Add(referencingUri, RewriteImport(node, FormatSelectiveImport(sourceModule.Name, sourceImport.Alias, remaining)), node);
+                    plan.Add(referencingUri, RewriteImport(node, FormatSelectiveImport(sourceName, sourceImport.Alias, remaining)), node);
                     plan.AddLineAfter(referencingUri, node, newImportText);
                 }
                 else
@@ -261,29 +259,29 @@ public static class MoveEngine
     }
 
     private static RenameRefusal? CheckForCycle(
-        TrulicWorkspace workspace, ModuleDecl sourceModule, string targetModuleName,
+        TrulicWorkspace workspace, string sourceName, string targetModuleName,
         HashSet<string> dependsOnSource, bool sourceStillUses,
         string sourceUri, int line, int column, string declName)
     {
         var edges = new Dictionary<string, HashSet<string>>();
 
-        foreach (var module in workspace.GetAllModules())
+        foreach (var module in workspace.GetAllSources())
         {
             if (!edges.TryGetValue(module.Name, out var imports))
                 edges[module.Name] = imports = new HashSet<string>();
             foreach (var import in module.Imports)
-                imports.Add(import.ModulePath);
+                imports.Add(import);
         }
 
         if (!edges.ContainsKey(targetModuleName))
             edges[targetModuleName] = new HashSet<string>();
 
         if (dependsOnSource.Count > 0)
-            edges[targetModuleName].Add(sourceModule.Name);
+            edges[targetModuleName].Add(sourceName);
         if (sourceStillUses)
         {
-            if (!edges.TryGetValue(sourceModule.Name, out var sourceImports))
-                edges[sourceModule.Name] = sourceImports = new HashSet<string>();
+            if (!edges.TryGetValue(sourceName, out var sourceImports))
+                edges[sourceName] = sourceImports = new HashSet<string>();
             sourceImports.Add(targetModuleName);
         }
 
@@ -329,13 +327,11 @@ public static class MoveEngine
         return Dfs(start) ? path : null;
     }
 
-    private static (AstNode Declaration, RefactorSpan Span)? FindTopLevelDeclarationAt(
-        ModuleDecl module, SyntaxTree tree, int line, int column)
+    private static (DeclarationSyntax Declaration, RefactorSpan Span)? FindTopLevelDeclarationAt(
+        ModuleSyntax module, SyntaxTree tree, int line, int column)
     {
         var spans = module.Declarations
-            .Select(d => (Declaration: d, Span: RefactorSpan.OfDeclaration(tree, d)))
-            .Where(d => d.Span is not null)
-            .Select(d => (d.Declaration, Span: d.Span!))
+            .Select(d => (Declaration: d, Span: RefactorSpan.OfDeclaration(d)))
             .ToList();
         var at = RefactorPositions.IndexAt(spans.Select(c => c.Span).ToList(), RefactorPositions.Offset(tree, line, column));
         if (at >= 0)
@@ -348,33 +344,16 @@ public static class MoveEngine
         return null;
     }
 
-    private static string? NameOf(AstNode declaration) => declaration switch
-    {
-        ShapeDecl shape => shape.Name,
-        EntityDecl entity => entity.Name,
-        UnionDecl union => union.Name,
-        EnumDecl en => en.Name,
-        ErrorDecl error => error.Name,
-        TraitDecl trait => trait.Name,
-        TypeAliasDecl alias => alias.Name,
-        FunctionDecl function => function.Name,
-        TagDecl tag => tag.Name,
-        _ => null,
-    };
-
-    private static SymbolKey KeyOf(AstNode declaration, string name, string moduleName)
+    private static SymbolKey KeyOf(DeclarationSyntax declaration, string name, string moduleName)
     {
         var kind = declaration switch
         {
-            FunctionDecl => SymbolKind.Function,
-            TagDecl => SymbolKind.Tag,
+            FunctionDeclarationSyntax => SymbolKind.Function,
+            TagDeclarationSyntax => SymbolKind.Tag,
             _ => SymbolKind.Type,
         };
         return new SymbolKey(kind, moduleName, "", name);
     }
-
-    private static SyntaxNode? ImportNode(SyntaxTree tree, ImportDecl import) =>
-        RefactorSpan.Node(tree, import.Location, SyntaxKind.Import);
 
     /// <summary>Adds the line of a new import after the last import, or after the module header.</summary>
     private static void InsertImport(EditPlan plan, string uri, SyntaxTree tree, string text)
@@ -393,7 +372,7 @@ public static class MoveEngine
         SyntaxEdits.CommentIn(node.Tree, node.Span.Start, node.Span.End) is null ? SyntaxEdits.Replace(node, text) : null;
 
     private static void EnsureImport(
-        EditPlan plan, string uri, SyntaxTree tree, ModuleDecl module,
+        EditPlan plan, string uri, SyntaxTree tree, ModuleSyntax module,
         string moduleName, IEnumerable<string> names)
     {
         var wanted = names.Where(n => n.Length > 0).ToList();
@@ -416,8 +395,7 @@ public static class MoveEngine
             if (merged.Count == existing.TypeList.Count)
                 return; // every wanted name is already imported
 
-            var node = ImportNode(tree, existing);
-            plan.Add(uri, node is null ? null : RewriteImport(node, FormatSelectiveImport(moduleName, existing.Alias, merged)), node);
+            plan.Add(uri, RewriteImport(existing.Node, FormatSelectiveImport(moduleName, existing.Alias, merged)), existing.Node);
             return;
         }
 
@@ -425,12 +403,11 @@ public static class MoveEngine
             FormatSelectiveImport(moduleName, null, wanted.OrderBy(n => n, StringComparer.Ordinal)));
     }
 
-    private static void RewriteWithout(EditPlan plan, string uri, SyntaxTree tree, ImportDecl import, string name)
+    private static void RewriteWithout(EditPlan plan, string uri, ImportSyntax import, string name)
     {
-        var node = ImportNode(tree, import);
+        var node = import.Node;
         var remaining = import.TypeList.Where(n => n != name).ToList();
-        plan.Add(uri, node is null ? null
-            : remaining.Count > 0 ? RewriteImport(node, FormatSelectiveImport(import.ModulePath, import.Alias, remaining))
+        plan.Add(uri, remaining.Count > 0 ? RewriteImport(node, FormatSelectiveImport(import.ModulePath ?? "", import.Alias, remaining))
             : SyntaxEdits.Remove(node), node);
     }
 

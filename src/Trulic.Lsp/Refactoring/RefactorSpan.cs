@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -32,21 +33,12 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
     /// <summary>True when no token comes after the span on its last line.</summary>
     public bool EndsLine => TokenAfter(End) is null or { Kind: TokenKind.Newline or TokenKind.Eof };
 
-    /// <summary>The span of the top-level <paramref name="declaration"/>, or null when the tree has no node of
-    /// its kind at its location.</summary>
-    public static RefactorSpan? OfDeclaration(SyntaxTree tree, AstNode declaration) =>
-        DeclarationKind(declaration) is { } kind && Node(tree, declaration.Location, kind) is { } node
-            ? From(node, commentsAbove: true)
-            : null;
+    /// <summary>The span of the top-level <paramref name="declaration"/>.</summary>
+    public static RefactorSpan OfDeclaration(DeclarationSyntax declaration) => From(declaration.Node, commentsAbove: true);
 
     /// <summary>The span of <paramref name="clause"/> and the comments before it on its first line and after it
     /// on its last line.</summary>
     public static RefactorSpan OfClause(SyntaxNode clause) => From(clause, commentsAbove: false);
-
-    /// <summary>The node of <paramref name="kind"/> that an <c>Ast/</c> record at <paramref name="location"/> was
-    /// parsed from.</summary>
-    public static SyntaxNode? Node(SyntaxTree tree, SourceLocation location, SyntaxKind kind) =>
-        tree.FindNode(location, kind: kind);
 
     /// <summary>One token or trivia of the span, cut to the span.</summary>
     public readonly record struct Piece(string Text, SyntaxToken? Token, SyntaxTrivia? Trivia)
@@ -180,19 +172,4 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
             last = previous;
         return new RefactorSpan(node.Tree, start, SyntaxEdits.CommentRunEnd(last));
     }
-
-    private static SyntaxKind? DeclarationKind(AstNode declaration) => declaration switch
-    {
-        ShapeDecl => SyntaxKind.ShapeDeclaration,
-        EntityDecl => SyntaxKind.EntityDeclaration,
-        UnionDecl => SyntaxKind.UnionDeclaration,
-        EnumDecl => SyntaxKind.EnumDeclaration,
-        ErrorDecl => SyntaxKind.ErrorDeclaration,
-        TraitDecl => SyntaxKind.TraitDeclaration,
-        TypeAliasDecl => SyntaxKind.TypeAliasDeclaration,
-        FunctionDecl => SyntaxKind.FunctionDeclaration,
-        TagDecl => SyntaxKind.TagDeclaration,
-        ProjectionDecl => SyntaxKind.ProjectionDeclaration,
-        _ => null,
-    };
 }

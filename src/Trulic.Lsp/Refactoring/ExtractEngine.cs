@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -18,10 +19,10 @@ public static class ExtractEngine
     public static ExtractOutcome ExtractType(
         TrulicWorkspace workspace, string uri, int line, int column, string newTypeName)
     {
-        var module = workspace.GetDocumentModule(uri);
+        var source = workspace.GetDocumentSource(uri);
         var tree = workspace.GetSyntaxTree(uri);
         var table = workspace.GetSymbolTable(uri);
-        if (module is null || tree is null || table is null)
+        if (source is null || tree is null || table is null || ModuleSyntax.Of(tree) is not { } module)
             return ExtractOutcome.NotApplicable();
 
         // The check clause under the cursor
@@ -42,7 +43,7 @@ public static class ExtractEngine
 
         if (table.ResolveType(newTypeName, includeErrorTypes: true) is { } existing)
         {
-            var what = existing.Declaration is BuiltInMarker
+            var what = existing.IsBuiltIn
                 ? "a built-in type"
                 : $"already declared in module '{existing.ModuleName}'";
             return ExtractOutcome.Refused(new RenameRefusal(
@@ -52,7 +53,7 @@ public static class ExtractEngine
         }
 
         // The check must constrain exactly one parameter
-        var subjectParam = SingleConstrainedParameter(function, check);
+        var subjectParam = SingleConstrainedParameter(source, function, check);
         if (subjectParam is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
@@ -61,31 +62,31 @@ public static class ExtractEngine
                 uri, line, column));
         }
 
-        var baseTypeName = subjectParam.Type.Name;
+        var baseTypeName = subjectParam.Type?.Name;
 
-        var canonical = string.Join("\n", CheckLines(checkNode, subjectParam.Name, comments: false));
+        var canonical = string.Join("\n", CheckLines(checkNode, subjectParam.Name!, comments: false));
         // The selected clause's comments go to the alias, so its removal drops none of them.
         var selectedRemoval = RefactorSpan.OfClause(checkNode).Removal(blankLineAfter: false);
 
         // A matching clause elsewhere that holds a comment stays as written.
-        var matches = new List<(FunctionDecl Function, ParamDecl Param, TextChange Removal)>();
-        foreach (var declaration in module.Declarations.OfType<FunctionDecl>())
+        var matches = new List<(FunctionDeclarationSyntax Function, ParameterSyntax Param, TextChange Removal)>();
+        foreach (var declaration in module.Declarations.OfType<FunctionDeclarationSyntax>())
         {
             foreach (var candidate in declaration.Checks)
             {
-                if (ReferenceEquals(candidate, check))
+                if (candidate.Equals(check))
                 {
                     matches.Add((declaration, subjectParam, selectedRemoval));
                     continue;
                 }
 
-                var candidateParam = SingleConstrainedParameter(declaration, candidate);
-                if (candidateParam is null || candidateParam.Type.Name != baseTypeName
-                    || RefactorSpan.Node(tree, candidate.Location, SyntaxKind.CheckClause) is not { } candidateNode)
+                var candidateParam = SingleConstrainedParameter(source, declaration, candidate);
+                if (candidateParam is null || candidateParam.Type?.Name != baseTypeName)
                     continue;
 
+                var candidateNode = candidate.Node;
                 var candidateSpan = RefactorSpan.OfClause(candidateNode);
-                if (string.Join("\n", CheckLines(candidateNode, candidateParam.Name, comments: false)) == canonical
+                if (string.Join("\n", CheckLines(candidateNode, candidateParam.Name!, comments: false)) == canonical
                     && SyntaxEdits.CommentIn(tree, candidateSpan.Start, candidateSpan.End) is null)
                     matches.Add((declaration, candidateParam, candidateSpan.Removal(blankLineAfter: false)));
             }
@@ -96,15 +97,15 @@ public static class ExtractEngine
         var changes = new List<TextChange>();
 
         var insertAt = matches
-            .Select(m => RefactorSpan.OfDeclaration(tree, m.Function)?.LineStart)
+            .Select(m => RefactorSpan.OfDeclaration(m.Function).LineStart)
             .Min();
-        var typeNodes = matches.Select(m => RefactorSpan.Node(tree, m.Param.Type.Location, SyntaxKind.TypeReference)).ToList();
-        if (insertAt is null || typeNodes.Any(n => n is null))
+        var typeNodes = matches.Select(m => m.Param.Type?.Node).ToList();
+        if (typeNodes.Any(n => n is null))
             return ExtractOutcome.NotApplicable();
 
-        var body = string.Join(lineBreak, CheckLines(checkNode, subjectParam.Name, comments: true).Select(l => "  " + l));
+        var body = string.Join(lineBreak, CheckLines(checkNode, subjectParam.Name!, comments: true).Select(l => "  " + l));
         changes.Add(TextChange.Insert(
-            insertAt.Value, $"type {newTypeName}: {baseTypeName}{lineBreak}{body}{lineBreak}{lineBreak}"));
+            insertAt, $"type {newTypeName}: {baseTypeName}{lineBreak}{body}{lineBreak}{lineBreak}"));
 
         for (var i = 0; i < matches.Count; i++)
         {
@@ -163,14 +164,11 @@ public static class ExtractEngine
 
     /// <summary>The check clause at the cursor (<see cref="RefactorPositions.IndexAt"/>); else the first one that
     /// starts on the cursor's line.</summary>
-    private static (FunctionDecl Function, CheckClause Check, SyntaxNode Node)? FindCheckAt(
-        ModuleDecl module, SyntaxTree tree, int line, int column)
+    private static (FunctionDeclarationSyntax Function, CheckClauseSyntax Check, SyntaxNode Node)? FindCheckAt(
+        ModuleSyntax module, SyntaxTree tree, int line, int column)
     {
-        var checks = module.Declarations.OfType<FunctionDecl>()
-            .SelectMany(function => function.Checks.Select(check =>
-                (Function: function, Check: check, Node: RefactorSpan.Node(tree, check.Location, SyntaxKind.CheckClause))))
-            .Where(c => c.Node is not null)
-            .Select(c => (c.Function, c.Check, Node: c.Node!))
+        var checks = module.Declarations.OfType<FunctionDeclarationSyntax>()
+            .SelectMany(function => function.Checks.Select(check => (Function: function, Check: check, check.Node)))
             .ToList();
         var at = RefactorPositions.IndexAt(
             checks.Select(c => RefactorSpan.OfClause(c.Node)).ToList(), RefactorPositions.Offset(tree, line, column));
@@ -184,12 +182,13 @@ public static class ExtractEngine
         return null;
     }
 
-    private static ParamDecl? SingleConstrainedParameter(FunctionDecl function, CheckClause check)
+    private static ParameterSyntax? SingleConstrainedParameter(SourceModule source, FunctionDeclarationSyntax function, CheckClauseSyntax check)
     {
         var referenced = new HashSet<string>();
-        CollectIdentifiers(check.Condition, referenced);
+        // FreeIdentifiers still walks the Ast (phase 3 of #1651).
+        CollectIdentifiers(AstBridge.Condition(source.Module, check), referenced);
 
-        var constrained = function.Params.Where(p => referenced.Contains(p.Name)).ToList();
+        var constrained = function.Params.Where(p => p.Name is { } name && referenced.Contains(name)).ToList();
         return constrained.Count == 1 ? constrained[0] : null;
     }
 
@@ -198,17 +197,16 @@ public static class ExtractEngine
         int startLine, int startColumn, int endLine, int endColumn,
         string newFunctionName)
     {
-        var module = workspace.GetDocumentModule(uri);
         var tree = workspace.GetSyntaxTree(uri);
         var table = workspace.GetSymbolTable(uri);
-        if (module is null || tree is null || table is null)
+        if (workspace.GetDocumentSource(uri) is null || tree is null || table is null || ModuleSyntax.Of(tree) is not { } module)
             return ExtractOutcome.NotApplicable();
         var selectionStart = RefactorPositions.Offset(tree, startLine, startColumn);
         var selectionEnd = RefactorPositions.Offset(tree, endLine, endColumn);
 
         // The enclosing function whose body contains the selection
-        var enclosing = FindEnclosingFunction(module, tree, selectionStart);
-        var enclosingBody = enclosing?.Body is { } block ? RefactorSpan.Node(tree, block.Location, SyntaxKind.Block) : null;
+        var enclosing = FindEnclosingFunction(module, selectionStart);
+        var enclosingBody = enclosing?.Body?.Node;
         if (enclosing is null || enclosingBody is null || selectionStart < enclosingBody.Span.Start)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
@@ -228,9 +226,9 @@ public static class ExtractEngine
 
         if ((table.ResolveFunction(newFunctionName) ?? table.ResolveType(newFunctionName, includeErrorTypes: true)) is { } existing)
         {
-            var location = existing.Declaration is BuiltInMarker
+            var location = existing.IsBuiltIn
                 ? "a built-in"
-                : $"already declared in module '{existing.ModuleName}' at line {existing.Declaration.Location.Line}";
+                : $"already declared in module '{existing.ModuleName}' at line {existing.Location.Line}";
             return ExtractOutcome.Refused(new RenameRefusal(
                 DiagnosticCodes.RenameConflict,
                 $"Cannot extract function '{newFunctionName}': '{newFunctionName}' is {location}.",
@@ -241,19 +239,18 @@ public static class ExtractEngine
         (int Start, int End) selection = selectionStart >= 0 && selectionEnd >= selectionStart ? Trimmed(tree.Text, selectionStart, selectionEnd) : (-1, -1);
         var selectedText = selection.Start >= 0 ? tree.Text[selectionStart..selectionEnd] : "";
         var hir = workspace.ReadHir(uri, static bound => bound);
-        var body = (hir?.Node(enclosing) as BoundFunctionDecl)?.Body;
+        var body = hir?.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f => f.Location == enclosing.Location)?.Body;
         var selected = body is null || selection.Start < 0 ? null : HirWalk.DescendantsAndSelf(body)
             .Where(candidate => candidate is not (BoundConversion or BoundLanding) && candidate.End is { } end
-                && MatchesSelection(candidate.Syntax.WrittenLocation ?? candidate.Location, end))
+                && MatchesSelection(candidate.WrittenLocation ?? candidate.Location, end))
             .FirstOrDefault();
-        var scope = selected is null ? null : hir!.ScopeAt(selected.Syntax);
+        var scope = selected is null ? null : hir!.ScopeAt(selected);
         bool MatchesSelection(SourceLocation start, SourceLocation end)
         {
             var (from, to) = (tree.GetOffset(start), tree.GetOffset(end));
             return from >= 0 && to >= from && Trimmed(tree.Text, from, to) == selection;
         }
-        var expression = scope is null ? null : selected?.Syntax;
-        if (expression is null)
+        if (scope is null || selected is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
                 DiagnosticCodes.ExtractInvalidSelection,
@@ -262,12 +259,13 @@ public static class ExtractEngine
         }
 
         var identifiers = new List<string>();
-        CollectIdentifiers(expression, identifiers);
+        // FreeIdentifiers still walks the Ast (phase 3 of #1651).
+        CollectIdentifiers(selected.Syntax, identifiers);
         var orderedDistinct = identifiers.Distinct().ToList();
 
         var capabilities = enclosing.Capabilities.Where(orderedDistinct.Contains).ToList();
 
-        var paramTypes = scope!.Types.ToDictionary(pair => pair.Key, pair => (string?)pair.Value.Format());
+        var paramTypes = scope.TypeSpellings.ToDictionary(pair => pair.Key, pair => (string?)pair.Value);
         foreach (var (name, bound) in scope.BoundTypes)
             paramTypes.TryAdd(name, bound.Name.Format());
         var freeVariables = orderedDistinct
@@ -309,8 +307,7 @@ public static class ExtractEngine
             "}";
 
         var callText = $"{newFunctionName}({string.Join(", ", freeVariables)})";
-        if (RefactorSpan.OfDeclaration(tree, enclosing) is not { } enclosingSpan)
-            return ExtractOutcome.NotApplicable();
+        var enclosingSpan = RefactorSpan.OfDeclaration(enclosing);
 
         var changes = new[]
         {
@@ -332,13 +329,14 @@ public static class ExtractEngine
         return (start, end);
     }
 
-    private static FunctionDecl? FindEnclosingFunction(ModuleDecl module, SyntaxTree tree, int offset)
+    private static FunctionDeclarationSyntax? FindEnclosingFunction(ModuleSyntax module, int offset)
     {
         if (offset < 0)
             return null;
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        foreach (var function in module.Declarations.OfType<FunctionDeclarationSyntax>())
         {
-            if (RefactorSpan.OfDeclaration(tree, function) is { } span && offset >= span.Start && offset < span.End)
+            var span = RefactorSpan.OfDeclaration(function);
+            if (offset >= span.Start && offset < span.End)
                 return function;
         }
         return null;

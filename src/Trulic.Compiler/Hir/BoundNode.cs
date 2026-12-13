@@ -25,6 +25,10 @@ internal abstract record BoundNode(AstNode Syntax)
 
     public SourceLocation? End => Synthesized ? SynthesizedEnd : Syntax.End;
 
+    /// <summary>Where the author wrote the construct when the parser starts it elsewhere, such as a verify row's
+    /// input; null when it starts where it was written, and for a synthesized construct.</summary>
+    public SourceLocation? WrittenLocation => Synthesized ? null : Syntax.WrittenLocation;
+
     /// <summary>The name of the written form, such as <c>CallExpr</c> or <c>Block</c>, as a refusal names a form it
     /// does not read. A synthesized construct names the form it would be written as.</summary>
     public string FormName => Synthesized ? Synthesis.FormNameOf(this) : Syntax.GetType().Name;

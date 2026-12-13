@@ -6,6 +6,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
@@ -39,9 +40,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         CodeActionParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri.ToString();
-        var module = _workspace.GetDocumentModule(uri);
+        var parsed = _workspace.GetDocumentSource(uri);
         // A referenced project's module is read-only (ADR-0050): it offers no fix and no refactor.
-        if (module is null || _workspace.IsReadOnly(uri))
+        if (parsed is null || _workspace.IsReadOnly(uri) || ModuleSyntax.Of(parsed.Tree) is not { } module)
             return Task.FromResult<CommandOrCodeActionContainer?>(new CommandOrCodeActionContainer());
 
         var actions = new List<CommandOrCodeAction>();
@@ -50,7 +51,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             (int)request.Range.Start.Line, (int)request.Range.Start.Character);
 
         // Extract Type: the range starts on a function check clause
-        var hasCheckHere = module.Declarations.OfType<FunctionDecl>()
+        var hasCheckHere = module.Declarations.OfType<FunctionDeclarationSyntax>()
             .Any(f => f.Checks.Any(c => c.Location.Line == startLine));
         if (hasCheckHere)
         {
@@ -72,8 +73,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
         // Extract Function: a non-empty selection inside a function body
         var hasSelection = request.Range.Start != request.Range.End;
-        var insideFunctionBody = module.Declarations.OfType<FunctionDecl>()
-            .Any(f => f.Body is not null && startLine >= f.Body.Location.Line);
+        var insideFunctionBody = module.Declarations.OfType<FunctionDeclarationSyntax>()
+            .Any(f => f.Body is { } body && startLine >= body.Location.Line);
         if (hasSelection && insideFunctionBody)
         {
             actions.Add(new CommandOrCodeAction(new CodeAction
@@ -114,16 +115,16 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             }));
         }
 
-        actions.AddRange(AddVerifyRowActions(uri, module, request.Context?.Diagnostics));
+        actions.AddRange(AddVerifyRowActions(uri, parsed, request.Context?.Diagnostics));
         actions.AddRange(TakeFactActions(uri, module, request.Context?.Diagnostics));
-        actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
+        actions.AddRange(LandingActions(uri, parsed, request.Context?.Diagnostics));
         actions.AddRange(ForallBindingActions(uri, request.Context?.Diagnostics));
         actions.AddRange(MissingImportActions(uri, request.Context?.Diagnostics));
         actions.AddRange(RejectionActions(uri, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
         actions.AddRange(RowLabelActions(uri, module, request.Context?.Diagnostics));
-        actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
-        actions.AddRange(SuggestedRowActions(uri, module, request.Context?.Diagnostics));
+        actions.AddRange(DeadOutcomeActions(uri, parsed, request.Context?.Diagnostics));
+        actions.AddRange(SuggestedRowActions(uri, parsed, request.Context?.Diagnostics));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -152,7 +153,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         Task.FromResult(request);
 
     private IEnumerable<CommandOrCodeAction> RowLabelActions(
-        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+        string uri, ModuleSyntax module, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null || _workspace.GetDocumentContent(uri) is not { } source)
             yield break;
@@ -170,12 +171,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 foreach (var (named, capabilities) in CapabilityInputs(module))
                 {
                     if (named.Location.Line != line || named.Location.Column != column
-                        || named.Path is not [var label])
+                        || named.PathTokens is not [var written])
                         continue;
                     var spelling = capabilities.FirstOrDefault(
-                        candidate => string.Equals(candidate, label, StringComparison.OrdinalIgnoreCase));
+                        candidate => string.Equals(candidate, written.Value, StringComparison.OrdinalIgnoreCase));
                     tree ??= TreeOf(uri, source);
-                    if (spelling is null || tree.FindToken(named.Location) is not { } written)
+                    if (spelling is null)
                         continue;
                     yield return QuickFix(uri, $"Use capability label `{spelling}`", [diagnostic],
                         [LspTextEdits.From(tree.Lines, SyntaxEdits.Replace(written, spelling))], isPreferred: true);
@@ -195,14 +196,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         .Concat(function.Forall.SelectMany(block => block.Rows));
                     foreach (var bound in rows)
                     {
-                        var row = bound.Written;
-                        var first = row.Inputs.FirstOrDefault(input =>
-                            input is not FieldAssignment
-                            && input.Location.Line == line
-                            && input.Location.Column == column);
-                        if (first is null)
-                            continue;
-                        var edits = VerifyRowLabelFixPlan.Suffix(row, first, input => bound.SlotOf(input)?.Name)
+                        var edits = VerifyRowLabelFixPlan.Suffix(bound, new SourceLocation(line, column))
                             .Select(edit => (edit.Label, Input: labelled.FindToken(edit.Location)))
                             .Where(edit => edit.Input is not null)
                             .Select(edit => LspTextEdits.From(labelled.Lines, TextChange.Insert(edit.Input!.Span.Start, edit.Label + ": ")))
@@ -237,30 +231,37 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
-    private static IEnumerable<(FieldAssignment Input, IReadOnlyList<string> Capabilities)> CapabilityInputs(
-        ModuleDecl module)
+    private static IEnumerable<(FieldAssignmentSyntax Input, IReadOnlyList<string> Capabilities)> CapabilityInputs(
+        ModuleSyntax module)
     {
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        foreach (var function in module.Declarations.OfType<FunctionDeclarationSyntax>())
         {
             foreach (var row in function.VerifyBlocks.SelectMany(block => block.Assertions)
                 .Concat(function.ForallBlocks.SelectMany(block => block.Assertions)))
-                foreach (var input in row.Inputs.OfType<FieldAssignment>())
+                foreach (var input in row.Inputs.OfType<FieldAssignmentSyntax>())
                     yield return (input, function.Capabilities);
         }
-        foreach (var transitions in module.Declarations.Select(declaration => declaration switch
+        foreach (var transitions in TransitionBlocks(module))
         {
-            ShapeDecl shape => shape.Transitions,
-            EntityDecl entity => entity.Transitions,
-            UnionDecl union => union.Transitions,
-            _ => null,
-        }).Where(block => block is not null))
-        {
-            foreach (var row in transitions!.VerifyBlocks.SelectMany(block => block.Assertions)
+            foreach (var row in transitions.VerifyBlocks.SelectMany(block => block.Assertions)
                 .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions)))
-                foreach (var input in row.TransitionHead()?.Arguments.OfType<FieldAssignment>() ?? [])
+            {
+                // A transition row's call: its head names the transition.
+                if (row.Inputs is not [CallExpressionSyntax { Target: NameExpressionSyntax } call, ..])
+                    continue;
+                foreach (var input in call.Arguments.OfType<FieldAssignmentSyntax>())
                     yield return (input, transitions.Capabilities);
+            }
         }
     }
+
+    private static IEnumerable<TransitionsBlockSyntax> TransitionBlocks(ModuleSyntax module) =>
+        module.Declarations.Select(declaration => declaration switch
+        {
+            RecordDeclarationSyntax record => record.Transitions,
+            UnionDeclarationSyntax union => union.Transitions,
+            _ => null,
+        }).OfType<TransitionsBlockSyntax>();
 
     private static CommandOrCodeAction QuickFix(
         string uri, string title, IEnumerable<LspDiagnostic> diagnostics, IEnumerable<TextEdit> edits, bool isPreferred = false) =>
@@ -349,16 +350,13 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     }
 
     private IEnumerable<CommandOrCodeAction> TakeFactActions(
-        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+        string uri, ModuleSyntax module, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null) yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         SyntaxTree? tree = null;
-        var blocks = module.Declarations
-            .Select(d => d switch { UnionDecl u => u.Transitions, ShapeDecl sh => sh.Transitions, EntityDecl e => e.Transitions, _ => null })
-            .OfType<TransitionsBlock>()
-            .ToList();
+        var blocks = TransitionBlocks(module).ToList();
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.NonExhaustiveProjection) continue;
@@ -367,30 +365,29 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var variant = named.Groups[1].Value;
             var found = blocks
                 .SelectMany(block => block.Handles.Select(group => (Block: block, Group: group)))
-                .FirstOrDefault(x => x.Group.Union.Location.Line - 1 == diagnostic.Range.Start.Line
-                    && x.Group.Union.Location.Column - 1 == diagnostic.Range.Start.Character);
-            if (found.Group is not { } group || found.Block.Entries.Any(e => e.Name == variant))
+                .FirstOrDefault(x => x.Group.Union is { } union
+                    && union.Location.Line - 1 == diagnostic.Range.Start.Line
+                    && union.Location.Column - 1 == diagnostic.Range.Start.Character);
+            if (found.Group?.Union?.Name is not { } unionName || found.Block.Entries.Any(e => e.Name == variant))
                 continue;
             tree ??= TreeOf(uri, source);
             // The group's `}` stands alone on its line, and the new fact goes on the line before it.
-            if (tree.FindNode(group.Location, kind: SyntaxKind.FactGroup) is not { } groupNode
-                || groupNode.LastToken() is not { Kind: TokenKind.RBrace } close
+            var groupNode = found.Group.Node;
+            if (groupNode.LastToken() is not { Kind: TokenKind.RBrace } close
                 || !SyntaxEdits.StartsLine(close) || !SyntaxEdits.EndsLine(close))
                 continue;
             var lastFact = groupNode.ChildNodes(SyntaxKind.Fact).LastOrDefault();
             var indent = lastFact is not null ? SyntaxEdits.Indentation(lastFact) : SyntaxEdits.Indentation(close) + "  ";
             var text = $"{variant}: _ => unchanged";
-            var typeCase = _workspace.GetSymbolTable(uri)?.ResolveType(group.Union.Name)?.Declaration is UnionDecl union
-                && !union.Variants.Any(v => v.Name == variant)
-                && TransitionFacts.MembersOf(union).Contains(variant);
-            var member = typeCase ? $"`{variant}` of `{group.Union.Name}`" : $"`{group.Union.Name}.{variant}`";
+            var typeCase = TransitionFacts.IsTypeCase(_workspace.GetSymbolTable(uri)?.ResolveType(unionName), variant);
+            var member = typeCase ? $"`{variant}` of `{unionName}`" : $"`{unionName}.{variant}`";
             yield return QuickFix(uri, $"Take {member} in every state it is not taken: `{text}`", [diagnostic],
                 [LspTextEdits.From(tree.Lines, SyntaxEdits.InsertLineBefore(close, text, indent)!.Value)]);
         }
     }
 
     private IEnumerable<CommandOrCodeAction> LandingActions(
-        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+        string uri, SourceModule module, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null) yield break;
         var source = _workspace.GetDocumentContent(uri);
@@ -402,11 +399,11 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (LandingQuickFixes.Read(diagnostic.Message) is not { } reading) continue;
             var line = diagnostic.Range.Start.Line + 1;
             var column = diagnostic.Range.Start.Character + 1;
-            var function = module.Declarations.OfType<FunctionDecl>()
-                .FirstOrDefault(f => f.Body is not null && HoldsNodeAt(f.Body, line, column));
+            tree ??= TreeOf(uri, source);
+            var function = ModuleSyntax.Of(tree)?.Declarations.OfType<FunctionDeclarationSyntax>()
+                .FirstOrDefault(f => f.Body is { } body && HoldsNodeAt(body.Node, line, column));
             var declarable = diagnostic.Message.Contains("declare the rejection", StringComparison.Ordinal);
             var fixes = new List<LandingQuickFixes.Fix>();
-            tree ??= TreeOf(uri, source);
             if (function is not null && declarable
                 && LandingQuickFixes.DeclareRejection(tree, function, reading) is { } declared)
                 fixes.Add(declared);
@@ -543,15 +540,10 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     private SyntaxTree TreeOf(string uri, string source) =>
         _workspace.GetSyntaxTree(uri, source) ?? SyntaxTree.Parse(source);
 
-    private static bool HoldsNodeAt(AstNode root, int line, int column)
-    {
-        if (root.Location.Line == line && root.Location.Column == column)
-            return true;
-        foreach (var child in Trulic.Compiler.Analysis.AstWalk.Children(root))
-            if (HoldsNodeAt(child, line, column))
-                return true;
-        return false;
-    }
+    /// <summary>Whether a construct inside <paramref name="root"/> starts at the position, as the Ast starts it.</summary>
+    private static bool HoldsNodeAt(SyntaxNode root, int line, int column) =>
+        root.DescendantNodesAndSelf().Any(node =>
+            SyntaxView.Of(node) is { Location: var start } && start.Line == line && start.Column == column);
 
     private Func<string, ulong?> CurrentDeadOutcomeHashes(string uri)
     {
@@ -561,13 +553,14 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
             return component is null
                 ? static _ => null
+                // IncrementalDriver still hashes the Ast (phase 3 of #1651).
                 : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes([.. component.Members.Select(m => m.Module.Module)]);
         });
         return target => hashes.Value(target);
     }
 
     private IEnumerable<CommandOrCodeAction> DeadOutcomeActions(
-        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+        string uri, SourceModule parsed, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null || _coordinator() is not { } coordinator
             || !Trulic.Verification.DeadOutcomeRemoval.Removes(_workspace.ProjectConfig))
@@ -583,11 +576,14 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 (int)diagnostic.Range.Start.Line, (int)diagnostic.Range.Start.Character);
             if (coordinator.DeadOutcomeFindingAt(uri, line, column, diagnostic.Message) is not var (report, finding))
                 continue;
-            var named = module.Declarations.OfType<FunctionDecl>()
+            var named = ModuleSyntax.Of(parsed.Tree)!.Declarations.OfType<FunctionDeclarationSyntax>()
                 .Where(f => string.Equals(f.Name, finding.Owner.Name, StringComparison.Ordinal))
                 .Take(2)
                 .ToList();
-            var function = named.Count == 1 ? Trulic.Compiler.Analysis.CheckOwner.OfFunction(module.Name, named[0]) : null;
+            // CheckOwner and the dead-outcome rule still read the Ast (phase 3 of #1651).
+            var function = named.Count == 1 && AstBridge.Declaration<FunctionDecl>(parsed.Module, named[0]) is { } written
+                ? Trulic.Compiler.Analysis.CheckOwner.OfFunction(parsed.Name, written)
+                : null;
             if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
                 continue;
             if (currentHash(report.TargetFunction) != report.LogicHash)
@@ -597,8 +593,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (Trulic.Verification.DeadOutcomeRemoval.Plan(tree, current) is not { } removal) continue;
             var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);
             var others = TrulicLanguageServer.CollectWorkspaceModules(_workspace)
+                .Where(m => !ReferenceEquals(m.Module, parsed))
                 .Select(m => m.Module.Module)
-                .Where(m => !ReferenceEquals(m, module))
                 .ToList();
             if (!Trulic.Verification.DeadOutcomeRemoval.KeepsAnalysis(source, output, others, _workspace.ProjectConfig))
                 continue;
@@ -650,7 +646,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     }
 
     private IEnumerable<CommandOrCodeAction> SuggestedRowActions(
-        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+        string uri, SourceModule module, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null || !Trulic.Verification.RowSuggestion.Inserts(_workspace.ProjectConfig))
             yield break;
@@ -669,7 +665,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     : $"{module.Name}.{name}") != hash)
                 continue;
             tree ??= TreeOf(uri, source);
-            if (PlanSuggestedRowEdit(tree, module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
+            if (PlanSuggestedRowEdit(tree, module.Module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
             yield return VersionedQuickFix(uri, version,
                 $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
@@ -680,7 +676,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
     /// <summary>The edit that adds <paramref name="row"/> to <paramref name="name"/>, planned on
     /// <paramref name="tree"/>, the parsed text of the document that <paramref name="module"/> comes
-    /// from.</summary>
+    /// from. <see cref="Trulic.Verification.RowSuggestion"/> still reads the Ast (phase 3 of #1651).</summary>
     internal static TextEdit? PlanSuggestedRowEdit(SyntaxTree tree, ModuleDecl module, string name, string row,
         Trulic.Compiler.Formatting.FormattingOptions? formatting)
     {
@@ -691,46 +687,45 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             // Plan writes the source's own line break.
             return LspTextEdits.From(tree.Lines, insertion);
 
-        static AstNode Owner(ModuleDecl m, string n) => m.Declarations.Single(declaration => declaration switch {
-            FunctionDecl function => function.Name == n,
-            TypeAliasDecl alias => "check:" + alias.Name == n,
+        static DeclarationSyntax Owner(SyntaxTree t, string n) => ModuleSyntax.Of(t)!.Declarations.Single(declaration => declaration switch {
+            FunctionDeclarationSyntax function => function.Name == n,
+            TypeAliasDeclarationSyntax alias => "check:" + alias.Name == n,
             _ => false,
         });
-        static IReadOnlyList<VerifyBlock> Blocks(AstNode owner) => owner switch {
-            FunctionDecl function => function.VerifyBlocks,
-            TypeAliasDecl alias => alias.VerifyBlocks,
+        static IReadOnlyList<VerifyBlockSyntax> Blocks(DeclarationSyntax owner) => owner switch {
+            FunctionDeclarationSyntax function => function.VerifyBlocks,
+            TypeAliasDeclarationSyntax alias => alias.VerifyBlocks,
             _ => [],
         };
         // A block's text runs from its `verify` keyword; a doc comment above it stays.
-        static SourceSpan? BlockSpan(SyntaxTree tree, VerifyBlock block) =>
-            tree.FindNode(block.Location, kind: SyntaxKind.VerifyBlock) is { } node && node.ChildToken(TokenKind.Verify) is { } verify
-                ? new SourceSpan(verify.Span.Start, node.Span.End - verify.Span.Start)
+        static SourceSpan? BlockSpan(VerifyBlockSyntax block) =>
+            block.Node.ChildToken(TokenKind.Verify) is { } verify
+                ? new SourceSpan(verify.Span.Start, block.Node.Span.End - verify.Span.Start)
                 : null;
-        var originalOwner = Owner(module, name);
+        var originalOwner = Owner(tree, name);
         var originalBlock = Blocks(originalOwner) is { Count: > 0 } blocks ? blocks[0] : null;
         var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
         var (parsed, _, updatedTree) = Trulic.Compiler.Syntax.TrulicParser.TryParseWithTree(updated);
         // The block's text as the plan wrote it: its line breaks, also those in a comment, stay as they are.
-        if (parsed is null || BlockSpan(updatedTree, Blocks(Owner(parsed, name))[0]) is not { } written)
+        if (parsed is null || BlockSpan(Blocks(Owner(updatedTree, name))[0]) is not { } written)
             return null;
         var blockText = updated.Substring(written.Start, written.Length);
         var newline = tree.Lines.LineBreak;
         SourceSpan? replaced = originalBlock is not null
-            ? BlockSpan(tree, originalBlock)
-            : originalOwner is FunctionDecl function
-                ? tree.FindNode(function.Body!.Location, kind: SyntaxKind.Block) is { } body ? new SourceSpan(body.Span.Start, 0) : null
-                : tree.FindNode(((TypeAliasDecl)originalOwner).Checks[^1].Location, kind: SyntaxKind.CheckClause) is { } check
-                    ? new SourceSpan(check.Span.End, 0) : null;
+            ? BlockSpan(originalBlock)
+            : originalOwner is FunctionDeclarationSyntax function
+                ? function.Body is { } body ? new SourceSpan(body.Node.Span.Start, 0) : null
+                : ((TypeAliasDeclarationSyntax)originalOwner).Checks is [.., var check] ? new SourceSpan(check.Node.Span.End, 0) : null;
         if (replaced is not { } span)
             return null;
         // A new block holds only the rows: its text, from a formatted copy of the file, takes the file's line break.
         return LspTextEdits.From(tree.Lines, new TextChange(span, originalBlock is not null
             ? blockText
-            : (originalOwner is TypeAliasDecl ? newline : "") + blockText.ReplaceLineEndings(newline) + newline));
+            : (originalOwner is TypeAliasDeclarationSyntax ? newline : "") + blockText.ReplaceLineEndings(newline) + newline));
     }
 
     private IEnumerable<CommandOrCodeAction> AddVerifyRowActions(
-        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+        string uri, SourceModule parsed, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null) yield break;
         var source = _workspace.GetDocumentContent(uri);
@@ -747,28 +742,29 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 && string.Equals(p.Diagnostic.Message, diagnostic.Message, StringComparison.Ordinal));
             if (match is null) continue;
             var row = match.Survivor.Row!;
+            tree ??= TreeOf(uri, source);
+            var module = ModuleSyntax.Of(tree)!;
             var function = match.SubjectKind == MutationSubjectKind.Function
-                ? module.Declarations.OfType<FunctionDecl>()
-                    .FirstOrDefault(f => string.Equals(module.Name + "." + f.Name, match.Target, StringComparison.Ordinal))
+                ? module.Declarations.OfType<FunctionDeclarationSyntax>()
+                    .FirstOrDefault(f => string.Equals(parsed.Name + "." + f.Name, match.Target, StringComparison.Ordinal))
                 : null;
             var alias = match.SubjectKind == MutationSubjectKind.TypeAlias
-                ? module.Declarations.OfType<TypeAliasDecl>()
-                    .FirstOrDefault(a => string.Equals(module.Name + "." + a.Name, match.Target, StringComparison.Ordinal))
+                ? module.Declarations.OfType<TypeAliasDeclarationSyntax>()
+                    .FirstOrDefault(a => string.Equals(parsed.Name + "." + a.Name, match.Target, StringComparison.Ordinal))
                 : null;
             if (function is null && alias is null) continue;
             TextEdit textEdit;
             string ownerName;
-            tree ??= TreeOf(uri, source);
             if (function is not null)
             {
                 if (VerifyRowInsertion.For(tree, function, row) is not { } edit) continue;
                 textEdit = LspTextEdits.From(tree.Lines, edit);
-                ownerName = function.Name;
+                ownerName = function.Name!;
             }
             else
             {
-                ownerName = alias!.Name;
-                if (PlanSuggestedRowEdit(tree, module, "check:" + ownerName, row,
+                ownerName = alias!.Name!;
+                if (PlanSuggestedRowEdit(tree, parsed.Module, "check:" + ownerName, row,
                     _workspace.ProjectConfig?.Formatting) is not { } aliasEdit) continue;
                 textEdit = aliasEdit;
             }

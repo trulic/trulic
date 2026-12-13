@@ -400,6 +400,9 @@ internal sealed partial class BoundModule
     /// node is in no code root.</summary>
     public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(SelfFieldNormalizer.Written(syntax));
 
+    /// <summary>The scope at <paramref name="node"/>, as the typing walk last saw it.</summary>
+    public BoundScope? ScopeAt(BoundNode node) => ScopeAt(node.Syntax);
+
     /// <summary>Every node of the module's declarations, outermost first.</summary>
     public IEnumerable<BoundNode> AllNodes() => Declarations.SelectMany(HirWalk.DescendantsAndSelf);
 
@@ -418,4 +421,9 @@ internal sealed partial class BoundModule
 internal sealed record BoundScope(
     IReadOnlyDictionary<string, TypeRef> Types,
     IReadOnlyDictionary<string, BoundType> BoundTypes,
-    ISet<string> Binders);
+    ISet<string> Binders)
+{
+    /// <summary>Each name of <see cref="Types"/> with its type as the formatter spells it, in the same order.</summary>
+    public IEnumerable<KeyValuePair<string, string>> TypeSpellings =>
+        Types.Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value.Format()));
+}

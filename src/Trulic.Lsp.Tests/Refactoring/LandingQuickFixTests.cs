@@ -82,9 +82,9 @@ public class LandingQuickFixTests
                 "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"boundary\" {\n    (2) == 2\n  }\n{ return n; }"),
         };
         var source = sourceLf.ReplaceLineEndings(newline);
-        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
-        var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var function = Assert.Single(Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!.Declarations
+            .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>());
         var edit = VerifyRowInsertion.For(tree, function, "(2) == 2");
         Assert.NotNull(edit);
         var protocolEdit = LspTextEdits.From(tree.Lines, edit.Value);
@@ -104,9 +104,9 @@ public class LandingQuickFixTests
     public void VerifyRowEdits_DefaultToLf_WhenTheSourceHasNoNewline()
     {
         const string source = "module Test.Insert pure Echo(n: Integer): Integer { return n; }";
-        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
-        var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var function = Assert.Single(Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!.Declarations
+            .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>());
         var edit = VerifyRowInsertion.For(tree, function, "(2) == 2");
         Assert.NotNull(edit);
         var protocolEdit = LspTextEdits.From(tree.Lines, edit.Value);
@@ -593,15 +593,17 @@ public class LandingQuickFixTests
     [Fact]
     public void ARejectionOrAParameterMissing_GivesNoDeclareFix()
     {
-        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(Source);
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, Source);
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(Source);
-        var bare = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
+        static Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax Function(Trulic.Compiler.Syntax.Tree.SyntaxTree tree) =>
+            Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single();
+        var bare = Function(tree);
+        var noParameters = Function(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse("module Test.Landing\npure F(): Integer { return 1; }"));
         var reading = LandingQuickFixes.Read(Counterexample)!;
 
         Assert.Null(LandingQuickFixes.DeclareRejection(tree, bare, reading with { Rejection = null }));
-        Assert.Null(LandingQuickFixes.DeclareRejection(tree, bare with { Params = [] }, reading));
+        Assert.Null(LandingQuickFixes.DeclareRejection(tree, noParameters, reading));
         Assert.NotNull(LandingQuickFixes.DeclareRejection(tree, bare, reading));
     }
 
@@ -624,14 +626,14 @@ public class LandingQuickFixTests
         // No candidate the check's numbers suggest squares to 7, so no fallback
         // is known to pass; an alias the module does not declare has none either.
         var source = Source.Replace("check value >= 0", "check value * value == 7", StringComparison.Ordinal);
-        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        var module = SourceModule.Parse(source);
         var reading = LandingQuickFixes.Read(Counterexample)!;
 
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(Source);
         Assert.Null(LandingQuickFixes.WrapInMatch(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, 11, 19, reading));
-        Assert.Null(LandingQuickFixes.WrapInMatch(tree, Trulic.Compiler.Syntax.TrulicParser.Parse(Source), 11, 19,
+        Assert.Null(LandingQuickFixes.WrapInMatch(tree, SourceModule.Parse(Source), 11, 19,
             reading with { Alias = "Elsewhere" }));
-        Assert.NotNull(LandingQuickFixes.WrapInMatch(tree, Trulic.Compiler.Syntax.TrulicParser.Parse(Source), 11, 19, reading));
+        Assert.NotNull(LandingQuickFixes.WrapInMatch(tree, SourceModule.Parse(Source), 11, 19, reading));
     }
 
     [Fact]

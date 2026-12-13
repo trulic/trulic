@@ -1,4 +1,5 @@
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -6,7 +7,7 @@ internal static class VerifyRowInsertion
 {
     /// <summary>The insertion that adds <paramref name="row"/> to the last verify block of
     /// <paramref name="function"/>, or a new <c>boundary</c> block with it before the body.</summary>
-    public static TextChange? For(SyntaxTree tree, FunctionDecl function, string row)
+    public static TextChange? For(SyntaxTree tree, FunctionDeclarationSyntax function, string row)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(function);
@@ -17,8 +18,8 @@ internal static class VerifyRowInsertion
         if (function.VerifyBlocks.Count > 0)
         {
             var block = function.VerifyBlocks[^1];
-            if (tree.FindNode(block.Location, kind: SyntaxKind.VerifyBlock) is not { } node
-                || node.LastToken() is not { Kind: TokenKind.RBrace } close)
+            var node = block.Node;
+            if (node.LastToken() is not { Kind: TokenKind.RBrace } close)
                 return null;
             var blockIndent = SyntaxEdits.Indentation(node.ChildToken(TokenKind.Verify)!);
             var rowIndent = block.Assertions.Count > 0 && block.Assertions[^1].Location.Line != block.Location.Line
@@ -30,8 +31,7 @@ internal static class VerifyRowInsertion
             return Before(close, $"{newline}{rowIndent}{row}{newline}{blockIndent}");
         }
 
-        if (function.Body is null
-            || tree.FindNode(function.Body.Location, kind: SyntaxKind.Block)?.FirstToken() is not { Kind: TokenKind.LBrace } open)
+        if (function.Body?.Node.FirstToken() is not { Kind: TokenKind.LBrace } open)
             return null;
         var clauseIndent = function.Checks.Count > 0
             ? IndentationAt(tree, function.Checks[0].Location)

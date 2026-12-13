@@ -1,3 +1,5 @@
+using Trulic.Compiler.Syntax.Views;
+
 namespace Trulic.Lsp.Refactoring;
 
 public sealed record RenameEdit(string Uri, int Line, int Column, int Length, string NewText);
@@ -391,10 +393,11 @@ public static class RenameEngine
             {
                 if (graph.GetDefinition(key)?.Declaration is ParamDecl)
                 {
-                    var function = workspace.GetAllModules()
-                        .FirstOrDefault(module => module.Name == key.Module)?
-                        .Declarations.OfType<FunctionDecl>()
-                        .FirstOrDefault(candidate => candidate.Name == key.Container);
+                    var function = workspace.GetAllSources()
+                        .FirstOrDefault(module => module.Name == key.Module) is { } source
+                        ? ModuleSyntax.Of(source.Tree)?.Declarations.OfType<FunctionDeclarationSyntax>()
+                            .FirstOrDefault(candidate => candidate.Name == key.Container)
+                        : null;
                     var conflictingBinding = function?.ForallBlocks
                         .SelectMany(block => block.Bindings
                             .Where(binding => binding.Name == newName

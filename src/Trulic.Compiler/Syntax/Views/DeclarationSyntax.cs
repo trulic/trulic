@@ -8,6 +8,9 @@ namespace Trulic.Compiler.Syntax.Views;
 /// <see cref="ModuleDecl"/>.</summary>
 internal sealed class ModuleSyntax(SyntaxNode node) : SyntaxView(node)
 {
+    /// <summary>The module of <paramref name="tree"/>, or null when the tree has none.</summary>
+    public static ModuleSyntax? Of(SyntaxTree tree) => Of(tree.Root.ChildNode(SyntaxKind.Module)) as ModuleSyntax;
+
     public string? Name => Dotted(Header?.ChildNode(SyntaxKind.QualifiedName));
 
     public bool IsExtern => Header?.ChildToken(TokenKind.Extern) is not null;
