@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Syntax.Views;
 /// <summary><c>verify "name" fulfills ("ref") { rows }</c>. The Ast record is <see cref="VerifyBlock"/>.</summary>
 internal sealed class VerifyBlockSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public string Name => Token(TokenKind.StringLiteral)?.Value ?? throw Missing("name");
+    public string? Name => Token(TokenKind.StringLiteral)?.Value;
 
     public IReadOnlyList<VerifyRowSyntax> Assertions => Children<VerifyRowSyntax>(SyntaxKind.VerifyRow);
 
@@ -19,12 +19,12 @@ internal sealed class VerifyBlockSyntax(SyntaxNode node) : SyntaxView(node)
 /// <see cref="ForallBlock"/>.</summary>
 internal sealed class ForallBlockSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public string Name => Token(TokenKind.StringLiteral)?.Value ?? throw Missing("name");
+    public string? Name => Token(TokenKind.StringLiteral)?.Value;
 
     public IReadOnlyList<ForallBindingSyntax> Bindings =>
         Child(SyntaxKind.ForallBindingList) is { } list ? [.. list.ChildNodes(SyntaxKind.ForallBinding).Select(n => new ForallBindingSyntax(n))] : [];
 
-    public SyntaxView? Where => Child(SyntaxKind.WhereClause) is { } clause ? ValueNodes(clause).Select(Unwrapped).FirstOrDefault() : null;
+    public SyntaxView? Where => Child(SyntaxKind.WhereClause) is { } clause ? ValueAt(clause, 0) : null;
 
     public IReadOnlyList<VerifyRowSyntax> Assertions => Children<VerifyRowSyntax>(SyntaxKind.VerifyRow);
 
@@ -34,9 +34,9 @@ internal sealed class ForallBlockSyntax(SyntaxNode node) : SyntaxView(node)
 /// <summary><c>n: Type</c> in <c>forall (…)</c>. The Ast record is <see cref="ForallBinding"/>.</summary>
 internal sealed class ForallBindingSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken NameToken => Node.FirstToken() ?? throw Missing("name");
+    public SyntaxToken? NameToken => AsName(Node.FirstToken());
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
     public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 }
@@ -59,14 +59,14 @@ internal sealed class VerifyRowSyntax(SyntaxNode node) : SyntaxView(node)
                 inputs.Add(sequence);
             else if (ValueAt(0) is { } call)
                 inputs.Add(call);
-            if (Child(SyntaxKind.VerifyFromClause) is { } from && ValueNodes(from).FirstOrDefault() is { } state)
-                inputs.Add(Unwrapped(state));
+            if (Child(SyntaxKind.VerifyFromClause) is { } from && ValueAt(from, 0) is { } state)
+                inputs.Add(state);
             return inputs;
         }
     }
 
-    public VerifyExpectationSyntax Expected =>
-        Node.ChildNodes().Select(Of).OfType<VerifyExpectationSyntax>().FirstOrDefault() ?? throw Missing("expectation");
+    public VerifyExpectationSyntax? Expected =>
+        Node.ChildNodes().Select(Of).OfType<VerifyExpectationSyntax>().FirstOrDefault();
 
     /// <summary>Whether the inputs start with <c>it(</c>.</summary>
     public bool SubjectExplicit => Child(SyntaxKind.VerifyInputList)?.ChildToken(TokenKind.It) is not null;
@@ -139,32 +139,70 @@ internal sealed class FieldExpectationSyntax(SyntaxNode node) : SyntaxView(node)
 
     public bool ColonBound => Child(SyntaxKind.FieldPath) is not null;
 
-    /// <summary>The value after the colon, for <c>F: v</c>.</summary>
-    public SyntaxView? Value => ColonBound ? ValueAt(0) : null;
+    /// <summary>The value after the colon, for <c>F: v</c>; null for every other form.</summary>
+    public SyntaxView? Value => Classify(out var part) == Form.Value ? Unwrapped(part!) : null;
 
     /// <summary>A bare predicate, a <see cref="FieldComparisonExpectationSyntax"/>, a
     /// <see cref="BinaryPatternSyntax"/> chain of them, or a <see cref="NestedFieldExpectationSyntax"/>; null
     /// for <c>F: v</c>.</summary>
-    public SyntaxView? Predicate =>
-        !ColonBound ? ValueAt(0)
-        : Node.ChildNodes().FirstOrDefault(n => n.Kind is SyntaxKind.FieldComparisonExpectation or SyntaxKind.NestedFieldExpectation or SyntaxKind.BinaryPattern) is { } predicate
-            ? Of(predicate)
-            : null;
+    public SyntaxView? Predicate => Classify(out var part) is Form.Bare or Form.Comparison or Form.Nested ? Unwrapped(part!) : null;
 
     /// <summary>The path of a comparison chain, as the Ast's <see cref="VerifyPatternItem.BoundPath"/>.</summary>
-    public IReadOnlyList<string>? BoundPath =>
-        Predicate is FieldComparisonExpectationSyntax or BinaryPatternSyntax ? Path : null;
+    public IReadOnlyList<string>? BoundPath => Classify(out _) == Form.Comparison ? Path : null;
+
+    private enum Form
+    {
+        Missing,
+        Bare,
+        Value,
+        Comparison,
+        Nested,
+    }
+
+    // Each item has one written form, which the parser decides by the token after the colon: a comparison
+    // operator starts a chain, `{` starts a nested item, and anything else is a value. A value can itself be
+    // a pattern operation such as `a && b`, so the form comes from the start of the chain, not the kind.
+    private Form Classify(out SyntaxNode? part)
+    {
+        var colonBound = false;
+        foreach (var child in Node.Children)
+        {
+            if (child is not SyntaxNode node)
+                continue;
+            if (node.Kind == SyntaxKind.FieldPath)
+            {
+                colonBound = true;
+                continue;
+            }
+            part = node;
+            if (node.Kind == SyntaxKind.NestedFieldExpectation)
+                return Form.Nested;
+            if (StartsWithComparison(node))
+                return Form.Comparison;
+            if (SyntaxViews.IsValue(node.Kind))
+                return colonBound ? Form.Value : Form.Bare;
+        }
+        part = null;
+        return Form.Missing;
+    }
+
+    private static bool StartsWithComparison(SyntaxNode node)
+    {
+        while (node.Kind == SyntaxKind.BinaryPattern && node.ChildNodes().FirstOrDefault() is { } left)
+            node = left;
+        return node.Kind == SyntaxKind.FieldComparisonExpectation;
+    }
 }
 
 /// <summary><c>&gt; 0</c> after a field in an <c>is { … }</c> expectation. The Ast record is a made-up
 /// <see cref="BinaryExpr"/> whose left operand is a made-up read of the field.</summary>
 internal sealed class FieldComparisonExpectationSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken OperatorToken => Node.FirstToken() ?? throw Missing("operator");
+    public SyntaxToken? OperatorToken => Node.FirstToken();
 
-    public string Operator => OperatorToken.Value;
+    public string? Operator => OperatorToken?.Value;
 
-    public SyntaxView Right => RequiredValueAt(0);
+    public SyntaxView? Right => ValueAt(0);
 }
 
 /// <summary><c>{ G: v, H: &gt; 0 }</c> after a field in an <c>is { … }</c> expectation. The Ast lowers it

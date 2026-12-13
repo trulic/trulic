@@ -56,7 +56,7 @@ internal sealed class DocCommentSyntax(SyntaxNode node) : SyntaxView(node)
 /// <see cref="TypeAliasDecl"/>.</summary>
 internal sealed class TypeAliasDeclarationSyntax(SyntaxNode node) : DeclarationSyntax(node)
 {
-    public TypeReferenceSyntax BaseType => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference) ?? throw Missing("base type");
+    public TypeReferenceSyntax? BaseType => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
     public IReadOnlyList<CheckClauseSyntax> Checks => Children<CheckClauseSyntax>(SyntaxKind.CheckClause);
 
@@ -116,9 +116,9 @@ internal sealed class UnionDeclarationSyntax(SyntaxNode node) : DeclarationSynta
 /// <see cref="UnionVariant"/>.</summary>
 internal sealed class UnionVariantSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken NameToken => Token(TokenKind.TypeIdentifier) ?? throw Missing("name");
+    public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
     public IReadOnlyList<FieldDeclarationSyntax> Fields =>
         Child(SyntaxKind.VariantFieldList) is { } list ? [.. list.ChildNodes(SyntaxKind.FieldDeclaration).Select(n => new FieldDeclarationSyntax(n))] : [];
@@ -141,9 +141,9 @@ internal sealed class EnumDeclarationSyntax(SyntaxNode node) : DeclarationSyntax
 /// <summary><c>Name = 2 as "alias"</c> in an enum. The Ast record is <see cref="EnumMember"/>.</summary>
 internal sealed class EnumMemberSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken NameToken => Token(TokenKind.TypeIdentifier) ?? throw Missing("name");
+    public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
     public long? Discriminant =>
         Child(SyntaxKind.EnumDiscriminant)?.ChildToken(TokenKind.IntegerLiteral) is { } literal
@@ -169,11 +169,11 @@ internal sealed class TraitDeclarationSyntax(SyntaxNode node) : DeclarationSynta
 /// syntax.</summary>
 internal sealed class FieldDeclarationSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken NameToken => Token(TokenKind.TypeIdentifier) ?? throw Missing("name");
+    public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
-    public TypeReferenceSyntax Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference) ?? throw Missing("type");
+    public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
     public IReadOnlyList<TagApplicationSyntax> Tags => Children<TagApplicationSyntax>(SyntaxKind.TagApplication);
 
@@ -183,11 +183,11 @@ internal sealed class FieldDeclarationSyntax(SyntaxNode node) : SyntaxView(node)
 /// <summary><c>name: @Tag Type</c> in a parameter list. The Ast record is <see cref="ParamDecl"/>.</summary>
 internal sealed class ParameterSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken NameToken => Node.FirstToken() ?? throw Missing("name");
+    public SyntaxToken? NameToken => AsName(Node.FirstToken());
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
-    public TypeReferenceSyntax Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference) ?? throw Missing("type");
+    public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
     public IReadOnlyList<TagApplicationSyntax> Tags => Children<TagApplicationSyntax>(SyntaxKind.TagApplication);
 }
@@ -203,7 +203,7 @@ internal sealed class FunctionDeclarationSyntax(SyntaxNode node) : DeclarationSy
 
     public IReadOnlyList<ParameterSyntax> Params => Parameters(Node);
 
-    public TypeReferenceSyntax ReturnType => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference) ?? throw Missing("return type");
+    public TypeReferenceSyntax? ReturnType => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
     /// <summary>The tags before the return type.</summary>
     public IReadOnlyList<TagApplicationSyntax> ReturnTags =>
@@ -267,9 +267,9 @@ internal sealed class TagDeclarationSyntax(SyntaxNode node) : DeclarationSyntax(
 /// <summary><c>@Name(Args)</c>. The Ast record is <see cref="TagApplication"/>.</summary>
 internal sealed class TagApplicationSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken NameToken => Token(TokenKind.TypeIdentifier) ?? throw Missing("name");
+    public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
     public IReadOnlyList<FieldAssignmentSyntax> Args => [.. ItemsOf(SyntaxKind.TagArgumentList).OfType<FieldAssignmentSyntax>()];
 }
@@ -280,9 +280,9 @@ internal sealed class CheckClauseSyntax(SyntaxNode node) : SyntaxView(node)
 {
     public string? Label => Token(TokenKind.StringLiteral)?.Value;
 
-    public SyntaxView Condition => RequiredValueAt(0);
+    public SyntaxView? Condition => ValueAt(0);
 
-    public SyntaxView RejectsExpr => ValueAfter(TokenKind.Rejects) ?? throw Missing("error");
+    public SyntaxView? RejectsExpr => ValueAfter(TokenKind.Rejects);
 
     public string? Because => FunctionDeclarationSyntax.BecauseText(Child(SyntaxKind.BecauseClause));
 }
@@ -290,7 +290,7 @@ internal sealed class CheckClauseSyntax(SyntaxNode node) : SyntaxView(node)
 /// <summary><c>implement Trait { mappings }</c>. The Ast record is <see cref="ImplementBlock"/>.</summary>
 internal sealed class ImplementBlockSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public string TraitName => Token(TokenKind.TypeIdentifier)?.Value ?? throw Missing("trait");
+    public string? TraitName => Token(TokenKind.TypeIdentifier)?.Value;
 
     public IReadOnlyList<FieldAliasMappingSyntax> Mappings => Children<FieldAliasMappingSyntax>(SyntaxKind.FieldAliasMapping);
 }
@@ -298,7 +298,7 @@ internal sealed class ImplementBlockSyntax(SyntaxNode node) : SyntaxView(node)
 /// <summary><c>TraitField = Source.Path</c>. The Ast record is <see cref="FieldAliasMapping"/>.</summary>
 internal sealed class FieldAliasMappingSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public string TraitField => Node.FirstToken()?.Value ?? throw Missing("trait field");
+    public string? TraitField => AsName(Node.FirstToken())?.Value;
 
     public IReadOnlyList<string> SourcePath => Names(Child(SyntaxKind.FieldPath));
 }
@@ -306,7 +306,7 @@ internal sealed class FieldAliasMappingSyntax(SyntaxNode node) : SyntaxView(node
 /// <summary><c>example Name: Type { fields }</c>. The Ast record is <see cref="ExampleBlock"/>.</summary>
 internal sealed class ExampleBlockSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public string Name => Token(TokenKind.TypeIdentifier)?.Value ?? throw Missing("name");
+    public string? Name => Token(TokenKind.TypeIdentifier)?.Value;
 
     public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
@@ -319,7 +319,7 @@ internal sealed class ExampleBlockSyntax(SyntaxNode node) : SyntaxView(node)
 /// <see cref="ProjectionDecl"/>.</summary>
 internal sealed class ProjectionDeclarationSyntax(SyntaxNode node) : DeclarationSyntax(node)
 {
-    public TypeReferenceSyntax EventUnion => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference) ?? throw Missing("event union");
+    public TypeReferenceSyntax? EventUnion => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
     public TypeReferenceSyntax? Rejects =>
         Token(TokenKind.Rejects) is null ? null : Children<TypeReferenceSyntax>(SyntaxKind.TypeReference).Skip(1).FirstOrDefault();
@@ -338,9 +338,9 @@ internal sealed class ProjectionDeclarationSyntax(SyntaxNode node) : Declaration
 /// <see cref="WhenHandler"/>.</summary>
 internal sealed class WhenHandlerSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public string EventVariantName => Token(TokenKind.TypeIdentifier)?.Value ?? throw Missing("variant");
+    public string? EventVariantName => Token(TokenKind.TypeIdentifier)?.Value;
 
-    public string BindingName => Token(TokenKind.Identifier)?.Value ?? throw Missing("binding");
+    public string? BindingName => Token(TokenKind.Identifier)?.Value;
 
-    public BlockSyntax Body => Child<BlockSyntax>(SyntaxKind.Block) ?? throw Missing("body");
+    public BlockSyntax? Body => Child<BlockSyntax>(SyntaxKind.Block);
 }

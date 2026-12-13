@@ -6,31 +6,31 @@ namespace Trulic.Compiler.Syntax.Views;
 /// <summary><c>let name: Type = value;</c>. The Ast record is <see cref="Ast.LetStatement"/>.</summary>
 internal sealed class LetStatementSyntax(SyntaxNode node) : StatementSyntax(node)
 {
-    public SyntaxToken NameToken => Token(TokenKind.Identifier) ?? throw Missing("name");
+    public SyntaxToken? NameToken => Token(TokenKind.Identifier);
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
     public TypeReferenceSyntax? TypeAnnotation => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
-    public SyntaxView Value => RequiredValueAt(0);
+    public SyntaxView? Value => ValueAt(0);
 }
 
 /// <summary><c>return value;</c>. The Ast record is <see cref="Ast.ReturnStatement"/>.</summary>
 internal sealed class ReturnStatementSyntax(SyntaxNode node) : StatementSyntax(node)
 {
-    public SyntaxView Value => RequiredValueAt(0);
+    public SyntaxView? Value => ValueAt(0);
 }
 
 /// <summary><c>reject error;</c>. The Ast record is <see cref="Ast.RejectStatement"/>.</summary>
 internal sealed class RejectStatementSyntax(SyntaxNode node) : StatementSyntax(node)
 {
-    public SyntaxView Error => RequiredValueAt(0);
+    public SyntaxView? Error => ValueAt(0);
 }
 
 /// <summary><c>emit event;</c>. The Ast record is <see cref="Ast.EmitStatement"/>.</summary>
 internal sealed class EmitStatementSyntax(SyntaxNode node) : StatementSyntax(node)
 {
-    public SyntaxView Event => RequiredValueAt(0);
+    public SyntaxView? Event => ValueAt(0);
 }
 
 /// <summary>An expression as a statement, or as the body of a match arm. The Ast record is
@@ -38,16 +38,16 @@ internal sealed class EmitStatementSyntax(SyntaxNode node) : StatementSyntax(nod
 /// <see cref="Block.TrailingExpr"/>.</summary>
 internal sealed class ExpressionStatementSyntax(SyntaxNode node) : StatementSyntax(node)
 {
-    public SyntaxView Expression => RequiredValueAt(0);
+    public SyntaxView? Expression => ValueAt(0);
 }
 
 /// <summary><c>if (c) { … } else { … }</c> as a statement. The Ast record is
 /// <see cref="Ast.IfStatement"/>.</summary>
 internal sealed class IfStatementSyntax(SyntaxNode node) : StatementSyntax(node)
 {
-    public SyntaxView Condition => RequiredValueAt(0);
+    public SyntaxView? Condition => ValueAt(0);
 
-    public BlockSyntax ThenBlock => Child<BlockSyntax>(SyntaxKind.Block) ?? throw Missing("block");
+    public BlockSyntax? ThenBlock => Child<BlockSyntax>(SyntaxKind.Block);
 
     /// <summary>The block after <c>else</c>, or null; null also for <c>else if</c>.</summary>
     public BlockSyntax? ElseBlock => ElseClause?.ChildNode(SyntaxKind.Block) is { } block ? new BlockSyntax(block) : null;

@@ -7,21 +7,21 @@ namespace Trulic.Compiler.Syntax.Views;
 /// <see cref="LiteralExpr"/>.</summary>
 internal sealed class LiteralExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxToken LiteralToken => Node.FirstToken() ?? throw Missing("token");
+    public SyntaxToken? LiteralToken => Node.FirstToken();
 
-    public LiteralKind LiteralKind => Literals.KindOf(LiteralToken);
+    public LiteralKind LiteralKind => LiteralToken is { } token ? Literals.KindOf(token) : LiteralKind.None;
 
     /// <inheritdoc cref="Literals.RawValueOf"/>
-    public string RawValue => Literals.RawValueOf(LiteralToken);
+    public string? RawValue => LiteralToken is { } token ? Literals.RawValueOf(token) : null;
 }
 
 /// <summary>A name such as <c>total</c> or <c>Money</c>. The Ast record is <see cref="IdentifierExpr"/>.</summary>
 internal sealed class NameExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxToken NameToken => Node.FirstToken() ?? throw Missing("name");
+    public SyntaxToken? NameToken => AsName(Node.FirstToken());
 
     /// <summary>The name in canonical form.</summary>
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 }
 
 /// <summary>A dotted name such as <c>Status.Open</c> or <c>Option&lt;Money&gt;.Some</c>. The Ast record is
@@ -43,41 +43,41 @@ internal sealed class ItExpressionSyntax(SyntaxNode node) : ExpressionSyntax(nod
 /// gives the inner expression.</summary>
 internal sealed class ParenthesizedExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Expression => RequiredValueAt(0);
+    public SyntaxView? Expression => ValueAt(0);
 }
 
 /// <summary><c>-x</c> or <c>!x</c>. The Ast record is <see cref="UnaryExpr"/>.</summary>
 internal sealed class UnaryExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxToken OperatorToken => Node.FirstToken() ?? throw Missing("operator");
+    public SyntaxToken? OperatorToken => Node.FirstToken();
 
-    public string Operator => OperatorToken.Value;
+    public string? Operator => OperatorToken?.Value;
 
-    public SyntaxView Operand => RequiredValueAt(0);
+    public SyntaxView? Operand => ValueAt(0);
 }
 
 /// <summary><c>a op b</c>. The Ast record is <see cref="BinaryExpr"/>.</summary>
 internal sealed class BinaryExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Left => RequiredValueAt(0);
+    public SyntaxView? Left => ValueAt(0);
 
-    public SyntaxToken OperatorToken => Node.ChildTokens().FirstOrDefault() ?? throw Missing("operator");
+    public SyntaxToken? OperatorToken => Node.ChildTokens().FirstOrDefault();
 
-    public string Operator => OperatorToken.Value;
+    public string? Operator => OperatorToken?.Value;
 
-    public SyntaxView Right => RequiredValueAt(1);
+    public SyntaxView? Right => ValueAt(1);
 }
 
 /// <summary><c>x rounded HalfUp to 2</c> or <c>x rounded HalfUp by 0.05</c>. The Ast record is
 /// <see cref="RoundedExpr"/>.</summary>
 internal sealed class RoundedExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Operand => RequiredValueAt(0);
+    public SyntaxView? Operand => ValueAt(0);
 
-    public SyntaxToken RoundingModeToken =>
-        Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Rounded).Skip(1).FirstOrDefault() ?? throw Missing("rounding mode");
+    public SyntaxToken? RoundingModeToken =>
+        Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Rounded).Skip(1).FirstOrDefault();
 
-    public string RoundingMode => RoundingModeToken.Value;
+    public string? RoundingMode => RoundingModeToken?.Value;
 
     /// <summary>The places after <c>to</c>; 0 for the <c>by</c> form.</summary>
     public int DecimalPlaces =>
@@ -90,7 +90,7 @@ internal sealed class RoundedExpressionSyntax(SyntaxNode node) : ExpressionSynta
 /// <summary><c>base with { F: v }</c>. The Ast record is <see cref="WithExpr"/>.</summary>
 internal sealed class WithExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Base => RequiredValueAt(0);
+    public SyntaxView? Base => ValueAt(0);
 
     /// <summary>The updates: <see cref="FieldAssignmentSyntax"/> and
     /// <see cref="IndexedFieldAssignmentSyntax"/>.</summary>
@@ -102,26 +102,27 @@ internal sealed class WithExpressionSyntax(SyntaxNode node) : ExpressionSyntax(n
 /// <summary><c>x.Member</c>. The Ast record is <see cref="MemberAccessExpr"/>.</summary>
 internal sealed class MemberAccessExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Object => RequiredValueAt(0);
+    public SyntaxView? Object => ValueAt(0);
 
-    public SyntaxToken MemberToken => Node.ChildTokens().LastOrDefault() ?? throw Missing("member");
+    /// <summary>The name after the dot, or null where a parse error left it out.</summary>
+    public SyntaxToken? MemberToken => AsName(TokenAfter(TokenKind.Dot));
 
-    public string MemberName => MemberToken.Value;
+    public string? MemberName => MemberToken?.Value;
 }
 
 /// <summary><c>xs[i]</c>. The Ast record is <see cref="IndexExpr"/>.</summary>
 internal sealed class IndexExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Collection => RequiredValueAt(0);
+    public SyntaxView? Collection => ValueAt(0);
 
-    public SyntaxView Index => RequiredValueAt(1);
+    public SyntaxView? Index => ValueAt(1);
 }
 
 /// <summary><c>F(a, b)</c>, or the transition call that starts a <c>verify</c> row of a transitions block.
 /// The Ast record is <see cref="CallExpr"/>.</summary>
 internal sealed class CallExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Target => RequiredValueAt(0);
+    public SyntaxView? Target => ValueAt(0);
 
     /// <summary>The arguments; a labeled input of a <c>verify</c> row is a
     /// <see cref="FieldAssignmentSyntax"/>.</summary>
@@ -132,17 +133,17 @@ internal sealed class CallExpressionSyntax(SyntaxNode node) : ExpressionSyntax(n
 /// <summary><c>x =&gt; body</c>. The Ast record is <see cref="LambdaExpr"/>.</summary>
 internal sealed class LambdaExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxToken ParameterToken => Node.FirstToken() ?? throw Missing("parameter");
+    public SyntaxToken? ParameterToken => AsName(Node.FirstToken());
 
-    public string Parameter => ParameterToken.Value;
+    public string? Parameter => ParameterToken?.Value;
 
-    public SyntaxView Body => RequiredValueAt(0);
+    public SyntaxView? Body => ValueAt(0);
 }
 
 /// <summary><c>Some(v)</c>. The Ast record is <see cref="SomeExpr"/>.</summary>
 internal sealed class SomeExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Value => RequiredValueAt(0);
+    public SyntaxView? Value => ValueAt(0);
 }
 
 /// <summary><c>None</c>. The Ast record is <see cref="NoneExpr"/>.</summary>
@@ -189,7 +190,7 @@ internal sealed class FieldAssignmentSyntax(SyntaxNode node) : SyntaxView(node)
     /// <summary>The key of a map entry, or null.</summary>
     public SyntaxView? Key => IsMapEntry ? ValueAt(0) : null;
 
-    public SyntaxView Value => RequiredValueAt(IsMapEntry ? 1 : 0);
+    public SyntaxView? Value => ValueAt(IsMapEntry ? 1 : 0);
 
     public bool IsMapEntry => Kind == SyntaxKind.MapEntry;
 }
@@ -200,15 +201,15 @@ internal sealed class IndexedFieldAssignmentSyntax(SyntaxNode node) : SyntaxView
 {
     public IReadOnlyList<PathSegmentSyntax> Segments => Children<PathSegmentSyntax>(SyntaxKind.PathSegment);
 
-    public SyntaxView Value => RequiredValueAt(0);
+    public SyntaxView? Value => ValueAt(0);
 }
 
 /// <summary>One segment <c>Items[0]</c> of an indexed path. The Ast record is <see cref="PathSegment"/>.</summary>
 internal sealed class PathSegmentSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken FieldNameToken => Node.FirstToken() ?? throw Missing("field name");
+    public SyntaxToken? FieldNameToken => AsName(Node.FirstToken());
 
-    public string FieldName => FieldNameToken.Value;
+    public string? FieldName => FieldNameToken?.Value;
 
     public SyntaxView? Index => ValueAt(0);
 }
@@ -216,16 +217,13 @@ internal sealed class PathSegmentSyntax(SyntaxNode node) : SyntaxView(node)
 /// <summary><c>if (c) { a } else { b }</c>. The Ast record is <see cref="IfExpr"/>.</summary>
 internal sealed class IfExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Condition => RequiredValueAt(0);
+    public SyntaxView? Condition => ValueAt(0);
 
-    public SyntaxView ThenBranch => RequiredValueAt(1);
+    public SyntaxView? ThenBranch => ValueAt(1);
 
     /// <summary>The value of the <c>else</c> branch; for <c>else if</c>, the inner
     /// <see cref="IfExpressionSyntax"/>.</summary>
-    public SyntaxView ElseBranch =>
-        Child(SyntaxKind.ElseExpressionClause) is { } clause && ValueNodes(clause).FirstOrDefault() is { } value
-            ? Unwrapped(value)
-            : throw Missing("else branch");
+    public SyntaxView? ElseBranch => Child(SyntaxKind.ElseExpressionClause) is { } clause ? ValueAt(clause, 0) : null;
 
     public bool IsElseIf =>
         Child(SyntaxKind.ElseExpressionClause) is { } clause && clause.ChildToken(TokenKind.LBrace) is null;
@@ -234,7 +232,7 @@ internal sealed class IfExpressionSyntax(SyntaxNode node) : ExpressionSyntax(nod
 /// <summary><c>match subject { arms }</c>. The Ast record is <see cref="MatchExpr"/>.</summary>
 internal sealed class MatchExpressionSyntax(SyntaxNode node) : ExpressionSyntax(node)
 {
-    public SyntaxView Subject => RequiredValueAt(0);
+    public SyntaxView? Subject => ValueAt(0);
 
     public IReadOnlyList<MatchArmSyntax> Arms => Children<MatchArmSyntax>(SyntaxKind.MatchArm);
 }
@@ -244,15 +242,13 @@ internal sealed class MatchArmSyntax(SyntaxNode node) : SyntaxView(node)
 {
     /// <summary>The pattern as written. For a bare lowercase name, the Ast holds a
     /// <see cref="BindingPattern"/> of a made-up <c>_</c> case and that name.</summary>
-    public SyntaxView Pattern => RequiredValueAt(0);
+    public SyntaxView? Pattern => ValueAt(0);
 
-    public SyntaxView? Guard => Child(SyntaxKind.GuardClause) is { } guard ? ValueNodes(guard).Select(Unwrapped).FirstOrDefault() : null;
+    public SyntaxView? Guard => Child(SyntaxKind.GuardClause) is { } guard ? ValueAt(guard, 0) : null;
 
     /// <summary>A statement view or a <see cref="BlockSyntax"/>.</summary>
-    public SyntaxView Body =>
-        Node.ChildNodes().LastOrDefault(n => n.Kind != SyntaxKind.GuardClause && !SyntaxViews.IsValue(n.Kind)) is { } body
-            ? Of(body) ?? throw Missing("body")
-            : throw Missing("body");
+    public SyntaxView? Body =>
+        Of(Node.ChildNodes().LastOrDefault(n => n.Kind != SyntaxKind.GuardClause && !SyntaxViews.IsValue(n.Kind)));
 }
 
 /// <summary><c>table (a, b) { rows }</c>. The Ast record is <see cref="TableExpr"/>.</summary>
@@ -271,18 +267,25 @@ internal sealed class TableRowSyntax(SyntaxNode node) : SyntaxView(node)
     /// <see cref="BindingPattern"/> of a made-up <c>_</c> case and that name.</summary>
     public IReadOnlyList<SyntaxView> Patterns => ItemsOf(SyntaxKind.TablePatternList);
 
-    public SyntaxView Result => RequiredValueAt(0);
+    public SyntaxView? Result => ValueAt(0);
 }
 
 /// <summary>A type such as <c>Money</c>, <c>List&lt;Order&gt;</c>, or <c>Billing.Invoice</c>. The Ast record
 /// is <see cref="TypeRef"/>.</summary>
 internal sealed class TypeReferenceSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    /// <summary>The name with its dots, without the type arguments.</summary>
-    public string Name =>
-        string.Concat(Node.Children.TakeWhile(c => c is not SyntaxNode { Kind: SyntaxKind.TypeArgumentList })
-            .SelectMany(c => c is SyntaxNode n ? n.DescendantTokens() : [(SyntaxToken)c])
-            .Select(t => t.Value));
+    /// <summary>The name with its dots, without the type arguments; null where a parse error left the
+    /// name out.</summary>
+    public string? Name
+    {
+        get
+        {
+            var name = string.Concat(Node.Children.TakeWhile(c => c is not SyntaxNode { Kind: SyntaxKind.TypeArgumentList })
+                .SelectMany(c => c is SyntaxNode n ? n.DescendantTokens() : [(SyntaxToken)c])
+                .Select(t => t.Value));
+            return name.Length == 0 ? null : name;
+        }
+    }
 
     public IReadOnlyList<TypeReferenceSyntax> TypeArgs =>
         Child(SyntaxKind.TypeArgumentList) is { } list

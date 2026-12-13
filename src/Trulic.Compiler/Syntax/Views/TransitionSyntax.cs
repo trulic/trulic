@@ -41,9 +41,9 @@ internal sealed class TransitionsBlockSyntax(SyntaxNode node) : SyntaxView(node)
 /// <see cref="TransitionEntry"/>.</summary>
 internal sealed class TransitionSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken NameToken => Token(TokenKind.TypeIdentifier) ?? throw Missing("name");
+    public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
     public IReadOnlyList<ParameterSyntax> Params => FunctionDeclarationSyntax.Parameters(Node);
 
@@ -58,7 +58,7 @@ internal sealed class TransitionSyntax(SyntaxNode node) : SyntaxView(node)
     public string? StatedRationale => FunctionDeclarationSyntax.BecauseText(Child(SyntaxKind.BecauseClause));
 
     /// <summary>The error after <c>otherwise rejects</c>, or null.</summary>
-    public SyntaxView? OtherwiseRejects => Child(SyntaxKind.OtherwiseClause) is { } clause ? ValueNodes(clause).Select(Unwrapped).FirstOrDefault() : null;
+    public SyntaxView? OtherwiseRejects => Child(SyntaxKind.OtherwiseClause) is { } clause ? ValueAt(clause, 0) : null;
 
     public SourceLocation? OtherwiseLocation => Child(SyntaxKind.OtherwiseClause)?.Location;
 
@@ -71,7 +71,7 @@ internal sealed class TransitionSyntax(SyntaxNode node) : SyntaxView(node)
 internal sealed class FactSyntax(SyntaxNode node) : SyntaxView(node)
 {
     /// <summary>The head pattern as written, such as <c>Captured</c> or <c>Captured c</c>.</summary>
-    public SyntaxView HeadPattern => RequiredValueAt(0);
+    public SyntaxView? HeadPattern => ValueAt(0);
 
     /// <summary>The binder of a head such as <c>Captured c</c>, or null.</summary>
     public string? Binding => HeadPattern is BoundCasePatternSyntax bound ? bound.Name : null;
@@ -84,7 +84,7 @@ internal sealed class FactSyntax(SyntaxNode node) : SyntaxView(node)
 /// <summary><c>Head { facts }</c> in a transitions block. The Ast record is <see cref="HandlesGroup"/>.</summary>
 internal sealed class FactGroupSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public TypeReferenceSyntax Union => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference) ?? throw Missing("union");
+    public TypeReferenceSyntax? Union => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
     public IReadOnlyList<FactSyntax> Facts => Children<FactSyntax>(SyntaxKind.Fact);
 }
@@ -99,7 +99,7 @@ internal sealed class TransitionArrowSyntax(SyntaxNode node) : SyntaxView(node)
     public IReadOnlyList<SyntaxView> Sources =>
         Child(SyntaxKind.TransitionSourceList) is { } list
             ? ListItems(list)
-            : [.. BeforeArrow.Where(n => SyntaxViews.IsValue(n.Kind)).Select(Unwrapped)];
+            : [.. BeforeArrow.Where(n => SyntaxViews.IsValue(n.Kind)).Select(Unwrapped).OfType<SyntaxView>()];
 
     public bool FromInit =>
         BeforeArrow.Any(n => n.Kind == SyntaxKind.InitState)
@@ -116,7 +116,7 @@ internal sealed class TransitionArrowSyntax(SyntaxNode node) : SyntaxView(node)
     public bool TargetOmitted =>
         Node.Children.SkipWhile(c => c is not SyntaxToken { Kind: TokenKind.Arrow }).Skip(1).FirstOrDefault() is SyntaxNode { Kind: SyntaxKind.ArrowWithClause };
 
-    public SyntaxView? Guard => Child(SyntaxKind.GuardClause) is { } clause ? ValueNodes(clause).Select(Unwrapped).FirstOrDefault() : null;
+    public SyntaxView? Guard => Child(SyntaxKind.GuardClause) is { } clause ? ValueAt(clause, 0) : null;
 
     public IReadOnlyList<CheckClauseSyntax> Checks => Children<CheckClauseSyntax>(SyntaxKind.CheckClause);
 
@@ -150,9 +150,8 @@ internal sealed class NeverClaimSyntax(SyntaxNode node) : SyntaxView(node)
     public bool FromInit =>
         Child(SyntaxKind.InitState) is not null || Child(SyntaxKind.TransitionSourceList)?.ChildNode(SyntaxKind.InitState) is not null;
 
-    public string TargetVariant =>
-        Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Arrow).Skip(1).FirstOrDefault(t => t.Kind == TokenKind.TypeIdentifier)?.Value
-        ?? throw Missing("target");
+    public string? TargetVariant =>
+        Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Arrow).Skip(1).FirstOrDefault(t => t.Kind == TokenKind.TypeIdentifier)?.Value;
 
     public string? Because => Token(TokenKind.Because) is null ? null : Token(TokenKind.StringLiteral)?.Value;
 

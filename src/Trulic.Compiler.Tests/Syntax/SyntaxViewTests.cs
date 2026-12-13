@@ -46,6 +46,7 @@ public class SyntaxViewTests
                 .OrderBy(n => n, StringComparer.Ordinal),
             diff.Types.Keys);
         Assert.True(diff.Accessors > 100000, $"only {diff.Accessors} accessors compared");
+        Assert.True(diff.Mismatches.Count == 0, string.Join("\n", diff.Mismatches));
         Assert.Equal(
             [
                 "BinaryExpr in BinaryExpr.Left: the view gives the written FieldComparisonExpectation",
@@ -56,9 +57,9 @@ public class SyntaxViewTests
                 "TypeRef in BindingPattern.Case: the view gives the written CasePattern",
                 "VerifyPatternItem.Field: the view gives the written path and value",
                 "VerifyPatternItem.Predicate: the view gives the written field comparison",
+                "VerifyPatternItem.Predicate: the view gives the written nested items, which the Ast joins with `&&`",
             ],
             diff.Documented.Keys);
-        Assert.True(diff.Mismatches.Count == 0, string.Join("\n", diff.Mismatches));
     }
 
     [Fact]
@@ -68,7 +69,7 @@ public class SyntaxViewTests
 
         Assert.Equal("*", view.Operator);
         var left = Assert.IsType<BinaryExpressionSyntax>(view.Left);
-        Assert.Equal(("a", "+", "b"), (left.Left.ToString(), left.Operator, left.Right.ToString()));
+        Assert.Equal(("a", "+", "b"), (left.Left?.ToString(), left.Operator, left.Right?.ToString()));
         Assert.Equal(SyntaxKind.ParenthesizedExpression, view.Node.ChildNodes().First().Kind);
         // The Ast puts the product inside the parentheses, at `a`.
         Assert.Equal(new SourceLocation(4, 12), view.Location);
@@ -85,7 +86,7 @@ public class SyntaxViewTests
         Assert.Equal("Sum", sum.MemberName);
         var select = Assert.IsType<CallExpressionSyntax>(sum.Object);
         var lambda = Assert.IsType<LambdaExpressionSyntax>(Assert.Single(select.Arguments));
-        Assert.Equal(("l", "l.Qty"), (lambda.Parameter, lambda.Body.ToString()));
+        Assert.Equal(("l", "l.Qty"), (lambda.Parameter, lambda.Body?.ToString()));
         var lines = Assert.IsType<MemberAccessExpressionSyntax>(Assert.IsType<MemberAccessExpressionSyntax>(select.Target).Object);
         Assert.Equal("Lines", lines.MemberName);
         Assert.Equal("order", Assert.IsType<NameExpressionSyntax>(lines.Object).Name);
@@ -109,7 +110,7 @@ public class SyntaxViewTests
 
         Assert.Null(outer.ElseBlock);
         var inner = Assert.IsType<IfStatementSyntax>(outer.ElseIf);
-        Assert.Equal("x > 0", inner.Condition.ToString());
+        Assert.Equal("x > 0", inner.Condition?.ToString());
         Assert.Null(inner.ElseIf);
         Assert.Equal("return 3;", Assert.Single(inner.ElseBlock!.Statements).ToString());
     }
@@ -129,7 +130,7 @@ public class SyntaxViewTests
         var (bare, payload, wildcard) = (match.Arms[0], match.Arms[1], match.Arms[2]);
         Assert.Equal("n", Assert.IsType<NamePatternSyntax>(bare.Pattern).Name);
         Assert.Equal("n > 9", Assert.IsType<BinaryExpressionSyntax>(bare.Guard).ToString());
-        Assert.Equal("1", Assert.IsType<ExpressionStatementSyntax>(bare.Body).Expression.ToString());
+        Assert.Equal("1", Assert.IsType<ExpressionStatementSyntax>(bare.Body).Expression?.ToString());
         Assert.Equal("m", Assert.IsType<NamePatternSyntax>(Assert.IsType<SomePatternSyntax>(payload.Pattern).Value).Name);
         Assert.Null(payload.Guard);
         Assert.IsType<WildcardPatternSyntax>(wildcard.Pattern);
@@ -153,9 +154,9 @@ public class SyntaxViewTests
 
         Assert.Equal(["1", "b: 2"], rows[0].Inputs.Select(i => i.ToString()));
         Assert.Equal(["b"], Assert.IsType<FieldAssignmentSyntax>(rows[0].Inputs[1]).Path);
-        Assert.Equal(("==", "3", false), (rows[0].Expected.ComparisonOp, rows[0].Expected.EqualityValue!.ToString(), rows[0].SubjectExplicit));
-        Assert.Equal(("!=", true, true), (rows[1].Expected.ComparisonOp, rows[1].Expected.SpelledIs, rows[1].SubjectExplicit));
-        Assert.Equal((">=", "0"), (rows[2].Expected.ComparisonOp, rows[2].Expected.EqualityValue!.ToString()));
+        Assert.Equal(("==", "3", false), (rows[0].Expected!.ComparisonOp, rows[0].Expected!.EqualityValue!.ToString(), rows[0].SubjectExplicit));
+        Assert.Equal(("!=", true, true), (rows[1].Expected!.ComparisonOp, rows[1].Expected!.SpelledIs, rows[1].SubjectExplicit));
+        Assert.Equal((">=", "0"), (rows[2].Expected!.ComparisonOp, rows[2].Expected!.EqualityValue!.ToString()));
     }
 
     [Fact]
@@ -189,7 +190,7 @@ public class SyntaxViewTests
         Assert.Equal(("Hold", "days"), (block.Entries[0].Name, Assert.Single(block.Entries[0].Params).Name));
         Assert.Equal("Open", Assert.IsType<CasePatternSyntax>(Assert.Single(hold.Sources)).Name);
         Assert.Equal(("Held(days)", "days > 0"), (hold.TargetVariant!.ToString(), hold.Guard!.ToString()));
-        Assert.Equal("days < 30", Assert.Single(hold.Checks).Condition.ToString());
+        Assert.Equal("days < 30", Assert.Single(hold.Checks).Condition?.ToString());
         Assert.Equal(["Open", "Held"], Assert.Single(block.Entries[1].Arrows).Sources.Select(s => s.ToString()));
         var never = Assert.Single(block.Never);
         Assert.Equal(["Closed"], never.SourceVariants);
@@ -219,8 +220,66 @@ public class SyntaxViewTests
         Assert.Equal("Pii", Assert.Single(shape.Tags).Name);
         Assert.Equal(new SourceLocation(8, 1), shape.Location);
         var field = Assert.Single(shape.Fields);
-        Assert.Equal(("Name", "String", "The name.", "Pii"), (field.Name, field.Type.Name, field.Doc!.Text, Assert.Single(field.Tags).Name));
+        Assert.Equal(("Name", "String", "The name.", "Pii"), (field.Name, field.Type?.Name, field.Doc!.Text, Assert.Single(field.Tags).Name));
         Assert.Equal(new SourceLocation(11, 3), field.Location);
+    }
+
+    [Fact]
+    public void Each_field_expectation_form_gives_either_a_value_or_a_predicate()
+    {
+        var function = Function("""
+            pure F(o: Order): Order
+              verify "forms" {
+                (o) is { Lines: [], Total: > 0 && < 9, Home: { City: "Oslo" }, (Lines == []) }
+              }
+            {
+              return o;
+            }
+            """);
+        var items = Assert.Single(Assert.Single(function.VerifyBlocks).Assertions).Expected!.PatternItems!;
+
+        var (equality, chain, nested, bare) = (items[0], items[1], items[2], items[3]);
+        Assert.Equal(("[]", null), (equality.Value?.ToString(), equality.Predicate));
+        Assert.Null(chain.Value);
+        Assert.Equal("> 0 && < 9", Assert.IsType<BinaryPatternSyntax>(chain.Predicate).ToString());
+        Assert.Equal(["Total"], chain.BoundPath);
+        Assert.Null(nested.Value);
+        var city = Assert.Single(Assert.IsType<NestedFieldExpectationSyntax>(nested.Predicate).Items);
+        Assert.Equal(["City"], city.Path);
+        Assert.Equal(("\"Oslo\"", null), (city.Value?.ToString(), city.Predicate));
+        Assert.Equal((null, null, "Lines == []"), (bare.Path, bare.Value, bare.Predicate?.ToString()));
+        Assert.Equal(new SourceLocation(5, 68), bare.Location);
+    }
+
+    [Fact]
+    public void A_recovered_tree_reads_a_missing_part_as_null_and_reads_the_parts_after_it()
+    {
+        var body = SyntaxTree.Parse("module M\n\npure F(x: Integer): Integer {\n  let a = 1 + ;\n  let b = x.;\n  return a;\n}\n").Root;
+        var statements = body.DescendantNodes().Where(n => n.Kind is SyntaxKind.LetStatement or SyntaxKind.ReturnStatement)
+            .Select(n => (StatementSyntax)SyntaxView.Of(n)!).ToList();
+
+        var sum = Assert.IsType<BinaryExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[0]).Value);
+        Assert.Equal(("1", "+", null), (sum.Left?.ToString(), sum.Operator, sum.Right));
+        var member = Assert.IsType<MemberAccessExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[1]).Value);
+        Assert.Equal(("x", null, null), (member.Object?.ToString(), member.MemberToken, member.MemberName));
+        Assert.Equal("a", Assert.IsType<NameExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(statements[2]).Value).Name);
+
+        var shape = SyntaxTree.Parse("module M\n\nshape S {\n  A:\n  B: Integer\n}\n").Root;
+        var fields = shape.DescendantNodes().Where(n => n.Kind == SyntaxKind.FieldDeclaration)
+            .Select(n => (FieldDeclarationSyntax)SyntaxView.Of(n)!).ToList();
+        Assert.Equal(("A", null), (fields[0].Name, fields[0].Type?.Name));
+        Assert.Equal(("B", "Integer"), (fields[1].Name, fields[1].Type?.Name));
+    }
+
+    [Fact]
+    public void Two_views_of_one_node_are_equal_and_share_the_node_that_a_lookup_keys_on()
+    {
+        var view = Expression<BinaryExpressionSyntax>("a + 1");
+        var again = (BinaryExpressionSyntax)SyntaxView.Of(view.Node)!;
+
+        Assert.Equal(view, again);
+        Assert.Same(view.Node, again.Node);
+        Assert.Same(view.Left!.Node, again.Left!.Node);
     }
 
     // Sources for the constructs that the corpus does not hold.
@@ -269,6 +328,14 @@ public class SyntaxViewTests
             "pure Same(o: Order): Order\n  verify \"nested\" {\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is { Home: { City: \"Oslo\", Zip: > \"0\" && < \"9\" } }\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is not Order { Items: [], Home: Address { City: \"Rome\", Zip: \"1\" } }\n  }\n{\n  return o;\n}\n",
             "union S {\n  A\n  B\n\n  transitions {\n    init A\n    Ev {\n      Ping: A => B when true\n      Ping: _ => unchanged\n    }\n\n    verify \"rows\" {\n      [Ev.Ping] from B is B\n    }\n  }\n}\n",
             "union T {\n  A\n  B\n\n  transitions {\n    Go: A => B\n    forbidden {\n      B => A because \"one way\"\n    }\n  }\n}\n",
+
+            // Parentheses on the left edge: the Ast starts some constructs at their `(` and some inside it.
+            "pure Round(x: Decimal): Decimal {\n  return (x) rounded HalfUp to 0;\n}\n",
+            "pure Band(n: Integer, s: Shape): Integer {\n  let a = match n {\n    (> 0) && (< 5) => 1,\n    ((> 5)) || (< 0) => 2,\n    (m).Abs => 3,\n    _ => 0,\n  };\n  return match s {\n    (Circle)(r) => r,\n    _ => a,\n  };\n}\n",
+            "pure Paren(x: Integer, o: Order, f: Integer): Integer {\n  let a = if (x > 0) { (x) + 1 } else { (x) };\n  let b = (x).Abs + (o.Items)[0].Qty + (f)(1);\n  let c = (o) with { Home: o.Home };\n  (o).Home;\n  return (a) * b;\n}\n",
+            "pure Keys(): Map<String, Integer> {\n  return Map<String, Integer> { (\"a\"): 1, (\"b\") + \"c\": 2 };\n}\n",
+            "pure Same(o: Order): Order\n  verify \"items\" {\n    (o) is { (Items == []), Home: { City: \"Oslo\" }, Home.Zip: > \"0\" && < \"9\", Home.City: \"Oslo\" }\n    (o) is { ((Items == [])) }\n  }\n{\n  return o;\n}\n",
+            "pure Quiet(x: Integer): Integer\n  verify \"no events\" {\n    (1) == 1 emits []\n  }\n{\n  return x;\n}\n",
         ];
 
         for (var i = 0; i < bodies.Length; i++)
@@ -355,7 +422,7 @@ public class SyntaxViewTests
                     break;
                 case (LiteralExpr l, UnaryPatternSyntax v):
                     Document("LiteralExpr: the view gives the sign and the parenthesized number apart");
-                    Value("RawValue", l.RawValue, v.Operator + ((LiteralPatternSyntax)v.Operand).RawValue);
+                    Value("RawValue", l.RawValue, v.Operator + ((LiteralPatternSyntax)v.Operand!).RawValue);
                     break;
                 case (IdentifierExpr i, NameExpressionSyntax v):
                     Value("Name", i.Name, v.Name);
@@ -734,13 +801,21 @@ public class SyntaxViewTests
                 case (VerifyPatternItem p, FieldExpectationSyntax v):
                     Value("ColonBound", p.ColonBound, v.ColonBound);
                     Strings("BoundPath", p.BoundPath, v.BoundPath);
+                    // Each written form gives exactly one of Value and Predicate.
+                    Value("Field is present", p.Field is not null, v.Value is not null);
+                    Value("Predicate is present", p.Predicate is not null, v.Predicate is not null);
                     if (p.Field is { } field)
                     {
                         Document("VerifyPatternItem.Field: the view gives the written path and value");
                         Strings("Field.Path", field.Path, v.Path);
                         Child("Field.Value", field.Value, v.Value);
                     }
-                    if (p.Predicate is { } predicate && _map.IsDesugared(predicate))
+                    else if (v.Predicate is NestedFieldExpectationSyntax nested)
+                    {
+                        Document("VerifyPatternItem.Predicate: the view gives the written nested items, which the Ast joins with `&&`");
+                        Nested(p.Predicate!, v.Path!, nested);
+                    }
+                    else if (p.Predicate is { } predicate && _map.IsDesugared(predicate))
                     {
                         Document("VerifyPatternItem.Predicate: the view gives the written field comparison");
                         Value("Predicate", _map.NodeOf(predicate), v.Predicate?.Node);
@@ -816,6 +891,52 @@ public class SyntaxViewTests
             }
         }
 
+        // The parser lowers `Path: { A: 1, B: > 2 }` to `Path.A == 1 && Path.B > 2`, joined from the left.
+        // Compare each written item with the part of the conjunction that it became.
+        private void Nested(AstNode conjunction, IReadOnlyList<string> path, NestedFieldExpectationSyntax view)
+        {
+            var items = view.Items;
+            var parts = new AstNode[items.Count];
+            for (var i = items.Count - 1; i > 0; i--)
+            {
+                if (conjunction is not BinaryExpr { Operator: "&&" } and)
+                {
+                    Fail("Nested", $"{Describe(conjunction)} is not a conjunction of {items.Count} items");
+                    return;
+                }
+                (parts[i], conjunction) = (and.Right, and.Left);
+            }
+            parts[0] = conjunction;
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                var full = path.Concat(item.Path ?? []).ToList();
+                Value("Nested.Field is present", parts[i] is BinaryExpr { Operator: "==", Left: IdentifierExpr or QualifiedIdentifierExpr } && item.Value is not null, item.Value is not null);
+                if (item.Value is not null)
+                {
+                    var equality = (BinaryExpr)parts[i];
+                    Strings("Nested.Path", PathOf(equality.Left), full);
+                    Child("Nested.Value", equality.Right, item.Value);
+                    Value("Nested.Predicate", null, item.Predicate);
+                }
+                else if (item.Predicate is NestedFieldExpectationSyntax inner)
+                {
+                    Nested(parts[i], full, inner);
+                }
+                else
+                {
+                    Value("Nested.Predicate", _map.NodeOf(parts[i]), item.Predicate?.Node);
+                }
+            }
+        }
+
+        private static IReadOnlyList<string> PathOf(AstNode path) => path switch
+        {
+            IdentifierExpr id => [id.Name],
+            QualifiedIdentifierExpr q => q.Parts,
+            _ => [],
+        };
+
         private void Declaration(string name, DocComment? doc, Visibility visibility, DeclarationSyntax view)
         {
             Value("Name", name, view.Name);
@@ -839,13 +960,13 @@ public class SyntaxViewTests
         }
 
         // The state a transition source names, as the parser's TransitionPatterns.StateName reads it.
-        private static string? StateName(SyntaxView pattern) => pattern switch
+        private static string? StateName(SyntaxView? pattern) => pattern switch
         {
             BoundCasePatternSyntax bound => StateName(bound.Case),
             CasePatternSyntax c => c.Parts[^1],
             CasePayloadPatternSyntax payload => StateName(payload.Target),
-            RecordPatternSyntax { Type: { } type } => type.Name.Substring(type.Name.LastIndexOf('.') + 1),
-            TypeCasePatternSyntax typeCase => typeCase.Type.Name.Substring(typeCase.Type.Name.LastIndexOf('.') + 1),
+            RecordPatternSyntax { Type.Name: { } name } => name.Substring(name.LastIndexOf('.') + 1),
+            TypeCasePatternSyntax { Type.Name: { } name } => name.Substring(name.LastIndexOf('.') + 1),
             _ => null,
         };
 
@@ -864,6 +985,8 @@ public class SyntaxViewTests
         {
             var left = ast?.ToList();
             var right = view?.ToList();
+            // An absent clause (null) and a written empty list (`emits []`) are different.
+            Value(field + " is present", left is not null, right is not null);
             if (left is null || right is null || left.Count != right.Count)
             {
                 Accessors++;

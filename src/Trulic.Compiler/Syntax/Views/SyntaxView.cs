@@ -4,14 +4,19 @@ using Trulic.Compiler.Syntax.Tree;
 namespace Trulic.Compiler.Syntax.Views;
 
 /// <summary>A typed view of one <see cref="SyntaxNode"/>: one class for each construct kind, with
-/// accessors named after the fields of the Ast record that the kind replaces (ADR 0051). A view holds
-/// only its node, so two views of one node are equal.
+/// accessors named after the fields of the Ast record that the kind replaces (ADR 0051).
 /// <para>An accessor gives what was written. Where the parser desugars, the view does not: the doc
 /// comment of the accessor names the Ast shape, and a reader that moves from the Ast must desugar there
 /// (<see cref="AstSyntaxKinds"/> lists the desugarings). An accessor looks through parentheses, as the
 /// Ast does; the parentheses stay in the tree, as <see cref="ParenthesizedExpressionSyntax"/>.</para>
-/// <para>A required part of a construct is not nullable. On a tree with a parse error such a part can be
-/// missing, and its accessor then throws.</para></summary>
+/// <para>A tree with parse errors can be missing any part of a construct. No accessor throws: an
+/// accessor for a part gives null when the part is missing, and an accessor for a list gives the items
+/// that were written. A name is a name token or null, never punctuation or an empty string. So a reader
+/// of a recovered tree, such as the language server, checks each part for null and can still read the
+/// parts after a missing one.</para>
+/// <para>A view holds only its node and is made each time it is read, so two views of one node are
+/// equal but are not the same object. A lookup keys on <see cref="Node"/>, which is the canonical node
+/// of the tree, never on a view.</para></summary>
 internal abstract class SyntaxView : IEquatable<SyntaxView>
 {
     private protected SyntaxView(SyntaxNode node)
@@ -23,8 +28,10 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
 
     public SyntaxKind Kind => Node.Kind;
 
-    /// <summary>Where the Ast puts the construct: after the doc comment and the tags it starts with, and
-    /// inside the parentheses on the left edge of an expression.</summary>
+    /// <summary>Where the Ast puts the construct: after the doc comment and the tags it starts with, at
+    /// its first written token. A construct that the parser starts where its left operand starts (a binary
+    /// operation, a member access, an index, a call, a <c>with</c>, a bound case) starts there, and so
+    /// inside the parentheses of that operand.</summary>
     public SourceLocation Location
     {
         get
@@ -66,22 +73,56 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     /// <summary>The first child token of <paramref name="kind"/>, or null.</summary>
     private protected SyntaxToken? Token(TokenKind kind) => Node.ChildToken(kind);
 
+    /// <summary>The first child token after the first child token of <paramref name="kind"/>, or null.</summary>
+    private protected SyntaxToken? TokenAfter(TokenKind kind)
+    {
+        var seen = false;
+        var children = Node.Children;
+        for (var i = 0; i < children.Count; i++)
+        {
+            if (children[i] is not SyntaxToken token)
+                continue;
+            if (seen)
+                return token;
+            seen = token.Kind == kind;
+        }
+        return null;
+    }
+
+    /// <summary><paramref name="token"/> if it is a name, or null: on a tree with parse errors, the token
+    /// where a name belongs can be punctuation.</summary>
+    private protected static SyntaxToken? AsName(SyntaxToken? token) =>
+        token is { Value.Length: > 0 } && (char.IsLetter(token.Value[0]) || token.Value[0] == '_') ? token : null;
+
     /// <summary>The first child node of <paramref name="kind"/>, or null.</summary>
     private protected SyntaxNode? Child(SyntaxKind kind) => Node.ChildNode(kind);
 
     private protected T? Child<T>(SyntaxKind kind) where T : SyntaxView => Of(Node.ChildNode(kind)) as T;
 
     private protected IReadOnlyList<T> Children<T>(SyntaxKind kind) where T : SyntaxView =>
-        [.. Node.ChildNodes(kind).Select(n => (T)Of(n)!)];
+        [.. Node.ChildNodes(kind).Select(n => Of(n)).OfType<T>()];
 
     /// <summary>The child nodes that hold a value: an expression or a pattern, in source order.</summary>
     private protected static IEnumerable<SyntaxNode> ValueNodes(SyntaxNode node) =>
         node.ChildNodes().Where(n => SyntaxViews.IsValue(n.Kind));
 
-    /// <summary>The value at <paramref name="index"/> among the child values, through its parentheses.</summary>
-    private protected SyntaxView? ValueAt(int index) => ValueNodes(Node).Skip(index).Select(Unwrapped).FirstOrDefault();
+    /// <summary>The value at <paramref name="index"/> among the child values, through its parentheses,
+    /// or null.</summary>
+    private protected SyntaxView? ValueAt(int index) => ValueAt(Node, index);
 
-    private protected SyntaxView RequiredValueAt(int index) => ValueAt(index) ?? throw Missing("value " + index);
+    /// <summary>The value at <paramref name="index"/> among the child values of <paramref name="node"/>,
+    /// through its parentheses, or null.</summary>
+    private protected static SyntaxView? ValueAt(SyntaxNode node, int index)
+    {
+        // A loop, not LINQ: views are read often, and each read must not allocate more than the view.
+        var children = node.Children;
+        for (var i = 0; i < children.Count; i++)
+        {
+            if (children[i] is SyntaxNode child && SyntaxViews.IsValue(child.Kind) && index-- == 0)
+                return Unwrapped(child);
+        }
+        return null;
+    }
 
     /// <summary>The views of the child nodes of <paramref name="list"/>, through their parentheses.</summary>
     private protected static IReadOnlyList<SyntaxView> ListItems(SyntaxNode list) =>
@@ -106,14 +147,24 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     }
 
     /// <summary>The view of a value node, through its parentheses.</summary>
-    private protected SyntaxView Unwrapped(SyntaxNode node) => Of(Through(node)) ?? throw Missing("view of " + node.Kind);
+    private protected static SyntaxView? Unwrapped(SyntaxNode node) => Of(Through(node));
 
     private static SyntaxNode Through(SyntaxNode node)
     {
-        while (node.Kind is SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern
-               && node.ChildNodes().FirstOrDefault() is { } inner)
+        while (node.Kind is SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern && FirstChildNode(node) is { } inner)
             node = inner;
         return node;
+    }
+
+    private static SyntaxNode? FirstChildNode(SyntaxNode node)
+    {
+        var children = node.Children;
+        for (var i = 0; i < children.Count; i++)
+        {
+            if (children[i] is SyntaxNode child)
+                return child;
+        }
+        return null;
     }
 
     /// <summary>The names of a dotted path such as <c>Home.City</c>: the canonical value of each name token,
@@ -135,8 +186,13 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
         return false;
     }
 
-    private protected InvalidOperationException Missing(string part) =>
-        new($"the {Kind} at {Node.Location.Line}:{Node.Location.Column} has no {part}");
+    // The token where the Ast starts the construct. The parser decides this for each production: most
+    // start at their first written token, and these start where their left operand starts.
+    private static bool StartsAtOperand(SyntaxKind kind) => kind is
+        SyntaxKind.BinaryExpression or SyntaxKind.BinaryPattern
+        or SyntaxKind.MemberAccessExpression or SyntaxKind.MemberAccessPattern
+        or SyntaxKind.CallExpression or SyntaxKind.CasePayloadPattern
+        or SyntaxKind.IndexExpression or SyntaxKind.WithExpression or SyntaxKind.BoundCasePattern;
 
     private static SyntaxToken? WrittenStart(SyntaxNode syntax)
     {
@@ -150,15 +206,17 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
         }
         if (i == children.Count)
             return syntax.FirstToken();
-        var first = children[i];
-        while (first is SyntaxNode node)
+        // A parenthesized operand gives the Ast node inside it, so the start is inside the parentheses.
+        if (StartsAtOperand(syntax.Kind) && children[i] is SyntaxNode operand)
+            return WrittenStart(Through(operand));
+        for (; i < children.Count; i++)
         {
-            var inner = node.Children.Count == 0 ? null : node.Kind == SyntaxKind.ParenthesizedExpression && node.Children.Count > 1 ? node.Children[1] : node.Children[0];
-            if (inner is null)
-                return node.FirstToken();
-            first = inner;
+            if (children[i] is SyntaxToken token)
+                return token;
+            if (((SyntaxNode)children[i]).FirstToken() is { } first)
+                return first;
         }
-        return (SyntaxToken)first;
+        return null;
     }
 
     // The last token before the node's last child, which a statement's `;` is.
@@ -188,10 +246,9 @@ internal abstract class StatementSyntax(SyntaxNode node) : SyntaxView(node);
 /// doc comment and tags before its keyword.</summary>
 internal abstract class DeclarationSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public SyntaxToken NameToken =>
-        Node.ChildTokens().FirstOrDefault(t => t.Kind == TokenKind.TypeIdentifier) ?? throw Missing("name");
+    public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
 
-    public string Name => NameToken.Value;
+    public string? Name => NameToken?.Value;
 
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 
