@@ -17,7 +17,7 @@ namespace Trulic.Verification;
 public static class DeadOutcomeRule
 {
     private static readonly IReadOnlySet<OutcomeKey> EmptyOutcomes = new HashSet<OutcomeKey>(0);
-    public sealed record Finding(int ModuleIndex, FunctionDecl Function, OutcomeKey Key, CompilerDiagnostic Diagnostic)
+    public sealed record Finding(int ModuleIndex, CheckOwner Owner, OutcomeKey Key, CompilerDiagnostic Diagnostic)
     {
         public SourceLocation? End { get; init; }
 
@@ -28,15 +28,15 @@ public static class DeadOutcomeRule
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> Dead,
         IReadOnlyList<Finding> Findings)
     {
-        public IReadOnlyList<(int ModuleIndex, FunctionDecl Function, string Message)> OperationalLosses { get; init; } = [];
+        public IReadOnlyList<(int ModuleIndex, CheckOwner Owner, string Message)> OperationalLosses { get; init; } = [];
     }
 
     internal static IReadOnlyList<VerificationResult> ResourceResults(
         Output output, IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths) =>
         output.OperationalLosses.Select(loss => new VerificationResult(
-            "vc.outcomes." + loss.Function.Name, paths[loss.ModuleIndex],
-            loss.Function.Location.Line, loss.Function.Location.Column, VerificationState.Unverified,
-            loss.Message, TargetFunction: CheckOwners.Target(modules[loss.ModuleIndex], loss.Function),
+            "vc.outcomes." + loss.Owner.Name, paths[loss.ModuleIndex],
+            loss.Owner.Location.Line, loss.Owner.Location.Column, VerificationState.Unverified,
+            loss.Message, TargetFunction: loss.Owner.Target,
             Claim: ModuleVcClaim.OutcomeReachability,
             Reason: VerificationFailureReason.OperationalResourceFailure)).ToArray();
 
@@ -53,16 +53,16 @@ public static class DeadOutcomeRule
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
-        var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, BoundModule Hir, TransitionOutcomeFunctions.Projection? Transition)>();
+        var work = new List<(int Module, CheckOwner Written, CheckOwner Normalized, BoundModule Hir, TransitionOutcomeFunctions.Projection? Transition)>();
         for (var i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
             if (limitToModules is not null && !limitToModules.Contains(name))
                 continue;
-            bool Asked(FunctionDecl function) => targets is null || targets.Contains(CheckOwners.Target(modules[i], function));
+            bool Asked(CheckOwner owner) => targets is null || targets.Contains(owner.Target);
             bool AskedOwner(TransitionOwners.Owner owner) => targets is null || targets.Contains(owner.Target) || targets.Contains(owner.Host);
-            if (!CheckOwners.Functions(modules[i]).Any(f => f.Body is not null && Asked(f))
+            if (!CheckOwners.Of(modules[i]).Any(owner => owner.Evaluates && Asked(owner))
                 && !TransitionOwners.Of(modules[i]).Any(AskedOwner))
                 continue;
             var hir = ProofClaimKeys.Normalize(modules, i);
@@ -73,13 +73,13 @@ public static class DeadOutcomeRule
                 normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.SelectMany(p => p.Dependencies.Append(p.Function))] };
                 hir = EngineModules.Bind(normalized, modules);
             }
-            var written = CheckOwners.Functions(modules[i])
-                .GroupBy(f => CheckOwners.Target(modules[i], f), StringComparer.Ordinal)
-                .Where(g => g.Count() == 1 && g.Single() is { Body: not null } f && Asked(f))
+            var written = CheckOwners.Of(modules[i])
+                .GroupBy(owner => owner.Target, StringComparer.Ordinal)
+                .Where(g => g.Count() == 1 && g.Single() is { Evaluates: true } owner && Asked(owner))
                 .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
-            foreach (var fn in CheckOwners.Functions(normalized))
-                if (fn.Body is not null && written.TryGetValue(CheckOwners.Target(normalized, fn), out var original))
-                    work.Add((i, original, fn, hir, null));
+            foreach (var owner in CheckOwners.Of(normalized))
+                if (owner.Evaluates && written.TryGetValue(owner.Target, out var original))
+                    work.Add((i, original, owner, hir, null));
             if (projections.Count > 0)
             {
                 var transitionSources = TransitionOutcomeFunctions.Build(EngineModules.Bind(modules[i], modules), moduleLookup)
@@ -87,7 +87,8 @@ public static class DeadOutcomeRule
                     .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
                 foreach (var projection in projections)
                     if (AskedOwner(projection.Owner) && transitionSources.TryGetValue(projection.Owner.Target, out var original))
-                        work.Add((i, original.Function, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name), hir, original));
+                        work.Add((i, CheckOwner.OfFunction(name, original.Function),
+                            CheckOwner.OfFunction(name, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name)), hir, original));
             }
         }
 
@@ -95,8 +96,9 @@ public static class DeadOutcomeRule
         var losses = new string?[work.Count];
         SmtWorkScheduler.For(work.Count, maxParallelSmt, w =>
         {
-            var (module, _, fn, hir, transition) = work[w];
-            var target = CheckOwners.Target(modules[module], fn);
+            var (module, _, owner, hir, transition) = work[w];
+            var target = owner.Target;
+            var fn = EncodedOwner.Of(owner);
             var known = reachable?.GetValueOrDefault(target) ?? new HashSet<OutcomeKey>();
             IReadOnlyList<OutcomeReachability.DeadOutcome> answer;
             try
@@ -125,14 +127,14 @@ public static class DeadOutcomeRule
             if (answers[w].Count == 0) continue;
             var (module, written, normalized, hir, transition) = work[w];
             var keys = answers[w].Select(d => d.Key).ToHashSet();
-            dead[CheckOwners.Target(modules[module], written)] = keys;
+            dead[written.Target] = keys;
             var sites = DecisionSites.Of(written);
             var emitted = DecisionSites.Of(normalized);
             foreach (var outcome in answers[w])
             {
                 if (outcome.Parent is { } parent && keys.Contains(parent)) continue;
                 if ((transition is null ? Describe(written, sites, emitted, keys, outcome, hir)
-                    : DescribeTransition(transition, sites, emitted, keys, outcome, hir)) is (var diagnostic, var end))
+                    : DescribeTransition(transition, written, sites, emitted, keys, outcome, hir)) is (var diagnostic, var end))
                     findings.Add(new Finding(module, written, outcome.Key, diagnostic) { End = end, IsTransitionOwner = transition is not null });
             }
         }
@@ -144,7 +146,7 @@ public static class DeadOutcomeRule
     }
 
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? DescribeTransition(
-        TransitionOutcomeFunctions.Projection projection, DecisionSites sites, DecisionSites emitted, HashSet<OutcomeKey> dead,
+        TransitionOutcomeFunctions.Projection projection, CheckOwner written, DecisionSites sites, DecisionSites emitted, HashSet<OutcomeKey> dead,
         OutcomeReachability.DeadOutcome outcome, BoundModule hir)
     {
         var key = outcome.Key;
@@ -156,25 +158,29 @@ public static class DeadOutcomeRule
             if (key.OutcomeId / 2 >= leaves.Count) return null;
             var leaf = leaves[key.OutcomeId / 2];
             var side = key.OutcomeId % 2 == 0 ? "false" : "true";
-            return (Report(projection.Function, leaf.Location,
+            return (Report(projection.Function.Name, leaf.Location,
                 $"{projection.Function.Name}: {key.Kind.ToString().ToLowerInvariant()} leaf (line {leaf.Location.Line}) is never {side}: {Reason(outcome, $"that makes it {side}")}. Remove it."), leaf.End);
         }
         if (key.Kind is BranchSiteKind.Arrow or BranchSiteKind.Otherwise)
         {
             var at = new SourceLocation(key.Line, key.Column);
-            return (Report(projection.Function, at,
+            return (Report(projection.Function.Name, at,
                 $"{projection.Function.Name}: {key.Kind.ToString().ToLowerInvariant()} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."), null);
         }
-        return Describe(projection.Function, sites, emitted, dead, outcome, hir);
+        return Describe(written, sites, emitted, dead, outcome, hir);
     }
 
     private static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, BoundModule hir) =>
         hir.Owning(match).LiveArms(match);
 
-    public static ulong Fingerprint(FunctionDecl function)
+    /// <summary>The logic and evidence locations of what the engine encodes for <paramref name="owner"/>
+    /// (<see cref="Smt.EncodedOwner"/>): a function as written, or a checked type's checks, inputs and verify
+    /// blocks. A doc comment or a <c>transitions</c> block of a checked type does not change it.</summary>
+    public static ulong Fingerprint(CheckOwner owner)
     {
-        ArgumentNullException.ThrowIfNull(function);
-        return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(function));
+        ArgumentNullException.ThrowIfNull(owner);
+        var encoded = Smt.EncodedOwner.Of(owner);
+        return LogicHasher.Combine(LogicHasher.NodeHash(encoded), EvidenceLocationFingerprint.Of(encoded));
     }
 
     private static bool Exits(Block block, DecisionSites emitted, BoundModule hir) =>
@@ -184,7 +190,7 @@ public static class DeadOutcomeRule
             : null) is null;
 
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? Describe(
-        FunctionDecl fn,
+        CheckOwner fn,
         DecisionSites sites,
         DecisionSites emitted,
         HashSet<OutcomeKey> dead,
@@ -205,14 +211,14 @@ public static class DeadOutcomeRule
                     {
                         var action = canDrop ? "Make this `if` unconditional."
                             : "Preserve evaluation of the condition when making this branch unconditional.";
-                        return (Report(fn, statement.Condition.Location,
+                        return (Report(fn.Name, statement.Condition.Location,
                             (canDrop ? $"{fn.Name}: condition of the `if` on line {statement.Location.Line} is always true here: "
                                 : $"{fn.Name}: false outcome of the `if` on line {statement.Location.Line} is unreachable: ")
                             + $"{Reason(outcome, "that makes it false")}. {action}") with { Help = action }, canDrop ? statement.Condition.End : null);
                     }
                     var guidance = canDrop ? "Make the last `if` unconditional, then remove the dead code."
                         : "Preserve evaluation of the condition when restructuring this unreachable continuation.";
-                    var diagnostic = Report(fn, following.Location,
+                    var diagnostic = Report(fn.Name, following.Location,
                         $"{fn.Name}: code after the `if` on line {owner.Location.Line} (line {following.Location.Line}) "
                         + $"is unreachable: {Reason(outcome, "for it")}. {guidance}");
                     return (diagnostic with { Help = diagnostic.Help + " " + guidance },
@@ -226,7 +232,7 @@ public static class DeadOutcomeRule
                     (IfExpr e, _) => ("else branch", e.ElseBranch.Location, e.ElseBranch.End),
                     _ => ("branch", site, (SourceLocation?)null),
                 };
-                return (Report(fn, at, $"{fn.Name}: {what} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."), end);
+                return (Report(fn.Name, at, $"{fn.Name}: {what} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."), end);
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(site, out var match):
             {
@@ -235,7 +241,7 @@ public static class DeadOutcomeRule
                     || !LiveArms(normalizedMatch, hir).Any(a => a.Index == key.OutcomeId))
                     return null;
                 var arm = match.Arms[key.OutcomeId];
-                return (Report(fn, arm.Location,
+                return (Report(fn.Name, arm.Location,
                     $"{fn.Name}: match arm {key.OutcomeId + 1} (line {arm.Location.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."),
                     arm.End);
             }
@@ -245,7 +251,7 @@ public static class DeadOutcomeRule
                 if (key.OutcomeId / 2 >= leaves.Count) return null;
                 var leaf = leaves[key.OutcomeId / 2];
                 var side = key.OutcomeId % 2 == 0 ? "false" : "true";
-                return (Report(fn, leaf.Location,
+                return (Report(fn.Name, leaf.Location,
                     $"{fn.Name}: check leaf (line {leaf.Location.Line}) is never {side}: {Reason(outcome, $"that makes it {side}")}. Remove it."), leaf.End);
             }
             case BranchSiteKind.Condition when sites.Conditions.TryGetValue(site, out var condition):
@@ -254,7 +260,7 @@ public static class DeadOutcomeRule
                 if (key.OutcomeId / 2 >= leaves.Count) return null;
                 var leaf = leaves[key.OutcomeId / 2];
                 var side = key.OutcomeId % 2 == 0 ? "false" : "true";
-                return (Report(fn, leaf.Location,
+                return (Report(fn.Name, leaf.Location,
                     $"{fn.Name}: condition leaf (line {leaf.Location.Line}) is never {side}: {Reason(outcome, $"that makes it {side}")}. Remove it."), leaf.End);
             }
             case BranchSiteKind.Guard when sites.Guards.TryGetValue(site, out var guarded):
@@ -265,7 +271,7 @@ public static class DeadOutcomeRule
                 if (key.OutcomeId / 2 >= leaves.Count) return null;
                 var leaf = leaves[key.OutcomeId / 2];
                 var (verdict, side) = key.OutcomeId % 2 == 0 ? ("always true", "false") : ("never true", "true");
-                return (Report(fn, leaf.Location,
+                return (Report(fn.Name, leaf.Location,
                     $"{fn.Name}: guard condition (line {leaf.Location.Line}) is {verdict}: {Reason(outcome, $"that makes it {side}")}. Remove it."),
                     leaf.End);
             }
@@ -285,10 +291,10 @@ public static class DeadOutcomeRule
         return null;
     }
 
-    private static CompilerDiagnostic Report(FunctionDecl fn, SourceLocation at, string message) =>
+    private static CompilerDiagnostic Report(string name, SourceLocation at, string message) =>
         new(DiagnosticCodes.UnreachableOutcome, message, DiagnosticSeverity.Error, at)
         {
-            Help = $"Z3 proves that no input of `{fn.Name}` reaches this code; a verify row cannot take it.",
+            Help = $"Z3 proves that no input of `{name}` reaches this code; a verify row cannot take it.",
         };
 
     private static string Reason(OutcomeReachability.DeadOutcome outcome, string what)

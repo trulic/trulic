@@ -4,11 +4,11 @@ namespace Trulic.Compiler.Analysis;
 
 public static class CyclomaticComplexity
 {
-    internal static int Of(FunctionDecl func, ModuleAnalysis analysis)
+    internal static int Of(CheckOwner owner, ModuleAnalysis analysis)
     {
-        if (func.Body is null) return 1;
-        return 1 + ComputeNodeComplexity(func.Body, analysis)
-            + func.Checks.Sum(check => OfCheck(check, analysis));
+        if (!owner.Evaluates) return 1;
+        return 1 + (owner.Body is null ? 0 : ComputeNodeComplexity(owner.Body, analysis))
+            + owner.Checks.Sum(check => OfCheck(check, analysis));
     }
 
     internal static int OfCheck(CheckClause check, ModuleAnalysis analysis) =>

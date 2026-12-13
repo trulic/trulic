@@ -607,8 +607,8 @@ public class TrulicCoverageTests : IDisposable
         var fn = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single();
         var analysis = Compiler.Analysis.ModuleAnalysis.Build(module, run.Modules);
 
-        Assert.Empty(FallOffOutcomes.Of(fn, analysis, run.BranchTables["Test.FallOff.Pick"]));
-        Assert.Empty(FallOffOutcomes.Of(fn, analysis, []));
+        Assert.Empty(FallOffOutcomes.Of(fn.Body, analysis, run.BranchTables["Test.FallOff.Pick"]));
+        Assert.Empty(FallOffOutcomes.Of(fn.Body, analysis, []));
     }
 
     /// <summary>

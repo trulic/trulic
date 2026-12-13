@@ -629,9 +629,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ModuleDecl> closure)
     {
         var bodied = closure
-            .SelectMany(m => CheckOwners.Functions(m)
-                .Where(f => f.Body is not null)
-                .Select(f => CheckOwners.Target(m, f)))
+            .SelectMany(m => CheckOwners.Of(m)
+                .Where(owner => owner.Evaluates)
+                .Select(owner => owner.Target))
             .ToHashSet(StringComparer.Ordinal);
         var edges = CallGraph.Build(closure).Edges;
         // Transition rows also reach functions referenced by guards and updates.
@@ -751,10 +751,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
         {
             var module = semanticClosure[idx];
             targetModules.Add(module);
-            foreach (var fn in CheckOwners.Functions(module))
+            foreach (var fn in CheckOwners.Of(module))
             {
-                var target = CheckOwners.Target(module, fn);
-                if (fn.Body is null || !current.TryGetValue(target, out var own)
+                var target = fn.Target;
+                if (!fn.Evaluates || !current.TryGetValue(target, out var own)
                     || own.FunctionFingerprint != DeadOutcomeRule.Fingerprint(fn))
                     continue;
                 var answered = true;
@@ -1229,7 +1229,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             foreach (var file in openFiles)
             {
                 if (_modules.TryGetValue(file, out var module)
-                    && CheckOwners.Functions(module.Module).Any(f => string.Equals(CheckOwners.Target(module.Module, f), target, StringComparison.Ordinal)))
+                    && CheckOwners.Of(module.Module).Any(owner => string.Equals(owner.Target, target, StringComparison.Ordinal)))
                     destination.Add(file);
             }
         }

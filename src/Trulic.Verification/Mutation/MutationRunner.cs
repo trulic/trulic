@@ -765,7 +765,6 @@ internal sealed class MutationRunner : IMutationRunner
                 string.Equals(a.Name, b.Name, StringComparison.Ordinal)
                 && a.Kind == b.Kind
                 && a.Visibility == b.Visibility
-                && a.IsCheckOwnerProjection == b.IsCheckOwnerProjection
                 && Equals(a.ReturnType, b.ReturnType)
                 && Equals(a.Rejects, b.Rejects)
                 && a.MoreRejects.SequenceEqual(b.MoreRejects)

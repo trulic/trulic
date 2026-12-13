@@ -150,6 +150,22 @@ public sealed class DeadOutcomeRemovalTests
     }
 
     [Fact]
+    public void ACheckedTypesFingerprint_IgnoresADocCommentAndTransitions_ButNotItsChecks()
+    {
+        // A published TRULIC3005 carries the fingerprint of its owner, and its quick fix is offered only while
+        // the fingerprint still matches. A doc comment on a checked type must not hide the fix.
+        static ulong Of(string source) => DeadOutcomeRule.Fingerprint(Compiler.Analysis.CheckOwners
+            .Of(Compiler.Syntax.TrulicParser.Parse(source)).Single(owner => owner.Name == "Limit"));
+        const string plain = "module M\n\nprivate type Limit: Integer\n    check value > 0 rejects Fault.Bad\n    verify \"limit\" { (1) == 1 }\n";
+
+        var documented = plain.Replace("\n\nprivate", "\n/// Positive limit.\nprivate", StringComparison.Ordinal);
+        var stricter = plain.Replace("value > 0", "value > 1", StringComparison.Ordinal);
+
+        Assert.Equal(Of(plain), Of(documented));
+        Assert.NotEqual(Of(plain), Of(stricter));
+    }
+
+    [Fact]
     public void SeventeenDeadOutcomesInOneFile_AreAllRemoved()
     {
         // Copilot r4441173374: the rewrite stopped after 16 passes, so an

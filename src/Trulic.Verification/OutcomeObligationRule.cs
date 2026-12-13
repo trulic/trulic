@@ -42,14 +42,14 @@ public static class OutcomeObligationRule
         for (var i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
-            var functions = CheckOwners.Functions(module)
-                .GroupBy(f => CheckOwners.Target(module, f), StringComparer.Ordinal)
+            var functions = CheckOwners.Of(module)
+                .GroupBy(owner => owner.Target, StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single())
-                .Where(f => f.Body is not null);
+                .Where(owner => owner.Evaluates);
             foreach (var fn in functions)
             {
-                var target = CheckOwners.Target(module, fn);
+                var target = fn.Target;
                 if (!byTarget.TryGetValue(target, out var covered)) continue;
                 if (rejections.TryGetValue(target, out var rejectionObligations))
                     foreach (var missing in rejectionObligations.Missing)
@@ -135,7 +135,7 @@ public static class OutcomeObligationRule
         foreach (var module in modules)
         {
             var functions = module.Declarations.OfType<FunctionDecl>()
-                .GroupBy(f => CheckOwners.Target(module, f), StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
+                .GroupBy(f => module.Name + "." + f.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
                 .Where(f => f.Body is not null && f.Visibility == Visibility.Private && f.Rejects is not null
                     && byTarget.ContainsKey($"{module.Name}.{f.Name}")).ToList();
             if (functions.Count == 0) continue;
@@ -190,7 +190,7 @@ public static class OutcomeObligationRule
         return false;
     }
 
-    private static CompilerDiagnostic Untaken(FunctionDecl fn, string what, SourceLocation at) =>
+    private static CompilerDiagnostic Untaken(CheckOwner fn, string what, SourceLocation at) =>
         new(DiagnosticCodes.UntakenOutcome,
             $"{fn.Name}: {what} is reached by no verify row",
             DiagnosticSeverity.Error,
@@ -204,7 +204,7 @@ public static class OutcomeObligationRule
     {
         private readonly Dictionary<(SourceLocation, BranchSiteKind), AstNode> _at = new();
 
-        public static Decisions Of(FunctionDecl fn)
+        public static Decisions Of(CheckOwner fn)
         {
             var decisions = new Decisions();
             foreach (var check in fn.Checks)

@@ -267,7 +267,6 @@ internal sealed class IncrementalAnalysis
         if (!string.Equals(before.Name, after.Name, StringComparison.Ordinal)
             || before.Kind != after.Kind
             || before.Visibility != after.Visibility
-            || before.IsCheckOwnerProjection != after.IsCheckOwnerProjection
             || !Equals(before.ReturnType, after.ReturnType)
             || !Equals(before.Rejects, after.Rejects)
             || !before.MoreRejects.SequenceEqual(after.MoreRejects)

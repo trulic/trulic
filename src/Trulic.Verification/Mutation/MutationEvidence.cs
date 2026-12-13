@@ -71,10 +71,11 @@ internal static class MutationEvidence
     {
         if (variant.SubjectKind is MutationSubjectKind.Function or MutationSubjectKind.Unknown) return [variant.TargetFqn];
         var targets = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var function in CheckOwners.Functions(module).Where(function => function.IsCheckOwnerProjection
-            && CheckOwners.DeclarationTarget(CheckOwners.Target(module, function)) == variant.TargetFqn))
-            if (CodeRootEnumerator.Enumerate(module, function).Any(root => Walk(root.Node).Any(node => node.Location == variant.Location)))
-                targets.Add(CheckOwners.Target(module, function));
+        foreach (var owner in CheckOwners.Of(module).Where(owner => owner.IsCheckedType
+            && CheckOwners.DeclarationTarget(owner.Target) == variant.TargetFqn))
+            if (owner.Checks.SelectMany(check => new[] { check.Condition, check.RejectsExpr })
+                .Any(root => Walk(root).Any(node => node.Location == variant.Location)))
+                targets.Add(owner.Target);
         foreach (var owner in TransitionOwners.Of(module).Where(owner => owner.Host == variant.TargetFqn))
         {
             var declaration = TransitionClaims.Blocks(module).Single(block => ReferenceEquals(block.Transitions, owner.Block)).Declaration;

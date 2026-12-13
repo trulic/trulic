@@ -29,16 +29,20 @@ internal sealed class DecisionSites
         return (statement, Following.GetValueOrDefault(statement));
     }
 
-    public static DecisionSites Of(FunctionDecl fn)
+    public static DecisionSites Of(FunctionDecl fn) => Of(fn.Checks, fn.Body);
+
+    public static DecisionSites Of(CheckOwner owner) => Of(owner.Checks, owner.Body);
+
+    private static DecisionSites Of(IReadOnlyList<CheckClause> checks, Block? body)
     {
         var sites = new DecisionSites();
-        foreach (var check in fn.Checks)
+        foreach (var check in checks)
         {
             sites.Checks.TryAdd(check.Condition.Location, check.Condition);
             sites.Ordered.Add((check.Condition.Location, BranchSiteKind.Check));
             sites.Visit(check.Condition);
         }
-        if (fn.Body is not null) sites.Visit(fn.Body);
+        if (body is not null) sites.Visit(body);
         return sites;
     }
 
