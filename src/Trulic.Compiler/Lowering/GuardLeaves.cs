@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -17,6 +18,25 @@ internal static class GuardLeaves
         static void Collect(AstNode node, List<AstNode> leaves)
         {
             if (node is BinaryExpr { Operator: "&&" or "||" } binary)
+            {
+                Collect(binary.Left, leaves);
+                Collect(binary.Right, leaves);
+                return;
+            }
+            leaves.Add(node);
+        }
+    }
+
+    /// <summary>As <see cref="Of(AstNode)"/>, for a guard of the typed IR: each leaf keeps the slot it fills.</summary>
+    public static List<BoundExpr> Of(BoundExpr guard)
+    {
+        var leaves = new List<BoundExpr>();
+        Collect(guard, leaves);
+        return leaves;
+
+        static void Collect(BoundExpr node, List<BoundExpr> leaves)
+        {
+            if (HirBinder.Unwrap(node) is BoundBinary { Operator: "&&" or "||" } binary)
             {
                 Collect(binary.Left, leaves);
                 Collect(binary.Right, leaves);

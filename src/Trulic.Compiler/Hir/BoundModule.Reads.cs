@@ -51,6 +51,12 @@ internal sealed partial class BoundModule
     public static IReadOnlyList<(BoundMatchArm Arm, int Index)> LiveArmsUntyped(BoundMatch match) =>
         match.Syntax is MatchExpr written ? ArmsAt(match, MatchArmSubsumption.LiveArms(written)) : ArmsAt(match, null);
 
+    /// <summary>The rows of <paramref name="table"/> a value can reach, each with its written index.</summary>
+    public IReadOnlyList<(BoundTableRow Row, int Index)> LiveRows(BoundTable table) =>
+        table.Syntax is TableExpr written && !table.Synthesized
+            ? [.. MatchArmSubsumption.LiveRows(written, Analysis).Select(row => (table.Rows[row.Index], row.Index))]
+            : [.. table.Rows.Select((row, index) => (row, index))];
+
     private static IReadOnlyList<(BoundMatchArm Arm, int Index)> ArmsAt(
         BoundMatch match, IReadOnlyList<(MatchArm Arm, int Index)>? live) =>
         live is null
