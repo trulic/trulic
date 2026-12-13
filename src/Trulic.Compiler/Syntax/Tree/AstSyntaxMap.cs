@@ -38,51 +38,48 @@ internal sealed class AstSyntaxMap
     /// <summary>Matches in two passes. The first takes only a node of an allowed kind with the Ast node's
     /// exact start and end, so a node the parser made up at the same place never takes a written node's
     /// syntax. The second takes a node of an allowed kind that starts at the Ast node, or else one that
-    /// holds the token there (a declaration's location skips its doc comment). Each pass looks only below
-    /// the syntax of the nearest written ancestor, and an outer node before an inner one. An Ast node that
-    /// neither pass matches maps to the node with its exact span, or else to the innermost node that holds
-    /// the token at its location, or else to its parent's node; it is desugared when that pair is a known
-    /// desugaring, and unmapped otherwise. The tree is indexed once by span, so the first pass is linear in
-    /// the size of the two trees.</summary>
+    /// holds the token there. A node starts where the Ast puts its location: after its leading doc comment
+    /// and tags, and inside the parentheses on its left edge. Each pass looks only below the syntax of the
+    /// nearest written ancestor, and an outer node before an inner one. An Ast node that neither pass
+    /// matches maps to the node with its exact span, or else to the innermost node that holds the token at
+    /// its location, or else to its parent's node; it is desugared when that pair is a known desugaring,
+    /// and unmapped otherwise. The tree is indexed once and each pass hands the nearest written ancestor
+    /// down, so a match is a lookup and the build is linear in the size of the two trees.</summary>
     internal static AstSyntaxMap Build(ModuleDecl module, SyntaxTree tree)
     {
         var map = new AstSyntaxMap();
         var index = new SpanIndex(tree);
 
         var order = new List<(AstNode Node, AstNode? Parent)>();
-        Collect(module, null, order, new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance));
-        var parents = new Dictionary<AstNode, AstNode?>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        foreach (var (node, parent) in order)
-            parents[node] = parent;
+        Collect(module, order);
 
-        SyntaxNode RegionOf(AstNode node)
+        // The syntax of the nearest written ancestor, for each node of the pass so far.
+        var regions = new Dictionary<AstNode, SyntaxNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        SyntaxNode Region(AstNode node, AstNode? parent)
         {
-            for (var parent = parents[node]; parent is not null; parent = parents[parent])
-                if (!map._desugared.Contains(parent) && map._nodes.TryGetValue(parent, out var syntax))
-                    return syntax;
-            return tree.Root;
+            var region = parent is null
+                ? tree.Root
+                : !map._desugared.Contains(parent) && map._nodes.TryGetValue(parent, out var syntax) ? syntax : regions[parent];
+            regions[node] = region;
+            return region;
         }
 
-        SyntaxNode? ParentNode(AstNode node) =>
-            parents[node] is { } parent && map._nodes.TryGetValue(parent, out var syntax) ? syntax : null;
-
-        foreach (var (node, _) in order)
+        foreach (var (node, parent) in order)
         {
-            if (node.End is not { } end || !index.Exact.TryGetValue((node.Location, end), out var exact))
-                continue;
-            var region = RegionOf(node);
-            var match = exact.FirstOrDefault(c => map.Free(node, c) && index.Within(c, region));
-            if (match is not null)
+            var region = Region(node, parent);
+            if (node.End is { } end && index.Exact.TryGetValue((node.Location, end), out var exact)
+                && map.FirstFree(exact, node, region, index) is { } match)
                 map.Add(node, match);
         }
 
-        foreach (var (node, _) in order)
+        regions.Clear();
+        foreach (var (node, parent) in order)
         {
+            var region = Region(node, parent);
             if (map._nodes.ContainsKey(node))
                 continue;
-            var region = RegionOf(node);
             var match = index.Starts.TryGetValue(node.Location, out var starting)
-                ? starting.FirstOrDefault(c => map.Free(node, c) && index.Within(c, region))
+                ? map.FirstFree(starting, node, region, index)
                 : null;
             index.Tokens.TryGetValue(node.Location, out var token);
             if (match is null && token is not null)
@@ -93,9 +90,11 @@ internal sealed class AstSyntaxMap
                 continue;
             }
             var origin = (node.End is { } end && index.Exact.TryGetValue((node.Location, end), out var exact)
-                    ? exact.FirstOrDefault(c => index.Within(c, region))
+                    ? exact.Nodes.FirstOrDefault(c => index.Within(c, region))
                     : null)
-                ?? (token is not null ? Holders(token, region).First() : ParentNode(node) ?? region);
+                ?? (token is not null
+                    ? Holders(token, region).First()
+                    : parent is not null && map._nodes.TryGetValue(parent, out var parentNode) ? parentNode : region);
             if (!AstSyntaxKinds.IsKnownDesugaring(node, origin.Kind))
                 continue;
             map._nodes[node] = origin;
@@ -107,6 +106,19 @@ internal sealed class AstSyntaxMap
 
     private bool Free(AstNode node, SyntaxNode candidate) =>
         !_asts.ContainsKey(candidate) && AstSyntaxKinds.Allows(node, candidate.Kind);
+
+    /// <summary>The first free node of <paramref name="candidates"/> inside <paramref name="region"/>. A taken
+    /// node stays taken, so the candidates skip the ones taken at their front once.</summary>
+    private SyntaxNode? FirstFree(Candidates candidates, AstNode node, SyntaxNode region, SpanIndex index)
+    {
+        var nodes = candidates.Nodes;
+        while (candidates.Taken < nodes.Count && _asts.ContainsKey(nodes[candidates.Taken]))
+            candidates.Taken++;
+        for (var i = candidates.Taken; i < nodes.Count; i++)
+            if (Free(node, nodes[i]) && index.Within(nodes[i], region))
+                return nodes[i];
+        return null;
+    }
 
     private void Add(AstNode node, SyntaxNode syntax)
     {
@@ -125,13 +137,23 @@ internal sealed class AstSyntaxMap
         }
     }
 
-    private static void Collect(AstNode node, AstNode? parent, List<(AstNode, AstNode?)> order, HashSet<AstNode> seen)
+    // Iterative, so a long chain cannot overflow the stack; a node shared by two parents counts under the
+    // first, as a recursive walk would.
+    private static void Collect(AstNode root, List<(AstNode, AstNode?)> order)
     {
-        if (!seen.Add(node))
-            return;
-        order.Add((node, parent));
-        foreach (var child in Children(node))
-            Collect(child, node, order, seen);
+        var seen = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        var stack = new Stack<(AstNode Node, AstNode? Parent)>();
+        stack.Push((root, null));
+        while (stack.Count > 0)
+        {
+            var (node, parent) = stack.Pop();
+            if (!seen.Add(node))
+                continue;
+            order.Add((node, parent));
+            var children = Children(node);
+            for (var i = children.Count - 1; i >= 0; i--)
+                stack.Push((children[i], node));
+        }
     }
 
     private static List<AstNode> Children(AstNode node)
@@ -165,8 +187,18 @@ internal sealed class AstSyntaxMap
             .ThenBy(p => p.MetadataToken)
             .ToArray();
 
+    /// <summary>Syntax nodes at one place, outer nodes first.</summary>
+    private sealed class Candidates
+    {
+        public List<SyntaxNode> Nodes { get; } = [];
+
+        /// <summary>How many nodes at the front an Ast node has taken.</summary>
+        public int Taken { get; set; }
+    }
+
     /// <summary>The start and end of each node of a tree, computed in one walk, with the nodes that start at
-    /// each place and the nodes with each exact span, outer nodes first.</summary>
+    /// each place and the nodes with each exact span. A node is indexed at its first token and, when the
+    /// Ast puts its location elsewhere, at that place too.</summary>
     private sealed class SpanIndex
     {
         private readonly SyntaxTree _tree;
@@ -177,15 +209,15 @@ internal sealed class AstSyntaxMap
         {
             _tree = tree;
             Visit(tree.Root);
-            foreach (var nodes in Starts.Values)
-                nodes.Reverse();
-            foreach (var nodes in Exact.Values)
-                nodes.Reverse();
+            foreach (var candidates in Starts.Values)
+                candidates.Nodes.Reverse();
+            foreach (var candidates in Exact.Values)
+                candidates.Nodes.Reverse();
         }
 
-        public Dictionary<SourceLocation, List<SyntaxNode>> Starts { get; } = new();
+        public Dictionary<SourceLocation, Candidates> Starts { get; } = new();
 
-        public Dictionary<(SourceLocation Start, SourceLocation End), List<SyntaxNode>> Exact { get; } = new();
+        public Dictionary<(SourceLocation Start, SourceLocation End), Candidates> Exact { get; } = new();
 
         public Dictionary<SourceLocation, SyntaxToken> Tokens { get; } = new();
 
@@ -196,43 +228,103 @@ internal sealed class AstSyntaxMap
             return pre >= first && pre <= last;
         }
 
-        // Adds each node after its children, so the lists hold inner nodes first until the constructor
-        // reverses them.
-        private (SourceLocation Start, SourceLocation End)? Visit(SyntaxNode node)
+        // Walks with a stack of its own, so a long chain cannot overflow the thread's stack. Adds each node
+        // after its children, so the lists hold inner nodes first until the constructor reverses them.
+        private void Visit(SyntaxNode root)
         {
-            var pre = _next++;
-            SourceLocation? start = null;
-            SourceLocation? end = null;
-            foreach (var child in node.Children)
+            var stack = new Stack<Frame>();
+            stack.Push(new Frame(root, _next++));
+            while (stack.Count > 0)
             {
-                var span = child is SyntaxNode inner ? Visit(inner) : Token((SyntaxToken)child);
-                if (span is { } s)
+                var frame = stack.Peek();
+                if (frame.Next < frame.Children.Count)
                 {
-                    start ??= s.Start;
-                    end = s.End;
+                    var element = frame.Children[frame.Next];
+                    if (element is SyntaxNode child)
+                    {
+                        stack.Push(new Frame(child, _next++));
+                        continue;
+                    }
+                    frame.Spans[frame.Next++] = Token((SyntaxToken)element);
+                    continue;
+                }
+                stack.Pop();
+                var span = Finish(frame);
+                if (stack.Count > 0)
+                {
+                    var parent = stack.Peek();
+                    parent.Spans[parent.Next++] = span;
                 }
             }
-            _order[node] = (pre, _next - 1);
-            if (start is null || end is null)
-                return null;
-            Add(Starts, start, node);
-            Add(Exact, (start, end), node);
-            return (start, end);
         }
 
-        private (SourceLocation Start, SourceLocation End) Token(SyntaxToken token)
+        // `Left` is the start of the node's left edge with the parentheses on it removed.
+        private Span? Finish(Frame frame)
+        {
+            var (node, children, spans) = (frame.Node, frame.Children, frame.Spans);
+            _order[node] = (frame.Pre, _next - 1);
+
+            var first = 0;
+            while (first < spans.Length && spans[first] is null)
+                first++;
+            if (first == spans.Length)
+                return null;
+            var last = spans.Length - 1;
+            while (spans[last] is null)
+                last--;
+            var start = spans[first]!.Value.Start;
+            var end = spans[last]!.Value.End;
+            var left = node.Kind == SyntaxKind.ParenthesizedExpression && first + 1 < spans.Length && spans[first + 1] is { } inside
+                ? inside.Left
+                : spans[first]!.Value.Left;
+
+            var written = first;
+            while (written < children.Count && children[written] is SyntaxNode { Kind: SyntaxKind.DocComment or SyntaxKind.TagApplication })
+            {
+                written++;
+                while (written < children.Count && children[written] is SyntaxToken { Kind: TokenKind.Newline })
+                    written++;
+            }
+            var located = written < spans.Length && spans[written] is { } at ? at.Left : start;
+
+            Add(Starts, start, node);
+            Add(Exact, (start, end), node);
+            if (!Equals(located, start))
+            {
+                Add(Starts, located, node);
+                Add(Exact, (located, end), node);
+            }
+            return new Span(start, end, left);
+        }
+
+        private Span Token(SyntaxToken token)
         {
             var span = token.Span;
             var start = _tree.GetLocation(span.Start);
             Tokens[start] = token;
-            return (start, _tree.GetLocation(span.End));
+            return new Span(start, _tree.GetLocation(span.End), start);
         }
 
-        private static void Add<TKey>(Dictionary<TKey, List<SyntaxNode>> lists, TKey key, SyntaxNode node)
+        private static void Add<TKey>(Dictionary<TKey, Candidates> lists, TKey key, SyntaxNode node)
         {
             if (!lists.TryGetValue(key, out var list))
-                lists[key] = list = [];
-            list.Add(node);
+                lists[key] = list = new Candidates();
+            list.Nodes.Add(node);
+        }
+
+        private readonly record struct Span(SourceLocation Start, SourceLocation End, SourceLocation Left);
+
+        private sealed class Frame(SyntaxNode node, int pre)
+        {
+            public SyntaxNode Node { get; } = node;
+
+            public int Pre { get; } = pre;
+
+            public IReadOnlyList<SyntaxElement> Children { get; } = node.Children;
+
+            public Span?[] Spans { get; } = new Span?[node.Children.Count];
+
+            public int Next { get; set; }
         }
     }
 }

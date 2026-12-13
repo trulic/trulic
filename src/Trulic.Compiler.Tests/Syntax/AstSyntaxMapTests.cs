@@ -39,7 +39,7 @@ public class AstSyntaxMapTests
                 written++;
                 if (!ReferenceEquals(map.AstOf(syntax), node))
                     failures.Add($"{name}: {type} at {At(node.Location)} does not round-trip");
-                if (!AstSyntaxKinds.Of(node.GetType()).Contains(syntax.Kind))
+                if (!AstSyntaxKinds.Allows(node, syntax.Kind))
                     failures.Add($"{name}: {type} at {At(node.Location)} maps to {syntax.Kind}");
                 if (!Equals(WrittenStart(syntax), node.Location))
                     failures.Add($"{name}: {type} at {At(node.Location)}, its {syntax.Kind} at {At(syntax.Location)}");
@@ -137,6 +137,25 @@ public class AstSyntaxMapTests
             Assert.Equal(
                 expected,
                 nodes.Where(map.IsDesugared).Select(n => $"{n.GetType().Name} from {map.NodeOf(n)!.Kind}").OrderBy(d => d, StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Every_node_of_a_long_chain_maps_with_a_parenthesized_head_or_nested_field_expectations()
+    {
+        const int terms = 3200;
+        var parenthesized = "module M\n\npure F(x: Boolean): Boolean {\n  return (x)" + string.Concat(Enumerable.Repeat(" || x", terms - 1)) + ";\n}\n";
+        var nested = "module M\n\nshape A {\n  C: String\n}\n\nshape H {\n  Home: A\n}\n\npure F(h: H): H\n  verify \"v\" {\n    (H { Home: A { C: \"a\" } }) is { Home: { "
+            + string.Join(", ", Enumerable.Repeat("C: \"a\"", terms)) + " } }\n  }\n{\n  return h;\n}\n";
+
+        foreach (var (source, written, desugared) in new[] { (parenthesized, terms - 1, 0), (nested, 0, terms - 1) })
+        {
+            var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+            var map = tree.AstMap!;
+            var chain = Reachable(module!).Select(e => e.Node).OfType<BinaryExpr>().Where(b => b.Operator is "||" or "&&").ToList();
+            Assert.All(Reachable(module!), e => Assert.NotNull(map.NodeOf(e.Node)));
+            Assert.Equal((written, desugared), (chain.Count(b => !map.IsDesugared(b)), chain.Count(map.IsDesugared)));
+            Assert.All(chain.Where(b => !map.IsDesugared(b)), b => Assert.Same(b, map.AstOf(map.NodeOf(b)!)));
         }
     }
 
