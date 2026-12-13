@@ -10,6 +10,7 @@ public sealed class SyntaxTree
 {
     private readonly int[] _lineStarts;
     private SyntaxNode? _root;
+    private AstSyntaxMap? _astMap;
 
     internal SyntaxTree(string text, GreenNode green, IReadOnlyList<Diagnostic> diagnostics)
     {
@@ -28,6 +29,14 @@ public sealed class SyntaxTree
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
 
     internal GreenNode Green { get; }
+
+    /// <summary>The module the same parse built, when it found no error.</summary>
+    internal ModuleDecl? Module { get; init; }
+
+    /// <summary>The link between <see cref="Module"/> and this tree, built on first use; null without a
+    /// module.</summary>
+    internal AstSyntaxMap? AstMap =>
+        Module is { } module ? LazyInitializer.EnsureInitialized(ref _astMap, () => AstSyntaxMap.Build(module, this)) : null;
 
     public static SyntaxTree Parse(string text) => TrulicParser.ParseSyntaxTree(text);
 

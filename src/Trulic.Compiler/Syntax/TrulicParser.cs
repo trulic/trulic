@@ -64,8 +64,8 @@ public static class TrulicParser
         if (lexResult.Diagnostics.Count > 0)
             return (null, lexResult.Diagnostics, new SyntaxTree(source, green, lexResult.Diagnostics));
 
-        var hasErrors = diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
-        return (hasErrors ? null : module, diagnostics, new SyntaxTree(source, green, diagnostics));
+        var parsed = diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ? null : module;
+        return (parsed, diagnostics, new SyntaxTree(source, green, diagnostics) { Module = parsed });
     }
 
     public static AstNode ParseExpression(string source) =>

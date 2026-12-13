@@ -1,9 +1,15 @@
 ---
 status: accepted
 date: 2026-12-13
+amended: 2026-12-13
 ---
 
 # A lossless concrete syntax tree
+
+> **Amendment 2026-12-13 (#1651).** The decision now states how the readers of `Ast/` move. A rule that
+> judges what was written reads typed views of the tree and the typing. A generator reads the typed IR
+> or the core IR. A mutation is a text edit, and the SMT encoder walks the typed IR. A map between the
+> Ast and the tree lets one reader move at a time.
 
 ## Context
 
@@ -17,15 +23,26 @@ The parser wrote one syntax tree, the records under `Ast/`. The lexer took comme
 - **The parser records events.** Each production opens and closes a node, or wraps what it has already parsed from a checkpoint. A speculation that fails truncates the events, and a recovery loop wraps the tokens it skips in an `Error` node. A recovery that skips no token leaves no `Error` node. The tree is built from the events after the parse.
 - **A construct's kind names what it is.** Expressions, statements and patterns are distinct kinds, and so are doc comments and rationale blocks.
 
-**The tree replaces `Ast/`.** The formatter and syntax-level code actions read the tree. Every semantic reader reads the typed IR, which the binder builds from the tree. A pass that makes up syntax today, such as the decoration fold or the mutation generator, makes up typed IR or core IR instead, because a lossless tree holds only what was written. Until every reader has moved, the parser writes both trees from the same parse.
+**The tree replaces `Ast/`.** The formatter and syntax-level code actions read the tree. Until the last reader has moved, the parser writes both trees from the same parse.
+
+- **A rule reads typed views.** A rule that judges what was written, such as the binder, an analysis rule or the typing, reads a typed view of the tree: one wrapper for each construct kind, with typed accessors. It reads what a node resolves to and its type from the typing. A generator, such as code generation, the docs, the SMT encoder or the language server, reads the typed IR or the core IR.
+- **A mutation is a text edit.** The mutation generator writes each variant as an edit of the text of the tree. The compiler parses the edited text again and analyzes it incrementally.
+- **The SMT encoder walks the typed IR.** A transition projection is a node of the typed IR that the binder synthesizes. The node has a `Synthesized` flag, and its `Syntax` is the nearest written node.
+- **A diagnostic spells code with one printer.** A diagnostic quotes code through a canonical printer over nodes of the tree, not through the source text. The printer writes what `TrulicExpressionFormatter` writes.
+- **Identity stays the same.** Each Logic Hash and each node location stays the same through the migration. Parity tests compare them.
+- **One reader moves at a time.** A map between the Ast and the tree (`AstSyntaxMap`) gives each Ast node the node of the tree that it came from. A reader can read views while the core still keys on the Ast. The map marks each Ast node that the parser made up as desugared.
 
 ## Consequences
 
 - The formatter reads each comment from the trivia of the tree and marks each comment that it writes. A comment that it does not write stops the format with TRULIC9002 at that comment, so the formatter needs no second lex of its output.
 - A code action edits a token or the trivia around it, not a text range it found by a pattern.
+- A diagnostic that quotes code does not change when the author spaces the code in a different way.
+- A mutation variant is text that the parser reads, so the generator cannot make a variant that no author can write.
+- Each desugaring of the parser must move into a view or into the binder before the parser stops writing the Ast. `AstSyntaxMapTests` lists the desugared Ast nodes of the corpus.
 - A wrong node boundary in a production shows up as an `Error` node in a valid module, which the corpus tests report. A production that rewinds without the parser's `Reset` records a token twice; the parse then falls back to a flat tree, so the error cannot fail a compile.
 
 ## Alternatives considered
 
+- **Every semantic reader reads the typed IR** (the decision before the amendment). A rule that judges what was written then reads nodes that the binder has resolved and folded, so the rule cannot see the spelling that it judges.
 - **A tree with absolute positions and no green layer.** It is simpler, but a subtree cannot be shared between two trees, which an incremental reparse in the editor needs.
 - **Trivia on the existing records.** It keeps one tree, but the records would still be what analysis needs and not what was written: a record built by a pass has no source text, so the tree could not promise to print back the source.
