@@ -645,6 +645,24 @@ internal sealed class SmtExprEncoder
         _ => null,
     };
 
+    private const string Self = "self";
+
+    /// <summary>The key the host parameter <c>self</c> of a transition's claim projection is also bound under, so the
+    /// host stays reachable when a binder inside the body, such as a match arm, is also named <c>self</c>.</summary>
+    internal const string HostKey = "\0host";
+
+    /// <summary>Whether <paramref name="node"/> reads a field of a transition's host, written <c>self.Field</c>, while
+    /// a binder named <c>self</c> hides the host. A transition binds no <c>self</c>, so the analysis and the emitted
+    /// C# read such a field off the host; so does this, off <paramref name="host"/>.</summary>
+    private static bool ReadsShadowedHost(BoundExpr node, IReadOnlyDictionary<string, Expr> env, out Expr host)
+    {
+        host = null!;
+        return HirBinder.Unwrap(node) is BoundFieldReference { WrittenWithSelf: true }
+            && env.TryGetValue(HostKey, out host!)
+            && env.TryGetValue(Self, out var self)
+            && !ReferenceEquals(self, host) && !self.Equals(host);
+    }
+
     private Expr EncodeTerm(BoundExpr node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
     {
         if ((expectedBaseType ?? TableBase(node)) == "Decimal"
@@ -664,6 +682,8 @@ internal sealed class SmtExprEncoder
                 return bareValue;
             throw new EncoderUnknownException($"identifier `{name}` is not bound");
         }
+        if (ReadsShadowedHost(node, env, out var host))
+            env = new Dictionary<string, Expr>(env, StringComparer.Ordinal) { [Self] = host };
         if (node.WrittenPath is { } path)
             return EncodeQualifiedProjection(node, path, env);
         if (node.WrittenMemberAccess is var (receiver, member))

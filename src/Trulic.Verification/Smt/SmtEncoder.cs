@@ -1054,7 +1054,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var inputExpr = Encode(parameterInput.Input, env, inputSlot);
             RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
             BindIntoSlot(inputExpr, parameter.Type.Written, parameter.Name);
-            callEnv.Bind(parameter.Name, inputExpr);
+            callEnv.BindParameter(Function.Name, parameter.Name, inputExpr);
             regions.Add(new DefectRegion(
                 inputStart,
                 _exprEncoder.OverflowObligations.Count,
@@ -1867,7 +1867,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var argExpr = Encode(arguments[i], env, argSlot);
             RefuseSlotMismatch(argExpr, callee.Parameters[i], $"argument {i + 1} to `{callee.Name}`", arguments[i]);
             BindIntoSlot(argExpr, callee.Parameters[i].Type.Written, callee.Parameters[i].Name);
-            callEnv.Bind(callee.Parameters[i].Name, argExpr);
+            callEnv.BindParameter(callee.Name, callee.Parameters[i].Name, argExpr);
         }
 
         if (_function is null)
@@ -2028,6 +2028,15 @@ internal sealed partial class SmtEncoder : IDisposable
         public IReadOnlyDictionary<string, Expr> Table => _table;
 
         public void Bind(string name, Expr value) => _table[name] = value;
+
+        /// <summary>Binds the parameter <paramref name="name"/> of a call to <paramref name="function"/>. The
+        /// parameter <c>self</c> of a transition's claim projection is the host, so it is also bound under
+        /// <see cref="SmtExprEncoder.HostKey"/>, which no binder in the body hides.</summary>
+        public void BindParameter(string function, string name, Expr value)
+        {
+            _table[name] = value;
+            if (name == "self" && TransitionClaimFunctions.IsHidden(function)) _table[SmtExprEncoder.HostKey] = value;
+        }
 
         public bool Has(string name) => _table.ContainsKey(name);
 
