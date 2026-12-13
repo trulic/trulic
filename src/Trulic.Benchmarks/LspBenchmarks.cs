@@ -49,9 +49,9 @@ public class LspBenchmarks
     [Benchmark(Description = "DocumentSymbolExtractor.Extract")]
     public void DocumentSymbols()
     {
-        var module = _workspace.GetDocumentModule("file:///bench.trulic");
-        if (module is not null)
-            DocumentSymbolExtractor.Extract(module);
+        var source = _workspace.GetDocumentSource("file:///bench.trulic");
+        if (source is not null)
+            DocumentSymbolExtractor.Extract(source.Tree);
     }
 
     [Benchmark(Description = "SemanticTokensEncoder.Encode")]

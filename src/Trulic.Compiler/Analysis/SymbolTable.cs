@@ -12,6 +12,34 @@ public record SymbolEntry(string Name, AstNode Declaration, string ModuleName)
 
     /// <summary>Where the declaration starts.</summary>
     public SourceLocation Location => Declaration.Location;
+
+    /// <summary>Whether the declaration is an enum.</summary>
+    public bool IsEnum => Declaration is EnumDecl;
+
+    /// <summary>The members of an enum, or the variants of a union or an error; empty for any other declaration.</summary>
+    public IEnumerable<string> CaseNames => Declaration switch
+    {
+        EnumDecl en => en.Members.Select(member => member.Name),
+        UnionDecl union => union.Variants.Select(variant => variant.Name),
+        ErrorDecl error => error.Variants.Select(variant => variant.Name),
+        _ => [],
+    };
+
+    /// <summary>Whether <c>Type.member</c> names a case of this declaration: any member of an enum or an error,
+    /// a variant of a union, or a rejection that a check of an alias, a shape or an entity names without an owner.</summary>
+    public bool ReadsAsCase(string member) => Declaration switch
+    {
+        EnumDecl or ErrorDecl => true,
+        UnionDecl union => union.Variants.Any(v => v.Name == member),
+        TypeAliasDecl alias => NamesRejection(alias.Checks, member),
+        ShapeDecl shape => NamesRejection(shape.Checks, member),
+        EntityDecl entity => NamesRejection(entity.Checks, member),
+        _ => false,
+    };
+
+    private static bool NamesRejection(IReadOnlyList<CheckClause> checks, string name) =>
+        checks.Any(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+            && string.Equals(form.Variant, name, StringComparison.Ordinal));
 }
 
 public sealed class SymbolTable

@@ -307,7 +307,7 @@ public class FactHeadAndSourcePatternLspTests
     public void SemanticToken_InAHeadOrASource_IsTheMatchArmsToken(int line, string word, int nth, int twinLine, string twinWord, int twinNth)
     {
         var workspace = Open((Uri, Module));
-        var data = SemanticTokensEncoder.Encode(workspace.GetTokens(Uri), workspace.GetSymbolTable(Uri), workspace.GetDocumentModule(Uri));
+        var data = SemanticTokensEncoder.Encode(workspace.GetTokens(Uri), workspace.GetSymbolTable(Uri), workspace.GetDocumentSource(Uri)?.Tree);
         var types = new Dictionary<(int, int), int>();
         int previousLine = 0, previousColumn = 0;
         for (var i = 0; i < data.Count; i += 5)

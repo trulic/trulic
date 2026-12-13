@@ -128,12 +128,12 @@ internal sealed class TrulicDocumentSymbolHandler : DocumentSymbolHandlerBase
         DocumentSymbolParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-        var module = _workspace.GetDocumentModule(uri);
+        var source = _workspace.GetDocumentSource(uri);
 
-        if (module is null)
+        if (source is null)
             return Task.FromResult<SymbolInformationOrDocumentSymbolContainer?>(new SymbolInformationOrDocumentSymbolContainer());
 
-        var symbols = DocumentSymbolExtractor.Extract(module);
+        var symbols = DocumentSymbolExtractor.Extract(source.Tree);
 
         return Task.FromResult<SymbolInformationOrDocumentSymbolContainer?>(new SymbolInformationOrDocumentSymbolContainer(
             symbols.Select(s => new SymbolInformationOrDocumentSymbol(s))));
@@ -211,8 +211,8 @@ internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
         var uri = identifier.TextDocument.Uri.ToString();
         var tokens = _workspace.GetTokens(uri);
         var symbolTable = _workspace.GetSymbolTable(uri);
-        var module = _workspace.GetDocumentModule(uri);
-        var encoded = SemanticTokensEncoder.Encode(tokens, symbolTable, module);
+        var tree = _workspace.GetDocumentSource(uri)?.Tree;
+        var encoded = SemanticTokensEncoder.Encode(tokens, symbolTable, tree);
 
         for (var i = 0; i + 4 < encoded.Count; i += 5)
         {

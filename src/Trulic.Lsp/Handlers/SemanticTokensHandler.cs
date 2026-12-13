@@ -1,3 +1,6 @@
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+
 namespace Trulic.Lsp.Handlers;
 
 public static class TrulicSemanticTokenTypes
@@ -30,8 +33,9 @@ public static class SemanticTokensEncoder
     public static IReadOnlyList<int> Encode(
         IReadOnlyList<Token> tokens,
         SymbolTable? symbolTable,
-        ModuleDecl? module)
+        SyntaxTree? tree)
     {
+        var module = tree is null ? null : ModuleSyntax.Of(tree);
         var result = new List<int>();
         var prevLine = 0;
         var prevCol = 0;
@@ -105,7 +109,7 @@ public static class SemanticTokensEncoder
         int index,
         bool inMemberPosition,
         SymbolTable? symbolTable,
-        ModuleDecl? module,
+        ModuleSyntax? module,
         HashSet<(int Line, int Column)>? memberDeclLocations,
         HashSet<string>? bareVariantNames)
     {
@@ -142,7 +146,7 @@ public static class SemanticTokensEncoder
             return TrulicSemanticTokenTypes.Function;
 
         if (symbolTable.ResolveType(token.Value) is { } typeEntry)
-            return typeEntry.Declaration is EnumDecl
+            return typeEntry.IsEnum
                 ? TrulicSemanticTokenTypes.Enum
                 : TrulicSemanticTokenTypes.Type;
 
@@ -165,28 +169,13 @@ public static class SemanticTokensEncoder
         var receiver = index >= 2 ? tokens[index - 2] : null;
         if (symbolTable is not null && receiver is { Kind: TokenKind.TypeIdentifier })
         {
-            var receiverType = symbolTable.ResolveType(receiver.Value)?.Declaration;
-            switch (receiverType)
-            {
-                case EnumDecl:
-                case ErrorDecl:
-                    return TrulicSemanticTokenTypes.EnumMember;
-                case UnionDecl union when union.Variants.Any(v => v.Name == token.Value):
-                    return TrulicSemanticTokenTypes.EnumMember;
-                case TypeAliasDecl alias when HasRejectionMember(alias.Checks, token.Value):
-                case ShapeDecl shape when HasRejectionMember(shape.Checks, token.Value):
-                case EntityDecl entity when HasRejectionMember(entity.Checks, token.Value):
-                    return TrulicSemanticTokenTypes.EnumMember;
-            }
+            if (symbolTable.ResolveType(receiver.Value)?.ReadsAsCase(token.Value) == true)
+                return TrulicSemanticTokenTypes.EnumMember;
         }
 
         var nextIsCall = index + 1 < tokens.Count && tokens[index + 1].Kind == TokenKind.LParen;
         return nextIsCall ? TrulicSemanticTokenTypes.Function : TrulicSemanticTokenTypes.Variable;
     }
-
-    private static bool HasRejectionMember(IReadOnlyList<CheckClause> checks, string name) =>
-        checks.Any(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
-            && string.Equals(form.Variant, name, StringComparison.Ordinal));
 
     private static bool IsInModuleOrImportPath(IReadOnlyList<Token> tokens, int index)
     {
@@ -200,62 +189,40 @@ public static class SemanticTokensEncoder
         return cursor > 0 && tokens[cursor - 1].Kind is TokenKind.Module or TokenKind.Import;
     }
 
-    private static HashSet<(int Line, int Column)> CollectMemberDeclarationLocations(ModuleDecl module)
+    private static HashSet<(int Line, int Column)> CollectMemberDeclarationLocations(ModuleSyntax module)
     {
         var locations = new HashSet<(int Line, int Column)>();
-        foreach (var decl in module.Declarations)
-        {
-            switch (decl)
-            {
-                case EnumDecl en:
-                    foreach (var member in en.Members)
-                        locations.Add((member.Location.Line, member.Location.Column));
-                    break;
-                case UnionDecl union:
-                    foreach (var variant in union.Variants)
-                        locations.Add((variant.Location.Line, variant.Location.Column));
-                    break;
-                case ErrorDecl error:
-                    foreach (var variant in error.Variants)
-                        locations.Add((variant.Location.Line, variant.Location.Column));
-                    break;
-            }
-        }
+        foreach (var case_ in Cases(module))
+            locations.Add((case_.Location.Line, case_.Location.Column));
         return locations;
     }
 
-    private static HashSet<string> CollectBareVariantNames(SymbolTable? symbolTable, ModuleDecl? module)
+    private static HashSet<string> CollectBareVariantNames(SymbolTable? symbolTable, ModuleSyntax? module)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         if (symbolTable is not null)
         {
             foreach (var entry in symbolTable.AllTypes)
-                AddDeclarationVariants(entry.Declaration, names);
+                names.UnionWith(entry.CaseNames);
         }
         else if (module is not null)
         {
-            foreach (var decl in module.Declarations)
-                AddDeclarationVariants(decl, names);
+            foreach (var case_ in Cases(module))
+            {
+                if (case_.Name is { } name)
+                    names.Add(name);
+            }
         }
         return names;
     }
 
-    private static void AddDeclarationVariants(AstNode decl, HashSet<string> names)
-    {
-        switch (decl)
+    /// <summary>The members of the enums and the variants of the unions and errors that <paramref name="module"/> declares.</summary>
+    private static IEnumerable<(SourceLocation Location, string? Name)> Cases(ModuleSyntax module) =>
+        module.Declarations.SelectMany(declaration => declaration switch
         {
-            case EnumDecl en:
-                foreach (var member in en.Members)
-                    names.Add(member.Name);
-                break;
-            case UnionDecl union:
-                foreach (var variant in union.Variants)
-                    names.Add(variant.Name);
-                break;
-            case ErrorDecl error:
-                foreach (var variant in error.Variants)
-                    names.Add(variant.Name);
-                break;
-        }
-    }
+            EnumDeclarationSyntax en => en.Members.Select(member => (member.Location, member.Name)),
+            UnionDeclarationSyntax union => union.Variants.Select(variant => (variant.Location, variant.Name)),
+            ErrorDeclarationSyntax error => error.Variants.Select(variant => (variant.Location, variant.Name)),
+            _ => [],
+        });
 }

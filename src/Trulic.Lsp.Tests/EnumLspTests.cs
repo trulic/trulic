@@ -36,7 +36,7 @@ public class EnumLspTests
     [Fact]
     public void DocumentSymbols_ListTheEnumAndItsMembers()
     {
-        var symbols = DocumentSymbolExtractor.Extract(TrulicParser.Parse(Source));
+        var symbols = DocumentSymbolExtractor.Extract(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(Source));
         var enumSymbol = symbols[0].Children!.First();
 
         Assert.Equal("Channel", enumSymbol.Name);

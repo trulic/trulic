@@ -1,3 +1,5 @@
+using Trulic.Compiler.Syntax.Views;
+
 namespace Trulic.Lsp;
 
 public record SymbolFinderResult(SymbolEntry Symbol, Token Token);
@@ -61,24 +63,24 @@ public static class SymbolFinder
 
     private static SymbolFinderResult? ResolveSubject(TrulicWorkspace workspace, string uri, Token token)
     {
-        var module = workspace.GetDocumentModule(uri);
+        var module = workspace.GetDocumentSource(uri) is { } source ? ModuleSyntax.Of(source.Tree) : null;
         var symbolTable = workspace.GetSymbolTable(uri);
         if (module is null || symbolTable is null)
             return null;
 
         var subject = FindEnclosingSubjectFunction(module, token.Line, token.Column);
-        if (subject is null)
+        if (subject?.Name is not { } name)
             return null;
 
-        var entry = symbolTable.ResolveFunction(subject.Name);
+        var entry = symbolTable.ResolveFunction(name);
         return entry is null ? null : new SymbolFinderResult(entry, token);
     }
 
-    private static FunctionDecl? FindEnclosingSubjectFunction(ModuleDecl module, int line, int column)
+    private static FunctionDeclarationSyntax? FindEnclosingSubjectFunction(ModuleSyntax module, int line, int column)
     {
-        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        foreach (var fn in module.Declarations.OfType<FunctionDeclarationSyntax>())
         {
-            var blocks = fn.VerifyBlocks.Cast<AstNode>()
+            var blocks = fn.VerifyBlocks.Cast<SyntaxView>()
                 .Concat(fn.ForallBlocks);
             foreach (var block in blocks)
                 if (Contains(block, line, column))
@@ -87,12 +89,10 @@ public static class SymbolFinder
         return null;
     }
 
-    private static bool Contains(AstNode node, int line, int column)
+    private static bool Contains(SyntaxView node, int line, int column)
     {
         var start = node.Location;
         var end = node.End;
-        if (end is null)
-            return false;
         var afterStart = line > start.Line || (line == start.Line && column >= start.Column);
         var beforeEnd = line < end.Line || (line == end.Line && column <= end.Column);
         return afterStart && beforeEnd;
