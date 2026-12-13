@@ -78,7 +78,7 @@ public class FactArmQuickFixTests
 
     private static string Apply(string source, CodeAction action)
     {
-        var edit = Assert.Single(Assert.Single(action.Edit!.Changes!).Value);
+        var edit = Assert.Single(Assert.Single(action.Edit!.DocumentEdits()).Value);
         var lines = source.Split('\n');
         int Offset(Position p) => lines.Take(p.Line).Sum(l => l.Length + 1) + p.Character;
         return source[..Offset(edit.Range.Start)] + edit.NewText + source[Offset(edit.Range.End)..];
@@ -174,7 +174,7 @@ public class FactArmQuickFixTests
 
         var fix = Assert.Single(await FixesAsync(workspace));
 
-        var edit = Assert.Single(Assert.Single(fix.Edit!.Changes!).Value);
+        var edit = Assert.Single(Assert.Single(fix.Edit!.DocumentEdits()).Value);
         var lines = new Trulic.Compiler.Syntax.Tree.LineMap(source);
         int Offset(Position p) => lines.GetOffset(new SourceLocation(p.Line + 1, p.Character + 1));
         var fixedSource = source[..Offset(edit.Range.Start)] + edit.NewText + source[Offset(edit.Range.End)..];

@@ -202,7 +202,7 @@ public class RowLabelQuickFixTests
         }, CancellationToken.None);
         var action = Assert.Single(result!.Where(item => item.IsCodeAction).Select(item => item.CodeAction!),
             action => action.Kind == CodeActionKind.QuickFix);
-        var edits = Assert.Single(action.Edit!.Changes!).Value.ToList();
+        var edits = Assert.Single(action.Edit!.DocumentEdits()).Value.ToList();
         var lines = source.Split('\n');
         int Offset(Position position) => lines.Take(position.Line).Sum(line => line.Length + 1) + position.Character;
         foreach (var edit in edits.OrderByDescending(edit => Offset(edit.Range.Start)))

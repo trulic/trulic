@@ -339,7 +339,7 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Equal("Add verify row `(20) == 5` to ParcelFee", action.Title);
         Assert.Equal(CodeActionKind.QuickFix, action.Kind);
         Assert.Equal(Describe(Survivor()), Describe(Assert.Single(action.Diagnostics!)));
-        var (uri, edits) = Assert.Single(action.Edit!.Changes!);
+        var (uri, edits) = Assert.Single(action.Edit!.DocumentEdits());
         Assert.Equal(_uri, uri.ToString());
         var edit = Assert.Single(edits);
         Assert.Equal(
@@ -431,7 +431,7 @@ public sealed class MutationStatusTests : IDisposable
             }));
 
         Assert.Equal("Add verify row `(1.1) rejects InvalidPercentage` to Percentage", action.Title);
-        var (_, edits) = Assert.Single(action.Edit!.Changes!);
+        var (_, edits) = Assert.Single(action.Edit!.DocumentEdits());
         Assert.Equal(
             """
             module Probe.AliasQuickFix

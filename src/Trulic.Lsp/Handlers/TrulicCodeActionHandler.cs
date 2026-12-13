@@ -158,7 +158,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     {
         if (diagnostics is null)
             yield break;
-        var (uri, tree) = (snapshot.Uri, snapshot.Tree);
+        var tree = snapshot.Tree;
         foreach (var diagnostic in diagnostics)
         {
             var code = diagnostic.Code?.String;
@@ -178,7 +178,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         candidate => string.Equals(candidate, written.Value, StringComparison.OrdinalIgnoreCase));
                     if (spelling is null)
                         continue;
-                    yield return QuickFix(uri, $"Use capability label `{spelling}`", [diagnostic],
+                    yield return QuickFix(snapshot, $"Use capability label `{spelling}`", [diagnostic],
                         [LspTextEdits.From(tree.Lines, SyntaxEdits.Replace(written, spelling))], isPreferred: true);
                     yield break;
                 }
@@ -209,20 +209,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                             .ToList();
                         if (edits.Count == 0)
                             continue;
-                        result.Add(new CommandOrCodeAction(new CodeAction
-                        {
-                            Title = "Label this verify-row input and its suffix",
-                            Kind = CodeActionKind.QuickFix,
-                            IsPreferred = true,
-                            Diagnostics = new Container<LspDiagnostic>(diagnostic),
-                            Edit = new WorkspaceEdit
-                            {
-                                Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                                {
-                                    [DocumentUri.From(uri)] = edits,
-                                },
-                            },
-                        }));
+                        result.Add(QuickFix(snapshot, "Label this verify-row input and its suffix", [diagnostic], edits,
+                            isPreferred: true));
                         return result;
                     }
                 }
@@ -263,8 +251,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             _ => null,
         }).OfType<TransitionsBlockSyntax>();
 
+    /// <summary>A quick fix whose edits were planned on <paramref name="snapshot"/>. The edits carry the snapshot's
+    /// version, so a client whose document has moved on refuses them instead of applying them at the wrong place.
+    /// </summary>
     private static CommandOrCodeAction QuickFix(
-        string uri, string title, IEnumerable<LspDiagnostic> diagnostics, IEnumerable<TextEdit> edits, bool isPreferred = false) =>
+        DocumentSnapshot snapshot, string title, IEnumerable<LspDiagnostic> diagnostics, IEnumerable<TextEdit> edits,
+        bool isPreferred = false) =>
         new(new CodeAction
         {
             Title = title,
@@ -273,26 +265,16 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             Diagnostics = new Container<LspDiagnostic>(diagnostics),
             Edit = new WorkspaceEdit
             {
-                Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>> { [DocumentUri.From(uri)] = edits },
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(DocumentEdit(snapshot.Uri, snapshot.Version, edits)),
             },
         });
 
-    private static CommandOrCodeAction VersionedQuickFix(
-        string uri, int? version, string title, LspDiagnostic diagnostic, IEnumerable<TextEdit> edits, bool isPreferred = false) =>
-        new(new CodeAction
+    /// <summary>The edits of one document, for the version they were planned against.</summary>
+    private static WorkspaceEditDocumentChange DocumentEdit(string uri, int? version, IEnumerable<TextEdit> edits) =>
+        new(new TextDocumentEdit
         {
-            Title = title,
-            Kind = CodeActionKind.QuickFix,
-            IsPreferred = isPreferred,
-            Diagnostics = new Container<LspDiagnostic>(diagnostic),
-            Edit = new WorkspaceEdit
-            {
-                DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
-                {
-                    TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(uri), Version = version },
-                    Edits = new TextEditContainer(edits),
-                })),
-            },
+            TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(uri), Version = version },
+            Edits = new TextEditContainer(edits),
         });
 
     private static IEnumerable<CommandOrCodeAction> MissingImportActions(
@@ -305,14 +287,14 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             .GroupBy(d => d.Import!)
             .ToList();
         if (wanted.Count == 0) yield break;
-        var (uri, module, tree) = (snapshot.Uri, parsed.Module, snapshot.Tree);
+        var (module, tree) = (parsed.Module, snapshot.Tree);
         foreach (var group in wanted)
         {
             var import = group.Key;
             var insertions = MissingImportRewriter.Plan(tree, module, [import]);
             if (insertions.Count == 0) continue;
             var joinsAList = !insertions[0].NewText.Contains("import ", StringComparison.Ordinal);
-            yield return QuickFix(uri,
+            yield return QuickFix(snapshot,
                 joinsAList ? $"Add `{import.Name}` to the import of `{import.Module}`" : $"Add `import {import.Module} {{ {import.Name} }}`",
                 group.Select(d => d.Diagnostic),
                 insertions.Select(insertion => LspTextEdits.From(tree.Lines, insertion)).ToList(),
@@ -325,7 +307,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     {
         if (diagnostics is null) yield break;
         if (!diagnostics.Any(d => d.Code?.String == DiagnosticCodes.ForallParameterNotBound)) yield break;
-        var (uri, source) = (snapshot.Uri, snapshot.Content);
+        var source = snapshot.Content;
         var plans = ForallBindingRewriter.Plans(source, [.. snapshot.Documents.Select(d => d.Source.Module)]).Plans;
         foreach (var plan in plans)
         {
@@ -337,7 +319,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 return plan.ReadLocations.Contains(new SourceLocation(at.Line, at.Column));
             }).ToList();
             if (matching.Count == 0) continue;
-            yield return QuickFix(uri,
+            yield return QuickFix(snapshot,
                 plan.Names.Count == 1 ? $"Add '{plan.Names[0]}' to the forall bindings" : "Add missing parameters to the forall bindings",
                 matching,
                 [LspTextEdits.From(snapshot.Tree.Lines, plan.Change)],
@@ -349,7 +331,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         DocumentSnapshot snapshot, ModuleSyntax module, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null) yield break;
-        var (uri, tree) = (snapshot.Uri, snapshot.Tree);
+        var tree = snapshot.Tree;
         var blocks = TransitionBlocks(module).ToList();
         foreach (var diagnostic in diagnostics)
         {
@@ -374,7 +356,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var text = $"{variant}: _ => unchanged";
             var typeCase = TransitionFacts.IsTypeCase(snapshot.SymbolTable?.ResolveType(unionName), variant);
             var member = typeCase ? $"`{variant}` of `{unionName}`" : $"`{unionName}.{variant}`";
-            yield return QuickFix(uri, $"Take {member} in every state it is not taken: `{text}`", [diagnostic],
+            yield return QuickFix(snapshot, $"Take {member} in every state it is not taken: `{text}`", [diagnostic],
                 [LspTextEdits.From(tree.Lines, SyntaxEdits.InsertLineBefore(close, text, indent)!.Value)]);
         }
     }
@@ -383,7 +365,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         DocumentSnapshot snapshot, SourceModule module, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null) yield break;
-        var (uri, tree) = (snapshot.Uri, snapshot.Tree);
+        var tree = snapshot.Tree;
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UnprovenLanding) continue;
@@ -400,7 +382,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (LandingQuickFixes.WrapInMatch(tree, module, (int)line, (int)column, reading) is { } wrapped)
                 fixes.Add(wrapped);
             foreach (var fix in fixes)
-                yield return QuickFix(uri, fix.Title, [diagnostic],
+                yield return QuickFix(snapshot, fix.Title, [diagnostic],
                     fix.Edits.Select(edit => LspTextEdits.From(tree.Lines, edit)).ToList());
         }
     }
@@ -410,11 +392,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
     private static IEnumerable<CommandOrCodeAction> RejectionActions(DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
     {
-        if (diagnostics is null || snapshot.Version is not { } version) yield break;
+        // A rejection fix is offered only for a document whose version the client gave.
+        if (diagnostics is null || snapshot.Version is null) yield break;
         var candidates = diagnostics.Where(d => d.Code?.String is DiagnosticCodes.DeadContractMember
             or DiagnosticCodes.UnknownVariantPattern).ToList();
         if (candidates.Count == 0) yield break;
-        var (uri, tree) = (snapshot.Uri, snapshot.Tree);
+        var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();
         // The fixes come from the analysis of the snapshot's version, so their positions are positions in its tree.
         foreach (var diagnostic in snapshot.Diagnostics)
@@ -426,7 +409,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (current is null) continue;
 
             offered.Add(fix);
-            yield return VersionedQuickFix(uri, version, fix.Title, current,
+            yield return QuickFix(snapshot, fix.Title, [current],
                 RejectionEdits(fix, tree).Select(edit => LspTextEdits.From(tree.Lines, edit)).ToList());
         }
     }
@@ -593,7 +576,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var (endLine, endCharacter) = LspPositionConverter.ToLsp(removal.End.Line, removal.End.Column);
             var what = System.Text.RegularExpressions.Regex.Match(diagnostic.Message, @"^[^:]+: (.+?) is unreachable");
             var title = what.Success ? $"Remove {what.Groups[1].Value}" : "Remove the dead outcome";
-            yield return QuickFix(uri, title, [diagnostic], [new TextEdit
+            yield return QuickFix(snapshot, title, [diagnostic], [new TextEdit
             {
                 Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(startLine, startCharacter, endLine, endCharacter),
                 NewText = removal.Text,
@@ -611,27 +594,27 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var (line, column) = LspPositionConverter.ToTrulic(
                 (int)diagnostic.Range.Start.Line, (int)diagnostic.Range.Start.Character);
             if (Refactoring.ValueNameFix.At(_workspace, uri, line, column) is not { } fix) continue;
+            // Rename gives the version of each document it edits.
             var changes = fix.Outcome.Edits!
                 .GroupBy(e => e.Uri)
-                .ToDictionary(
-                    group => DocumentUri.From(group.Key),
-                    group => (IEnumerable<TextEdit>)group.Select(e =>
+                .Select(group => DocumentEdit(group.Key, fix.Outcome.DocumentVersions.GetValueOrDefault(group.Key), group.Select(e =>
+                {
+                    var (startLine, startChar) = LspPositionConverter.ToLsp(e.Line, e.Column);
+                    return new TextEdit
                     {
-                        var (startLine, startChar) = LspPositionConverter.ToLsp(e.Line, e.Column);
-                        return new TextEdit
-                        {
-                            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                                startLine, startChar, startLine, startChar + e.Length),
-                            NewText = e.NewText,
-                        };
-                    }).ToList());
+                        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                            startLine, startChar, startLine, startChar + e.Length),
+                        NewText = e.NewText,
+                    };
+                }).ToList()))
+                .ToList();
             yield return new CommandOrCodeAction(new CodeAction
             {
                 Title = fix.Title,
                 Kind = CodeActionKind.QuickFix,
                 IsPreferred = true,
                 Diagnostics = new Container<LspDiagnostic>(diagnostic),
-                Edit = new WorkspaceEdit { Changes = changes },
+                Edit = new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) },
             });
         }
     }
@@ -641,7 +624,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     {
         if (diagnostics is null || !Trulic.Verification.RowSuggestion.Inserts(_workspace.ProjectConfig))
             yield break;
-        var (uri, version, tree) = (snapshot.Uri, snapshot.Version, snapshot.Tree);
+        var tree = snapshot.Tree;
         var currentHash = CurrentDeadOutcomeHashes(snapshot);
         foreach (var diagnostic in diagnostics)
         {
@@ -654,9 +637,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 continue;
             if (PlanSuggestedRowEdit(tree, module.Module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
-            yield return VersionedQuickFix(uri, version,
+            yield return QuickFix(snapshot,
                 $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
-                diagnostic, [textEdit], isPreferred: true);
+                [diagnostic], [textEdit], isPreferred: true);
             yield break;
         }
     }
@@ -715,8 +698,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         DocumentSnapshot snapshot, SourceModule parsed, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null) yield break;
-        var (uri, tree) = (snapshot.Uri, snapshot.Tree);
-        var placed = MutationStatus.Survivors(_workspace, uri);
+        var tree = snapshot.Tree;
+        var placed = MutationStatus.Survivors(_workspace, snapshot.Uri);
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.IndistinguishableMutationVariant) continue;
@@ -752,22 +735,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     _workspace.ProjectConfig?.Formatting) is not { } aliasEdit) continue;
                 textEdit = aliasEdit;
             }
-            yield return new CommandOrCodeAction(new CodeAction
-            {
-                Title = $"Add verify row `{row}` to {ownerName}",
-                Kind = CodeActionKind.QuickFix,
-                Diagnostics = new Container<LspDiagnostic>(diagnostic),
-                Edit = new WorkspaceEdit
-                {
-                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                    {
-                        [DocumentUri.From(uri)] =
-                        [
-                            textEdit,
-                        ],
-                    },
-                },
-            });
+            yield return QuickFix(snapshot, $"Add verify row `{row}` to {ownerName}", [diagnostic], [textEdit]);
         }
     }
 }

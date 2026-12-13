@@ -45,7 +45,7 @@ public class ForallBindingQuickFixTests
 
         var action = Assert.Single(result!, item => item.IsCodeAction).CodeAction!;
         Assert.Equal("Add missing parameters to the forall bindings", action.Title);
-        var edit = Assert.Single(Assert.Single(action.Edit!.Changes!).Value);
+        var edit = Assert.Single(Assert.Single(action.Edit!.DocumentEdits()).Value);
         Assert.Equal(", z, a", edit.NewText);
         Assert.Equal(edit.Range.Start, edit.Range.End);
         Assert.Contains("forall (b, z, a) where", Apply(Source, edit), StringComparison.Ordinal);
@@ -114,7 +114,7 @@ public class ForallBindingQuickFixTests
         }, CancellationToken.None);
 
         var action = Assert.Single(result!, item => item.IsCodeAction).CodeAction!;
-        var edit = Assert.Single(Assert.Single(action.Edit!.Changes!).Value);
+        var edit = Assert.Single(Assert.Single(action.Edit!.DocumentEdits()).Value);
         Assert.Equal(", omitted", edit.NewText);
     }
 
@@ -151,7 +151,7 @@ public class ForallBindingQuickFixTests
         }, CancellationToken.None);
 
         var action = Assert.Single(result!, item => item.IsCodeAction).CodeAction!;
-        var edit = Assert.Single(Assert.Single(action.Edit!.Changes!).Value);
+        var edit = Assert.Single(Assert.Single(action.Edit!.DocumentEdits()).Value);
         Assert.Equal(", omitted", edit.NewText);
     }
 

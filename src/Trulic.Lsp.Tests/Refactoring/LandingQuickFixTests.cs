@@ -30,7 +30,7 @@ public class LandingQuickFixTests
         var source = lines[0] + newline + string.Join(other, lines.Skip(1));
         var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(10, 18)),
             a => a.Title.StartsWith(declare ? "Declare" : "Handle", StringComparison.Ordinal));
-        var edits = Assert.Single(action.Edit!.Changes!).Value.ToArray();
+        var edits = Assert.Single(action.Edit!.DocumentEdits()).Value.ToArray();
         Assert.Equal(declare ? 2 : 1, edits.Length);
         string expected;
         if (declare)
@@ -92,7 +92,11 @@ public class LandingQuickFixTests
         {
             Edit = new WorkspaceEdit
             {
-                Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>> { [DocumentUri.From(Uri)] = [protocolEdit] },
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+                    Edits = new TextEditContainer(protocolEdit),
+                })),
             },
         };
         var result = Apply(source, action);
@@ -243,7 +247,7 @@ public class LandingQuickFixTests
     /// position land in the order the action lists them, as LSP states.</summary>
     private static string Apply(string source, CodeAction action)
     {
-        var edits = Assert.Single(action.Edit!.Changes!).Value
+        var edits = Assert.Single(action.Edit!.DocumentEdits()).Value
             .Select((edit, order) => (Edit: edit, Order: order))
             .OrderByDescending(e => e.Edit.Range.Start.Line)
             .ThenByDescending(e => e.Edit.Range.Start.Character)
@@ -506,7 +510,7 @@ public class LandingQuickFixTests
 
         var lines = new Trulic.Compiler.Syntax.Tree.LineMap(source);
         var fixedSource = Trulic.Compiler.Syntax.Tree.TextChange.Apply(source,
-            Assert.Single(action.Edit!.Changes!).Value.Select(edit =>
+            Assert.Single(action.Edit!.DocumentEdits()).Value.Select(edit =>
             {
                 var start = lines.GetOffset(new SourceLocation((int)edit.Range.Start.Line + 1, (int)edit.Range.Start.Character + 1));
                 var end = lines.GetOffset(new SourceLocation((int)edit.Range.End.Line + 1, (int)edit.Range.End.Character + 1));

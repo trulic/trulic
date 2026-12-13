@@ -112,7 +112,7 @@ public class ValueNameFixTests
                 .Select(item => item.CodeAction!));
         Assert.Equal(CodeActionKind.QuickFix, action.Kind);
         Assert.True(action.IsPreferred);
-        var edits = Assert.Single(action.Edit!.Changes!).Value.ToList();
+        var edits = Assert.Single(action.Edit!.DocumentEdits()).Value.ToList();
         Assert.Equal(3, edits.Count);
         Assert.All(edits, edit => Assert.Equal("status", edit.NewText));
     }

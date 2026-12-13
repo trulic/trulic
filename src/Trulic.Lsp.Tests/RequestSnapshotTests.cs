@@ -24,13 +24,16 @@ public sealed class RequestSnapshotTests : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Changes the document to <paramref name="next"/> once, after the first read of the workspace, as an
-    /// edit that arrives while a request runs.</summary>
+    /// <summary>The version a test opens a document at; <see cref="ChangeAfterFirstRead"/> makes the next one.</summary>
+    private const int Read = 1;
+
+    /// <summary>Changes the document to <paramref name="next"/>, at the version after <see cref="Read"/>, once, after the
+    /// first read of the workspace, as an edit that arrives while a request runs.</summary>
     private static void ChangeAfterFirstRead(TrulicWorkspace workspace, string uri, string next) =>
         workspace.AfterRead = _ =>
         {
             workspace.AfterRead = null;
-            workspace.UpdateDocument(uri, next);
+            workspace.UpdateDocument(uri, next, Read + 1);
         };
 
     private static string Apply(string source, IEnumerable<TextEdit> edits)
@@ -112,7 +115,7 @@ public sealed class RequestSnapshotTests : IDisposable
         var blank = Lamp.Replace("Surge: _ => Broken\n", "Surge: _ => Broken\n\n\n\n", StringComparison.Ordinal);
         var (read, next) = readsBlankLines ? (blank, Lamp) : (Lamp, blank);
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(LampUri, read);
+        workspace.OpenDocument(LampUri, read, Read);
         var diagnostics = ProjectionDiagnostics(workspace);
         Assert.NotEmpty(diagnostics);
         var expected = await QuickFixesAsync(workspace, LampUri, diagnostics);
@@ -123,7 +126,9 @@ public sealed class RequestSnapshotTests : IDisposable
         var fix = Assert.Single(expected);
         Assert.Equal(
             read.Replace("    }\n  }\n}", "      Restored: _ => unchanged\n    }\n  }\n}", StringComparison.Ordinal),
-            Apply(read, Assert.Single(fix.Edit!.Changes!).Value));
+            Apply(read, Assert.Single(fix.Edit!.DocumentEdits()).Value));
+        // The edit names the version it was planned against, so a client that holds the next version refuses it.
+        Assert.Equal(Read, Assert.Single(Assert.Single(actual).Edit!.DocumentVersions()).Value);
         Assert.Equal(expected.Select(Describe), actual.Select(Describe));
     }
 
@@ -140,7 +145,7 @@ public sealed class RequestSnapshotTests : IDisposable
         var blank = Withdraw.Replace("  check n > 0", "\n\n  check n > 0", StringComparison.Ordinal);
         var (read, next, line) = readsBlankLines ? (blank, Withdraw, 6) : (Withdraw, blank, 4);
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(ChecksUri, read);
+        workspace.OpenDocument(ChecksUri, read, Read);
         var expected = ExtractEngine.ExtractType(workspace, ChecksUri, line, 3, "PositiveCount");
         Assert.Null(expected.Refusal);
         Assert.NotNull(expected.Edits);
@@ -195,19 +200,23 @@ public sealed class RequestSnapshotTests : IDisposable
             },
         ];
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(LandingUri, read);
+        workspace.OpenDocument(LandingUri, read, Read);
         var expected = await QuickFixesAsync(workspace, LandingUri, diagnostics);
         Assert.Equal(2, expected.Count);
         ChangeAfterFirstRead(workspace, LandingUri, next);
 
         var actual = await QuickFixesAsync(workspace, LandingUri, diagnostics);
 
+        Assert.All(actual, action => Assert.Equal(Read, Assert.Single(action.Edit!.DocumentVersions()).Value));
         Assert.Equal(expected.Select(Describe), actual.Select(Describe));
     }
 
     private static string Describe(CodeAction action) =>
-        action.Title + ": " + string.Join(" | ", Assert.Single(action.Edit!.Changes!).Value
-            .Select(e => $"{e.Range.Start.Line}:{e.Range.Start.Character}-{e.Range.End.Line}:{e.Range.End.Character} {e.NewText}"));
+        $"{action.Title} (v{Assert.Single(action.Edit!.DocumentVersions()).Value}): "
+        + Describe(Assert.Single(action.Edit!.DocumentEdits()).Value);
+
+    private static string Describe(IEnumerable<TextEdit> edits) =>
+        string.Join(" | ", edits.Select(e => $"{e.Range.Start.Line}:{e.Range.Start.Character}-{e.Range.End.Line}:{e.Range.End.Character} {e.NewText}"));
 
     private string Write(string relativePath, string content)
     {

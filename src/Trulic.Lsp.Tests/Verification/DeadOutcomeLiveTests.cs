@@ -275,7 +275,7 @@ public class DeadOutcomeLiveTests
 
         var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
         Assert.Equal("Remove else branch (line 14)", action.Title);
-        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        var edit = Assert.Single(action.Edit!.DocumentEdits()[DocumentUri.From(Uri)]);
         Assert.Equal((11, 8, 15, 9, "return 1;"),
             (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
         // The document it leaves is `trulic compile fix`'s output
@@ -348,7 +348,7 @@ public class DeadOutcomeLiveTests
         var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
         var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator, Uri, diagnostic));
-        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        var edit = Assert.Single(action.Edit!.DocumentEdits()[DocumentUri.From(Uri)]);
         Assert.Equal(expected, Apply(source, edit));
     }
 
