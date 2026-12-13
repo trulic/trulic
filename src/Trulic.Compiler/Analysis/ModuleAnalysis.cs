@@ -409,6 +409,47 @@ internal sealed class ModuleAnalysis
             ? BindTypeIn(found.Type, (owner.Identity as BoundTypeIdentity.Declared)?.ModuleName)
             : null;
 
+    /// <summary>The base type of the alias <paramref name="declaration"/>, bound where it is written; null for any other
+    /// declaration.</summary>
+    internal BoundType? AliasBaseOf(BoundTypeDeclaration declaration) =>
+        declaration.Declaration is TypeAliasDecl alias ? BindTypeIn(alias.BaseType, declaration.Module.Name) : null;
+
+    /// <summary>The type of the field <paramref name="field"/> of the shape or entity <paramref name="declaration"/>, bound
+    /// where it is written.</summary>
+    internal BoundType? FieldTypeIn(BoundTypeDeclaration declaration, string field) =>
+        (declaration.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        })?.FirstOrDefault(declared => declared.Name == field) is { } found
+            ? BindTypeIn(found.Type, declaration.Module.Name)
+            : null;
+
+    /// <summary>The type of the field <paramref name="field"/> of the case <paramref name="caseName"/> of the union or
+    /// error <paramref name="declaration"/>, bound where it is written.</summary>
+    internal BoundType? CaseFieldTypeIn(BoundTypeDeclaration declaration, string caseName, string field) =>
+        (declaration.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        })?.FirstOrDefault(variant => variant.Name == caseName)?.Fields.FirstOrDefault(declared => declared.Name == field) is { } found
+            ? BindTypeIn(found.Type, declaration.Module.Name)
+            : null;
+
+    /// <summary>The type of the field <paramref name="field"/> of the kind <paramref name="variant"/> of
+    /// <paramref name="domain"/>, bound where <paramref name="moduleName"/> reads it.</summary>
+    internal BoundType? PayloadFieldTypeIn(VariantDomain domain, string variant, string field, string? moduleName) =>
+        domain.PayloadOf(variant)?.FirstOrDefault(declared => declared.Name == field) is { } found
+            ? BindTypeIn(found.Type, moduleName)
+            : null;
+
+    /// <summary>The kinds the checks of the function <paramref name="function"/> of this module throw; null when this
+    /// module declares no such function.</summary>
+    internal ChannelSet? ThrowingCheckKindsOf(string function) =>
+        FunctionsByName.TryGetValue(function, out var authored) ? RejectionHeads.ThrowingCheckKinds(authored, this) : null;
+
     internal BoundType? BindTypeIn(TypeRef type, string? moduleName) =>
         moduleName is not null && _moduleLookup.TryGetValue(moduleName, out var scope)
             ? BindType(type, scope)

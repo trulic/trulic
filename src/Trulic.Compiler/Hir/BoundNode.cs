@@ -29,6 +29,16 @@ internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode
     /// <summary>The number of type arguments the type is written with.</summary>
     public int Arity => Written.TypeArgs.Count;
 
+    /// <summary>The written type arguments, in order, each with the type the bound type gives it.</summary>
+    public ImmutableArray<BoundTypeRef> Arguments =>
+    [
+        .. Written.TypeArgs.Select((argument, index) => new BoundTypeRef(
+            argument, Type is { } bound && bound.TypeArguments.Count == Written.TypeArgs.Count ? bound.TypeArguments[index] : null)),
+    ];
+
+    /// <summary>The name of the case the type is where a union lists it.</summary>
+    public string CaseName => UnionCases.NameOf(Written);
+
     /// <summary>Every name the written type mentions: its head and, in order, the names of its type arguments.</summary>
     public IEnumerable<string> WrittenNames => NamesOf(Written);
 

@@ -40,8 +40,7 @@ public static class UnionEmitter
         var variants = Paired(decl.Name, core.Variants, decl.Variants);
         if (core.TypeCases.Length != decl.TypeCases.Length)
             throw new InvalidOperationException($"'{decl.Name}' declares {decl.TypeCases.Length} type cases and lowers {core.TypeCases.Length}");
-        // The boundary parsers and the wire form still read the written union (#1651).
-        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl.Written, parserRegistry) : null;
+        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         var declared = new List<string> { "Variants" };
         if (parserRegistry is not null)
             declared.AddRange(ReservedMemberNames.ParserMemberNames);
@@ -69,11 +68,11 @@ public static class UnionEmitter
             [decl.Name], decl.Name, decl.TypeParameters, WrittenRecords(variants), parserRegistry, unionCases: true);
         var hasTypeCases = decl.TypeCases.Length > 0;
         var isGeneric = decl.TypeParameters.Length > 0;
-        var wireForm = hasTypeCases == isGeneric ? WireFormWriter.UnionConverter(decl.Written, parserRegistry) : null;
+        var wireForm = hasTypeCases == isGeneric ? WireFormWriter.UnionConverter(decl, parserRegistry) : null;
         var writer = new IndentedCodeWriter();
         if (hasTypeCases)
         {
-            var write = parserRegistry is not null && !isGeneric ? WireFormWriter.EmitWrite(decl.Written, parserRegistry) : null;
+            var write = parserRegistry is not null && !isGeneric ? WireFormWriter.EmitWrite(decl, parserRegistry) : null;
             WriteTypeUnion(session, writer, decl, variants, isDomainEvent, extraMembers, write, docCrefs, isTrait ?? (_ => false),
                 converters.Attributes, wireForm?.Attribute);
         }
@@ -89,7 +88,7 @@ public static class UnionEmitter
         return writer.ToString();
     }
 
-    /// <summary>The cases each record the wire form writes, with the written fields it still reads (#1651).</summary>
+    /// <summary>The cases each record the wire form writes, with their fields.</summary>
     private static IEnumerable<(string Name, IReadOnlyList<WireFormWriter.WireField> Fields)> WrittenRecords(IReadOnlyList<BoundVariant> variants) =>
         variants.Select(variant => (variant.Name, (IReadOnlyList<WireFormWriter.WireField>)[.. variant.Fields.Select(WireFormWriter.WireField.Of)]));
 
@@ -151,7 +150,7 @@ public static class UnionEmitter
         var self = name + typeParams;
         var cases = new List<(string Tag, string Type, bool Inline, BoundVariant? Variant)>();
         foreach (var typeCase in decl.TypeCases)
-            cases.Add((Analysis.UnionCases.NameOf(typeCase.Written), session.Common.ResolveType(typeCase), false, null));
+            cases.Add((typeCase.CaseName, session.Common.ResolveType(typeCase), false, null));
         foreach (var variant in variants)
             cases.Add((variant.Name, $"Variants.{variant.Name}", true, variant));
 

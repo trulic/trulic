@@ -1,6 +1,5 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 
@@ -8,30 +7,31 @@ namespace Trulic.Compiler.CodeGen;
 
 internal static class WireFormWriter
 {
-    internal static string? EmitWrite(UnionDecl decl, ParserEmitter.Registry registry)
+    internal static string? EmitWrite(Hir.BoundUnionDecl decl, ParserEmitter.Registry registry)
     {
-        if (registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { } union)
+        if (registry.Analysis.BindTypeNamed(decl.Name, decl.Location) is not { } union
+            || registry.Analysis.DeclarationOf(union) is not { } declaration)
             return null;
         var writers = new Writers(registry);
         var self = registry.Render(union);
         var sb = new StringBuilder();
         sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
-        writers.TaggedBody(sb, "        ", union, decl);
+        writers.TaggedBody(sb, "        ", union, declaration);
         sb.AppendLine("    }");
         writers.EmitMethods(sb);
         return sb.ToString();
     }
 
-    internal static (string Attribute, string Class)? UnionConverter(UnionDecl decl, ParserEmitter.Registry? registry)
+    internal static (string Attribute, string Class)? UnionConverter(Hir.BoundUnionDecl decl, ParserEmitter.Registry? registry)
     {
         if (registry is null
-            || registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { Identity: BoundTypeIdentity.Declared declared } head)
+            || registry.Analysis.BindTypeNamed(decl.Name, decl.Location) is not { Identity: BoundTypeIdentity.Declared declared } head)
             return null;
-        var typeParams = decl.TypeParams;
+        var typeParams = decl.TypeParameters;
         var typeArguments = typeParams.Select(p => BoundType.Made(
             p, new BoundTypeIdentity.TypeParameter(declared.ModuleName, declared.Name, p), [], decl.Location)).ToList();
-        var union = typeParams.Count == 0
+        var union = typeParams.Length == 0
             ? head
             : BoundType.Made(head.Name.Head, declared, typeArguments, head.Location);
         var arguments = ConverterTypeParameters(typeParams);
@@ -39,7 +39,7 @@ internal static class WireFormWriter
         var self = registry.Render(union, Substitute);
         var name = ConverterName([decl.Name], "WireForm");
         var writers = new Writers(registry, Substitute);
-        var root = typeParams.Count > 0 ? "document.RootElement.Clone()" : "document.RootElement";
+        var root = typeParams.Length > 0 ? "document.RootElement.Clone()" : "document.RootElement";
         var classes = new StringBuilder();
         EmitConverterClass(
             classes,
@@ -49,10 +49,10 @@ internal static class WireFormWriter
             decl.Name,
             writers.Write(union, "value"),
             writers,
-            extraMembers: typeParams.Count > 0 ? EmitReadArgument : null);
-        if (typeParams.Count > 0)
+            extraMembers: typeParams.Length > 0 ? EmitReadArgument : null);
+        if (typeParams.Length > 0)
         {
-            EmitFactory(classes, name, typeParams.Count);
+            EmitFactory(classes, name, typeParams.Length);
             name += "Factory";
         }
         return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
@@ -75,11 +75,9 @@ internal static class WireFormWriter
             return (attributes, "");
         foreach (var field in fields)
         {
-            // The parser registry still binds and parses the written type (#1651).
-            var written = field.Type.Written;
-            if (registry.Bind(written) is not { } type)
+            if (field.Type.Type is not { } type)
                 continue;
-            if (!TakesConverter(written, type, registry.Analysis, timeOnly, genericCase))
+            if (!TakesConverter(field.Type, type, registry.Analysis, timeOnly, genericCase))
                 continue;
             // An escaped keyword (`@lock`) is a member name, not part of a type name.
             var fieldName = field.Name.TrimStart('@');
@@ -93,13 +91,13 @@ internal static class WireFormWriter
                 continue;
             }
             var inlineUnion = InlineUnionOf(type, registry.Analysis);
-            if (inlineUnion is { TypeParams.Count: 0 })
+            if (inlineUnion is { Arity: 0 })
             {
                 EmitNullGuardConverter(classes, name, registry.Render(type), errorLabel);
                 attributes[field.Name] = $"[property: {EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))] ";
                 continue;
             }
-            var used = typeParams.Where(p => Uses(written, p)).ToList();
+            var used = typeParams.Where(p => field.Type.WrittenNames.Contains(p, StringComparer.Ordinal)).ToList();
             var arguments = ConverterTypeParameters(used);
             string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
             var self = registry.Render(type, Substitute);
@@ -118,7 +116,7 @@ internal static class WireFormWriter
                 sb =>
                 {
                     sb.AppendLine();
-                    sb.Append(ParserEmitter.EmitValueParser(written, registry, redact, used, Substitute));
+                    sb.Append(ParserEmitter.EmitValueParser(field.Type, registry, redact, used, Substitute));
                     if (used.Count > 0)
                         EmitReadArgument(sb);
                 }, handleNull: handleNull);
@@ -165,20 +163,20 @@ internal static class WireFormWriter
 
     internal static bool HasFieldConverters(IEnumerable<WireField> fields, ParserEmitter.Registry? registry, bool timeOnly = false) =>
         registry is not null
-        && fields.Any(field => registry.Bind(field.Type.Written) is { } type
-            && TakesConverter(field.Type.Written, type, registry.Analysis, timeOnly));
+        && fields.Any(field => field.Type.Type is { } type
+            && TakesConverter(field.Type, type, registry.Analysis, timeOnly));
 
-    private static UnionDecl? InlineUnionOf(BoundType type, ModuleAnalysis analysis) =>
-        analysis.DeclarationOf(type)?.Declaration is UnionDecl { TypeCases.Count: 0 } union ? union : null;
+    private static BoundTypeDeclaration? InlineUnionOf(BoundType type, ModuleAnalysis analysis) =>
+        analysis.DeclarationOf(type) is { Kind: TypeDeclarationKind.Union, TypeCaseCount: 0 } union ? union : null;
 
-    private static bool TakesConverter(TypeRef written, BoundType type, ModuleAnalysis analysis, bool timeOnly, bool genericCase = false)
+    private static bool TakesConverter(Hir.BoundTypeRef written, BoundType type, ModuleAnalysis analysis, bool timeOnly, bool genericCase = false)
     {
         var reading = ReadingOf(type, analysis);
         var readsField = type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
             && Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter(name, genericCase)
             && reading.ParserReads;
         var readsUnion = reading.NeedsUnionConverter && reading.ParserReads;
-        var plainInlineUnion = InlineUnionOf(type, analysis) is { TypeParams.Count: 0 };
+        var plainInlineUnion = InlineUnionOf(type, analysis) is { Arity: 0 };
         if (!timeOnly)
             return readsField || reading.TakesFieldConverter || plainInlineUnion
                 || (readsUnion && BoundaryParserTypeAnalyzer.HasBoundaryParser(written, analysis));
@@ -253,10 +251,10 @@ internal static class WireFormWriter
         sb.AppendLine("}");
     }
 
-    internal static (string Attribute, string Class)? AliasConverter(TypeAliasDecl decl, ParserEmitter.Registry? registry)
+    internal static (string Attribute, string Class)? AliasConverter(Hir.BoundTypeAliasDecl decl, ParserEmitter.Registry? registry)
     {
-        if (registry is null || registry.Bind(decl.BaseType) is not { } baseType
-            || registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { Identity: BoundTypeIdentity.Declared } alias
+        if (registry is null || decl.Base.Type is not { } baseType
+            || registry.Analysis.BindTypeNamed(decl.Name, decl.Location) is not { Identity: BoundTypeIdentity.Declared } alias
             || !(ReadingOf(alias, registry.Analysis).ReadsTime || IsConstrainedScalar(alias, registry.Analysis)))
             return null;
         var name = ConverterName([decl.Name], "WireForm");
@@ -339,9 +337,9 @@ internal static class WireFormWriter
             }
         }
         var declaration = analysis.DeclarationOf(type);
-        if (declaration?.Declaration is not TypeAliasDecl alias)
+        if (declaration is not { Kind: TypeDeclarationKind.Alias })
         {
-            var needsUnion = declaration?.Declaration is UnionDecl { TypeParams.Count: > 0 };
+            var needsUnion = declaration is { Kind: TypeDeclarationKind.Union, Arity: > 0 };
             return ArgumentsOf(type, analysis, activeAliases, needsBase: false,
                 reads: ParserSurface.ParserDeclarationOf(type, analysis) is not null,
                 needsUnion: needsUnion);
@@ -350,7 +348,7 @@ internal static class WireFormWriter
             return new(NeedsBaseConverter: false, HoldsTime: false, ParserReads: true);
         try
         {
-            if (analysis.BindTypeIn(alias.BaseType, declaration.Module.Name) is not { } aliasBase)
+            if (analysis.AliasBaseOf(declaration) is not { } aliasBase)
                 return new(NeedsBaseConverter: false, HoldsTime: false, ParserReads: false);
             var reading = ReadingOf(aliasBase, analysis, activeAliases);
             return aliasBase.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
@@ -462,9 +460,6 @@ internal static class WireFormWriter
         sb.AppendLine("    }");
         sb.AppendLine("}");
     }
-
-    private static bool Uses(TypeRef type, string parameter) =>
-        string.Equals(type.Name, parameter, StringComparison.Ordinal) || type.TypeArgs.Any(t => Uses(t, parameter));
 
     private static string? ScalarText(string scalar, string expr) =>
         ScalarTexts.TryGetValue(scalar, out var text) ? text(expr) : null;
@@ -603,23 +598,22 @@ internal static class WireFormWriter
             }
 
             var declaration = type.Identity is BoundTypeIdentity.Declared ? _analysis.DeclarationOf(type) : null;
-            var node = declaration?.Declaration;
-            switch (KindOf(node))
+            switch (KindOf(declaration))
             {
-                case Kind.Alias when _analysis.BindTypeIn(((TypeAliasDecl)node!).BaseType, declaration!.Module.Name) is { } aliasBase:
+                case Kind.Alias when _analysis.AliasBaseOf(declaration!) is { } aliasBase:
                     sb.AppendLine($"{ind}{Write(aliasBase, "value.Value")}");
                     return;
                 case Kind.Record:
-                    Fields(sb, ind, type, FieldsOf(node!), declaration!.Module.Name, declaredFields, declaredType);
+                    Fields(sb, ind, type, declaration!, declaredFields, declaredType);
                     return;
                 case Kind.Enum:
                     sb.AppendLine($"{ind}writer.WriteStringValue({EmittedTypeNames.ForEnumBoundary(Render(type))}.Format(value));");
                     return;
                 case Kind.TypeUnion:
-                    TaggedBody(sb, ind, type, (UnionDecl)node!, declaredType);
+                    TaggedBody(sb, ind, type, declaration!, declaredType);
                     return;
                 case Kind.InlineUnion:
-                    InlineBody(sb, ind, type, (UnionDecl)node!, declaration!.Module.Name, declaredType);
+                    InlineBody(sb, ind, type, declaration!, declaredType);
                     return;
             }
             HostForm(sb, ind, type);
@@ -635,22 +629,18 @@ internal static class WireFormWriter
             InlineUnion,
         }
 
-        private static Kind KindOf(AstNode? declaration) => declaration switch
+        private static Kind KindOf(BoundTypeDeclaration? declaration) => declaration?.Kind switch
         {
-            TypeAliasDecl => Kind.Alias,
-            ShapeDecl or EntityDecl => Kind.Record,
-            EnumDecl => Kind.Enum,
-            UnionDecl { TypeCases.Count: > 0 } => Kind.TypeUnion,
-            UnionDecl => Kind.InlineUnion,
+            TypeDeclarationKind.Alias => Kind.Alias,
+            TypeDeclarationKind.Shape or TypeDeclarationKind.Entity => Kind.Record,
+            TypeDeclarationKind.Enum => Kind.Enum,
+            TypeDeclarationKind.Union when declaration.TypeCaseCount > 0 => Kind.TypeUnion,
+            TypeDeclarationKind.Union => Kind.InlineUnion,
             _ => Kind.Other,
         };
 
-        private static IReadOnlyList<FieldDecl> FieldsOf(AstNode record) =>
-            record is ShapeDecl shape ? shape.Fields : ((EntityDecl)record).Fields;
-
-        public void TaggedBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, BoundType? declaredUnion = null)
+        public void TaggedBody(StringBuilder sb, string ind, BoundType union, BoundTypeDeclaration decl, BoundType? declaredUnion = null)
         {
-            var module = _analysis.DeclaringModuleOf(union)?.Name;
             var self = Render(union);
             var scope = _analysis.VariantInjectionScope();
             sb.AppendLine($"{ind}writer.WriteStartObject();");
@@ -658,9 +648,8 @@ internal static class WireFormWriter
             sb.AppendLine($"{ind}writer.WritePropertyName(\"value\");");
             sb.AppendLine($"{ind}switch (value.Case)");
             sb.AppendLine($"{ind}{{");
-            foreach (var typeCase in decl.TypeCases)
+            foreach (var tag in decl.TypeCaseNames)
             {
-                var tag = UnionCases.NameOf(typeCase);
                 var held = Local();
                 sb.AppendLine($"{ind}    case {Quote(tag)}:");
                 if (_analysis.CaseTypeOf(union, tag, scope) is { } caseType)
@@ -675,13 +664,13 @@ internal static class WireFormWriter
                 }
                 sb.AppendLine($"{ind}        break;");
             }
-            foreach (var variant in decl.Variants)
+            foreach (var variant in decl.CaseNames)
             {
                 var held = Local();
-                sb.AppendLine($"{ind}    case {Quote(variant.Name)}:");
-                sb.AppendLine($"{ind}        value.TryGet(out {self}.Variants.{variant.Name} {held});");
+                sb.AppendLine($"{ind}    case {Quote(variant)}:");
+                sb.AppendLine($"{ind}        value.TryGet(out {self}.Variants.{variant} {held});");
                 sb.AppendLine($"{ind}        writer.WriteStartObject();");
-                Payload(sb, ind + "        ", union, variant, held, module, declaredUnion);
+                Payload(sb, ind + "        ", union, decl, variant, held, declaredUnion);
                 sb.AppendLine($"{ind}        writer.WriteEndObject();");
                 sb.AppendLine($"{ind}        break;");
             }
@@ -692,33 +681,32 @@ internal static class WireFormWriter
             sb.AppendLine($"{ind}writer.WriteEndObject();");
         }
 
-        private void InlineBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, string module,
-            BoundType? declaredUnion)
+        private void InlineBody(StringBuilder sb, string ind, BoundType union, BoundTypeDeclaration decl, BoundType? declaredUnion)
         {
             var self = Render(union);
             sb.AppendLine($"{ind}writer.WriteStartObject();");
             sb.AppendLine($"{ind}switch (value)");
             sb.AppendLine($"{ind}{{");
-            foreach (var variant in decl.Variants)
+            foreach (var variant in decl.CaseNames)
             {
                 var held = Local();
-                sb.AppendLine($"{ind}    case {self}.Variants.{variant.Name} {held}:");
-                sb.AppendLine($"{ind}        writer.WriteString(\"$type\", {Quote(variant.Name)});");
-                Payload(sb, ind + "        ", union, variant, held, module, declaredUnion);
+                sb.AppendLine($"{ind}    case {self}.Variants.{variant} {held}:");
+                sb.AppendLine($"{ind}        writer.WriteString(\"$type\", {Quote(variant)});");
+                Payload(sb, ind + "        ", union, decl, variant, held, declaredUnion);
                 sb.AppendLine($"{ind}        break;");
             }
             sb.AppendLine($"{ind}}}");
             sb.AppendLine($"{ind}writer.WriteEndObject();");
         }
 
-        private void Payload(StringBuilder sb, string ind, BoundType union, UnionVariant variant, string held,
-            string? module, BoundType? declaredUnion)
+        private void Payload(StringBuilder sb, string ind, BoundType union, BoundTypeDeclaration decl, string variant, string held,
+            BoundType? declaredUnion)
         {
-            foreach (var field in variant.Fields)
+            foreach (var field in decl.CaseFieldNames(variant) ?? [])
             {
-                var member = $"{held}.{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}";
-                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
-                if (_analysis.BindTypeIn(field.Type, module) is { } bound)
+                var member = $"{held}.{CSharpSpelling.EscapeCSharpIdentifier(field)}";
+                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field)});");
+                if (_analysis.CaseFieldTypeIn(decl, variant, field) is { } bound)
                 {
                     var declaredField = declaredUnion is null ? null : _analysis.Instantiated(bound, declaredUnion);
                     sb.AppendLine($"{ind}{Write(_analysis.Instantiated(bound, union), member, declaredType: declaredField)}");
@@ -730,20 +718,20 @@ internal static class WireFormWriter
             }
         }
 
-        private void Fields(StringBuilder sb, string ind, BoundType type, IReadOnlyList<FieldDecl> fields, string module,
+        private void Fields(StringBuilder sb, string ind, BoundType type, BoundTypeDeclaration record,
             bool declaredFields, BoundType? declaredType)
         {
             sb.AppendLine($"{ind}writer.WriteStartObject();");
-            foreach (var field in fields)
+            foreach (var field in record.FieldNames)
             {
-                var member = $"value.{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}";
-                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
-                var declaredField = declaredFields ? _analysis.BindTypeIn(field.Type, module)
-                    : declaredType is null ? null : _analysis.MemberTypeOf(declaredType, field.Name);
+                var member = $"value.{CSharpSpelling.EscapeCSharpIdentifier(field)}";
+                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field)});");
+                var declaredField = declaredFields ? _analysis.FieldTypeIn(record, field)
+                    : declaredType is null ? null : _analysis.MemberTypeOf(declaredType, field);
                 var formatting = declaredFields && declaredField is not null
                     ? DeclaredFieldFormatting(declaredField, _analysis)
                     : IntegerFormatting.Canonical;
-                sb.AppendLine(_analysis.MemberTypeOf(type, field.Name) is { } fieldType
+                sb.AppendLine(_analysis.MemberTypeOf(type, field) is { } fieldType
                     ? $"{ind}{Write(fieldType, member, formatting, declaredField)}"
                     : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
             }
@@ -767,8 +755,8 @@ internal static class WireFormWriter
             }
             // An enum is no map key: it does not order (TRULIC2125).
             if (type.Identity is BoundTypeIdentity.Declared
-                && _analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl alias } declaration
-                && _analysis.BindTypeIn(alias.BaseType, declaration.Module.Name) is { } aliasBase)
+                && _analysis.DeclarationOf(type) is { Kind: TypeDeclarationKind.Alias } declaration
+                && _analysis.AliasBaseOf(declaration) is { } aliasBase)
                 return KeyText(aliasBase, expr + ".Value");
             return $"{Method(type, key: true)}({expr}, options)";
         }

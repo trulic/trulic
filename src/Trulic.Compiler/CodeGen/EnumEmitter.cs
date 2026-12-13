@@ -66,8 +66,7 @@ public static class EnumEmitter
             if (parserRegistry is not null)
             {
                 writer.WriteLine();
-                // The parser emitter still reads the written enum (#1651).
-                writer.WriteRendered(ParserEmitter.EmitMembers(decl.Written, parserRegistry) ?? string.Empty);
+                writer.WriteRendered(ParserEmitter.EmitMembers(decl, parserRegistry) ?? string.Empty);
             }
         }
         return writer.ToString();

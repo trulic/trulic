@@ -102,6 +102,13 @@ internal sealed record BoundTypeAliasDecl(
     ImmutableArray<BoundVerify> Verify) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
     public TypeAliasDecl Written => (TypeAliasDecl)Syntax;
+
+    /// <summary>The identity of the kind <paramref name="expected"/>, a row of the alias's <c>verify</c> block, names in
+    /// its <c>rejects</c>, read along the alias's chain; null when it names none of the chain's kinds.</summary>
+    public string? RowRejectionIdentity(BoundExpectation expected, ModuleAnalysis analysis, RejectionScope scope) =>
+        expected.Written.RejectsValue is { } rejects
+            ? AliasRejectionKinds.RowIdentity(rejects, AliasRejectionKinds.ChainOf(Written, analysis.Module, analysis), scope)
+            : null;
 }
 
 internal sealed record BoundTraitDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundField> Fields)
@@ -346,6 +353,21 @@ internal sealed record BoundExpectation(
     ImmutableArray<BoundTag>? TaggedWith,
     bool NotTagged) : BoundNode(Syntax)
 {
+    public VerifyExpectation Written => (VerifyExpectation)Syntax;
+
+    /// <summary>The rejection a <c>rejects</c> expectation names, or null when it names none.</summary>
+    public RejectionForm? RejectsForm => Written.RejectsValue is { } rejects ? RejectionForms.Resolve(rejects) : null;
+
+    /// <summary>The kind a <c>rejects</c> expectation names, resolved against the rejection channels
+    /// <paramref name="channels"/>.</summary>
+    public RejectionTarget RejectsTarget(ChannelSet channels, RejectionScope scope) =>
+        RejectionForms.ResolveTarget(Written.RejectsValue!, channels, scope);
+
+    /// <summary>The kind a <c>rejects</c> expectation names, resolved against the error
+    /// <paramref name="declaredChannel"/>.</summary>
+    public RejectionTarget RejectsTarget(string? declaredChannel, RejectionScope scope) =>
+        RejectionForms.ResolveTarget(Written.RejectsValue!, declaredChannel, scope);
+
     /// <summary>The expected value as the formatter spells it, or null when the row expects no value.</summary>
     public string? EqualitySpelling => Equality is { } value ? TrulicExpressionFormatter.Format(value.Syntax) : null;
 
@@ -357,7 +379,15 @@ internal sealed record BoundExpectation(
 }
 
 internal sealed record BoundExpectationItem(AstNode Syntax, BoundFieldInit? Field, BoundExpr? Predicate, ImmutableArray<string>? BoundPath)
-    : BoundNode(Syntax);
+    : BoundNode(Syntax)
+{
+    /// <summary>The value a field item expects, as the formatter spells it; null for a predicate.</summary>
+    public string? ValueSpelling => ((VerifyPatternItem)Syntax).Field?.Value is { } value ? TrulicExpressionFormatter.Format(value) : null;
+
+    /// <summary>The predicate item as the formatter spells it; null for a field item.</summary>
+    public string? PredicateSpelling =>
+        ((VerifyPatternItem)Syntax).Predicate is { } predicate ? TrulicExpressionFormatter.Format(predicate) : null;
+}
 
 /// <summary>A <c>forall</c> block: typed binders, the <c>where</c> filter, and the rows that hold for every binding.</summary>
 internal sealed record BoundForall(
@@ -438,6 +468,24 @@ internal sealed record BoundTransitions(
     /// <summary>Whether the block's owner, with the type parameters <paramref name="typeParams"/>, gets a command
     /// union.</summary>
     public bool GeneratesCommands(IReadOnlyList<string> typeParams) => TransitionOwnership.GeneratesCommands(Written, typeParams);
+
+    /// <summary>The slot the positional argument <paramref name="position"/> of the transition call <paramref name="row"/>
+    /// makes fills, under the owner <paramref name="host"/>: the transition the call names, else one of that name.</summary>
+    public (string Name, RowSlotKind Kind)? PositionalCallSlot(string host, BoundVerifyRow row, int position)
+    {
+        var call = (CallExpr)row.Written.Inputs[0];
+        var entry = Written.EntryCalledBy(call) ?? Written.Entries.FirstOrDefault(candidate => candidate.Name == row.CalledTransition);
+        return HirTyping.PositionalRowSlot(host, entry, Written, position) is { } slot ? (slot.Name, slot.Kind) : null;
+    }
+
+    /// <summary>The <c>handles</c> group whose facts the fact-sequence row <paramref name="row"/> folds, with unions read
+    /// from <paramref name="module"/> and <paramref name="modules"/>.</summary>
+    public BoundHandlesGroup? FactGroupOf(
+        BoundVerifyRow row, ModuleAnalysis analysis, ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
+        TransitionFacts.SequenceOf(row.Written) is { } sequence
+        && TransitionFacts.GroupOf(Written, sequence, analysis, TransitionFacts.UnionsIn(module, modules)) is { } group
+            ? Handles.FirstOrDefault(candidate => ReferenceEquals(candidate.Syntax, group))
+            : null;
 
     /// <summary>The states of <paramref name="union"/>, the union the block moves, that no transition leaves.</summary>
     public IReadOnlyList<string> FinalStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>

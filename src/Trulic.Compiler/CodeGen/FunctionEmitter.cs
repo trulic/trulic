@@ -539,46 +539,4 @@ public static class FunctionEmitter
 
         writer.WriteRendered(session.Expressions.ResetLineMapping(writer.CurrentIndent));
     }
-
-    // The manifest emitter still reads the written function (#1651).
-    internal static string ReturnTypeOf(
-        CodeGenSession session,
-        FunctionDecl decl, bool emits, EmitContext? context,
-        VariantDomainIndex? index = null, string? moduleName = null)
-    {
-        var t = session.Common.ResolveType(ExternContracts.GetSuccessType(decl), context);
-        if (emits)
-            t = $"{EmittedTypeNames.DomainOutcome}<{t}>";
-        if (ErrorTypeOf(session, decl, context, index, moduleName) is { } rejectsCs)
-            t = $"{EmittedTypeNames.Result}<{t}, {rejectsCs}>";
-        return t;
-    }
-
-    internal static string? ErrorTypeOf(
-        CodeGenSession session,
-        FunctionDecl decl, EmitContext? context, VariantDomainIndex? index = null, string? moduleName = null)
-    {
-        if (ExternContracts.GetEffectiveRejects(decl) is not { } rejectsType)
-            return null;
-        if (decl.Kind == FunctionKind.Extern && !ExternContracts.TryGetExternResultErrorType(decl, out _))
-            return EmittedTypeNames.ExternFault;
-        if (ChannelsOf(session, decl, index) is { } channels)
-        {
-            if (channels.Groups.Count == 1)
-                return session.Expressions.GroupTypeName(channels.Groups[0], context);
-            var module = moduleName ?? session.Expressions.EmittingModuleName;
-            return module is null
-                ? RejectionUnionName(decl.Name)
-                : $"{session.Expressions.FunctionsClassSpelling(module)}.{RejectionUnionName(decl.Name)}";
-        }
-        return session.Common.ResolveType(rejectsType, context);
-    }
-
-    internal static ChannelSet? ChannelsOf(CodeGenSession session, FunctionDecl decl, VariantDomainIndex? index = null)
-    {
-        if ((index ?? session.Expressions.EmittingDomains) is not { } scope)
-            return null;
-        var channels = RejectionChannels.Of(decl, scope);
-        return channels is { HasProblem: false, Groups.Count: > 0 } ? channels : null;
-    }
 }

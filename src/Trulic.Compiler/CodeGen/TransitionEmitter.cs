@@ -887,15 +887,6 @@ internal sealed class TransitionEmitSession
         writer.WriteLine();
     }
 
-    // The manifest emitter still reads the written block and fields (#1651).
-    internal string StateTypeOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField) =>
-        statusField is null
-            ? OwnerSpelling(selfType)
-            : fields.FirstOrDefault(f => f.Name == statusField)?.Type is { } statusType ? Common.ResolveType(statusType) : statusField;
-
-    internal string ChannelTypeOf(TransitionsBlock transitions, string stateType) =>
-        $"{EmittedTypeNames.TransitionRejection}<{stateType}, {(TransitionRejections.BlockError(transitions, EmittingAnalysis()) is { } error ? ErrorTypeName(error, EmittingAnalysis()) : EmittedTypeNames.NoRejection)}>";
-
     internal string StateTypeOf(string selfType, IReadOnlyList<BoundField> fields, string? statusField) =>
         StateOf(selfType, fields, statusField).Type;
 

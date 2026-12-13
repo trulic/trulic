@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
@@ -37,7 +38,64 @@ internal static class ManifestSurface
         }
     }
 
-    internal sealed record ValueJudgement(string OwnerName, ExampleBlock? Example, SourceLocation At);
+    /// <summary>Whether the module <paramref name="module"/> emits a manifest: it has a verify row, a claim or a value
+    /// the run judges.</summary>
+    internal static bool EmitsManifest(Hir.BoundModule module) =>
+        module.DeclarationsOf<Hir.BoundFunctionDecl>().Any(function => function.Verify.Length > 0)
+        || module.DeclarationsOf<Hir.BoundTypeAliasDecl>().Any(alias => alias.Verify.Length > 0)
+        || TransitionDeclsWithVerify(module).Any()
+        || ClaimOwners(module).Any()
+        || ValueJudgements(module).Any();
+
+    internal static IEnumerable<(string Owner, ImmutableArray<Hir.BoundForall> Blocks)> ClaimOwners(Hir.BoundModule module)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            var (owner, blocks) = declaration switch
+            {
+                Hir.BoundFunctionDecl function => (function.Name, function.Forall),
+                Hir.BoundRecordDecl { Transitions: { } transitions } record => (record.Name, transitions.Forall),
+                Hir.BoundUnionDecl { Transitions: { } transitions } union => (union.Name, transitions.Forall),
+                _ => (null, []),
+            };
+            if (owner is not null && blocks.Length > 0)
+                yield return (owner, blocks);
+        }
+    }
+
+    internal sealed record ValueJudgement(string OwnerName, ExampleBlock? Example, SourceLocation At)
+    {
+        public string? ExampleName => Example?.Name;
+    }
+
+    internal static IEnumerable<ValueJudgement> ValueJudgements(Hir.BoundModule module)
+    {
+        foreach (var record in module.DeclarationsOf<Hir.BoundRecordDecl>())
+        {
+            // The run judgement still reads the written record, its examples and its seed (#1651).
+            foreach (var example in record.Examples.Select(example => (ExampleBlock)example.Syntax))
+                if (Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(record.Syntax, module.Syntax, example.Assignments, module.Analysis))
+                    yield return new ValueJudgement(record.Name, example, example.Location);
+            if (record.Transitions?.Written.InitRecord is { Count: > 0 } seed && record.TypeParameters.Length == 0
+                && Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(record.Syntax, module.Syntax, seed, module.Analysis))
+                yield return new ValueJudgement(record.Name, null, seed[0].Location);
+        }
+    }
+
+    internal static IEnumerable<(Hir.BoundDecl Host, Hir.BoundTransitions Transitions)> TransitionDeclsWithVerify(Hir.BoundModule module)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            var transitions = declaration switch
+            {
+                Hir.BoundRecordDecl record => record.Transitions,
+                Hir.BoundUnionDecl union => union.Transitions,
+                _ => null,
+            };
+            if (transitions is { Verify.Length: > 0 })
+                yield return (declaration, transitions);
+        }
+    }
 
     internal static IEnumerable<ValueJudgement> ValueJudgements(ModuleDecl module, Func<ModuleAnalysis?> analysis)
     {

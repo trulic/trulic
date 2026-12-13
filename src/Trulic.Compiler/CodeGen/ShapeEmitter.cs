@@ -64,7 +64,6 @@ internal static class ShapeEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
-        // The wire form still reads the written fields (#1651).
         var converters = WireFormWriter.FieldConverters([name], typeParams, [.. fields.Select(WireFormWriter.WireField.Of)], parserRegistry);
         string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags, tagDecls)
             + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
@@ -126,8 +125,7 @@ internal static class ShapeEmitter
 
             if (parserRegistry is not null)
             {
-                // The boundary parsers still read the written record (#1651).
-                var parsers = ParserEmitter.EmitMembers(decl.Syntax, parserRegistry, genericParameterNames);
+                var parsers = ParserEmitter.EmitMembers(decl, parserRegistry, genericParameterNames);
                 if (parsers is not null)
                 {
                     writer.WriteLine();

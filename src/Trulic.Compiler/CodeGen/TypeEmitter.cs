@@ -43,9 +43,8 @@ public static class TypeEmitter
 
         writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
-        // The boundary parsers and the wire form still read the written alias (#1651).
-        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl.Written, parserRegistry) : null;
-        var converter = parsers is not null ? WireFormWriter.AliasConverter(decl.Written, parserRegistry) : null;
+        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
+        var converter = parsers is not null ? WireFormWriter.AliasConverter(decl, parserRegistry) : null;
         if (converter is { } wireForm)
             writer.WriteLine(wireForm.Attribute);
         var recheck = session.Expressions.EmitAliasRecheck(decl);

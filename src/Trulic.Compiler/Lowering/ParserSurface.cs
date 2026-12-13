@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Naming;
 
@@ -11,7 +10,8 @@ internal static class ParserSurface
     internal static BoundTypeDeclaration? ParserDeclarationOf(BoundType? type, ModuleAnalysis analysis)
     {
         var declaration = type is null ? null : analysis.DeclarationOf(type);
-        return declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl
+        return declaration?.Kind is TypeDeclarationKind.Alias or TypeDeclarationKind.Shape or TypeDeclarationKind.Entity
+            or TypeDeclarationKind.Union or TypeDeclarationKind.Enum
             ? declaration
             : null;
     }

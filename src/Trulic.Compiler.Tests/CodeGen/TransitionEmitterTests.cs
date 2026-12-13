@@ -18,10 +18,14 @@ public class TransitionEmitterTests
         // The governed union, as CSharpEmitter resolves it, so IsTerminal
         // reads the real graph.
         var stateType = decl.Fields.First(f => f.Name == decl.Transitions!.TargetField).Type.Name;
-        var stateUnion = module.Declarations.OfType<UnionDecl>().FirstOrDefault(u => u.Name == stateType);
-        var session = new CodeGenSession { Core = CoreLowerer.Lower(HirBinder.Bind(module, [module])) };
-        session.Common.SetTypeAnalysis(ModuleAnalysis.Build(module));
-        return session.Transitions.Emit(decl, EmitContext.Build([module]), stateUnion: stateUnion);
+        // The emitter called on its own keys its call records under no module name.
+        var unnamed = module with { Name = string.Empty };
+        var session = new CodeGenSession { Core = CoreLowerer.Lower(HirBinder.Bind(unnamed, [unnamed])) };
+        var analysis = ModuleAnalysis.Build(unnamed);
+        session.Common.SetTypeAnalysis(analysis);
+        return session.Transitions.Emit(
+            session.Declared<Trulic.Compiler.Hir.BoundShapeDecl>(decl.Name), EmitContext.Build([module]),
+            stateUnion: analysis.TypeDeclarationIn(unnamed.Name, stateType) is { Kind: TypeDeclarationKind.Union } union ? union : null);
     }
 
     private static void AssertEmittedEquals(string actual, [System.Runtime.CompilerServices.CallerMemberName] string name = "") =>
