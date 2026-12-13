@@ -310,7 +310,7 @@ public class SyntaxViewTests
     }
 
     // Sources for the constructs that the corpus does not hold.
-    private static IEnumerable<(string Name, string Source)> Constructs()
+    internal static IEnumerable<(string Name, string Source)> Constructs()
     {
         const string declarations = """
             module M
@@ -1080,7 +1080,7 @@ public class SyntaxViewTests
             node is null ? "null" : $"{node.GetType().Name} at {node.Location.Line}:{node.Location.Column} ({_map.NodeOf(node)?.Kind.ToString() ?? "unmapped"})";
     }
 
-    private static IEnumerable<AstNode> Reachable(AstNode root)
+    internal static IEnumerable<AstNode> Reachable(AstNode root)
     {
         var seen = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
         var stack = new Stack<AstNode>();
