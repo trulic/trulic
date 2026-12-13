@@ -2703,12 +2703,13 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>Keeps <paramref name="bound"/> as the type the written node <paramref name="written"/> binds to,
-    /// so binding the node again gives the same type.</summary>
+    /// so binding the node again gives the same type. The written scope is recorded before the type is
+    /// published, so a reader on another thread that finds the type also finds its scope.</summary>
     private BoundType Remember(TypeRef written, BoundType bound)
     {
-        _boundTypes[written] = bound;
         if (_typeScopes.TryGetValue(written, out var scope))
             BoundTypeWrittenScopes.Record(bound, scope);
+        _boundTypes[written] = bound;
         return bound;
     }
 
