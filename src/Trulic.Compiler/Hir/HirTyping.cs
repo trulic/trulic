@@ -5074,7 +5074,8 @@ internal sealed partial class HirTyping
             var record = type ?? _analysis.ConstructType(construct.Type);
             if (only is null) _typed.RecordType(construct.Type, record);
             var builds = _analysis.IsRecord(record);
-            var fields = _analysis.ConstructFields(construct.Type)
+            var constructSlots = _analysis.ConstructFieldSlots(construct.Type);
+            var fields = constructSlots?.Select(slot => slot.Field).ToList()
                 ?? (!construct.Type.Name.Contains('.') && construct.Type.TypeArgs.Count == 0
                     && typer.VariantOf(construct.Type.Name, type) is Symbol.Variant { Owner: var owner, Name: var variant }
                     && owner.TypeArguments.Count == 0
@@ -5100,8 +5101,10 @@ internal sealed partial class HirTyping
                 }
                 var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
                 var slot = name is null || type is null ? null : _analysis.MemberTypeOf(type, name);
-                if (slot is null && name is not null && fields?.FirstOrDefault(f => f.Name == name) is { } declared)
-                    slot = _analysis.BindType(declared.Type);
+                if (slot is null && name is not null)
+                    slot = constructSlots is not null
+                        ? constructSlots.FirstOrDefault(f => f.Field.Name == name).Type?.Bind(_analysis)
+                        : fields?.FirstOrDefault(f => f.Name == name) is { } declared ? _analysis.BindType(declared.Type) : null;
                 if (assignment.Path.Count > 1 && (builds ? record : PayloadCase(construct, type)) is { } holder)
                 {
                     typer._pathValues.Add(assignment.Value);

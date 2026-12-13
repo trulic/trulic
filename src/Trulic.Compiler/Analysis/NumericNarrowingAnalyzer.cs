@@ -1110,7 +1110,7 @@ public static class NumericNarrowingAnalyzer
                     else if (assignment.Path.Count == 1
                              && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field)
                     {
-                        if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(ctx.Symbols.ResolveType(baseName)?.Declaration),
+                        if (InstantiatedFieldSlot(assignment.Value, field.Type, TypeParamsOf(ctx.Symbols.ResolveType(baseName)?.Declaration),
                                 withAnalysis.Facts.TypeOf(with.Base), ctx) is { } instantiated)
                             CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{baseName}'");
                         else
@@ -1135,7 +1135,7 @@ public static class NumericNarrowingAnalyzer
                 var constructDeclaration = resolvedConstruct is null
                     ? null
                     : ctx.Analysis?.DeclarationOf(resolvedConstruct);
-                var declFields = ctx.Analysis?.ConstructFields(construct.Type);
+                var declFields = ctx.Analysis?.ConstructFieldSlots(construct.Type);
                 string? caseOwner = null;
                 var errorCase = false;
                 var literalsOnly = false;
@@ -1144,7 +1144,7 @@ public static class NumericNarrowingAnalyzer
                     && analysis.DeclarationOf(built)?.Declaration is (UnionDecl or ErrorDecl) and var builtDeclaration
                     && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
                 {
-                    declFields = payload;
+                    declFields = WrittenSlots(payload);
                     caseOwner = built.Name.Head;
                     errorCase = builtDeclaration is ErrorDecl;
                     literalsOnly = built.TypeArguments.Count > 0;
@@ -1167,22 +1167,22 @@ public static class NumericNarrowingAnalyzer
                     {
                         if (assignment.Path.Count != 1)
                             continue;
-                        var field = declFields.FirstOrDefault(f => f.Name == assignment.Path[0]);
-                        if (field is null)
+                        if (declFields.FirstOrDefault(f => f.Field.Name == assignment.Path[0])
+                            is not { Field: { } field, Type: var fieldType })
                             continue;
-                        if (literalsOnly || NamesAny(field.Type, caseParams))
+                        if (literalsOnly || NamesAny(fieldType, caseParams))
                             CheckPayloadLiterals(assignment.Value, ctx);
                         if (literalsOnly)
                             continue;
-                        if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(constructDeclaration?.Declaration),
+                        if (InstantiatedFieldSlot(assignment.Value, fieldType, TypeParamsOf(constructDeclaration?.Declaration),
                                 ctx.Analysis?.Facts.TypeOf(construct), ctx) is { } instantiated)
                         {
                             CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{fieldOwner}'");
                             continue;
                         }
-                        var meansTheSame = ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, field.Type.Name);
+                        var meansTheSame = ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, fieldType.Head);
                         if (!(errorCase && meansTheSame))
-                            CheckDeclaredSlot(assignment.Value, field.Type, meansTheSame, ctx,
+                            CheckDeclaredSlot(assignment.Value, fieldType, meansTheSame, ctx,
                                 $"field '{field.Name}' of '{fieldOwner}'");
                     }
                 }
@@ -1673,9 +1673,9 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static ScopeType? InstantiatedFieldSlot(
-        AstNode value, FieldDecl field, IReadOnlyList<string> typeParams, BoundType? instance, Context ctx)
+        AstNode value, ScopeType fieldType, IReadOnlyList<string> typeParams, BoundType? instance, Context ctx)
     {
-        if (!NamesAny(field.Type, typeParams) || ctx.Analysis is not { } analysis)
+        if (!NamesAny(fieldType, typeParams) || ctx.Analysis is not { } analysis)
             return null;
         if ((analysis.Facts.MisfitSlotAt(value) ?? analysis.Facts.SlotAt(value)) is { } slot
             && !NamesAny(slot, typeParams))
@@ -1685,10 +1685,10 @@ public static class NumericNarrowingAnalyzer
         var arguments = new Dictionary<string, BoundType>(StringComparer.Ordinal);
         for (var i = 0; i < typeParams.Count; i++)
             arguments[typeParams[i]] = instance.TypeArguments[i];
-        if (analysis.BindType(field.Type) is { } declared)
+        if (fieldType.Bind(analysis) is { } declared)
             return Substituted(declared, arguments);
-        // Temporary (#1651): a field type that does not bind is read by its spelling.
-        return SpelledSubstituted(field.Type, arguments);
+        // Temporary (#1651): a written field type that does not bind is read by its spelling.
+        return fieldType is ScopeType.Written { Type: var written } ? ScopeType.Of(SpelledSubstituted(written, arguments)) : null;
 
         // The written field type with each type parameter it names by itself read as the instance's argument.
         static BoundType Substituted(BoundType type, Dictionary<string, BoundType> arguments) =>

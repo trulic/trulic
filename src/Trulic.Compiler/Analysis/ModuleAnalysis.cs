@@ -1412,17 +1412,11 @@ internal sealed class ModuleAnalysis
         return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring, _module);
     }
 
-    /// <summary>The fields a construct spelled <paramref name="written"/> assigns. A field whose type the
-    /// construct's type arguments instantiate carries a type node spelled as the instance, which
-    /// <see cref="ConstructFieldSlots"/> gives bound.</summary>
+    /// <summary>The fields a construct spelled <paramref name="written"/> assigns, as declared. A reader that binds
+    /// a field's type takes <see cref="ConstructFieldSlots"/>, which gives the type the construct's type arguments
+    /// instantiate.</summary>
     public IReadOnlyList<FieldDecl>? ConstructFields(TypeRef written) =>
-        ConstructFieldSlots(written)?.Select(slot => slot.Type switch
-        {
-            Binding.ScopeType.Bound { Type: var member } =>
-                // Temporary (#1651): FieldDecl still holds a type node.
-                slot.Field with { Type = member.Name.SpelledAt(member.Location) },
-            _ => slot.Field,
-        }).ToList();
+        ConstructFieldSlots(written)?.Select(slot => slot.Field).ToList();
 
     /// <summary>The names of the fields a construct of <paramref name="type"/> assigns, as
     /// <see cref="ConstructFields"/> lists them for its spelling.</summary>
@@ -1453,8 +1447,9 @@ internal sealed class ModuleAnalysis
             EntityDecl entity => entity.Fields,
             _ => null,
         };
+        // The written node stands for the field while it binds to the instance itself.
         return fields?.Select(field => (field, MemberTypeOf(bound, field.Name) is { } member
-                && !member.Name.Equals(TypeName.Of(field.Type))
+                && !(BindType(field.Type) is { } declared && SameType(member, declared))
             ? Binding.ScopeType.Of(member)
             : Binding.ScopeType.Of(field.Type))).ToList();
     }
@@ -2634,28 +2629,34 @@ internal sealed class ModuleAnalysis
     public bool VisibleUnionDeclaresVariant(string unionName, string variantName) =>
         _ownerPositionalFieldTypes.ContainsKey((unionName, variantName));
 
-    public string BaseTypeName(TypeRef type, int maxDepth = 32)
+    public string BaseTypeName(TypeRef type, int maxDepth = 32) => BaseTypeName(type.Name, ScopeOf(type), maxDepth);
+
+    private string BaseTypeName(string head, ModuleDecl scope, int maxDepth = 32)
     {
-        var current = type;
-        var scope = ScopeOf(type);
+        var current = head;
         for (var i = 0; i < maxDepth; i++)
         {
-            var declaring = VariantDomains.TypeDeclaringModule(scope, current.Name, _moduleLookup);
+            var declaring = VariantDomains.TypeDeclaringModule(scope, current, _moduleLookup);
             var alias = declaring?.Declarations.OfType<TypeAliasDecl>()
-                .FirstOrDefault(candidate => string.Equals(candidate.Name, current.Name, StringComparison.Ordinal));
-            if (alias is null) return current.Name;
-            current = alias.BaseType;
+                .FirstOrDefault(candidate => string.Equals(candidate.Name, current, StringComparison.Ordinal));
+            if (alias is null) return current;
+            current = alias.BaseType.Name;
             scope = declaring!;
         }
-        return current.Name;
+        return current;
     }
 
     public string BaseTypeName(string typeName, int maxDepth = 32) =>
         BaseTypeName(TypeRef.Simple(typeName), maxDepth);
 
-    /// <summary>The spelling of the head <paramref name="type"/> rests on once every alias layer is left.</summary>
+    /// <summary>The spelling of the head <paramref name="type"/> rests on once every alias layer is left, read by
+    /// spelling as <see cref="BaseTypeName(TypeRef, int)"/> reads it.</summary>
+    /// <remarks>Known bug, kept on purpose so behavior does not change (#1651): this re-resolves the head's spelling by
+    /// name, in the module the type was written in or, for a type the compiler made, in this module, instead of
+    /// following the type's own alias chain. A made type whose spelling names another type here, such as an imported
+    /// alias's base shadowed by a local alias, reads that other type. To be fixed separately.</remarks>
     public string BaseTypeName(BoundType type) =>
-        ResolveBaseType(type) is { } resolved ? resolved.Base.Name.Head : type.Name.Head;
+        BaseTypeName(type.Name.Head, BoundTypeWrittenScopes.Of(type) ?? _module);
 
     public string BaseTypeName(Binding.ScopeType type) => type switch
     {
@@ -2706,6 +2707,8 @@ internal sealed class ModuleAnalysis
     private BoundType Remember(TypeRef written, BoundType bound)
     {
         _boundTypes[written] = bound;
+        if (_typeScopes.TryGetValue(written, out var scope))
+            BoundTypeWrittenScopes.Record(bound, scope);
         return bound;
     }
 

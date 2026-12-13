@@ -37,6 +37,7 @@ internal sealed record BoundType
         Identity = original.Identity;
         TypeArguments = original.TypeArguments;
         BoundTypeOrigins.Copy(original, this);
+        BoundTypeWrittenScopes.Copy(original, this);
     }
 
     public TypeName Name { get; }
@@ -74,7 +75,12 @@ internal sealed record BoundType
 
     /// <summary>This type, spelled and placed the same, over <paramref name="typeArguments"/>, which spell as its
     /// own arguments do. It keeps no origin of this type.</summary>
-    internal BoundType Over(IReadOnlyList<BoundType> typeArguments) => new(Name, Location, Identity, typeArguments);
+    internal BoundType Over(IReadOnlyList<BoundType> typeArguments)
+    {
+        var fresh = new BoundType(Name, Location, Identity, typeArguments);
+        BoundTypeWrittenScopes.Copy(this, fresh);
+        return fresh;
+    }
 }
 
 internal sealed record ResolvedBoundType(
