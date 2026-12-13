@@ -82,6 +82,10 @@ internal sealed record BoundUnionDecl(
     BoundTransitions? Transitions) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
     public UnionDecl Written => (UnionDecl)Syntax;
+
+    /// <summary>Whether the union emits as a status column: a closed set of field-less cases that a <c>transitions</c>
+    /// block moves, its own or, when <paramref name="governedByAShape"/>, a record's.</summary>
+    public bool IsStatusColumn(bool governedByAShape) => TransitionOwnership.IsStatusColumn(Written, governedByAShape);
 }
 
 internal sealed record BoundErrorDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundVariant> Variants)
@@ -234,6 +238,9 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
 
     /// <summary>The rejection is written as a construction, <c>Owner.Kind { … }</c>.</summary>
     public bool RejectsConstruction => Written.RejectsExpr is ConstructExpr;
+
+    /// <summary>The rejection is written as a call, <c>Owner.Kind("…")</c>.</summary>
+    public bool RejectsCall => Written.RejectsExpr is CallExpr;
 
     /// <summary>The kind the check rejects with: the last name its <c>rejects</c> names.</summary>
     public string Kind => TransitionGraph.ResolveVariantName(Written.RejectsExpr);
@@ -432,6 +439,10 @@ internal sealed record BoundTransitions(
 {
     public TransitionsBlock Written => (TransitionsBlock)Syntax;
 
+    /// <summary>Whether the block lowers to an <c>Initial</c> record its <c>init</c> seeds, for an owner with
+    /// <paramref name="typeParams"/>.</summary>
+    public bool GeneratesInitial(IReadOnlyList<string> typeParams) => TransitionOwnership.GeneratesInitial(Written, typeParams);
+
     /// <summary>The capabilities the block's rows may supply: its own and, for a decorating block, those of the block
     /// it decorates. <see cref="Capabilities"/> holds only the ones written.</summary>
     public ImmutableArray<string> CapabilitiesInForce { get; init; } = [];
@@ -596,4 +607,9 @@ internal sealed record BoundHandlesGroup(AstNode Syntax, BoundTypeRef Union, Imm
     public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.FactError((HandlesGroup)Syntax, analysis);
 }
 
-internal sealed record BoundImport(AstNode Syntax, string Module, string? Alias, ImmutableArray<string> Types) : BoundNode(Syntax);
+internal sealed record BoundImport(AstNode Syntax, string Module, string? Alias, ImmutableArray<string> Types) : BoundNode(Syntax)
+{
+    /// <summary>The spellings a qualified name of the imported module starts with: its path, its alias and its last
+    /// segment, each once.</summary>
+    public IReadOnlyList<string> Qualifiers => ImportBindings.QualifiersOf((ImportDecl)Syntax);
+}

@@ -44,7 +44,7 @@ public static class UnionEmitter
         var declared = new List<string> { "Variants" };
         if (parserRegistry is not null)
             declared.AddRange(ReservedMemberNames.ParserMemberNames);
-        if (decl.Transitions is { } block && Analysis.TransitionOwnership.GeneratesCommands(block.Written, decl.TypeParameters))
+        if (decl.Transitions is { } block && block.GeneratesCommands(decl.TypeParameters))
             declared.AddRange(ReservedMemberNames.CommandReservedNames);
         var members = new List<string>();
         if (parsers is not null)
@@ -451,7 +451,7 @@ public static class UnionEmitter
                             WriteRendered(writer, (sb, indent) =>
                                 CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent, hides: Hides, attributes: Attributes));
                             foreach (var field in variant.Fields.Where(f => Hides(f.Name)
-                                         && CommonEmitter.NormalizeInstantExpr(f.Type.Written, f.Name) is null))
+                                         && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
                                 writer.WriteLine($"{Attributes(field)}public new {session.Common.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
                             var variantFields = variant.Fields.Select(f => f.Name).ToList();
                             var members = variant.Fields.Select(f => (f.Name, session.Common.ResolveType(f.Type))).ToList();

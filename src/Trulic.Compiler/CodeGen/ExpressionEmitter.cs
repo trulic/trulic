@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
@@ -137,16 +136,6 @@ internal sealed partial class ExpressionEmitSession
         _typeAnalysis is not null && type.Type is { } bound && _typeAnalysis.ResolveBaseType(bound) is { } resolved
             ? Common.SpellBoundType(resolved.Base, BoundTypeNamespace)
             : Common.ResolveType(type);
-
-    internal string ResolveBaseType(TypeRef type)
-    {
-        if (_typeAnalysis?.BindType(type) is { } bound
-            && _typeAnalysis.ResolveBaseType(bound) is { } resolved)
-        {
-            return Common.SpellBoundType(resolved.Base, BoundTypeNamespace);
-        }
-        return Common.ResolveType(type);
-    }
 
     internal const string UntypedFragment = "var";
 
@@ -300,7 +289,7 @@ internal sealed partial class ExpressionEmitSession
     private string EmitTextProjection(string receiver, Analysis.BoundType? receiverType)
     {
         var method = receiverType is not null
-                     && _typeAnalysis?.ResolvedDeclarationOf(receiverType)?.Declaration is EnumDecl
+                     && _typeAnalysis?.ResolvedDeclarationOf(receiverType)?.Kind == Analysis.TypeDeclarationKind.Enum
             ? "OfEnum"
             : "Of";
         return method == "OfEnum"
@@ -529,52 +518,59 @@ internal sealed partial class ExpressionEmitSession
         var held = $"__instance{depth}";
         var from = Common.SpellBoundType(source, BoundTypeNamespace);
         var to = Common.SpellBoundType(target, BoundTypeNamespace);
-        string? Fields(string receiver, IReadOnlyList<FieldDecl> fields, Func<FieldDecl, Analysis.BoundType, Analysis.BoundType?> typeAt, bool named)
+        string? Fields(
+            string receiver, IReadOnlyList<string> names, Func<int, Analysis.BoundType, Analysis.BoundType?> typeAt, bool named)
         {
-            var parts = new List<string>(fields.Count);
-            foreach (var field in fields)
+            var parts = new List<string>(names.Count);
+            for (var i = 0; i < names.Count; i++)
             {
-                if (typeAt(field, source) is not { } from
-                    || typeAt(field, target) is not { } at
-                    || ConvertContainerValue($"{receiver}.{field.Name}", from, at, analysis, depth + 1, converting) is not { } part)
+                if (typeAt(i, source) is not { } from
+                    || typeAt(i, target) is not { } at
+                    || ConvertContainerValue($"{receiver}.{names[i]}", from, at, analysis, depth + 1, converting) is not { } part)
                     return null;
-                parts.Add(named ? $"{field.Name}: {part}" : part);
+                parts.Add(named ? $"{names[i]}: {part}" : part);
             }
             return string.Join(", ", parts);
         }
-        var declaration = analysis.DeclarationOf(target)?.Declaration;
-        if (declaration is ShapeDecl or EntityDecl)
+        var declaration = analysis.DeclarationOf(target);
+        if (declaration is { IsRecord: true })
         {
-            var recordFields = declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)declaration).Fields;
-            var fields = Fields(held, recordFields, (field, instance) => analysis.MemberTypeOf(instance, field.Name), named: true);
+            var recordFields = declaration.FieldNames;
+            var fields = Fields(held, recordFields, (i, instance) => analysis.MemberTypeOf(instance, recordFields[i]), named: true);
             return fields is null ? null : $"(({value}) switch {{ {from} {held} => new {to}({fields}) }})";
         }
-        if (declaration is not UnionDecl union)
+        if (declaration is not { Kind: Analysis.TypeDeclarationKind.Union } union)
             return null;
-        string? Payload(string receiver, UnionVariant variant) =>
-            Fields(receiver, variant.Fields, (field, instance) => analysis.BindType(field.Type) is { } declared
-                ? analysis.Instantiated(declared, instance) : null, named: false);
-        if (union.TypeCases.Count > 0)
+        var cases = union.CaseNames;
+        bool Bare(string caseName) => union.CaseFieldNames(caseName)!.Count == 0;
+        string? Payload(string receiver, string caseName)
         {
+            var payload = analysis.CaseFieldsOf(union, caseName)!;
+            return Fields(receiver, [.. payload.Select(field => field.Name)], (i, instance) => payload[i].Type is { } declared
+                ? analysis.Instantiated(declared, instance) : null, named: false);
+        }
+        if (union.TypeCaseCount > 0)
+        {
+            var typeCases = analysis.TypeCaseTypesOf(union);
             var chain = $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}()";
-            for (var i = union.Variants.Count - 1; i >= 0; i--)
+            for (var i = cases.Count - 1; i >= 0; i--)
             {
-                var variant = union.Variants[i];
-                var record = $"{from}.{ReservedMemberNames.InlineVariantsHolder}.{variant.Name}";
+                var variant = cases[i];
+                var record = $"{from}.{ReservedMemberNames.InlineVariantsHolder}.{variant}";
                 var item = $"__variant{depth}_{i}";
-                if (variant.Fields.Count == 0)
+                if (Bare(variant))
                 {
-                    chain = $"{held}.TryGet(out {record} _) ? {to}.{variant.Name} : {chain}";
+                    chain = $"{held}.TryGet(out {record} _) ? {to}.{variant} : {chain}";
                     continue;
                 }
                 if (Payload(item, variant) is not { } payload)
                     return null;
-                chain = $"{held}.TryGet(out {record} {item}) ? {to}.{variant.Name}({payload}) : {chain}";
+                chain = $"{held}.TryGet(out {record} {item}) ? {to}.{variant}({payload}) : {chain}";
             }
-            for (var i = union.TypeCases.Count - 1; i >= 0; i--)
+            for (var i = typeCases.Count - 1; i >= 0; i--)
             {
                 var item = $"__case{depth}_{i}";
-                if (analysis.BindType(union.TypeCases[i]) is not { } declared
+                if (typeCases[i] is not { } declared
                     || analysis.Instantiated(declared, source) is not { } fromCase
                     || analysis.Instantiated(declared, target) is not { } toCase
                     || ConvertContainerValue(item, fromCase, toCase, analysis, depth + 1, converting) is not { } entered)
@@ -583,18 +579,18 @@ internal sealed partial class ExpressionEmitSession
             }
             return $"(({value}) switch {{ {from} {held} => {chain} }})";
         }
-        var arms = new List<string>(union.Variants.Count + 1);
-        foreach (var variant in union.Variants)
+        var arms = new List<string>(cases.Count + 1);
+        foreach (var variant in cases)
         {
-            var record = $"{from}.{ReservedMemberNames.InlineVariantsHolder}.{variant.Name}";
-            if (variant.Fields.Count == 0)
+            var record = $"{from}.{ReservedMemberNames.InlineVariantsHolder}.{variant}";
+            if (Bare(variant))
             {
-                arms.Add($"{record} => {to}.{variant.Name}");
+                arms.Add($"{record} => {to}.{variant}");
                 continue;
             }
             if (Payload(held, variant) is not { } payload)
                 return null;
-            arms.Add($"{record} {held} => {to}.{variant.Name}({payload})");
+            arms.Add($"{record} {held} => {to}.{variant}({payload})");
         }
         arms.Add($"_ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}()");
         return $"(({value}) switch {{ {string.Join(", ", arms)} }})";
@@ -801,9 +797,6 @@ internal sealed partial class ExpressionEmitSession
         return (union, domain);
     }
 
-    internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
-        union.TypeCases.Count > 0 ? $"{{ Value: {casePattern} }}" : casePattern;
-
     internal static string TypeUnionValuePattern(Analysis.BoundTypeDeclaration union, string casePattern) =>
         union.TypeCaseCount > 0 ? $"{{ Value: {casePattern} }}" : casePattern;
 
@@ -835,10 +828,10 @@ internal sealed partial class ExpressionEmitSession
             || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } domain
             || analysis.CaseTypeOf(
                 resolved, domain.CaseName(caseName), analysis.VariantInjectionScope()) is not { } caseType
-            || analysis.ResolvedDeclarationOf(resolved)?.Declaration is not UnionDecl declaration)
+            || analysis.ResolvedDeclarationOf(resolved) is not { Kind: Analysis.TypeDeclarationKind.Union } declaration)
             return null;
         var held = $"{Common.SpellBoundType(caseType, BoundTypeNamespace)} {binder}";
-        return declaration.TypeCases.Count > 0
+        return declaration.TypeCaseCount > 0
             ? $"{Common.SpellBoundType(resolved, BoundTypeNamespace)} {TypeUnionValuePattern(declaration, held)}"
             : held;
     }

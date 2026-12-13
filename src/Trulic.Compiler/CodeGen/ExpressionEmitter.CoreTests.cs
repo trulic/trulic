@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
@@ -206,7 +205,7 @@ internal sealed partial class ExpressionEmitSession
 
         /// <summary>The value a union with a type case wraps; any other value as it is.</summary>
         private Held WrapperValue(Held value) =>
-            value.Type is { } type && emitter._typeAnalysis?.ResolvedDeclarationOf(type)?.Declaration is UnionDecl { TypeCases.Count: > 0 }
+            value.Type is { } type && emitter._typeAnalysis?.ResolvedDeclarationOf(type)?.TypeCaseCount > 0
                 ? new Held($"{value.Code}.Value", null)
                 : value;
     }
@@ -237,7 +236,7 @@ internal sealed partial class ExpressionEmitSession
     {
         if (member == "Value" && receiver.Type is { } aliasType
             && _typeAnalysis?.ResolveBaseType(aliasType) is { AliasHops: > 0 } alias
-            && _typeAnalysis.ResolvedDeclarationOf(alias.Base)?.Declaration is not (ShapeDecl or EntityDecl))
+            && _typeAnalysis.ResolvedDeclarationOf(alias.Base)?.IsRecord != true)
             return new Held($"({receiver.Code}).Value", memberType);
         var below = BelowAliases(receiver);
         if (below.Type is { } scalar && _typeAnalysis is { } analysis && ScalarMemberPatterns.ScalarOf(scalar, analysis) is not null)

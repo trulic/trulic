@@ -1468,6 +1468,44 @@ internal sealed class ModuleAnalysis
     public string? CallReturnTypeName(AstNode target) =>
         CallReturnTypeRef(target) is { TypeArgs.Count: 0 } type ? type.Name : null;
 
+    /// <summary>The number of alias layers between <paramref name="type"/> and the <c>String</c> it rests on; null when
+    /// it rests on no <c>String</c>.</summary>
+    internal int? StringAliasHops(Hir.BoundTypeRef type) => StringAliasHops(type.Written);
+
+    /// <summary>The type <paramref name="type"/> names: the type the binder gave it, else the type its written node names
+    /// where it is written.</summary>
+    internal BoundType? TypeNamedBy(Hir.BoundTypeRef type) => type.Type ?? BindType(type.Written);
+
+    /// <summary>The type of each parameter of <paramref name="function"/>, in order, bound where it is written.</summary>
+    internal IReadOnlyList<BoundType?> ParameterTypesOf(DeclaredFunction function) =>
+        [.. function.Declaration.Params.Select(parameter => BindType(parameter.Type))];
+
+    /// <summary>The fields of the case <paramref name="caseName"/> of the union or error <paramref name="declaration"/>, in
+    /// declaration order, each with the type its written type binds to; null when it has no such case.</summary>
+    internal IReadOnlyList<(string Name, BoundType? Type)>? CaseFieldsOf(BoundTypeDeclaration declaration, string caseName) =>
+        (declaration.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        })?.FirstOrDefault(variant => string.Equals(variant.Name, caseName, StringComparison.Ordinal)) is { } found
+            ? [.. found.Fields.Select(field => (field.Name, BindType(field.Type)))]
+            : null;
+
+    /// <summary>The type each type case of the union <paramref name="declaration"/> binds to, in declaration order; empty
+    /// for any other declaration.</summary>
+    internal IReadOnlyList<BoundType?> TypeCaseTypesOf(BoundTypeDeclaration declaration) =>
+        declaration.Declaration is UnionDecl union ? [.. union.TypeCases.Select(BindType)] : [];
+
+    /// <summary>The fields of the trait <paramref name="name"/> that the first module this analysis reads declares, by
+    /// name, each with its written type and the type that binds to where it is written; null when no module declares
+    /// that trait.</summary>
+    internal IReadOnlyDictionary<string, Hir.BoundTypeRef>? TraitFieldTypes(string name) =>
+        (BuiltOver.Count > 0 ? BuiltOver : [Module]).SelectMany(module => module.Declarations).OfType<TraitDecl>()
+            .FirstOrDefault(trait => string.Equals(trait.Name, name, StringComparison.Ordinal)) is { } found
+            ? found.Fields.ToDictionary(field => field.Name, field => new Hir.BoundTypeRef(field.Type, BindType(field.Type)))
+            : null;
+
     internal int? StringAliasHops(TypeRef type) =>
         BindType(type) is { } bound
         && ResolveBaseType(bound) is { Base.Identity: BoundTypeIdentity.BuiltIn { Name: "String" } } resolved

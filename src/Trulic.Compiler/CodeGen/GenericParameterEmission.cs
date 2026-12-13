@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -12,14 +11,6 @@ internal static class GenericParameterEmission
     internal static IReadOnlyDictionary<string, string> For(Hir.BoundRecordDecl decl, bool emitsParsers) =>
         Allocate(decl.TypeParameters, [.. decl.Fields.Select(field => field.Name)], [.. decl.Examples.Select(example => example.Name)],
             decl.Checks.Length > 0, emitsParsers);
-
-    internal static IReadOnlyDictionary<string, string> For(ShapeDecl decl, bool emitsParsers) =>
-        Allocate(decl.TypeParams, [.. decl.Fields.Select(field => field.Name)], [.. decl.Examples.Select(example => example.Name)],
-            decl.Checks.Count > 0, emitsParsers);
-
-    internal static IReadOnlyDictionary<string, string> For(EntityDecl decl, bool emitsParsers) =>
-        Allocate(decl.TypeParams, [.. decl.Fields.Select(field => field.Name)], [.. decl.Examples.Select(example => example.Name)],
-            decl.Checks.Count > 0, emitsParsers);
 
     internal static string TypeParameterList(
         IReadOnlyList<string> sourceNames,

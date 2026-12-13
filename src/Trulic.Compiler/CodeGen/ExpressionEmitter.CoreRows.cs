@@ -52,7 +52,7 @@ internal sealed partial class ExpressionEmitSession
     /// read from the run.</summary>
     private string RowCallValue(CoreCall call, BoundDeclarationSymbol target)
     {
-        var parameters = FunctionDeclOf(target)?.Params.Count ?? call.Arguments.Length;
+        var parameters = FunctionOf(target)?.ParameterCount ?? call.Arguments.Length;
         var arguments = call.Arguments.Take(parameters).Select(Value).ToList();
         var stated = call.Arguments.Skip(parameters).ToList();
         var written = $"{FunctionTarget(target.Module, target.Name)}({string.Join(", ", arguments.Concat(RowCapabilities(target, stated, out var opened)))})";
@@ -71,7 +71,7 @@ internal sealed partial class ExpressionEmitSession
         BoundDeclarationSymbol target, IReadOnlyList<CoreExpr> stated, out List<(string Collation, string Name)> opened)
     {
         opened = [];
-        var capabilities = FunctionDeclOf(target)?.Capabilities ?? [];
+        var capabilities = FunctionOf(target)?.Capabilities ?? [];
         var arguments = new List<string>();
         for (var i = 0; i < capabilities.Count; i++)
         {

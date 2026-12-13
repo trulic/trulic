@@ -48,7 +48,7 @@ public static class TypeEmitter
         if (converter is { } wireForm)
             writer.WriteLine(wireForm.Attribute);
         var recheck = session.Expressions.EmitAliasRecheck(decl);
-        var stringHops = session.Expressions.StringAliasHops(decl.Base.Written);
+        var stringHops = session.Expressions.StringAliasHops(decl.Base);
         writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
             + (recheck.Length > 0 ? $", {ExpressionEmitSession.RecheckedInterface}" : "")
             + (stringHops is not null ? $", {EmittedTypeNames.IStringAlias}" : ""));
@@ -132,7 +132,7 @@ public static class TypeEmitter
         check.Declared.InlineVariant is { } variant
             ? $"{(session.Common.MemberHides(name) ? session.Expressions.QualifiedInEmittingModule(name) : name)}"
               + $".{CSharpSpelling.EscapeCSharpIdentifier(variant)}"
-            : session.Expressions.OwnedAliasRejectionWithMessage(check.Declared.Rejects.Syntax) ?? owner.Rejection(check);
+            : session.Expressions.OwnedAliasRejectionWithMessage(check.Declared) ?? owner.Rejection(check);
 
     private static string? WriteRejectionTypes(CodeGenSession session, IndentedCodeWriter writer, CheckOwnerEmitter owner)
     {
@@ -234,7 +234,7 @@ public static class TypeEmitter
 
     /// <summary>Normalizes the parameter <c>value</c> as the struct stores it, so the checks see that value.</summary>
     private static void WriteValueNormalization(IndentedCodeWriter writer, BoundTypeAliasDecl decl) =>
-        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization([("value", decl.Base.Written)], writer.CurrentIndent));
+        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization([("value", decl.Base)], writer.CurrentIndent));
 
     private static void WriteCreateMethod(
         CodeGenSession session,
@@ -321,7 +321,7 @@ public static class TypeEmitter
 
     private static void WriteValueMember(IndentedCodeWriter writer, BoundTypeAliasDecl decl, string name, string baseType, bool boxValue)
     {
-        var normalized = CommonEmitter.NormalizeInstantExpr(decl.Base.Written, "value") ?? "value";
+        var normalized = CommonEmitter.NormalizeInstantExpr(decl.Base, "value") ?? "value";
         var checkedValue = decl.Checks.Length == 0
             ? normalized
             : "Checked(value).__value";

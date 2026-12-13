@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -26,21 +25,19 @@ internal static class ShapeEmitter
                     && string.Equals(field.Type.Head, field.Name, StringComparison.Ordinal)))
                 .Select(field => field.Name));
 
-    internal static string Emit(BoundShapeDecl decl, IReadOnlyList<TraitDecl>? traits, IReadOnlyDictionary<string, TagDecl>? tagDecls, ParserEmitter.Registry? parserRegistry, IReadOnlyDictionary<string, string>? docCrefs, EmitContext? context, IReadOnlyDictionary<string, string>? genericParameterNames, string? nestedMembers, Func<BoundCheck, string?>? rejectionIdentity, CodeGenSession session) =>
+    internal static string Emit(BoundShapeDecl decl, ParserEmitter.Registry? parserRegistry, IReadOnlyDictionary<string, string>? docCrefs, EmitContext context, IReadOnlyDictionary<string, string>? genericParameterNames, string? nestedMembers, Func<BoundCheck, string?>? rejectionIdentity, CodeGenSession session) =>
         EmitRecord(
-            decl, identityFields: null, traits, tagDecls, parserRegistry, docCrefs, context, genericParameterNames,
+            decl, identityFields: null, parserRegistry, docCrefs, context, genericParameterNames,
             nestedMembers, rejectionIdentity, session);
 
-    /// <remarks>A trait the record implements is read from its written declaration, which may be another module's
-    /// (#1651).</remarks>
+    /// <remarks>The fields of a trait the record implements, which may be another module's, come from
+    /// <see cref="Analysis.ModuleAnalysis.TraitFieldTypes"/>.</remarks>
     internal static string EmitRecord(
         BoundRecordDecl decl,
         IReadOnlyList<string>? identityFields,
-        IReadOnlyList<TraitDecl>? traits,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls,
         ParserEmitter.Registry? parserRegistry,
         IReadOnlyDictionary<string, string>? docCrefs,
-        EmitContext? context,
+        EmitContext context,
         IReadOnlyDictionary<string, string>? genericParameterNames,
         string? nestedMembers,
         Func<BoundCheck, string?>? rejectionIdentity,
@@ -52,11 +49,6 @@ internal static class ShapeEmitter
         var fields = decl.Fields;
         var checks = decl.Checks;
         var isEntity = identityFields is not null;
-        context ??= new EmitContext(
-            traits is null
-                ? new HashSet<string>(StringComparer.Ordinal)
-                : new HashSet<string>(traits.Select(t => t.Name), StringComparer.Ordinal),
-            tagDecls ?? new Dictionary<string, TagDecl>());
         var writer = new IndentedCodeWriter();
         genericParameterNames ??= GenericParameterEmission.For(decl, parserRegistry is not null);
         using var typeParameters = session.Common.EmittingTypeParameters(name, genericParameterNames);
@@ -65,7 +57,7 @@ internal static class ShapeEmitter
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
         var converters = WireFormWriter.FieldConverters([name], typeParams, [.. fields.Select(WireFormWriter.WireField.Of)], parserRegistry);
-        string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags, tagDecls)
+        string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags, context.TagDecls)
             + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
         var positionalAttrs = !isEntity || identityFields!.Count > 0;
         var paramList = string.Join(",\n    ",
@@ -99,11 +91,11 @@ internal static class ShapeEmitter
                 WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", members, derived: false));
                 WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
                 WriteComparison(writer, name + typeParamStr, members);
-                WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, traits, context, SubstituteTypeParameter);
+                WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
             }
             else
             {
-                WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, traits, context, SubstituteTypeParameter);
+                WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
                 if (identityFields!.Count > 0)
                 {
                     WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
@@ -260,19 +252,15 @@ internal static class ShapeEmitter
     private static void WriteAliasedTraitFields(
         CodeGenSession session,
         IndentedCodeWriter writer, ImmutableArray<BoundImplementation> implementBlocks, ImmutableArray<BoundTypeRef> traitImpls,
-        IReadOnlyList<TraitDecl>? traits, EmitContext context, Func<string, string?> substituteTypeParameter)
+        EmitContext context, Func<string, string?> substituteTypeParameter)
     {
-        if (traits is null || implementBlocks.Length == 0)
+        if (session.Common.TypeAnalysis is not { } analysis || implementBlocks.Length == 0)
             return;
-
-        var traitLookup = traits.ToDictionary(t => t.Name);
 
         foreach (var impl in implementBlocks)
         {
-            if (!traitLookup.TryGetValue(impl.Trait, out var trait))
+            if (analysis.TraitFieldTypes(impl.Trait) is not { } traitFieldTypes)
                 continue;
-
-            var traitFieldTypes = trait.Fields.ToDictionary(f => f.Name, f => f.Type);
 
             foreach (var mapping in impl.Mappings)
             {

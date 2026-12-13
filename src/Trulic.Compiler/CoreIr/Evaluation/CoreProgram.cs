@@ -171,7 +171,7 @@ internal sealed class CoreProgram
                 ? Hir.HirBinder.BindOver(module, analysis)
                 : Hir.HirBinder.Bind(module, modules);
             var core = CoreLowerer.Lower(bound);
-            lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(module, config), modulePaths[lowered.Count])
+            lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(bound, config), modulePaths[lowered.Count])
             {
                 Emits = IntentInferrer.InferEmits(module, modules, lookup),
             });

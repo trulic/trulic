@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -14,7 +13,7 @@ internal sealed partial class ExpressionEmitSession
 {
     internal ModuleAnalysis? TypeAnalysis => _typeAnalysis;
 
-    internal int? StringAliasHops(TypeRef type) => _typeAnalysis?.StringAliasHops(type);
+    internal int? StringAliasHops(Hir.BoundTypeRef type) => _typeAnalysis?.StringAliasHops(type);
 
     internal bool CarriesChecks(BoundType type, bool typeParametersCarry = false) =>
         _typeAnalysis is { } analysis
@@ -29,17 +28,6 @@ internal sealed partial class ExpressionEmitSession
         _typeAnalysis is { } analysis
         && CheckCarriers.Carries(type, analysis, typeParametersCarry: true, new HashSet<string>(StringComparer.Ordinal),
             static (_, _) => false);
-
-    internal bool DeclarationVerifies(string module, AstNode declaration) =>
-        OpenInstance(module, declaration) is { } open && CarriesChecks(open, typeParametersCarry: true);
-
-    private static BoundType? OpenInstance(string module, AstNode declaration) => declaration switch
-    {
-        ShapeDecl shape => OpenInstance(module, shape.Name, shape.TypeParams),
-        EntityDecl entity => OpenInstance(module, entity.Name, entity.TypeParams),
-        UnionDecl union => OpenInstance(module, union.Name, union.TypeParams),
-        _ => null,
-    };
 
     private static BoundType? OpenInstance(string module, Hir.BoundDecl declaration) => declaration switch
     {
@@ -247,7 +235,7 @@ internal sealed partial class ExpressionEmitSession
     internal string EmitAliasRecheck(Hir.BoundTypeAliasDecl alias)
     {
         if (_typeAnalysis is not { } analysis
-            || analysis.BindType(TypeRef.Simple(alias.Name)) is not { } type
+            || analysis.BindTypeNamed(alias.Name) is not { } type
             || analysis.ResolveBaseType(type) is not { AliasHops: > 0 } resolved
             || !CarriesChecks(type))
             return string.Empty;
@@ -275,17 +263,6 @@ internal sealed partial class ExpressionEmitSession
         var checkedParams = new List<(Hir.BoundParameter, BoundType)>();
         foreach (var parameter in parameters)
             if (parameter.Type.Type is { } type && CarriesChecks(type))
-                checkedParams.Add((parameter, type));
-        return checkedParams;
-    }
-
-    internal IReadOnlyList<(ParamDecl Param, BoundType Type)> EntryCheckedParams(IReadOnlyList<ParamDecl> parameters)
-    {
-        if (_typeAnalysis is not { } analysis)
-            return [];
-        var checkedParams = new List<(ParamDecl, BoundType)>();
-        foreach (var parameter in parameters)
-            if (analysis.BindType(parameter.Type) is { } type && CarriesChecks(type))
                 checkedParams.Add((parameter, type));
         return checkedParams;
     }

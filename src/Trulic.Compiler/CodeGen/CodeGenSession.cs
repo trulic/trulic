@@ -157,14 +157,50 @@ internal sealed class CommonEmitContext
             ? MapType(trulicType)
             : null;
 
-    internal string ResolveType(TypeRef typeRef, EmitContext? context = null) =>
-        ResolveType(typeRef, context, qualifyUserHead: null);
+    /// <summary>The C# spelling of a typed type reference: the type it names, else its written spelling.</summary>
+    internal string ResolveType(Hir.BoundTypeRef typeRef) => ResolveType(typeRef, context: null);
 
-    internal string ResolveType(
-        TypeRef typeRef, EmitContext? context, Func<string, string?>? qualifyUserHead)
+    /// <summary>The C# spelling of a typed type reference, each user type head qualified by
+    /// <paramref name="qualifyUserHead"/>: the type it names, else its written spelling.</summary>
+    internal string ResolveType(Hir.BoundTypeRef typeRef, EmitContext? context, Func<string, string?>? qualifyUserHead = null)
     {
-        string Recurse(TypeRef t) => ResolveType(t, context, qualifyUserHead);
+        if (_typeAnalysis?.TypeNamedBy(typeRef) is { } bound)
+        {
+            return RenderBoundType(bound, moduleName =>
+                _typeNamespaces is not null
+                && _typeNamespaces.TryGetValue(moduleName, out var resolved)
+                    ? resolved
+                    : null,
+                _qualifyCurrentModuleTypes,
+                qualifyUserHead);
+        }
 
+        return HostTypeMapping.SpellType(
+            typeRef, context, qualifyUserHead, argument => ResolveType(argument, context, qualifyUserHead), MapType);
+    }
+
+    internal string EmitFieldTagAttributes(
+        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
+        IReadOnlyDictionary<string, Analysis.DeclaredTag>? tagDecls = null) =>
+        EmitTagAttributes(tags, tagDecls, "property");
+
+    internal string EmitParameterTagAttributes(
+        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
+        IReadOnlyDictionary<string, Analysis.DeclaredTag>? tagDecls = null) =>
+        EmitTagAttributes(tags, tagDecls, "param");
+
+    /// <summary>The C# spelling of the type the bare name <paramref name="name"/> names: the type it binds to, else the
+    /// name mapped as a built-in, or as the interface of a trait of <paramref name="context"/>.</summary>
+    internal string ResolveTypeName(string name, EmitContext? context = null) =>
+        _typeAnalysis?.BindTypeNamed(name) is { } bound ? ResolveType(bound)
+        : context is not null && context.TraitNames.Contains(name) ? EmittedTypeNames.ForTrait(name)
+        : MapType(name);
+
+    /// <summary>The C# spelling of a type written where no typed IR reaches, such as a hop of an alias chain or the
+    /// declared type of a row slot: the type it binds to, else its written spelling.</summary>
+    internal string ResolveWrittenType(
+        TypeRef typeRef, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null)
+    {
         if (_typeAnalysis?.BindType(typeRef) is { } bound)
         {
             return RenderBoundType(bound, moduleName =>
@@ -176,37 +212,9 @@ internal sealed class CommonEmitContext
                 qualifyUserHead);
         }
 
-        return HostTypeMapping.SpellType(typeRef, context, qualifyUserHead, Recurse, MapType);
+        return HostTypeMapping.SpellType(
+            typeRef, context, qualifyUserHead, argument => ResolveWrittenType(argument, context, qualifyUserHead), MapType);
     }
-
-    /// <summary>The C# spelling of a typed type reference: the type it binds to, else its written spelling.</summary>
-    internal string ResolveType(Hir.BoundTypeRef typeRef) =>
-        _typeAnalysis is not null && typeRef.Type is { } bound ? ResolveType(bound) : ResolveType(typeRef.Written);
-
-    /// <summary>The C# spelling of a typed type reference, each user type head qualified by
-    /// <paramref name="qualifyUserHead"/>.</summary>
-    internal string ResolveType(Hir.BoundTypeRef typeRef, EmitContext? context, Func<string, string?>? qualifyUserHead = null) =>
-        _typeAnalysis is not null && typeRef.Type is { } bound
-            ? RenderBoundType(bound, moduleName =>
-                _typeNamespaces is not null
-                && _typeNamespaces.TryGetValue(moduleName, out var resolved)
-                    ? resolved
-                    : null,
-                _qualifyCurrentModuleTypes,
-                qualifyUserHead)
-            : ResolveType(typeRef.Written, context, qualifyUserHead);
-
-    internal string EmitFieldTagAttributes(
-        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
-        EmitFieldTagAttributes([.. tags.Select(tag => tag.Written)], tagDecls);
-
-    internal string EmitParameterTagAttributes(
-        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
-        EmitParameterTagAttributes([.. tags.Select(tag => tag.Written)], tagDecls);
-
-    internal string ResolveTypeName(string name) => ResolveType(TypeRef.Simple(name));
 
     internal string ResolveType(Analysis.BoundType bound) =>
         RenderBoundType(bound, moduleName =>
@@ -216,32 +224,6 @@ internal sealed class CommonEmitContext
                 : null,
             _qualifyCurrentModuleTypes,
             qualifyUserHead: null);
-
-    internal void AddAliasReachableDeclaredTypeNames(
-        IDictionary<string, string> names, TypeRef aliasType)
-    {
-        if (_typeAnalysis?.BindType(aliasType) is not { } bound)
-            return;
-
-        void Add(Analysis.BoundType type)
-        {
-            if (type.Identity is Analysis.BoundTypeIdentity.Declared declared
-                && !names.ContainsKey(declared.Name))
-            {
-                names[declared.Name] = ResolveDeclaredTypeName(declared.ModuleName, declared.Name);
-            }
-            foreach (var argument in type.TypeArguments)
-                Add(argument);
-        }
-
-        Add(bound);
-        if (_typeAnalysis.ResolveBaseType(bound) is { } resolved)
-        {
-            foreach (var hop in resolved.AliasPath)
-                Add(hop);
-            Add(resolved.Base);
-        }
-    }
 
     internal string ResolveDeclaredTypeName(string moduleName, string name)
     {
@@ -322,7 +304,7 @@ internal sealed class CommonEmitContext
         bool qualifyCurrentModule,
         Func<string, string?>? qualifyUserHead)
     {
-        var emittedName = _typeAnalysis?.DeclarationOf(type)?.Declaration is TraitDecl
+        var emittedName = _typeAnalysis?.DeclarationOf(type)?.Kind == Analysis.TypeDeclarationKind.Trait
                 ? EmittedTypeNames.ForTrait(declared.Name)
                 : declared.Name;
         var isCurrentModule = string.Equals(
@@ -334,27 +316,18 @@ internal sealed class CommonEmitContext
         return $"global::{targetNamespace}.{emittedName}{arguments}";
     }
 
-    internal string EmitFieldTagAttributes(
-        IReadOnlyList<TagApplication> tags,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
-        EmitTagAttributes(tags, tagDecls, "property");
-
-    internal string EmitParameterTagAttributes(
-        IReadOnlyList<TagApplication> tags,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
-        EmitTagAttributes(tags, tagDecls, "param");
-
     private string EmitTagAttributes(
-        IReadOnlyList<TagApplication> tags,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls,
+        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
+        IReadOnlyDictionary<string, Analysis.DeclaredTag>? tagDecls,
         string target)
     {
-        if (tags.Count == 0) return "";
+        if (tags.Length == 0) return "";
         var parts = new List<string>();
         foreach (var t in tags)
         {
             var trulicArgs = new List<string> { $"\"{t.Name}\"" };
-            if (tagDecls != null && tagDecls.TryGetValue(t.Name, out var decl))
+            var decl = tagDecls != null && tagDecls.TryGetValue(t.Name, out var found) ? found : null;
+            if (decl is not null)
             {
                 if (decl.Propagates)
                     trulicArgs.Add("Propagates = true");
@@ -370,18 +343,16 @@ internal sealed class CommonEmitContext
                 && _tagTypeNames.TryGetValue(t.Name, out var resolvedTag)
                     ? resolvedTag
                     : CSharpSpelling.EscapeCSharpIdentifier(t.Name);
-            if (t.Args.Count == 0)
+            if (t.Arguments.Length == 0)
                 parts.Add($"[{target}: {attrName}]");
             else
             {
-                IEnumerable<FieldAssignment> ordered =
-                    tagDecls != null && tagDecls.TryGetValue(t.Name, out var tagDecl)
-                        ? tagDecl.Fields
-                            .Select(f => t.Args.FirstOrDefault(a =>
-                                a.Path.Count == 1 && a.Path[0] == f.Name))
-                            .Where(a => a is not null)
-                            .Cast<FieldAssignment>()
-                        : t.Args;
+                IEnumerable<Hir.BoundFieldInit> ordered = decl is not null
+                    ? decl.FieldNames
+                        .Select(field => t.Arguments.FirstOrDefault(a => a.Path.Length == 1 && a.Path[0] == field))
+                        .Where(a => a is not null)
+                        .Cast<Hir.BoundFieldInit>()
+                    : t.Arguments;
                 var args = string.Join(", ", ordered.Select(a => TagArgument(a.Value)));
                 parts.Add($"[{target}: {attrName}({args})]");
             }
@@ -391,16 +362,16 @@ internal sealed class CommonEmitContext
 
     /// <summary>A tag's argument, a constant of a <c>String</c>, <c>Integer</c> or <c>Boolean</c> field, written from the
     /// core IR of the module that applies the tag; outside one, only a literal is written.</summary>
-    private string TagArgument(AstNode value)
+    private string TagArgument(Hir.BoundExpr value)
     {
-        if (_session?.Core is { Source: var module } && module.Expression(value) is { } bound)
+        if (_session?.Core is { Source: var module } && module.Expression(value.Syntax) is { } bound)
             return _session.Expressions.Value(CoreIr.CoreLowerer.LowerValue(module, bound));
-        return value switch
+        return Hir.HirBinder.Unwrap(value) switch
         {
-            LiteralExpr { Kind: LiteralKind.String } text => $"\"{CSharpSpelling.EscapeStringLiteral(text.RawValue)}\"",
-            LiteralExpr { Kind: LiteralKind.Boolean } truth => truth.RawValue.ToLowerInvariant(),
-            LiteralExpr { Kind: LiteralKind.Integer } number => number.RawValue,
-            UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } negated } => "-" + negated.RawValue,
+            Hir.BoundLiteral { Kind: LiteralKind.String } text => $"\"{CSharpSpelling.EscapeStringLiteral(text.Value)}\"",
+            Hir.BoundLiteral { Kind: LiteralKind.Boolean } truth => truth.Value.ToLowerInvariant(),
+            Hir.BoundLiteral { Kind: LiteralKind.Integer } number => number.Value,
+            Hir.BoundUnary { Operator: "-", Operand: Hir.BoundLiteral { Kind: LiteralKind.Integer } negated } => "-" + negated.Value,
             _ => throw new InvalidOperationException(
                 $"the tag argument at {value.Location} is written outside the core IR of the module that applies it"),
         };

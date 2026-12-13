@@ -305,6 +305,16 @@ internal sealed class BoundModule
         (parts == 1 && ScopeAt(path) is { } scope ? NamedType(scope, path.Parts[0]) : null)
         ?? Facts.PathPrefixTypeOf(path.Location, parts);
 
+    /// <summary>The type of the value the first <paramref name="parts"/> parts of <paramref name="path"/> name, as
+    /// <see cref="PathPrefixTypeOf(QualifiedIdentifierExpr, int)"/> reads its dotted name.</summary>
+    public BoundType? PathPrefixTypeOf(BoundPath path, int parts) =>
+        path.Syntax is QualifiedIdentifierExpr written ? PathPrefixTypeOf(written, parts) : null;
+
+    /// <summary>The value the first parts of <paramref name="path"/> name when its head names no value, as
+    /// <see cref="PathValueRootOf(QualifiedIdentifierExpr)"/> reads its dotted name.</summary>
+    public (int Parts, BoundSymbol Symbol, BoundType Type)? PathValueRootOf(BoundPath path) =>
+        path.Syntax is QualifiedIdentifierExpr written ? PathValueRootOf(written) : null;
+
     /// <summary>The value the first parts of <paramref name="path"/> name when its head names no value, such as the
     /// case <c>Code.Low</c> in <c>Code.Low.Message</c> or the built-in value <c>Zone.Utc</c> in
     /// <c>Zone.Utc.Text.Length</c>; null when no prefix names one.</summary>

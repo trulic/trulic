@@ -16,6 +16,8 @@ internal sealed record DeclaredFunction(ModuleDecl Module, FunctionDecl Declarat
 
     public IReadOnlyList<string> Capabilities => Declaration.Capabilities;
 
+    public int ParameterCount => Declaration.Params.Count;
+
     /// <summary>The rejection channels the function declares, resolved in <paramref name="domains"/>.</summary>
     public ChannelSet ChannelsIn(VariantDomainIndex domains) => RejectionChannels.Of(Declaration, domains);
 }

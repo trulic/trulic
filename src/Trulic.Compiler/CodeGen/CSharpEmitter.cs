@@ -35,8 +35,6 @@ public static class CSharpEmitter
         internal required HashSet<string>? EventUnionNames { get; init; }
         internal required TrulicProjectConfig? Config { get; init; }
         internal required string? SourceFile { get; init; }
-        internal required IReadOnlyDictionary<string, string>? ImportedFunctionClasses { get; init; }
-        internal required IReadOnlyDictionary<(string Alias, string Function), string>? AliasQualifiedFunctionClasses { get; init; }
         internal required Dictionary<string, string> BoundTypeNamespaces { get; init; }
         internal required IReadOnlyDictionary<string, string> DocCrefs { get; init; }
         internal required ModuleAnalysis SourceAnalysis { get; init; }
@@ -102,19 +100,17 @@ public static class CSharpEmitter
 
         var lookupForNamespaces = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
-        var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
-            BuildCrossModuleFunctionContext(module, allModules, lookupForNamespaces, config);
         var boundTypeNamespaces = (allModules ?? [module])
             .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
                 group => EmitNamespaceResolver.Resolve(group.First(), config),
                 StringComparer.Ordinal);
-        var docCrefs = skipDocCrefs ? EmptyDocCrefs : XmlDocMarkdown.CrefsOf(module, allModules, config);
         var source = module;
         var sourceAnalysis = Analysis.ModuleAnalysis.Build(source, allModules ?? [source]);
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
         var hir = Hir.HirBinder.Bind(source, allModules ?? [source]);
+        var docCrefs = skipDocCrefs ? EmptyDocCrefs : XmlDocMarkdown.CrefsOf(hir, allModules, config);
         var core = CoreIr.CoreLowerer.Lower(hir);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
             module, lookupForNamespaces ?? Analysis.ModuleVisibility.BuildModuleLookup([module]));
@@ -127,8 +123,6 @@ public static class CSharpEmitter
             EventUnionNames = eventUnionNames,
             Config = config,
             SourceFile = sourceFile,
-            ImportedFunctionClasses = importedFunctionClasses,
-            AliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses,
             BoundTypeNamespaces = boundTypeNamespaces,
             DocCrefs = docCrefs,
             SourceAnalysis = sourceAnalysis,
@@ -197,44 +191,17 @@ public static class CSharpEmitter
             ModuleVisibility.VisibleDeclarations(module, allModules, lookupForNamespaces),
             module, allModules, lookupForNamespaces);
 
-        var ns = EmitNamespaceResolver.Resolve(module, config);
+        var ns = EmitNamespaceResolver.Resolve(prepared.Hir, config);
         var emitContext = sharedEmitContext ?? EmitContext.Build(allModules);
-        var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
-        var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
-        foreach (var tagName in emitContext.TagDecls.Keys)
-        {
-            var declaring = VariantDomains.TypeDeclaringModule(module, tagName, moduleLookupForTags);
-            if (declaring is null) continue;
-            var emittedTag = EmittedTypeNames.ForTag(tagName);
-            var declaringNamespace = EmitNamespaceResolver.Resolve(declaring, config);
-            tagTypeNames[tagName] = string.Equals(declaring.Name, module.Name, StringComparison.Ordinal)
-                ? emittedTag
-                : $"global::{declaringNamespace}.{emittedTag}";
-        }
-        session.Common.SetTagTypeNames(tagTypeNames);
+        session.Common.SetTagTypeNames(TagTypeNames(module, emitContext, lookupForNamespaces ?? BuildModuleLookup([module]), config));
 
         var calleeCapabilities =
             ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
-        IReadOnlyDictionary<string, string> effectiveRejecting;
-        if (rejectingFunctions is not null)
-        {
-            effectiveRejecting = rejectingFunctions;
-        }
-        else
-        {
-            var map = new Dictionary<string, string>();
-            foreach (var f in allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()))
-            {
-                var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
-                if (effectiveRejects is not null && !map.ContainsKey(f.Name))
-                    map[f.Name] = effectiveRejects.Name;
-            }
-            effectiveRejecting = map;
-        }
+        var effectiveRejecting = rejectingFunctions ?? ExternContracts.RejectingFunctions(allModules);
 
-        var className = EmittedTypeNames.FunctionsClass(module.Name);
+        var className = EmittedTypeNames.FunctionsClass(prepared.Hir.Name);
         var methodSource = FunctionEmitter.Emit(
-            decl, effectiveRejecting, EmptyDocCrefs, emitContext, module.Name, sourceFile,
+            decl, effectiveRejecting, EmptyDocCrefs, emitContext, prepared.Hir.Name, sourceFile,
             calleeCapabilities, EmptyDocCrefs, session);
         return (ns, className, methodSource);
     }
@@ -280,32 +247,20 @@ public static class CSharpEmitter
             ModuleVisibility.VisibleDeclarations(module, allModules, lookupForNamespaces),
             module, allModules, lookupForNamespaces);
 
-        var ns = EmitNamespaceResolver.Resolve(module, config);
+        var hir = prepared.Hir;
+        var ns = EmitNamespaceResolver.Resolve(hir, config);
 
         string Wrap(string body) =>
             CommonEmitter.WrapInNamespace(ns, body);
 
         // Collect all declarations by kind, in the order the module declares them. A trait, a tag and a function of
-        // another module are still read from its written declaration (#1651).
-        var hir = prepared.Hir;
+        // another module are read from the summaries of the module set: its EmitContext, ModuleAnalysis.TraitFieldTypes
+        // and ExternContracts.RejectingFunctions.
         var types = hir.DeclarationsOf<Hir.BoundTypeAliasDecl>().ToList();
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-        var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
         var emitContext = EmitContext.Build(traitSource);
-        var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
-        foreach (var tagName in emitContext.TagDecls.Keys)
-        {
-            var declaring = VariantDomains.TypeDeclaringModule(module, tagName, moduleLookupForTags);
-            if (declaring is null)
-                continue;
-            var emittedTag = EmittedTypeNames.ForTag(tagName);
-            var declaringNamespace = EmitNamespaceResolver.Resolve(declaring, config);
-            tagTypeNames[tagName] = string.Equals(declaring.Name, module.Name, StringComparison.Ordinal)
-                ? emittedTag
-                : $"global::{declaringNamespace}.{emittedTag}";
-        }
-        session.Common.SetTagTypeNames(tagTypeNames);
+        session.Common.SetTagTypeNames(TagTypeNames(module, emitContext, moduleLookupForTags, config));
         var unions = hir.DeclarationsOf<Hir.BoundUnionDecl>().ToList();
         var enums = hir.DeclarationsOf<Hir.BoundEnumDecl>().ToList();
         var parserModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
@@ -322,7 +277,8 @@ public static class CSharpEmitter
         {
             var chainTypes = VariantDomains.AliasBaseChain(decl.Name, module, aliasChainLookup)
                 .Skip(1)
-                .Select(hop => session.Common.ResolveType(hop.Base, context: null, head =>
+                // An alias chain is still read from the written aliases (#1651).
+                .Select(hop => session.Common.ResolveWrittenType(hop.Base, context: null, head =>
                 {
                     var declaring = VariantDomains.TypeDeclaringModule(
                         hop.Scope, head, aliasChainLookup);
@@ -340,6 +296,7 @@ public static class CSharpEmitter
                 docCrefs,
                 chainTypes,
                 check => check.IdentityIn(module.Name, decl.Name, rejectionScope),
+                // HoldsItselfInline still reads the written alias (#1651).
                 boxValue: session.Expressions.TypeAnalysis is { } layout
                     && SurfaceRulesAnalyzer.HoldsItselfInline(decl.Written, layout),
                 session);
@@ -372,14 +329,12 @@ public static class CSharpEmitter
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
-            var statusColumn = TransitionOwnership.IsStatusColumn(decl.Written, governors.ContainsKey(qualified));
+            var statusColumn = decl.IsStatusColumn(governors.ContainsKey(qualified));
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, decl.Transitions, emitContext, decl.Name, parserRegistry);
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
-                isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
-                    .Any(visible => visible.Declarations.OfType<TraitDecl>()
-                        .Any(trait => string.Equals(trait.Name, type.Head.Split('.')[^1], StringComparison.Ordinal))),
+                isTrait: type => emitContext.TraitNames.Contains(type.Head.Split('.')[^1]),
                 statusColumn: statusColumn,
                 nestedMembers: commands.Members,
                 session: session));
@@ -402,10 +357,6 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        var tagLookup = (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
-            .SelectMany(m => m.Declarations.OfType<TagDecl>())
-            .GroupBy(t => t.Name)
-            .ToDictionary(g => g.Key, g => g.First());
         string EmitRecordWithTransitions(
             Hir.BoundRecordDecl decl, Func<string, string> emitBody, Func<BoundTypeDeclaration?, string> emitTransitions)
         {
@@ -424,7 +375,7 @@ public static class CSharpEmitter
         {
             var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
             var body = EmitRecordWithTransitions(decl,
-                nested => ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
+                nested => ShapeEmitter.Emit(decl, parserRegistry, docCrefs, emitContext, gp, nested,
                     check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
                 governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
@@ -434,22 +385,13 @@ public static class CSharpEmitter
         {
             var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
             var body = EmitRecordWithTransitions(decl,
-                nested => EntityEmitter.Emit(decl, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
+                nested => EntityEmitter.Emit(decl, parserRegistry, docCrefs, emitContext, gp, nested,
                     check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
                 governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        var allFunctions = allModules is not null
-            ? allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>())
-            : functions.Select(function => function.Written);
-        var rejectingFunctions = new Dictionary<string, string>();
-        foreach (var f in allFunctions)
-        {
-            var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
-            if (effectiveRejects is not null && !rejectingFunctions.ContainsKey(f.Name))
-                rejectingFunctions[f.Name] = effectiveRejects.Name;
-        }
+        var rejectingFunctions = ExternContracts.RejectingFunctions(traitSource);
 
         // Emit functions as a static class per module
         if (functions.Count > 0)
@@ -459,8 +401,8 @@ public static class CSharpEmitter
 
             var writer = new IndentedCodeWriter();
             var className = EmittedTypeNames.FunctionsClass(module.Name);
-            var classModifiers = module.IsExtern ? "static partial" : "static";
-            writer.WriteRendered(CommonEmitter.EmitRationaleXmlDoc(module.Rationale, docCrefs));
+            var classModifiers = hir.IsExtern ? "static partial" : "static";
+            writer.WriteRendered(CommonEmitter.EmitRationaleXmlDoc(hir.Rationale, docCrefs));
             writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
             using (writer.Block($"public {classModifiers} class {className}"))
             {
@@ -536,7 +478,7 @@ public static class CSharpEmitter
                 Hir.BoundShapeDecl shape => ShapeEmitter.EmittedMemberNames(shape),
                 Hir.BoundEntityDecl entity => EntityEmitter.EmittedMemberNames(entity),
                 Hir.BoundUnionDecl union => UnionEmitter.EmittedMemberNames(
-                    union, TransitionOwnership.IsStatusColumn(union.Written, governors.ContainsKey(module.Name + "." + union.Name))),
+                    union, union.IsStatusColumn(governors.ContainsKey(module.Name + "." + union.Name))),
                 Hir.BoundErrorDecl error => UnionEmitter.EmittedMemberNames(hir.EffectiveVariantsOf(error)),
                 Hir.BoundEnumDecl => EnumEmitter.EmittedMemberNames,
                 _ => [],
@@ -544,54 +486,23 @@ public static class CSharpEmitter
         return names;
     }
 
-    internal static (
-        IReadOnlyDictionary<string, string>? FunctionToClass,
-        IReadOnlyDictionary<(string Alias, string Function), string>? AliasQualifiedToClass)
-        BuildCrossModuleFunctionContext(
-            ModuleDecl module,
-            IReadOnlyList<ModuleDecl>? allModules,
-            IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-            TrulicProjectConfig? config)
+    /// <summary>The C# name of the attribute each tag of <paramref name="emitContext"/> emits as, where
+    /// <paramref name="module"/> reads it: bare when the module declares it, else qualified by its declaring
+    /// namespace.</summary>
+    private static Dictionary<string, string> TagTypeNames(
+        ModuleDecl module, EmitContext emitContext, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, TrulicProjectConfig? config)
     {
-        var localFunctions = new HashSet<string>(
-            module.Declarations.OfType<FunctionDecl>().Select(f => f.Name),
-            StringComparer.Ordinal);
-
-        var importedFunctionClasses = new Dictionary<string, string>(StringComparer.Ordinal);
-        var aliasQualifiedFunctionClasses = new Dictionary<(string, string), string>();
-
-        var ownClass = $"global::{EmitNamespaceResolver.Resolve(module, config)}.{EmittedTypeNames.FunctionsClass(module.Name)}";
-        foreach (var name in localFunctions)
-            aliasQualifiedFunctionClasses[(module.Name, name)] = ownClass;
-
-        if (allModules is null || module.Imports.Count == 0)
-            return (null, aliasQualifiedFunctionClasses.Count > 0 ? aliasQualifiedFunctionClasses : null);
-
-        var moduleByName = moduleLookup ?? BuildModuleLookup(allModules);
-
-        foreach (var import in module.Imports)
+        var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var tagName in emitContext.TagDecls.Keys)
         {
-            if (!moduleByName.TryGetValue(import.ModulePath, out var source))
+            var declaring = VariantDomains.TypeDeclaringModule(module, tagName, moduleLookup);
+            if (declaring is null)
                 continue;
-
-            var functionsClass = $"global::{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
-            var qualifiers = Analysis.ImportBindings.QualifiersOf(import);
-
-            foreach (var fn in source.Declarations.OfType<FunctionDecl>())
-            {
-                if (!Analysis.ImportBindings.Brings(import, fn))
-                    continue;
-
-                foreach (var qualifier in qualifiers)
-                    aliasQualifiedFunctionClasses[(qualifier, fn.Name)] = functionsClass;
-
-                if (!localFunctions.Contains(fn.Name))
-                    importedFunctionClasses[fn.Name] = functionsClass;
-            }
+            var emittedTag = EmittedTypeNames.ForTag(tagName);
+            tagTypeNames[tagName] = string.Equals(declaring.Name, module.Name, StringComparison.Ordinal)
+                ? emittedTag
+                : $"global::{EmitNamespaceResolver.Resolve(declaring, config)}.{emittedTag}";
         }
-
-        return (
-            importedFunctionClasses.Count > 0 ? importedFunctionClasses : null,
-            aliasQualifiedFunctionClasses.Count > 0 ? aliasQualifiedFunctionClasses : null);
+        return tagTypeNames;
     }
 }

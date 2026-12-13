@@ -21,6 +21,17 @@ internal static class ExternContracts
         return ExternFaultType;
     }
 
+    /// <summary>The name of the error type each function of <paramref name="modules"/> that rejects rejects with, by
+    /// function name; the first function of a name wins.</summary>
+    internal static Dictionary<string, string> RejectingFunctions(IEnumerable<ModuleDecl> modules)
+    {
+        var rejecting = new Dictionary<string, string>();
+        foreach (var function in modules.SelectMany(module => module.Declarations).OfType<FunctionDecl>())
+            if (GetEffectiveRejects(function) is { } rejects && !rejecting.ContainsKey(function.Name))
+                rejecting[function.Name] = rejects.Name;
+        return rejecting;
+    }
+
     internal static bool WritesResult(FunctionDecl func) =>
         func.Kind == FunctionKind.Extern && TryGetExternResultTypeArgs(func, out _, out _);
 

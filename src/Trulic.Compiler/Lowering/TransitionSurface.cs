@@ -34,16 +34,26 @@ internal static class TransitionSurface
             || owner.Fields.FirstOrDefault(f => f.Name == field)?.Type.Head is not { } typeName)
             return null;
         var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
-        return VariantDomains.TypeDeclaringModule(module, simple, moduleLookup) is { } declaring
-            && declaring.Declarations.FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) is UnionDecl union
-                ? new BoundTypeDeclaration(declaring, union, union.TypeParams.Count)
-                : null;
+        return VariantDomains.UnionNamed(module, simple, moduleLookup);
     }
 
     internal sealed record BlockPlan(
         bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
 
-    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, Hir.BoundTransitions block) => PlanOf(typeParams, block.Written);
+    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, Hir.BoundTransitions block)
+    {
+        var initialRecord = block.GeneratesInitial(typeParams) && block.InitRecord is not null;
+        var seedState = !initialRecord && block.TargetField is null && block.InitState is not null;
+        var commands = block.GeneratesCommands(typeParams);
+        return new BlockPlan(
+            IsTerminal: !block.WholeRecord,
+            InitialRecord: initialRecord,
+            SeedState: seedState,
+            Commands: commands,
+            CommandReplay: commands
+                && (initialRecord || seedState || (block.TargetField is null && block.Entries.Any(e => e.IsCreation))),
+            Facts: typeParams.Count == 0 && block.Handles.Length > 0);
+    }
 
     internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, TransitionsBlock block)
     {

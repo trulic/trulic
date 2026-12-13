@@ -425,16 +425,7 @@ public static class CodeGenPipeline
                 _moduleManifestIndices[_orderedModules[k].Name] = moduleManifestBuilder[k].ToArray();
             }
             _sharedEmitContext = EmitContext.Build(_orderedModules);
-            _rejectingFunctions = new Dictionary<string, string>();
-            foreach (var m in _orderedModules)
-            {
-                foreach (var f in m.Declarations.OfType<FunctionDecl>())
-                {
-                    var effectiveRejects = Analysis.ExternContracts.GetEffectiveRejects(f);
-                    if (effectiveRejects is not null && !_rejectingFunctions.ContainsKey(f.Name))
-                        _rejectingFunctions[f.Name] = effectiveRejects.Name;
-                }
-            }
+            _rejectingFunctions = Analysis.ExternContracts.RejectingFunctions(_orderedModules);
             _functionHintNames = new string[n];
             for (var k = 0; k < n; k++)
             {

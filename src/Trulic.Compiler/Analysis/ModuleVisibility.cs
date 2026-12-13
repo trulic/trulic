@@ -19,6 +19,34 @@ internal static class ModuleVisibility
         return lookup;
     }
 
+    /// <summary>The types and functions <paramref name="module"/> declares, in declaration order: each by name, with its
+    /// kind (null for a function) and its type parameters.</summary>
+    public static IEnumerable<(string Name, TypeDeclarationKind? Kind, IReadOnlyList<string> TypeParameters)> DeclaredNamesIn(
+        ModuleDecl module)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            (string Name, TypeDeclarationKind? Kind, IReadOnlyList<string> TypeParameters)? declared = declaration switch
+            {
+                ShapeDecl shape => (shape.Name, TypeDeclarationKind.Shape, shape.TypeParams),
+                EntityDecl entity => (entity.Name, TypeDeclarationKind.Entity, entity.TypeParams),
+                UnionDecl union => (union.Name, TypeDeclarationKind.Union, union.TypeParams),
+                ErrorDecl error => (error.Name, TypeDeclarationKind.Error, []),
+                EnumDecl @enum => (@enum.Name, TypeDeclarationKind.Enum, []),
+                TypeAliasDecl alias => (alias.Name, TypeDeclarationKind.Alias, []),
+                TraitDecl trait => (trait.Name, TypeDeclarationKind.Trait, []),
+                FunctionDecl function => (function.Name, null, []),
+                _ => null,
+            };
+            if (declared is { } found)
+                yield return found;
+        }
+    }
+
+    /// <summary>The names of the traits <paramref name="modules"/> declare.</summary>
+    public static ISet<string> TraitNamesIn(IEnumerable<ModuleDecl> modules) =>
+        new HashSet<string>(modules.SelectMany(module => module.Declarations).OfType<TraitDecl>().Select(trait => trait.Name), StringComparer.Ordinal);
+
     /// <summary>Whether each function of <paramref name="modules"/>, by module and name, emits events.</summary>
     public static IReadOnlyDictionary<(string Module, string Function), bool> BuildCalleeEmits(
         IReadOnlyList<ModuleDecl> modules)

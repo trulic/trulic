@@ -149,9 +149,8 @@ internal sealed partial class CoreLowerer
         var origin = CoreOrigin.Of(path);
         if (IsValueSymbol(path.Head))
         {
-            var written = path.Syntax as QualifiedIdentifierExpr;
             BoundType? PrefixType(int parts, CoreExpr? owner) =>
-                (written is null ? null : _module.PathPrefixTypeOf(written, parts))
+                _module.PathPrefixTypeOf(path, parts)
                 ?? (owner?.Type is { } ownerType ? _module.MemberTypeOf(ownerType, path.Parts[parts - 1]) : null);
             var head = path.Head switch
             {
@@ -174,18 +173,18 @@ internal sealed partial class CoreLowerer
             }
             return current;
         }
-        if (path.Syntax is QualifiedIdentifierExpr dotted && path.Parts.Length >= 3)
+        if (path.Parts.Length >= 3)
         {
             // A member read off a case, an enum member or a built-in value, such as `Code.Low.Message` or
             // `Zone.Utc.Text.Length`, reads the value its prefix names, then each member after it.
-            if (_module.PathValueRootOf(dotted) is { } valueRoot && valueRoot.Parts < path.Parts.Length)
+            if (_module.PathValueRootOf(path) is { } valueRoot && valueRoot.Parts < path.Parts.Length)
             {
                 var current = LowerSymbol(origin, valueRoot.Type, path.Parts[valueRoot.Parts - 1], valueRoot.Symbol);
                 for (var i = valueRoot.Parts; i < path.Parts.Length; i++)
                 {
                     var declared = i == path.Parts.Length - 1
                         ? path.Type
-                        : _module.PathPrefixTypeOf(dotted, i + 1)
+                        : _module.PathPrefixTypeOf(path, i + 1)
                             ?? (current.Type is { } holder ? _module.MemberTypeOf(holder, path.Parts[i]) : null);
                     current = MemberRead(origin, declared, current, path.Parts[i]);
                 }
@@ -269,10 +268,10 @@ internal sealed partial class CoreLowerer
     /// holds when a presence test proves the receiver, an option, holds one.</summary>
     private ImmutableArray<CoreExpr> PresentReceiver(BoundCall call, ImmutableArray<CoreExpr> arguments) =>
         call.Receiver is not null && arguments.Length > 0
-        && call.Syntax is CallExpr { Target: QualifiedIdentifierExpr dotted }
+        && call.DottedTarget is { } dotted
         && arguments[0] is { Type: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } } receiver
         && receiver is not CoreOptionValue
-        && GuardedSegments(dotted.Location, dotted.Parts.Count).Contains(dotted.Parts.Count - 1)
+        && GuardedSegments(dotted.Location, dotted.Parts).Contains(dotted.Parts - 1)
             ? arguments.SetItem(0, new CoreOptionValue(receiver.Origin, payload, receiver))
             : arguments;
 
