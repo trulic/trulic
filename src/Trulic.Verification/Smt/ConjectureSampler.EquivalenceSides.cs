@@ -130,12 +130,12 @@ public sealed partial class ConjectureSampler
                 catch (SampleLandingRejectedException landing)
                 {
                     return Rejection(landing.Failure.Function is { } carrier ? SyntaxOf(carrier) : _function,
-                        landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown));
+                        landing.Failure.Check.Written, () => RejectionOf(landing.Failure.Thrown));
                 }
                 catch (Exception threw) when (run.LandingOf(threw) is { } landing)
                 {
                     return landing.OutsideBodies
-                        ? Rejection(_function, landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown))
+                        ? Rejection(_function, landing.Failure.Check.Written, () => RejectionOf(landing.Failure.Thrown))
                         : FailedObservation(LandingThrewException.Of(landing));
                 }
                 catch (Exception exception)
@@ -188,8 +188,8 @@ public sealed partial class ConjectureSampler
             return _hir.Analysis.VisibleModules
                 .Where(module => string.Equals(module.Name, function.Module.Name, StringComparison.Ordinal))
                 .SelectMany(module => module.Declarations.OfType<FunctionDecl>())
-                .FirstOrDefault(each => string.Equals(each.Name, function.Syntax.Name, StringComparison.Ordinal))
-                ?? function.Syntax;
+                .FirstOrDefault(each => string.Equals(each.Name, function.Declared.Name, StringComparison.Ordinal))
+                ?? function.Declared.Written;
         }
 
         /// <summary>The rejection of <paramref name="owner"/>'s failed <paramref name="check"/>: its kind as the typed

@@ -365,6 +365,91 @@ internal sealed class ModuleAnalysis
         return _domainsByModule.GetOrAdd(moduleName, _ => VariantDomains.BuildIndex(module, null, _moduleLookup));
     }
 
+    /// <summary>The type the bare name <paramref name="name"/> spells where this module reads it, as a type written at
+    /// <paramref name="location"/> would bind.</summary>
+    internal BoundType? BindTypeNamed(string name, SourceLocation? location = null) =>
+        BindType(location is { } at ? TypeRef.Simple(name, at) : TypeRef.Simple(name));
+
+    /// <summary>The type <paramref name="name"/> spells where <paramref name="moduleName"/> reads it, or where this module
+    /// reads it when that module is not one this analysis reads.</summary>
+    internal BoundType? BindTypeNamedIn(string name, string? moduleName) => BindTypeIn(TypeRef.Simple(name), moduleName);
+
+    /// <summary>The type declaration <paramref name="name"/> of the module <paramref name="moduleName"/>, among the modules
+    /// this analysis reads; null when that module declares no type of that name.</summary>
+    internal BoundTypeDeclaration? TypeDeclarationIn(string moduleName, string name) =>
+        (ModuleNamed(moduleName) ?? (moduleName == Module.Name ? Module : null)) is { } module
+        && module.Declarations.FirstOrDefault(candidate => string.Equals(DeclaredTypeName(candidate), name, StringComparison.Ordinal)) is { } found
+        && found is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl or TraitDecl or ErrorDecl
+            ? new BoundTypeDeclaration(module, found, found switch
+            {
+                ShapeDecl shape => shape.TypeParams.Count,
+                EntityDecl entity => entity.TypeParams.Count,
+                UnionDecl union => union.TypeParams.Count,
+                _ => 0,
+            })
+            : null;
+
+    /// <summary>The function <paramref name="name"/> of the module <paramref name="moduleName"/>, among the modules this
+    /// analysis reads; null when that module declares no function of that name.</summary>
+    internal DeclaredFunction? FunctionIn(string moduleName, string name) =>
+        (ModuleNamed(moduleName) ?? (moduleName == Module.Name ? Module : null)) is { } module
+        && module.Declarations.OfType<FunctionDecl>().FirstOrDefault(function => function.Name == name) is { } found
+            ? new DeclaredFunction(module, found)
+            : null;
+
+    /// <summary>The type of the field <paramref name="field"/> of the case <paramref name="caseName"/> of the union or
+    /// error <paramref name="owner"/> resolves to, bound where that declaration is written.</summary>
+    internal BoundType? CaseFieldType(BoundType owner, string caseName, string field) =>
+        (ResolvedDeclarationOf(owner)?.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        })?.FirstOrDefault(variant => variant.Name == caseName)?.Fields.FirstOrDefault(declared => declared.Name == field) is { } found
+            ? BindTypeIn(found.Type, (owner.Identity as BoundTypeIdentity.Declared)?.ModuleName)
+            : null;
+
+    /// <summary>The base type of the alias <paramref name="declaration"/>, bound where it is written; null for any other
+    /// declaration.</summary>
+    internal BoundType? AliasBaseOf(BoundTypeDeclaration declaration) =>
+        declaration.Declaration is TypeAliasDecl alias ? BindTypeIn(alias.BaseType, declaration.Module.Name) : null;
+
+    /// <summary>The type of the field <paramref name="field"/> of the shape or entity <paramref name="declaration"/>, bound
+    /// where it is written.</summary>
+    internal BoundType? FieldTypeIn(BoundTypeDeclaration declaration, string field) =>
+        (declaration.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        })?.FirstOrDefault(declared => declared.Name == field) is { } found
+            ? BindTypeIn(found.Type, declaration.Module.Name)
+            : null;
+
+    /// <summary>The type of the field <paramref name="field"/> of the case <paramref name="caseName"/> of the union or
+    /// error <paramref name="declaration"/>, bound where it is written.</summary>
+    internal BoundType? CaseFieldTypeIn(BoundTypeDeclaration declaration, string caseName, string field) =>
+        (declaration.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        })?.FirstOrDefault(variant => variant.Name == caseName)?.Fields.FirstOrDefault(declared => declared.Name == field) is { } found
+            ? BindTypeIn(found.Type, declaration.Module.Name)
+            : null;
+
+    /// <summary>The type of the field <paramref name="field"/> of the kind <paramref name="variant"/> of
+    /// <paramref name="domain"/>, bound where <paramref name="moduleName"/> reads it.</summary>
+    internal BoundType? PayloadFieldTypeIn(VariantDomain domain, string variant, string field, string? moduleName) =>
+        domain.PayloadOf(variant)?.FirstOrDefault(declared => declared.Name == field) is { } found
+            ? BindTypeIn(found.Type, moduleName)
+            : null;
+
+    /// <summary>The kinds the checks of the function <paramref name="function"/> of this module throw; null when this
+    /// module declares no such function.</summary>
+    internal ChannelSet? ThrowingCheckKindsOf(string function) =>
+        FunctionsByName.TryGetValue(function, out var authored) ? RejectionHeads.ThrowingCheckKinds(authored, this) : null;
+
     internal BoundType? BindTypeIn(TypeRef type, string? moduleName) =>
         moduleName is not null && _moduleLookup.TryGetValue(moduleName, out var scope)
             ? BindType(type, scope)
@@ -1383,6 +1468,52 @@ internal sealed class ModuleAnalysis
     public string? CallReturnTypeName(AstNode target) =>
         CallReturnTypeRef(target) is { TypeArgs.Count: 0 } type ? type.Name : null;
 
+    /// <summary>The number of alias layers between <paramref name="type"/> and the <c>String</c> it rests on; null when
+    /// it rests on no <c>String</c>.</summary>
+    internal int? StringAliasHops(Hir.BoundTypeRef type) => StringAliasHops(type.Written);
+
+    /// <summary>The type <paramref name="type"/> names: the type the binder gave it, else the type its written node names
+    /// where it is written.</summary>
+    internal BoundType? TypeNamedBy(Hir.BoundTypeRef type) => type.Type ?? BindType(type.Written);
+
+    /// <summary>The type of each parameter of <paramref name="function"/>, in order, bound where it is written.</summary>
+    internal IReadOnlyList<BoundType?> ParameterTypesOf(DeclaredFunction function) =>
+        [.. function.Declaration.Params.Select(parameter => BindType(parameter.Type))];
+
+    /// <summary>The fields of the case <paramref name="caseName"/> of the union or error <paramref name="declaration"/>, in
+    /// declaration order, each with the type its written type binds to; null when it has no such case.</summary>
+    internal IReadOnlyList<(string Name, BoundType? Type)>? CaseFieldsOf(BoundTypeDeclaration declaration, string caseName) =>
+        (declaration.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        })?.FirstOrDefault(variant => string.Equals(variant.Name, caseName, StringComparison.Ordinal)) is { } found
+            ? [.. found.Fields.Select(field => (field.Name, BindType(field.Type)))]
+            : null;
+
+    /// <summary>The type each type case of the union <paramref name="declaration"/> binds to, in declaration order; empty
+    /// for any other declaration.</summary>
+    internal IReadOnlyList<BoundType?> TypeCaseTypesOf(BoundTypeDeclaration declaration) =>
+        declaration.Declaration is UnionDecl union ? [.. union.TypeCases.Select(BindType)] : [];
+
+    /// <summary>The fields of the trait <paramref name="trait"/> names where it is written, by name, each with its
+    /// written type and the type that binds to in the module that declares the trait; null when it names no
+    /// trait.</summary>
+    internal IReadOnlyDictionary<string, Hir.BoundTypeRef>? TraitFieldTypes(Hir.BoundTypeRef trait) =>
+        TraitFieldTypes(TypeNamedBy(trait));
+
+    /// <summary>The fields of the trait the bare name <paramref name="name"/> names where this module reads it at
+    /// <paramref name="at"/>, as <see cref="TraitFieldTypes(Hir.BoundTypeRef)"/> gives them.</summary>
+    internal IReadOnlyDictionary<string, Hir.BoundTypeRef>? TraitFieldTypes(string name, SourceLocation at) =>
+        TraitFieldTypes(BindTypeNamed(name, at));
+
+    private Dictionary<string, Hir.BoundTypeRef>? TraitFieldTypes(BoundType? trait) =>
+        trait is not null && DeclarationOf(trait) is { Declaration: TraitDecl declared, Module: var module }
+            ? declared.Fields.ToDictionary(
+                field => field.Name, field => new Hir.BoundTypeRef(field.Type, BindTypeIn(field.Type, module.Name)))
+            : null;
+
     internal int? StringAliasHops(TypeRef type) =>
         BindType(type) is { } bound
         && ResolveBaseType(bound) is { Base.Identity: BoundTypeIdentity.BuiltIn { Name: "String" } } resolved
@@ -1391,6 +1522,15 @@ internal sealed class ModuleAnalysis
 
     internal BoundTypeIdentity.Declared? VisibleTypeIdentity(TypeRef type) =>
         VisibleTypeHead(type)?.Identity as BoundTypeIdentity.Declared;
+
+    internal BoundTypeIdentity.Declared? VisibleTypeIdentity(Hir.BoundTypeRef type) => VisibleTypeIdentity(type.Written);
+
+    internal BoundType? VisibleTypeHead(Hir.BoundTypeRef type) => VisibleTypeHead(type.Written);
+
+    /// <summary>The declared type the bare name <paramref name="name"/> names where it is written at
+    /// <paramref name="at"/>, or anywhere in the module when null.</summary>
+    internal BoundType? VisibleTypeHead(string name, SourceLocation? at = null) =>
+        VisibleTypeHead(at is null ? TypeRef.Simple(name) : TypeRef.Simple(name, at));
 
     internal BoundType? VisibleTypeHead(TypeRef type)
     {

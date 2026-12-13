@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
@@ -7,21 +8,26 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Writes the input binding facades of a module's functions on an <see cref="IndentedCodeWriter"/>: one method
 /// per public function that takes a type alias, which accepts the alias's base value, checks it, and calls the function.
-/// Each function's parameters, in order, come from its <see cref="CoreFunction"/>; their types from the syntax.</summary>
+/// Each function's parameters, in order, come from its <see cref="CoreFunction"/>; their types from the typed
+/// declaration.</summary>
 public static class FacadeEmitter
 {
     public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
         string? functionsClassName = null, EmitContext? context = null,
-        IReadOnlyDictionary<string, string>? inferredEmits = null, string? emittedNamespace = null) =>
-        Emit(functions, typeAliases, functionsClassName, context, inferredEmits, emittedNamespace,
-            CodeGenSession.ForDeclarations(null, [.. functions, .. typeAliases]));
+        IReadOnlyDictionary<string, string>? inferredEmits = null, string? emittedNamespace = null)
+    {
+        var session = CodeGenSession.ForDeclarations(null, [.. functions, .. typeAliases]);
+        var module = session.Core!.Source;
+        return Emit([.. module.DeclarationsOf<BoundFunctionDecl>()], [.. module.DeclarationsOf<BoundTypeAliasDecl>()],
+            functionsClassName, context, inferredEmits, emittedNamespace, session);
+    }
 
-    internal static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
+    internal static string? Emit(IReadOnlyList<BoundFunctionDecl> functions, IReadOnlyList<BoundTypeAliasDecl> typeAliases,
         string? functionsClassName, EmitContext? context,
         IReadOnlyDictionary<string, string>? inferredEmits, string? emittedNamespace, CodeGenSession session)
     {
         // Build lookup of type alias → base type
-        var aliasMap = new Dictionary<string, TypeAliasDecl>();
+        var aliasMap = new Dictionary<string, BoundTypeAliasDecl>();
         foreach (var alias in typeAliases)
             aliasMap[alias.Name] = alias;
 
@@ -33,10 +39,10 @@ public static class FacadeEmitter
             if (func.Kind == FunctionKind.Extern || !func.Visibility.EmitsPublic()) continue;
 
             // Check if any parameter uses a type alias
-            var aliasParams = new List<(ParamDecl Param, TypeAliasDecl Alias)>();
-            foreach (var p in func.Params)
+            var aliasParams = new List<(BoundParameter Param, BoundTypeAliasDecl Alias)>();
+            foreach (var p in func.Parameters)
             {
-                if (aliasMap.TryGetValue(p.Type.Name, out var alias))
+                if (aliasMap.TryGetValue(p.Type.Head, out var alias))
                     aliasParams.Add((p, alias));
             }
 
@@ -69,22 +75,22 @@ public static class FacadeEmitter
     }
 
     /// <summary>The written parameters of <paramref name="func"/>, each paired with the parameter it lowers to.</summary>
-    private static IReadOnlyList<ParamDecl> ParametersOf(CodeGenSession session, FunctionDecl func)
+    private static System.Collections.Immutable.ImmutableArray<BoundParameter> ParametersOf(CodeGenSession session, BoundFunctionDecl func)
     {
         _ = session.CoreDeclaration<CoreFunction>(func.Name);
         return session.Core!.DeclarationsOf<CoreFunction>().Any(core =>
                 string.Equals(core.Name, func.Name, StringComparison.Ordinal)
-                && core.Parameters.Select(parameter => parameter.SourceName).SequenceEqual(func.Params.Select(parameter => parameter.Name), StringComparer.Ordinal))
-            ? func.Params
+                && core.Parameters.Select(parameter => parameter.SourceName).SequenceEqual(func.Parameters.Select(parameter => parameter.Name), StringComparer.Ordinal))
+            ? func.Parameters
             : throw new InvalidOperationException($"the parameters of '{func.Name}' lower to other parameters");
     }
 
     private static void WriteFacadeMethod(
         IndentedCodeWriter writer,
-        FunctionDecl func,
-        IReadOnlyList<ParamDecl> written,
-        List<(ParamDecl Param, TypeAliasDecl Alias)> aliasParams,
-        Dictionary<string, TypeAliasDecl> aliasMap,
+        BoundFunctionDecl func,
+        IReadOnlyList<BoundParameter> written,
+        List<(BoundParameter Param, BoundTypeAliasDecl Alias)> aliasParams,
+        Dictionary<string, BoundTypeAliasDecl> aliasMap,
         string? functionsClassName,
         EmitContext? context,
         bool emits,
@@ -96,8 +102,8 @@ public static class FacadeEmitter
         {
             var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
             var name = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(p.Name));
-            var paramType = aliasMap.TryGetValue(p.Type.Name, out var alias)
-                ? session.Common.ResolveType(alias.BaseType, context)
+            var paramType = aliasMap.TryGetValue(p.Type.Head, out var alias)
+                ? session.Common.ResolveType(alias.Base, context)
                 : session.Common.ResolveType(p.Type, context);
             parameters.Add($"{tagAttrs}{paramType} {name}");
         }
@@ -110,9 +116,9 @@ public static class FacadeEmitter
 
         var returnType = session.Common.ResolveType(func.ReturnType, context);
         var successType = emits ? $"{EmittedTypeNames.DomainOutcome}<{returnType}>" : returnType;
-        var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Count > 0);
+        var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Length > 0);
         string errorType;
-        if (func.Rejects is not null)
+        if (func.Rejects.Length > 0)
             errorType = hasValidatedAliasParam ? "object" : FunctionEmitter.ErrorTypeOf(session, func, context)!;
         else
             errorType = "string";
@@ -129,7 +135,7 @@ public static class FacadeEmitter
                     ? typeName
                     : $"global::{emittedNamespace}.{typeName}";
 
-                if (alias.Checks.Count > 0)
+                if (alias.Checks.Length > 0)
                 {
                     writer.WriteLine($"if (!{staticTypeName}.Validate({varName}))");
                     using (writer.Indent())
@@ -141,7 +147,7 @@ public static class FacadeEmitter
             foreach (var p in written)
             {
                 var varName = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(p.Name));
-                callArgs.Add(aliasMap.ContainsKey(p.Type.Name) ? $"new {p.Type.Name}({varName})" : varName);
+                callArgs.Add(aliasMap.ContainsKey(p.Type.Head) ? $"new {p.Type.Head}({varName})" : varName);
             }
 
             if (func.Kind == FunctionKind.Contextual)
@@ -155,7 +161,7 @@ public static class FacadeEmitter
                 : func.Name;
             var callExpr = $"{qualifiedName}({string.Join(", ", callArgs)})";
 
-            if (func.Rejects is not null)
+            if (func.Rejects.Length > 0)
             {
                 writer.WriteLine($"{FunctionEmitter.ReturnTypeOf(session, func, emits, context)} result = {callExpr};");
                 writer.WriteLine("if (result.IsError)");

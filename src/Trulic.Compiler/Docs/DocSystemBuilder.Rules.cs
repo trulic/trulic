@@ -9,9 +9,10 @@ namespace Trulic.Compiler.Docs;
 
 public static partial class DocSystemBuilder
 {
-    private static DocRule? Rule(ModuleScope scope, FunctionDecl function, string target)
+    private static DocRule? Rule(ModuleScope scope, BoundFunctionDecl function, string target)
     {
-        if (function.Body is not { } body)
+        // The rule disclosure walk still reads the written body (#1651): it hides what the body reads by name.
+        if (function.Written.Body is not { } body)
             return null;
         var disclosure = new RuleDisclosure(scope, function);
         var returned = body switch
@@ -71,17 +72,20 @@ public static partial class DocSystemBuilder
         _ => false,
     };
 
-    private static HashSet<string> RedactingReturns(IReadOnlyList<ModuleDecl> modules, HashSet<string> redactingTagNames) =>
-        new(modules.SelectMany(module => module.Declarations.OfType<FunctionDecl>())
+    private static HashSet<string> RedactingReturns(IEnumerable<BoundModule> modules, HashSet<string> redactingTagNames) =>
+        new(modules.SelectMany(module => module.DeclarationsOf<BoundFunctionDecl>())
             .Where(function => DocRedaction.ShouldRedact(function.ReturnTags, redactingTagNames))
             .Select(function => function.Name), StringComparer.Ordinal);
 
-    private sealed class RuleDisclosure(ModuleScope scope, FunctionDecl function)
+    private sealed class RuleDisclosure(ModuleScope scope, BoundFunctionDecl function)
     {
         private readonly Context _context = scope.Context;
         private readonly BoundModule _hir = scope.Hir;
         private readonly HashSet<string> _parameters = DocRowDisclosure.RedactingParameters(function, scope.Context.RedactingTagNames);
         private readonly bool _result = DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames);
+
+        private List<int>? ProtectedArguments(CallExpr call) =>
+            DocRowDisclosure.ProtectedArguments(call, scope.Analysis, _context.RedactingTagNames);
 
         public bool Reads(AstNode node, HashSet<string> bound) =>
             ReadsUnder(node, bound.Count == 0 ? _parameters : new HashSet<string>(_parameters.Concat(bound), StringComparer.Ordinal));
@@ -181,7 +185,7 @@ public static partial class DocSystemBuilder
 
         public DocValue Shown(AstNode node, Func<AstNode, string> format)
         {
-            var disclosed = _context.TaggedFields.Redact(node, scope.ProtectedArguments);
+            var disclosed = _context.TaggedFields.Redact(node, ProtectedArguments);
             return DocRowDisclosure.IsPlaceholder(disclosed) ? new DocValue.Redacted() : new DocValue.Shown(format(disclosed), null);
         }
     }

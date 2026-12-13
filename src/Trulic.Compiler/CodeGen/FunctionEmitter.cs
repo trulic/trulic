@@ -3,6 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -28,11 +29,11 @@ public static class FunctionEmitter
             session.Expressions.SetTypes(hir.Analysis);
             session.Common.SetTypeAnalysis(hir.Analysis);
         }
-        return Emit(decl, rejectingFunctions, inferredEmits, context, moduleName, sourceFile, calleeCapabilities, docCrefs,
-            session);
+        return Emit(session.Declared<BoundFunctionDecl>(decl.Name), rejectingFunctions, inferredEmits, context, moduleName,
+            sourceFile, calleeCapabilities, docCrefs, session);
     }
 
-    internal static string Emit(FunctionDecl decl,
+    internal static string Emit(BoundFunctionDecl decl,
         IReadOnlyDictionary<string, string>? rejectingFunctions,
         IReadOnlyDictionary<string, string>? inferredEmits,
         EmitContext? context,
@@ -47,13 +48,13 @@ public static class FunctionEmitter
         var returnType = BuildReturnType(session, decl, inferredEmits, context, out var emitsType);
         var paramStr = string.Join(", ", BuildParameterList(session, decl, context));
 
-        var capabilityDocs = decl.Kind == FunctionKind.Contextual
+        IReadOnlyList<string> capabilityDocs = decl.Kind == FunctionKind.Contextual
             ? decl.Capabilities
             : Array.Empty<string>();
-        writer.WriteRendered(CommonEmitter.EmitFunctionXmlDoc(
+        writer.WriteRendered(CommonEmitter.EmitFunctionXmlDocText(
             decl.Doc, indent: writer.CurrentIndent, capabilities: capabilityDocs, crefs: docCrefs));
 
-        var entryChecked = session.Expressions.EntryCheckedParams(decl.Params);
+        var entryChecked = session.Expressions.EntryCheckedParams(decl.Parameters);
         var bodyName = entryChecked.Count > 0 ? ExpressionEmitSession.EntryBodyName(decl.Name) : decl.Name;
         var bodyParamStr = entryChecked.Count > 0
             ? string.Join(", ", BuildParameterList(session, decl, context, receiver: false))
@@ -64,7 +65,7 @@ public static class FunctionEmitter
             {
                 EmitEntryCheck(session, writer, decl, entryChecked, emitsType is not null, context);
                 var args = FunctionSurface.FunctionArguments(decl).Select(argument => argument.Kind == FunctionSurface.FunctionArgumentKind.Parameter
-                    ? CSharpSpelling.EscapeCSharpIdentifier(decl.Params[argument.Index].Name)
+                    ? CSharpSpelling.EscapeCSharpIdentifier(decl.Parameters[argument.Index].Name)
                     : CSharpSpelling.CapabilityReference(decl.Capabilities[argument.Index]));
                 writer.WriteLine($"return {bodyName}({string.Join(", ", args)});");
             }
@@ -75,12 +76,12 @@ public static class FunctionEmitter
         {
             var access = entryChecked.Count > 0 ? "internal" : decl.Visibility.CSharpAccessibility();
             var implReturnType = session.Common.ResolveType(decl.ReturnType, context);
-            var implName = ImplName(decl);
+            var implName = ImplName(decl.Name);
             writer.WriteLine($"private static partial {implReturnType} {implName}({paramStr});");
             writer.WriteLine();
             using (writer.Block($"{access} static {returnType} {bodyName}({bodyParamStr})"))
             {
-                session.Expressions.SetRejectsSourceName(ExternContracts.GetEffectiveRejects(decl)?.Name);
+                session.Expressions.SetRejectsSourceName(decl.EffectiveRejectsType?.Head);
                 session.Expressions.SetCallerChannels(ChannelsOf(session, decl), isUnion: false);
                 session.Expressions.SetIntentsBagInScope(true);
                 try { EmitExternWrapperBody(session, writer, decl, CoreFunctionOf(session, decl), implName, implReturnType, context, moduleName, rejectingFunctions); }
@@ -116,15 +117,15 @@ public static class FunctionEmitter
     }
 
     /// <summary>The core IR of <paramref name="decl"/>, from the module the session emits.</summary>
-    private static CoreFunction CoreFunctionOf(CodeGenSession session, FunctionDecl decl) =>
+    private static CoreFunction CoreFunctionOf(CodeGenSession session, BoundFunctionDecl decl) =>
         session.Core?.DeclarationsOf<CoreFunction>().FirstOrDefault(function => string.Equals(function.Name, decl.Name, StringComparison.Ordinal))
         ?? throw new InvalidOperationException($"function '{decl.Name}' has no core IR in the module being emitted");
 
-    private static List<string> BuildParameterList(CodeGenSession session, FunctionDecl decl, EmitContext? context, bool receiver = true)
+    private static List<string> BuildParameterList(CodeGenSession session, BoundFunctionDecl decl, EmitContext? context, bool receiver = true)
     {
         var parameters = new List<string>();
         var emitsThis = receiver
-            && FunctionSurface.EmitsAsExtensionMethod(decl, context, type => session.Common.ResolveType(type, context));
+            && FunctionSurface.EmitsAsExtensionMethod(decl, type => session.Common.ResolveType(type, context));
         var isFirstParam = true;
         foreach (var argument in FunctionSurface.FunctionArguments(decl))
         {
@@ -133,7 +134,7 @@ public static class FunctionEmitter
                 parameters.Add(CommonEmitter.CapabilityParameter(decl.Capabilities[argument.Index]));
                 continue;
             }
-            var p = decl.Params[argument.Index];
+            var p = decl.Parameters[argument.Index];
             var paramType = session.Common.ResolveType(p.Type, context);
             var thisPrefix = isFirstParam && emitsThis ? "this " : "";
             var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
@@ -146,7 +147,7 @@ public static class FunctionEmitter
 
     private static string BuildReturnType(
         CodeGenSession session,
-        FunctionDecl decl,
+        BoundFunctionDecl decl,
         IReadOnlyDictionary<string, string>? inferredEmits,
         EmitContext? context,
         out string? emitsType)
@@ -157,10 +158,10 @@ public static class FunctionEmitter
 
     internal static string ReturnTypeOf(
         CodeGenSession session,
-        FunctionDecl decl, bool emits, EmitContext? context,
+        BoundFunctionDecl decl, bool emits, EmitContext? context,
         VariantDomainIndex? index = null, string? moduleName = null)
     {
-        var t = session.Common.ResolveType(ExternContracts.GetSuccessType(decl), context);
+        var t = session.Common.ResolveType(decl.SuccessType, context);
         if (emits)
             t = $"{EmittedTypeNames.DomainOutcome}<{t}>";
         if (ErrorTypeOf(session, decl, context, index, moduleName) is { } rejectsCs)
@@ -170,11 +171,11 @@ public static class FunctionEmitter
 
     internal static string? ErrorTypeOf(
         CodeGenSession session,
-        FunctionDecl decl, EmitContext? context, VariantDomainIndex? index = null, string? moduleName = null)
+        BoundFunctionDecl decl, EmitContext? context, VariantDomainIndex? index = null, string? moduleName = null)
     {
-        if (ExternContracts.GetEffectiveRejects(decl) is not { } rejectsType)
+        if (decl.EffectiveRejectsType is not { } rejectsType)
             return null;
-        if (decl.Kind == FunctionKind.Extern && !ExternContracts.TryGetExternResultErrorType(decl, out _))
+        if (decl.Kind == FunctionKind.Extern && !decl.WritesResult)
             return EmittedTypeNames.ExternFault;
         if (ChannelsOf(session, decl, index) is { } channels)
         {
@@ -182,46 +183,46 @@ public static class FunctionEmitter
                 return session.Expressions.GroupTypeName(channels.Groups[0], context);
             var module = moduleName ?? session.Expressions.EmittingModuleName;
             return module is null
-                ? RejectionUnionName(decl)
-                : $"{session.Expressions.FunctionsClassSpelling(module)}.{RejectionUnionName(decl)}";
+                ? RejectionUnionName(decl.Name)
+                : $"{session.Expressions.FunctionsClassSpelling(module)}.{RejectionUnionName(decl.Name)}";
         }
         return session.Common.ResolveType(rejectsType, context);
     }
 
-    internal static string RejectionUnionName(FunctionDecl decl) => decl.Name + "Rejection";
+    internal static string RejectionUnionName(string function) => function + "Rejection";
 
-    private static string ImplName(FunctionDecl decl) => decl.Name + "__Impl";
+    private static string ImplName(string function) => function + "__Impl";
 
-    internal static IEnumerable<string> EmittedMemberNames(FunctionDecl decl)
+    internal static IEnumerable<string> EmittedMemberNames(BoundFunctionDecl decl)
     {
         yield return decl.Name;
         yield return ExpressionEmitSession.EntryBodyName(decl.Name);
         if (decl.Kind == FunctionKind.Extern)
-            yield return ImplName(decl);
-        yield return RejectionUnionName(decl);
+            yield return ImplName(decl.Name);
+        yield return RejectionUnionName(decl.Name);
     }
 
-    internal static ChannelSet? ChannelsOf(CodeGenSession session, FunctionDecl decl, VariantDomainIndex? index = null)
+    internal static ChannelSet? ChannelsOf(CodeGenSession session, BoundFunctionDecl decl, VariantDomainIndex? index = null)
     {
         if ((index ?? session.Expressions.EmittingDomains) is not { } scope)
             return null;
-        var channels = RejectionChannels.Of(decl, scope);
+        var channels = decl.ChannelsIn(scope);
         return channels is { HasProblem: false, Groups.Count: > 0 } ? channels : null;
     }
 
     private static void EmitEntryCheck(
         CodeGenSession session,
         IndentedCodeWriter writer,
-        FunctionDecl decl,
-        IReadOnlyList<(ParamDecl Param, Analysis.BoundType Type)> entryChecked,
+        BoundFunctionDecl decl,
+        IReadOnlyList<(BoundParameter Param, Analysis.BoundType Type)> entryChecked,
         bool emits,
         EmitContext? context)
     {
         void Walks() => writer.WriteRendered(string.Concat(entryChecked.Select(entry => session.Expressions.EntryWalk(
             entry.Type, CSharpSpelling.EscapeCSharpIdentifier(entry.Param.Name), writer.CurrentIndent))));
 
-        var channels = decl.Rejects is null ? null : ChannelsOf(session, decl);
-        var errorType = decl.Rejects is null ? null : ErrorTypeOf(session, decl, context);
+        var channels = decl.Rejects.IsEmpty ? null : ChannelsOf(session, decl);
+        var errorType = decl.Rejects.IsEmpty ? null : ErrorTypeOf(session, decl, context);
         var accepted = channels is null
             ? []
             : channels.Kinds.Select(session.Expressions.KindPatternType).Distinct(StringComparer.Ordinal).ToList();
@@ -231,7 +232,7 @@ public static class FunctionEmitter
             return;
         }
 
-        var okType = session.Common.ResolveType(ExternContracts.GetSuccessType(decl), context);
+        var okType = session.Common.ResolveType(decl.SuccessType, context);
         if (emits)
             okType = $"{EmittedTypeNames.DomainOutcome}<{okType}>";
         var kind = channels is { Groups.Count: > 1 }
@@ -253,7 +254,7 @@ public static class FunctionEmitter
     private static void EmitExternWrapperBody(
         CodeGenSession session,
         IndentedCodeWriter writer,
-        FunctionDecl decl,
+        BoundFunctionDecl decl,
         CoreFunction core,
         string implName,
         string implReturnType,
@@ -261,10 +262,10 @@ public static class FunctionEmitter
         string? moduleName,
         IReadOnlyDictionary<string, string>? rejectingFunctions)
     {
-        var args = string.Join(", ", decl.Params.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)));
+        var args = string.Join(", ", decl.Parameters.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)));
         var externName = CSharpSpelling.EscapeStringLiteral(
             string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
-        var resultType = session.Expressions.TypeAnalysis?.BindType(decl.ReturnType);
+        var resultType = session.Expressions.TypeAnalysis is null ? null : decl.ReturnType.Type;
 
         void Returns(string resultWalkReturn, string directReturn)
         {
@@ -280,9 +281,9 @@ public static class FunctionEmitter
             writer.WriteLine($"return {resultWalkReturn};");
         }
 
-        if (ExternContracts.TryGetExternResultErrorType(decl, out var errorType))
+        if (decl.WritesResult && decl.EffectiveRejectsType is { } errorType)
         {
-            var successType = session.Common.ResolveType(ExternContracts.GetSuccessType(decl), context);
+            var successType = session.Common.ResolveType(decl.SuccessType, context);
             var resolvedErrorType = session.Common.ResolveType(errorType, context);
             var body = CoreLocalNames.ForFunction(new CoreEmitContext(session.Core!, writer, context), core);
             using var inBody = session.Expressions.InBody(body);
@@ -309,10 +310,10 @@ public static class FunctionEmitter
             writer.WriteLine($"return {EmittedTypeNames.Result}.Error<{implReturnType}, {EmittedTypeNames.ExternFault}>({EmittedTypeNames.ExternFault}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
     }
 
-    private static string TargetFqn(FunctionDecl decl, string? moduleName) =>
+    private static string TargetFqn(BoundFunctionDecl decl, string? moduleName) =>
         string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}";
 
-    private static void EmitFunctionBody(CodeGenSession session, CoreEmitContext body, FunctionDecl decl, CoreFunction core,
+    private static void EmitFunctionBody(CodeGenSession session, CoreEmitContext body, BoundFunctionDecl decl, CoreFunction core,
         IReadOnlyDictionary<string, string>? rejectingFunctions,
         string? emitsType, EmitContext? context, string? sourceFile,
         string returnType, string targetFqn)
@@ -322,17 +323,16 @@ public static class FunctionEmitter
         session.Expressions.SetBranchTrackingEnabled(trackBranches);
         if (trackBranches && !session.Expressions.BranchIdSessionActive)
             session.Expressions.ResetBranchCounter();
-        var trackBindings = trackBranches && decl.VerifyBlocks.Count > 0;
+        var trackBindings = trackBranches && decl.Verify.Length > 0;
         session.Expressions.SetBindingTrackingEnabled(trackBindings);
         if (trackBindings) session.Expressions.ResetBindingCounter();
         session.Expressions.SetSourceFile(sourceFile);
 
-        var successType = ExternContracts.GetSuccessType(decl);
-        session.Expressions.SetRejectsSourceName(decl.Rejects?.Name);
+        session.Expressions.SetRejectsSourceName(decl.RejectsName);
 
         try
         {
-            if (decl.Rejects is null && decl.Checks.Count > 0)
+            if (decl.Rejects.IsEmpty && decl.Checks.Length > 0)
             {
                 var target = CSharpSpelling.EscapeStringLiteral(targetFqn);
                 writer.WriteLine($"object? __checkSubject = {EmittedTypeNames.VerificationContext}.EnterThrowingCheck(\"{target}\");");
@@ -371,9 +371,9 @@ public static class FunctionEmitter
         }
     }
 
-    private static void EmitParameterBindings(CodeGenSession session, IndentedCodeWriter writer, FunctionDecl decl, EmitContext? context)
+    private static void EmitParameterBindings(CodeGenSession session, IndentedCodeWriter writer, BoundFunctionDecl decl, EmitContext? context)
     {
-        foreach (var p in decl.Params)
+        foreach (var p in decl.Parameters)
         {
             var csharpName = CSharpSpelling.EscapeCSharpIdentifier(p.Name);
             var pii = p.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
@@ -384,26 +384,26 @@ public static class FunctionEmitter
 
     /// <summary>Writes the frame that records the call up to its <c>try</c>, and returns how a value leaves it.</summary>
     private static string EmitCallRecordFrameOpen(
-        CodeGenSession session, IndentedCodeWriter writer, FunctionDecl decl, EmitContext? context,
+        CodeGenSession session, IndentedCodeWriter writer, BoundFunctionDecl decl, EmitContext? context,
         string returnType, string targetFqn, bool emits)
     {
         const string vc = EmittedTypeNames.VerificationContext;
         writer.WriteRendered(session.Expressions.ResetLineMapping(writer.CurrentIndent));
         EmitParameterNormalization(writer, decl);
-        var arguments = decl.Params.Count == 0
+        var arguments = decl.Parameters.Length == 0
             ? "global::System.Array.Empty<object?>()"
-            : $"new object?[] {{ {string.Join(", ", decl.Params.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))} }}";
-        var capabilities = decl.Kind == FunctionKind.Contextual && decl.Capabilities.Count > 0
+            : $"new object?[] {{ {string.Join(", ", decl.Parameters.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))} }}";
+        var capabilities = decl.Kind == FunctionKind.Contextual && decl.Capabilities.Length > 0
             ? $", new string[] {{ {string.Join(", ", decl.Capabilities.Select(c => $"\"{CSharpSpelling.EscapeStringLiteral(c)}\""))} }}"
               + $", new object?[] {{ {string.Join(", ", decl.Capabilities.Select(CSharpSpelling.CapabilityReference))} }}"
             : "";
-        writer.WriteLine($"long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CSharpSpelling.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Count}, {arguments}{capabilities}) : -1;");
+        writer.WriteLine($"long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CSharpSpelling.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Length}, {arguments}{capabilities}) : -1;");
         writer.WriteLine("long __stage = 0;");
         writer.WriteLine("long __line = 0;");
         // Explicit type arguments (#1241): the value is target-typed by them.
         if (ErrorTypeOf(session, decl, context) is { } error)
         {
-            var ok = session.Common.ResolveType(ExternContracts.GetSuccessType(decl), context);
+            var ok = session.Common.ResolveType(decl.SuccessType, context);
             if (emits)
                 ok = $"{EmittedTypeNames.DomainOutcome}<{ok}>";
             return $"{vc}.Exited<{ok}, {error}>(__call, __stage, __line, ";
@@ -411,16 +411,16 @@ public static class FunctionEmitter
         return $"{vc}.Exited<{returnType}>(__call, __stage, __line, ";
     }
 
-    private static void EmitParameterNormalization(IndentedCodeWriter writer, FunctionDecl decl)
+    private static void EmitParameterNormalization(IndentedCodeWriter writer, BoundFunctionDecl decl)
     {
-        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(decl.Params, writer.CurrentIndent));
+        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(decl.Parameters, writer.CurrentIndent));
         if (decl.Kind == FunctionKind.Contextual)
             writer.WriteRendered(CommonEmitter.EmitCapabilityInstantNormalization(decl.Capabilities, writer.CurrentIndent));
     }
 
     /// <summary>Writes the checks and the body of <paramref name="decl"/>. Each runs in a frame that turns a landing's
     /// rejection into the function's error result when its core IR says a landing in it rejects through the caller.</summary>
-    private static void EmitFunctionBodyCore(CodeGenSession session, CoreEmitContext body, FunctionDecl decl, CoreFunction core,
+    private static void EmitFunctionBodyCore(CodeGenSession session, CoreEmitContext body, BoundFunctionDecl decl, CoreFunction core,
         IReadOnlyDictionary<string, string>? rejectingFunctions,
         string? emitsType, EmitContext? context, string? exitOpen)
     {
@@ -440,8 +440,8 @@ public static class FunctionEmitter
 
         string? resultReturnType = null;
         string? resultErrorType = null;
-        var channels = decl.Rejects is null ? null : ChannelsOf(session, decl);
-        if (decl.Rejects is not null)
+        var channels = decl.Rejects.IsEmpty ? null : ChannelsOf(session, decl);
+        if (!decl.Rejects.IsEmpty)
         {
             resultReturnType = session.Common.ResolveType(decl.ReturnType, context);
             resultErrorType = ErrorTypeOf(session, decl, context);
@@ -483,8 +483,8 @@ public static class FunctionEmitter
                     finally { session.Expressions.SetReturnExit(null); }
                 }
             }
-            if (recordsCall && decl.Checks.Count > 0)
-                writer.WriteLine($"__stage = {decl.Checks.Count};");
+            if (recordsCall && decl.Checks.Length > 0)
+                writer.WriteLine($"__stage = {decl.Checks.Length};");
         });
         session.Expressions.SetStatementLineRecording(recordsCall);
         var coreBody = core.Body ?? throw new InvalidOperationException($"function '{decl.Name}' has no core IR body");
@@ -495,7 +495,7 @@ public static class FunctionEmitter
         if (emitsType is not null)
         {
             var innerReturnType = resultReturnType ?? session.Common.ResolveType(decl.ReturnType, context);
-            if (decl.Rejects is not null)
+            if (!decl.Rejects.IsEmpty)
                 innerReturnType = $"{EmittedTypeNames.Result}<{innerReturnType}, {resultErrorType}>";
 
             writer.WriteRendered(session.Expressions.ResetLineMapping(writer.CurrentIndent));
@@ -508,7 +508,7 @@ public static class FunctionEmitter
             writer.WriteRendered(session.Expressions.ResetLineMapping(writer.CurrentIndent));
             writer.WriteLine($"{innerReturnType} __result = __Inner();");
             var t = session.Common.ResolveType(decl.ReturnType, context);
-            if (decl.Rejects is not null)
+            if (!decl.Rejects.IsEmpty)
             {
                 var e = resultErrorType;
                 writer.WriteLine($"return {exitOpen}__result.IsOk");

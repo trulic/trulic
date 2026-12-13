@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 
@@ -20,7 +21,25 @@ internal sealed record CoreStateMachine(
     ImmutableArray<CoreFactDispatch> Facts,
     ImmutableArray<CoreNever> Never,
     ImmutableArray<CoreVerifyBlock> Verify,
-    ImmutableArray<CoreForallBlock> Forall) : CoreNode(Origin);
+    ImmutableArray<CoreForallBlock> Forall) : CoreNode(Origin)
+{
+    /// <summary>The failure of a reader that needs the branch-table sites of <paramref name="machine"/>, which the
+    /// lowering did not give it: its operations or fact dispatches do not match the written entries and groups.</summary>
+    internal static InvalidOperationException Unsited(CoreStateMachine machine) =>
+        new($"the transitions of {machine.Owner} at {machine.Origin.Location} lower without their branch-table sites");
+
+    /// <summary>The site of <paramref name="arm"/>'s arrow, or a failure naming <paramref name="machine"/>.</summary>
+    internal static CoreOrigin ArrowSiteOf(CoreStateMachine machine, CoreTransitionArm arm) =>
+        arm.ArrowSite ?? throw Unsited(machine);
+
+    /// <summary>The branch-table target of <paramref name="operation"/>, or a failure naming <paramref name="machine"/>.</summary>
+    internal static string TargetOf(CoreStateMachine machine, CoreOperation operation) =>
+        operation.BranchTarget ?? throw Unsited(machine);
+
+    /// <summary>The branch-table target of <paramref name="dispatch"/>, or a failure naming <paramref name="machine"/>.</summary>
+    internal static string TargetOf(CoreStateMachine machine, CoreFactDispatch dispatch) =>
+        dispatch.BranchTarget ?? throw Unsited(machine);
+}
 
 /// <summary>The starting point: the case the state starts in, or the record <see cref="Record"/> builds.</summary>
 internal sealed record CoreInit(CoreOrigin Origin, string? State, CoreExpr? Record, ImmutableArray<CoreLocal> Locals) : CoreNode(Origin);
@@ -52,7 +71,16 @@ internal sealed record CoreOperation(
     ImmutableArray<CoreTransitionArm> Arms,
     CoreExpr? OtherwiseRejects,
     ImmutableArray<string> OtherwiseSources,
-    ImmutableArray<CoreLocal> Locals) : CoreNode(Origin);
+    ImmutableArray<CoreLocal> Locals) : CoreNode(Origin)
+{
+    /// <summary>The target the operation's branch table and call record are keyed by, as its emitted method keys them:
+    /// <c>Module.Owner.Name</c> for a transition. Null when the block's operations do not match its written entries,
+    /// so no table records them.</summary>
+    public string? BranchTarget { get; init; }
+
+    /// <summary>Where the operation's <c>otherwise</c> is written, when it has one and a table records it.</summary>
+    public CoreOrigin? OtherwiseSite { get; init; }
+}
 
 /// <summary>A decorated transition runs the union's transition <see cref="Call"/> names on the state field first, and
 /// binds the state it moves to as <see cref="Moved"/>.</summary>
@@ -72,12 +100,22 @@ internal sealed record CoreTransitionArm(
     ImmutableArray<CoreCheck> Checks,
     CoreExpr NextState,
     bool Unchanged,
-    bool Shadowed) : CoreNode(Origin);
+    bool Shadowed) : CoreNode(Origin)
+{
+    /// <summary>Where the arm's arrow is recorded: the arrow as written, or for an arrow a decorating block took over,
+    /// where the decoration projects it. Null when no table records the arm.</summary>
+    public CoreOrigin? ArrowSite { get; init; }
+}
 
 /// <summary>The facts of one <c>handles</c> group: <c>Apply(state, fact)</c> binds the fact to
 /// <see cref="CoreFactHandler.Fact"/> and runs the first handler whose head test holds.</summary>
 internal sealed record CoreFactDispatch(
-    CoreOrigin Origin, BoundType? Union, BoundType? Channel, ImmutableArray<CoreFactHandler> Handlers) : CoreNode(Origin);
+    CoreOrigin Origin, BoundType? Union, BoundType? Channel, ImmutableArray<CoreFactHandler> Handlers) : CoreNode(Origin)
+{
+    /// <summary>The target the group's branch table and call record are keyed by: <c>Module.Owner.handles:Union</c>.
+    /// Null when no table records the group.</summary>
+    public string? BranchTarget { get; init; }
+}
 
 /// <summary>A fact: <see cref="Head"/> tests the fact value bound to <see cref="Fact"/>, and <see cref="Bindings"/>
 /// bind what its head pattern extracts before <see cref="Operation"/> runs.</summary>

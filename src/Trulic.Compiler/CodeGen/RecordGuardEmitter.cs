@@ -1,5 +1,5 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
@@ -15,7 +15,7 @@ internal static class RecordGuardEmitter
         CheckOwnerEmitter owner,
         string type,
         string createError,
-        Func<AstNode, string?>? rejectionIdentity)
+        Func<BoundCheck, string?>? rejectionIdentity)
     {
         if (owner.Checks.Count == 0)
             return;
@@ -37,7 +37,8 @@ internal static class RecordGuardEmitter
             writer.WriteLine("if (__unguarded > 0) return true;");
             foreach (var check in owner.Checks)
             {
-                var failure = CheckFailureDescriptor.Of(check.Written, name, subjectType: null, allowInference: true, rejectionIdentity);
+                var failure = check.Declared.Failure(
+                    name, subjectType: null, allowInference: true, rejectionIdentity is null ? null : _ => rejectionIdentity(check.Declared));
                 var message = failure.Message is null
                     ? "null"
                     : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Message)}\"";
@@ -47,7 +48,7 @@ internal static class RecordGuardEmitter
                 var said = failure.Message is null
                     ? string.Empty
                     : ": " + CSharpSpelling.EscapeStringLiteral(failure.Message);
-                var rejection = TypeEmitter.NamedRejectionOf(session, check.Written) is null
+                var rejection = TypeEmitter.NamedRejectionOf(session, check.Declared) is null
                     ? "null"
                     : TypeEmitter.RejectionValueOf(session, owner, check, name);
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
@@ -123,17 +124,17 @@ internal static class RecordGuardEmitter
 
     private static string CreateValueOf(CodeGenSession session, CheckOwnerEmitter owner, OwnedCheck owned, string name)
     {
-        var check = owned.Written;
+        var check = owned.Declared;
         if (TypeEmitter.NamedRejectionOf(session, check) is not null)
             return TypeEmitter.RejectionValueOf(session, owner, owned, name);
-        if (RejectionForms.Resolve(check.RejectsExpr) is not { } undeclared)
+        if (check.RejectionForm is not { } undeclared)
             return owner.Rejection(owned);
-        var text = AliasRejectionKinds.MessageOf(check) ?? $"{undeclared.Owner}.{undeclared.Variant}";
+        var text = check.Message ?? $"{undeclared.Owner}.{undeclared.Variant}";
         return $"\"{CSharpSpelling.EscapeStringLiteral(text)}\"";
     }
 
     public static (string CreateError, string Members) CreateErrorOf(
-        CodeGenSession session, string name, IReadOnlyList<CheckClause> checks, bool generic)
+        CodeGenSession session, string name, IReadOnlyList<BoundCheck> checks, bool generic)
     {
         var members = new IndentedCodeWriter(level: 1);
         var error = TypeEmitter.WriteCreateRejection(session, members, name, checks);

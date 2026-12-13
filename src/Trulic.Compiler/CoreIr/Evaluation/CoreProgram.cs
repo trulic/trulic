@@ -40,11 +40,11 @@ internal sealed class CoreProgramModule
 /// <summary>A function of the program, with the facts a call of it needs.</summary>
 internal sealed class CoreProgramFunction
 {
-    public CoreProgramFunction(CoreProgramModule module, CoreFunction core, FunctionDecl syntax)
+    public CoreProgramFunction(CoreProgramModule module, CoreFunction core, Hir.BoundFunctionDecl declared)
     {
         Module = module;
         Core = core;
-        Syntax = syntax;
+        Declared = declared;
         Target = $"{module.Name}.{core.Name}";
     }
 
@@ -52,7 +52,7 @@ internal sealed class CoreProgramFunction
 
     public CoreFunction Core { get; }
 
-    public FunctionDecl Syntax { get; }
+    public Hir.BoundFunctionDecl Declared { get; }
 
     /// <summary>The name a call record and a branch table key it by: <c>Module.Function</c>.</summary>
     public string Target { get; }
@@ -119,7 +119,7 @@ internal sealed class CoreProgram
     private void Add(CoreProgramModule module)
     {
         _modules[module.Name] = module;
-        var functionsByName = module.Syntax.Declarations.OfType<FunctionDecl>()
+        var functionsByName = module.Core.Source.DeclarationsOf<Hir.BoundFunctionDecl>()
             .GroupBy(function => function.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         foreach (var declaration in module.Core.Declarations)
@@ -171,7 +171,7 @@ internal sealed class CoreProgram
                 ? Hir.HirBinder.BindOver(module, analysis)
                 : Hir.HirBinder.Bind(module, modules);
             var core = CoreLowerer.Lower(bound);
-            lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(module, config), modulePaths[lowered.Count])
+            lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(bound, config), modulePaths[lowered.Count])
             {
                 Emits = IntentInferrer.InferEmits(module, modules, lookup),
             });
@@ -224,18 +224,17 @@ internal sealed class CoreProgram
     public T? Declaration<T>(string module, string name) where T : CoreDecl =>
         Declaration(module, name)?.Decl as T;
 
-    private CoreProgramFunction Describe(CoreProgramModule module, CoreFunction core, FunctionDecl syntax)
+    private CoreProgramFunction Describe(CoreProgramModule module, CoreFunction core, Hir.BoundFunctionDecl declared)
     {
-        var function = new CoreProgramFunction(module, core, syntax)
+        var function = new CoreProgramFunction(module, core, declared)
         {
             Emits = module.Emits.ContainsKey(core.Name),
             FrameSize = FrameSizeOf(core.Locals),
         };
-        var effective = ExternContracts.GetEffectiveRejects(syntax);
-        function.Rejects = effective is not null;
-        if (effective is not null)
+        function.Rejects = declared.EffectiveRejects is not null;
+        if (function.Rejects)
         {
-            var channels = RejectionChannels.Of(syntax, RejectionScope.For(module.Syntax, Syntax.Where(m => !ReferenceEquals(m, module.Syntax)).ToList()).Domains);
+            var channels = declared.ChannelsIn(RejectionScope.For(module.Syntax, Syntax.Where(m => !ReferenceEquals(m, module.Syntax)).ToList()).Domains);
             if (channels is { HasProblem: false, Groups.Count: > 0 })
             {
                 function.Channels = channels;
@@ -247,8 +246,8 @@ internal sealed class CoreProgram
                 }
             }
         }
-        function.EntryChecked = syntax.Params.Any(parameter =>
-            module.Analysis.BindType(parameter.Type) is { } type
+        function.EntryChecked = declared.Parameters.Any(parameter =>
+            parameter.Type.Type is { } type
             && CheckCarriers.Carries(type, module.Analysis, typeParametersCarry: false, new HashSet<string>(StringComparer.Ordinal)));
         return function;
     }

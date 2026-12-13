@@ -1,6 +1,6 @@
 using System.Globalization;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
 
@@ -13,15 +13,14 @@ internal static class CheckAnchor
     }
 
     internal static string TransitionScope(
-        TransitionsBlock block, TransitionEntry entry, TransitionArrow arrow, string source, string target,
+        BoundTransitions block, BoundTransitionEntry entry, BoundTransitionArrow arrow, string source, string target,
         TransitionTargets.EnteredCases entered)
     {
         var route = $"transitions/{entry.Name}/{source}-{target}";
         var chainSource = source == TransitionGraph.Entry ? TransitionChains.Init : source;
         var peers = block.Entries.Where(candidate => candidate.Name == entry.Name)
-            .SelectMany(candidate => TransitionChains.Chain(candidate, chainSource))
-            .Where(candidate => (entered.Of(candidate)
-                ?? (candidate.TargetVariant is { } written ? TransitionGraph.ResolveVariantName(written) : source)) == target)
+            .SelectMany(candidate => candidate.Chain(chainSource))
+            .Where(candidate => (entered.Of(candidate) ?? candidate.TargetState ?? source) == target)
             .ToList();
         return peers.Count < 2 ? route
             : route + "/arrow/" + (peers.FindIndex(candidate => ReferenceEquals(candidate, arrow)) + 1).ToString(CultureInfo.InvariantCulture);

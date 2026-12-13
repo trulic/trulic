@@ -200,12 +200,12 @@ internal static class SureLandingAnalyzer
 
     private static Diagnostic Failure(AstNode value, object? constant, CoreFailedCheck failed)
     {
-        var rejection = RejectionForms.Spelling(failed.Check, failed.Owner);
+        var rejection = RejectionForms.Spelling(failed.Check.Written, failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{TrulicExpressionFormatter.Format(failed.Check.Condition)}`{named}. "
+            $"{Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{TrulicExpressionFormatter.Format(failed.Check.Written.Condition)}`{named}. "
             + "The value fails on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             value.Location)
@@ -216,12 +216,12 @@ internal static class SureLandingAnalyzer
 
     private static Diagnostic RecordFailure(AstNode at, string what, CoreFailedCheck failed)
     {
-        var rejection = RejectionForms.Spelling(failed.Check, failed.Owner);
+        var rejection = RejectionForms.Spelling(failed.Check.Written, failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{what} is not a valid {failed.Owner}: it fails `{TrulicExpressionFormatter.Format(failed.Check.Condition)}`{named}. "
+            $"{what} is not a valid {failed.Owner}: it fails `{TrulicExpressionFormatter.Format(failed.Check.Written.Condition)}`{named}. "
             + "The fields it sets fail on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             at.Location)

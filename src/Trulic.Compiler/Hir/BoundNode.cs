@@ -15,6 +15,17 @@ internal abstract record BoundNode(AstNode Syntax)
     public SourceLocation? End => Syntax.End;
 }
 
+/// <summary>Compares two nodes by the construct they were bound from, so a node read through two bindings of one
+/// module keys one entry.</summary>
+internal sealed class SameSyntax : IEqualityComparer<BoundNode>
+{
+    public static readonly SameSyntax Instance = new();
+
+    public bool Equals(BoundNode? x, BoundNode? y) => ReferenceEquals(x?.Syntax, y?.Syntax);
+
+    public int GetHashCode(BoundNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Syntax);
+}
+
 /// <summary>A type as written, with the type it denotes at its position. <see cref="Type"/> is null when
 /// the name resolves to nothing.</summary>
 internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode(Syntax)
@@ -22,6 +33,27 @@ internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode
     public TypeRef Written => (TypeRef)Syntax;
 
     public string Spelling => Written.Format();
+
+    /// <summary>The name the type is written with, without its type arguments.</summary>
+    public string Head => Written.Name;
+
+    /// <summary>The number of type arguments the type is written with.</summary>
+    public int Arity => Written.TypeArgs.Count;
+
+    /// <summary>The written type arguments, in order, each with the type the bound type gives it.</summary>
+    public ImmutableArray<BoundTypeRef> Arguments =>
+    [
+        .. Written.TypeArgs.Select((argument, index) => new BoundTypeRef(
+            argument, Type is { } bound && bound.TypeArguments.Count == Written.TypeArgs.Count ? bound.TypeArguments[index] : null)),
+    ];
+
+    /// <summary>The name of the case the type is where a union lists it.</summary>
+    public string CaseName => UnionCases.NameOf(Written);
+
+    /// <summary>Every name the written type mentions: its head and, in order, the names of its type arguments.</summary>
+    public IEnumerable<string> WrittenNames => NamesOf(Written);
+
+    private static IEnumerable<string> NamesOf(TypeRef type) => [type.Name, .. type.TypeArgs.SelectMany(NamesOf)];
 }
 
 /// <summary>A tag application such as <c>@Sensitive(reason: "pii")</c>.</summary>

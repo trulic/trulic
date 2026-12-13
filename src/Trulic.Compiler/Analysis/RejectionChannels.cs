@@ -76,8 +76,8 @@ internal static class AliasRejectionKinds
             .ToList();
     }
 
-    public static (IReadOnlyList<(string Key, RejectionForm Form)> Owners, bool Unnamed) CreateRejectionOwners(
-        string ownKey, IReadOnlyList<CheckClause> checks, Func<CheckClause, (RejectionForm Form, string Owner)?> read)
+    public static (IReadOnlyList<(string Key, RejectionForm Form)> Owners, bool Unnamed) CreateRejectionOwners<TCheck>(
+        string ownKey, IEnumerable<TCheck> checks, Func<TCheck, (RejectionForm Form, string Owner)?> read)
     {
         var owners = new List<(string Key, RejectionForm Form)>();
         var unnamed = false;
@@ -200,6 +200,11 @@ internal sealed record ChannelEntry(
     public RejectionForm? Owner { get; init; }
 
     public string? OwnerModule { get; init; }
+
+    /// <summary>The channel as written, without type arguments.</summary>
+    public string Spelling => Written.Name;
+
+    public SourceLocation Location => Written.Location;
 
     public IEnumerable<RejectionKind> Kinds =>
         Group is null

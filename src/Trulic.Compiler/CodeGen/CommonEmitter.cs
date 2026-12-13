@@ -76,26 +76,27 @@ public static class CommonEmitter
         sb.AppendLine();
     }
 
-    internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent)
+    internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<string> fields, string indent)
     {
         var pair = $"{EmittedFrameworkTypeNames.KeyValuePair}<string, object?>";
         var payload = fields.Count == 0
             ? $"{EmittedFrameworkTypeNames.Array}.Empty<{pair}>()"
-            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f.Name}\", this.{f.Name})"))} }}";
+            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f}\", this.{f})"))} }}";
         sb.AppendLine($"{indent}{EmittedFrameworkTypeNames.IReadOnlyList}<{pair}> {EmittedTypeNames.IDeclaredVariant}.Payload => {payload};");
     }
 
-    public static string? NormalizeInstantExpr(TypeRef type, string expr, int depth = 0)
+    /// <summary>The expression that normalizes <paramref name="expr"/>, a value of <paramref name="type"/>, to UTC: an
+    /// instant, or each instant an option, a list or a map's values hold; null when the type holds no instant.</summary>
+    internal static string? NormalizeInstantExpr(Hir.BoundTypeRef type, string expr, int depth = 0)
     {
-        if (type is null) throw new ArgumentNullException(nameof(type));
-
-        if (type is { Name: "Instant", TypeArgs.Count: 0 })
+        if (type is { Head: "Instant", Arity: 0 })
             return $"{expr}.ToUniversalTime()";
 
-        var element = type switch
+        var arguments = type.Arguments;
+        var element = (type.Head, arguments.Length) switch
         {
-            { Name: "Option" or "List", TypeArgs.Count: 1 } => type.TypeArgs[0],
-            { Name: "Map", TypeArgs.Count: 2 } => type.TypeArgs[1],
+            ("Option" or "List", 1) => arguments[0],
+            ("Map", 2) => arguments[1],
             _ => null,
         };
         if (element is null)
@@ -107,25 +108,24 @@ public static class CommonEmitter
             return null;
 
         var e = HostTypeMapping.SpellType(element);
-        if (type.Name == "Option")
+        if (type.Head == "Option")
             return $"{expr}.Map<{e}>(static ({e} {item}) => {inner})";
-        if (type.Name == "List")
+        if (type.Head == "List")
             return $"{EmittedTypeNames.TrulicList}.Of<{e}>("
                    + $"{expr}.Select<{e}, {e}>(static ({e} {item}) => {inner}).ToArray<{e}>())";
-        var k = HostTypeMapping.SpellType(type.TypeArgs[0]);
+        var k = HostTypeMapping.SpellType(arguments[0]);
         var entry = $"{EmittedFrameworkTypeNames.KeyValuePair}<{k}, {e}>";
         return $"{EmittedTypeNames.TrulicMap}.Of<{k}, {e}>("
                + $"{expr}.Select<{entry}, ({k}, {e})>(static ({entry} __e{depth}) => (__e{depth}.Key, "
                + $"{NormalizeInstantExpr(element, $"__e{depth}.Value", depth + 1)})).ToArray<({k}, {e})>())";
     }
 
-    public static void EmitInstantNormalization(
-        StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent = "    ", Func<string, bool>? hides = null,
-        Func<FieldDecl, string>? attributes = null)
+    /// <summary>Writes, for each field of <paramref name="fields"/> that holds an instant, a backing field that keeps the
+    /// value normalized to UTC and the property that reads it.</summary>
+    internal static void EmitInstantNormalization(
+        StringBuilder sb, IReadOnlyList<Hir.BoundField> fields, string indent = "    ", Func<string, bool>? hides = null,
+        Func<Hir.BoundField, string>? attributes = null)
     {
-        if (sb is null) throw new ArgumentNullException(nameof(sb));
-        if (fields is null) throw new ArgumentNullException(nameof(fields));
-
         foreach (var field in fields)
         {
             if (NormalizeInstantExpr(field.Type, field.Name) is not { } fromParameter)
@@ -142,18 +142,17 @@ public static class CommonEmitter
         }
     }
 
-    public static string PositionalPropertyAttributes(FieldDecl field, Func<FieldDecl, string> attributes)
-    {
-        if (field is null) throw new ArgumentNullException(nameof(field));
-        if (attributes is null) throw new ArgumentNullException(nameof(attributes));
-        return NormalizeInstantExpr(field.Type, field.Name) is null ? attributes(field) : "";
-    }
+    internal static string PositionalPropertyAttributes(Hir.BoundField field, Func<Hir.BoundField, string> attributes) =>
+        NormalizeInstantExpr(field.Type, field.Name) is null ? attributes(field) : "";
 
-    public static string EmitInstantParameterNormalization(
-        IReadOnlyList<ParamDecl> parameters, string indent)
-    {
-        if (parameters is null) throw new ArgumentNullException(nameof(parameters));
+    internal static string EmitInstantParameterNormalization(
+        System.Collections.Immutable.ImmutableArray<Hir.BoundParameter> parameters, string indent) =>
+        EmitInstantParameterNormalization([.. parameters.Select(parameter => (parameter.Name, parameter.Type))], indent);
 
+    /// <summary>Normalizes each instant among <paramref name="parameters"/>, each a name and its type.</summary>
+    internal static string EmitInstantParameterNormalization(
+        IReadOnlyList<(string Name, Hir.BoundTypeRef Type)> parameters, string indent)
+    {
         var sb = new StringBuilder();
         foreach (var parameter in parameters)
         {
@@ -200,13 +199,14 @@ public static class CommonEmitter
         """;
     }
 
-    public static string EmitDocComment(
-        DocComment? doc, string indent = "", IReadOnlyDictionary<string, string>? crefs = null)
+    /// <summary>The XML doc comment of the doc text <paramref name="doc"/>; empty when there is none.</summary>
+    internal static string EmitDocText(
+        string? doc, string indent = "", IReadOnlyDictionary<string, string>? crefs = null)
     {
         if (doc is null) return "";
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}/// <summary>");
-        foreach (var line in XmlDocMarkdown.Render(doc.Text, crefs))
+        foreach (var line in XmlDocMarkdown.Render(doc, crefs))
             sb.AppendLine($"{indent}/// {line}");
         sb.AppendLine($"{indent}/// </summary>");
         return sb.ToString();
@@ -216,9 +216,18 @@ public static class CommonEmitter
         DocComment? doc,
         string indent = "",
         IReadOnlyList<string>? capabilities = null,
+        IReadOnlyDictionary<string, string>? crefs = null) =>
+        EmitFunctionXmlDocText(doc?.Text, indent, capabilities, crefs);
+
+    /// <summary>The XML doc of a function with the doc text <paramref name="doc"/>, a parameter entry for each of its
+    /// <paramref name="capabilities"/>.</summary>
+    internal static string EmitFunctionXmlDocText(
+        string? doc,
+        string indent = "",
+        IReadOnlyList<string>? capabilities = null,
         IReadOnlyDictionary<string, string>? crefs = null)
     {
-        var sb = new StringBuilder(EmitDocComment(doc, indent, crefs));
+        var sb = new StringBuilder(EmitDocText(doc, indent, crefs));
 
         if (capabilities is { Count: > 0 })
         {
@@ -231,13 +240,13 @@ public static class CommonEmitter
     }
 
     public static string EmitRationaleXmlDoc(
-        RationaleBlock? rationale, IReadOnlyDictionary<string, string>? crefs = null)
+        string? rationale, IReadOnlyDictionary<string, string>? crefs = null)
     {
-        if (rationale is null || string.IsNullOrWhiteSpace(rationale.Text)) return "";
+        if (string.IsNullOrWhiteSpace(rationale)) return "";
         var sb = new StringBuilder();
         sb.AppendLine("/// <remarks>");
         sb.AppendLine("/// <para><strong>Rationale:</strong></para>");
-        foreach (var line in XmlDocMarkdown.Render(rationale.Text, crefs, paragraphs: true))
+        foreach (var line in XmlDocMarkdown.Render(rationale!, crefs, paragraphs: true))
             sb.AppendLine($"/// {line}");
         sb.AppendLine("/// </remarks>");
         return sb.ToString();
@@ -275,14 +284,4 @@ public static class CommonEmitter
             ? $"Variants.{qualifiedVariant}"
             : $"{qualifiedVariant[..lastDot]}.Variants.{qualifiedVariant[(lastDot + 1)..]}";
     }
-
-    public static string EmitFieldTagAttributes(
-        IReadOnlyList<TagApplication> tags,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
-        CommonEmitContext.Empty.EmitFieldTagAttributes(tags, tagDecls);
-
-    public static string EmitParameterTagAttributes(
-        IReadOnlyList<TagApplication> tags,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
-        CommonEmitContext.Empty.EmitParameterTagAttributes(tags, tagDecls);
 }

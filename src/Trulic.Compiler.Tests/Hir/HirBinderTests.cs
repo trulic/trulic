@@ -389,8 +389,8 @@ public sealed class HirBinderTests
         Assert.Equal("Acme.billing.Orders", bound.Name);
 
         var inferred = DocInferredTypes.From(analysis);
-        var fn = Assert.IsType<FunctionDecl>(analysis.Modules.Single().Declarations.Single());
-        var rowInput = fn.VerifyBlocks.Single().Assertions.Single().Inputs.Single();
+        var fn = Assert.IsType<BoundFunctionDecl>(bound.Declarations.Single());
+        var rowInput = fn.Verify.Single().Rows.Single().Inputs.Single().Value;
         Assert.Equal("Integer", inferred.TypeOf("Acme.billing.Orders", rowInput));
     }
 

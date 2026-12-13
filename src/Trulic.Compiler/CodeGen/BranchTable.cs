@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.CodeGen;

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
@@ -24,7 +24,8 @@ internal sealed partial class CoreInterpreter
 
         public required CoreStateMachine Core { get; init; }
 
-        public required TransitionsBlock Block { get; init; }
+        /// <summary>The block as the typed IR binds it.</summary>
+        public required Hir.BoundTransitions Block { get; init; }
 
         /// <summary>The owner as <c>Module.Owner</c>, which each method's target extends.</summary>
         public required string Host { get; init; }
@@ -64,37 +65,38 @@ internal sealed partial class CoreInterpreter
             })
             .FirstOrDefault(found => found is not null && string.Equals(found.Owner, owner, StringComparison.Ordinal))
             ?? throw Refused($"the transitions of {key} have no core IR");
-        var block = CoreBranchSites.TransitionsOf(module.Syntax, owner) ?? throw Refused($"{key} declares no transitions");
-        if (machine.Operations.Length != block.Entries.Count || machine.Facts.Length != block.Handles.Count)
+        var declaration = module.Core.Source.Declarations.FirstOrDefault(each => each is Hir.BoundRecordDecl or Hir.BoundUnionDecl
+            && string.Equals(each.Name, owner, StringComparison.Ordinal));
+        var block = module.Core.Source.Declarations
+            .Select(each => each switch
+            {
+                Hir.BoundRecordDecl record when record.Name == owner => record.Transitions,
+                Hir.BoundUnionDecl union when union.Name == owner => union.Transitions,
+                _ => null,
+            })
+            .FirstOrDefault(found => found is not null) ?? throw Refused($"{key} declares no transitions");
+        if (machine.Operations.Length != block.Entries.Length || machine.Facts.Length != block.Handles.Length)
             throw Refused($"the transitions of {key} lower to other operations than they declare");
-        var declaration = module.Syntax.Declarations.FirstOrDefault(each => each switch
-        {
-            ShapeDecl shape => shape.Name == owner,
-            EntityDecl entity => entity.Name == owner,
-            UnionDecl union => union.Name == owner,
-            _ => false,
-        });
         var typeParameters = declaration switch
         {
-            ShapeDecl shape => shape.TypeParams,
-            EntityDecl entity => entity.TypeParams,
-            UnionDecl union => union.TypeParams,
+            Hir.BoundRecordDecl record => record.TypeParameters,
+            Hir.BoundUnionDecl union => union.TypeParameters,
             _ => [],
         };
-        if (typeParameters.Count > 0)
+        if (typeParameters.Length > 0)
             throw Refused($"the transitions of the generic {key}");
         var analysis = module.Analysis;
-        var ownerType = analysis.BindType(TypeRef.Simple(owner)) ?? throw Refused($"the owner {key} has no type");
+        var ownerType = analysis.BindTypeNamed(owner) ?? throw Refused($"the owner {key} has no type");
         bool Carries(BoundType type) => CheckCarriers.Carries(type, analysis, typeParametersCarry: false, new HashSet<string>(StringComparer.Ordinal));
-        foreach (var parameter in block.Entries.SelectMany(entry => entry.Params))
+        foreach (var parameter in block.Entries.SelectMany(entry => entry.Parameters))
         {
-            if (analysis.BindType(parameter.Type) is { } type
+            if (parameter.Type.Type is { } type
                 && CheckCarriers.Carries(type, analysis, typeParametersCarry: true, new HashSet<string>(StringComparer.Ordinal), static (_, _) => false))
                 throw Refused($"a transition of {key} takes a value whose checks run at run time");
         }
         var stateChecked = CheckCarriers.Carries(ownerType, analysis, typeParametersCarry: true, new HashSet<string>(StringComparer.Ordinal));
-        var commands = block.Entries.Any(entry => entry.Params.Any(parameter => analysis.BindType(parameter.Type) is { } type && Carries(type)));
-        var facts = block.Handles.Any(group => analysis.BindType(group.Union) is { } union && Carries(union));
+        var commands = block.Entries.Any(entry => entry.Parameters.Any(parameter => parameter.Type.Type is { } type && Carries(type)));
+        var facts = block.Handles.Any(group => group.Union.Type is { } union && Carries(union));
         var info = new MachineInfo
         {
             Module = module,
@@ -104,9 +106,9 @@ internal sealed partial class CoreInterpreter
             OwnerType = ownerType,
             StateChecked = stateChecked,
             EntryChecked = stateChecked || commands || facts,
-            Error = TransitionRejections.BlockError(block, analysis),
-            OwnsTypeCases = block.TargetField is null && declaration is UnionDecl { TypeCases.Count: > 0 },
-            Channel = (StateTypeName(module, owner, machine, at), ErrorTypeName(TransitionRejections.BlockError(block, analysis), at)),
+            Error = block.ErrorIn(analysis),
+            OwnsTypeCases = block.TargetField is null && declaration is Hir.BoundUnionDecl { TypeCases.Length: > 0 },
+            Channel = (StateTypeName(module, owner, machine, at), ErrorTypeName(block.ErrorIn(analysis), at)),
         };
         _machines[key] = info;
         return info;
@@ -143,16 +145,16 @@ internal sealed partial class CoreInterpreter
         var creation = operation.Kind == CoreOperationKind.Creation;
         if (operation.Kind == CoreOperationKind.Fact)
             throw Refuse(at, $"the fact {entry.Name} is called as a transition");
-        if (parameters.Length != entry.Params.Count || parameters.Length != operation.Parameters.Length)
+        if (parameters.Length != entry.Parameters.Length || parameters.Length != operation.Parameters.Length)
             throw Refuse(at, $"the transition {entry.Name} is called with {parameters.Length} arguments");
         var analysis = machine.Module.Analysis;
         if (machine.EntryChecked)
         {
             if (!creation && machine.StateChecked)
                 WalkChecks(machine.OwnerType, self, analysis, at);
-            for (var i = 0; i < entry.Params.Count; i++)
+            for (var i = 0; i < entry.Parameters.Length; i++)
             {
-                if (analysis.BindType(entry.Params[i].Type) is { } type && CarriesChecks(type, analysis))
+                if (entry.Parameters[i].Type.Type is { } type && CarriesChecks(type, analysis))
                     WalkChecks(type, parameters[i], analysis, at);
             }
         }
@@ -161,13 +163,13 @@ internal sealed partial class CoreInterpreter
 
     /// <summary>A transition's method body: the subject mark, the call record, then the arms.</summary>
     private Result<object?, object?> TransitionBody(
-        MachineInfo machine, CoreOperation operation, TransitionEntry entry, object? self, object?[] parameters,
+        MachineInfo machine, CoreOperation operation, Hir.BoundTransitionEntry entry, object? self, object?[] parameters,
         IReadOnlyDictionary<string, object?> capabilities)
     {
         if (operation.Delegation is not null)
             throw Refuse(operation, $"the decorated transition {entry.Name}");
         var creation = operation.Kind == CoreOperationKind.Creation;
-        var target = TransitionOwners.CommandTarget(machine.Host, machine.Block, entry);
+        var target = CoreStateMachine.TargetOf(machine.Core, operation);
         _budget.Enter();
         try
         {
@@ -224,34 +226,30 @@ internal sealed partial class CoreInterpreter
     private static Result<object?, object?> Rejected(MachineInfo machine, object? error) =>
         Result.Error<object?, object?>(EvaluatedTransitionRejection.Rejected(machine.Channel.State, machine.Channel.Error, error));
 
-    private Result<object?, object?> ArmSwitch(MachineInfo machine, CoreOperation operation, TransitionEntry entry, object? self, Frame frame)
+    private Result<object?, object?> ArmSwitch(MachineInfo machine, CoreOperation operation, Hir.BoundTransitionEntry entry, object? self, Frame frame)
     {
-        var state = machine.Block.TargetField is { } field ? ReadMember(self, field, operation) : self;
-        var projected = entry.Arrows.Any(arrow => arrow.Inherited)
-            ? TransitionOwners.ProjectedArrow(machine.Block, entry, entry.Arrows[0])
-            : null;
+        var state = machine.Core.TargetField is { } field ? ReadMember(self, field, operation) : self;
         var closedAll = false;
         foreach (var arms in operation.Arms.GroupBy(arm => arm.ArrowIndex))
         {
             if (closedAll)
                 break;
-            var arrow = entry.Arrows[arms.Key];
             foreach (var arm in arms)
             {
                 if (arm.Shadowed || arm.SourceCase is null)
                     continue;
                 if (ArmHolds(operation, arm, self, null, frame))
-                    return ArrowOutcome(machine, arrow, projected, arm, operation, self, frame);
+                    return ArrowOutcome(machine, arm, operation, self, frame);
                 closedAll |= arm.SourceCase == TransitionChains.Any && arm.Guard is null && arm.Bindings.IsEmpty && arm.Source is CoreTrue;
             }
         }
-        if (operation.OtherwiseRejects is { } rejects && entry.OtherwiseRejects is { } otherwise)
+        if (operation.OtherwiseRejects is { } rejects && operation.OtherwiseSite is { } otherwise)
         {
             foreach (var source in operation.OtherwiseSources)
             {
                 var any = source == TransitionChains.Any;
                 if (any || IsStateCase(state, source, machine, operation))
-                    return Otherwise(machine, operation, entry, otherwise, rejects, frame);
+                    return Otherwise(machine, operation, otherwise, rejects, frame);
                 closedAll |= any;
             }
         }
@@ -261,27 +259,26 @@ internal sealed partial class CoreInterpreter
     }
 
     /// <summary>A creation: its arms in order, the first whose guard holds building the state.</summary>
-    private Result<object?, object?> CreationChain(MachineInfo machine, CoreOperation operation, TransitionEntry entry, Frame frame)
+    private Result<object?, object?> CreationChain(MachineInfo machine, CoreOperation operation, Hir.BoundTransitionEntry entry, Frame frame)
     {
         foreach (var arm in operation.Arms)
         {
-            var arrow = entry.Arrows[arm.ArrowIndex];
             if (arm.Guard is { } guard)
             {
                 frame.Line = guard.Origin.Location.Line;
                 if (!Guard(guard, frame))
                     continue;
             }
-            return ArrowOutcome(machine, arrow, projected: null, arm, operation, self: null, frame);
+            return ArrowOutcome(machine, arm, operation, self: null, frame);
         }
-        if (operation.OtherwiseRejects is { } rejects && entry.OtherwiseRejects is { } otherwise)
-            return Otherwise(machine, operation, entry, otherwise, rejects, frame);
+        if (operation.OtherwiseRejects is { } rejects && operation.OtherwiseSite is { } otherwise)
+            return Otherwise(machine, operation, otherwise, rejects, frame);
         throw new InvalidOperationException($"transition '{entry.Name}' has no arrow whose guard holds");
     }
 
-    private Result<object?, object?> Otherwise(MachineInfo machine, CoreOperation operation, TransitionEntry entry, AstNode otherwise, CoreExpr rejects, Frame frame)
+    private Result<object?, object?> Otherwise(MachineInfo machine, CoreOperation operation, CoreOrigin otherwise, CoreExpr rejects, Frame frame)
     {
-        frame.Line = (entry.OtherwiseLocation ?? otherwise.Location).Line;
+        frame.Line = otherwise.Location.Line;
         RecordBranch(_sites.Of(operation), 0);
         return Rejected(machine, RejectionValue(rejects, frame));
     }
@@ -327,9 +324,9 @@ internal sealed partial class CoreInterpreter
 
     /// <summary>The value an arrow gives: the arrow recorded, each of its checks, then the next state.</summary>
     private Result<object?, object?> ArrowOutcome(
-        MachineInfo machine, TransitionArrow arrow, TransitionArrow? projected, CoreTransitionArm arm, CoreOperation operation, object? self, Frame frame)
+        MachineInfo machine, CoreTransitionArm arm, CoreOperation operation, object? self, Frame frame)
     {
-        frame.Line = (arrow.Inherited && projected is not null ? projected.Location : arrow.Location).Line;
+        frame.Line = CoreStateMachine.ArrowSiteOf(machine.Core, arm).Location.Line;
         RecordBranch(_sites.Of(arm), 0);
         foreach (var check in arm.Checks)
         {
@@ -375,8 +372,8 @@ internal sealed partial class CoreInterpreter
     {
         var dispatch = machine.Core.Facts[index];
         var group = machine.Block.Handles[index];
-        var target = TransitionOwners.FactTarget(machine.Host, group);
-        var errors = TransitionRejections.FactError(group, machine.Module.Analysis) is not null;
+        var target = CoreStateMachine.TargetOf(machine.Core, dispatch);
+        var errors = group.ErrorIn(machine.Module.Analysis) is not null;
         _budget.Enter();
         try
         {
@@ -385,7 +382,7 @@ internal sealed partial class CoreInterpreter
             frame.Call = VerificationContext.IsActive ? VerificationContext.EnterCall(target, 0, [self, fact]) : -1;
             try
             {
-                var result = FactCase(dispatch, group, self, fact, errors, frame, at);
+                var result = FactCase(machine, dispatch, group, self, fact, errors, frame, at);
                 if (frame.Call < 0)
                     return result;
                 return errors
@@ -404,13 +401,13 @@ internal sealed partial class CoreInterpreter
         }
     }
 
-    private object? FactCase(CoreFactDispatch dispatch, HandlesGroup group, object? self, object? fact, bool errors, Frame frame, CoreNode at)
+    private object? FactCase(MachineInfo machine, CoreFactDispatch dispatch, Hir.BoundHandlesGroup group, object? self, object? fact, bool errors, Frame frame, CoreNode at)
     {
         if (fact is EvaluatedTypeUnion)
             throw Refuse(at, "a fact of a union with type cases");
         if (fact is not EvaluatedCase @case)
             throw Refuse(at, $"a fact that is a {Kind(fact)}");
-        if (dispatch.Handlers.Length != group.Facts.Count)
+        if (dispatch.Handlers.Length != group.Facts.Length)
             throw Refuse(dispatch, $"the handles group at {group.Location} lowers to other facts than it declares");
         var members = dispatch.Handlers.Zip(group.Facts, (handler, written) => (Handler: handler, Fact: written))
             .Where(member => string.Equals(member.Fact.Name, @case.CaseName, StringComparison.Ordinal))
@@ -420,7 +417,7 @@ internal sealed partial class CoreInterpreter
             throw new ArgumentException("not a fact of this block", "event");
 #pragma warning restore CA2208
         var closedAll = false;
-        foreach (var (handler, written) in members)
+        foreach (var (handler, _) in members)
         {
             if (closedAll)
                 break;
@@ -434,13 +431,12 @@ internal sealed partial class CoreInterpreter
             {
                 if (closedAll)
                     break;
-                var arrow = written.Arrows[arms.Key];
                 foreach (var arm in arms)
                 {
                     if (arm.Shadowed || arm.SourceCase is null)
                         continue;
                     if (ArmHolds(operation, arm, self, handler, frame))
-                        return FactOutcome(arrow, arm, operation, self, errors, frame);
+                        return FactOutcome(machine, arm, operation, self, errors, frame);
                     if (arm.SourceCase == TransitionChains.Any && arm.Guard is null)
                         closedAll = true;
                 }
@@ -449,9 +445,9 @@ internal sealed partial class CoreInterpreter
         throw new InvalidOperationException($"the fact '{@case.CaseName}' has no arrow from this state");
     }
 
-    private object? FactOutcome(TransitionArrow arrow, CoreTransitionArm arm, CoreOperation operation, object? self, bool errors, Frame frame)
+    private object? FactOutcome(MachineInfo machine, CoreTransitionArm arm, CoreOperation operation, object? self, bool errors, Frame frame)
     {
-        frame.Line = arrow.Location.Line;
+        frame.Line = CoreStateMachine.ArrowSiteOf(machine.Core, arm).Location.Line;
         RecordBranch(_sites.Of(arm), 0);
         if (!errors)
             return Success(arm, operation.State, self, frame);
@@ -472,8 +468,8 @@ internal sealed partial class CoreInterpreter
         var analysis = machine.Module.Analysis;
         if (machine.EntryChecked && machine.StateChecked)
             WalkChecks(machine.OwnerType, state, analysis, at);
-        var factType = analysis.BindType(machine.Block.Handles[index].Union);
-        var errors = TransitionRejections.FactError(machine.Block.Handles[index], analysis) is not null;
+        var factType = machine.Block.Handles[index].Union.Type;
+        var errors = machine.Block.Handles[index].ErrorIn(analysis) is not null;
         var current = state;
         foreach (var fact in facts)
         {
@@ -509,13 +505,13 @@ internal sealed partial class CoreInterpreter
     /// <summary>A row of a <c>transitions</c> block, as the emitted entry runs it: a row of facts folds them, any other
     /// row calls the transition it names.</summary>
     private void TransitionRow(
-        IVerificationRunContext ctx, CoreProgramModule module, string declName, VerifyAssertion assertion, CoreVerifyRow row, Frame frame)
+        IVerificationRunContext ctx, CoreProgramModule module, string declName, BoundVerifyRow written, CoreVerifyRow row, Frame frame)
     {
         var machine = MachineOf(module, declName, row);
-        if (TransitionFacts.SequenceOf(assertion) is { } sequence)
-            FactSequenceRow(ctx, machine, assertion, sequence, row, frame);
+        if (written.IsFactSequence)
+            FactSequenceRow(ctx, machine, written, row, frame);
         else
-            CommandRow(ctx, machine, assertion, row, frame);
+            CommandRow(ctx, machine, written, row, frame);
     }
 
     private static CoreExpr Unconverted(CoreExpr value) => value switch
@@ -525,14 +521,14 @@ internal sealed partial class CoreInterpreter
         _ => value,
     };
 
-    private void CommandRow(IVerificationRunContext ctx, MachineInfo machine, VerifyAssertion assertion, CoreVerifyRow row, Frame frame)
+    private void CommandRow(IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame)
     {
         var block = machine.Block;
-        if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not CallExpr { Target: IdentifierExpr { Name: var name } } written)
+        if (written.CalledTransition is not { } name)
             throw Refuse(row, "a row of transitions that calls no transition");
-        var entry = block.EntryCalledBy(written) ?? block.Entries.FirstOrDefault(each => each.Name == name)
-            ?? throw Refuse(row, $"the transition {name} is not declared");
-        var index = IndexOfEntry(block, entry);
+        var entry = block.EntryCalledBy(written) ?? throw Refuse(row, $"the transition {name} is not declared");
+        var index = IndexOf(block.Entries, entry);
+        var argumentNames = written.CallArgumentNames;
         var lowered = row.Inputs.Length > 0 ? Unconverted(row.Inputs[0].Value) as CoreTransitionCall : null;
         if (lowered is null)
             throw Refuse(row, "a row of transitions that lowers to no transition call");
@@ -545,16 +541,16 @@ internal sealed partial class CoreInterpreter
             var positional = new List<object?>();
             var capabilities = new Dictionary<string, object?>(StringComparer.Ordinal);
             var position = 0;
-            for (var i = 0; i < written.Arguments.Count && i < lowered.Arguments.Length; i++)
+            for (var i = 0; i < argumentNames.Length && i < lowered.Arguments.Length; i++)
             {
                 var value = lowered.Arguments[i];
-                if (written.Arguments[i] is FieldAssignment named)
+                if (argumentNames[i] is { } named)
                 {
-                    var capability = Capabilities.Resolve(named.Path[0]) ?? named.Path[0];
+                    var capability = Capabilities.Resolve(named) ?? named;
                     capabilities[capability] = OwnedCapability(capability, value, frame);
                     continue;
                 }
-                var slot = Hir.HirTyping.PositionalRowSlot(machine.Core.Owner, entry, block, position++);
+                var slot = block.PositionalCallSlot(machine.Core.Owner, written, position++);
                 if (slot is { Kind: Analysis.Binding.RowSlotKind.Capability } held)
                     capabilities[held.Name] = OwnedCapability(held.Name, value, frame);
                 else
@@ -568,16 +564,16 @@ internal sealed partial class CoreInterpreter
             if (block.Capabilities.Any(capability => !capabilities.ContainsKey(capability)))
                 throw Refuse(row, "a row of transitions that leaves a capability with no value");
             var creation = entry.IsCreation;
-            if (positional.Count != entry.Params.Count + (creation ? 0 : 1))
+            if (positional.Count != entry.Parameters.Length + (creation ? 0 : 1))
                 throw Refuse(row, $"the row calls {entry.Name} with {positional.Count} arguments");
             var self = creation ? null : positional[0];
             var parameters = creation ? positional.ToArray() : positional.Skip(1).ToArray();
             return VerificationContext.EndSubject(begun, InvokeTransition(machine, index, self, parameters, capabilities, row));
         }
 
-        var expected = assertion.Expected;
+        var expected = written.Expectation;
         var core = row.Expectation;
-        if (expected.RejectsValue is { } notAllowed && TransitionRejections.NamesNotAllowed(notAllowed))
+        if (expected.RejectsNotAllowed)
         {
             var result = ResultOf(Call(), row);
             if (!result.IsError || result.Error is not EvaluatedTransitionRejection { IsNotAllowed: true })
@@ -587,11 +583,11 @@ internal sealed partial class CoreInterpreter
             }
             ctx.Pass();
         }
-        else if (expected.RejectsValue is { } rejects && core.Rejects is { } rejectsCore)
+        else if (expected.Rejects is not null && core.Rejects is { } rejectsCore)
         {
             var error = machine.Error;
             RejectsCheck(
-                ctx, Call, rejects, rejectsCore, error?.Name, error is null ? null : RejectionHeads.SingleChannel(error),
+                ctx, Call, expected, rejectsCore, error?.Name, error is null ? null : RejectionHeads.SingleChannel(error),
                 NamesOf(machine.Module), machine.Module, frame, RejectedError);
         }
         else if (core.Items is { } items)
@@ -599,7 +595,7 @@ internal sealed partial class CoreInterpreter
             var result = ResultOf(Call(), row);
             if (FailOnError(ctx, result))
                 return;
-            PatternItems(ctx, items, expected.PatternItems!, result.Value, frame);
+            PatternItems(ctx, items, expected.PatternItems!.Value, result.Value, frame);
         }
         else if (core.Value is { } value)
         {
@@ -618,11 +614,11 @@ internal sealed partial class CoreInterpreter
     private static object? RejectedError(object? error) =>
         error is EvaluatedTransitionRejection rejection ? rejection.RejectedError : error;
 
-    private static int IndexOfEntry(TransitionsBlock block, TransitionEntry entry)
+    private static int IndexOf<T>(IReadOnlyList<T> nodes, T node) where T : class
     {
-        for (var i = 0; i < block.Entries.Count; i++)
+        for (var i = 0; i < nodes.Count; i++)
         {
-            if (ReferenceEquals(block.Entries[i], entry))
+            if (ReferenceEquals(nodes[i], node))
                 return i;
         }
         return -1;
@@ -654,16 +650,16 @@ internal sealed partial class CoreInterpreter
     }
 
     private void FactSequenceRow(
-        IVerificationRunContext ctx, MachineInfo machine, VerifyAssertion assertion, ListExpr sequence, CoreVerifyRow row, Frame frame)
+        IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame)
     {
         var module = machine.Module;
         var block = machine.Block;
-        var group = TransitionFacts.GroupOf(block, sequence, module.Analysis, TransitionFacts.UnionsIn(module.Syntax, _program.Syntax))
+        var group = block.FactGroupOf(written, module.Analysis, module.Syntax, _program.Syntax)
             ?? throw Refuse(row, "a row of facts of no handles group");
-        var index = block.Handles.ToList().IndexOf(group);
-        var error = TransitionRejections.FactError(group, module.Analysis);
+        var index = IndexOf(block.Handles, group);
+        var error = group.ErrorIn(module.Analysis);
         var facts = row.Inputs.Length > 0 && Unconverted(row.Inputs[0].Value) is CoreListLiteral list ? list.Elements : [];
-        var from = row.Inputs.Length > 1 && TransitionFacts.FromStateOf(assertion) is not null ? row.Inputs[1].Value : null;
+        var from = row.Inputs.Length > 1 && written.HasFromState ? row.Inputs[1].Value : null;
 
         object? Call()
         {
@@ -694,14 +690,14 @@ internal sealed partial class CoreInterpreter
             return VerificationContext.EndSubject(begun, ReplayFacts(machine, index, state, values, row));
         }
 
-        var expected = assertion.Expected;
+        var expected = written.Expectation;
         var core = row.Expectation;
         object? folded;
         if (error is not null)
         {
-            if (expected.RejectsValue is { } rejects && core.Rejects is { } rejectsCore)
+            if (expected.Rejects is not null && core.Rejects is { } rejectsCore)
             {
-                RejectsCheck(ctx, Call, rejects, rejectsCore, error.Name, RejectionHeads.SingleChannel(error), NamesOf(module), module, frame);
+                RejectsCheck(ctx, Call, expected, rejectsCore, error.Name, RejectionHeads.SingleChannel(error), NamesOf(module), module, frame);
                 return;
             }
             var outcome = ResultOf(Call(), row);
@@ -717,7 +713,7 @@ internal sealed partial class CoreInterpreter
             folded = Call();
         }
         if (core.Items is { } items)
-            PatternItems(ctx, items, expected.PatternItems!, folded, frame);
+            PatternItems(ctx, items, expected.PatternItems!.Value, folded, frame);
         else if (core.Value is { } value)
             StateEquality(ctx, machine, value, core.Comparison, folded, frame);
         else

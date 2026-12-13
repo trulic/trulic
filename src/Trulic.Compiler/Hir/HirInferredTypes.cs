@@ -13,6 +13,8 @@ internal static class HirInferredTypes
 
     /// <summary>True when <paramref name="written"/> names its own type: a literal, a construction with all its type
     /// arguments, a case or example under a non-generic owner, or a list or <c>Some</c> of such values.</summary>
+    public static bool SpellsItsType(BoundExpr written, BoundExpr value) => SpellsItsType(written.Syntax, value);
+
     public static bool SpellsItsType(AstNode written, BoundExpr value)
     {
         value = HirBinder.Unwrap(value);

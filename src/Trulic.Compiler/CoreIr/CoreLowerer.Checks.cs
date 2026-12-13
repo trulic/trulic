@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.CoreIr;
@@ -13,17 +12,16 @@ internal sealed partial class CoreLowerer
     private CoreLandingAlias LandingAlias(BoundLandingAlias alias)
     {
         if (_scope.Channels is not { } channels || _scope.LambdaDepth > 0
-            || TypeAliasIn(alias.Module, alias.Alias) is not { } declared
-            || ModuleOf(alias.Module) is not { } module)
+            || AliasIn(alias.Module, alias.Alias) is not { Checked: { } declared } aliasDeclaration)
             return new CoreLandingAlias(alias.Module, alias.Alias, []);
         return new CoreLandingAlias(
             alias.Module, alias.Alias,
-            [.. RejectionChannels.AcceptedAt(channels, declared, module, _analysis).Select(kind => kind.Spelling).Distinct()]);
+            [.. RejectionChannels.AcceptedAt(channels, declared, aliasDeclaration.Module, _analysis).Select(kind => kind.Spelling).Distinct()]);
     }
 
     private CoreCheckFailure FailureOf(ImmutableArray<CoreLandingAlias> aliases) =>
         aliases.Any(alias => alias.AcceptedKinds.Length > 0) ? CoreCheckFailure.RejectsToCaller
-        : aliases.Any(alias => TypeAliasIn(alias.Module, alias.Alias) is { Checks.Count: > 0 })
+        : aliases.Any(alias => AliasIn(alias.Module, alias.Alias) is { HasChecks: true })
             ? CoreCheckFailure.Throws
             : CoreCheckFailure.None;
 
@@ -32,8 +30,7 @@ internal sealed partial class CoreLowerer
     /// otherwise.</summary>
     private CoreRecheck RecheckOf(BoundType? type, bool land = true)
     {
-        if (type is null || _analysis.ResolvedDeclarationOf(type) is not { } declaration
-            || CheckedType.OfRecord(declaration.Declaration) is not { } checkedRecord)
+        if (type is null || _analysis.ResolvedDeclarationOf(type) is not { IsRecord: true, Checked: { } checkedRecord } declaration)
             return CoreRecheck.None;
         if (!land || _scope.Channels is not { } channels || _scope.LambdaDepth > 0)
             return new CoreRecheck(CoreCheckFailure.Throws, []);
@@ -41,7 +38,4 @@ internal sealed partial class CoreLowerer
             .Select(kind => kind.Spelling).Distinct().ToImmutableArray();
         return new CoreRecheck(kinds.IsEmpty ? CoreCheckFailure.Throws : CoreCheckFailure.RejectsToCaller, kinds);
     }
-
-    private ModuleDecl? ModuleOf(string name) =>
-        _analysis.ModuleNamed(name) ?? (name == _analysis.Module.Name ? _analysis.Module : null);
 }

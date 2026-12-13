@@ -1459,6 +1459,59 @@ public class CodeGenExecutionTests
         Assert.Equal(3L, InvokeStatic(pick, "Pick", StaticMember(envelope, "Empty")));
     }
 
+    private const string UnrelatedTaxable = """
+        module A
+        trait Taxable {
+          Currency: String
+        }
+        """;
+
+    private const string ImportedTaxable = """
+        module B
+        trait Taxable {
+          Total: Integer
+        }
+        """;
+
+    private const string MappedInvoice = """
+        module C
+        import B
+        shape Invoice : Taxable {
+          Amount: Integer
+          Total: Integer
+          implement Taxable {
+            Total = Amount
+          }
+        }
+        pure Read(x: Taxable): Integer
+          verify "mapped" {
+            (Invoice { Amount: 21, Total: 63 }) == 21
+          }
+          verify "unmapped" {
+            (Invoice { Amount: 21, Total: 63 }) == 63
+          }
+        {
+          return x.Total;
+        }
+        """;
+
+    /// <summary>A record's <c>implement</c> block maps the trait its module imports, not a trait of the same name that
+    /// another module of the project declares.</summary>
+    [Fact]
+    public void AnUnimportedTraitOfTheSameName_LeavesTheImportedTraitsMappingInForce() =>
+        Assert.Equal(
+            ["mapped: Pass", "unmapped: Fail"],
+            ListSlotElementGridTests.RunRows([UnrelatedTaxable, ImportedTaxable, MappedInvoice]));
+
+    /// <summary>The mapped member takes the field type of the trait the record implements, so an unimported trait of the
+    /// same name that types the field another way leaves the emitted C# compiling.</summary>
+    [Fact]
+    public void AnUnimportedTraitOfTheSameNameAndAnotherFieldType_EmitsCompilingCSharp() =>
+        Assert.Equal(
+            ["mapped: Pass", "unmapped: Fail"],
+            ListSlotElementGridTests.RunRows(
+                [UnrelatedTaxable.Replace("Currency: String", "Total: String"), ImportedTaxable, MappedInvoice]));
+
     [Fact]
     public void CrossModuleTrait_ShapeFromImportingModule_FlowsThroughTraitTypedFunction()
     {

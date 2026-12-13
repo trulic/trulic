@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
@@ -68,10 +67,12 @@ internal sealed partial class ExpressionEmitSession
     private string? OwnedValue(RejectionKind? kind) =>
         kind is null ? null : $"{OwnerTypeName(kind.Group, null)}.{CSharpSpelling.EscapeCSharpIdentifier(kind.Variant.Name)}";
 
-    internal string? OwnedAliasRejectionWithMessage(AstNode head) =>
-        head is CallExpr
+    /// <summary>The kind of an alias's own rejection union that <paramref name="check"/> rejects with when it builds
+    /// it with a message, <c>Owner.Kind("…")</c>; null for any other rejection.</summary>
+    internal string? OwnedAliasRejectionWithMessage(Hir.BoundCheck check) =>
+        check.RejectsCall
         && _emittingScope is { } scope
-        && RejectionForms.Resolve(head) is { Owner: not null } form
+        && check.RejectionForm is { Owner: not null } form
         && RejectionHeads.JudgeUnclosed(form, scope)
             is { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind }
             ? OwnedValue(kind)
@@ -82,10 +83,10 @@ internal sealed partial class ExpressionEmitSession
         if (_lambdaDepth > 0
             || _callerChannels is not { Kinds.Count: > 0 } channels
             || _typeAnalysis is not { } analysis
-            || analysis.DeclarationOf(landing) is not { Declaration: TypeAliasDecl alias } declaration)
+            || analysis.DeclarationOf(landing) is not { Kind: TypeDeclarationKind.Alias, Checked: { } checkedType } declaration)
             return [];
 
-        return RejectionChannels.AcceptedAt(channels, alias, declaration.Module, analysis)
+        return RejectionChannels.AcceptedAt(channels, checkedType, declaration.Module, analysis)
             .Select(KindPatternType)
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -113,7 +114,7 @@ internal sealed partial class ExpressionEmitSession
             return OwnerTypeName(group, context) + ".Rejection";
         return qualified
             ? OwnerTypeName(group, context)
-            : Common.ResolveType(TypeRef.Simple(group.Name), context);
+            : Common.ResolveTypeName(group.Name, context);
     }
 
     private string OwnerTypeName(VariantDomain group, EmitContext? context)
@@ -124,14 +125,14 @@ internal sealed partial class ExpressionEmitSession
             return ns.Length == 0
                 ? $"global::{group.Name}"
                 : $"global::{ns}.{group.Name}";
-        return Common.ResolveType(TypeRef.Simple(group.Name), context);
+        return Common.ResolveTypeName(group.Name, context);
     }
 
     internal string OwnerTypeName(string name, EmitContext? context = null) =>
         _emittingDomains is { } index
         && (RejectionForms.DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name)) is { } group
             ? OwnerTypeName(group, context)
-            : Common.ResolveType(TypeRef.Simple(name), context);
+            : Common.ResolveTypeName(name, context);
 
     internal string WrittenOwnerTypeName(RejectionForm form) =>
         (_emittingScope is { } scope ? RejectionForms.WrittenOwner(form, scope) : null) is { } group

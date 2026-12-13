@@ -1,14 +1,9 @@
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
-using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
 
 internal static class DocRejections
 {
-    public static string Text(AstNode payload, Func<AstNode, string?>? errorOf = null)
-    {
-        var text = TrulicExpressionFormatter.Format(payload);
-        return errorOf?.Invoke(payload) is { } error ? $"{text}: {error}" : text;
-    }
+    public static string Text(BoundExpr payload, Func<BoundExpr, string?>? errorOf = null) =>
+        errorOf?.Invoke(payload) is { } error ? $"{payload.Spelling}: {error}" : payload.Spelling;
 }

@@ -43,19 +43,18 @@ internal static class CheckCarriers
                 return false;
             if (resolved.AliasHops > 0)
                 return resolved.AliasPath.Take(resolved.AliasHops).Any(step =>
-                    analysis.DeclarationOf(step) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } alias } owner
-                    && (matches is null || matches(CheckedType.Of(alias), owner.Module)))
+                    analysis.DeclarationOf(step) is { Kind: TypeDeclarationKind.Alias, HasChecks: true, Checked: { } alias } owner
+                    && (matches is null || matches(alias, owner.Module)))
                     || Carries(resolved.Base, analysis, typeParametersCarry, visiting, matches);
-            if (CheckedType.OfRecord(declaration.Declaration) is { } record
+            if (declaration is { IsRecord: true, Checked: { } record }
                 && (matches is null || matches(record, declaration.Module)))
                 return true;
-            return declaration.Declaration switch
+            return declaration.Kind switch
             {
-                ShapeDecl shape => shape.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matches)),
-                EntityDecl entity => entity.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matches)),
-                UnionDecl union => CasesOf(type, union, analysis).Any(@case => @case.Payload.Any(
+                TypeDeclarationKind.Shape or TypeDeclarationKind.Entity => declaration.FieldNames.Any(field =>
+                    analysis.MemberTypeOf(type, field) is { } fieldType
+                    && Carries(fieldType, analysis, typeParametersCarry, visiting, matches)),
+                TypeDeclarationKind.Union => CasesOf(type, declaration, analysis).Any(@case => @case.Payload.Any(
                     payload => Carries(payload.Type, analysis, typeParametersCarry, visiting, matches))),
                 _ => false,
             };
@@ -83,26 +82,27 @@ internal static class CheckCarriers
         bool TypeCase,
         IReadOnlyList<(string? Member, BoundType Type)> Payload);
 
-    internal static List<UnionCaseWalk> CasesOf(BoundType union, UnionDecl declaration, ModuleAnalysis analysis)
+    /// <summary>The cases of the union <paramref name="union"/>, which <paramref name="declaration"/> declares: each type
+    /// case, then each named case, with the payload a value of it holds.</summary>
+    internal static List<UnionCaseWalk> CasesOf(BoundType union, BoundTypeDeclaration declaration, ModuleAnalysis analysis)
     {
         var cases = new List<UnionCaseWalk>();
         var module = ((BoundTypeIdentity.Declared)union.Identity).ModuleName;
         var scope = analysis.VariantInjectionScope();
-        foreach (var typeCase in declaration.TypeCases)
+        foreach (var name in declaration.TypeCaseNames)
         {
-            var name = UnionCases.NameOf(typeCase);
             if (analysis.CaseTypeOf(union, name, scope) is { } caseType)
                 cases.Add(new UnionCaseWalk(name, true, [(null, caseType)]));
         }
-        foreach (var variant in declaration.Variants)
+        foreach (var variant in declaration.CaseNames)
         {
             var caseType = union.Respelled(
-                $"{declaration.Name}.{variant.Name}", new BoundTypeIdentity.Case(module, declaration.Name, variant.Name));
+                $"{declaration.Name}.{variant}", new BoundTypeIdentity.Case(module, declaration.Name, variant));
             var payload = new List<(string?, BoundType)>();
-            foreach (var field in variant.Fields)
-                if (analysis.MemberTypeOf(caseType, field.Name) is { } fieldType)
-                    payload.Add((field.Name, fieldType));
-            cases.Add(new UnionCaseWalk(variant.Name, false, payload));
+            foreach (var field in declaration.CaseFieldNames(variant) ?? [])
+                if (analysis.MemberTypeOf(caseType, field) is { } fieldType)
+                    payload.Add((field, fieldType));
+            cases.Add(new UnionCaseWalk(variant, false, payload));
         }
         return cases;
     }

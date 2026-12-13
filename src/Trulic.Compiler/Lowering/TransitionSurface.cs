@@ -24,8 +24,36 @@ internal static class TransitionSurface
             .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) as UnionDecl;
     }
 
+    /// <summary>The union the field a block of <paramref name="owner"/> moves holds, declared in
+    /// <paramref name="module"/> or a module it sees; null when the block moves the whole record or the field holds no
+    /// union.</summary>
+    internal static BoundTypeDeclaration? GovernedUnion(
+        Hir.BoundRecordDecl owner, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (owner.Transitions?.TargetField is not { } field
+            || owner.Fields.FirstOrDefault(f => f.Name == field)?.Type.Head is not { } typeName)
+            return null;
+        var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
+        return VariantDomains.UnionNamed(module, simple, moduleLookup);
+    }
+
     internal sealed record BlockPlan(
         bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
+
+    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, Hir.BoundTransitions block)
+    {
+        var initialRecord = block.GeneratesInitial(typeParams) && block.InitRecord is not null;
+        var seedState = !initialRecord && block.TargetField is null && block.InitState is not null;
+        var commands = block.GeneratesCommands(typeParams);
+        return new BlockPlan(
+            IsTerminal: !block.WholeRecord,
+            InitialRecord: initialRecord,
+            SeedState: seedState,
+            Commands: commands,
+            CommandReplay: commands
+                && (initialRecord || seedState || (block.TargetField is null && block.Entries.Any(e => e.IsCreation))),
+            Facts: typeParams.Count == 0 && block.Handles.Length > 0);
+    }
 
     internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, TransitionsBlock block)
     {
@@ -89,15 +117,31 @@ internal static class TransitionSurface
             yield return (EntryArgumentKind.Capability, i);
     }
 
+    internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
+        Hir.BoundTransitionEntry entry, IReadOnlyList<string> capabilities)
+    {
+        if (!entry.IsCreation)
+            yield return (EntryArgumentKind.State, 0);
+        for (var i = 0; i < entry.Parameters.Length; i++)
+            yield return (EntryArgumentKind.Parameter, i);
+        for (var i = 0; i < capabilities.Count; i++)
+            yield return (EntryArgumentKind.Capability, i);
+    }
+
     internal static bool EmitsParameterlessMethod(
         TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
         typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
 
-    internal static string CommandField(TransitionEntry entry, ParamDecl parameter)
+    internal static string CommandField(TransitionEntry entry, ParamDecl parameter) => CommandField(entry.Name, parameter.Name);
+
+    internal static string CommandField(Hir.BoundTransitionEntry entry, Hir.BoundParameter parameter) =>
+        CommandField(entry.Name, parameter.Name);
+
+    private static string CommandField(string entry, string parameter)
     {
-        var pascal = CSharpSpelling.ToPascalCase(parameter.Name);
-        return string.Equals(pascal, entry.Name, StringComparison.Ordinal)
-            ? CSharpSpelling.EscapeCSharpIdentifier(parameter.Name)
+        var pascal = CSharpSpelling.ToPascalCase(parameter);
+        return string.Equals(pascal, entry, StringComparison.Ordinal)
+            ? CSharpSpelling.EscapeCSharpIdentifier(parameter)
             : pascal;
     }
 }

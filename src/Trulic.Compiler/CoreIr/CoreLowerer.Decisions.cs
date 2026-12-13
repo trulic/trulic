@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.CoreIr;
@@ -26,9 +25,7 @@ internal sealed partial class CoreLowerer
         var handling = match.Handled is { } written ? HandlingOf(written) : null;
         var scrutinee = Declare("match", subject.Type, CoreLocalKind.Scrutinee, key: null);
         var value = new CoreLocalRef(origin, scrutinee.Type, scrutinee);
-        var live = match.Syntax is MatchExpr writtenMatch
-            ? new HashSet<int>(MatchArmSubsumption.LiveArms(writtenMatch, _analysis).Select(arm => arm.Index))
-            : null;
+        var live = _module.LiveArmIndices(match);
         var branches = match.Arms.Select((arm, index) =>
         {
             using var frame = _scope.Push();
@@ -102,9 +99,7 @@ internal sealed partial class CoreLowerer
             var value = LowerExpr(input);
             return new CoreScrutinee(CoreOrigin.Of(input), Declare($"column{column}", value.Type, CoreLocalKind.Scrutinee, key: null), value);
         }).ToImmutableArray();
-        var live = table.Syntax is TableExpr writtenTable
-            ? new HashSet<int>(MatchArmSubsumption.LiveRows(writtenTable, _analysis).Select(row => row.Index))
-            : null;
+        var live = _module.LiveRowIndices(table);
         var branches = table.Rows.Select((row, index) =>
         {
             using var frame = _scope.Push();
@@ -204,7 +199,7 @@ internal sealed partial class CoreLowerer
                 {
                     var below = variant.Payload[i];
                     var field = variant.Positions.FirstOrDefault(position => ReferenceEquals(position.Pattern, below))?.Field?.Name
-                        ?? (fields is not null && i < fields.Count ? fields[i].Name : null);
+                        ?? (fields is not null && i < fields.Count ? fields[i] : null);
                     var payloadType = below.Slot ?? (field is null || owner is null ? null : CaseFieldType(owner, variant.Variant, field));
                     Collect(below, new CorePayload(CoreOrigin.Of(below), payloadType, value, owner, variant.Variant, i, field), tests, bindings);
                 }
@@ -253,12 +248,12 @@ internal sealed partial class CoreLowerer
         var subject = value;
         if (head?.Identity is BoundTypeIdentity.Case @case)
         {
-            caseOwner = _analysis.BindTypeIn(TypeRef.Simple(@case.UnionName), @case.ModuleName) ?? record.Slot;
+            caseOwner = _analysis.BindTypeNamedIn(@case.UnionName, @case.ModuleName) ?? record.Slot;
             caseName = @case.CaseName;
             tests.Add(new CoreCaseTest(origin, value, caseOwner, caseName));
         }
         else if (head is not null && record.Slot is { } slot && !ModuleAnalysis.SameType(head, slot)
-                 && _analysis.ResolvedDeclarationOf(slot)?.Declaration is UnionDecl or TraitDecl)
+                 && _analysis.ResolvedDeclarationOf(slot)?.Kind is TypeDeclarationKind.Union or TypeDeclarationKind.Trait)
         {
             tests.Add(new CoreTypeCaseTest(origin, value, head));
             subject = new CoreNarrowed(origin, head, value);
@@ -273,7 +268,7 @@ internal sealed partial class CoreLowerer
                 var last = i == field.Path.Length - 1;
                 if (i == 0 && caseOwner is not null && caseName is not null)
                 {
-                    var index = fields?.Select((declared, at) => (declared, at)).FirstOrDefault(pair => pair.declared.Name == name).at ?? -1;
+                    var index = fields?.Select((declared, at) => (declared, at)).FirstOrDefault(pair => pair.declared == name).at ?? -1;
                     var payloadType = last ? field.Pattern.Slot : null;
                     current = new CorePayload(CoreOrigin.Of(field), payloadType ?? CaseFieldType(caseOwner, caseName, name), current, caseOwner, caseName, index, name);
                     continue;
@@ -289,7 +284,7 @@ internal sealed partial class CoreLowerer
 
     private CoreLocal DeclareBinder(BoundBinderPattern binder, BoundType? type)
     {
-        var local = Declare(binder.Name, type ?? binder.Type ?? binder.Slot, CoreLocalKind.PatternBinder, binder.Syntax);
+        var local = Declare(binder.Name, type ?? binder.Type ?? binder.Slot, CoreLocalKind.PatternBinder, binder);
         if (binder.Symbol is BoundPatternBinderSymbol { Binder: var declared })
             _scope.Alias(declared, local);
         return local;
@@ -300,10 +295,7 @@ internal sealed partial class CoreLowerer
     private static BoundType? OptionPayload(BoundType? option) =>
         option is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } ? payload : null;
 
-    private BoundType? CaseFieldType(BoundType owner, string @case, string field) =>
-        VariantFields(owner, @case)?.FirstOrDefault(declared => declared.Name == field) is { } declared
-            ? _analysis.BindTypeIn(declared.Type, (owner.Identity as BoundTypeIdentity.Declared)?.ModuleName)
-            : null;
+    private BoundType? CaseFieldType(BoundType owner, string @case, string field) => _analysis.CaseFieldType(owner, @case, field);
 
     private CoreExpr LowerWith(BoundWith with)
     {
@@ -446,15 +438,10 @@ internal sealed partial class CoreLowerer
             : receiverType?.Identity is BoundTypeIdentity.Case ? receiverType
             : null;
         if (caseType?.Identity is BoundTypeIdentity.Case @case
-            && _analysis.BindTypeIn(TypeRef.Simple(@case.UnionName), @case.ModuleName) is { } owner
+            && _analysis.BindTypeNamedIn(@case.UnionName, @case.ModuleName) is { } owner
             && VariantFields(owner, @case.CaseName) is { } variantFields)
-            return variantFields.Select(field => field.Name);
-        return (type is null ? null : _analysis.ResolvedDeclarationOf(type)?.Declaration) switch
-        {
-            ShapeDecl shape => shape.Fields.Select(field => field.Name),
-            EntityDecl entity => entity.Fields.Select(field => field.Name),
-            _ => [],
-        };
+            return variantFields;
+        return (type is null ? null : _analysis.ResolvedDeclarationOf(type)) is { IsRecord: true } record ? record.FieldNames : [];
     }
 
     private static List<List<Update>> GroupIndexedItems(IReadOnlyList<Update> items)
@@ -522,7 +509,7 @@ internal sealed partial class CoreLowerer
         var aliases = ImmutableArray.CreateBuilder<CoreLandingAlias>(resolution.AliasHops);
         for (var i = resolution.AliasHops - 1; i >= 0; i--)
             if (resolution.AliasPath[i].Identity is BoundTypeIdentity.Declared declared
-                && TypeAliasIn(declared.ModuleName, declared.Name) is { Checks.Count: > 0 })
+                && AliasIn(declared.ModuleName, declared.Name) is { HasChecks: true })
                 aliases.Add(new CoreLandingAlias(declared.ModuleName, declared.Name, []));
         if (aliases.Count == 0)
             return converted;

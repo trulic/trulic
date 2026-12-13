@@ -52,6 +52,9 @@ internal sealed record VariantDomain(
     public bool HasTypeCases => EffectiveVariants.Any(variant => UnionCases.TypeOf(variant) is not null);
 
     public IReadOnlyList<FieldDecl>? PayloadOf(string variantName) => Variant(variantName)?.Fields;
+
+    /// <summary>The names of the fields of the kind <paramref name="variantName"/>, in order; null when it has no such kind.</summary>
+    public IReadOnlyList<string>? PayloadFieldNames(string variantName) => PayloadOf(variantName)?.Select(field => field.Name).ToList();
 }
 
 internal sealed class VariantDomainIndex
@@ -616,6 +619,15 @@ internal static class VariantDomains
     internal static ModuleDecl? TypeDeclaringModule(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
         ResolveTypeOwnership(owner, name, moduleLookup).Declaring;
+
+    /// <summary>The union <paramref name="name"/> names where <paramref name="owner"/> reads it; null when the name names
+    /// no union there.</summary>
+    internal static BoundTypeDeclaration? UnionNamed(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        TypeDeclaringModule(owner, name, moduleLookup) is { } declaring
+        && declaring.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name) is UnionDecl union
+            ? new BoundTypeDeclaration(declaring, union, union.TypeParams.Count)
+            : null;
 
     internal static ModuleDecl? VisibleTypeDeclaringModule(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)

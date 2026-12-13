@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
@@ -241,7 +240,7 @@ internal sealed partial class ExpressionEmitSession
             : OwnerSpelling(owner);
 
     private string DeclaredName(BoundType type, string name) =>
-        _typeAnalysis?.DeclarationOf(type)?.Declaration is TraitDecl ? EmittedTypeNames.ForTrait(name) : name;
+        _typeAnalysis?.DeclarationOf(type)?.Kind == TypeDeclarationKind.Trait ? EmittedTypeNames.ForTrait(name) : name;
 
     private string MemberValue(CoreMember member)
     {
@@ -584,21 +583,17 @@ internal sealed partial class ExpressionEmitSession
             throw new InvalidOperationException($"the call of `{call.Name}` names no function");
         if (_row is not null)
             return RowCallValue(call, target);
-        var function = FunctionDeclOf(target);
+        var function = FunctionOf(target);
         var arguments = call.Arguments.Select(Value).ToList();
         if (call.Callee is { Capabilities.Length: > 0 } callee)
             arguments.AddRange(callee.Capabilities.Select(capability =>
                 CSharpSpelling.CapabilityReference(Analysis.Capabilities.Resolve(capability) ?? capability)));
-        var name = function is not null && EntryCheckedParams(function.Params).Count > 0
+        var name = function is not null
+            && _typeAnalysis!.ParameterTypesOf(function).Any(type => type is not null && CarriesChecks(type))
             ? EntryBodyName(target.Name)
             : target.Name;
         return $"{FunctionTarget(target.Module, name)}({string.Join(", ", arguments)})";
     }
-
-    private FunctionDecl? FunctionDeclOf(BoundDeclarationSymbol target) =>
-        (_typeAnalysis?.ModuleNamed(target.Module) ?? (target.Module == _typeAnalysis?.Module.Name ? _typeAnalysis.Module : null))
-            ?.Declarations.OfType<FunctionDecl>()
-            .FirstOrDefault(function => function.Name == target.Name);
 
     /// <summary>The C# spelling of the function <paramref name="name"/> of <paramref name="module"/>: bare inside
     /// its own module's functions class, else through that class.</summary>
@@ -620,6 +615,8 @@ internal sealed partial class ExpressionEmitSession
         return $"({LandAt(alias, argument)})";
     }
 
+    private DeclaredFunction? FunctionOf(BoundDeclarationSymbol target) => _typeAnalysis?.FunctionIn(target.Module, target.Name);
+
     private BoundType? AliasTypeOf(CoreLandingAlias alias) =>
-        _typeAnalysis?.BindTypeIn(TypeRef.Simple(alias.Alias), alias.Module);
+        _typeAnalysis?.BindTypeNamedIn(alias.Alias, alias.Module);
 }

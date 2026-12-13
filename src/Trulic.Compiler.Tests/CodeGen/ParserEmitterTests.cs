@@ -344,6 +344,31 @@ public class ParserEmitterTests
         Assert.Equal(Scalars.Length - 1 + expectedConverters.Length - 1, Occurrences(every, ", \"InvalidFormat\", null, "));
     }
 
+    /// <summary>
+    /// A declaration of another module is refused rather than read as the registry module's declaration of the same
+    /// name: a parser for <c>App.State</c> is not a parser for <c>Lib.State</c>.
+    /// </summary>
+    [Fact]
+    public void EmitMembers_RefusesADeclarationOfAnotherModule_WithTheSameName()
+    {
+        var lib = TrulicParser.Parse("""
+            module Lib
+
+            enum State { Open, Closed }
+            """);
+        var app = TrulicParser.Parse("""
+            module App
+
+            enum State { Draft }
+            """);
+        var registry = ParserEmitter.Registry.Build(app, [app, lib]);
+        var foreign = lib.Declarations.OfType<Trulic.Compiler.Ast.EnumDecl>().Single();
+        var own = app.Declarations.OfType<Trulic.Compiler.Ast.EnumDecl>().Single();
+
+        Assert.Throws<ArgumentException>(() => ParserEmitter.EmitMembers(foreign, registry));
+        Assert.Contains("\"Draft\"", ParserEmitter.EmitMembers(own, registry), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void StandaloneRegistryBuild_EmitsParsersAndReusesRegistryAcrossAliasesAndRecords()
     {

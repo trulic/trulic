@@ -149,9 +149,8 @@ internal sealed partial class CoreLowerer
         var origin = CoreOrigin.Of(path);
         if (IsValueSymbol(path.Head))
         {
-            var written = path.Syntax as QualifiedIdentifierExpr;
             BoundType? PrefixType(int parts, CoreExpr? owner) =>
-                (written is null ? null : _module.PathPrefixTypeOf(written, parts))
+                _module.PathPrefixTypeOf(path, parts)
                 ?? (owner?.Type is { } ownerType ? _module.MemberTypeOf(ownerType, path.Parts[parts - 1]) : null);
             var head = path.Head switch
             {
@@ -174,18 +173,18 @@ internal sealed partial class CoreLowerer
             }
             return current;
         }
-        if (path.Syntax is QualifiedIdentifierExpr dotted && path.Parts.Length >= 3)
+        if (path.Parts.Length >= 3)
         {
             // A member read off a case, an enum member or a built-in value, such as `Code.Low.Message` or
             // `Zone.Utc.Text.Length`, reads the value its prefix names, then each member after it.
-            if (_module.PathValueRootOf(dotted) is { } valueRoot && valueRoot.Parts < path.Parts.Length)
+            if (_module.PathValueRootOf(path) is { } valueRoot && valueRoot.Parts < path.Parts.Length)
             {
                 var current = LowerSymbol(origin, valueRoot.Type, path.Parts[valueRoot.Parts - 1], valueRoot.Symbol);
                 for (var i = valueRoot.Parts; i < path.Parts.Length; i++)
                 {
                     var declared = i == path.Parts.Length - 1
                         ? path.Type
-                        : _module.PathPrefixTypeOf(dotted, i + 1)
+                        : _module.PathPrefixTypeOf(path, i + 1)
                             ?? (current.Type is { } holder ? _module.MemberTypeOf(holder, path.Parts[i]) : null);
                     current = MemberRead(origin, declared, current, path.Parts[i]);
                 }
@@ -210,7 +209,7 @@ internal sealed partial class CoreLowerer
             }
             var kind = path.Parts[path.Parts.Length - 2];
             if (_analysis.RejectionDomains.AliasRejectionsOf(path.Parts[path.Parts.Length - 3]) is { } domain && domain.Declares(kind)
-                && _analysis.BindTypeIn(TypeRef.Simple(domain.Name), domain.DeclaringModule ?? _analysis.Module.Name) is { } alias)
+                && _analysis.BindTypeNamedIn(domain.Name, domain.DeclaringModule ?? _analysis.Module.Name) is { } alias)
                 return new CoreMember(origin, path.Type, new CoreCaseConstruct(origin, null, alias, domain.CaseName(kind), []), member);
         }
         return path.Symbol is { } symbol
@@ -269,10 +268,10 @@ internal sealed partial class CoreLowerer
     /// holds when a presence test proves the receiver, an option, holds one.</summary>
     private ImmutableArray<CoreExpr> PresentReceiver(BoundCall call, ImmutableArray<CoreExpr> arguments) =>
         call.Receiver is not null && arguments.Length > 0
-        && call.Syntax is CallExpr { Target: QualifiedIdentifierExpr dotted }
+        && call.DottedTarget is { } dotted
         && arguments[0] is { Type: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } } receiver
         && receiver is not CoreOptionValue
-        && GuardedSegments(dotted.Location, dotted.Parts.Count).Contains(dotted.Parts.Count - 1)
+        && GuardedSegments(dotted.Location, dotted.Parts).Contains(dotted.Parts - 1)
             ? arguments.SetItem(0, new CoreOptionValue(receiver.Origin, payload, receiver))
             : arguments;
 
@@ -419,7 +418,7 @@ internal sealed partial class CoreLowerer
                 return new CoreCaseConstruct(origin, type, owner, variant.Name, [.. call.AllArguments.Select((argument, i) =>
                 {
                     var value = LowerExpr(argument);
-                    return new CoreFieldValue(CoreOrigin.Of(argument), fields is not null && i < fields.Count ? fields[i].Name : null, value.Type, value);
+                    return new CoreFieldValue(CoreOrigin.Of(argument), fields is not null && i < fields.Count ? fields[i] : null, value.Type, value);
                 })]);
             }
             case BoundDeclarationSymbol declaration when AliasNamed(declaration) is { } alias:
@@ -428,7 +427,7 @@ internal sealed partial class CoreLowerer
                 var handled = ReferenceEquals(_scope.HandlingSubject, call.Syntax);
                 var argument = call.AllArguments.Length == 1
                     ? LowerExpr(call.AllArguments[0])
-                    : new CoreUnresolved(origin, null, $"alias `{alias.Name}` built from {call.AllArguments.Length} values", [.. call.AllArguments.Select(LowerExpr)]);
+                    : new CoreUnresolved(origin, null, $"alias `{declaration.Name}` built from {call.AllArguments.Length} values", [.. call.AllArguments.Select(LowerExpr)]);
                 return new CoreAliasCreate(origin, type, aliasRef, argument, handled ? CoreCheckFailure.Handled : FailureOf([aliasRef]));
             }
             case BoundDeclarationSymbol declaration:
@@ -507,12 +506,12 @@ internal sealed partial class CoreLowerer
     /// <summary>What the function <paramref name="target"/> names takes and answers.</summary>
     private CoreCallee? CalleeOf(BoundDeclarationSymbol target)
     {
-        if (ModuleOf(target.Module) is not { } module
-            || module.Declarations.OfType<FunctionDecl>().FirstOrDefault(function => function.Name == target.Name) is not { } function)
+        if (_analysis.FunctionIn(target.Module, target.Name) is not { } function)
             return null;
-        var channels = RejectionChannels.Of(function, DomainsOf(module));
+        var module = function.Module;
+        var channels = function.ChannelsIn(DomainsOf(module));
         var rejects = channels.Groups
-            .Select(group => _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule ?? module.Name))
+            .Select(group => _analysis.BindTypeNamedIn(group.Name, group.DeclaringModule ?? module.Name))
             .OfType<BoundType>()
             .ToImmutableArray();
         return new CoreCallee(
@@ -544,81 +543,47 @@ internal sealed partial class CoreLowerer
 
     /// <summary>The alias <paramref name="declaration"/> names. A visible function of its module that shares the name
     /// owns the spelling, so the name then names no alias.</summary>
-    private TypeAliasDecl? AliasNamed(BoundDeclarationSymbol declaration) =>
+    private BoundTypeDeclaration? AliasNamed(BoundDeclarationSymbol declaration) =>
         VisibleFunction(declaration.Module, declaration.Name)
             ? null
-            : TypeAliasIn(declaration.Module, declaration.Name) is { } alias
+            : AliasIn(declaration.Module, declaration.Name) is { } alias
               && (declaration.Module == _analysis.Module.Name || alias.Visibility.IsImportable())
                 ? alias
                 : null;
 
-    private TypeAliasDecl? TypeAliasIn(string module, string name) =>
-        (_analysis.ModuleNamed(module) ?? (module == _analysis.Module.Name ? _analysis.Module : null))?.Declarations
-            .OfType<TypeAliasDecl>()
-            .FirstOrDefault(alias => alias.Name == name);
+    /// <summary>The alias <paramref name="name"/> of <paramref name="module"/>, or null when that module declares no alias
+    /// of that name.</summary>
+    private BoundTypeDeclaration? AliasIn(string module, string name) =>
+        _analysis.TypeDeclarationIn(module, name) is { Kind: TypeDeclarationKind.Alias } alias ? alias : null;
 
     private bool VisibleFunction(string module, string name) =>
-        (_analysis.ModuleNamed(module) ?? (module == _analysis.Module.Name ? _analysis.Module : null))?.Declarations
-            .Any(declaration => declaration is FunctionDecl function
-                && function.Name == name
-                && (module == _analysis.Module.Name || function.Visibility.IsImportable())) == true;
+        _analysis.FunctionIn(module, name) is { } function
+        && (module == _analysis.Module.Name || function.Visibility.IsImportable());
 
-    /// <summary>The declared fields of a case of a union or an error, or null when the case is not found.</summary>
-    private IReadOnlyList<FieldDecl>? VariantFields(BoundType? owner, string @case) =>
-        (owner is null ? null : _analysis.ResolvedDeclarationOf(owner)?.Declaration) switch
-        {
-            UnionDecl union => union.Variants.FirstOrDefault(variant => variant.Name == @case)?.Fields,
-            ErrorDecl error => error.Variants.FirstOrDefault(variant => variant.Name == @case)?.Fields,
-            _ => null,
-        };
+    /// <summary>The names of the declared fields of a case of a union or an error, or null when the case is not found.</summary>
+    private IReadOnlyList<string>? VariantFields(BoundType? owner, string @case) =>
+        (owner is null ? null : _analysis.ResolvedDeclarationOf(owner))?.CaseFieldNames(@case);
 
     private bool IsEnumOwner(BoundType? owner) =>
-        owner is not null && _analysis.ResolvedDeclarationOf(owner)?.Declaration is EnumDecl;
+        owner is not null && _analysis.ResolvedDeclarationOf(owner)?.Kind is TypeDeclarationKind.Enum;
 
     private CoreExpr LowerRecord(BoundRecord record)
     {
         var origin = CoreOrigin.Of(record);
         var type = record.Type;
-        if (record.Written.Syntax is TypeRef writtenType && WrittenCase(writtenType, type) is { } written)
+        if (_module.WrittenCase(record.Written, type) is { } written)
             return new CoreCaseConstruct(origin, type, written.Owner, written.Case, [.. record.Fields.Select(field => LowerFieldValue(field, null))]);
         if (record.Written.Type?.Identity is BoundTypeIdentity.Case @case)
         {
-            var owner = _analysis.BindTypeIn(TypeRef.Simple(@case.UnionName), @case.ModuleName) ?? type;
+            var owner = _analysis.BindTypeNamedIn(@case.UnionName, @case.ModuleName) ?? type;
             return new CoreCaseConstruct(origin, type, owner, @case.CaseName, [.. record.Fields.Select(field => LowerFieldValue(field, null))]);
         }
         if (type?.Identity is BoundTypeIdentity.Case typed)
         {
-            var owner = _analysis.BindTypeIn(TypeRef.Simple(typed.UnionName), typed.ModuleName);
+            var owner = _analysis.BindTypeNamedIn(typed.UnionName, typed.ModuleName);
             return new CoreCaseConstruct(origin, type, owner, typed.CaseName, [.. record.Fields.Select(field => LowerFieldValue(field, null))]);
         }
         return new CoreRecord(origin, type, [.. record.Fields.Select(field => LowerFieldValue(field, type))], record.Bare, RecheckOf(type));
-    }
-
-    /// <summary>The union and the case a construction written as <c>Union.Case { … }</c> names, or null when the
-    /// written name names no case.</summary>
-    /// <remarks>A name the analysis types as no declaration of its own, such as a bare case name a transition targets
-    /// or a case of an owner its import qualifies, names a case of <paramref name="slot"/>, the union the value
-    /// fills.</remarks>
-    private (BoundType Owner, string Case)? WrittenCase(TypeRef written, BoundType? slot)
-    {
-        var dot = written.Name.LastIndexOf('.');
-        var caseName = dot < 0 ? written.Name : written.Name.Substring(dot + 1);
-        BoundType? union = null;
-        if (dot > 0)
-        {
-            var owner = written.Name.Substring(0, dot);
-            if (owner.EndsWith(".Variants", StringComparison.Ordinal))
-                owner = owner.Substring(0, owner.Length - ".Variants".Length);
-            union = _analysis.BindType(new TypeRef(owner, written.TypeArgs, written.Location));
-        }
-        if (union is null && slot is not null && _analysis.BindType(written) is null)
-            union = slot;
-        if (union is null
-            || _analysis.ResolveBaseType(union)?.Base is not { } resolved
-            || _analysis.VariantDomainOf(resolved, _analysis.VariantInjectionScope()) is not { } domain
-            || !domain.Declares(caseName))
-            return null;
-        return (resolved, domain.CaseName(caseName));
     }
 
     private CoreFieldValue LowerFieldValue(BoundFieldInit field, BoundType? owner)
@@ -632,7 +597,7 @@ internal sealed partial class CoreLowerer
     private CoreLambda LowerLambda(BoundLambda lambda)
     {
         using var frame = _scope.Push();
-        var parameter = Declare(lambda.Parameter, lambda.ParameterType, CoreLocalKind.LambdaParameter, lambda.Syntax);
+        var parameter = Declare(lambda.Parameter, lambda.ParameterType, CoreLocalKind.LambdaParameter, lambda);
         _scope.LambdaDepth++;
         try
         {
@@ -660,7 +625,7 @@ internal sealed partial class CoreLowerer
             case BoundLet let:
             {
                 var value = LowerExpr(let.Value);
-                var local = Declare(let.Name, let.Type ?? value.Type, CoreLocalKind.Let, let.Syntax);
+                var local = Declare(let.Name, let.Type ?? value.Type, CoreLocalKind.Let, let);
                 return new CoreLet(origin, local, value);
             }
             case BoundReturn @return:

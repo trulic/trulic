@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
-using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
 
@@ -37,38 +36,38 @@ internal static class GovernanceViews
         string? Field);         // field name for field, Variant.Field for variantField, param name for param, verify-block name for assertion; null for shape/entity/return
 
     internal static IReadOnlyList<RequirementEntry> BuildRequirements(
-        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, TransitionTargets.EnteredCases> enteredOf)
+        IReadOnlyList<BoundModule> modules, Func<BoundModule, TransitionTargets.EnteredCases> enteredOf)
     {
         var byId = new Dictionary<string, List<Anchor>>(StringComparer.Ordinal);
 
         foreach (var module in modules)
         {
-            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+            foreach (var func in module.DeclarationsOf<BoundFunctionDecl>())
             {
                 foreach (var req in func.Fulfills)
                     Add(byId, req, new Anchor(module.Name, "function", func.Name, null, null, null));
 
-                foreach (var vb in func.VerifyBlocks)
+                foreach (var vb in func.Verify)
                     foreach (var req in vb.Fulfills)
                         Add(byId, req, new Anchor(module.Name, "verification", func.Name, vb.Name, null, null));
 
-                foreach (var fb in func.ForallBlocks)
+                foreach (var fb in func.Forall)
                     foreach (var req in fb.Fulfills)
                         Add(byId, req, new Anchor(module.Name, "verification", func.Name, fb.Name, null, null));
             }
 
-            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
-                foreach (var vb in alias.VerifyBlocks)
+            foreach (var alias in module.DeclarationsOf<BoundTypeAliasDecl>())
+                foreach (var vb in alias.Verify)
                     foreach (var req in vb.Fulfills)
                         Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, null, null, alias.Name));
 
-            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+            foreach (var shape in module.DeclarationsOf<BoundShapeDecl>())
                 CollectTransitionFulfils(byId, module.Name, shape.Name, shape.Transitions, enteredOf(module));
 
-            foreach (var entity in module.Declarations.OfType<EntityDecl>())
+            foreach (var entity in module.DeclarationsOf<BoundEntityDecl>())
                 CollectTransitionFulfils(byId, module.Name, entity.Name, entity.Transitions, enteredOf(module));
 
-            foreach (var union in module.Declarations.OfType<UnionDecl>())
+            foreach (var union in module.DeclarationsOf<BoundUnionDecl>())
                 CollectTransitionFulfils(byId, module.Name, union.Name, union.Transitions, enteredOf(module));
         }
 
@@ -81,11 +80,11 @@ internal static class GovernanceViews
     /// <param name="declaring">The modules whose tag declarations decide which tags propagate, such as the modules
     /// of referenced projects too; null for <paramref name="modules"/>.</param>
     internal static IReadOnlyList<TagEntry> BuildTagGovernance(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<ModuleDecl>? declaring = null)
+        IReadOnlyList<BoundModule> modules, IReadOnlyList<BoundModule>? declaring = null)
     {
         var propagates = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in declaring ?? modules)
-            foreach (var tag in module.Declarations.OfType<TagDecl>())
+            foreach (var tag in module.DeclarationsOf<BoundTagDecl>())
                 if (tag.Propagates)
                     propagates.Add(tag.Name);
 
@@ -95,26 +94,26 @@ internal static class GovernanceViews
 
         foreach (var module in modules)
         {
-            foreach (var tag in module.Declarations.OfType<TagDecl>())
+            foreach (var tag in module.DeclarationsOf<BoundTagDecl>())
                 declarations.GetOrAdd(tag.Name).Add(
                     new TagDeclaration(module.Name, tag.Propagates, tag.Blocks.OrderBy(b => b, StringComparer.Ordinal).ToList()));
 
-            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+            foreach (var shape in module.DeclarationsOf<BoundShapeDecl>())
                 CollectShapeOrEntityTagApplications(applications, module.Name, shape.Name, "shape", shape.Tags, shape.Fields);
 
-            foreach (var entity in module.Declarations.OfType<EntityDecl>())
+            foreach (var entity in module.DeclarationsOf<BoundEntityDecl>())
                 CollectShapeOrEntityTagApplications(applications, module.Name, entity.Name, "entity", entity.Tags, entity.Fields);
 
-            foreach (var union in module.Declarations.OfType<UnionDecl>())
+            foreach (var union in module.DeclarationsOf<BoundUnionDecl>())
                 CollectVariantTagApplications(applications, module.Name, union.Name, union.Variants);
-            foreach (var error in module.Declarations.OfType<ErrorDecl>())
+            foreach (var error in module.DeclarationsOf<BoundErrorDecl>())
                 CollectVariantTagApplications(applications, module.Name, error.Name, error.Variants);
 
-            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+            foreach (var func in module.DeclarationsOf<BoundFunctionDecl>())
             {
                 var qualifiedName = $"{module.Name}.{func.Name}";
 
-                foreach (var param in func.Params)
+                foreach (var param in func.Parameters)
                 {
                     foreach (var ta in param.Tags)
                     {
@@ -147,9 +146,9 @@ internal static class GovernanceViews
                     }
                 }
 
-                foreach (var vb in func.VerifyBlocks)
-                    foreach (var a in vb.Assertions)
-                        if (a.Expected.TaggedWith is { } taggedWith)
+                foreach (var vb in func.Verify)
+                    foreach (var a in vb.Rows)
+                        if (a.Expectation.TaggedWith is { } taggedWith)
                             foreach (var ta in taggedWith)
                                 applications.GetOrAdd(ta.Name).Add(
                                     new TagApplicationSite(module.Name, "assertion", func.Name, vb.Name));
@@ -181,14 +180,14 @@ internal static class GovernanceViews
         Dictionary<string, List<Anchor>> byId,
         string module,
         string owner,
-        TransitionsBlock? transitions,
+        BoundTransitions? transitions,
         TransitionTargets.EnteredCases entered)
     {
         if (transitions is null) return;
-        foreach (var vb in transitions.VerifyBlocks)
+        foreach (var vb in transitions.Verify)
             foreach (var req in vb.Fulfills)
                 Add(byId, req, new Anchor(module, "verification", string.Empty, vb.Name, owner, null));
-        foreach (var fb in transitions.ForallBlocks)
+        foreach (var fb in transitions.Forall)
             foreach (var req in fb.Fulfills)
                 Add(byId, req, new Anchor(module, "verification", string.Empty, fb.Name, owner, null));
 
@@ -196,7 +195,7 @@ internal static class GovernanceViews
         {
             foreach (var arrow in entry.Arrows)
             {
-                if (arrow.Fulfills.Count == 0) continue;
+                if (arrow.Fulfills.Length == 0) continue;
                 var label = $"{entry.Name}: {FormatArrow(arrow, entered)}";
                 foreach (var req in arrow.Fulfills)
                     Add(byId, req, new Anchor(module, "transition", string.Empty, null, owner, label));
@@ -204,19 +203,19 @@ internal static class GovernanceViews
         }
     }
 
-    internal static string FormatArrow(TransitionArrow arrow, TransitionTargets.EnteredCases entered)
+    internal static string FormatArrow(BoundTransitionArrow arrow, TransitionTargets.EnteredCases entered)
     {
         var sources = arrow.FromAny ? "_"
-            : string.Join("|", arrow.FromInit ? arrow.SourceVariants.Prepend("init") : arrow.SourceVariants);
+            : string.Join("|", arrow.FromInit ? arrow.Sources.Prepend("init") : arrow.Sources);
         // A value that enters a type case (#744 with #1241, D8) names the case.
-        var target = arrow.TargetVariant is { } written ? entered.Of(arrow) ?? TransitionGraph.ResolveVariantName(written)
-            : arrow.WithUpdates.Count > 0
-                ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
-                    $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"
+        var target = arrow.TargetState is { } written ? entered.Of(arrow) ?? written
+            : arrow.Updates.Length > 0
+                ? "with { " + string.Join(", ", arrow.Updates.Select(update =>
+                    $"{string.Join(".", update.Path)}: {update.Value.Spelling}")) + " }"
                 : "unchanged";
         // A guarded arrow (#744) is told apart from its siblings by its guard.
         return arrow.Guard is { } guard
-            ? $"{sources} -> {target} when {TrulicExpressionFormatter.Format(guard)}"
+            ? $"{sources} -> {target} when {guard.Spelling}"
             : $"{sources} -> {target}";
     }
 
@@ -225,8 +224,8 @@ internal static class GovernanceViews
         string module,
         string owner,
         string kind,
-        IReadOnlyList<TagApplication> ownerTags,
-        IReadOnlyList<FieldDecl> fields)
+        IReadOnlyList<BoundTag> ownerTags,
+        IReadOnlyList<BoundField> fields)
     {
         foreach (var ta in ownerTags)
             applications.GetOrAdd(ta.Name).Add(new TagApplicationSite(module, kind, owner, null));
@@ -239,7 +238,7 @@ internal static class GovernanceViews
         Dictionary<string, List<TagApplicationSite>> applications,
         string module,
         string owner,
-        IReadOnlyList<UnionVariant> variants)
+        IReadOnlyList<BoundVariant> variants)
     {
         foreach (var variant in variants)
             foreach (var field in variant.Fields)

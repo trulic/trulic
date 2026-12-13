@@ -7,8 +7,11 @@ namespace Trulic.Compiler.CodeGen;
 
 internal static class XmlDocMarkdown
 {
-    public static IReadOnlyDictionary<string, string> CrefsOf(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null, Config.TrulicProjectConfig? config = null)
+    /// <summary>The cref each name <paramref name="module"/> reads a declaration by points at: its own declarations and
+    /// those its imports bring, by bare name and by each qualifier of the import. A name two declarations share gets
+    /// none. The imported modules are found in <paramref name="allModules"/>.</summary>
+    internal static IReadOnlyDictionary<string, string> CrefsOf(
+        Hir.BoundModule module, IReadOnlyList<ModuleDecl>? allModules = null, Config.TrulicProjectConfig? config = null)
     {
         var crefs = new Dictionary<string, string>(StringComparer.Ordinal);
         var ambiguous = new HashSet<string>(StringComparer.Ordinal);
@@ -25,20 +28,21 @@ internal static class XmlDocMarkdown
             crefs[name] = cref;
         }
 
-        foreach (var (name, cref) in DeclaredCrefs(module, Qualifier(module, config)))
+        foreach (var (name, cref) in DeclaredCrefs(module.Name, OwnNames(module), Qualifier(module.Name, module.IsExtern, config)))
             Add(name, cref);
 
         if (allModules is null) return crefs;
         foreach (var import in module.Imports)
         {
-            var imported = allModules.FirstOrDefault(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal));
+            var imported = allModules.FirstOrDefault(m => string.Equals(m.Name, import.Module, StringComparison.Ordinal));
             if (imported is null) continue;
-            var listed = import.TypeList.Count == 0 ? null : new HashSet<string>(import.TypeList, StringComparer.Ordinal);
-            foreach (var (name, cref) in DeclaredCrefs(imported, Qualifier(imported, config)))
+            var listed = import.Types.Length == 0 ? null : new HashSet<string>(import.Types, StringComparer.Ordinal);
+            var names = Analysis.ModuleVisibility.DeclaredNamesIn(imported);
+            foreach (var (name, cref) in DeclaredCrefs(imported.Name, names, Qualifier(imported.Name, imported.IsExtern, config)))
             {
                 if (listed is not null && !listed.Contains(name)) continue;
                 Add(name, cref);
-                foreach (var spelling in Analysis.ImportBindings.QualifiersOf(import))
+                foreach (var spelling in import.Qualifiers)
                     Add(spelling + "." + name, cref);
             }
         }
@@ -46,30 +50,43 @@ internal static class XmlDocMarkdown
         return crefs;
     }
 
-    private static string Qualifier(ModuleDecl module, Config.TrulicProjectConfig? config) =>
-        "global::" + EmitNamespaceResolver.Resolve(module, config) + ".";
-
-    private static IEnumerable<(string Name, string Cref)> DeclaredCrefs(ModuleDecl module, string qualifier)
+    private static IEnumerable<(string Name, Analysis.TypeDeclarationKind? Kind, IReadOnlyList<string> TypeParameters)> OwnNames(
+        Hir.BoundModule module)
     {
-        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
-        var declared = new List<(string Name, string Cref)>();
         foreach (var declaration in module.Declarations)
         {
-            var (name, cref) = declaration switch
+            (string, Analysis.TypeDeclarationKind?, IReadOnlyList<string>)? declared = declaration switch
             {
-                ShapeDecl shape => (shape.Name, Generic(shape.Name, shape.TypeParams)),
-                EntityDecl entity => (entity.Name, Generic(entity.Name, entity.TypeParams)),
-                UnionDecl union => (union.Name, Generic(union.Name, union.TypeParams)),
-                ErrorDecl error => (error.Name, error.Name),
-                EnumDecl @enum => (@enum.Name, @enum.Name),
-                TypeAliasDecl alias => (alias.Name, alias.Name),
-                TraitDecl trait => (trait.Name, EmittedTypeNames.ForTrait(trait.Name)),
-                FunctionDecl function => (function.Name, functionsClass + "." + function.Name),
-                _ => ((string?)null, (string?)null),
+                Hir.BoundShapeDecl shape => (shape.Name, Analysis.TypeDeclarationKind.Shape, shape.TypeParameters),
+                Hir.BoundEntityDecl entity => (entity.Name, Analysis.TypeDeclarationKind.Entity, entity.TypeParameters),
+                Hir.BoundUnionDecl union => (union.Name, Analysis.TypeDeclarationKind.Union, union.TypeParameters),
+                Hir.BoundErrorDecl error => (error.Name, Analysis.TypeDeclarationKind.Error, []),
+                Hir.BoundEnumDecl @enum => (@enum.Name, Analysis.TypeDeclarationKind.Enum, []),
+                Hir.BoundTypeAliasDecl alias => (alias.Name, Analysis.TypeDeclarationKind.Alias, []),
+                Hir.BoundTraitDecl trait => (trait.Name, Analysis.TypeDeclarationKind.Trait, []),
+                Hir.BoundFunctionDecl function => (function.Name, null, []),
+                _ => null,
             };
-            if (name is not null && cref is not null)
-                declared.Add((name, qualifier + cref));
+            if (declared is { } found)
+                yield return found;
         }
+    }
+
+    private static string Qualifier(string moduleName, bool isExtern, Config.TrulicProjectConfig? config) =>
+        "global::" + EmitNamespaceResolver.Resolve(moduleName, isExtern, config) + ".";
+
+    private static IEnumerable<(string Name, string Cref)> DeclaredCrefs(
+        string moduleName,
+        IEnumerable<(string Name, Analysis.TypeDeclarationKind? Kind, IReadOnlyList<string> TypeParameters)> declarations,
+        string qualifier)
+    {
+        var functionsClass = EmittedTypeNames.FunctionsClass(moduleName);
+        var declared = declarations.Select(declaration => (declaration.Name, Cref: qualifier + declaration.Kind switch
+        {
+            null => functionsClass + "." + declaration.Name,
+            Analysis.TypeDeclarationKind.Trait => EmittedTypeNames.ForTrait(declaration.Name),
+            _ => Generic(declaration.Name, declaration.TypeParameters),
+        }));
         return declared.GroupBy(d => d.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.First());
     }
 

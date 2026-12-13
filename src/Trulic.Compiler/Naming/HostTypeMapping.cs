@@ -148,4 +148,37 @@ public static class HostTypeMapping
 
         return baseName;
     }
+
+    /// <summary>The C# spelling of <paramref name="type"/> read from its written head and type arguments, as
+    /// <see cref="SpellType(TypeRef, EmitContext?, Func{string, string?}?, Func{TypeRef, string}?, Func{string, string}?)"/>
+    /// spells its written node.</summary>
+    internal static string SpellType(
+        Hir.BoundTypeRef type, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null,
+        Func<Hir.BoundTypeRef, string>? recurse = null, Func<string, string>? mapType = null)
+    {
+        recurse ??= argument => SpellType(argument, context, qualifyUserHead, recurse: null, mapType);
+        mapType ??= MapTypeBuiltIn;
+
+        var head = type.Head;
+        var arguments = type.Arguments;
+        switch (head, arguments.Length)
+        {
+            case ("Option", 1):
+                return $"{EmittedTypeNames.Option}<{recurse(arguments[0])}>";
+            case ("Result", 2):
+                return $"{EmittedTypeNames.Result}<{recurse(arguments[0])}, {recurse(arguments[1])}>";
+            case ("List", 1):
+                return $"{EmittedTypeNames.TrulicList}<{recurse(arguments[0])}>";
+            case ("Map", 2):
+                return $"{EmittedTypeNames.TrulicMap}<{recurse(arguments[0])}, {recurse(arguments[1])}>";
+        }
+
+        var baseName = mapType(head);
+        if (context is not null && context.TraitNames.Contains(head))
+            baseName = EmittedTypeNames.ForTrait(head);
+        if (qualifyUserHead?.Invoke(head) is { } qualified)
+            baseName = qualified;
+
+        return arguments.Length > 0 ? $"{baseName}<{string.Join(", ", arguments.Select(recurse))}>" : baseName;
+    }
 }

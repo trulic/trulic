@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -706,7 +705,7 @@ internal sealed partial class CoreInterpreter
         {
             if (member == "Value" && receiver.Type is { } aliasType
                 && interpreter.Resolve(aliasType, Analysis) is { AliasHops: > 0 } alias
-                && Analysis.ResolvedDeclarationOf(alias.Base)?.Declaration is not (ShapeDecl or EntityDecl))
+                && Analysis.ResolvedDeclarationOf(alias.Base) is not { IsRecord: true })
                 return new Held(UnwrapAlias(receiver.Value, 1), memberType);
             var below = Into(receiver);
             if (below.Type is { } scalar && ScalarMemberPatterns.ScalarOf(scalar, Analysis) is not null)
@@ -715,7 +714,7 @@ internal sealed partial class CoreInterpreter
         }
 
         private Held WrapperValue(Held value) =>
-            value.Type is { } type && Analysis.ResolvedDeclarationOf(type)?.Declaration is UnionDecl { TypeCases.Count: > 0 }
+            value.Type is { } type && Analysis.ResolvedDeclarationOf(type) is { Kind: TypeDeclarationKind.Union, TypeCaseCount: > 0 }
                 ? new Held(value.Value is EvaluatedTypeUnion union ? union.Value : throw Refuse($"a type union held as a {Kind(value.Value)}"), null)
                 : value;
     }

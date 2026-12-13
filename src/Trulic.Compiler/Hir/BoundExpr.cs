@@ -7,7 +7,11 @@ namespace Trulic.Compiler.Hir;
 
 /// <summary>A value. <see cref="Type"/> is the type the binder gives the value itself, before any
 /// <see cref="BoundConversion"/> to its slot; it is null when the binder cannot type it.</summary>
-internal abstract record BoundExpr(AstNode Syntax, BoundType? Type) : BoundNode(Syntax);
+internal abstract record BoundExpr(AstNode Syntax, BoundType? Type) : BoundNode(Syntax)
+{
+    /// <summary>The value as the formatter spells it.</summary>
+    public string Spelling => TrulicExpressionFormatter.Format(Syntax);
+}
 
 internal sealed record BoundLiteral(AstNode Syntax, BoundType? Type, LiteralKind Kind, string Value) : BoundExpr(Syntax, Type);
 
@@ -96,6 +100,11 @@ internal sealed record BoundCall(
     public bool IsReceiverCall => Receiver is not null;
 
     public ImmutableArray<BoundExpr> AllArguments => Receiver is null ? Arguments : Arguments.Insert(0, Receiver);
+
+    /// <summary>Where the call's target starts and how many parts it has, when it is written as one dotted name such as
+    /// <c>order.Lines.count()</c>; null for any other target.</summary>
+    public (SourceLocation Location, int Parts)? DottedTarget =>
+        Syntax is CallExpr { Target: QualifiedIdentifierExpr dotted } ? (dotted.Location, dotted.Parts.Count) : null;
 }
 
 internal sealed record BoundIndex(AstNode Syntax, BoundType? Type, BoundExpr Collection, BoundExpr Index) : BoundExpr(Syntax, Type);

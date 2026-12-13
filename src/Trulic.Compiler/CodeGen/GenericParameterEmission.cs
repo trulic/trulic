@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -9,13 +8,9 @@ internal static class GenericParameterEmission
         "EqualityContract", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
     ];
 
-    internal static IReadOnlyDictionary<string, string> For(ShapeDecl decl, bool emitsParsers) =>
-        Allocate(decl.TypeParams, decl.Fields, decl.Examples, decl.Checks.Count > 0,
-            emitsParsers);
-
-    internal static IReadOnlyDictionary<string, string> For(EntityDecl decl, bool emitsParsers) =>
-        Allocate(decl.TypeParams, decl.Fields, decl.Examples, decl.Checks.Count > 0,
-            emitsParsers);
+    internal static IReadOnlyDictionary<string, string> For(Hir.BoundRecordDecl decl, bool emitsParsers) =>
+        Allocate(decl.TypeParameters, [.. decl.Fields.Select(field => field.Name)], [.. decl.Examples.Select(example => example.Name)],
+            decl.Checks.Length > 0, emitsParsers);
 
     internal static string TypeParameterList(
         IReadOnlyList<string> sourceNames,
@@ -36,14 +31,14 @@ internal static class GenericParameterEmission
 
     private static Dictionary<string, string> Allocate(
         IReadOnlyList<string> typeParameters,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<ExampleBlock> examples,
+        IReadOnlyList<string> fields,
+        IReadOnlyList<string> examples,
         bool emitsValidation,
         bool emitsParsers)
     {
         var memberNames = new HashSet<string>(RecordMembers, StringComparer.Ordinal);
-        memberNames.UnionWith(fields.Select(field => field.Name));
-        memberNames.UnionWith(examples.Select(example => example.Name));
+        memberNames.UnionWith(fields);
+        memberNames.UnionWith(examples);
         if (emitsValidation) memberNames.Add("Create");
         if (emitsParsers)
         {

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
@@ -179,7 +178,7 @@ internal sealed partial class CoreInterpreter
         var core = function.Core;
         for (var i = 0; i < core.Parameters.Length; i++)
         {
-            var parameter = function.Syntax.Params.Count > i ? function.Syntax.Params[i] : null;
+            var parameter = function.Declared.Parameters.Length > i ? function.Declared.Parameters[i] : null;
             var pii = parameter?.Tags.Any(tag => string.Equals(tag.Name, "PII", StringComparison.Ordinal)) == true;
             RecordBinding(core.Parameters[i], frame.Locals[core.Parameters[i].Id], frame, pii);
         }
@@ -293,7 +292,9 @@ internal sealed partial class CoreInterpreter
 
         public required CoreTypeAlias Core { get; init; }
 
-        public required TypeAliasDecl Syntax { get; init; }
+        public required BoundTypeAliasDecl Declared { get; init; }
+
+        public required CheckedType Checked { get; init; }
 
         public required string Key { get; init; }
 
@@ -320,30 +321,29 @@ internal sealed partial class CoreInterpreter
         var (module, decl) = _program.Declaration(declared.ModuleName, declared.Name) ?? throw Refuse(at, $"the alias {key} has no core IR");
         if (decl is not CoreTypeAlias core)
             throw Refuse(at, $"{key} is no alias");
-        var syntax = module.Syntax.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(each => each.Name == core.Name)
-            ?? throw Refuse(at, $"the alias {key} has no syntax");
-        if (core.Checks.Length != syntax.Checks.Count)
-            throw Refuse(at, $"the alias {key} lowers {core.Checks.Length} of {syntax.Checks.Count} checks");
+        var typed = module.Core.Source.Declaration<BoundTypeAliasDecl>(core.Name)
+            ?? throw Refuse(at, $"the alias {key} has no typed declaration");
+        if (core.Checks.Length != typed.Checks.Length)
+            throw Refuse(at, $"the alias {key} lowers {core.Checks.Length} of {typed.Checks.Length} checks");
         var scope = RejectionScope.For(module.Syntax, _program.Syntax.Where(other => !ReferenceEquals(other, module.Syntax)).ToList());
-        var failures = syntax.Checks
-            .Select(check => CheckFailureDescriptor.Of(
-                check, syntax.Name, syntax.BaseType, allowInference: true,
-                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, syntax.Name, scope)))
+        var failures = typed.Checks
+            .Select(check => check.Failure(
+                typed.Name, typed.Base, allowInference: true, _ => check.IdentityIn(module.Name, typed.Name, scope)))
             .ToList();
-        var inline = InlineVariantsOf(syntax.Checks);
-        var stringBase = module.Analysis.BindType(syntax.BaseType) is { } baseType
+        var stringBase = typed.Base.Type is { } baseType
             && Resolve(baseType, module.Analysis)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" } };
         var info = new AliasInfo
         {
             Module = module,
             Core = core,
-            Syntax = syntax,
+            Declared = typed,
+            Checked = typed.Checked,
             Key = key,
             FullName = Qualified(module, core.Name),
             CheckTarget = CheckOwners.CheckTarget(module.Name, core.Name),
             StringAlias = stringBase,
             Failures = failures,
-            InlineVariants = inline,
+            InlineVariants = BoundChecks.InlineVariants(typed.Checks),
         };
         _aliases[key] = info;
         return info;
@@ -371,7 +371,7 @@ internal sealed partial class CoreInterpreter
                 continue;
             var failure = AliasFailure(alias, i, inner);
             _observer?.ValueCheckFailed(new CoreValueCheckFailure(
-                CheckedType.Of(alias.Syntax), alias.Syntax.Checks[i], inner, at, frame.Function, failure));
+                alias.Checked, alias.Declared.Checks[i], inner, at, frame.Function, failure));
             throw failure;
         }
         return NewAlias(alias, inner);
@@ -381,7 +381,7 @@ internal sealed partial class CoreInterpreter
     {
         var dot = alias.Declaration.LastIndexOf('.');
         var module = _program.Module(alias.Declaration.Substring(0, dot));
-        return module?.Analysis.BindTypeIn(TypeRef.Simple(alias.Declaration.Substring(dot + 1)), module.Name);
+        return module?.Analysis.BindTypeNamedIn(alias.Declaration.Substring(dot + 1), module.Name);
     }
 
     private static EvaluatedAlias NewAlias(AliasInfo alias, object? value) =>
@@ -418,11 +418,11 @@ internal sealed partial class CoreInterpreter
     /// rejects with.</summary>
     private object? AliasRejection(AliasInfo alias, int index, object? value)
     {
-        var written = alias.Syntax.Checks[index];
-        if (RejectionForms.Resolve(written.RejectsExpr) is not { } form)
+        var check = alias.Declared.Checks[index];
+        if (check.RejectionForm is null)
             return null;
-        if (written.RejectsExpr is not ConstructExpr && form.Owner is null)
-            return InlineRejection(alias, form.Variant);
+        if (check.InlineVariant is { } inline)
+            return InlineRejection(alias, inline);
         var frame = new Frame(alias.Module, CoreProgram.FrameSizeOf(alias.Core.Locals.Append(alias.Core.Value)));
         frame.Bind(alias.Core.Value, value);
         return Eval(alias.Core.Checks[index].Rejects, frame);
@@ -435,15 +435,6 @@ internal sealed partial class CoreInterpreter
     private static EvaluatedInlineRejection InlineRejection(RecordInfo record, string variant) =>
         new(record.Key, variant, record.InlineVariants.ToList().IndexOf(variant), $"{record.FullName}+Variants+{variant}", message: null);
 
-    /// <summary>The kinds <paramref name="checks"/> declare inline: a bare name no owner qualifies, in the order they
-    /// first appear.</summary>
-    private static List<string> InlineVariantsOf(IEnumerable<CheckClause> checks) =>
-        checks
-            .Select(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form && check.RejectsExpr is not ConstructExpr ? form.Variant : null)
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
     /// <summary>The record <paramref name="owner"/> names when it declares <paramref name="variant"/> inline.</summary>
     private RecordInfo? RecordDeclaringInline(BoundType owner, string variant, Frame frame, CoreNode at) =>
         (BaseOf(owner, frame.Analysis) ?? owner) is { Identity: BoundTypeIdentity.Declared declared, TypeArguments.Count: 0 }
@@ -454,11 +445,11 @@ internal sealed partial class CoreInterpreter
             : null;
 
     /// <summary>The kinds the body's function takes through its channels where a landing is made.</summary>
-    private static IReadOnlyList<RejectionKind> AcceptedAt(Frame frame, CheckedType? type, ModuleDecl module)
+    private static IReadOnlyList<RejectionKind> AcceptedAt(Frame frame, CheckedType? type, CoreProgramModule module)
     {
         if (frame.LambdaDepth > 0 || type is null || frame.Function?.Channels is not { Kinds.Count: > 0 } channels)
             return [];
-        return RejectionChannels.AcceptedAt(channels, type, module, frame.Analysis);
+        return RejectionChannels.AcceptedAt(channels, type, module.Syntax, frame.Analysis);
     }
 
     private static bool Accepts(IReadOnlyList<RejectionKind> accepted, object? kind) =>
@@ -474,7 +465,7 @@ internal sealed partial class CoreInterpreter
     internal object? LandAt(BoundType aliasType, object? value, Frame frame, CoreNode at)
     {
         var alias = AliasOf(aliasType, at);
-        var accepted = AcceptedAt(frame, CheckedType.Of(alias.Syntax), alias.Module.Syntax);
+        var accepted = AcceptedAt(frame, alias.Checked, alias.Module);
         if (accepted.Count == 0)
             return CastToAlias(aliasType, value, frame, at);
         // The emitted landing takes the value down to the alias's root base and casts it up again, so a value that
@@ -494,7 +485,7 @@ internal sealed partial class CoreInterpreter
 
     private object? AliasCreateValue(CoreAliasCreate create, Frame frame)
     {
-        var aliasType = frame.Analysis.BindTypeIn(TypeRef.Simple(create.Alias.Alias), create.Alias.Module) ?? create.Type
+        var aliasType = frame.Analysis.BindTypeNamedIn(create.Alias.Alias, create.Alias.Module) ?? create.Type
             ?? throw Refuse(create, $"the alias {create.Alias.Alias} has no type");
         var argument = Eval(create.Argument, frame);
         if (create.Failure != CoreCheckFailure.Handled)
@@ -519,9 +510,9 @@ internal sealed partial class CoreInterpreter
 
         public required CoreRecordDecl Core { get; init; }
 
-        public required AstNode Syntax { get; init; }
+        public required BoundRecordDecl Declared { get; init; }
 
-        public required IReadOnlyList<CheckClause> Checks { get; init; }
+        public required CheckedType? Checked { get; init; }
 
         public required string Key { get; init; }
 
@@ -557,38 +548,29 @@ internal sealed partial class CoreInterpreter
         var (module, decl) = _program.Declaration(declared.ModuleName, declared.Name) ?? throw Refuse(at, $"the record {key} has no core IR");
         if (decl is not CoreRecordDecl core || core.TypeParameters.Length != resolved.TypeArguments.Count)
             throw Refuse(at, $"{key} is no record of {resolved.TypeArguments.Count} type parameter(s)");
-        AstNode syntax = module.Syntax.Declarations.FirstOrDefault(each => each switch
-        {
-            ShapeDecl shape => shape.Name == core.Name,
-            EntityDecl entity => entity.Name == core.Name,
-            _ => false,
-        }) ?? throw Refuse(at, $"the record {key} has no syntax");
-        IReadOnlyList<CheckClause> checks = syntax switch
-        {
-            ShapeDecl shape => shape.Checks,
-            EntityDecl entity => entity.Checks,
-            _ => [],
-        };
-        if (checks.Count != core.Checks.Length)
-            throw Refuse(at, $"the record {key} lowers {core.Checks.Length} of {checks.Count} checks");
+        var typed = module.Core.Source.Declaration<BoundRecordDecl>(core.Name)
+            ?? throw Refuse(at, $"the record {key} has no typed declaration");
+        var checks = typed.Checks;
+        if (checks.Length != core.Checks.Length)
+            throw Refuse(at, $"the record {key} lowers {core.Checks.Length} of {checks.Length} checks");
         var scope = RejectionScope.For(module.Syntax, _program.Syntax);
         var info = new RecordInfo
         {
             Module = module,
             Core = core,
-            Syntax = syntax,
-            Checks = checks,
+            Declared = typed,
+            Checked = typed.Checked,
             Key = key,
             FullName = Qualified(module, core.Name),
             CheckTarget = CheckOwners.CheckTarget(module.Name, core.Name),
             FieldNames = core.Fields.Select(field => field.Name).ToList(),
-            Identity = syntax is EntityDecl identified && EntityIdentityAnalyzer.IdentityFieldsOf(identified) is { Count: > 0 } identity
+            Identity = typed is BoundEntityDecl { Identity: { Length: > 0 } identity }
                 ? identity.Select(name => core.Fields.ToList().FindIndex(field => field.Name == name)).ToList()
                 : null,
-            InlineVariants = InlineVariantsOf(checks),
+            InlineVariants = BoundChecks.InlineVariants(checks),
             Failures = checks
-                .Select(check => CheckFailureDescriptor.Of(check, core.Name, subjectType: null, allowInference: true,
-                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, core.Name, scope)))
+                .Select(check => check.Failure(core.Name, subjectType: null, allowInference: true,
+                    _ => check.IdentityIn(module.Name, core.Name, scope)))
                 .ToList(),
         };
         _records[key] = info;
@@ -632,7 +614,7 @@ internal sealed partial class CoreInterpreter
         }
         object? built;
         var accepted = record.Recheck.Failure == CoreCheckFailure.RejectsToCaller
-            ? AcceptedAt(frame, CheckedType.OfRecord(info.Syntax), info.Module.Syntax)
+            ? AcceptedAt(frame, info.Checked, info.Module)
             : [];
         if (accepted.Count > 0)
         {
@@ -674,7 +656,7 @@ internal sealed partial class CoreInterpreter
                 $"Not a valid {info.Core.Name}{said}",
                 RecordRejection(info, i, values));
             _observer?.ValueCheckFailed(new CoreValueCheckFailure(
-                CheckedType.OfRecord(info.Syntax) ?? throw Refuse($"the record {info.Key} has no checked type"), info.Checks[i],
+                info.Checked ?? throw Refuse($"the record {info.Key} has no checked type"), info.Declared.Checks[i],
                 new EvaluatedRecord(info.Key, info.Core.Name, info.FullName, info.FieldNames, values), at, frame?.Function, thrown));
             throw thrown;
         }
@@ -694,11 +676,11 @@ internal sealed partial class CoreInterpreter
 
     private object? RecordRejection(RecordInfo info, int index, object?[] values)
     {
-        var written = info.Checks[index];
-        if (RejectionForms.Resolve(written.RejectsExpr) is not { } form)
+        var check = info.Declared.Checks[index];
+        if (check.RejectionForm is null)
             return null;
-        if (written.RejectsExpr is not ConstructExpr && form.Owner is null)
-            return InlineRejection(info, form.Variant);
+        if (check.InlineVariant is { } inline)
+            return InlineRejection(info, inline);
         return Eval(info.Core.Checks[index].Rejects, RecordCheckFrame(info, values));
     }
 
@@ -739,7 +721,7 @@ internal sealed partial class CoreInterpreter
             case not CoreCheckFailure.None when recheckAll:
                 Guard(info, values, frame, update);
                 return built;
-            case CoreCheckFailure.RejectsToCaller when AcceptedAt(frame, CheckedType.OfRecord(info.Syntax), info.Module.Syntax) is { Count: > 0 } accepted:
+            case CoreCheckFailure.RejectsToCaller when AcceptedAt(frame, info.Checked, info.Module) is { Count: > 0 } accepted:
                 try
                 {
                     Guard(info, values, frame, update);

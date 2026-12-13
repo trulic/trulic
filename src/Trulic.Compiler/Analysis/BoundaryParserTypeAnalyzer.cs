@@ -78,6 +78,9 @@ public static class BoundaryParserTypeAnalyzer
     internal static bool HasBoundaryParser(TypeRef type, ModuleAnalysis analysis) =>
         FindUnsupported(type, analysis) is null;
 
+    internal static bool HasBoundaryParser(Hir.BoundTypeRef type, ModuleAnalysis analysis) =>
+        HasBoundaryParser(type.Written, analysis);
+
     private sealed record Unsupported(TypeRef Argument, string Reason)
     {
         public string Explanation => $"the generic type argument '{Render(Argument)}' {Reason}.";
