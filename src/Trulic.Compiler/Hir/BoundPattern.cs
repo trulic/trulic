@@ -90,6 +90,10 @@ internal sealed record BoundRecordPattern(
     /// <summary>The built-in scalar whose members the fields read, such as <c>Date</c> in <c>Date { Year: y }</c>, when
     /// the pattern meets a scalar rather than a record.</summary>
     public BoundType? Scalar { get; init; }
+
+    /// <summary>The type name the pattern is written with, such as <c>Shape.Rect</c>; the name a bare <c>{ … }</c>
+    /// carries when it is written without one.</summary>
+    public string WrittenTypeName => Syntax is ConstructExpr construct ? construct.Type.Name : Head?.Head ?? "";
 }
 
 internal sealed record BoundRecordPatternField(AstNode Syntax, ImmutableArray<string> Path, BoundPattern Pattern) : BoundNode(Syntax);

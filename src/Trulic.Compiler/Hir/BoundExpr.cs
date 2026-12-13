@@ -11,6 +11,18 @@ internal abstract record BoundExpr(AstNode Syntax, BoundType? Type) : BoundNode(
 {
     /// <summary>The value as the formatter spells it.</summary>
     public string Spelling => TrulicExpressionFormatter.Format(Syntax);
+
+    /// <summary>The receiver and the member when the value is written as a member access such as <c>order.Total</c> or
+    /// <c>self.Total</c>; null for any other form, a dotted name included.</summary>
+    public (BoundExpr Object, string Member)? WrittenMemberAccess =>
+        Syntax is MemberAccessExpr
+            ? HirBinder.Unwrap(this) switch
+            {
+                BoundMemberAccess member => (member.Object, member.Member),
+                BoundReference { SelfObject: { } self } read => ((BoundExpr Object, string Member)?)(self, read.Name),
+                _ => null,
+            }
+            : null;
 }
 
 internal sealed record BoundLiteral(AstNode Syntax, BoundType? Type, LiteralKind Kind, string Value) : BoundExpr(Syntax, Type);
@@ -19,7 +31,12 @@ internal sealed record BoundLiteral(AstNode Syntax, BoundType? Type, LiteralKind
 internal sealed record BoundIt(AstNode Syntax, BoundType? Type, BoundSymbol? Applied) : BoundExpr(Syntax, Type);
 
 /// <summary>A bare name. The subclass says what the name resolved to.</summary>
-internal abstract record BoundReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol) : BoundExpr(Syntax, Type);
+internal abstract record BoundReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol) : BoundExpr(Syntax, Type)
+{
+    /// <summary>For a field read written as the member access <c>self.Field</c>: the <c>self</c> it reads the field
+    /// off.</summary>
+    public BoundExpr? SelfObject { get; init; }
+}
 
 internal sealed record BoundParameterReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
     : BoundReference(Syntax, Type, Name, Symbol);
@@ -173,7 +190,30 @@ internal sealed record BoundRounded(
 
 /// <summary>A block in a value position: its statements, then the value it ends with.</summary>
 internal sealed record BoundBlock(AstNode Syntax, BoundType? Type, ImmutableArray<BoundStmt> Statements, BoundExpr? Result)
-    : BoundExpr(Syntax, Type);
+    : BoundExpr(Syntax, Type)
+{
+    /// <summary>How the block is written: braces, one expression statement such as an arm body, or one other
+    /// statement.</summary>
+    public BoundBlockForm Form => Syntax switch
+    {
+        Block => BoundBlockForm.Block,
+        ExprStatement => BoundBlockForm.ExpressionStatement,
+        _ => BoundBlockForm.Statement,
+    };
+}
+
+/// <summary>How a <see cref="BoundBlock"/> is written.</summary>
+internal enum BoundBlockForm
+{
+    /// <summary>Statements in braces.</summary>
+    Block,
+
+    /// <summary>One expression written as a statement, such as an arm body: its value is <see cref="BoundBlock.Result"/>.</summary>
+    ExpressionStatement,
+
+    /// <summary>One other statement, the block's only statement.</summary>
+    Statement,
+}
 
 /// <summary>The implicit conversion of <see cref="Operand"/> to the slot it fills. <see cref="BoundExpr.Type"/> is
 /// the slot's type; the operand keeps its own.</summary>

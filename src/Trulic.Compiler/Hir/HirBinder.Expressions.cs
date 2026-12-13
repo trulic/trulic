@@ -174,8 +174,11 @@ internal sealed partial class HirBinder
                 return new BoundPath(node, OwnedType(type, symbol), [.. path.Parts], PathHeadOf(path), symbol);
             }
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } member:
-                Register(new BoundFieldReference(self, TypeOf(self), "self", null, WrittenWithSelf: true));
-                return Reference(node, type, member.MemberName, SymbolOf(node) ?? new BoundFieldSymbol(member.MemberName), writtenWithSelf: true);
+            {
+                var selfObject = Register(new BoundFieldReference(self, TypeOf(self), "self", null, WrittenWithSelf: true));
+                return Reference(node, type, member.MemberName, SymbolOf(node) ?? new BoundFieldSymbol(member.MemberName), writtenWithSelf: true)
+                    with { SelfObject = selfObject };
+            }
             case MemberAccessExpr member:
                 return new BoundMemberAccess(node, type, BindExpr(member.Object), member.MemberName, SymbolOf(node));
             case BinaryExpr binary:

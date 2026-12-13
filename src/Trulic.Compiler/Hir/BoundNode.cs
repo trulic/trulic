@@ -13,6 +13,23 @@ internal abstract record BoundNode(AstNode Syntax)
     public SourceLocation Location => Syntax.Location;
 
     public SourceLocation? End => Syntax.End;
+
+    /// <summary>The name of the written form, such as <c>CallExpr</c> or <c>Block</c>, as a refusal names a form it
+    /// does not read.</summary>
+    public string FormName => Syntax.GetType().Name;
+
+    /// <summary>The name the construct is written as when it is one bare name, such as <c>total</c> or <c>_</c>; null
+    /// for any other form.</summary>
+    public string? WrittenName => Syntax is IdentifierExpr id ? id.Name : null;
+
+    /// <summary>The parts of the dotted name the construct is written as, such as <c>order.Total</c>; null for any
+    /// other form.</summary>
+    public IReadOnlyList<string>? WrittenPath => Syntax is QualifiedIdentifierExpr dotted ? dotted.Parts : null;
+
+    /// <summary>The parts of the dotted name a call is written to, such as <c>Status.Rejected</c> in
+    /// <c>Status.Rejected(reason)</c>; null for any other form.</summary>
+    public IReadOnlyList<string>? WrittenCallPath =>
+        Syntax is CallExpr { Target: QualifiedIdentifierExpr dotted } ? dotted.Parts : null;
 }
 
 /// <summary>Compares two nodes by the construct they were bound from, so a node read through two bindings of one

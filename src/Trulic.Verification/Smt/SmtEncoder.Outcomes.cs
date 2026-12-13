@@ -152,7 +152,7 @@ internal sealed partial class SmtEncoder
                             ?? throw new EncoderUnknownException(
                                 $"row input names no parameter `{parameterInput.Name}`");
                         var value = Encode(parameterInput.Input, env, _analysis.BaseTypeName(parameter.Type));
-                        RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
+                        RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`", _exprEncoder.Bind(parameterInput.Input));
                         BindIntoSlot(value, parameter.Type, parameter.Name);
                         callEnv.Bind(parameter.Name, value);
                         landingChecks.AddRange(EncodeRowSlotLandingChecks(

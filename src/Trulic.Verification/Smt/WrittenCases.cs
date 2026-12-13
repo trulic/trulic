@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
@@ -32,11 +31,11 @@ internal static class WrittenCases
     /// <summary>The union and case <paramref name="pattern"/> tests, when it names a case of the union of the value it
     /// meets.</summary>
     internal static (string Union, string Case)? OfPattern(
-        AstNode pattern, BoundModule hir, Func<string, IReadOnlyList<EffectiveVariant>?> variantsOf)
+        BoundPattern pattern, BoundModule hir, Func<string, IReadOnlyList<EffectiveVariant>?> variantsOf)
     {
-        if (pattern is QualifiedIdentifierExpr { Parts: [.., var builtUnion, "Variants", var builtCase] })
+        if (pattern.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
             return (builtUnion, builtCase);
-        return hir.Pattern(pattern) switch
+        return hir.PatternAt(pattern) switch
         {
             BoundVariantPattern written when UnionName(written.Slot, hir) is { } met
                 && (written.Symbol is BoundVariantSymbol symbol
@@ -46,7 +45,7 @@ internal static class WrittenCases
             BoundRecordPattern { Head.Type.Identity: BoundTypeIdentity.Case declared } => (declared.UnionName, declared.CaseName),
             BoundRecordPattern { Head: not null } typeCase
                 when UnionName(typeCase.Slot, hir) is { } slotUnion
-                && MatchArmSubsumption.VariantName(pattern) is { } caseName
+                && MatchArmSubsumption.VariantName(pattern.Syntax) is { } caseName
                 && variantsOf(slotUnion)?.Any(v => string.Equals(v.Name, caseName, StringComparison.Ordinal)) == true
                 => (slotUnion, caseName),
             _ => null,
@@ -54,10 +53,10 @@ internal static class WrittenCases
     }
 
     /// <summary>The union and case a name spells as a value, such as <c>Active</c> or <c>Status.Active</c>.</summary>
-    internal static (string Union, string Case)? OfValue(AstNode node, BoundModule hir) =>
-        node is QualifiedIdentifierExpr { Parts: [.., var builtUnion, "Variants", var builtCase] }
+    internal static (string Union, string Case)? OfValue(BoundExpr node, BoundModule hir) =>
+        node.WrittenPath is [.., var builtUnion, "Variants", var builtCase]
             ? (builtUnion, builtCase)
-            : hir.SymbolOf(node) is BoundVariantSymbol { Owner: var owner } symbol && UnionName(owner, hir) is { } union
+            : hir.SymbolAt(node) is BoundVariantSymbol { Owner: var owner } symbol && UnionName(owner, hir) is { } union
                 ? (union, symbol.Name)
                 : null;
 }

@@ -83,7 +83,7 @@ internal static class TransitionClaimFunctions
             return Refuse($"the state of `{host}` is not a union whose variants this tier knows");
 
         var at = block.Location;
-        var calls = PayloadCaseConstruction.CallsOf(analysis);
+        var calls = PayloadCaseConstruction.SyntaxCallsOf(analysis);
         var state = transitions.TargetField is { } governed
             ? (AstNode)new QualifiedIdentifierExpr([Self, governed], at)
             : new IdentifierExpr(Self, at);
@@ -262,7 +262,7 @@ internal static class TransitionClaimFunctions
     {
         if (value is CallExpr or ConstructExpr
             && analysis.EffectiveVariantsOf(analysis.BaseTypeName(slot)) is { } payloadVariants
-            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants, PayloadCaseConstruction.CallsOf(analysis)) is { } payload)
+            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants, PayloadCaseConstruction.SyntaxCallsOf(analysis)) is { } payload)
             return payload;
         if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
         var union = analysis.BaseTypeName(slot);

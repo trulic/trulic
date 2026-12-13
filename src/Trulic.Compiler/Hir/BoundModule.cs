@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Hir;
 
 /// <summary>The typed high-level IR of one module: its imports and declarations, bound over the modules it was
 /// analysed with.</summary>
-internal sealed class BoundModule
+internal sealed partial class BoundModule
 {
     private readonly Dictionary<AstNode, BoundNode> _bySyntax;
     private readonly Dictionary<AstNode, BoundExpr> _slotted;

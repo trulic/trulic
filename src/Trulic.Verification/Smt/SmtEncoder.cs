@@ -86,14 +86,6 @@ internal sealed partial class SmtEncoder : IDisposable
             _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
             analysis.MemberAliasChecks, new MatchVariantModel(analysis))
         {
-            TableBase = TableBaseOf(hir),
-            TableWidens = TableWidensOf(hir),
-            ReadsAliasValue = AliasValueReadsOf(hir),
-            ReadsOptionPayload = hir.ReadsPresentValue,
-            ReadsVariant = VariantReadsOf(hir),
-            TableCase = TableCaseOf(hir),
-            BareUnion = PayloadCaseConstruction.TableUnionOf(hir),
-            CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
             MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
             Hir = hir,
@@ -142,14 +134,6 @@ internal sealed partial class SmtEncoder : IDisposable
             _ctx, EncodeProofOnlyNode, memberType, new DeclaredEqualityModel(analysis),
             memberChecks, new MatchVariantModel(analysis))
         {
-            TableBase = TableBaseOf(hir),
-            TableWidens = TableWidensOf(hir),
-            ReadsAliasValue = AliasValueReadsOf(hir),
-            ReadsOptionPayload = hir.ReadsPresentValue,
-            ReadsVariant = VariantReadsOf(hir),
-            TableCase = TableCaseOf(hir),
-            BareUnion = PayloadCaseConstruction.TableUnionOf(hir),
-            CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
             MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
             Hir = hir,
@@ -157,48 +141,12 @@ internal sealed partial class SmtEncoder : IDisposable
         _exprEncoder.Encoded = RecordLandingRejections;
     }
 
-    private static Func<QualifiedIdentifierExpr, bool> VariantReadsOf(BoundModule hir) =>
-        path => hir.SymbolOf(path) is BoundVariantSymbol;
-
-    internal static Func<AstNode, int, bool> AliasValueReadsOf(BoundModule hir) => (node, parts) =>
-    {
-        var receiver = node switch
-        {
-            MemberAccessExpr { MemberName: "Value" } member => hir.TypeOf(member.Object),
-            QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts == path.Parts.Count - 1 =>
-                hir.SymbolOf(path) is BoundMemberSymbol { Owner: var owner } ? owner : null,
-            QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts >= 1 =>
-                hir.PathPrefixTypeOf(path, parts),
-            _ => null,
-        };
-        return receiver is not null
-            && hir.Analysis.ResolveBaseType(receiver) is { AliasHops: >= 1 }
-            && !hir.Analysis.DeclaresMember(receiver, "Value");
-    };
-
-    /// <summary>The built-in base type of the value <paramref name="hir"/> types a node with, such as <c>Decimal</c>
-    /// for a literal a table column reads as a decimal.</summary>
-    private static Func<AstNode, string?> TableBaseOf(BoundModule hir) => node =>
-        hir.TypeOf(node) is { } type
-        && hir.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+    /// <summary>The built-in base type of the value the typed IR types <paramref name="node"/> with.</summary>
+    private string? BuiltInBaseOf(BoundExpr node) =>
+        _hir.TypeAt(node) is { } type
+        && _analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
             ? builtIn.Name
             : null;
-
-    internal static Func<AstNode, bool> TableWidensOf(BoundModule hir) => node =>
-        hir.ConversionAt(node) is var conversion
-        && (Widens(conversion)
-            || conversion is BoundConversionKind.Path(var first, var then) && (Widens(first) || Widens(then)));
-
-    internal static Func<AstNode, (string Union, string Case)?> TableCaseOf(BoundModule hir) => node =>
-        hir.ConversionAt(node) switch
-        {
-            BoundConversionKind.ToCase toCase => (hir.Analysis.BaseTypeName(toCase.Union), toCase.Case),
-            BoundConversionKind.Path(_, BoundConversionKind.ToCase toCase) => (hir.Analysis.BaseTypeName(toCase.Union), toCase.Case),
-            _ => null,
-        };
-
-    private static bool Widens(BoundConversionKind? conversion) =>
-        conversion is BoundConversionKind.Widen { From: "Integer", To: "Decimal" };
 
     private FunctionDecl Function => _function
         ?? throw new InvalidOperationException(
@@ -1103,7 +1051,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var inputStart = _exprEncoder.OverflowObligations.Count;
             var inputSlot = _analysis.BaseTypeName(parameter.Type);
             var inputExpr = Encode(parameterInput.Input, env, inputSlot);
-            RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
+            RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", _exprEncoder.Bind(parameterInput.Input));
             BindIntoSlot(inputExpr, parameter.Type, parameter.Name);
             callEnv.Bind(parameter.Name, inputExpr);
             regions.Add(new DefectRegion(
@@ -1528,16 +1476,16 @@ internal sealed partial class SmtEncoder : IDisposable
         _ => _ctx.MkAnd(conditions.ToArray()),
     };
 
-    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what, AstNode? source = null) =>
+    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what, BoundExpr? source = null) =>
         RefuseSlotMismatch(written, slot.Type, $"parameter `{slot.Name}`", what, source);
 
     private void RefuseSlotMismatch(
-        Expr written, TypeRef slotType, string slotDescription, string what, AstNode? source = null)
+        Expr written, TypeRef slotType, string slotDescription, string what, BoundExpr? source = null)
     {
         var slotBase = _analysis.BaseTypeName(slotType);
         var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
         var writtenBase = source is null ? _exprEncoder.BaseTypeOf(written)
-            : TableBaseOf(_hir)(source) ?? _exprEncoder.BaseTypeOf(written);
+            : BuiltInBaseOf(source) ?? _exprEncoder.BaseTypeOf(written);
 
         if (writtenBase is not null
             && Trulic.Compiler.Analysis.Binding.ConversionLattice.Governs(writtenBase, slotBase)
@@ -1602,7 +1550,7 @@ internal sealed partial class SmtEncoder : IDisposable
         _bodyDepth++;
         try
         {
-            var value = EncodeBlock(fn.Body, env, _analysis.BaseTypeName(fn.ReturnType))
+            var value = EncodeBlock(BindBlock(fn.Body), env, _analysis.BaseTypeName(fn.ReturnType))
                 ?? throw new EncoderUnknownException(
                     $"`{fn.Name}` rejects on every path, so the tier has no value to compare");
             if (channels is { IsEmpty: false })
@@ -1626,10 +1574,15 @@ internal sealed partial class SmtEncoder : IDisposable
                     $"a landing at `{landing.Type.Name}` that rejects is in a position the SMT tier does not encode");
     }
 
-    private Expr? EncodeBlock(Block block, Environment env, string? resultBaseType = null)
+    private Expr? EncodeBlock(BoundBlock block, Environment env, string? resultBaseType = null)
     {
         return EncodeBlock(block, env.Fork(), resultBaseType, startIndex: 0);
     }
+
+    /// <summary>A body block as typed IR, read through the typed IR of the module whose value it is.</summary>
+    private BoundBlock BindBlock(AstNode block) => (BoundBlock)HirBinder.Unwrap(_exprEncoder.Bind(block));
+
+    private string? KindIdentity(BoundExpr written) => KindIdentity(written.Syntax);
 
     private string? KindIdentity(AstNode written)
     {
@@ -1657,9 +1610,9 @@ internal sealed partial class SmtEncoder : IDisposable
         return scope;
     }
 
-    private void RecordLandingRejections(AstNode value, Expr encoded)
+    private void RecordLandingRejections(BoundExpr value, Expr encoded)
     {
-        if (_inRowPattern && LandingSites.RecordLandingAt(value, _analysis) is { } built)
+        if (_inRowPattern && LandingSites.RecordLandingAt(value.Syntax, _analysis) is { } built)
             throw new EncoderRefusalException(
                 $"the `is {{ … }}` row builds `{built.Declaring.Name}.{built.Record.Name}`, a record with checks, "
                 + $"at line {value.Location.Line}, column {value.Location.Column}: the SMT tier does not model a "
@@ -1669,12 +1622,12 @@ internal sealed partial class SmtEncoder : IDisposable
             return;
         var channels = _channelFrames[^1].Channels;
         var guard = _exprEncoder.CurrentPathGuard();
-        foreach (var (type, declaring) in LandingSites.TypesAt(value, _analysis))
+        foreach (var (type, declaring) in LandingSites.TypesAt(value.Syntax, _analysis))
         {
             var accepted = RejectionChannels.AcceptedAt(channels, type, declaring, _analysis);
             if (accepted.Count == 0)
                 continue;
-            _modelledLandings.Add(value);
+            _modelledLandings.Add(value.Syntax);
             var checkEnv = new Environment();
             if (type.IsRecord)
                 foreach (var field in type.Fields)
@@ -1701,35 +1654,35 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private Expr? EncodeBlock(
-        Block block,
+        BoundBlock block,
         Environment localEnv,
         string? resultBaseType,
         int startIndex)
     {
-        for (var index = startIndex; index < block.Statements.Count; index++)
+        for (var index = startIndex; index < block.Statements.Length; index++)
         {
             var stmt = block.Statements[index];
             switch (stmt)
             {
-                case LetStatement let:
+                case BoundLet let:
                     var bound = Encode(
                         let.Value,
                         localEnv,
-                        let.TypeAnnotation is { } annotated
-                            ? _analysis.BaseTypeName(annotated)
+                        let.Annotation is { } annotated
+                            ? _analysis.BaseTypeName(annotated.Written)
                             : null);
                     localEnv.Bind(let.Name, bound);
                     break;
-                case ReturnStatement ret:
+                case BoundReturn ret:
                 {
                     return Encode(ret.Value, localEnv, resultBaseType);
                 }
-                case RejectStatement reject when _rejectionArms is not null && _channelFrames.Count > 0:
+                case BoundReject reject when _rejectionArms is not null && _channelFrames.Count > 0:
                     // The path leaves as the rejection; its value is never read.
                     _rejectionArms.Add((_exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(), KindIdentity(reject.Error)));
                     _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], reject.Location.Line));
                     return null;
-                case IfStatement ifs:
+                case BoundIf ifs:
                     var cond = _exprEncoder.EncodeCondition(ifs.Condition, localEnv.Table);
                     if (cond is not BoolExpr bcond)
                     {
@@ -1742,7 +1695,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     {
                         _exprEncoder.OutcomeEntered?.Invoke(
                             OutcomeKey.At(ifs.Location, BranchSiteKind.If, 1), null, []);
-                        thenE = EncodeBlock(ifs.ThenBlock, localEnv, resultBaseType);
+                        thenE = EncodeBlock(ifs.Then, localEnv, resultBaseType);
                     }
                     finally { _exprEncoder.PopPathGuard(); }
 
@@ -1752,7 +1705,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     {
                         _exprEncoder.OutcomeEntered?.Invoke(
                             OutcomeKey.At(ifs.Location, BranchSiteKind.If, 0), null, []);
-                        elseE = ifs.ElseBlock is { } elseBlock
+                        elseE = ifs.Else is { } elseBlock
                             ? EncodeBlock(elseBlock, localEnv, resultBaseType)
                             : EncodeBlock(block, localEnv.Fork(), resultBaseType, index + 1);
                     }
@@ -1762,15 +1715,15 @@ internal sealed partial class SmtEncoder : IDisposable
                         return thenE ?? elseE;
                     return _exprEncoder.Ite(bcond, thenE, elseE);
                 default:
-                    throw new EncoderUnknownException($"statement form `{stmt.GetType().Name}` is not encoded");
+                    throw new EncoderUnknownException($"statement form `{stmt.FormName}` is not encoded");
             }
         }
 
-        if (block.TrailingExpr is null)
+        if (block.Result is null)
         {
             throw new EncoderUnknownException("block has no trailing expression and no return");
         }
-        return Encode(block.TrailingExpr, localEnv, resultBaseType);
+        return Encode(block.Result, localEnv, resultBaseType);
     }
 
     private Expr Encode(AstNode node, Environment env, string? expectedBaseType = null)
@@ -1778,25 +1731,30 @@ internal sealed partial class SmtEncoder : IDisposable
         return _exprEncoder.Encode(node, env.Table, expectedBaseType);
     }
 
-    private Expr EncodeProofOnlyNode(AstNode node, IReadOnlyDictionary<string, Expr> envTable)
+    private Expr Encode(BoundExpr node, Environment env, string? expectedBaseType = null)
+    {
+        return _exprEncoder.Encode(node, env.Table, expectedBaseType);
+    }
+
+    private Expr EncodeProofOnlyNode(BoundExpr node, IReadOnlyDictionary<string, Expr> envTable)
     {
         var env = Environment.Wrap(envTable);
         return node switch
         {
-            CallExpr call => EncodeCall(call, env),
-            ItExpr subject when SubjectApplied(subject) is { } applied => EncodeFunctionCall(subject, applied, [], env),
-            ReturnStatement ret => Encode(ret.Value, env),
-            Block block => EncodeBlock(block, env)
+            BoundCall call => EncodeCall(call, env),
+            BoundIt subject when SubjectApplied(subject) is { } applied => EncodeFunctionCall(subject, applied, [], env),
+            BoundBlock { Form: BoundBlockForm.Statement, Statements: [BoundReturn ret] } => Encode(ret.Value, env),
+            BoundBlock { Form: BoundBlockForm.Block } block => EncodeBlock(block, env)
                 ?? throw new EncoderUnknownException("the expression block rejects on every path"),
             _ => throw new EncoderUnknownException(
-                $"expression form `{node.GetType().Name}` is not encoded"),
+                $"expression form `{node.FormName}` is not encoded"),
         };
     }
 
     private Expr EncodeMemberIntrinsic(
-        MemberAccessExpr member, IReadOnlyList<AstNode> arguments, Environment env)
+        BoundExpr receiver, string memberName, IReadOnlyList<BoundExpr> arguments, Environment env)
     {
-        switch (member.MemberName)
+        switch (memberName)
         {
             case "sort" when arguments.Count == 2:
                 throw new EncoderRefusalException(
@@ -1805,13 +1763,13 @@ internal sealed partial class SmtEncoder : IDisposable
 
             case "take" when arguments.Count == 1:
                 return _ctx.MkExtract(
-                    AsSequence(member.Object, env, "take"),
+                    AsSequence(receiver, env, "take"),
                     _ctx.MkInt(0),
                     AsInteger(arguments[0], env, "take"));
 
             case "drop" when arguments.Count == 1:
             {
-                var seq = AsSequence(member.Object, env, "drop");
+                var seq = AsSequence(receiver, env, "drop");
                 var count = AsInteger(arguments[0], env, "drop");
                 var remaining = (IntExpr)_ctx.MkSub(_ctx.MkLength(seq), count);
                 var rest = _ctx.MkExtract(seq, count, remaining);
@@ -1821,18 +1779,18 @@ internal sealed partial class SmtEncoder : IDisposable
             case "daysUntil" when arguments.Count == 1:
                 return _ctx.MkSub(
                     AsInteger(arguments[0], env, "daysUntil"),
-                    AsInteger(member.Object, env, "daysUntil"));
+                    AsInteger(receiver, env, "daysUntil"));
 
             case string refusing when SmtExprEncoder.RefusalReasonFor(refusing) is { } reason:
                 throw new EncoderRefusalException($"`{refusing}` is refused: {reason}", VerificationFailureReason.RefusedOperator);
 
             default:
                 throw new EncoderUnknownException(
-                    $"member call `{member.MemberName}` is not encoded");
+                    $"member call `{memberName}` is not encoded");
         }
     }
 
-    private SeqExpr AsSequence(AstNode receiver, Environment env, string member) =>
+    private SeqExpr AsSequence(BoundExpr receiver, Environment env, string member) =>
         Encode(receiver, env) is { Sort: SeqSort } encoded
             ? (SeqExpr)encoded
             : throw new EncoderRefusalException(
@@ -1840,44 +1798,43 @@ internal sealed partial class SmtEncoder : IDisposable
             + "sequence theory this member is discharged under does not apply",
             VerificationFailureReason.RefusedOperator);
 
-    private IntExpr AsInteger(AstNode argument, Environment env, string member) =>
+    private IntExpr AsInteger(BoundExpr argument, Environment env, string member) =>
         Encode(argument, env) as IntExpr
         ?? throw new EncoderRefusalException(
             $"`{member}` is refused: its count does not encode as an integer",
             VerificationFailureReason.RefusedOperator);
 
-    private Expr EncodeCall(CallExpr call, Environment env)
+    private Expr EncodeCall(BoundCall call, Environment env)
     {
         if (_hir.Owning(call).ReceiverFunctionCall(call) is var (function, receiverArguments))
             return EncodeFunctionCall(call, function.Name, receiverArguments, env);
 
-        if (call.Target is MemberAccessExpr memberTarget)
-            return EncodeMemberIntrinsic(memberTarget, call.Arguments, env);
+        var target = HirBinder.Unwrap(call.Callee);
+        if (target.WrittenMemberAccess is var (receiver, member))
+            return EncodeMemberIntrinsic(receiver, member, call.Arguments, env);
 
-        var name = call.Target switch
-        {
-            IdentifierExpr i => i.Name,
-            QualifiedIdentifierExpr q => q.Parts[^1],
-            ItExpr subject when SubjectApplied(subject) is { } applied => applied,
-            _ => throw new EncoderUnknownException("call target is not a name"),
-        };
+        var name = target.WrittenName
+            ?? target.WrittenPath?[^1]
+            ?? (target is BoundIt subject && SubjectApplied(subject) is { } applied
+                ? applied
+                : throw new EncoderUnknownException("call target is not a name"));
         return EncodeFunctionCall(call, name, call.Arguments, env);
     }
 
     /// <summary>The name of the function the subject <c>it</c> of a row applies, or null when it applies none.</summary>
-    private string? SubjectApplied(ItExpr subject) =>
-        _hir.SymbolOf(subject) is BoundDeclarationSymbol { Name: var name } ? name
+    private string? SubjectApplied(BoundIt subject) =>
+        _hir.SymbolAt(subject) is BoundDeclarationSymbol { Name: var name } ? name
             : _hir.SubjectReadByName(subject);
 
     /// <summary>A call of the function named <paramref name="name"/> with <paramref name="arguments"/> in its
     /// parameter order, its body inlined over them. <paramref name="call"/> is the call, or the bare <c>it</c> that
     /// applies a function taking no arguments.</summary>
-    private Expr EncodeFunctionCall(AstNode call, string name, IReadOnlyList<AstNode> arguments, Environment env)
+    private Expr EncodeFunctionCall(BoundExpr call, string name, IReadOnlyList<BoundExpr> arguments, Environment env)
     {
 
-        var foreign = _analysis.ForeignCheckOwner(call);
-        if (arguments.Count == 1 && call is CallExpr { Target: var target } && _analysis.AliasCall(target) is { } aliasPlan
-            && (foreign is null || _analysis.NamesAliasIn(target, aliasPlan.AliasType, foreign)))
+        var foreign = _hir.ForeignCheckOwner(call);
+        if (arguments.Count == 1 && call is BoundCall { Callee: var aliasTarget } && _analysis.AliasCall(aliasTarget.Syntax) is { } aliasPlan
+            && (foreign is null || _analysis.NamesAliasIn(aliasTarget.Syntax, aliasPlan.AliasType, foreign)))
             return Encode(arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType));
 
         if (_functionsByName.ContainsKey(name) && foreign is not null)

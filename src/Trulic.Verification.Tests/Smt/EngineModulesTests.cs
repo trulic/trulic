@@ -38,7 +38,7 @@ public class EngineModulesTests
         var match = Matches(hir).Single();
         var pattern = Assert.IsType<IdentifierExpr>(match.Arms[0].Pattern);
         Assert.Equal("Active", pattern.Name);
-        Assert.Equal(("Status", "Active"), WrittenCases.OfPattern(pattern, hir, hir.Analysis.EffectiveVariantsOf));
+        Assert.Equal(("Status", "Active"), WrittenCases.OfPattern(hir.BindPattern(pattern), hir, hir.Analysis.EffectiveVariantsOf));
         Assert.Equal([0, 1], hir.LiveArms(match).Select(live => live.Index));
         Assert.True(hir.ClosedByUnguardedArms(match, ["Active", "Closed"]));
     }
@@ -64,8 +64,8 @@ public class EngineModulesTests
 
         var match = Matches(hir).Single();
         Assert.IsType<CallExpr>(match.Arms[0].Pattern);
-        Assert.Equal(("Amount", "Has"), WrittenCases.OfPattern(match.Arms[0].Pattern, hir, hir.Analysis.EffectiveVariantsOf));
-        Assert.Equal(("Amount", "Empty"), WrittenCases.OfPattern(match.Arms[1].Pattern, hir, hir.Analysis.EffectiveVariantsOf));
+        Assert.Equal(("Amount", "Has"), WrittenCases.OfPattern(hir.BindPattern(match.Arms[0].Pattern), hir, hir.Analysis.EffectiveVariantsOf));
+        Assert.Equal(("Amount", "Empty"), WrittenCases.OfPattern(hir.BindPattern(match.Arms[1].Pattern), hir, hir.Analysis.EffectiveVariantsOf));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class EngineModulesTests
             """);
 
         var value = Descendants(Function(hir).Body!).OfType<IdentifierExpr>().Single(id => id.Name == "Active");
-        Assert.Equal(("Status", "Active"), WrittenCases.OfValue(value, hir));
+        Assert.Equal(("Status", "Active"), WrittenCases.OfValue(hir.Bind(value), hir));
     }
 
     [Fact]
