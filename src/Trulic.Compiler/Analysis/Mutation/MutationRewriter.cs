@@ -20,7 +20,7 @@ internal static class MutationRewriter
         return null;
     }
 
-    private static AstNode ReplaceInDeclaration(AstNode decl, AstNode target, AstNode replacement)
+    internal static AstNode ReplaceInDeclaration(AstNode decl, AstNode target, AstNode replacement)
     {
         switch (decl)
         {

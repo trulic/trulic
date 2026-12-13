@@ -12,9 +12,6 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// that rewriting the Ast gives, and the variant keeps its identity.</summary>
 public class MutationTextEditTests
 {
-    private static readonly MutationOp[] Moved =
-        [.. Enum.GetValues<MutationOp>().Except([MutationOp.ArrowTargetSwap, MutationOp.ArrowGuardEdit, MutationOp.ArrowReorder])];
-
     [Fact]
     public void A_variant_edits_the_written_tokens_and_keeps_the_grouping_with_parentheses()
     {
@@ -67,6 +64,7 @@ public class MutationTextEditTests
         var failures = new List<string>();
         var edits = Enum.GetValues<MutationOp>().ToDictionary(op => op, _ => 0);
         var parenthesized = 0;
+        var rewrites = new List<string>();
         foreach (var (name, sources) in Programs())
         {
             // The generator reads the modules the analysis gives, as the build's mutation step does.
@@ -90,7 +88,10 @@ public class MutationTextEditTests
                     if (Identity(expected) != Identity(actual))
                         failures.Add($"{at}: identity {Identity(actual)}, expected {Identity(expected)}");
                     if (actual.Edit is not { } edit)
+                    {
+                        rewrites.Add(at);
                         continue;
+                    }
                     edits[actual.Op]++;
                     if (edit.Changes.Count > 1)
                         parenthesized++;
@@ -101,7 +102,8 @@ public class MutationTextEditTests
         }
 
         Assert.True(failures.Count == 0, $"{failures.Count} failures:\n" + string.Join("\n", failures.Take(60)));
-        Assert.All(Moved, op => Assert.True(edits[op] > 0, $"no {op} edit in the corpus"));
+        Assert.True(rewrites.Count == 0, $"{rewrites.Count} variants rewrite the Ast:\n" + string.Join("\n", rewrites.Take(60)));
+        Assert.All(Enum.GetValues<MutationOp>(), op => Assert.True(edits[op] > 0, $"no {op} edit in the corpus"));
         Assert.True(edits.Values.Sum() > 1000, $"only {edits.Values.Sum()} text edits");
         Assert.True(parenthesized > 0, "no edit that adds parentheses");
     }

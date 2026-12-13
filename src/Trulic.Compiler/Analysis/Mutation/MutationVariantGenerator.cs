@@ -1191,10 +1191,11 @@ internal static class MutationVariantGenerator
                     var written = TrulicExpressionFormatter.Format(guard);
                     Emit(ctx, arrow, arrow with { Guard = null }, MutationOp.ArrowGuardEdit, targetFqn,
                         ArrowText(arrow), ArrowText(arrow with { Guard = null }),
-                        guard.Location, guard.End);
+                        guard.Location, guard.End, edit: source => source.RemoveGuard(arrow));
                     var negated = new UnaryExpr("!", guard, guard.Location);
                     Emit(ctx, guard, negated, MutationOp.ArrowGuardEdit, targetFqn,
-                        $"when {written}", $"when {TrulicExpressionFormatter.Format(negated)}");
+                        $"when {written}", $"when {TrulicExpressionFormatter.Format(negated)}",
+                        edit: source => source.Negate(guard));
                 }
 
                 for (var j = i + 1; j < entry.Arrows.Count; j++)
@@ -1205,10 +1206,11 @@ internal static class MutationVariantGenerator
                         break;
                     var arrows = new List<TransitionArrow>(entry.Arrows);
                     (arrows[i], arrows[j]) = (arrows[j], arrows[i]);
+                    var later = entry.Arrows[j];
                     Emit(ctx, entry, entry with { Arrows = arrows }, MutationOp.ArrowReorder, targetFqn,
-                        $"{ArrowText(arrow)}; {ArrowText(entry.Arrows[j])}",
-                        $"{ArrowText(entry.Arrows[j])}; {ArrowText(arrow)}",
-                        arrow.Location, entry.Arrows[j].End);
+                        $"{ArrowText(arrow)}; {ArrowText(later)}",
+                        $"{ArrowText(later)}; {ArrowText(arrow)}",
+                        arrow.Location, later.End, edit: source => source.Swap(arrow, later));
                     break;
                 }
             }
@@ -1249,10 +1251,12 @@ internal static class MutationVariantGenerator
                 order.Add(v.Name);
         var index = order.IndexOf(variantName);
         if (index < 0 || order.Count < 2) return;
-        var replacement = RenameVariant(target, order[(index + 1) % order.Count]);
+        var next = order[(index + 1) % order.Count];
+        var replacement = RenameVariant(target, next);
         if (replacement is null) return;
         Emit(ctx, target, replacement, MutationOp.ArrowTargetSwap, targetFqn,
-            ArrowText(arrow), ArrowText(arrow with { TargetVariant = replacement }));
+            ArrowText(arrow), ArrowText(arrow with { TargetVariant = replacement }),
+            edit: source => source.Rename(target, next));
     }
 
     private static string ArrowText(TransitionArrow arrow)
@@ -1286,8 +1290,8 @@ internal static class MutationVariantGenerator
         string? removedOperand = null, string? removedConnective = null,
         Func<MutationSource, IReadOnlyList<Syntax.Tree.TextChange>?>? edit = null)
     {
-        if (edit is not null && ctx.Source is { } source && ctx.Part is { } part && !ctx.Copies.ContainsKey(target)
-            && edit(source) is { } changes)
+        if (edit is not null && ctx.Source is { } source && edit(source) is { } changes
+            && PartOf(ctx, source, target, changes) is { } part)
         {
             ctx.Results.Add(MutationVariant.Edited(
                 new MutationTextEdit(source.Source, ctx.Module, ctx.Declaration!, part, changes),
@@ -1302,6 +1306,20 @@ internal static class MutationVariantGenerator
         ctx.Results.Add(new MutationVariant(
             rewritten, targetFqn, op, location, end, original, replacementText,
             ctx.SubjectKind, removedOperand, removedConnective));
+    }
+
+    /// <summary>The part of the declaration in hand that <paramref name="changes"/> edit: the part of the code root,
+    /// or else, in a transition, the written node <paramref name="target"/> when its text holds every change.</summary>
+    private static MutationEditedPart? PartOf(
+        Context ctx, MutationSource source, AstNode target, IReadOnlyList<Syntax.Tree.TextChange> changes)
+    {
+        ctx.Copies.TryGetValue(target, out var copies);
+        if (ctx.Part is { } part)
+            return copies is null ? part : null;
+        if (source.Written(target) is not { } written
+            || changes.Any(change => change.Span.Start < written.Span.Start || change.Span.End > written.Span.End))
+            return null;
+        return new MutationEditedPart.Splice(target, copies ?? []);
     }
 
     internal static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch

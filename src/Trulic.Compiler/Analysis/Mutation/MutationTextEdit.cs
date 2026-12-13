@@ -48,6 +48,17 @@ internal sealed class MutationTextEdit
     /// <see cref="Declaration"/> starts: the generator writes only edits that keep the module valid.</summary>
     public ModuleDecl Apply()
     {
+        var grafted = Part.Graft(Declaration, ParseDeclaration(), this);
+        var declarations = new List<AstNode>(Module.Declarations.Count);
+        foreach (var declaration in Module.Declarations)
+            declarations.Add(ReferenceEquals(declaration, Declaration) ? grafted : declaration);
+        return Module with { Declarations = declarations };
+    }
+
+    /// <summary>The declaration where <see cref="Declaration"/> starts, from a new parse of the edited text. Each
+    /// call parses again, so two calls give two trees that share no node.</summary>
+    internal AstNode ParseDeclaration()
+    {
         var (parsed, diagnostics) = TrulicParser.TryParse(Text);
         if (parsed is null)
         {
@@ -56,20 +67,20 @@ internal sealed class MutationTextEdit
                 $"The mutation edit of {Module.Name} at {Declaration.Location.Line}:{Declaration.Location.Column} "
                 + $"does not parse: {error?.Message}");
         }
-        var edited = parsed.Declarations.FirstOrDefault(d =>
-                d.GetType() == Declaration.GetType() && Equals(d.Location, Declaration.Location))
+        return DeclarationAt(parsed)
             ?? throw new InvalidOperationException(
                 $"The mutation edit of {Module.Name} lost the declaration at {Declaration.Location.Line}:{Declaration.Location.Column}.");
-        var grafted = Part.Graft(Declaration, edited);
-        var declarations = new List<AstNode>(Module.Declarations.Count);
-        foreach (var declaration in Module.Declarations)
-            declarations.Add(ReferenceEquals(declaration, Declaration) ? grafted : declaration);
-        return Module with { Declarations = declarations };
     }
+
+    /// <summary>The declaration of <paramref name="module"/> of the kind of <see cref="Declaration"/> that starts
+    /// where it starts.</summary>
+    internal AstNode? DeclarationAt(ModuleDecl module) =>
+        module.Declarations.FirstOrDefault(d =>
+            d.GetType() == Declaration.GetType() && Equals(d.Location, Declaration.Location));
 }
 
-/// <summary>The part of a declaration that a text edit changes: a function's body, or one of the declaration's own
-/// <c>check</c> clauses.</summary>
+/// <summary>The part of a declaration that a text edit changes: a function's body, one of the declaration's own
+/// <c>check</c> clauses, or the one node an edit of a transition writes (<see cref="Splice"/>).</summary>
 internal abstract record MutationEditedPart
 {
     private MutationEditedPart()
@@ -98,18 +109,19 @@ internal abstract record MutationEditedPart
         return null;
     }
 
-    /// <summary><paramref name="original"/> with this part, and its end, taken from <paramref name="edited"/>.</summary>
-    public abstract AstNode Graft(AstNode original, AstNode edited);
+    /// <summary><paramref name="original"/> with this part taken from <paramref name="edited"/>, the declaration
+    /// where it starts in a parse of the text of <paramref name="edit"/>.</summary>
+    public abstract AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit);
 
     public sealed record Body : MutationEditedPart
     {
-        public override AstNode Graft(AstNode original, AstNode edited) =>
+        public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit) =>
             ((FunctionDecl)original) with { Body = ((FunctionDecl)edited).Body, End = edited.End };
     }
 
     public sealed record Check(int Index) : MutationEditedPart
     {
-        public override AstNode Graft(AstNode original, AstNode edited) => original switch
+        public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit) => original switch
         {
             FunctionDecl function => function with { Checks = With(function.Checks, ((FunctionDecl)edited).Checks), End = edited.End },
             TypeAliasDecl alias => alias with { Checks = With(alias.Checks, ((TypeAliasDecl)edited).Checks), End = edited.End },
@@ -125,6 +137,36 @@ internal abstract record MutationEditedPart
             var checks = original.ToList();
             checks[Index] = edited[Index];
             return checks;
+        }
+    }
+
+    /// <summary>The written node <paramref name="Target"/>, whose text holds every change of the edit, and the copies
+    /// of it that the analysis made for other arrows of a transition (<see cref="TransitionDecoration"/>). The graft
+    /// finds the node at the place of <paramref name="Target"/> in the new parse, and puts it in the place of
+    /// <paramref name="Target"/>, and a node from another parse in the place of each copy, so no two places share a
+    /// node. Every other node of the declaration stays as the analysis left it: the arrows a decorating block takes
+    /// over from its union, and the fact heads it rewrites.</summary>
+    public sealed record Splice(AstNode Target, IReadOnlyList<AstNode> Copies) : MutationEditedPart
+    {
+        public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit)
+        {
+            var written = edit.DeclarationAt(edit.Source.Module)
+                ?? throw new InvalidOperationException("The mutated declaration is not in the parse of its text.");
+            var grafted = Put(original, Target, edited);
+            foreach (var copy in Copies)
+                grafted = Put(grafted, copy, edit.ParseDeclaration());
+            return grafted;
+
+            AstNode Put(AstNode declaration, AstNode place, AstNode parse)
+            {
+                var counterpart = AstClone.Correspondence(written, parse)
+                    .FirstOrDefault(pair => ReferenceEquals(pair.Node, Target)).Copy
+                    ?? throw new InvalidOperationException("The edited node is not in the new parse.");
+                var put = MutationRewriter.ReplaceInDeclaration(declaration, place, counterpart);
+                return ReferenceEquals(put, declaration)
+                    ? throw new InvalidOperationException("The edited node is not in the mutated declaration.")
+                    : put;
+            }
         }
     }
 }
@@ -199,11 +241,17 @@ internal sealed class MutationSource
             : Text(node);
 
     /// <summary>The edit that writes <paramref name="replacement"/> for the operator of <paramref name="binary"/>,
-    /// or null when the operator is not a token of the text, as in a pattern the parser lowers to a comparison. When
+    /// or null when the operator is not a token of the text, as in a literal pattern the parser lowers to `==`. When
     /// the new operator binds more or less tightly than the old one, the edit adds the parentheses that keep the
     /// operands and the operation where they were.</summary>
     public IReadOnlyList<TextChange>? BinaryOperator(BinaryExpr binary, string replacement)
     {
+        // A comparison in a table cell, `>= 100.00`, compares the column with the value after the operator.
+        if (Node(binary) is { Kind: SyntaxKind.ComparisonPattern } pattern)
+            return new ComparisonPatternSyntax(pattern).OperatorToken is { } compared
+                && compared.Text == binary.Operator && replacement is "<" or "<=" or ">" or ">="
+                    ? [SyntaxEdits.Replace(compared, replacement)]
+                    : null;
         if (Node(binary) is not { Kind: SyntaxKind.BinaryExpression } node
             || new BinaryExpressionSyntax(node).OperatorToken is not { } token
             || token.Text != binary.Operator)
