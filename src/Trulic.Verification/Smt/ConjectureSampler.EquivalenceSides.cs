@@ -188,8 +188,8 @@ public sealed partial class ConjectureSampler
             return _hir.Analysis.VisibleModules
                 .Where(module => string.Equals(module.Name, function.Module.Name, StringComparison.Ordinal))
                 .SelectMany(module => module.Declarations.OfType<FunctionDecl>())
-                .FirstOrDefault(each => string.Equals(each.Name, function.Syntax.Name, StringComparison.Ordinal))
-                ?? function.Syntax;
+                .FirstOrDefault(each => string.Equals(each.Name, function.Declared.Name, StringComparison.Ordinal))
+                ?? function.Declared.Written;
         }
 
         /// <summary>The rejection of <paramref name="owner"/>'s failed <paramref name="check"/>: its kind as the typed

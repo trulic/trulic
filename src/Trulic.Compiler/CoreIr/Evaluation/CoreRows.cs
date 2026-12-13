@@ -253,7 +253,7 @@ internal sealed partial class CoreInterpreter
                             throw Refuse(input, $"a row that fills a {slot.Kind} slot of a function");
                     }
                 }
-                var capabilities = RowCapabilities(ctx, func, stated, frame, row, opened);
+                var capabilities = RowCapabilities(ctx, function.Declared, stated, frame, row, opened);
                 return VerificationContext.EndSubject(begun, InvokeEntry(function, arguments.ToArray(), caller: null, capabilities));
             }
             finally
@@ -887,14 +887,14 @@ internal sealed partial class CoreInterpreter
     {
         var function = _program.Function(target.Module, target.Name)
             ?? throw Refuse(call, $"the function {target.Module}.{target.Name} has no core IR");
-        var parameters = function.Syntax.Params.Count;
+        var parameters = function.Declared.Parameters.Length;
         if (call.Arguments.Length < parameters)
             throw Refuse(call, $"a row's call of {function.Target} with {call.Arguments.Length} arguments");
         var arguments = new object?[parameters];
         // The arguments past the parameters state the capabilities in the order the function takes them.
-        var capabilityNames = function.Syntax.Capabilities;
+        var capabilityNames = function.Declared.Capabilities;
         var extra = call.Arguments.Skip(parameters).ToList();
-        if (extra.Count > capabilityNames.Count)
+        if (extra.Count > capabilityNames.Length)
             throw Refuse(call, $"a row's call of {function.Target} with {call.Arguments.Length} arguments");
         var stated = extra.Select((value, i) => (capabilityNames[i], value)).ToList();
         var ctx = VerificationContext.Current ?? throw Refuse(call, "a row's call outside a run");
@@ -905,7 +905,7 @@ internal sealed partial class CoreInterpreter
         {
             for (var i = 0; i < arguments.Length; i++)
                 arguments[i] = Eval(call.Arguments[i], frame);
-            return InvokeEntry(function, arguments, frame, RowCapabilities(ctx, function.Syntax, stated, frame, call, opened));
+            return InvokeEntry(function, arguments, frame, RowCapabilities(ctx, function.Declared, stated, frame, call, opened));
         }
         finally
         {
@@ -941,10 +941,10 @@ internal sealed partial class CoreInterpreter
     /// <summary>The capabilities a row gives <paramref name="func"/>: each it states, in order, then each other one the
     /// function takes from the run, as the emitted row's call lists them.</summary>
     private Dictionary<string, object?>? RowCapabilities(
-        IVerificationRunContext ctx, FunctionDecl func, IReadOnlyList<(string Name, CoreExpr Value)> stated, Frame frame, CoreNode at,
+        IVerificationRunContext ctx, Hir.BoundFunctionDecl func, IReadOnlyList<(string Name, CoreExpr Value)> stated, Frame frame, CoreNode at,
         IReadOnlyDictionary<string, object?>? opened)
     {
-        if (stated.Count == 0 && (func.Kind != FunctionKind.Contextual || func.Capabilities.Count == 0))
+        if (stated.Count == 0 && (func.Kind != FunctionKind.Contextual || func.Capabilities.Length == 0))
             return null;
         var capabilities = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var pair in opened ?? new Dictionary<string, object?>())

@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
@@ -53,10 +52,10 @@ internal sealed class CoreBranchSites
                         if (record.Checks.Length > 0)
                             sites.Owner(CheckOwners.CheckTarget(module.Name, record.Name), record.Checks);
                         if (record.Transitions is { } recordMachine)
-                            sites.Machine(module, recordMachine);
+                            sites.Machine(recordMachine);
                         break;
                     case CoreUnion { Transitions: { } unionMachine }:
-                        sites.Machine(module, unionMachine);
+                        sites.Machine(unionMachine);
                         break;
                     case CoreFunction function:
                         sites.Function($"{module.Name}.{function.Name}", function);
@@ -94,52 +93,40 @@ internal sealed class CoreBranchSites
     /// transition and each <c>handles</c> group. A guard and a check are guard sites; an arrow and an <c>otherwise</c>
     /// have one outcome each, at the arrow (or at the arrow its decorating transition projects) and at the
     /// <c>otherwise</c>.</summary>
-    private void Machine(CoreProgramModule module, CoreStateMachine machine)
+    private void Machine(CoreStateMachine machine)
     {
-        if (TransitionsOf(module.Syntax, machine.Owner) is not { } block
-            || machine.Operations.Length != block.Entries.Count
-            || machine.Facts.Length != block.Handles.Count)
+        if (machine.Operations.Any(operation => operation.BranchTarget is null)
+            || machine.Facts.Any(dispatch => dispatch.BranchTarget is null))
             return;
-        var host = $"{module.Name}.{machine.Owner}";
-        for (var i = 0; i < block.Entries.Count; i++)
+        foreach (var operation in machine.Operations)
         {
-            var entry = block.Entries[i];
-            var operation = machine.Operations[i];
             var table = new List<EmittedBranchSite>();
-            var projected = entry.Arrows.Any(arrow => arrow.Inherited)
-                ? TransitionOwners.ProjectedArrow(block, entry, entry.Arrows[0])
-                : null;
-            Arms(operation, entry.Arrows, projected, table);
-            if (operation.OtherwiseRejects is { } rejects && entry.OtherwiseRejects is { } otherwise)
+            Arms(operation, table);
+            if (operation.OtherwiseRejects is { } rejects && operation.OtherwiseSite is { } otherwise)
             {
-                var at = entry.OtherwiseLocation ?? otherwise.Location;
-                Outcome(operation, BranchSiteKind.Otherwise, at, otherwise.End, table);
+                Outcome(operation, BranchSiteKind.Otherwise, otherwise.Location, otherwise.End, table);
                 Walk(rejects, table);
             }
-            _tables[TransitionOwners.CommandTarget(host, block, entry)] = table;
+            _tables[operation.BranchTarget!] = table;
         }
-        for (var i = 0; i < block.Handles.Count; i++)
+        foreach (var dispatch in machine.Facts)
         {
-            var group = block.Handles[i];
-            var dispatch = machine.Facts[i];
             var table = new List<EmittedBranchSite>();
-            for (var k = 0; k < dispatch.Handlers.Length && k < group.Facts.Count; k++)
-                Arms(dispatch.Handlers[k].Operation, group.Facts[k].Arrows, projected: null, table);
-            _tables[TransitionOwners.FactTarget(host, group)] = table;
+            foreach (var handler in dispatch.Handlers)
+                Arms(handler.Operation, table);
+            _tables[dispatch.BranchTarget!] = table;
         }
     }
 
-    private void Arms(CoreOperation operation, IReadOnlyList<TransitionArrow> arrows, TransitionArrow? projected, List<EmittedBranchSite> table)
+    private void Arms(CoreOperation operation, List<EmittedBranchSite> table)
     {
         foreach (var arm in operation.Arms)
         {
-            if (arm.ArrowIndex < 0 || arm.ArrowIndex >= arrows.Count)
+            if (arm.ArrowSite is not { } site)
                 continue;
-            var arrow = arrows[arm.ArrowIndex];
             if (arm.Guard is { } guard)
                 GuardSite(guard, BranchSiteKind.Guard, table);
-            var source = arrow.Inherited && projected is not null ? projected : arrow;
-            Outcome(arm, BranchSiteKind.Arrow, source.Location, source.End, table);
+            Outcome(arm, BranchSiteKind.Arrow, site.Location, site.End, table);
             foreach (var check in arm.Checks)
             {
                 GuardSite(check.Condition, BranchSiteKind.Check, table);
@@ -154,24 +141,6 @@ internal sealed class CoreBranchSites
         var id = _next++;
         _sites[node] = id;
         table.Add(new EmittedBranchSite(id, kind, at, [new BranchOutcome(0, at, end)]));
-    }
-
-    /// <summary>The <c>transitions</c> block of the declaration <paramref name="owner"/> of <paramref name="module"/>.</summary>
-    internal static TransitionsBlock? TransitionsOf(ModuleDecl module, string owner)
-    {
-        foreach (var declaration in module.Declarations)
-        {
-            var (name, block) = declaration switch
-            {
-                ShapeDecl shape => (shape.Name, shape.Transitions),
-                EntityDecl entity => (entity.Name, entity.Transitions),
-                UnionDecl union => (union.Name, union.Transitions),
-                _ => ((string?)null, (TransitionsBlock?)null),
-            };
-            if (block is not null && string.Equals(name, owner, System.StringComparison.Ordinal))
-                return block;
-        }
-        return null;
     }
 
     private void GuardSite(CoreExpr guard, BranchSiteKind kind, List<EmittedBranchSite> table)

@@ -281,7 +281,7 @@ internal sealed class SampleCheckRejectedException : Exception
 
     public int Clause { get; }
 
-    public CheckClause Check => Function.Syntax.Checks[Clause];
+    public CheckClause Check => Function.Declared.Written.Checks[Clause];
 
     /// <summary>Evaluates the value the failed clause rejects with.</summary>
     public Func<object?> Rejection { get; }

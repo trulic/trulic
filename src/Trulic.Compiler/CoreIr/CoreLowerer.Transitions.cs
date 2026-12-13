@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.CoreIr;
@@ -21,8 +20,8 @@ internal sealed partial class CoreLowerer
         var stateType = transitions.TargetField is { } field && ownerType is not null
             ? _module.MemberTypeOf(ownerType, field)
             : ownerType;
-        var ownerChecked = owner is BoundRecordDecl && (ownerType is null ? null : _analysis.DeclarationOf(ownerType)) is { } declared
-            && CheckedType.OfRecord(declared.Declaration) is not null;
+        var ownerChecked = owner is BoundRecordDecl
+            && (ownerType is null ? null : _analysis.DeclarationOf(ownerType)) is { IsRecord: true, Checked: not null };
         var shape = new MachineShape(ownerType, transitions.TargetField, stateType, ownerChecked);
         var decorating = transitions.Decorating;
 
@@ -33,6 +32,12 @@ internal sealed partial class CoreLowerer
         var facts = transitions.Handles.Select(group => new CoreFactDispatch(
             CoreOrigin.Of(group), group.Union.Type, group.ChannelType,
             [.. group.Facts.Select(fact => LowerFact(fact, group, transitions, shape))])).ToImmutableArray();
+        if (operations.Length == transitions.Entries.Length && facts.Length == transitions.Handles.Length)
+        {
+            var host = $"{_module.Name}.{owner.Name}";
+            operations = [.. operations.Select((operation, i) => Sited(operation, transitions, transitions.Entries[i], host))];
+            facts = [.. facts.Select((dispatch, i) => Sited(dispatch, transitions, transitions.Handles[i], host))];
+        }
 
         CoreInit? init = null;
         var initState = transitions.StartState;
@@ -55,6 +60,33 @@ internal sealed partial class CoreLowerer
             LowerVerifyBlocks(transitions.Verify, ownerType), LowerForallBlocks(transitions.Forall, ownerType));
     }
 
+    /// <summary>The operation that <paramref name="entry"/>, the written entry at its index, gives, with the target and
+    /// the sites its branch table records.</summary>
+    private static CoreOperation Sited(CoreOperation operation, BoundTransitions transitions, BoundTransitionEntry entry, string host) =>
+        operation with
+        {
+            BranchTarget = transitions.CommandTarget(host, entry),
+            OtherwiseSite = BoundTransitions.OtherwiseSite(entry) is { } otherwise ? new CoreOrigin(otherwise.Location, otherwise.End) : null,
+            Arms = SitedArms(operation.Arms, transitions, entry),
+        };
+
+    private static CoreFactDispatch Sited(CoreFactDispatch dispatch, BoundTransitions transitions, BoundHandlesGroup group, string host) =>
+        dispatch with
+        {
+            BranchTarget = BoundTransitions.FactTarget(host, group),
+            Handlers = [.. dispatch.Handlers.Select((handler, k) => k < group.Facts.Length
+                ? handler with { Operation = handler.Operation with { Arms = SitedArms(handler.Operation.Arms, transitions, group.Facts[k]) } }
+                : handler)],
+        };
+
+    private static ImmutableArray<CoreTransitionArm> SitedArms(
+        ImmutableArray<CoreTransitionArm> arms, BoundTransitions transitions, BoundTransitionEntry entry) =>
+        [.. arms.Select(arm => arm.ArrowIndex < 0 || arm.ArrowIndex >= entry.Arrows.Length
+            ? arm
+            : transitions.ArrowSite(entry, entry.Arrows[arm.ArrowIndex]) is var (location, end)
+                ? arm with { ArrowSite = new CoreOrigin(location, end) }
+                : arm)];
+
     private CoreOperation LowerOperation(
         BoundTransitionEntry entry, CoreOperationKind kind, BoundTransitions transitions, MachineShape shape)
     {
@@ -64,21 +96,20 @@ internal sealed partial class CoreLowerer
         if (kind != CoreOperationKind.Creation)
             state = Declare(TransitionSurfaceState, shape.OwnerType, CoreLocalKind.State, key: null);
         var parameters = entry.Parameters
-            .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter.Syntax))
+            .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter))
             .ToImmutableArray();
-        var written = (TransitionEntry)entry.Syntax;
-        var arms = LowerArms(entry, kind, state, shape, (arrow, source) => TransitionChains.ArmShadowed(written, arrow, source));
+        var arms = LowerArms(entry, kind, state, shape, entry.ArmShadowed);
         var otherwise = entry.OtherwiseRejects is null ? null : LowerExpr(entry.OtherwiseRejects);
         return new CoreOperation(
             CoreOrigin.Of(entry), entry.Name, kind, state, parameters, transitions.CapabilitiesInForce, null, arms, otherwise,
-            otherwise is null ? [] : [.. TransitionChains.OpenSources(written)], _scope.Locals);
+            otherwise is null ? [] : [.. entry.OpenSources], _scope.Locals);
     }
 
     private const string TransitionSurfaceState = Lowering.TransitionSurface.StateParameterName;
 
     private ImmutableArray<CoreTransitionArm> LowerArms(
         BoundTransitionEntry entry, CoreOperationKind kind, CoreLocal? state, MachineShape shape,
-        Func<TransitionArrow, string, bool> shadowed)
+        Func<BoundTransitionArrow, string, bool> shadowed)
     {
         var arms = ImmutableArray.CreateBuilder<CoreTransitionArm>();
         for (var index = 0; index < entry.Arrows.Length; index++)
@@ -94,7 +125,7 @@ internal sealed partial class CoreLowerer
             if (arrow.FromAny)
             {
                 arms.Add(LowerArm(entry, arrow, index, TransitionChains.Any, new CoreTrue(origin), [], state, shape,
-                    shadowed((TransitionArrow)arrow.Syntax, TransitionChains.Any)));
+                    shadowed(arrow, TransitionChains.Any)));
                 continue;
             }
             if (!arrow.SourcePatterns.IsEmpty)
@@ -105,7 +136,7 @@ internal sealed partial class CoreLowerer
                     var (test, bindings) = Test(arrow.SourcePatterns[i], stateValue);
                     var source = i < arrow.Sources.Length ? arrow.Sources[i] : null;
                     arms.Add(LowerArm(entry, arrow, index, source, test, bindings, state, shape,
-                        source is not null && shadowed((TransitionArrow)arrow.Syntax, source)));
+                        source is not null && shadowed(arrow, source)));
                 }
                 continue;
             }
@@ -115,7 +146,7 @@ internal sealed partial class CoreLowerer
                     ? new CoreEnumTest(origin, stateValue, shape.StateType, source)
                     : new CoreCaseTest(origin, stateValue, shape.StateType, source);
                 arms.Add(LowerArm(entry, arrow, index, source, test, [], state, shape,
-                    shadowed((TransitionArrow)arrow.Syntax, source)));
+                    shadowed(arrow, source)));
             }
         }
         return arms.ToImmutable();
@@ -183,7 +214,7 @@ internal sealed partial class CoreLowerer
         state = Declare(TransitionSurfaceState, shape.OwnerType, CoreLocalKind.State, key: null);
         var parameters = lent.Parameters
             .Select(parameter => parameter.Own is { } own
-                ? Declare(own.Name, own.Type.Type, CoreLocalKind.Parameter, own.Syntax)
+                ? Declare(own.Name, own.Type.Type, CoreLocalKind.Parameter, own)
                 : Declare(parameter.Name, parameter.Type, CoreLocalKind.Parameter, key: null))
             .ToImmutableArray();
         if (!lent.Moves)
@@ -209,9 +240,7 @@ internal sealed partial class CoreLowerer
     }
 
     private IReadOnlyList<string> FoldedUnionCapabilities(BoundType? union) =>
-        (union is null ? null : _analysis.ResolvedDeclarationOf(union)?.Declaration) is UnionDecl { Transitions: { } block }
-            ? block.Capabilities
-            : [];
+        (union is null ? null : _analysis.ResolvedDeclarationOf(union))?.TransitionCapabilities ?? [];
 
     /// <summary>A fact of a <c>handles</c> group: the fact value binds to a local, the head pattern tests it, and the
     /// fact's arrows move the state.</summary>
@@ -246,15 +275,15 @@ internal sealed partial class CoreLowerer
             bindings = bindings.Add(new CoreBinding(origin, Declare(name, bindingType, CoreLocalKind.PatternBinder, key: null), boundFact));
         }
         var parameters = fact.Parameters
-            .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter.Syntax))
+            .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter))
             .ToImmutableArray();
         // A fact's arms share one switch with every member of its case, so an earlier member's arrow can take a state first.
-        var arms = LowerArms(fact, CoreOperationKind.Fact, state, shape, (arrow, source) => TransitionChains.FactArmShadowed(
-            (HandlesGroup)group.Syntax, fact.Name, arrow, source == TransitionChains.Any ? null : source));
+        var arms = LowerArms(fact, CoreOperationKind.Fact, state, shape, (arrow, source) => group.FactArmShadowed(
+            fact.Name, arrow, source == TransitionChains.Any ? null : source));
         var otherwise = fact.OtherwiseRejects is null ? null : LowerExpr(fact.OtherwiseRejects);
         var operation = new CoreOperation(
             origin, fact.Name, CoreOperationKind.Fact, state, parameters, transitions.CapabilitiesInForce, null, arms, otherwise,
-            otherwise is null ? [] : [.. TransitionChains.OpenSources((TransitionEntry)fact.Syntax)], _scope.Locals);
+            otherwise is null ? [] : [.. fact.OpenSources], _scope.Locals);
         return new CoreFactHandler(origin, factLocal, head, bindings, operation);
     }
 }

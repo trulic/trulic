@@ -27,6 +27,8 @@ internal static class TransitionSurface
     internal sealed record BlockPlan(
         bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
 
+    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, Hir.BoundTransitions block) => PlanOf(typeParams, block.Written);
+
     internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, TransitionsBlock block)
     {
         var initialRecord = TransitionOwnership.GeneratesInitial(block, typeParams) && block.InitRecord is not null;

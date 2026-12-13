@@ -103,7 +103,8 @@ internal sealed partial class CoreInterpreter
         if (_program.Function(module, function) is not { } target)
             return null;
         var block = target.Core.Forall.FirstOrDefault(each => each.Origin.Location == at);
-        var syntax = target.Syntax.ForallBlocks.FirstOrDefault(each => each.Location == at);
+        // A forall row still reads its written expectation (#1651).
+        var syntax = target.Declared.Written.ForallBlocks.FirstOrDefault(each => each.Location == at);
         return block is null || syntax is null || block.Rows.Length != syntax.Assertions.Count
             ? null
             : new CoreForallScope(target, block, syntax);
@@ -166,7 +167,7 @@ internal sealed partial class CoreInterpreter
             }
 
             var result = InvokeBody(function, [.. arguments], capabilities);
-            var returnsResult = ExternContracts.ReturnsResult(function.Syntax);
+            var returnsResult = function.Declared.ReturnsResult;
             if (returnsResult)
             {
                 var outcome = ResultOf(result, row);
@@ -178,8 +179,9 @@ internal sealed partial class CoreInterpreter
                 result = OutcomeOf(result).Result;
 
             var verdict = new RowVerdict();
-            var subjectType = function.Module.Analysis.BindType(
-                returnsResult ? ExternContracts.GetSuccessType(function.Syntax) : function.Syntax.ReturnType);
+            var subjectType = returnsResult
+                ? function.Module.Analysis.BindType(ExternContracts.GetSuccessType(function.Declared.Written))
+                : function.Declared.ReturnType.Type;
             // The emitted body returns its value converted to the declared type, as C# widens a Decimal it returns
             // as a Rational.
             result = SettleTo(result, subjectType, function.Module);

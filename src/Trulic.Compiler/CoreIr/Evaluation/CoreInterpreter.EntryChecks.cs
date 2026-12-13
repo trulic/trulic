@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Lowering;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
@@ -18,14 +17,14 @@ internal sealed partial class CoreInterpreter
         CoreProgramFunction function, object?[] arguments, IReadOnlyDictionary<string, object?>? capabilities)
     {
         var analysis = function.Module.Analysis;
-        var parameters = function.Syntax.Params;
-        if (parameters.Count != arguments.Length)
+        var parameters = function.Declared.Parameters;
+        if (parameters.Length != arguments.Length)
             throw Refuse(function.Core, $"the entry of {function.Target} is called with {arguments.Length} arguments");
         try
         {
-            for (var i = 0; i < parameters.Count; i++)
+            for (var i = 0; i < parameters.Length; i++)
             {
-                if (analysis.BindType(parameters[i].Type) is { } type && CarriesChecks(type, analysis))
+                if (parameters[i].Type.Type is { } type && CarriesChecks(type, analysis))
                     WalkChecks(type, arguments[i], analysis, function.Core);
             }
         }
@@ -99,12 +98,12 @@ internal sealed partial class CoreInterpreter
             WalkAlias(type, aliased, value, at);
             return;
         }
-        switch (analysis.DeclarationOf(type)?.Declaration)
+        switch (analysis.DeclarationOf(type))
         {
-            case ShapeDecl or EntityDecl:
+            case { IsRecord: true }:
                 WalkRecord(type, value, analysis, at);
                 return;
-            case UnionDecl union:
+            case { Kind: TypeDeclarationKind.Union } union:
                 WalkUnion(type, union, value, analysis, at);
                 return;
             default:
@@ -145,7 +144,7 @@ internal sealed partial class CoreInterpreter
     }
 
     /// <summary>A union's <c>__Verify</c>: the payload of the case the value holds.</summary>
-    private void WalkUnion(BoundType type, UnionDecl union, object? value, ModuleAnalysis analysis, CoreNode at)
+    private void WalkUnion(BoundType type, BoundTypeDeclaration union, object? value, ModuleAnalysis analysis, CoreNode at)
     {
         // A union with type cases holds each value, named cases too, in its wrapper.
         if (value is EvaluatedTypeUnion wrapped)

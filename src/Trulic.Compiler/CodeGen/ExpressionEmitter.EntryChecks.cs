@@ -209,7 +209,7 @@ internal sealed partial class ExpressionEmitSession
                             "        ", analysis, VerifierOf, ref counter);
                 break;
             }
-            case UnionDecl union:
+            case UnionDecl when analysis.DeclarationOf(open) is { } union:
                 foreach (var @case in CheckCarriers.CasesOf(open, union, analysis))
                 {
                     var walked = new StringBuilder();

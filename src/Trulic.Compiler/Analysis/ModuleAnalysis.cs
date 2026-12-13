@@ -365,6 +365,50 @@ internal sealed class ModuleAnalysis
         return _domainsByModule.GetOrAdd(moduleName, _ => VariantDomains.BuildIndex(module, null, _moduleLookup));
     }
 
+    /// <summary>The type the bare name <paramref name="name"/> spells where this module reads it, as a type written at
+    /// <paramref name="location"/> would bind.</summary>
+    internal BoundType? BindTypeNamed(string name, SourceLocation? location = null) =>
+        BindType(location is { } at ? TypeRef.Simple(name, at) : TypeRef.Simple(name));
+
+    /// <summary>The type <paramref name="name"/> spells where <paramref name="moduleName"/> reads it, or where this module
+    /// reads it when that module is not one this analysis reads.</summary>
+    internal BoundType? BindTypeNamedIn(string name, string? moduleName) => BindTypeIn(TypeRef.Simple(name), moduleName);
+
+    /// <summary>The type declaration <paramref name="name"/> of the module <paramref name="moduleName"/>, among the modules
+    /// this analysis reads; null when that module declares no type of that name.</summary>
+    internal BoundTypeDeclaration? TypeDeclarationIn(string moduleName, string name) =>
+        (ModuleNamed(moduleName) ?? (moduleName == Module.Name ? Module : null)) is { } module
+        && module.Declarations.FirstOrDefault(candidate => string.Equals(DeclaredTypeName(candidate), name, StringComparison.Ordinal)) is { } found
+        && found is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl or TraitDecl or ErrorDecl
+            ? new BoundTypeDeclaration(module, found, found switch
+            {
+                ShapeDecl shape => shape.TypeParams.Count,
+                EntityDecl entity => entity.TypeParams.Count,
+                UnionDecl union => union.TypeParams.Count,
+                _ => 0,
+            })
+            : null;
+
+    /// <summary>The function <paramref name="name"/> of the module <paramref name="moduleName"/>, among the modules this
+    /// analysis reads; null when that module declares no function of that name.</summary>
+    internal DeclaredFunction? FunctionIn(string moduleName, string name) =>
+        (ModuleNamed(moduleName) ?? (moduleName == Module.Name ? Module : null)) is { } module
+        && module.Declarations.OfType<FunctionDecl>().FirstOrDefault(function => function.Name == name) is { } found
+            ? new DeclaredFunction(module, found)
+            : null;
+
+    /// <summary>The type of the field <paramref name="field"/> of the case <paramref name="caseName"/> of the union or
+    /// error <paramref name="owner"/> resolves to, bound where that declaration is written.</summary>
+    internal BoundType? CaseFieldType(BoundType owner, string caseName, string field) =>
+        (ResolvedDeclarationOf(owner)?.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        })?.FirstOrDefault(variant => variant.Name == caseName)?.Fields.FirstOrDefault(declared => declared.Name == field) is { } found
+            ? BindTypeIn(found.Type, (owner.Identity as BoundTypeIdentity.Declared)?.ModuleName)
+            : null;
+
     internal BoundType? BindTypeIn(TypeRef type, string? moduleName) =>
         moduleName is not null && _moduleLookup.TryGetValue(moduleName, out var scope)
             ? BindType(type, scope)

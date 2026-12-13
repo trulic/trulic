@@ -116,6 +116,19 @@ internal sealed record BoundFunctionDecl(
     public bool IsExtern => Kind == FunctionKind.Extern;
 
     public FunctionDecl Written => (FunctionDecl)Syntax;
+
+    /// <summary>The rejection channels the function declares, resolved in <paramref name="domains"/>.</summary>
+    public ChannelSet ChannelsIn(VariantDomainIndex domains) => RejectionChannels.Of(Written, domains);
+
+    /// <summary>The error a call of the function rejects with: the one it declares, or for an extern the error of the
+    /// result it answers, else <c>ExternFault</c>; null for a function that rejects with nothing.</summary>
+    public TypeName? EffectiveRejects => ExternContracts.GetEffectiveRejects(Written) is { } rejects ? TypeName.Of(rejects) : null;
+
+    /// <summary>An extern that answers <c>Result&lt;T, E&gt;</c>, whose success a caller reads as a <c>T</c>.</summary>
+    public bool WritesResult => ExternContracts.WritesResult(Written);
+
+    /// <summary>A call of the function answers a result: it declares a rejection, or it is an extern.</summary>
+    public bool ReturnsResult => ExternContracts.ReturnsResult(Written);
 }
 
 internal sealed record BoundProjectionDecl(
@@ -278,6 +291,37 @@ internal sealed record BoundTransitions(
 
     /// <summary>The state the block starts in: its own <c>init</c>, or for a decorating block the union's.</summary>
     public string? StartState { get; init; }
+
+    /// <summary>The target the branch table and the call record of <paramref name="entry"/>, a transition of this block,
+    /// are keyed by, under the owner <paramref name="host"/> (<c>Module.Owner</c>).</summary>
+    public string CommandTarget(string host, BoundTransitionEntry entry) =>
+        TransitionOwners.CommandTarget(host, Written, (TransitionEntry)entry.Syntax);
+
+    /// <summary>The target the branch table and the call record of <paramref name="group"/>, a <c>handles</c> group of
+    /// this block, are keyed by, under the owner <paramref name="host"/>.</summary>
+    public static string FactTarget(string host, BoundHandlesGroup group) =>
+        TransitionOwners.FactTarget(host, (HandlesGroup)group.Syntax);
+
+    /// <summary>Where <paramref name="arrow"/>, an arrow of <paramref name="entry"/>, is recorded: as written, or for an
+    /// arrow a decorating block took over, where the decoration projects the transition's first arrow.</summary>
+    public (SourceLocation Location, SourceLocation? End) ArrowSite(BoundTransitionEntry entry, BoundTransitionArrow arrow)
+    {
+        var written = (TransitionEntry)entry.Syntax;
+        var site = arrow.Syntax is TransitionArrow { Inherited: true }
+            ? TransitionOwners.ProjectedArrow(Written, written, written.Arrows[0])
+            : (TransitionArrow)arrow.Syntax;
+        return (site.Location, site.End);
+    }
+
+    /// <summary>The author's error a transition's check or <c>otherwise</c> rejects with, read in
+    /// <paramref name="analysis"/>.</summary>
+    public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.BlockError(Written, analysis);
+
+    /// <summary>Where the <c>otherwise</c> of <paramref name="entry"/> is written, or null when it has none.</summary>
+    public static (SourceLocation Location, SourceLocation? End)? OtherwiseSite(BoundTransitionEntry entry) =>
+        entry.Syntax is TransitionEntry { OtherwiseRejects: { } otherwise } written
+            ? (written.OtherwiseLocation ?? otherwise.Location, otherwise.End)
+            : null;
 }
 
 /// <summary>A transition of a union's block that a decorating block takes over. <see cref="Parameters"/> holds the
@@ -311,6 +355,14 @@ internal sealed record BoundTransitionEntry(
     string? Binding) : BoundNode(Syntax)
 {
     public bool IsCreation => ((TransitionEntry)Syntax).IsCreation;
+
+    /// <summary>Whether an earlier arrow of the transition already takes every state <paramref name="arrow"/> takes from
+    /// <paramref name="source"/>.</summary>
+    public bool ArmShadowed(BoundTransitionArrow arrow, string source) =>
+        TransitionChains.ArmShadowed((TransitionEntry)Syntax, (TransitionArrow)arrow.Syntax, source);
+
+    /// <summary>The sources the transition's <c>otherwise</c> rejects: each state no arrow takes whole.</summary>
+    public IReadOnlyList<string> OpenSources => TransitionChains.OpenSources((TransitionEntry)Syntax);
 }
 
 /// <summary>One arrow <c>Sources =&gt; Target</c>: its guard, checks, field updates, rationale and <c>fulfills</c> links.</summary>
@@ -344,6 +396,16 @@ internal sealed record BoundNeverTransition(
 /// <summary>A <c>handles</c> group of facts. <see cref="ChannelType"/> is the declared type of the error its facts reject
 /// with, when they name one.</summary>
 internal sealed record BoundHandlesGroup(AstNode Syntax, BoundTypeRef Union, ImmutableArray<BoundTransitionEntry> Facts, BoundType? ChannelType)
-    : BoundNode(Syntax);
+    : BoundNode(Syntax)
+{
+    /// <summary>Whether an earlier arrow of any fact of the case <paramref name="fact"/> already takes every state
+    /// <paramref name="arrow"/> takes from <paramref name="state"/>, or from any state when it is null.</summary>
+    public bool FactArmShadowed(string fact, BoundTransitionArrow arrow, string? state) =>
+        TransitionChains.FactArmShadowed((HandlesGroup)Syntax, fact, (TransitionArrow)arrow.Syntax, state);
+
+    /// <summary>The error the group's facts reject with, read in <paramref name="analysis"/>; null when they reject with
+    /// none.</summary>
+    public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.FactError((HandlesGroup)Syntax, analysis);
+}
 
 internal sealed record BoundImport(AstNode Syntax, string Module, string? Alias, ImmutableArray<string> Types) : BoundNode(Syntax);

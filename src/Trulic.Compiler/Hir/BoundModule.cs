@@ -83,6 +83,56 @@ internal sealed class BoundModule
 
     public IEnumerable<T> DeclarationsOf<T>() where T : BoundDecl => Declarations.OfType<T>();
 
+    /// <summary>The declaration of this module named <paramref name="name"/> of the kind <typeparamref name="T"/>.</summary>
+    public T? Declaration<T>(string name) where T : BoundDecl =>
+        Declarations.OfType<T>().FirstOrDefault(declaration => string.Equals(declaration.Name, name, StringComparison.Ordinal));
+
+    /// <summary>What a row of <paramref name="function"/> checks: what it answers on success, so an extern that answers
+    /// <c>Result&lt;T, E&gt;</c> is checked as a <c>T</c>.</summary>
+    public BoundType? SuccessTypeOf(BoundFunctionDecl function) =>
+        function.WritesResult
+            ? Analysis.BindTypeIn(ExternContracts.GetSuccessType(function.Written), Name)
+            : function.ReturnType.Type;
+
+    /// <summary>The union and the case a construction whose type is written as <c>Union.Case { … }</c> names, or null
+    /// when the written name names no case.</summary>
+    /// <remarks>A name the analysis types as no declaration of its own, such as a bare case name a transition targets
+    /// or a case of an owner its import qualifies, names a case of <paramref name="slot"/>, the union the value
+    /// fills.</remarks>
+    public (BoundType Owner, string Case)? WrittenCase(BoundTypeRef type, BoundType? slot)
+    {
+        if (type.Syntax is not TypeRef written)
+            return null;
+        var dot = written.Name.LastIndexOf('.');
+        var caseName = dot < 0 ? written.Name : written.Name.Substring(dot + 1);
+        BoundType? union = null;
+        if (dot > 0)
+        {
+            var owner = written.Name.Substring(0, dot);
+            if (owner.EndsWith(".Variants", StringComparison.Ordinal))
+                owner = owner.Substring(0, owner.Length - ".Variants".Length);
+            union = Analysis.BindType(new TypeRef(owner, written.TypeArgs, written.Location));
+        }
+        if (union is null && slot is not null && Analysis.BindType(written) is null)
+            union = slot;
+        if (union is null
+            || Analysis.ResolveBaseType(union)?.Base is not { } resolved
+            || Analysis.VariantDomainOf(resolved, Analysis.VariantInjectionScope()) is not { } domain
+            || !domain.Declares(caseName))
+            return null;
+        return (resolved, domain.CaseName(caseName));
+    }
+
+    /// <summary>The arms of <paramref name="match"/> a value can reach, by their written index; null for a match the
+    /// binder made up.</summary>
+    public ISet<int>? LiveArmIndices(BoundMatch match) =>
+        match.Syntax is MatchExpr written ? new HashSet<int>(LiveArms(written).Select(arm => arm.Index)) : null;
+
+    /// <summary>The rows of <paramref name="table"/> a value can reach, by their written index; null for a table the
+    /// binder made up.</summary>
+    public ISet<int>? LiveRowIndices(BoundTable table) =>
+        table.Syntax is TableExpr written ? new HashSet<int>(MatchArmSubsumption.LiveRows(written, Analysis).Select(row => row.Index)) : null;
+
     /// <summary>The node bound for <paramref name="syntax"/>, before any conversion to its slot. A copy
     /// <see cref="SelfFieldNormalizer"/> built reads as the written node it stands for.</summary>
     public BoundNode? Node(AstNode syntax) =>

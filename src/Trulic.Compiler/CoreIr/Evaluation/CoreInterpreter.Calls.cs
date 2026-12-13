@@ -179,7 +179,7 @@ internal sealed partial class CoreInterpreter
         var core = function.Core;
         for (var i = 0; i < core.Parameters.Length; i++)
         {
-            var parameter = function.Syntax.Params.Count > i ? function.Syntax.Params[i] : null;
+            var parameter = function.Declared.Parameters.Length > i ? function.Declared.Parameters[i] : null;
             var pii = parameter?.Tags.Any(tag => string.Equals(tag.Name, "PII", StringComparison.Ordinal)) == true;
             RecordBinding(core.Parameters[i], frame.Locals[core.Parameters[i].Id], frame, pii);
         }
@@ -320,6 +320,7 @@ internal sealed partial class CoreInterpreter
         var (module, decl) = _program.Declaration(declared.ModuleName, declared.Name) ?? throw Refuse(at, $"the alias {key} has no core IR");
         if (decl is not CoreTypeAlias core)
             throw Refuse(at, $"{key} is no alias");
+        // The failures still read the written checks, as CheckFailureDescriptor reads a CheckClause (#1651).
         var syntax = module.Syntax.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(each => each.Name == core.Name)
             ?? throw Refuse(at, $"the alias {key} has no syntax");
         if (core.Checks.Length != syntax.Checks.Count)
@@ -381,7 +382,7 @@ internal sealed partial class CoreInterpreter
     {
         var dot = alias.Declaration.LastIndexOf('.');
         var module = _program.Module(alias.Declaration.Substring(0, dot));
-        return module?.Analysis.BindTypeIn(TypeRef.Simple(alias.Declaration.Substring(dot + 1)), module.Name);
+        return module?.Analysis.BindTypeNamedIn(alias.Declaration.Substring(dot + 1), module.Name);
     }
 
     private static EvaluatedAlias NewAlias(AliasInfo alias, object? value) =>
@@ -494,7 +495,7 @@ internal sealed partial class CoreInterpreter
 
     private object? AliasCreateValue(CoreAliasCreate create, Frame frame)
     {
-        var aliasType = frame.Analysis.BindTypeIn(TypeRef.Simple(create.Alias.Alias), create.Alias.Module) ?? create.Type
+        var aliasType = frame.Analysis.BindTypeNamedIn(create.Alias.Alias, create.Alias.Module) ?? create.Type
             ?? throw Refuse(create, $"the alias {create.Alias.Alias} has no type");
         var argument = Eval(create.Argument, frame);
         if (create.Failure != CoreCheckFailure.Handled)
@@ -557,6 +558,7 @@ internal sealed partial class CoreInterpreter
         var (module, decl) = _program.Declaration(declared.ModuleName, declared.Name) ?? throw Refuse(at, $"the record {key} has no core IR");
         if (decl is not CoreRecordDecl core || core.TypeParameters.Length != resolved.TypeArguments.Count)
             throw Refuse(at, $"{key} is no record of {resolved.TypeArguments.Count} type parameter(s)");
+        // The failures still read the written checks, as CheckFailureDescriptor reads a CheckClause (#1651).
         AstNode syntax = module.Syntax.Declarations.FirstOrDefault(each => each switch
         {
             ShapeDecl shape => shape.Name == core.Name,

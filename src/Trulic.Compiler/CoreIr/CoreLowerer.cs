@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -69,9 +68,9 @@ internal sealed partial class CoreLowerer
 
     private CoreFunction LowerFunction(BoundFunctionDecl function)
     {
-        using var body = Enter(new BodyScope(CallerChannels(function.Written), self: null));
+        using var body = Enter(new BodyScope(CallerChannels(function), self: null));
         var parameters = function.Parameters
-            .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter.Syntax))
+            .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter))
             .ToImmutableArray();
         var checks = function.Checks.Select(LowerCheck).ToImmutableArray();
         var lowered = function.Body is null ? null : LowerBody(function.Body);
@@ -85,10 +84,7 @@ internal sealed partial class CoreLowerer
 
     /// <summary>The value a row of <paramref name="function"/> checks: what it answers on success, so an extern that
     /// answers <c>Result&lt;T, E&gt;</c> is checked as a <c>T</c>.</summary>
-    private BoundType? RowSubject(BoundFunctionDecl function) =>
-        ExternContracts.WritesResult(function.Written)
-            ? _analysis.BindTypeIn(ExternContracts.GetSuccessType(function.Written), _module.Name)
-            : function.ReturnType.Type;
+    private BoundType? RowSubject(BoundFunctionDecl function) => _module.SuccessTypeOf(function);
 
     private CoreTypeAlias LowerAlias(BoundTypeAliasDecl alias)
     {
@@ -201,7 +197,7 @@ internal sealed partial class CoreLowerer
     {
         using var body = Enter(RowScope(subject));
         var binders = block.Bindings
-            .Select(binding => Declare(binding.Name, binding.Type, CoreLocalKind.ForallBinder, binding.Syntax))
+            .Select(binding => Declare(binding.Name, binding.Type, CoreLocalKind.ForallBinder, binding))
             .ToImmutableArray();
         var where = block.Where is null ? null : LowerExpr(block.Where);
         var rows = block.Rows.Select(row =>
@@ -259,11 +255,11 @@ internal sealed partial class CoreLowerer
     }
 
     /// <summary>The channels a function rejects through, when they are well formed and carry a kind.</summary>
-    private ChannelSet? CallerChannels(FunctionDecl function)
+    private ChannelSet? CallerChannels(BoundFunctionDecl function)
     {
         if (function.Kind == FunctionKind.Extern)
             return null;
-        var channels = RejectionChannels.Of(function, _analysis.RejectionDomains);
+        var channels = function.ChannelsIn(_analysis.RejectionDomains);
         return channels is { HasProblem: false, Groups.Count: > 0, Kinds.Count: > 0 } ? channels : null;
     }
 
@@ -276,7 +272,7 @@ internal sealed partial class CoreLowerer
             _ => ImmutableArray<string>.Empty,
         };
         if (typeParameters.IsEmpty)
-            return _analysis.BindType(TypeRef.Simple(declaration.Name, declaration.Location));
+            return _analysis.BindTypeNamed(declaration.Name, declaration.Location);
         var typeArgs = typeParameters
             .Select(parameter => BoundType.Made(
                 parameter,
@@ -295,7 +291,7 @@ internal sealed partial class CoreLowerer
         return restore;
     }
 
-    private CoreLocal Declare(string name, BoundType? type, CoreLocalKind kind, object? key) => _scope.Declare(name, type, kind, key);
+    private CoreLocal Declare(string name, BoundType? type, CoreLocalKind kind, BoundNode? key) => _scope.Declare(name, type, kind, key);
 
     /// <summary>The locals of one body or operation: a monotonic id counter, the lexical frames a name resolves in, and
     /// the declaration each local came from.</summary>
@@ -319,16 +315,20 @@ internal sealed partial class CoreLowerer
 
         public int LambdaDepth { get; set; }
 
-        public AstNode? HandlingSubject { get; set; }
+        /// <summary>The written subject of the <c>match</c> that handles the rejections of the call it is, by identity.</summary>
+        public object? HandlingSubject { get; set; }
 
         /// <summary>The type of the value a verify row checks, which <c>it</c> names.</summary>
         public BoundType? Subject { get; init; }
 
         public ImmutableArray<CoreLocal> Locals => [.. _locals];
 
-        public CoreLocal Declare(string name, BoundType? type, CoreLocalKind kind, object? key)
+        /// <summary>Declares a local; <paramref name="declared"/> is the node that declares it, which later reads of it
+        /// find it by, or null for a local the lowering names.</summary>
+        public CoreLocal Declare(string name, BoundType? type, CoreLocalKind kind, BoundNode? declared)
         {
-            var local = new CoreLocal(_locals.Count, name, type, kind, (key as AstNode)?.Location);
+            var key = declared?.Syntax;
+            var local = new CoreLocal(_locals.Count, name, type, kind, declared?.Location);
             _locals.Add(local);
             if (kind is not (CoreLocalKind.Scrutinee or CoreLocalKind.Temporary))
                 _frames[_frames.Count - 1][name] = local;
