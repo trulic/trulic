@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
@@ -16,7 +17,7 @@ internal static class EquivalenceWitness
     private static readonly HashSet<string> WholeNumbers = new(StringComparer.Ordinal) { "Integer" };
 
     public static (IReadOnlyDictionary<string, object>? Values, bool Complete) Values(
-        IEnumerable<(string Name, TypeRef Type)> slots, ModuleAnalysis analysis, WitnessModel? witness)
+        IEnumerable<(string Name, ScopeType Type)> slots, ModuleAnalysis analysis, WitnessModel? witness)
     {
         var fields = witness?.Fields ?? new Dictionary<string, WitnessModel>();
         var truncated = fields.ContainsKey("…");
@@ -27,13 +28,13 @@ internal static class EquivalenceWitness
             if (!fields.TryGetValue(name, out var field))
             {
                 if (truncated) return (null, false);
-                var zero = Zero(type.Name, analysis);
+                var zero = Zero(type.Head, analysis);
                 if (zero is null) return (null, false);
                 values[name] = zero;
                 complete = false;
                 continue;
             }
-            var value = Value(field, analysis.BindType(type), analysis);
+            var value = Value(field, type.Bind(analysis), analysis);
             if (value is null) return (null, false);
             values[name] = value;
         }
@@ -212,8 +213,7 @@ internal static class EquivalenceWitness
         }
 
         return Candidates().Distinct(StringComparer.Ordinal).FirstOrDefault(candidate =>
-            analysis.ConstructType(new TypeRef(candidate,
-                type.TypeArguments.Select(argument => argument.Type).ToArray(), type.Type.Location))?.Identity == declared);
+            analysis.ConstructType(TypeRef.Simple(candidate, type.Location))?.Identity == declared);
     }
 
     internal static string? Literal(object value, string baseType) => value switch

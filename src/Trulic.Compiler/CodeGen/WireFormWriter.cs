@@ -33,7 +33,7 @@ internal static class WireFormWriter
             p, new BoundTypeIdentity.TypeParameter(declared.ModuleName, declared.Name, p), [], decl.Location)).ToList();
         var union = typeParams.Count == 0
             ? head
-            : BoundType.Made(head.Name.Head, declared, typeArguments, head.Type.Location);
+            : BoundType.Made(head.Name.Head, declared, typeArguments, head.Location);
         var arguments = ConverterTypeParameters(typeParams);
         string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
         var self = registry.Render(union, Substitute);

@@ -1,3 +1,5 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Hir;
@@ -7,6 +9,16 @@ namespace Trulic.Compiler.Hir;
 internal sealed record RejectionHandling(
     TypeRef Success, TypeRef Errors, string? ErrorsModule, IReadOnlyList<string> Kinds)
 {
+    /// <summary>The success type as the binder resolved it, where the handling was made from a bound type rather
+    /// than a written one; <see cref="Success"/> then only spells it.</summary>
+    public BoundType? SuccessBound { get; init; }
+
+    /// <summary>The success type as a scope holds it.</summary>
+    public ScopeType SuccessScopeType => SuccessBound is { } bound ? ScopeType.Of(bound) : ScopeType.Of(Success);
+
+    /// <summary>The success type, bound.</summary>
+    public BoundType? SuccessType(ModuleAnalysis analysis) => SuccessBound ?? analysis.BindType(Success);
+
     public string? ErrorsNamespace { get; init; }
 
     public bool SubjectEmits { get; init; }

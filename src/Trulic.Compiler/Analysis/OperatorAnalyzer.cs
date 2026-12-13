@@ -110,7 +110,7 @@ internal static class Orderability
             return replacement;
         if (type.TypeArguments.Count == 0) return type;
         var arguments = type.TypeArguments.Select(a => Substitute(a, substitutions)).ToList();
-        return BoundTypeOrigins.Derived(BoundType.Made(type.Name.Head, type.Identity, arguments, type.Type.Location), type);
+        return BoundTypeOrigins.Derived(BoundType.Made(type.Name.Head, type.Identity, arguments, type.Location), type);
     }
 }
 

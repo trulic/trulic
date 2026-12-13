@@ -704,7 +704,7 @@ public static class TaintAnalyzer
                 scope.Bind(value.Name,
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
-                    subject.Type ?? ctx.Bind(handling.Success));
+                    subject.Type ?? (ctx.Analysis is { } analysis ? handling.SuccessType(analysis) : null));
             else if (HirReader.CaseOf(arm.Pattern) is not IdentifierExpr)
             {
                 // A kind followed by a name binds the rejection whole (D16).

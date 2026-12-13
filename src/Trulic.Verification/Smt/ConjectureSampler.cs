@@ -282,26 +282,29 @@ public sealed partial class ConjectureSampler
         foreach (var b in conjecture.Bindings)
         {
             // A binding its uses type (#1241, D12) reads the typing pass.
-            var typeRef = hir.RangeOf(b);
-            if (typeRef is null)
+            var range = hir.RangeOf(b);
+            if (range is null)
             {
                 return ([], new Result(Outcome.Refused,
                     $"binding `{b.Name}` has no resolvable type", seed, 0, Decline.BindingDomain));
             }
-            var baseName = analysis.BaseTypeName(typeRef);
+            // Known bug kept on purpose (#1651): an inferred range's base is re-resolved by spelling in this
+            // module, so a local alias can shadow an imported alias's base. See ModuleAnalysis.BaseTypeName.
+            var baseName = analysis.BaseTypeName(range);
+            var rangeType = SafeBind(range, analysis);
             if (!Generators.ContainsKey(baseName) && baseName != "String"
-                && RecordDeclarationOf(typeRef, analysis) is not null)
+                && rangeType is not null && RecordDeclarationOf(rangeType, analysis) is not null)
             {
-                var built = analysis.BindType(typeRef) is { } boundType
+                var built = rangeType is { } boundType
                     ? GenFor(boundType, analysis, depth: 0)
                     : (Gen: null, WhyNot: "for which no generator exists yet");
                 if (built.Gen is null)
                 {
                     return ([], new Result(Outcome.Refused,
-                        $"binding `{b.Name}` is of type `{typeRef.Format()}`, {built.WhyNot}",
+                        $"binding `{b.Name}` is of type `{range.Format()}`, {built.WhyNot}",
                         seed, 0, Decline.BindingDomain));
                 }
-                bindings.Add(new DrawnBinding(b.Name, typeRef.Format(),
+                bindings.Add(new DrawnBinding(b.Name, range.Format(),
                     built.Gen is RecordGen { AliasChecks: var narrowed } ? narrowed : [], built.Gen));
                 continue;
             }
@@ -314,10 +317,11 @@ public sealed partial class ConjectureSampler
             if (!Generators.ContainsKey(baseName))
             {
                 return ([], new Result(Outcome.Refused,
-                    $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
+                    $"binding `{b.Name}` is of type `{range.Head}` for which no generator exists yet",
                     seed, 0, Decline.BindingDomain));
             }
-            bindings.Add(new DrawnBinding(b.Name, baseName, analysis.AliasChecksOf(typeRef)));
+            bindings.Add(new DrawnBinding(
+                b.Name, baseName, rangeType is null ? [] : analysis.AliasChecksOf(rangeType)));
         }
         return (bindings, null);
     }
@@ -648,11 +652,13 @@ public sealed partial class ConjectureSampler
 
     internal const int RecordDrawBudget = 256;
 
-    private static AstNode? RecordDeclarationOf(TypeRef type, ModuleAnalysis analysis)
+    /// <summary>The type <paramref name="type"/> binds to; null when it does not bind, or when binding it
+    /// throws.</summary>
+    private static BoundType? SafeBind(ScopeType type, ModuleAnalysis analysis)
     {
         try
         {
-            return analysis.BindType(type) is { } bound ? RecordDeclarationOf(bound, analysis) : null;
+            return type.Bind(analysis);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -728,7 +734,7 @@ public sealed partial class ConjectureSampler
             if (fieldGen.Gen is null)
             {
                 return (null,
-                    $"whose field `{field.Name}` is of type `{(fieldType?.Type ?? field.Type).Format()}`, {fieldGen.WhyNot}");
+                    $"whose field `{field.Name}` is of type `{fieldType?.Name.Format() ?? field.Type.Format()}`, {fieldGen.WhyNot}");
             }
             if (fieldGen.Gen is ScalarGen scalar && checks.Count > 0)
                 fieldGen = (scalar with { Boundaries = EquivalenceBoundaries(scalar.BaseType, [.. scalar.AliasChecks, .. checks], equivalenceLiterals) }, null);
@@ -826,7 +832,10 @@ public sealed partial class ConjectureSampler
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",
     };
 
-    internal static bool UsesFractional(TypeRef type, ModuleAnalysis analysis)
+    internal static bool UsesFractional(TypeRef type, ModuleAnalysis analysis) =>
+        UsesFractional(ScopeType.Of(type), analysis);
+
+    internal static bool UsesFractional(ScopeType type, ModuleAnalysis analysis)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         bool Walk(BoundType bound)
@@ -843,7 +852,7 @@ public sealed partial class ConjectureSampler
             };
             return fields is not null && fields.Any(field => analysis.MemberTypeOf(resolved, field.Name) is { } child && Walk(child));
         }
-        return analysis.BindType(type) is { } bound && Walk(bound);
+        return type.Bind(analysis) is { } bound && Walk(bound);
     }
 }
 

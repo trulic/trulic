@@ -52,13 +52,13 @@ internal static partial class ConversionLattice
         if (baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" } container, TypeArguments: [var argument] })
         {
             return Unaliased(argument, analysis, depth + 1) is { } inner
-                ? analysis.BuiltInType(container.Name, [inner], baseType.Type.Location)
+                ? analysis.BuiltInType(container.Name, [inner], baseType.Location)
                 : null;
         }
         if (baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var key, var value] })
         {
             return Unaliased(key, analysis, depth + 1) is { } innerKey && Unaliased(value, analysis, depth + 1) is { } innerValue
-                ? analysis.BuiltInType("Map", [innerKey, innerValue], baseType.Type.Location)
+                ? analysis.BuiltInType("Map", [innerKey, innerValue], baseType.Location)
                 : null;
         }
         return baseType;

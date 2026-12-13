@@ -259,10 +259,11 @@ internal sealed partial class CoreLowerer
             {
                 BoundTypeCasePattern typeCase => typeCase.CaseType.Type,
                 BoundVariantPattern variant when group.Union.Type?.Identity is BoundTypeIdentity.Declared declared =>
-                    BoundType.Of(
-                        TypeRef.Simple($"{declared.Name}.{variant.Variant}", origin.Location),
+                    BoundType.Named(
+                        TypeName.Simple($"{declared.Name}.{variant.Variant}"),
                         new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, variant.Variant),
-                        group.Union.Type.TypeArguments),
+                        group.Union.Type.TypeArguments,
+                        origin.Location),
                 _ => group.Union.Type,
             };
             CoreExpr boundFact = bindingType is not null && group.Union.Type is not null

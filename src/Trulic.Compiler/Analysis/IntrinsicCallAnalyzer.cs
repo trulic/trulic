@@ -19,7 +19,7 @@ public static class IntrinsicCallAnalyzer
             foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
             {
                 if (CalledValueMember(site, analysis) is var (value, at)
-                    && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+                    && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
                     diagnostics.Add(MemberSpellings.CallSpelling(
                         value, at, analysis.NamesAFunction(new QualifiedIdentifierExpr([value], at)),
                         ((CallExpr)site.Node).Arguments.Count > 0));
@@ -107,7 +107,7 @@ public static class IntrinsicCallAnalyzer
         BoundSite site, string member, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         if (IntrinsicReceivers.WouldRefuse(
-                ParenlessSpelling(site.Node, member), site.Scope, site.Types, analysis))
+                ParenlessSpelling(site.Node, member), site.Scope, site.Types, site.BoundTypes, analysis))
             return;
         if (BytesMembers.AsMemberPath(site.Node, site.Scope) is { } path
             && BytesMembers.ReceiverIsAByteString(path.Object, site.Scope, analysis))
@@ -202,7 +202,7 @@ public static class IntrinsicCallAnalyzer
 
         if (IntrinsicCallSignatures.IsCollatedSort(member.MemberName, arguments.Count))
         {
-            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
                 CheckCollatedSort(site, analysis, attempt, diagnostics);
             return;
         }
@@ -217,7 +217,7 @@ public static class IntrinsicCallAnalyzer
         {
             if (attempt.Called && attempt.CollectionContract is { } contract
                 && attempt.ResolvedCollectionReceiver is not null
-                && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+                && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
             {
                 if (!IntrinsicCallSignatures.Accepts(contract, arguments.Count))
                 {
@@ -231,7 +231,7 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+        if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
             return;
 
         var signature = attempt.Signature;
@@ -282,14 +282,14 @@ public static class IntrinsicCallAnalyzer
         KeyedRow(BoundSite site, ModuleAnalysis analysis)
     {
         if (site.Node is not CallExpr call) return null;
-        var member = HirReader.After.ResolveMemberPath(call.Target, site.Scope, site.Types, analysis);
+        var member = HirReader.After.ResolveMemberPath(call.Target, site.Scope, site.Types, site.BoundTypes, analysis);
         if (member is null || !IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
         var receiver = HirReader.After.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (receiver is null
             || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
             || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member.MemberName) is not { } expected
-            || IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+            || IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
         {
             return null;
         }

@@ -161,6 +161,7 @@ public static class TemporalMembers
             QualifiedIdentifierExpr { Parts.Count: >= 2 } path => HirReader.After.ResolveMemberPath(
                 path, scope,
                 scope is TypedScope typed ? typed.Types : new Dictionary<string, TypeRef>(StringComparer.Ordinal),
+                (scope as TypedScope)?.BoundTypes,
                 analysis),
             _ => null,
         };

@@ -233,7 +233,7 @@ internal static class RejectionForms
         DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name);
 
     internal static bool FieldHeaded(
-        AstNode form, Func<string, bool> isField, Func<string, TypeRef?> fieldType, ModuleAnalysis analysis) =>
+        AstNode form, Func<string, bool> isField, Func<string, Binding.ScopeType?> fieldType, ModuleAnalysis analysis) =>
         (form is CallExpr call ? call.Target : form) is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
         && isField(path.Parts[0])
         && Resolve(form) is { Owner: not null }

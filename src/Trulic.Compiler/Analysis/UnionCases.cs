@@ -30,12 +30,16 @@ internal static class UnionCases
         return cases;
     }
 
-    public static string NameOf(TypeRef type)
+    public static string NameOf(TypeRef type) => NameOf(TypeName.Of(type));
+
+    /// <summary>The name of the case a type spelled <paramref name="type"/> is: its spelling with the qualifier left
+    /// off the head and off each argument.</summary>
+    public static string NameOf(TypeName type)
     {
-        var name = type.Name.Split('.')[^1];
-        return type.TypeArgs.Count == 0
+        var name = type.Head.Split('.')[^1];
+        return type.Arguments.Count == 0
             ? name
-            : $"{name}<{string.Join(", ", type.TypeArgs.Select(NameOf))}>";
+            : $"{name}<{string.Join(", ", type.Arguments.Select(NameOf))}>";
     }
 
     public static bool Spells(TypeRef declared, string spelled, IReadOnlyCollection<string> typeParameters)

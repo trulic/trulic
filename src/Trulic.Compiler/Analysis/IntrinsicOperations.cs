@@ -112,7 +112,7 @@ internal static class IntrinsicOperations
             CallExpr call => (call.Target, call.Arguments, true),
             _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
         };
-        var member = HirReader.After.ResolveMemberPath(target, site.Scope, site.Types, analysis);
+        var member = HirReader.After.ResolveMemberPath(target, site.Scope, site.Types, site.BoundTypes, analysis);
         if (member is null) return null;
         var named = IntrinsicCallSignatures.Named(member.MemberName);
         var collection = IntrinsicCallSignatures.CollectionOperation(member.MemberName);

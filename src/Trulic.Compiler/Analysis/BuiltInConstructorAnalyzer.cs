@@ -52,7 +52,7 @@ public static class BuiltInConstructorAnalyzer
                 && !(site.Scope.TryGetValue(owner.Name, out var type) && type == owner.Name);
             if (site.Node is CallExpr { Target: QualifiedIdentifierExpr target } call
                 && ColorColorCalls.TwoReadings(
-                    target, site.Types.TryGetValue(owner.Name, out var headType) ? headType : null,
+                    target, Binding.ScopeType.In(owner.Name, site.Types, site.BoundTypes),
                     analysis) != ColorColorCalls.StaticMember.None)
                 twoReadings.Add(call);
         }

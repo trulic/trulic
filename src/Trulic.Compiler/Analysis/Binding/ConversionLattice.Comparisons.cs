@@ -49,7 +49,7 @@ internal static partial class ConversionLattice
                 && IsNumeric(rightNumeric)
                 && leftNumeric != rightNumeric
                 && NumericJoin(leftNumeric, rightNumeric) is { } numeric)
-                return analysis.BuiltInType(numeric, left.Type.Location);
+                return analysis.BuiltInType(numeric, left.Location);
             if (l.Identity is BoundTypeIdentity.BuiltIn { Name: var leftName }
                 && r.Identity is BoundTypeIdentity.BuiltIn { Name: var rightName }
                 && leftName == rightName
@@ -64,7 +64,7 @@ internal static partial class ConversionLattice
                         return null;
                     arguments.Add(joined);
                 }
-                return BoundType.Made(leftName, new BoundTypeIdentity.BuiltIn(leftName), arguments, left.Type.Location);
+                return BoundType.Made(leftName, new BoundTypeIdentity.BuiltIn(leftName), arguments, left.Location);
             }
             if (left.TypeArguments.Count == 0 && right.TypeArguments.Count == 0)
             {

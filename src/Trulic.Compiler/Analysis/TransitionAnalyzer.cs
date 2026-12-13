@@ -1404,7 +1404,7 @@ public static class TransitionAnalyzer
         var kinds = union is null
             ? null
             : SubjectDomain.Union(union.Name, handling.Kinds, handling.ErrorsModule);
-        var value = analysis?.BindType(handling.Success) is { } bound
+        var value = analysis is not null && handling.SuccessType(analysis) is { } bound
             ? DomainOfBoundType(bound, analysis, symbols, context)
             : null;
         var subjectText = DescribeSubject(match.Subject);

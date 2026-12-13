@@ -18,14 +18,14 @@ internal abstract record BoundTypeIdentity
         string CaseName) : BoundTypeIdentity;
 }
 
-/// <summary>A type the binder resolved: what it is (<see cref="Identity"/>), its arguments, and how it is spelled
-/// (<see cref="Name"/>).</summary>
+/// <summary>A type the binder resolved: what it is (<see cref="Identity"/>), its arguments, how it is spelled
+/// (<see cref="Name"/>) and where it was written or made (<see cref="Location"/>).</summary>
 internal sealed record BoundType
 {
-    private BoundType(TypeName name, TypeRef type, BoundTypeIdentity identity, IReadOnlyList<BoundType> typeArguments)
+    private BoundType(TypeName name, SourceLocation location, BoundTypeIdentity identity, IReadOnlyList<BoundType> typeArguments)
     {
         Name = name;
-        Type = type;
+        Location = location;
         Identity = identity;
         TypeArguments = typeArguments;
     }
@@ -33,41 +33,54 @@ internal sealed record BoundType
     private BoundType(BoundType original)
     {
         Name = original.Name;
-        Type = original.Type;
+        Location = original.Location;
         Identity = original.Identity;
         TypeArguments = original.TypeArguments;
         BoundTypeOrigins.Copy(original, this);
+        BoundTypeWrittenScopes.Copy(original, this);
     }
 
     public TypeName Name { get; }
 
-    /// <summary>Temporary (#1651): the Ast node this type was bound from, or one made for it, for readers that
-    /// still take a <see cref="TypeRef"/>. <see cref="ModuleAnalysis"/> caches a bound type by the reference of
-    /// this node, so a reader that binds it again gets this type back. Its location is where the type was
-    /// written or made. <see cref="Name"/> is always <see cref="TypeName.Of"/> of it.</summary>
-    public TypeRef Type { get; }
+    /// <summary>Where the type was written, or where the compiler made it.</summary>
+    public SourceLocation Location { get; }
 
     public BoundTypeIdentity Identity { get; init; }
 
     public IReadOnlyList<BoundType> TypeArguments { get; init; }
 
-    /// <summary>A type bound from <paramref name="type"/>, which stays its <see cref="Type"/>.</summary>
+    /// <summary>A type bound from the written <paramref name="type"/>, spelled and placed as it is written.</summary>
     public static BoundType Of(TypeRef type, BoundTypeIdentity identity, IReadOnlyList<BoundType> typeArguments) =>
-        new(TypeName.Of(type), type, identity, typeArguments);
+        new(TypeName.Of(type), type.Location, identity, typeArguments);
 
-    /// <summary>A type the compiler makes: <paramref name="head"/> over <paramref name="typeArguments"/>, with a
-    /// <see cref="Type"/> made at <paramref name="location"/> from the arguments' own.</summary>
+    /// <summary>A type the compiler makes: <paramref name="head"/> over <paramref name="typeArguments"/>, at
+    /// <paramref name="location"/>.</summary>
     public static BoundType Made(
         string head, BoundTypeIdentity identity, IReadOnlyList<BoundType> typeArguments, SourceLocation location) =>
         new(
             new TypeName(head, typeArguments.Count == 0 ? [] : [.. typeArguments.Select(argument => argument.Name)]),
-            new TypeRef(head, typeArguments.Count == 0 ? [] : [.. typeArguments.Select(argument => argument.Type)], location),
+            location,
             identity,
             typeArguments);
 
+    /// <summary>A type the compiler makes and spells <paramref name="name"/>, which need not spell its
+    /// <paramref name="typeArguments"/>, at <paramref name="location"/>.</summary>
+    public static BoundType Named(
+        TypeName name, BoundTypeIdentity identity, IReadOnlyList<BoundType> typeArguments, SourceLocation location) =>
+        new(name, location, identity, typeArguments);
+
     /// <summary>This type's arguments, spelled <paramref name="head"/> where it is written or made.</summary>
     public BoundType Respelled(string head, BoundTypeIdentity identity) =>
-        new(new TypeName(head, Name.Arguments), new TypeRef(head, Type.TypeArgs, Type.Location), identity, TypeArguments);
+        new(new TypeName(head, Name.Arguments), Location, identity, TypeArguments);
+
+    /// <summary>This type, spelled and placed the same, over <paramref name="typeArguments"/>, which spell as its
+    /// own arguments do. It keeps no origin of this type.</summary>
+    internal BoundType Over(IReadOnlyList<BoundType> typeArguments)
+    {
+        var fresh = new BoundType(Name, Location, Identity, typeArguments);
+        BoundTypeWrittenScopes.Copy(this, fresh);
+        return fresh;
+    }
 }
 
 internal sealed record ResolvedBoundType(

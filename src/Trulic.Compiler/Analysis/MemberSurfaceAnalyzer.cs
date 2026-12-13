@@ -96,10 +96,15 @@ internal static class MemberSurfaceAnalyzer
             QualifiedIdentifierExpr path => SegmentOf(path, member, location) == 1,
             _ => false,
         };
-        var partial = let.Value is ConstructExpr construct ? construct.Type
-            : site.Types.TryGetValue(let.Name, out var scoped) ? scoped
-            : null;
-        return direct && !(partial is not null && analysis.ConstructFields(partial)?.Any(field => field.Name == member) == true);
+        var fields = let.Value is ConstructExpr construct
+            ? analysis.ConstructFields(construct.Type)?.Select(field => field.Name)
+            : Binding.ScopeType.In(let.Name, site.Types, site.BoundTypes) switch
+            {
+                Binding.ScopeType.Written { Type: var written } => analysis.ConstructFields(written)?.Select(field => field.Name),
+                Binding.ScopeType.Bound { Type: var bound } => analysis.ConstructFieldNames(bound),
+                _ => null,
+            };
+        return direct && !(fields?.Contains(member, StringComparer.Ordinal) == true);
     }
 
     private static bool NamesItsHolder(AstNode value) => value is ListExpr or SomeExpr or ConstructExpr
@@ -168,6 +173,10 @@ internal static class MemberSurfaceAnalyzer
             direct
                 ? type is not null && ImportSuggestions.IsUnimported(type.Name, module, symbols, allModules)
                 : Unimported(type);
+        bool UnimportedName(TypeName name) =>
+            ImportSuggestions.IsUnimported(name.Head, module, symbols, allModules) || name.Arguments.Any(UnimportedName);
+        bool Spelled(TypeName name) =>
+            direct ? ImportSuggestions.IsUnimported(name.Head, module, symbols, allModules) : UnimportedName(name);
         bool Made(AstNode? value) => value switch
         {
             ConstructExpr built => Unimported(built.Type),
@@ -194,7 +203,12 @@ internal static class MemberSurfaceAnalyzer
             QualifiedIdentifierExpr path => path.Parts[0],
             _ => null,
         };
-        return head is not null && site.Types.TryGetValue(head, out var declared) && Written(declared);
+        return head is not null && Binding.ScopeType.In(head, site.Types, site.BoundTypes) switch
+        {
+            Binding.ScopeType.Written { Type: var declared } => Written(declared),
+            Binding.ScopeType.Bound { Type: var bound } => Spelled(bound.Name),
+            _ => false,
+        };
     }
 
     private static SourceLocation? FirstMemberLocation(AstNode node)
@@ -278,7 +292,7 @@ internal static class MemberSurfaceAnalyzer
             return null;
         // The inner member is also a selected site. Report the first bad hop once.
         if (receiver is null
-            && HirReader.After.ResolveMemberPath(member.Object, site.Scope, site.Types, analysis) is not null)
+            && HirReader.After.ResolveMemberPath(member.Object, site.Scope, site.Types, site.BoundTypes, analysis) is not null)
             return null;
         return (member.MemberName, MemberLocation(member));
     }
@@ -394,7 +408,7 @@ internal static class MemberSurfaceAnalyzer
         {
             var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
             if (HirReader.After.Read(
-                    prefix, site.Scope, site.Types, null, analysis) is not null)
+                    prefix, site.Scope, site.Types, site.BoundTypes, analysis) is not null)
                 return count;
         }
         return 0;
@@ -579,6 +593,6 @@ internal static class MemberSurfaceAnalyzer
         var ownedMatch = ModuleAnalysis.SameType(receiver, slot)
             || traits.Select(analysis.BindType).Any(trait => trait is not null && ModuleAnalysis.SameType(trait, slot));
         return ownedMatch
-            && ReceiverResolution.ResolvesOnReceiver(function, receiver.Type, traits, emitContext);
+            && ReceiverResolution.ResolvesOnReceiver(function, receiver.Name, traits, emitContext);
     }
 }

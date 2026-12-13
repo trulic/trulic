@@ -268,6 +268,8 @@ public static class ExtractEngine
         var capabilities = enclosing.Capabilities.Where(orderedDistinct.Contains).ToList();
 
         var paramTypes = scope!.Types.ToDictionary(pair => pair.Key, pair => (string?)pair.Value.Format());
+        foreach (var (name, bound) in scope.BoundTypes)
+            paramTypes.TryAdd(name, bound.Name.Format());
         var freeVariables = orderedDistinct
             .Where(name => scope.Binders.Contains(name) && !capabilities.Contains(name))
             .ToList();

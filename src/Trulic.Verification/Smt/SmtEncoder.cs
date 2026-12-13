@@ -192,8 +192,8 @@ internal sealed partial class SmtEncoder : IDisposable
     internal static Func<AstNode, (string Union, string Case)?> TableCaseOf(BoundModule hir) => node =>
         hir.ConversionAt(node) switch
         {
-            BoundConversionKind.ToCase toCase => (hir.Analysis.BaseTypeName(toCase.Union.Type), toCase.Case),
-            BoundConversionKind.Path(_, BoundConversionKind.ToCase toCase) => (hir.Analysis.BaseTypeName(toCase.Union.Type), toCase.Case),
+            BoundConversionKind.ToCase toCase => (hir.Analysis.BaseTypeName(toCase.Union), toCase.Case),
+            BoundConversionKind.Path(_, BoundConversionKind.ToCase toCase) => (hir.Analysis.BaseTypeName(toCase.Union), toCase.Case),
             _ => null,
         };
 
@@ -526,7 +526,7 @@ internal sealed partial class SmtEncoder : IDisposable
         _inputWidthBounds.Add(_ctx.MkLe(intConst, max));
     }
 
-    private void AddRepresentableInputBound(Expr z3Const, TypeRef typeRef)
+    private void AddRepresentableInputBound(Expr z3Const, ScopeType typeRef)
     {
         var baseName = _analysis.BaseTypeName(typeRef);
         if (z3Const is IntExpr intConst && SmtTypeMapping.TemporalDomain(baseName) is { } domain)
@@ -811,7 +811,7 @@ internal sealed partial class SmtEncoder : IDisposable
             CollectRecordFields(
                 binding.Name,
                 new IdentifierExpr(binding.Name, binding.Location),
-                type.Name,
+                type.Head,
                 [],
                 env,
                 fields);
@@ -942,7 +942,7 @@ internal sealed partial class SmtEncoder : IDisposable
         foreach (var binding in proof.Bindings)
         {
             var type = _hir.RangeOf(binding);
-            AssumeFor(binding.Name, type is null ? null : _analysis.BindType(type));
+            AssumeFor(binding.Name, type?.Bind(_analysis));
         }
     }
 
@@ -1870,7 +1870,7 @@ internal sealed partial class SmtEncoder : IDisposable
         var foreign = _analysis.ForeignCheckOwner(call);
         if (arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan
             && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasPlan.AliasType, foreign)))
-            return Encode(arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType.Type));
+            return Encode(arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType));
 
         if (_functionsByName.ContainsKey(name) && foreign is not null)
         {
@@ -1941,20 +1941,23 @@ internal sealed partial class SmtEncoder : IDisposable
         return returned;
     }
 
-    private void SeedInputBaseType(Expr z3Const, TypeRef type)
+    private void SeedInputBaseType(Expr z3Const, ScopeType type)
     {
-        if (_analysis.BindType(type) is { } bound && _analysis.InputReadRefusal(bound) is { } reason)
+        if (type.Bind(_analysis) is { } bound && _analysis.InputReadRefusal(bound) is { } reason)
             throw new EncoderUnknownException(reason);
         _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(type));
     }
 
-    private Sort SortForType(TypeRef typeRef)
+    private Sort SortForType(ScopeType typeRef)
     {
         var baseName = _analysis.BaseTypeName(typeRef);
         return SmtTypeMapping.SortFor(_ctx, baseName);
     }
 
-    private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, TypeRef slotType, string slotName)
+    private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, TypeRef slotType, string slotName) =>
+        BindIntoSlot(written, ScopeType.Of(slotType), slotName);
+
+    private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, ScopeType slotType, string slotName)
     {
         var baseName = _analysis.BaseTypeName(slotType);
         if (!SlotObligation.CanCarry(written, baseName))

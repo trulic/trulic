@@ -443,7 +443,7 @@ public static class UndefinedReferenceAnalyzer
         var (head, member) = (target.Parts[0], target.Parts[^1]);
         if (!site.Binders.Contains(head)) return null;
         var reading = Binding.ColorColorCalls.TwoReadings(
-            target, site.Types.TryGetValue(head, out var headType) ? headType : null, analysis);
+            target, Binding.ScopeType.In(head, site.Types, site.BoundTypes), analysis);
         if (reading == Binding.ColorColorCalls.StaticMember.None) return null;
 
         var staticReading = reading switch

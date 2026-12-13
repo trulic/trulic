@@ -32,7 +32,7 @@ internal static class BoundTypeOrigins
         if (!HasDeclaration(via) || (!HasDeclaration(type) && type.TypeArguments.Count == 0)) return type;
         var arguments = type.TypeArguments.Count == 0 ? type.TypeArguments
             : type.TypeArguments.Select(argument => Through(argument, via)).ToList();
-        var fresh = BoundType.Of(type.Type, type.Identity, arguments);
+        var fresh = type.Over(arguments);
         if (HasDeclaration(fresh))
         {
             Origins.TryGetValue(type, out var head);

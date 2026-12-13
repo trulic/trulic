@@ -20,6 +20,7 @@ internal sealed partial class HirReader
         AstNode expression,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
         var results = expression switch
@@ -39,11 +40,10 @@ internal sealed partial class HirReader
                 result.GetType() == node.GetType()
                 && result.Location == node.Location
                 && result.End == node.End),
-            null,
-            types);
+            new ScopeTypes(types, boundTypes));
     }
 
-    private bool TypedLet(LetStatement let, ModuleAnalysis analysis, out TypeRef? type)
+    private bool TypedLet(LetStatement let, ModuleAnalysis analysis, out ScopeType? type)
     {
         type = null;
         if (LetsTo(analysis) is { } typing)
@@ -52,7 +52,7 @@ internal sealed partial class HirReader
     }
 
     internal IReadOnlyList<BoundSite> CollectFrom(
-        BoundSite seed, AstNode node, Dictionary<string, string> scope, Dictionary<string, TypeRef> types,
+        BoundSite seed, AstNode node, Dictionary<string, string> scope, ScopeTypes types,
         ModuleAnalysis analysis, Func<AstNode, bool> select)
     {
         var sites = new List<BoundSite>();
@@ -90,11 +90,11 @@ internal sealed partial class HirReader
                 return FilterSites(cached, select);
             if (!ContainsSelectedNode(root.Node, select))
                 return Array.Empty<BoundSite>();
-            var all = CollectAllArray(root.Node, root.Scope, analysis, root.InitialGuards, root.Types);
+            var all = CollectAllArray(root.Node, root.Scope, analysis, root.InitialGuards, new ScopeTypes(root.Types));
             var stored = analysis.CacheSites(root, all);
             return FilterSites(stored, select);
         }
-        return Collect(root.Node, root.Scope, analysis, root.InitialGuards, select, null, root.Types);
+        return Collect(root.Node, root.Scope, analysis, root.InitialGuards, select, new ScopeTypes(root.Types));
     }
 
     public IReadOnlyList<BoundSite> Collect(
@@ -110,39 +110,37 @@ internal sealed partial class HirReader
             var stored = analysis.CacheSites(root, all);
             return FilterSites(stored, select);
         }
-        var fields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, analysis);
-        if (fields.Count == 0)
-            return Collect(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), select, null, root.Types);
-        var scope = CopyMap(root.Scope);
-        var types = root.Types is null ? new Dictionary<string, TypeRef>(StringComparer.Ordinal) : CopyMap(root.Types);
-        foreach (var field in fields)
-        {
-            scope[field.Key] = ScopeName(field.Value, analysis);
-            types[field.Key] = field.Value;
-        }
-        return Collect(root.Node, scope, analysis, Array.Empty<PathGuard>(), select, null, types);
+        var (scope, types) = WithSubjectMembers(root, analysis);
+        return Collect(root.Node, scope, analysis, Array.Empty<PathGuard>(), select, types);
     }
 
     private BoundSite[] CollectExpressionRootAll(ExpressionRoot root, ModuleAnalysis analysis)
     {
+        var (scope, types) = WithSubjectMembers(root, analysis);
+        return CollectAllArray(root.Node, scope, analysis, Array.Empty<PathGuard>(), types);
+    }
+
+    /// <summary>The scope of <paramref name="root"/>, with each member of its predicate subject in it.</summary>
+    private static (IReadOnlyDictionary<string, string> Scope, ScopeTypes Types) WithSubjectMembers(
+        ExpressionRoot root, ModuleAnalysis analysis)
+    {
+        var types = new ScopeTypes(root.Types);
         var fields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, analysis);
-        if (fields.Count == 0)
-            return CollectAllArray(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), root.Types);
+        if (fields.Count == 0) return (root.Scope, types);
         var scope = CopyMap(root.Scope);
-        var types = root.Types is null ? new Dictionary<string, TypeRef>(StringComparer.Ordinal) : CopyMap(root.Types);
         foreach (var field in fields)
         {
             scope[field.Key] = ScopeName(field.Value, analysis);
-            types[field.Key] = field.Value;
+            types.Set(field.Key, field.Value);
         }
-        return CollectAllArray(root.Node, scope, analysis, Array.Empty<PathGuard>(), types);
+        return (scope, types);
     }
 
     private BoundSite[] CollectAllArray(
         AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
-        IReadOnlyList<PathGuard> initialGuards, IReadOnlyDictionary<string, TypeRef>? baseTypes)
+        IReadOnlyList<PathGuard> initialGuards, ScopeTypes baseTypes)
     {
-        var list = Collect(root, baseScope, analysis, initialGuards, static _ => true, null, baseTypes);
+        var list = Collect(root, baseScope, analysis, initialGuards, static _ => true, baseTypes);
         if (list.Count == 0) return Array.Empty<BoundSite>();
         if (list is BoundSite[] array) return array;
         var result = new BoundSite[list.Count];
@@ -224,33 +222,8 @@ internal sealed partial class HirReader
         IReadOnlyDictionary<string, TypeRef> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
-        Func<AstNode, bool> select)
-    {
-        var sites = Collect(node, scope, analysis, Array.Empty<PathGuard>(), select, null, types);
-        if (boundTypes is null || boundTypes.Count == 0) return sites;
-        var kept = new List<BoundSite>(sites.Count);
-        foreach (var site in sites)
-        {
-            var bound = new Dictionary<string, BoundType>(StringComparer.Ordinal);
-            foreach (var pair in site.BoundTypes) bound[pair.Key] = pair.Value;
-            foreach (var pair in boundTypes)
-            {
-                if (site.Types.TryGetValue(pair.Key, out var here)
-                    && types.TryGetValue(pair.Key, out var entry)
-                    && ReferenceEquals(here, entry))
-                {
-                    bound[pair.Key] = pair.Value;
-                }
-            }
-            var names = site.Scope is TypedScope typed ? typed.Names : site.Scope;
-            kept.Add(site with
-            {
-                Scope = new TypedScope(names, site.Types, bound, site.Binders),
-                BoundTypes = bound,
-            });
-        }
-        return kept;
-    }
+        Func<AstNode, bool> select) =>
+        Collect(node, scope, analysis, Array.Empty<PathGuard>(), select, new ScopeTypes(types, boundTypes));
 
     public IReadOnlyDictionary<AstNode, BoundSite> SitesUnder(
         AstNode node,
@@ -271,7 +244,13 @@ internal sealed partial class HirReader
     public IReadOnlyList<BoundSite> Collect(
         AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select,
-        ISet<string>? binders = null, IReadOnlyDictionary<string, TypeRef>? baseTypes = null)
+        ISet<string>? binders = null, IReadOnlyDictionary<string, TypeRef>? baseTypes = null) =>
+        Collect(root, baseScope, analysis, initialGuards, select, new ScopeTypes(baseTypes), binders);
+
+    private IReadOnlyList<BoundSite> Collect(
+        AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
+        IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select, ScopeTypes baseTypes,
+        ISet<string>? binders = null)
     {
         if (!baseScope.ContainsKey("self"))
         {
@@ -309,9 +288,7 @@ internal sealed partial class HirReader
 
         var sites = new List<BoundSite>();
         var scope = CopyMap(baseScope);
-        var types = baseTypes is null
-            ? new Dictionary<string, TypeRef>(StringComparer.Ordinal)
-            : CopyMap(baseTypes);
+        var types = new ScopeTypes(baseTypes);
         var lets = new Dictionary<string, AstNode>(StringComparer.Ordinal);
         var bindingInitializers = new Dictionary<string, AstNode>(StringComparer.Ordinal);
         var inScope = new HashSet<string>(baseScope.Keys, StringComparer.Ordinal);
@@ -360,18 +337,15 @@ internal sealed partial class HirReader
 
     private static ScopeSnapshot BuildSnapshot(
         Dictionary<string, string> scope,
-        Dictionary<string, TypeRef> types,
+        ScopeTypes types,
         IReadOnlyDictionary<string, AstNode> lets,
         Dictionary<string, AstNode> bindingInitializers,
         ISet<string> inScope,
         ISet<string> untypedCallbacks,
         ModuleAnalysis analysis)
     {
-        var boundTypes = new Dictionary<string, BoundType>(types.Count, StringComparer.Ordinal);
-        foreach (var pair in types)
-            if (analysis.BindType(pair.Value) is { } bound)
-                boundTypes[pair.Key] = bound;
-        var siteTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
+        var boundTypes = types.BindAll(analysis);
+        var siteTypes = new Dictionary<string, TypeRef>(types.Written, StringComparer.Ordinal);
         var siteBinders = new HashSet<string>(inScope, StringComparer.Ordinal);
         IReadOnlyDictionary<string, AstNode> siteLets = EmptyLets;
         if (lets.Count != 0)
@@ -397,7 +371,7 @@ internal sealed partial class HirReader
     }
 
     private void Visit(
-        AstNode? node, Dictionary<string, string> scope, Dictionary<string, TypeRef> types,
+        AstNode? node, Dictionary<string, string> scope, ScopeTypes types,
         IReadOnlyDictionary<string, AstNode> lets,
         Dictionary<string, AstNode> bindingInitializers,
         List<BoundSite> sites,
@@ -484,10 +458,8 @@ internal sealed partial class HirReader
                             var columnOwner = TypeNameOf(
                                 t.InputVars[j], scope, analysis);
                             var columnUnion = SubjectUnionTheNameMisses(
-                                t.InputVars[j], columnOwner, scope, types, analysis, binders);
-                            var columnType = colVars[j] is { } columnVar && types.TryGetValue(columnVar, out var declaredColumn)
-                                ? declaredColumn
-                                : null;
+                                t.InputVars[j], columnOwner, scope, types.Written, types.Bound, analysis, binders);
+                            var columnType = colVars[j] is { } columnVar ? types[columnVar] : null;
                             typed = ExtendWithArmBindings(
                                 row.Patterns[j], typed, analysis, columnOwner, columnType, columnUnion);
                             typedRefs = ExtendTypes(
@@ -543,7 +515,7 @@ internal sealed partial class HirReader
                     break;
                 }
                 var local = new Dictionary<string, string>(scope, StringComparer.Ordinal);
-                var localTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
+                var localTypes = new ScopeTypes(types);
                 var localLets = CopyMap(lets);
                 var localInitializers = CopyMap(bindingInitializers);
                 var localInScope = new HashSet<string>(inScope, StringComparer.Ordinal);
@@ -557,12 +529,12 @@ internal sealed partial class HirReader
                         binders?.Add(let.Name);
                         Visit(let.Value, local, localTypes, localLets, localInitializers, sites, analysis, blockGuardsWithLets, select, binders, localInScope, untypedCallbacks, blockUnrecorded, localSnapshot);
                         localInScope.Add(let.Name);
-                        var inferredTypeRef = TypedLet(let, analysis, out var typedLet)
+                        var inferredType = TypedLet(let, analysis, out var typedLet)
                             ? typedLet
-                            : InferLetTypeRef(let, local, localTypes, analysis);
-                        var inferred = inferredTypeRef is null
+                            : InferLetScopeType(let, local, localTypes.Written, localTypes.Bound, analysis);
+                        var inferred = inferredType is null
                             ? null
-                            : ScopeName(inferredTypeRef, analysis);
+                            : ScopeName(inferredType, analysis);
                         if (inferred is not null)
                         {
                             local[let.Name] = inferred;
@@ -571,10 +543,7 @@ internal sealed partial class HirReader
                         {
                             local.Remove(let.Name);
                         }
-                        if (inferredTypeRef is not null)
-                            localTypes[let.Name] = inferredTypeRef;
-                        else
-                            localTypes.Remove(let.Name);
+                        localTypes.Set(let.Name, inferredType);
                         DropLetInPlace(localLets, let.Name);
                         localInitializers.Remove(let.Name);
                         if (!FreeIdentifiers.ReferencesName(let.Value, let.Name))
@@ -635,7 +604,7 @@ internal sealed partial class HirReader
                 var subjectResolved = false;
                 string? subjectOwner = null;
                 BoundType? subjectUnion = null;
-                TypeRef? subjectType = null;
+                ScopeType? subjectType = null;
                 RejectionHandling? handling = null;
                 var prior = new List<(AstNode Pattern, AstNode? Guard)>();
                 foreach (var arm in m.Arms)
@@ -664,17 +633,19 @@ internal sealed partial class HirReader
                                 ? TypeNameOf(m.Subject, scope, analysis)
                                 : null;
                             subjectUnion = handling is null
-                                ? SubjectUnionTheNameMisses(m.Subject, subjectOwner, scope, types, analysis, binders)
+                                ? SubjectUnionTheNameMisses(m.Subject, subjectOwner, scope, types.Written, types.Bound, analysis, binders)
                                 : null;
                             subjectType = subjectVar is not null
-                                ? types.TryGetValue(subjectVar, out var declaredSubject) ? declaredSubject : null
-                                : Read(m.Subject, scope, types, null, analysis, binders)?.Type;
+                                ? types[subjectVar]
+                                : Read(m.Subject, scope, types.Written, types.Bound, analysis, binders) is { } read
+                                    ? ScopeType.Of(read)
+                                    : null;
                         }
                         armScope = ExtendWithArmBindings(
                             handling, arm, scope, analysis, subjectOwner, subjectType, subjectUnion);
                         armTypes = ExtendTypes(
                             types, armBound,
-                            ArmBindingTypeRefs(handling, arm, subjectType, subjectOwner, analysis, subjectUnion));
+                            ArmBindingTypes(handling, arm, subjectType, subjectOwner, analysis, subjectUnion));
                         if (binders is not null)
                             foreach (var bound in armBound) binders.Add(bound);
                         foreach (var bound in armBound)
@@ -722,8 +693,8 @@ internal sealed partial class HirReader
                     var argument = c.Arguments[argumentIndex];
                     if (argument is LambdaExpr lambda)
                         VisitLambda(lambda,
-                            CollectionLambdaParameterTypes(
-                                c, argumentIndex, scope, types, analysis),
+                            CollectionLambdaParameterBoundTypes(
+                                c, argumentIndex, scope, types.Written, types.Bound, analysis),
                             scope, types, lets, bindingInitializers, sites, analysis,
                             guards, select, binders, inScope, untypedCallbacks, unrecorded);
                     else
@@ -761,7 +732,7 @@ internal sealed partial class HirReader
                 break;
             case LambdaExpr la:
             {
-                VisitLambda(la, Array.Empty<TypeRef?>(), scope, types, lets, bindingInitializers, sites, analysis,
+                VisitLambda(la, Array.Empty<BoundType?>(), scope, types, lets, bindingInitializers, sites, analysis,
                     guards, select, binders, inScope, untypedCallbacks, unrecorded);
                 break;
             }
@@ -791,9 +762,9 @@ internal sealed partial class HirReader
 
     private void VisitLambda(
         LambdaExpr lambda,
-        IReadOnlyList<TypeRef?> parameterTypes,
+        IReadOnlyList<BoundType?> parameterTypes,
         Dictionary<string, string> scope,
-        Dictionary<string, TypeRef> types,
+        ScopeTypes types,
         IReadOnlyDictionary<string, AstNode> lets,
         Dictionary<string, AstNode> bindingInitializers,
         List<BoundSite> sites,
@@ -807,7 +778,7 @@ internal sealed partial class HirReader
     {
         var parameterType = parameterTypes.Count > 0 ? parameterTypes[0] : null;
         var inner = new Dictionary<string, string>(scope, StringComparer.Ordinal);
-        var innerTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
+        var innerTypes = new ScopeTypes(types);
         binders?.Add(lambda.Parameter);
         if (parameterType is null)
         {
@@ -816,8 +787,8 @@ internal sealed partial class HirReader
         }
         else
         {
-            inner[lambda.Parameter] = ScopeName(parameterType, analysis);
-            innerTypes[lambda.Parameter] = parameterType;
+            inner[lambda.Parameter] = ScopeName(parameterType);
+            innerTypes.Set(lambda.Parameter, ScopeType.Of(parameterType));
         }
         var innerLets = DropLet(lets, lambda.Parameter);
         var innerInitializers = DropInitializer(bindingInitializers, lambda.Parameter);
@@ -839,27 +810,27 @@ internal sealed partial class HirReader
         }
     }
 
-    private static Dictionary<string, TypeRef> ExtendTypes(
-        Dictionary<string, TypeRef> types, AstNode pattern, TypeRef? subjectType,
+    private static ScopeTypes ExtendTypes(
+        ScopeTypes types, AstNode pattern, ScopeType? subjectType,
         string? subjectOwner, ModuleAnalysis analysis, BoundType? subjectUnion = null) =>
         ExtendTypes(
             types, ArmBoundNames(pattern),
-            ArmBindingTypeRefs(pattern, subjectType, subjectOwner, analysis, subjectUnion));
+            ArmBindingTypes(pattern, subjectType, subjectOwner, analysis, subjectUnion));
 
-    private static Dictionary<string, TypeRef> ExtendTypes(
-        Dictionary<string, TypeRef> types, IEnumerable<string> boundNames,
-        IEnumerable<(string Name, TypeRef Type)> boundTypes)
+    private static ScopeTypes ExtendTypes(
+        ScopeTypes types, IEnumerable<string> boundNames,
+        IEnumerable<(string Name, ScopeType Type)> boundTypes)
     {
-        Dictionary<string, TypeRef>? extended = null;
+        ScopeTypes? extended = null;
         foreach (var bound in boundNames)
         {
-            extended ??= new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
+            extended ??= new ScopeTypes(types);
             extended.Remove(bound);
         }
         foreach (var (name, type) in boundTypes)
         {
-            extended ??= new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
-            extended[name] = type;
+            extended ??= new ScopeTypes(types);
+            extended.Set(name, type);
         }
         return extended ?? types;
     }

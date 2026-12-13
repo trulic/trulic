@@ -96,7 +96,7 @@ internal sealed partial class HirTyping
             var node = Unwrap(result.Node);
             var type = typeOf(node);
             if (type is null && node is SomeExpr { Value: var payload } && typeOf(payload) is { } held)
-                type = analysis.BuiltInType("Option", [held], held.Type.Location);
+                type = analysis.BuiltInType("Option", [held], held.Location);
             if (type is not null)
                 group.Add((result.Node, result.InBranch(type, analysis)));
         }
@@ -193,11 +193,11 @@ internal sealed partial class HirTyping
         if (typeOf(node) is { } type)
             return type;
         if (node is SomeExpr some && BuilderType(some.Value, typeOf, analysis, depth + 1) is { } payload)
-            return analysis.BuiltInType("Option", [payload], payload.Type.Location);
+            return analysis.BuiltInType("Option", [payload], payload.Location);
         if (node is ListExpr list
             && list.Elements.Select(element => BuilderType(element, typeOf, analysis, depth + 1)).FirstOrDefault(element => element is not null) is { } item)
         {
-            return analysis.BuiltInType("List", [item], item.Type.Location);
+            return analysis.BuiltInType("List", [item], item.Location);
         }
         return null;
     }
@@ -278,7 +278,7 @@ internal sealed partial class HirTyping
             return Agreed(JoinTypes(BranchResults(node), typeOf, typed, analysis, peers, out _));
         if (node is SomeExpr some)
             return JoinTypeOf(Unwrap(some.Value), Inner(peers, "Option"), typeOf, typed, analysis) is { } payload
-                ? analysis.BuiltInType("Option", [payload], payload.Type.Location)
+                ? analysis.BuiltInType("Option", [payload], payload.Location)
                 : null;
         if (node is ConstructExpr map && Walker.OpenMap(map))
         {
@@ -297,7 +297,7 @@ internal sealed partial class HirTyping
         }
         return node is ListExpr list
             && Agreed(JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List"), out _)) is { } item
-            ? analysis.BuiltInType("List", [item], item.Type.Location)
+            ? analysis.BuiltInType("List", [item], item.Location)
             : null;
     }
 

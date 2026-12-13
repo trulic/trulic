@@ -58,7 +58,7 @@ internal sealed partial class SmtEncoder
         var constants = new List<(string, Expr)>();
         try
         {
-            var inputs = new List<(string Name, TypeRef Type)>();
+            var inputs = new List<(string Name, ScopeType Type)>();
             foreach (var binding in claim?.Bindings ?? [])
             {
                 var type = _hir.RangeOf(binding)
@@ -66,7 +66,7 @@ internal sealed partial class SmtEncoder
                 inputs.Add((binding.Name, type));
             }
             if (claim is null)
-                inputs.AddRange(Function.Params.Select(param => (param.Name, param.Type)));
+                inputs.AddRange(Function.Params.Select(param => (param.Name, ScopeType.Of(param.Type))));
             foreach (var (name, type) in inputs)
             {
                 var z3Const = _ctx.MkConst(_ctx.MkSymbol(name), SortForType(type));
@@ -80,17 +80,20 @@ internal sealed partial class SmtEncoder
                 aliasEnv.Bind("value", z3Const);
                 var checks = new List<BoolExpr>();
                 var aliasObligations = _exprEncoder.OverflowObligations.Count;
-                AssumeChecks(_analysis.AliasChecksOf(type), aliasEnv, checks);
+                AssumeChecks(
+                    type is ScopeType.Bound { Type: var bound } ? _analysis.AliasChecksOf(bound)
+                    : _analysis.AliasChecksOf(((ScopeType.Written)type).Type),
+                    aliasEnv, checks);
                 for (var i = aliasObligations; i < _exprEncoder.OverflowObligations.Count; i++)
                     checks.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
                 _exprEncoder.DropObligationsSince(aliasObligations);
-                aliases.AddRange(checks.Select(c => (c, type.Name)));
-                if (_analysis.IsAmbiguousAggregate(type.Name))
-                    throw new EncoderUnknownException($"`{type.Name}` names two records");
+                aliases.AddRange(checks.Select(c => (c, type.Head)));
+                if (_analysis.IsAmbiguousAggregate(type.Head))
+                    throw new EncoderUnknownException($"`{type.Head}` names two records");
                 var recordChecks = new List<RecordCheckAssumption>();
                 AssumeRecordChecks(
                     new IdentifierExpr(name, type.Location),
-                    _analysis.BindType(type),
+                    type.Bind(_analysis),
                     env,
                     recordChecks,
                     depth: 0,
@@ -100,8 +103,8 @@ internal sealed partial class SmtEncoder
                 var union = _analysis.BaseTypeName(type);
                 if (_analysis.EffectiveVariantsOf(union) is { Count: > 0 } variants)
                 {
-                    if (union != type.Name && !_analysis.AliasChainReadsAsDeclared(type.Name))
-                        throw new EncoderUnknownException($"the alias chain of `{type.Name}` does not read as declared here");
+                    if (union != type.Head && !_analysis.AliasChainReadsAsDeclared(type.Head))
+                        throw new EncoderUnknownException($"the alias chain of `{type.Head}` does not read as declared here");
                     _exprEncoder.AssertVariantDomain(z3Const, union, variants);
                 }
             }

@@ -46,7 +46,7 @@ internal sealed class MatchVariantModel
         _analysis.BindType(TypeRef.Simple(unionName)) is { } union
         && _analysis.VariantDomainOf(union, _analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is not null
         && _analysis.CaseTypeOf(union, caseName, _analysis.VariantInjectionScope()) is { } caseType
-            ? _analysis.BaseTypeName(caseType.Type)
+            ? _analysis.BaseTypeName(caseType)
             : null;
 
     public IReadOnlyList<CheckClause> TypeCaseAliasChecks(string unionName, string caseName) =>

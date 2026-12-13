@@ -11,7 +11,8 @@ internal sealed class SubjectMemberBindings
     public static ISet<string> FieldNames(TypeRef? subject, ModuleAnalysis analysis) =>
         new HashSet<string>(FieldTypes(subject, analysis).Keys, StringComparer.Ordinal);
 
-    public static IReadOnlyDictionary<string, TypeRef> FieldTypes(TypeRef? subject, ModuleAnalysis analysis)
+    /// <summary>The members a predicate over <paramref name="subject"/> reads by name, each at its type.</summary>
+    public static IReadOnlyDictionary<string, ScopeType> FieldTypes(TypeRef? subject, ModuleAnalysis analysis)
     {
         var bound = subject is null ? null : analysis.BindType(subject);
         var fields = RecordFields(bound, analysis);
@@ -19,8 +20,8 @@ internal sealed class SubjectMemberBindings
         if (bound is not null)
             foreach (var name in BuiltInMemberNames(bound, fields is not null, analysis))
                 if (!members.ContainsKey(name)
-                    && ScalarMemberPatterns.MemberTypeOf(bound, name, bound.Type.Location, analysis) is { } type)
-                    members[name] = type.Type;
+                    && ScalarMemberPatterns.MemberTypeOf(bound, name, bound.Location, analysis) is { } type)
+                    members[name] = ScopeType.Of(type);
         return members;
     }
 
@@ -33,16 +34,16 @@ internal sealed class SubjectMemberBindings
             _ => null,
         };
 
-    private static Dictionary<string, TypeRef> DeclaredFields(
+    private static Dictionary<string, ScopeType> DeclaredFields(
         IReadOnlyList<FieldDecl>? fields, BoundType? bound, ModuleAnalysis analysis) =>
         (fields ?? [])
             .GroupBy(field => field.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1)
             .ToDictionary(
                 group => group.Key,
-                group => bound is not null
-                    ? analysis.MemberTypeOf(bound, group.Key)?.Type ?? group.Single().Type
-                    : group.Single().Type,
+                group => bound is not null && analysis.MemberTypeOf(bound, group.Key) is { } member
+                    ? ScopeType.Of(member)
+                    : ScopeType.Of(group.Single().Type),
                 StringComparer.Ordinal);
 
     private static IEnumerable<string> BuiltInMemberNames(BoundType subject, bool isRecord, ModuleAnalysis analysis)
@@ -76,7 +77,7 @@ internal sealed class SubjectMemberBindings
 
     public static SubjectMemberBindings Collect(
         AstNode root,
-        IReadOnlyDictionary<string, TypeRef> members,
+        IReadOnlyDictionary<string, ScopeType> members,
         ModuleAnalysis analysis,
         BoundFacts? typed = null) =>
         Collect(root, members, analysis, typed is null ? null : node => typed.SymbolOf(node) is Symbol.Variant);
@@ -85,7 +86,7 @@ internal sealed class SubjectMemberBindings
     /// rather than a member; without it, no name does.</summary>
     public static SubjectMemberBindings Collect(
         AstNode root,
-        IReadOnlyDictionary<string, TypeRef> members,
+        IReadOnlyDictionary<string, ScopeType> members,
         ModuleAnalysis analysis,
         Func<AstNode, bool>? namesACase)
     {

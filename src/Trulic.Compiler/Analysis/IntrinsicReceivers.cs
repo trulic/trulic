@@ -250,7 +250,7 @@ public static class IntrinsicReceivers
             {
                 if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
                     callTargets.Add(new BytesMembers.Site(call.Target.Location, call.Target.End));
-                Record(site.Node, site.Scope, site.Types, analysis, sites);
+                Record(site.Node, site.Scope, site.Types, site.BoundTypes, analysis, sites);
             }
         }
         foreach (var target in callTargets) sites.Remove(target);
@@ -266,11 +266,12 @@ public static class IntrinsicReceivers
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
         if (!IsCandidate(node)) return false;
         var sites = new Dictionary<BytesMembers.Site, Refusal>();
-        Record(node, scope, types, analysis, sites);
+        Record(node, scope, types, boundTypes, analysis, sites);
         return sites.Count > 0;
     }
 
@@ -278,6 +279,7 @@ public static class IntrinsicReceivers
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         Dictionary<BytesMembers.Site, Refusal> sites)
     {
@@ -289,7 +291,7 @@ public static class IntrinsicReceivers
             var parenless = called ? members.Count - 1 : members.Count;
             for (var i = 0; i < parenless; i++)
             {
-                RecordMember(node, members[i], called: false, scope, types, analysis, sites);
+                RecordMember(node, members[i], called: false, scope, types, boundTypes, analysis, sites);
                 if (sites.ContainsKey(new BytesMembers.Site(node.Location, node.End))) return;
             }
             if (!called) return;
@@ -297,7 +299,7 @@ public static class IntrinsicReceivers
         var spelled = BytesMembers.AsMemberPath(target, scope)
             ?? (target is QualifiedIdentifierExpr { Parts.Count: > 2 } path ? PathMembers(path).LastOrDefault() : null);
         if (spelled is null) return;
-        RecordMember(node, spelled, called, scope, types, analysis, sites, DottedReceiverOf(target, analysis));
+        RecordMember(node, spelled, called, scope, types, boundTypes, analysis, sites, DottedReceiverOf(target, analysis));
     }
 
     /// <summary>The value the receiver of the dotted name <paramref name="target"/> holds as the typing reads it, such
@@ -330,6 +332,7 @@ public static class IntrinsicReceivers
         bool called,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         Dictionary<BytesMembers.Site, Refusal> sites,
         BoundType? owner = null)
@@ -346,7 +349,7 @@ public static class IntrinsicReceivers
             return;
         }
 
-        if (ReceiverKind(spelled.Object, scope, types, analysis, owner) is not { } receiver) return;
+        if (ReceiverKind(spelled.Object, scope, types, boundTypes, analysis, owner) is not { } receiver) return;
         if (Carries(receiver.Kind, spelled.MemberName)) return;
 
         sites[new BytesMembers.Site(node.Location, node.End)] =
@@ -359,10 +362,11 @@ public static class IntrinsicReceivers
         AstNode receiver,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         BoundType? owner = null)
     {
-        var bound = owner ?? HirReader.After.Read(receiver, scope, types, null, analysis);
+        var bound = owner ?? HirReader.After.Read(receiver, scope, types, boundTypes, analysis);
         if (bound is not null
             && HirReader.ScopeName(bound).Length == 0
             && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }

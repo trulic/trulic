@@ -356,13 +356,13 @@ public static class CompletionProvider
         var receiverBoundType = typedReceiver
             ?? ReceiverTypeAt(hir, identBeforeDot, line, column)
             ?? (receiverType is null ? null : analysis.BindType(receiverType));
-        receiverType = receiverBoundType?.Type ?? receiverType;
+        var receiverHead = receiverBoundType?.Name.Head ?? receiverType?.Name;
 
         // A binding typed as the owner itself (`Zone: Zone`) still reaches the constructors, as in BuiltInConstructorAnalyzer.
         if (beforeIdent?.Kind != TokenKind.Dot
             && BuiltInConstructors.Of(identBeforeDot.Value) is { } owner
             && symbolTable.ResolveType(owner.Name)?.Declaration is null or BuiltInMarker
-            && (receiverType is null || receiverType.Name == owner.Name))
+            && (receiverHead is null || receiverHead == owner.Name))
         {
             foreach (var constructor in owner.Constructors)
                 completions.Add(constructor.IsValue
@@ -405,7 +405,7 @@ public static class CompletionProvider
         }
 
         // Resolve shape fields
-        if (receiverType is not null)
+        if (receiverHead is not null)
         {
             foreach (var signature in receiverBoundType is null
                          ? Array.Empty<IntrinsicCallSignature>()

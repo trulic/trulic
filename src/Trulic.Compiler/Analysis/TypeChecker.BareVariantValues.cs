@@ -406,7 +406,10 @@ public sealed partial class TypeChecker
     {
         if (!MayHoldBareVariant(operand))
             return;
-        var otherType = HirReader.After.Read(other, site.Scope, site.Types, null, analysis)?.Type;
+        // Temporary (#1651): the value-flow checks read the slot's spelling only.
+        var otherType = HirReader.After.Read(other, site.Scope, site.Types, site.BoundTypes, analysis) is { } read
+            ? read.Name.SpelledAt(read.Location)
+            : null;
         if (otherType is null)
             return;
         WithBareOnly(() => CheckValueFlow(
@@ -620,7 +623,8 @@ public sealed partial class TypeChecker
                 ? ModuleNamed(declared.ModuleName)
                 : null;
             WithBareOnly(() => CheckValueFlow(
-                argument, slot.Type, $"the argument of '{member}'", site.Scope,
+                // Temporary (#1651): the value-flow checks read the slot's spelling only.
+                argument, slot.Name.SpelledAt(slot.Location), $"the argument of '{member}'", site.Scope,
                 boundNames: null, origin, unionRule: false));
         }
     }

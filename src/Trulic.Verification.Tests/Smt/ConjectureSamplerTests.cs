@@ -293,6 +293,42 @@ pure DoubleHalf(n: Integer): Rational
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
     }
 
+    /// <summary>Pins a known bug (#1651 review): the range of <c>other</c> is the parameter type of the imported
+    /// alias <c>Amount</c>, made where it is used, and its base is resolved by spelling in the module that uses it,
+    /// so the app's own <c>Basis</c> (a <c>String</c>) stands in for the library's <c>Integer</c> one and the claim
+    /// is refused. Fixing the bug flips this test on purpose.</summary>
+    [Fact]
+    public void Refuses_AnImportedAliasDomain_WhoseBaseIsShadowedHere_KnownBug()
+    {
+        var library = TrulicParser.Parse("""
+            module RelocatedLib
+
+            type Basis: Integer
+            type Amount: Basis
+            """);
+        var app = TrulicParser.Parse("""
+            module RelocatedApp
+
+            import RelocatedLib { Amount }
+
+            type Basis: String
+
+            pure Check(flag: Boolean): Boolean
+              verify "flag" { (true) == true }
+              verify "constructor domain" forall (other)
+                where Amount(other) == Amount(other) { (true) == true }
+            {
+              return flag;
+            }
+            """);
+        var fn = app.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+
+        var r = ConjectureSampler.Sample(
+            fn.ForallBlocks[0], fn, EngineModules.Bind(app, [app, library]), 0xC0FFEE, caseCount: 50);
+
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+    }
+
     [Fact]
     public void Refuses_RawString_PerDay1Scope()
     {

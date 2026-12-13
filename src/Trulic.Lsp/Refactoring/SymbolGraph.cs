@@ -719,16 +719,14 @@ internal sealed class DocumentSymbolWalker
         IReadOnlyList<ForallBinding> bindings, AstNode? where,
         IReadOnlyList<VerifyAssertion> assertions, IReadOnlyList<string> fulfills,
         SourceLocation location, string? subjectTypeName,
-        Func<ForallBinding, TypeRef?>? inferredType = null)
+        Func<ForallBinding, ScopeType?>? inferredType = null)
     {
         WalkFulfills(fulfills, location);
 
         var locals = new Dictionary<string, BoundType?>();
         foreach (var binding in bindings)
         {
-            locals[binding.Name] = inferredType?.Invoke(binding) is { } type
-                ? _analysis.BindType(type)
-                : null;
+            locals[binding.Name] = inferredType?.Invoke(binding)?.Bind(_analysis);
             if (binding.Type is not null)
                 WalkTypeRef(binding.Type);
         }
@@ -1682,7 +1680,7 @@ internal sealed class DocumentSymbolWalker
         {
             if (RejectionSites.ValueBinding(handling, pattern) is { } value)
             {
-                locals[value.Name] = subjectType ?? _analysis.BindType(handling.Success);
+                locals[value.Name] = subjectType ?? handling.SuccessType(_analysis);
                 return locals;
             }
             foreach (var (name, type) in bound?.PayloadBindings ?? [])
@@ -1941,8 +1939,9 @@ internal sealed class DocumentSymbolWalker
         _ => null,
     };
 
-    private TypeRef? ForallTypeOf(ForallBinding binding) =>
-        (_hir.Node(binding) as BoundForallBinding)?.Declared ?? binding.Type;
+    private ScopeType? ForallTypeOf(ForallBinding binding) =>
+        (_hir.Node(binding) as BoundForallBinding)?.Declared
+        ?? (binding.Type is { } written ? ScopeType.Of(written) : null);
 
     // Null-conditional: a malformed function mid-edit may lack a return type
     private BoundType? ReturnTypeOf(SymbolEntry? function) =>
@@ -1965,14 +1964,14 @@ internal sealed class DocumentSymbolWalker
 
     private VariantDomains.InjectionScope? _injectionScope;
 
-    private Dictionary<string, TypeRef> PredicateMembers(string? typeName, SourceLocation location)
+    private Dictionary<string, ScopeType> PredicateMembers(string? typeName, SourceLocation location)
     {
         if (typeName is null)
-            return new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+            return new Dictionary<string, ScopeType>(StringComparer.Ordinal);
         var subject = _predicateSubjectTypeRef is { } whole && whole.Name == typeName
             ? whole
             : TypeRef.Simple(typeName, location);
-        var members = new Dictionary<string, TypeRef>(
+        var members = new Dictionary<string, ScopeType>(
             SubjectMemberBindings.FieldTypes(subject, _analysis), StringComparer.Ordinal);
         var fields = _table.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
         {
@@ -1984,7 +1983,7 @@ internal sealed class DocumentSymbolWalker
         };
         foreach (var field in fields ?? [])
             if (!members.ContainsKey(field.Name))
-                members[field.Name] = field.Type;
+                members[field.Name] = ScopeType.Of(field.Type);
         return members;
     }
 
