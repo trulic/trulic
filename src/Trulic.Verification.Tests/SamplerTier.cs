@@ -29,7 +29,7 @@ internal static class SamplerTier
         var targetHashes = LogicHasher.ComputeTargetHashes(modules);
         for (var i = 0; i < modules.Count; i++)
         {
-            var hir = ProofClaimKeys.Normalize(modules, i);
+            var hir = ProofClaimKeys.Bind(modules, i);
             var module = hir.Syntax;
             foreach (var fn in module.Declarations.OfType<FunctionDecl>())
             {
@@ -40,7 +40,7 @@ internal static class SamplerTier
 
                     var sample = ConjectureSampler.Sample(
                         block, fn, hir,
-                        ProofClaimKeys.For(module.Name, fn.Name, block, targetHashes));
+                        ProofClaimKeys.For(module.Name, fn, block, targetHashes));
                     return new VerificationResult(
                         EntryName: entryName,
                         SourceFile: i < modulePaths.Count ? modulePaths[i] : "",

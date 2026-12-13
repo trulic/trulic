@@ -18,13 +18,18 @@ public static partial class LogicHasher
 
     private static ulong FoldBoundReferences(ulong seed, AstNode block, string self, SourceHashes hashes)
     {
-        var module = hashes.Modules.Where(module => self.StartsWith(module.Name + ".", StringComparison.Ordinal))
-            .OrderByDescending(module => module.Name.Length).FirstOrDefault();
-        if (module is null) return seed;
-        var analysis = hashes.Analyses.GetOrAdd(module.Name, _ => ModuleAnalysis.Build(module, hashes.Modules));
+        if (AnalysisFor(self, hashes) is not { } analysis) return seed;
         var references = new HashSet<string>(StringComparer.Ordinal);
         CollectBoundReferences(block, analysis, references);
         return FoldQualified(seed, references, self, hashes);
+    }
+
+    /// <summary>The analysis of the module that declares <paramref name="self"/>, or null when none does.</summary>
+    private static ModuleAnalysis? AnalysisFor(string self, SourceHashes hashes)
+    {
+        var module = hashes.Modules.Where(module => self.StartsWith(module.Name + ".", StringComparison.Ordinal))
+            .OrderByDescending(module => module.Name.Length).FirstOrDefault();
+        return module is null ? null : hashes.Analyses.GetOrAdd(module.Name, _ => ModuleAnalysis.Build(module, hashes.Modules));
     }
 
     private static ulong FoldQualified(ulong seed, HashSet<string> references, string self, IReadOnlyDictionary<string, ulong> hashes)
@@ -50,9 +55,11 @@ public static partial class LogicHasher
         new SyntaxForm(new StringBuilder(256), specification: true, visit: node => AddBoundReferences(node, analysis, references))
             .Node(root);
 
-    private static void AddBoundReferences(AstNode node, ModuleAnalysis analysis, HashSet<string> references)
+    /// <param name="atPlace">Reads the type and the symbol recorded at the place of <paramref name="node"/>, and no
+    /// receiver function: see <see cref="ClaimHash"/>.</param>
+    private static void AddBoundReferences(AstNode node, ModuleAnalysis analysis, HashSet<string> references, bool atPlace = false)
     {
-        AddDeclaredType(analysis.Facts.TypeOf(node), references);
+        AddDeclaredType(atPlace ? analysis.Facts.TypeAtPlaceOf(node) : analysis.Facts.TypeOf(node), references);
         if (node is TypeRef type) AddDeclaredType(analysis.BindType(type), references);
         if (node is FunctionDecl function)
             foreach (var group in RejectionChannels.Of(function, analysis.RejectionDomains).Groups) AddDomain(group);
@@ -68,9 +75,9 @@ public static partial class LogicHasher
             AddDomain(RejectionForms.WrittenOwner(form, RejectionScope.For(analysis.Module, analysis.BuiltOver)));
 
         if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr or ConstructExpr)
-            AddSymbol(analysis.Facts.SymbolOf(node));
+            AddSymbol(atPlace ? analysis.Facts.SymbolAtPlaceOf(node) : analysis.Facts.SymbolOf(node));
         if (node is QualifiedIdentifierExpr path) AddSymbol(analysis.Facts.PathHeadSymbolOf(path));
-        if (node is CallExpr call) AddSymbol(analysis.Facts.ReceiverFunctionOf(call));
+        if (node is CallExpr call && !atPlace) AddSymbol(analysis.Facts.ReceiverFunctionOf(call));
 
         void AddSymbol(Symbol? symbol)
         {

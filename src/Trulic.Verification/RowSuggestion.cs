@@ -46,10 +46,10 @@ public static class RowSuggestion
                 .Select(owner => owner.Target)
                 .ToHashSet(StringComparer.Ordinal);
             if (asked.Count == 0) continue;
-            var hir = ProofClaimKeys.Normalize(modules, i);
-            var normalized = hir.Syntax;
+            var hir = ProofClaimKeys.Bind(modules, i);
+            var module = hir.Syntax;
             var analysis = hir.Analysis;
-            var functions = RowOwners(normalized)
+            var functions = RowOwners(module)
                 .Where(owner => owner.Evaluates && asked.Contains(owner.Target))
                 .GroupBy(owner => owner.Target, StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)

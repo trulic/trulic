@@ -164,6 +164,10 @@ internal sealed class BoundFacts
     internal BoundType? TypeOf(AstNode node) =>
         TryGetType(node, out var type) ? type : null;
 
+    /// <summary>The type recorded at the place of <paramref name="node"/>, read past the node itself.</summary>
+    internal BoundType? TypeAtPlaceOf(AstNode node) =>
+        _types.TryGetAt(node, out var type) ? type : null;
+
     internal Conversion ConversionAt(AstNode node)
     {
         return _conversions.TryGetValue(node, out var conversion)
@@ -249,6 +253,10 @@ internal sealed class BoundFacts
         _symbols.TryGetValue(name, out var symbol)
               ? symbol
               : _symbols.TryGetAt((name), out symbol) ? symbol : null;
+
+    /// <summary>The symbol recorded at the place of <paramref name="name"/>, read past the node itself.</summary>
+    internal Symbol? SymbolAtPlaceOf(AstNode name) =>
+        _symbols.TryGetAt(name, out var symbol) ? symbol : null;
 
     internal IEnumerable<(AstNode Node, Symbol Symbol)> ResolvedNames =>
         _symbols.Select(entry => (entry.Key, entry.Value));

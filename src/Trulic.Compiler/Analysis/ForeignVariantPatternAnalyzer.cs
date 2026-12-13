@@ -844,7 +844,7 @@ public static class ForeignVariantPatternAnalyzer
         var target = subject is CallExpr call ? call.Target : subject;
         var underTest = target is ItExpr && analysis.Facts.SymbolOf(target) is Symbol.Declaration declaration
             && functions.TryGetValue(declaration.Name, out var function) ? function : null;
-        if (SubjectApplicationLowerer.AppliedFunction(subject, underTest) is { } applied)
+        if (SubjectApplications.AppliedFunction(subject, underTest) is { } applied)
             return (null, applied.Name);
         if (subject is CallExpr receiverCall && RejectionSites.CallSiteOf(receiverCall, analysis) is { OnReceiver: true } site)
             return (site.Qualifier, site.Name);

@@ -1,0 +1,100 @@
+using System;
+using System.IO;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// The key a <c>forall</c> claim of a function is cached under. It keys the proof cache and seeds sampling, so a
+/// toolchain that keys the same claim differently proves every claim again and samples other cases. Each claim below
+/// reads a form <see cref="LogicHasher.ClaimHash"/> keys specially: an application of <c>it</c>, bare or applied, in a
+/// value, a field predicate, a branch or an arm, and a receiver call of another function, whose function the key does
+/// not fold.
+/// </summary>
+public sealed class ProofClaimKeyTests : IDisposable
+{
+    private const string Source = """
+        module Test.Claims
+
+        shape Box { Size: Integer }
+
+        pure Grow(b: Box): Integer
+          verify "grows" { (Box { Size: 1 }) == 2 }
+        {
+          return b.Size + 1;
+        }
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" { (2) == 4 }
+        {
+          return n * 2;
+        }
+
+        pure Measure(b: Box): Integer
+          verify "measures" { (Box { Size: 3 }) == 3 }
+          verify "a receiver call" forall (b) {
+            (b) == b.Grow() - 1
+          }
+          verify "a subject application in a field predicate" forall (b) {
+            (b) is { it(b) == Twice(b.Size) / 2 }
+          }
+          verify "a construction" forall (n: Integer) where n >= 0 {
+            (Box { Size: n }) == n
+          }
+          verify "applications under a branch" forall (b) where b.Size >= 0 {
+            (b) == if (b.Size > 0) { it(b) } else { it(Box { Size: 0 }) + b.Size }
+          }
+        {
+          return b.Size;
+        }
+
+        pure Sum(a: Integer, b: Integer): Integer
+          verify "adds" { (1, 2) == 3 }
+          verify "addition commutes" forall (a, b) {
+            (a, b) == it(b, a)
+            (a, 0) == match a { 0 => it(0, 0), _ => it(0, a) }
+          }
+        {
+          return a + b;
+        }
+
+        pure Zero(): Integer
+          verify "zero" { () == 0 }
+          verify "a bare subject" forall (n: Integer) {
+            () == it - 0
+            () == match it { 0 => it, _ => n }
+          }
+        {
+          return 0;
+        }
+        """;
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-claim-keys-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
+
+    [Theory]
+    [InlineData("forall_Measure_a_receiver_call", 6994678947949614438UL)]
+    [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 3324171165055340377UL)]
+    [InlineData("forall_Measure_a_construction", 13592712147733542488UL)]
+    [InlineData("forall_Measure_applications_under_a_branch", 6097705962399804765UL)]
+    [InlineData("forall_Sum_addition_commutes", 4148996343263656345UL)]
+    [InlineData("forall_Zero_a_bare_subject", 15585726268229950711UL)]
+    public void AFunctionClaim_IsCachedUnderItsPinnedKey(string entryName, ulong key)
+    {
+        var modules = new[] { TrulicParser.Parse(Source) };
+        var cache = ProofCache.ForRoot(_root);
+
+        ProofConjectureDispatcher.Run(
+            modules, ["Claims.trulic"], cache, LogicHasher.ComputeTargetHashes(modules));
+
+        Assert.True(cache.TryGetClaim("Test.Claims", key, out var cached), $"no claim is cached under {key}");
+        Assert.Equal(entryName, cached.EntryName);
+    }
+}

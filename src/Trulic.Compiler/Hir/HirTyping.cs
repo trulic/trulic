@@ -2612,7 +2612,7 @@ internal sealed partial class HirTyping
             {
                 var named = true;
                 Symbol.Variant? caseOverMember = null;
-                if (node is ItExpr && SubjectApplicationLowerer.AppliedFunction(node, rowOwner) is { } applied)
+                if (node is ItExpr && SubjectApplications.AppliedFunction(node, rowOwner) is { } applied)
                     _typed.RecordSymbol(node, new Symbol.Declaration(typer._module.Name, applied.Name));
                 if (node is IdentifierExpr or QualifiedIdentifierExpr)
                 {
@@ -3455,7 +3455,7 @@ internal sealed partial class HirTyping
                 RecordMappedResults(mapper.Body);
                 return _analysis.BuiltInType("List", [produced], map.Location);
             }
-            if (SubjectApplicationLowerer.AppliedFunction(node, rowOwner) is { } subject)
+            if (SubjectApplications.AppliedFunction(node, rowOwner) is { } subject)
                 return _analysis.BindType(subject.ReturnType);
             if (node is LambdaExpr lambda)
                 return _typed.TryGetLambdaParameter(lambda, out var parameter) && parameter is not null

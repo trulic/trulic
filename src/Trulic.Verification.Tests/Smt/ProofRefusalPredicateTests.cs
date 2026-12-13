@@ -277,6 +277,31 @@ pure Mixed(n: Decimal): Decimal
         Assert.Equal("call to `Opaque` reaches a function whose body is not visible in this module", r.Reason);
     }
 
+    /// <summary>
+    /// A row that applies the function with <c>it(…)</c>, or with a bare <c>it</c> when it takes no arguments, calls
+    /// it there: the refusal its body meets is the first one, ahead of a later call in the row.
+    /// </summary>
+    [Theory]
+    [InlineData("pure Pick(n: Integer): Integer", "(n) == it(n) + Hidden(n)", "  return Opaque(n);", 9, 10)]
+    [InlineData("pure Pick(): Integer", "() == it + Hidden(n)", "  return Opaque(1);", 9, 10)]
+    public void ASubjectApplication_MeetsTheRefusalOfTheFunctionBody_First(
+        string signature, string row, string body, int line, int column)
+    {
+        var r = Check($@"
+module Test.Refuse
+
+{signature}
+  verify ""applies the subject"" forall (n: Integer) {{
+    {row}
+  }}
+{{
+{body}
+}}
+");
+        AssertRefusedAtTheOpaqueCall(r);
+        Assert.Equal((line, column), (r!.Location.Line, r.Location.Column));
+    }
+
     private static void AssertOptionOrderingRefusal(
         ProofRefusalPredicate.Refusal? refusal, int line, int column, bool expected)
     {

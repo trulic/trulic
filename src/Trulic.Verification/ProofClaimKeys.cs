@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
@@ -17,9 +16,7 @@ public static class ProofClaimKeys
         IReadOnlyDictionary<string, ulong>? targetHashes)
     {
         var targetFunction = $"{moduleName}.{functionName}";
-        var contextHash = targetHashes is not null
-            && targetHashes.TryGetValue(targetFunction, out var h)
-            ? h : 0UL;
+        var contextHash = ContextHash(targetFunction, targetHashes);
 
         contextHash = LogicHasher.FoldReferencedDependencies(
             contextHash, block, targetFunction, targetHashes);
@@ -27,8 +24,24 @@ public static class ProofClaimKeys
         return LogicHasher.Combine(contextHash, LogicHasher.NodeHash(block));
     }
 
-    /// <summary>The typed IR of <c>modules[index]</c> with its subject applications lowered for the property tiers,
-    /// analyzed against <paramref name="modules"/>.</summary>
-    internal static BoundModule Normalize(IReadOnlyList<ModuleDecl> modules, int index) =>
-        EngineModules.Bind(SubjectApplicationLowerer.LowerModuleForProperties(modules[index]), modules);
+    /// <summary>The key of the claim <paramref name="block"/> of the function <paramref name="subject"/>, which reads
+    /// each application of <c>it</c> in its rows as a call of <paramref name="subject"/>
+    /// (<see cref="LogicHasher.ClaimHash"/>).</summary>
+    public static ulong For(
+        string moduleName,
+        FunctionDecl subject,
+        ForallBlock block,
+        IReadOnlyDictionary<string, ulong>? targetHashes)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        var targetFunction = $"{moduleName}.{subject.Name}";
+        return LogicHasher.ClaimHash(ContextHash(targetFunction, targetHashes), block, subject, targetFunction, targetHashes);
+    }
+
+    private static ulong ContextHash(string targetFunction, IReadOnlyDictionary<string, ulong>? targetHashes) =>
+        targetHashes is not null && targetHashes.TryGetValue(targetFunction, out var h) ? h : 0UL;
+
+    /// <summary>The typed IR of <c>modules[index]</c>, analyzed against <paramref name="modules"/>.</summary>
+    internal static BoundModule Bind(IReadOnlyList<ModuleDecl> modules, int index) =>
+        EngineModules.Bind(modules[index], modules);
 }

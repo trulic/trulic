@@ -6,11 +6,10 @@ using Trulic.Compiler.Hir;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// The typed IR the verification engine reads a module through. The engine walks each module as written, or as a
-/// verification lowering such as <see cref="SubjectApplicationLowerer"/> leaves it, and asks the
+/// The typed IR the verification engine reads a module through. The engine walks each module as written and asks the
 /// <see cref="BoundModule"/> for every fact the typing decides: what a name or a case pattern resolves to, the function
-/// a receiver call names, each implicit conversion, the handling of a <c>match</c> over a rejecting call, and the arms
-/// a <c>match</c> or the rows of a <c>table</c> take.
+/// a receiver call or a row's <c>it</c> names, each implicit conversion, the handling of a <c>match</c> over a rejecting
+/// call, and the arms a <c>match</c> or the rows of a <c>table</c> take.
 /// </summary>
 internal static class EngineModules
 {

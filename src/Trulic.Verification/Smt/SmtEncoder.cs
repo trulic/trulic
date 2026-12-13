@@ -1784,6 +1784,7 @@ internal sealed partial class SmtEncoder : IDisposable
         return node switch
         {
             CallExpr call => EncodeCall(call, env),
+            ItExpr subject when SubjectApplied(subject) is { } applied => EncodeFunctionCall(subject, applied, [], env),
             ReturnStatement ret => Encode(ret.Value, env),
             Block block => EncodeBlock(block, env)
                 ?? throw new EncoderUnknownException("the expression block rejects on every path"),
@@ -1857,19 +1858,25 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             IdentifierExpr i => i.Name,
             QualifiedIdentifierExpr q => q.Parts[^1],
+            ItExpr subject when SubjectApplied(subject) is { } applied => applied,
             _ => throw new EncoderUnknownException("call target is not a name"),
         };
         return EncodeFunctionCall(call, name, call.Arguments, env);
     }
 
+    /// <summary>The name of the function the subject <c>it</c> of a row applies, or null when it applies none.</summary>
+    private string? SubjectApplied(ItExpr subject) =>
+        _hir.SymbolOf(subject) is BoundDeclarationSymbol { Name: var name } ? name : null;
+
     /// <summary>A call of the function named <paramref name="name"/> with <paramref name="arguments"/> in its
-    /// parameter order, its body inlined over them.</summary>
-    private Expr EncodeFunctionCall(CallExpr call, string name, IReadOnlyList<AstNode> arguments, Environment env)
+    /// parameter order, its body inlined over them. <paramref name="call"/> is the call, or the bare <c>it</c> that
+    /// applies a function taking no arguments.</summary>
+    private Expr EncodeFunctionCall(AstNode call, string name, IReadOnlyList<AstNode> arguments, Environment env)
     {
 
         var foreign = _analysis.ForeignCheckOwner(call);
-        if (arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan
-            && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasPlan.AliasType, foreign)))
+        if (arguments.Count == 1 && call is CallExpr { Target: var target } && _analysis.AliasCall(target) is { } aliasPlan
+            && (foreign is null || _analysis.NamesAliasIn(target, aliasPlan.AliasType, foreign)))
             return Encode(arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType));
 
         if (_functionsByName.ContainsKey(name) && foreign is not null)

@@ -130,8 +130,10 @@ public static class ProofConjectureDispatcher
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
-        ulong ClaimKey(string moduleName, string fnName, AstNode block) =>
-            ProofClaimKeys.For(moduleName, fnName, block, targetHashes);
+        ulong ClaimKey(string moduleName, AstNode declaration, string owner, ForallBlock block) =>
+            declaration is FunctionDecl function
+                ? ProofClaimKeys.For(moduleName, function, block, targetHashes)
+                : ProofClaimKeys.For(moduleName, owner, block, targetHashes);
 
         var work = new List<ClaimWork>();
         var moduleKeys = new List<(string Name, HashSet<ulong> Keys)>();
@@ -146,7 +148,7 @@ public static class ProofConjectureDispatcher
                 moduleKeys.Add((modules[i].Name, new HashSet<ulong>(0)));
                 continue;
             }
-            var hir = ProofClaimKeys.Normalize(modules, i);
+            var hir = ProofClaimKeys.Bind(modules, i);
             var module = hir.Syntax;
             var sourceFile = modulePaths[i];
 
@@ -179,7 +181,7 @@ public static class ProofConjectureDispatcher
                     var entryName = VerifyEntryNaming.ClaimEntryName(
                         RuntimeClaimKind.Forall, owner, source.Name);
                     var targetFunction = $"{module.Name}.{owner}";
-                    var claimKey = ClaimKey(module.Name, owner, source);
+                    var claimKey = ClaimKey(module.Name, decl, owner, source);
                     moduleClaimKeys.Add(claimKey);
                     if (skipTargets?.Contains(targetFunction) == true)
                     {
