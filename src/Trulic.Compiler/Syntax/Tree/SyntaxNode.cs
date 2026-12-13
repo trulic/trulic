@@ -86,6 +86,16 @@ public sealed class SyntaxNode : SyntaxElement
 
     public IEnumerable<SyntaxToken> ChildTokens() => Children.OfType<SyntaxToken>();
 
+    public IEnumerable<SyntaxNode> ChildNodes(SyntaxKind kind) => ChildNodes().Where(n => n.Kind == kind);
+
+    public IEnumerable<SyntaxToken> ChildTokens(TokenKind kind) => ChildTokens().Where(t => t.Kind == kind);
+
+    /// <summary>The first child node of <paramref name="kind"/>, or null.</summary>
+    public SyntaxNode? ChildNode(SyntaxKind kind) => ChildNodes(kind).FirstOrDefault();
+
+    /// <summary>The first child token of <paramref name="kind"/>, or null.</summary>
+    public SyntaxToken? ChildToken(TokenKind kind) => ChildTokens(kind).FirstOrDefault();
+
     /// <summary>Every node below this one, parents before children.</summary>
     public IEnumerable<SyntaxNode> DescendantNodes()
     {

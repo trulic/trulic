@@ -21,7 +21,9 @@ public static class DocPrinter
         }
     }
 
-    public static string Print(Doc doc, FormattingOptions options)
+    /// <summary>The text of <paramref name="doc"/>. Each line break of the layout is <paramref name="newline"/>;
+    /// the text of a <see cref="TextDoc"/> is written as it is.</summary>
+    public static string Print(Doc doc, FormattingOptions options, string newline = "\n")
     {
         if (doc == null) throw new System.ArgumentNullException(nameof(doc));
         if (options == null) throw new System.ArgumentNullException(nameof(options));
@@ -78,7 +80,7 @@ public static class DocPrinter
                     else
                     {
                         TrimTrailingSpaces(sb);
-                        sb.Append('\n');
+                        sb.Append(newline);
                         AppendIndent(sb, indentUnit, cmd.Indent);
                         pos = indentUnit.Length * cmd.Indent;
                     }

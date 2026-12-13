@@ -131,25 +131,26 @@ public static class RowSuggestion
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.Count == 0) return null;
         var unit = (options ?? Compiler.Formatting.FormattingOptions.Default).IndentUnit;
-        var lines = source.Split('\n');
+        var lines = LinesOf(source);
+        var nl = NewlineOf(source);
         if (BlocksOf(function) is { Count: > 0 } blocks && blocks[0] is var block)
         {
             if (block.End is not { } end || !StartsItsLine(lines, end.Line, end.Column - 1)) return null;
             var indent = block.Assertions.Count > 0
                 ? LeadingWhitespace(lines, block.Assertions[^1].Location.Line)
                 : LeadingWhitespace(lines, block.Location.Line) + unit;
-            return new Insertion(new SourceLocation(end.Line, 1), string.Concat(rows.Select(r => $"{indent}{r}\n")));
+            return new Insertion(new SourceLocation(end.Line, 1), string.Concat(rows.Select(r => $"{indent}{r}{nl}")));
         }
         if (function is TypeAliasDecl alias)
         {
             if (alias.Checks.Count == 0 || alias.Checks[^1].End is not { } aliasEnd || aliasEnd.Line > lines.Length) return null;
-            var line = lines[aliasEnd.Line - 1].TrimEnd('\r');
+            var line = lines[aliasEnd.Line - 1];
             var remainder = line[(aliasEnd.Column - 1)..].TrimStart();
             if (remainder.Length > 0 && !remainder.StartsWith("//", StringComparison.Ordinal)) return null;
             var indent = LeadingWhitespace(lines, alias.Location.Line);
             return new Insertion(new SourceLocation(aliasEnd.Line, line.Length + 1),
-                $"\n{indent}{unit}verify \"{alias.Name}\" {{\n"
-                    + string.Concat(rows.Select(row => $"{indent}{unit}{unit}{row}\n"))
+                $"{nl}{indent}{unit}verify \"{alias.Name}\" {{{nl}"
+                    + string.Concat(rows.Select(row => $"{indent}{unit}{unit}{row}{nl}"))
                     + $"{indent}{unit}}}");
         }
         if (function is not FunctionDecl { Body: { } body } fn
@@ -157,9 +158,9 @@ public static class RowSuggestion
         var outer = LeadingWhitespace(lines, function.Location.Line);
         return new Insertion(
             new SourceLocation(body.Location.Line, 1),
-            $"{outer}{unit}verify \"{fn.Name}\" {{\n"
-                + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}\n"))
-                + $"{outer}{unit}}}\n");
+            $"{outer}{unit}verify \"{fn.Name}\" {{{nl}"
+                + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}{nl}"))
+                + $"{outer}{unit}}}{nl}");
     }
 
     public static (string Source, Insertion Insertion, bool Formatted)? PlanOne(
@@ -170,22 +171,42 @@ public static class RowSuggestion
         ArgumentNullException.ThrowIfNull(module);
         if (Only(module, function) is not { } fn) return null;
         if (Plan(source, fn, rows, options) is { } insertion) return (source, insertion, false);
-        var lex = Lexer.Tokenize(source);
-        var (parsedModule, diagnostics) = Compiler.Syntax.Parsing.Parser.ParseModule(lex.Tokens);
-        if (parsedModule is null || lex.Diagnostics.Count > 0 || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) return null;
-        // A local block replacement must not import trivia from outside its source span.
-        var block = BlocksOf(fn) is { Count: > 0 } blocks ? blocks[0] : null;
-        lex = lex with { Trivia = block?.End is { } end
-            ? lex.Trivia.Where(t => (t.Line > block.Location.Line || t.Line == block.Location.Line && t.Column >= block.Location.Column)
-                && (t.Line < end.Line || t.Line == end.Line && t.Column < end.Column)).ToArray()
-            : [] };
-        if (Compiler.Formatting.Formatter.FormatParsed(source, lex, parsedModule, options).Output is { } formatted
+        // The caller keeps the text outside the verify block: with a block, format only the block.
+        if ((BlocksOf(fn) is { Count: > 0 } blocks ? WithFormattedBlock(source, blocks[0], options)
+                : Compiler.Formatting.Formatter.Format(source, options).Output) is { } formatted
             && TrulicParser.TryParse(formatted).Module is { } reformatted
             && Only(reformatted, function) is { } again
             && Plan(formatted, again, rows, options) is { } planned)
             return (formatted, planned, true);
         return null;
     }
+
+    /// <summary><paramref name="source"/> with the text of <paramref name="block"/>, from its <c>verify</c>
+    /// keyword on, formatted; null when the formatter cannot write the block with each of its comments.</summary>
+    private static string? WithFormattedBlock(string source, VerifyBlock block, Compiler.Formatting.FormattingOptions? options)
+    {
+        var tree = Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var node = tree.Root.DescendantNodes().FirstOrDefault(n => n.Kind == Compiler.Syntax.Tree.SyntaxKind.VerifyBlock
+            && n.ChildToken(TokenKind.Verify)?.Location == block.Location);
+        if (node is null || Compiler.Formatting.Formatter.FormatVerifyBlock(tree, node, options, NewlineOf(source)) is not { } text)
+            return null;
+        var start = node.ChildToken(TokenKind.Verify)!.Span.Start;
+        return source[..start] + text + source[node.Span.End..];
+    }
+
+    /// <summary>The lines of <paramref name="text"/>, split at each line break the lexer reads
+    /// (<c>\r\n</c>, <c>\r</c> or <c>\n</c>).</summary>
+    public static string[] LinesOf(string text) => text.Split(LineBreaks, StringSplitOptions.None);
+
+    /// <summary>The first line break of <paramref name="text"/>, or <c>\n</c> when it has none.</summary>
+    public static string NewlineOf(string text)
+    {
+        var at = text.IndexOfAny(['\r', '\n']);
+        if (at < 0 || text[at] == '\n') return "\n";
+        return at + 1 < text.Length && text[at + 1] == '\n' ? "\r\n" : "\r";
+    }
+
+    private static readonly string[] LineBreaks = ["\r\n", "\r", "\n"];
 
     private static IEnumerable<FunctionDecl> RowOwners(ModuleDecl module) =>
         CheckOwners.Functions(module).Where(function => module.Declarations.Any(declaration =>
@@ -221,15 +242,24 @@ public static class RowSuggestion
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(insertion);
-        var offset = 0;
-        for (var line = 1; line < insertion.At.Line && offset < source.Length; line++)
-        {
-            var next = source.IndexOf('\n', offset);
-            if (next < 0) { offset = source.Length; break; }
-            offset = next + 1;
-        }
-        offset = Math.Min(source.Length, offset + insertion.At.Column - 1);
+        var offset = OffsetOf(source, insertion.At);
         return source[..offset] + insertion.Text + source[offset..];
+    }
+
+    /// <summary>The offset in <paramref name="text"/> of <paramref name="at"/>, with lines split at each line
+    /// break the lexer reads (<c>\r\n</c>, <c>\r</c> or <c>\n</c>).</summary>
+    public static int OffsetOf(string text, SourceLocation at)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(at);
+        var offset = 0;
+        for (var line = 1; line < at.Line && offset < text.Length; line++)
+        {
+            var next = text.IndexOfAny(['\r', '\n'], offset);
+            if (next < 0) { offset = text.Length; break; }
+            offset = next + (text[next] == '\r' && next + 1 < text.Length && text[next + 1] == '\n' ? 2 : 1);
+        }
+        return Math.Min(text.Length, offset + at.Column - 1);
     }
 
     public sealed record RewriteResult(string Output, int Applied);

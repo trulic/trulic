@@ -390,7 +390,7 @@ public class SyntaxTreeTests
     };
 
     /// <summary>Every <c>.trulic</c> file in the repository and every Trulic snippet in its Markdown.</summary>
-    private static IEnumerable<(string Name, string Source)> Corpus()
+    internal static IEnumerable<(string Name, string Source)> Corpus()
     {
         var root = GoldenFile.RepoRoot();
         var skip = new[] { "bin", "obj", "node_modules", "artifacts", ".git" };

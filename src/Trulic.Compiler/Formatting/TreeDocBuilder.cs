@@ -1,0 +1,364 @@
+using System.Text;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+
+namespace Trulic.Compiler.Formatting;
+
+/// <summary>Builds the <see cref="Doc"/> of a module from its lossless tree. A comment comes from the trivia
+/// of the token that holds it: an own-line comment goes before the next member that the builder visits after
+/// it, and a comment after code goes at the end of the first member that asks for its line. A comment that
+/// no member takes is not emitted, and <see cref="Formatter"/> refuses the file.</summary>
+internal sealed partial class TreeDocBuilder
+{
+    private readonly SyntaxTree _tree;
+    private readonly List<SyntaxToken> _tokens;
+    private readonly Dictionary<int, int> _tokenIndex = new();
+    private readonly Dictionary<int, List<SyntaxTrivia>> _trailingByLine = new();
+    private readonly HashSet<int> _emitted = new();
+
+    // The next token whose leading trivia no member has taken.
+    private int _leadingCursor;
+
+    // When set, the span outside of which no trailing comment is taken.
+    private SourceSpan? _within;
+
+    public TreeDocBuilder(SyntaxTree tree)
+    {
+        _tree = tree;
+        _tokens = tree.Root.DescendantTokens().ToList();
+        for (var i = 0; i < _tokens.Count; i++)
+        {
+            _tokenIndex[_tokens[i].Span.Start] = i;
+            foreach (var piece in _tokens[i].TrailingTrivia)
+            {
+                if (!piece.IsComment)
+                    continue;
+                var line = LineOf(piece.Position);
+                if (!_trailingByLine.TryGetValue(line, out var onLine))
+                    _trailingByLine[line] = onLine = new List<SyntaxTrivia>();
+                onLine.Add(piece);
+            }
+        }
+    }
+
+    /// <summary>The comments of the tree (or of <paramref name="within"/>) that the built doc does not
+    /// hold, in source order.</summary>
+    public IEnumerable<SyntaxTrivia> MissingComments(SourceSpan? within = null) =>
+        _tokens.SelectMany(t => t.LeadingTrivia.Concat(t.TrailingTrivia))
+            .Where(piece => piece.IsComment && !_emitted.Contains(piece.Position)
+                && (within is not { } span || span.Contains(piece.Position)));
+
+    /// <summary>The doc of the verify block <paramref name="block"/> from its <c>verify</c> keyword on, one level
+    /// in. It takes the comments between the keyword and the last token of the block, and no comment outside
+    /// them.</summary>
+    public Doc BuildVerifyBlockAlone(SyntaxNode block)
+    {
+        var keyword = block.ChildToken(TokenKind.Verify)!;
+        _within = VerifyBlockSpan(block);
+        _leadingCursor = IndexOf(keyword) + 1;
+        return Doc.Indent(BuildVerifyBlockBody(block));
+    }
+
+    /// <summary>The span of <paramref name="block"/> from its <c>verify</c> keyword to its last token.</summary>
+    public static SourceSpan VerifyBlockSpan(SyntaxNode block)
+    {
+        var start = block.ChildToken(TokenKind.Verify)!.Span.Start;
+        return new SourceSpan(start, block.Span.End - start);
+    }
+
+    private static Doc T(string s) => Doc.Text(s);
+
+    private static bool IsBlankEntry(Doc d) => ReferenceEquals(d, Doc.Nil);
+
+    private int LineOf(int offset) => _tree.GetLocation(offset).Line;
+
+    private static int LineOf(SyntaxElement element) => element.Location.Line;
+
+    private int IndexOf(SyntaxToken token) => _tokenIndex[token.Span.Start];
+
+    private static SyntaxToken First(SyntaxNode node) => node.FirstToken()!;
+
+    public Doc BuildModule()
+    {
+        var module = _tree.Root.ChildNode(SyntaxKind.Module)!;
+        var entries = new List<Doc> { BuildModuleHeader(module.ChildNode(SyntaxKind.ModuleHeader)!) };
+
+        var imports = module.ChildNodes(SyntaxKind.Import).Select(BuildImport).ToList();
+        if (imports.Count > 0)
+        {
+            entries.Add(Doc.Nil); // exactly one blank between header and imports
+            foreach (var import in imports.OrderBy(i => i.Path, StringComparer.Ordinal))
+                entries.Add(T(import.Text));
+        }
+
+        foreach (var item in module.ChildNodes())
+        {
+            if (item.Kind is SyntaxKind.ModuleHeader or SyntaxKind.Import)
+                continue;
+            AppendTopLevelLeading(entries, TakeLeading(First(item)));
+            entries.Add(item.Kind == SyntaxKind.Rationale ? BuildRationale(item) : BuildDeclaration(item));
+        }
+
+        AppendModuleTail(entries, TakeLeading(_tokens[_tokens.Count - 1]));
+
+        return Doc.Join(Doc.Hardline, entries);
+    }
+
+    private static Doc BuildModuleHeader(SyntaxNode header)
+    {
+        var sb = new StringBuilder();
+        if (header.ChildToken(TokenKind.Extern) is not null)
+            sb.Append("extern ");
+        sb.Append("module ").Append(QualifiedName(header.ChildNode(SyntaxKind.QualifiedName)!));
+        if (header.ChildNode(SyntaxKind.ImplClause) is { } impl)
+        {
+            sb.Append(" impl ");
+            sb.Append(string.Join(", ", impl.ChildTokens(TokenKind.StringLiteral).Select(p => Quote(p.Value))));
+        }
+        return T(sb.ToString());
+    }
+
+    private static (string Path, string Text) BuildImport(SyntaxNode import)
+    {
+        var path = QualifiedName(import.ChildNode(SyntaxKind.QualifiedName)!);
+        var sb = new StringBuilder("import ").Append(path);
+        if (import.ChildToken(TokenKind.As) is not null)
+            sb.Append(" as ").Append(import.ChildToken(TokenKind.TypeIdentifier)!.Value);
+        if (import.ChildNode(SyntaxKind.ImportList) is { } list)
+        {
+            var types = list.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value).OrderBy(t => t, StringComparer.Ordinal);
+            sb.Append(" { ").Append(string.Join(", ", types)).Append(" }");
+        }
+        return (path, sb.ToString());
+    }
+
+    private static string QualifiedName(SyntaxNode name) =>
+        string.Join(".", name.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value));
+
+    private Doc BuildRationale(SyntaxNode rationale)
+    {
+        var text = NormalizeRationale(rationale.ChildToken(TokenKind.RationaleText)!.Value);
+        var lines = text.Split('\n');
+        var body = new List<Doc>(lines.Length);
+        foreach (var line in lines)
+            body.Add(line.Length == 0 ? Doc.Nil : T(line));
+        // The lexer reads the body as text up to the first `}`, so a comment never goes inside it: a comment
+        // between the keyword and the body goes on a line of its own before the keyword.
+        var parts = rationale.ChildToken(TokenKind.Rationale)!.TrailingTrivia
+            .Concat(rationale.ChildToken(TokenKind.LBrace)?.LeadingTrivia ?? Array.Empty<SyntaxTrivia>())
+            .Where(piece => piece.IsComment && !_emitted.Contains(piece.Position))
+            .Select(Comment)
+            .ToList();
+        parts.Add(Doc.Concat(
+            T("rationale {"),
+            Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, body))),
+            Doc.Hardline,
+            T("}")));
+        return Doc.Join(Doc.Hardline, parts);
+    }
+
+    // The rationale text without its common indent and outer blank space, as the parser keeps it.
+    private static string NormalizeRationale(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+
+        int? commonIndent = null;
+        foreach (var line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            var indent = 0;
+            while (indent < line.Length && (line[indent] == ' ' || line[indent] == '\t'))
+                indent++;
+            commonIndent = commonIndent.HasValue ? Math.Min(commonIndent.Value, indent) : indent;
+        }
+
+        var strip = commonIndent ?? 0;
+        return string.Join("\n", lines.Select(l => l.Length >= strip ? l.Substring(strip) : l)).Trim();
+    }
+
+    private static void AppendTopLevelLeading(List<Doc> entries, List<Doc> leading)
+    {
+        var start = leading.Count > 0 && IsBlankEntry(leading[0]) ? 1 : 0;
+        entries.Add(Doc.Nil);
+        for (var i = start; i < leading.Count; i++)
+            entries.Add(leading[i]);
+    }
+
+    private static void AppendModuleTail(List<Doc> entries, List<Doc> tail)
+    {
+        if (tail.All(IsBlankEntry))
+            return;
+
+        entries.Add(Doc.Nil);
+        var started = false;
+        foreach (var line in tail)
+        {
+            if (!started && IsBlankEntry(line))
+                continue;
+            started = true;
+            entries.Add(line);
+        }
+    }
+
+    /// <summary>The comment lines and blank lines that lead the tokens up to <paramref name="upTo"/> and that
+    /// no member took before, one entry each, with a run of blank lines as one <see cref="Doc.Nil"/>. As the
+    /// formatter has always done, an own-line comment goes before the next member that takes it, also when
+    /// it stood inside the previous member or before the module header.</summary>
+    private List<Doc> TakeLeading(SyntaxToken upTo)
+    {
+        var last = IndexOf(upTo);
+        var lines = new List<Doc>();
+        for (; _leadingCursor <= last; _leadingCursor++)
+        {
+            var lineHasComment = false;
+            foreach (var piece in _tokens[_leadingCursor].LeadingTrivia)
+            {
+                if (piece.IsComment)
+                {
+                    lineHasComment = true;
+                    if (!_emitted.Contains(piece.Position))
+                        lines.Add(Comment(piece));
+                }
+                else if (piece.Kind == SyntaxTriviaKind.EndOfLine)
+                {
+                    if (!lineHasComment && (lines.Count == 0 || !IsBlankEntry(lines[lines.Count - 1])))
+                        lines.Add(Doc.Nil);
+                    lineHasComment = false;
+                }
+            }
+        }
+        return lines;
+    }
+
+    /// <summary>The comments after code on <paramref name="line"/> that no member took before, joined by a
+    /// space; null when there is none. The first member that asks for a line takes all of its comments.</summary>
+    private Doc? TakeTrailing(int line)
+    {
+        if (!_trailingByLine.TryGetValue(line, out var onLine))
+            return null;
+        List<Doc>? found = null;
+        foreach (var piece in onLine)
+        {
+            if (_emitted.Contains(piece.Position) || _within is { } within && !within.Contains(piece.Position))
+                continue;
+            (found ??= new List<Doc>()).Add(Comment(piece));
+        }
+        return found is null ? null : Doc.Join(T(" "), found);
+    }
+
+    private Doc Comment(SyntaxTrivia piece)
+    {
+        _emitted.Add(piece.Position);
+        return T(piece.Text);
+    }
+
+    private Doc BracedMembers(
+        Doc header,
+        int headerLine,
+        List<MemberItem> items,
+        SyntaxToken? closing,
+        bool blankBetween = false,
+        bool spaceBeforeBrace = true)
+    {
+        var headerTrailing = TakeTrailing(headerLine);
+        var entries = new List<Doc>();
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var leading = TakeLeading(item.First);
+            if (blankBetween && i > 0)
+            {
+                while (leading.Count > 0 && IsBlankEntry(leading[0]))
+                    leading.RemoveAt(0);
+                entries.Add(Doc.Nil);
+            }
+            AppendMemberLeading(entries, leading, isFirst: entries.Count == 0);
+
+            var doc = item.Build();
+            var trailing = Joined(TakeTrailing(item.SelfLine), TakeTrailingAtEnd(item.Last, item.SelfLine));
+            entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
+        }
+
+        if (closing is not null)
+            AppendMemberLeading(entries, TakeLeading(closing), isFirst: entries.Count == 0);
+
+        while (entries.Count > 0 && IsBlankEntry(entries[entries.Count - 1]))
+            entries.RemoveAt(entries.Count - 1);
+
+        if (entries.Count == 0 && headerTrailing is null)
+            return Doc.Concat(header, T(spaceBeforeBrace ? " { }" : "{ }"));
+
+        var opening = Doc.Concat(header, T(spaceBeforeBrace ? " {" : "{"));
+        if (headerTrailing is not null)
+            opening = Doc.Concat(opening, T("  "), headerTrailing);
+        if (entries.Count == 0)
+            return Doc.Concat(opening, Doc.Hardline, T("}"));
+
+        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries)));
+        return Doc.Concat(opening, body, Doc.Hardline, T("}"));
+    }
+
+    private static void AppendMemberLeading(List<Doc> entries, List<Doc> leading, bool isFirst)
+    {
+        var start = 0;
+        if (isFirst)
+        {
+            while (start < leading.Count && IsBlankEntry(leading[start]))
+                start++;
+        }
+        for (var i = start; i < leading.Count; i++)
+            entries.Add(leading[i]);
+    }
+
+    /// <summary>The comments after code on the last line of a member that spans lines, when no code follows
+    /// on that line; null when there is none. The formatter puts a comment from the first line of a member
+    /// at its end: when the member wraps, the next pass finds the comment on the last line.</summary>
+    private Doc? TakeTrailingAtEnd(SyntaxToken last, int selfLine)
+    {
+        var lastLine = LineOf(last);
+        var index = IndexOf(last);
+        if (lastLine == selfLine
+            || index + 1 < _tokens.Count && _tokens[index + 1].Kind is not (TokenKind.Newline or TokenKind.Eof))
+            return null;
+        return TakeTrailing(lastLine);
+    }
+
+    private static Doc? Joined(Doc? first, Doc? second) =>
+        first is null ? second : second is null ? first : Doc.Concat(first, T(" "), second);
+
+    private readonly struct MemberItem
+    {
+        public readonly SyntaxToken First;
+        public readonly SyntaxToken Last;
+        public readonly int SelfLine;
+        public readonly Func<Doc> Build;
+
+        public MemberItem(SyntaxToken first, SyntaxToken last, int selfLine, Func<Doc> build)
+        {
+            First = first;
+            Last = last;
+            SelfLine = selfLine;
+            Build = build;
+        }
+    }
+
+    internal static string Quote(string value)
+    {
+        var sb = new StringBuilder(value.Length + 2);
+        sb.Append('"');
+        foreach (var c in value)
+        {
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '"': sb.Append("\\\""); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\t': sb.Append("\\t"); break;
+                case '\r': sb.Append("\\r"); break;
+                default: sb.Append(c); break;
+            }
+        }
+        sb.Append('"');
+        return sb.ToString();
+    }
+}

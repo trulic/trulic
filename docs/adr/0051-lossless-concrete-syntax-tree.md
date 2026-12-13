@@ -21,7 +21,7 @@ The parser wrote one syntax tree, the records under `Ast/`. The lexer took comme
 
 ## Consequences
 
-- The formatter keeps every comment by construction and needs no second lex of its output.
+- The formatter reads each comment from the trivia of the tree and marks each comment that it writes. A comment that it does not write stops the format with TRULIC9002 at that comment, so the formatter needs no second lex of its output.
 - A code action edits a token or the trivia around it, not a text range it found by a pattern.
 - A wrong node boundary in a production shows up as an `Error` node in a valid module, which the corpus tests report. A production that rewinds without the parser's `Reset` records a token twice; the parse then falls back to a flat tree, so the error cannot fail a compile.
 

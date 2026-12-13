@@ -1,0 +1,184 @@
+using System.IO;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Tests.Syntax;
+
+namespace Trulic.Compiler.Tests.Formatting;
+
+/// <summary>The formatter reads comments from the trivia of the lossless tree (#1651). For each source it
+/// accepts, the output holds each comment of the source, and a second pass changes nothing. A comment that
+/// has no place in the output stops the format with TRULIC9002 at that comment.</summary>
+public class FormatterCommentTests
+{
+    [Fact]
+    public void EachAcceptedCorpusFile_KeepsEachComment_AndFormatsToAFixedPoint()
+    {
+        var inputs = SyntaxTreeTests.Corpus().ToList();
+        foreach (var relative in FormatterCorpus.RelativeInputs())
+            inputs.Add((relative, File.ReadAllText(FormatterCorpus.InputPath(relative))));
+
+        var failures = new List<string>();
+        var accepted = 0;
+        var withComments = 0;
+        foreach (var (name, source) in inputs)
+        {
+            if (Formatter.Format(source).Output is not { } output)
+                continue;
+            accepted++;
+            var before = Comments(source);
+            if (before.Count > 0)
+                withComments++;
+            if (!before.SequenceEqual(Comments(output), StringComparer.Ordinal))
+                failures.Add($"{name}: the comments differ");
+            if (Formatter.Format(output).Output != output)
+                failures.Add($"{name}: a second pass changes the output");
+        }
+
+        Assert.True(accepted > 200, $"only {accepted} files formatted");
+        Assert.True(withComments > 40, $"only {withComments} formatted files have a comment");
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    [Fact]
+    public void ACommentWithNoPlace_StopsTheFormat_AtThatComment()
+    {
+        const string source = "module M\n\ntype Age: Integer\n    check value >= 0 /* nonneg */ rejects E.Bad\n\nerror E { Bad }\n";
+
+        var result = Formatter.Format(source);
+
+        Assert.Null(result.Output);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
+        Assert.Contains("'nonneg'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new Ast.SourceLocation(4, 22), diagnostic.Location);
+    }
+
+    [Fact]
+    public void CommentsBeforeAMemberAndAfterItsCode_StayWithThatMember()
+    {
+        const string source = "module M\nshape S {\n  // The amount.\n  A: Integer // never negative\n  B: String\n}\n";
+
+        var output = Formatter.FormatOrThrow(source);
+
+        Assert.Equal(
+            "module M\n\nshape S {\n    // The amount.\n    A: Integer  // never negative\n    B: String\n}\n",
+            output,
+            StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void EachCommentedVariantOfTheCorpus_ThatFormats_FormatsAgainToTheSameText()
+    {
+        var failures = new List<string>();
+        var formatted = 0;
+        foreach (var (name, source) in SyntaxTreeTests.Corpus())
+        {
+            var tree = SyntaxTree.Parse(source);
+            if (tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                continue;
+            var tokens = tree.Root.DescendantTokens().Where(t => t.Kind != Trulic.Compiler.Syntax.TokenKind.Newline).ToList();
+            for (var k = 0; k < 6 && k < tokens.Count; k++)
+            {
+                var at = tokens[k * tokens.Count / 6].Span.Start;
+                foreach (var comment in new[] { "// c\n", "/* c */ " })
+                {
+                    if (Formatter.Format(source[..at] + comment + source[at..]).Output is not { } output)
+                        continue;
+                    formatted++;
+                    var again = Formatter.Format(output);
+                    if (again.Output != output)
+                        failures.Add($"{name} with {comment.Trim()} at {at}: "
+                            + (again.Output is null ? string.Join("; ", again.Diagnostics.Select(d => d.Message)) : "a second pass changes the output"));
+                }
+            }
+        }
+
+        Assert.True(formatted > 1000, $"only {formatted} variants formatted");
+        Assert.True(failures.Count == 0, $"{failures.Count} variants:\n" + string.Join("\n", failures.Take(20)));
+    }
+
+    [Fact]
+    public void ACommentBeforeAMultilineMatch_TrailsTheMatchHeader()
+    {
+        const string source = "module M\npure F(n: Integer): Integer {\n    return /* C */ match n {\n        1 => 2\n        _ => 3\n    };\n}\n";
+        const string expected = "module M\n\npure F(n: Integer): Integer\n{\n    return match n {  /* C */\n        1 => 2\n        _ => 3\n    };\n}\n";
+
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+        Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\n", "/* C\r\nD */")]
+    [InlineData("\r\n", "/* C\nD */")]
+    public void AMultilineComment_KeepsItsOwnLineBreaks(string newline, string comment)
+    {
+        var source = $"module M{newline}shape S {{{newline}  A: Integer {comment}{newline}}}{newline}";
+
+        var output = Formatter.FormatOrThrow(source);
+
+        Assert.Equal($"module M{newline}{newline}shape S {{{newline}    A: Integer  {comment}{newline}}}{newline}", output);
+    }
+
+    [Fact]
+    public void AMultilineCommentInAVerifyBlock_KeepsItsOwnLineBreaks()
+    {
+        const string source = "module M\npure F(n: Integer): Integer\n    verify \"f\" { (1) == 1 /* C\r\nD */\n    }\n{ return n; }\n";
+        var tree = SyntaxTree.Parse(source);
+        var block = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.VerifyBlock);
+
+        var text = Formatter.FormatVerifyBlock(tree, block);
+
+        Assert.Equal("verify \"f\" {  /* C\r\nD */\n        (1) == 1\n    }", text);
+    }
+
+    [Theory]
+    [InlineData("// Copyright\nmodule M\n", "module M\n\n// Copyright\n")]
+    [InlineData("module M\n// Dependency\nimport P\n", "module M\n\nimport P\n\n// Dependency\n")]
+    [InlineData("module M\n// Dependency\nimport Z\n// Other\nimport A\n\nshape S { A: Integer }\n",
+        "module M\n\nimport A\nimport Z\n\n// Dependency\n// Other\n\nshape S {\n    A: Integer\n}\n")]
+    public void CommentsBeforeTheModuleOrBetweenImports_GoBeforeTheFirstDeclaration(string source, string expected)
+    {
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("module M\ncontextual F(): Integer using [] { return 1; }\n",
+        "module M\n\ncontextual F(): Integer\n{\n    return 1;\n}\n")]
+    [InlineData("module M\nentity E {\n  A: Integer\n  transitions { using [] }\n}\n",
+        "module M\n\nentity E {\n    A: Integer\n    transitions { }\n}\n")]
+    public void AnEmptyUsingList_IsLeftOut(string source, string expected)
+    {
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("module M\n\nrationale /* } */ { Keep positive values. }\n", "module M\n\n/* } */\nrationale {\n    Keep positive values.\n}\n")]
+    [InlineData("module M\n\nrationale // why\n{\n  Keep positive values.\n}\n", "module M\n\n// why\nrationale {\n    Keep positive values.\n}\n")]
+    public void ACommentBetweenRationaleAndItsBody_GoesBeforeTheRationale(string source, string expected)
+    {
+        var output = Formatter.FormatOrThrow(source);
+
+        Assert.Equal(expected, output, StringComparer.Ordinal);
+        Assert.Empty(SyntaxTree.Parse(output).Diagnostics);
+        Assert.Equal(output, Formatter.FormatOrThrow(output), StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void AStringLiteral_KeepsItsText_NextToAMultilineComment()
+    {
+        var literal = "\"\uE000\uE100" + new string('\uE001', 7) + "\"";
+        var source = "module M\n\nshape S {\n    A: Integer  /* C\nD */\n}\n\npure F(): String\n{\n    return " + literal + ";\n}\n";
+
+        var output = Formatter.FormatOrThrow(source);
+
+        Assert.Equal(source, output, StringComparer.Ordinal);
+    }
+
+    private static List<string> Comments(string source) =>
+        [.. SyntaxTree.Parse(source).Root.DescendantTokens()
+            .SelectMany(token => token.LeadingTrivia.Concat(token.TrailingTrivia))
+            .Where(trivia => trivia.IsComment)
+            .Select(trivia => trivia.Text.Trim())
+            .Order(StringComparer.Ordinal)];
+}

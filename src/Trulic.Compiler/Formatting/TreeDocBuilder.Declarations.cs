@@ -1,0 +1,345 @@
+using System.Text;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+
+namespace Trulic.Compiler.Formatting;
+
+internal sealed partial class TreeDocBuilder
+{
+    private Doc BuildDeclaration(SyntaxNode node) => node.Kind switch
+    {
+        SyntaxKind.TypeAliasDeclaration => BuildTypeAlias(node),
+        SyntaxKind.ShapeDeclaration => BuildShape(node),
+        SyntaxKind.EntityDeclaration => BuildEntity(node),
+        SyntaxKind.UnionDeclaration => BuildUnion(node),
+        SyntaxKind.EnumDeclaration => BuildEnum(node),
+        SyntaxKind.ErrorDeclaration => BuildError(node),
+        SyntaxKind.TraitDeclaration => BuildTrait(node),
+        SyntaxKind.TagDeclaration => BuildTagDecl(node),
+        SyntaxKind.FunctionDeclaration => BuildFunction(node),
+        SyntaxKind.ProjectionDeclaration => BuildProjection(node),
+        _ => T($"/* unsupported declaration: {node.Kind} */"),
+    };
+
+    /// <summary>The token a member's own line starts with: its keyword or name, after its doc comment and
+    /// tags.</summary>
+    private static SyntaxToken SelfToken(SyntaxNode node)
+    {
+        foreach (var child in node.Children)
+        {
+            switch (child)
+            {
+                case SyntaxNode { Kind: SyntaxKind.DocComment or SyntaxKind.TagApplication }:
+                case SyntaxToken { Kind: TokenKind.Newline }:
+                    continue;
+                case SyntaxToken token:
+                    return token;
+                case SyntaxNode inner when inner.FirstToken() is { } first:
+                    return first;
+            }
+        }
+        return First(node);
+    }
+
+    private static int SelfLine(SyntaxNode node) => LineOf(SelfToken(node));
+
+    private static MemberItem Member(SyntaxNode node, Func<Doc> build) => new(First(node), node.LastToken()!, SelfLine(node), build);
+
+    private static string PrivatePrefix(SyntaxNode declaration) =>
+        declaration.ChildToken(TokenKind.Private) is null ? "" : "private ";
+
+    /// <summary>The name a declaration or member is given: the first name token after its keyword.</summary>
+    private static string NameOf(SyntaxNode node) => node.ChildToken(TokenKind.TypeIdentifier)!.Value;
+
+    private static Doc DocCommentDoc(SyntaxNode doc)
+    {
+        var parts = doc.ChildTokens(TokenKind.DocComment)
+            .Select(t => T(t.Value.Length == 0 ? "///" : "/// " + t.Value))
+            .ToList();
+        return Doc.Join(Doc.Hardline, parts);
+    }
+
+    private Doc TagDoc(SyntaxNode tag)
+    {
+        var name = tag.ChildToken(TokenKind.TypeIdentifier)!.Value;
+        if (tag.ChildNode(SyntaxKind.TagArgumentList) is not { } list)
+            return T("@" + name);
+        var args = list.ChildNodes().Select(BuildFieldAssignment).ToList();
+        if (args.Count == 0)
+            return T("@" + name);
+        return Doc.Concat(T("@" + name + "("), Doc.Join(T(", "), args), T(")"));
+    }
+
+    private Doc WithDocAndTags(SyntaxNode node, Doc body, bool tags = false)
+    {
+        var parts = new List<Doc>();
+        if (node.ChildNode(SyntaxKind.DocComment) is { } doc)
+            parts.Add(DocCommentDoc(doc));
+        if (tags)
+        {
+            foreach (var tag in node.ChildNodes(SyntaxKind.TagApplication))
+                parts.Add(TagDoc(tag));
+        }
+        parts.Add(body);
+        return Doc.Join(Doc.Hardline, parts);
+    }
+
+    private static SyntaxToken Closing(SyntaxNode node) => node.ChildTokens(TokenKind.RBrace).LastOrDefault() ?? node.LastToken()!;
+
+    private Doc BuildTypeAlias(SyntaxNode t)
+    {
+        var header = T(PrivatePrefix(t) + "type " + NameOf(t) + ": " + TypeText(t.ChildNode(SyntaxKind.TypeReference)!));
+        var specs = new List<Doc>();
+        foreach (var spec in t.ChildNodes())
+        {
+            if (spec.Kind == SyntaxKind.CheckClause)
+                specs.Add(BuildCheckClause(spec));
+            else if (spec.Kind == SyntaxKind.VerifyBlock)
+                specs.Add(BuildVerifyBlock(spec));
+        }
+        var body = specs.Count == 0
+            ? header
+            : Doc.Concat(header, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, specs))));
+        return WithDocAndTags(t, body);
+    }
+
+    private Doc BuildShape(SyntaxNode s)
+    {
+        var header = T(PrivatePrefix(s) + "shape " + NameOf(s) + TypeParams(s) + TraitImpls(s));
+        var body = BracedMembers(header, SelfLine(s), ShapeMembers(s), Closing(s));
+        return WithDocAndTags(s, body, tags: true);
+    }
+
+    private Doc BuildEntity(SyntaxNode e)
+    {
+        var identity = e.ChildNode(SyntaxKind.IdentityClause) is { } clause
+            ? "(" + string.Join(", ", clause.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)) + ")"
+            : string.Empty;
+        var header = T(PrivatePrefix(e) + "entity " + NameOf(e) + TypeParams(e) + identity + TraitImpls(e));
+        var body = BracedMembers(header, SelfLine(e), ShapeMembers(e), Closing(e));
+        return WithDocAndTags(e, body, tags: true);
+    }
+
+    private List<MemberItem> ShapeMembers(SyntaxNode declaration)
+    {
+        var items = new List<MemberItem>();
+        foreach (var member in declaration.ChildNodes())
+        {
+            switch (member.Kind)
+            {
+                case SyntaxKind.FieldDeclaration:
+                    items.Add(Member(member, () => BuildField(member)));
+                    break;
+                case SyntaxKind.ImplementBlock:
+                    items.Add(Member(member, () => BuildImplementBlock(member)));
+                    break;
+                case SyntaxKind.CheckClause:
+                    items.Add(Member(member, () => BuildCheckClause(member)));
+                    break;
+                case SyntaxKind.TransitionsBlock:
+                    items.Add(Member(member, () => BuildTransitions(member)));
+                    break;
+                case SyntaxKind.ExampleBlock:
+                    items.Add(Member(member, () => BuildExample(member)));
+                    break;
+            }
+        }
+        return items;
+    }
+
+    private Doc BuildField(SyntaxNode f) =>
+        WithDocAndTags(f, T(NameOf(f) + ": " + TypeText(f.ChildNode(SyntaxKind.TypeReference)!)), tags: true);
+
+    private Doc BuildExample(SyntaxNode ex)
+    {
+        var type = ex.ChildNode(SyntaxKind.TypeReference) is { } t ? ": " + TypeText(t) : "";
+        var header = T("example " + NameOf(ex) + type);
+        var fields = ex.ChildNodes(SyntaxKind.FieldAssignment)
+            .Select(f => Member(f, () => BuildFieldAssignment(f)))
+            .ToList();
+        return WithDocAndTags(ex, BracedMembers(header, SelfLine(ex), fields, Closing(ex)));
+    }
+
+    private static Doc BuildImplementBlock(SyntaxNode b)
+    {
+        var header = T("implement " + NameOf(b));
+        var rows = b.ChildNodes(SyntaxKind.FieldAliasMapping)
+            .Select(m => (Doc)T(NameOf(m) + " = " + FieldPath(m.ChildNode(SyntaxKind.FieldPath)!)))
+            .ToList();
+        if (rows.Count == 0)
+            return Doc.Concat(header, T(" { }"));
+        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, rows)));
+        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+    }
+
+    private Doc BuildUnion(SyntaxNode u)
+    {
+        var cases = u.ChildNode(SyntaxKind.UnionTypeCases);
+        var typeCases = cases is null
+            ? ""
+            : "(" + string.Join(", ", cases.ChildNodes(SyntaxKind.TypeReference).Select(TypeText)) + ")";
+        var header = T(PrivatePrefix(u) + "union " + NameOf(u) + TypeParams(u) + typeCases);
+        var variants = u.ChildNodes(SyntaxKind.UnionVariant).ToList();
+        // A union of type cases alone has no brace (#1241, D8).
+        if (cases is not null && variants.Count == 0)
+            return WithDocAndTags(u, header);
+        var members = variants.Select(v => Member(v, () => BuildVariant(v))).ToList();
+        if (u.ChildNode(SyntaxKind.TransitionsBlock) is { } transitions)
+            members.Add(Member(transitions, () => BuildTransitions(transitions)));
+        return WithDocAndTags(u, BracedMembers(header, SelfLine(u), members, Closing(u)));
+    }
+
+    private Doc BuildEnum(SyntaxNode en)
+    {
+        var header = T(PrivatePrefix(en) + "enum " + NameOf(en));
+        var members = en.ChildNodes(SyntaxKind.EnumMember).Select(m => Member(m, () => BuildEnumMember(m))).ToList();
+        return WithDocAndTags(en, BracedMembers(header, SelfLine(en), members, Closing(en)));
+    }
+
+    private Doc BuildEnumMember(SyntaxNode m)
+    {
+        var text = NameOf(m);
+        if (m.ChildNode(SyntaxKind.EnumDiscriminant) is { } discriminant)
+            text += " = " + long.Parse(discriminant.ChildToken(TokenKind.IntegerLiteral)!.Value,
+                System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture)
+                .ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (m.ChildNode(SyntaxKind.EnumAlias) is { } alias)
+            text += " as " + Quote(alias.ChildToken(TokenKind.StringLiteral)!.Value.Normalize(NormalizationForm.FormC));
+        return WithDocAndTags(m, T(text));
+    }
+
+    private Doc BuildError(SyntaxNode e)
+    {
+        var header = T(PrivatePrefix(e) + "error " + NameOf(e));
+        var members = e.ChildNodes(SyntaxKind.UnionVariant).Select(v => Member(v, () => BuildVariant(v))).ToList();
+        return WithDocAndTags(e, BracedMembers(header, SelfLine(e), members, Closing(e)));
+    }
+
+    private Doc BuildVariant(SyntaxNode v)
+    {
+        var fields = v.ChildNode(SyntaxKind.VariantFieldList)?.ChildNodes(SyntaxKind.FieldDeclaration).ToList() ?? [];
+        var body = fields.Count == 0
+            ? T(NameOf(v))
+            : Doc.Concat(T(NameOf(v) + "("), Doc.Join(T(", "), fields.Select(BuildVariantField).ToList()), T(")"));
+        return WithDocAndTags(v, body);
+    }
+
+    private static Doc BuildVariantField(SyntaxNode f)
+    {
+        var sb = new StringBuilder();
+        foreach (var tag in f.ChildNodes(SyntaxKind.TagApplication))
+            sb.Append('@').Append(tag.ChildToken(TokenKind.TypeIdentifier)!.Value).Append(' ');
+        sb.Append(NameOf(f)).Append(": ").Append(TypeText(f.ChildNode(SyntaxKind.TypeReference)!));
+        return T(sb.ToString());
+    }
+
+    private Doc BuildTrait(SyntaxNode tr)
+    {
+        var header = T(PrivatePrefix(tr) + "trait " + NameOf(tr));
+        var members = tr.ChildNodes(SyntaxKind.FieldDeclaration).Select(f => Member(f, () => BuildField(f))).ToList();
+        return WithDocAndTags(tr, BracedMembers(header, SelfLine(tr), members, Closing(tr)));
+    }
+
+    private static Doc BuildTagDecl(SyntaxNode tag)
+    {
+        var sb = new StringBuilder("tag ").Append(NameOf(tag));
+        if (tag.ChildToken(TokenKind.Propagates) is not null)
+            sb.Append(" propagates");
+        if (tag.ChildToken(TokenKind.Blocks) is not null)
+        {
+            var blocked = tag.ChildTokens(TokenKind.TypeIdentifier).Skip(1).Select(t => t.Value);
+            sb.Append(" blocks [").Append(string.Join(", ", blocked)).Append(']');
+        }
+
+        var fields = tag.ChildNodes(SyntaxKind.FieldDeclaration)
+            .Select(f => (Doc)T(NameOf(f) + ": " + TypeText(f.ChildNode(SyntaxKind.TypeReference)!)))
+            .ToList();
+        if (fields.Count == 0)
+            return T(sb.ToString());
+
+        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, fields)));
+        return Doc.Concat(T(sb.ToString()), T(" {"), body, Doc.Hardline, T("}"));
+    }
+
+    private Doc BuildProjection(SyntaxNode p)
+    {
+        var types = p.ChildNodes(SyntaxKind.TypeReference).ToList();
+        var rejects = types.Count > 1 ? " rejects " + TypeText(types[1]) : "";
+        var header = T("projection " + NameOf(p) + " handles " + TypeText(types[0]) + rejects);
+
+        var entries = new List<MemberItem>();
+        foreach (var member in p.ChildNodes())
+        {
+            switch (member.Kind)
+            {
+                case SyntaxKind.ProjectionInit:
+                    entries.Add(Member(member, () => BuildInitBlock(member)));
+                    break;
+                case SyntaxKind.WhenHandler:
+                    entries.Add(Member(member, () => BuildWhenHandler(member)));
+                    break;
+                case SyntaxKind.VerifyBlock:
+                    entries.Add(Member(member, () => BuildVerifyBlock(member)));
+                    break;
+            }
+        }
+        return BracedMembers(header, SelfLine(p), entries, Closing(p), blankBetween: true);
+    }
+
+    private Doc BuildInitBlock(SyntaxNode init)
+    {
+        var fields = init.ChildNodes(SyntaxKind.FieldAssignment)
+            .Select(f => Member(f, () => Doc.Concat(BuildFieldAssignment(f), T(","))))
+            .ToList();
+        return BracedMembers(T("init"), SelfLine(init), fields, Closing(init));
+    }
+
+    private Doc BuildWhenHandler(SyntaxNode h)
+    {
+        var header = T("when " + NameOf(h) + "(" + h.ChildToken(TokenKind.Identifier)!.Value + ")");
+        return Doc.Concat(header, T(" "), BuildBlock(h.ChildNode(SyntaxKind.Block)!));
+    }
+
+    private static string TypeParams(SyntaxNode declaration) =>
+        declaration.ChildNode(SyntaxKind.TypeParameterList) is { } list
+            ? "<" + string.Join(", ", list.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)) + ">"
+            : string.Empty;
+
+    private static string TraitImpls(SyntaxNode declaration) =>
+        declaration.ChildNode(SyntaxKind.TraitList) is { } list
+            ? " : " + string.Join(", ", list.ChildNodes(SyntaxKind.TypeReference).Select(TypeText))
+            : string.Empty;
+
+    /// <summary>A type as the formatter writes it: dotted names, then its type arguments in angle
+    /// brackets.</summary>
+    private static string TypeText(SyntaxNode type)
+    {
+        var sb = new StringBuilder();
+        foreach (var child in type.Children)
+        {
+            switch (child)
+            {
+                case SyntaxNode { Kind: SyntaxKind.TypeArgumentList } args:
+                    sb.Append('<')
+                        .Append(string.Join(", ", args.ChildNodes(SyntaxKind.TypeReference).Select(TypeText)))
+                        .Append('>');
+                    break;
+                case SyntaxNode inner:
+                    sb.Append(TypeText(inner));
+                    break;
+                case SyntaxToken { Kind: TokenKind.Dot }:
+                    sb.Append('.');
+                    break;
+                case SyntaxToken { Kind: TokenKind.Newline }:
+                    break;
+                case SyntaxToken token:
+                    sb.Append(token.Value);
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static string FieldPath(SyntaxNode path) =>
+        string.Join(".", path.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value));
+}

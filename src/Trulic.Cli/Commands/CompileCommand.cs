@@ -305,13 +305,13 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             cancellationToken.ThrowIfCancellationRequested();
             var text = File.ReadAllText(path);
-            var (module, parseDiagnostics, lex) = TrulicParser.TryParseWithLex(text);
+            var (module, parseDiagnostics, tree) = TrulicParser.TryParseWithTree(text);
             sources.Add(new ParsedSource(path, module, parseDiagnostics));
             if (module is null)
                 continue;
 
             var relative = Path.GetRelativePath(displayRoot, path);
-            var formatted = Formatter.FormatParsed(text, lex, module, formatting);
+            var formatted = Formatter.Format(tree, formatting);
             if (formatted.Output is null)
             {
                 foreach (var d in formatted.Diagnostics)

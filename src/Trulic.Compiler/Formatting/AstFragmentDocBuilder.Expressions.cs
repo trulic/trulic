@@ -5,22 +5,14 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Formatting;
 
-internal sealed partial class DocBuilder
+internal sealed partial class AstFragmentDocBuilder
 {
-
     private Doc BuildBlock(Block block)
     {
-        var items = new List<MemberItem>();
-        foreach (var s in block.Statements)
-            items.Add(new MemberItem(s.Location.Line, s.Location.Line, () => BuildStatement(s, semicolon: true)));
+        var items = block.Statements.Select(s => BuildStatement(s, semicolon: true)).ToList();
         if (block.TrailingExpr is not null)
-        {
-            var trailing = block.TrailingExpr;
-            items.Add(new MemberItem(trailing.Location.Line, trailing.Location.Line,
-                () => Doc.Concat(Expr(trailing), T(";"))));
-        }
-        return BracedMembers(
-            Doc.Nil, block.Location.Line, items, block.End?.Line ?? block.Location.Line, spaceBeforeBrace: false);
+            items.Add(Doc.Concat(Expr(block.TrailingExpr), T(";")));
+        return BracedMembers(Doc.Nil, items, spaceBeforeBrace: false);
     }
 
     private Doc BuildStatement(AstNode node, bool semicolon)
@@ -135,10 +127,7 @@ internal sealed partial class DocBuilder
     private Doc BuildMatch(MatchExpr mt)
     {
         var header = Doc.Concat(T("match "), Expr(mt.Subject));
-        var arms = mt.Arms
-            .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildMatchArm(a)))
-            .ToList();
-        return BracedMembers(header, mt.Location.Line, arms, mt.End?.Line ?? mt.Location.Line);
+        return BracedMembers(header, mt.Arms.Select(BuildMatchArm).ToList());
     }
 
     private Doc BuildMatchArm(MatchArm arm)
@@ -155,10 +144,7 @@ internal sealed partial class DocBuilder
     {
         var inputs = string.Join(", ", tb.InputVars.Select(i => i is IdentifierExpr id ? id.Name : ""));
         var header = T("table (" + inputs + ")");
-        var rows = tb.Rows
-            .Select(r => new MemberItem(r.Location.Line, r.Location.Line, () => BuildTableRow(r)))
-            .ToList();
-        return BracedMembers(header, tb.Location.Line, rows, tb.End?.Line ?? tb.Location.Line);
+        return BracedMembers(header, tb.Rows.Select(BuildTableRow).ToList());
     }
 
     internal Doc BuildTableRow(TableRow row)
