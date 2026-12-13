@@ -86,6 +86,9 @@ internal static class AstSyntaxKinds
         [typeof(RoundedExpr)] = [SyntaxKind.RoundedExpression],
     };
 
+    /// <summary>The syntax kinds an Ast node of <paramref name="type"/> is written as.</summary>
+    public static IReadOnlyList<SyntaxKind> KindsOf(Type type) => Kinds.TryGetValue(type, out var kinds) ? kinds : [];
+
     public static bool Allows(AstNode node, SyntaxKind kind) =>
         Kinds.TryGetValue(node.GetType(), out var kinds) && Array.IndexOf(kinds, kind) >= 0
         // A signed number in a pattern, such as `-(1)`, is one literal whose syntax keeps the sign and the
