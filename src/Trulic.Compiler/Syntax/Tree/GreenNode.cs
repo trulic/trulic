@@ -6,6 +6,10 @@ namespace Trulic.Compiler.Syntax.Tree;
 internal abstract class GreenElement
 {
     public abstract int FullWidth { get; }
+
+    /// <summary>Appends the element's own text, trivia included unless the flags leave it out at the
+    /// element's two edges.</summary>
+    public abstract void WriteTo(System.Text.StringBuilder sb, bool leading, bool trailing);
 }
 
 internal readonly record struct GreenTrivia(SyntaxTriviaKind Kind, string Text);
@@ -44,6 +48,17 @@ internal sealed class GreenToken : GreenElement
 
     public override int FullWidth => LeadingWidth + Text.Length + TrailingWidth;
 
+    public override void WriteTo(System.Text.StringBuilder sb, bool leading, bool trailing)
+    {
+        if (leading)
+            foreach (var piece in Leading)
+                sb.Append(piece.Text);
+        sb.Append(Text);
+        if (trailing)
+            foreach (var piece in Trailing)
+                sb.Append(piece.Text);
+    }
+
     private static int Width(GreenTrivia[] trivia)
     {
         var width = 0;
@@ -70,4 +85,16 @@ internal sealed class GreenNode : GreenElement
     public GreenElement[] Children { get; }
 
     public override int FullWidth => _fullWidth;
+
+    public override void WriteTo(System.Text.StringBuilder sb, bool leading, bool trailing)
+    {
+        var first = 0;
+        while (first < Children.Length && Children[first].FullWidth == 0)
+            first++;
+        var last = Children.Length - 1;
+        while (last >= 0 && Children[last].FullWidth == 0)
+            last--;
+        for (var i = first; i <= last; i++)
+            Children[i].WriteTo(sb, leading || i > first, trailing || i < last);
+    }
 }

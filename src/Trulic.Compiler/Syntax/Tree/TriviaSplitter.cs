@@ -1,10 +1,13 @@
 namespace Trulic.Compiler.Syntax.Tree;
 
-/// <summary>Divides the text between tokens into trivia and gives each piece an owner. The piece before
-/// the first line break after a token trails that token; every other piece leads the next token. A
+/// <summary>Divides the text between tokens into trivia and gives each piece an owner. The pieces before
+/// the first line break after a token trail that token; every other piece leads the next token. A block
+/// comment that spans lines trails whole, and the pieces after it lead the next token. A
 /// <see cref="TokenKind.Newline"/> token already ends its line, so it trails nothing.</summary>
 internal static class TriviaSplitter
 {
+    private static readonly char[] LineBreaks = ['\r', '\n'];
+
     internal sealed record Pieces(GreenTrivia[]?[] Leading, GreenTrivia[]?[] Trailing);
 
     public static Pieces Split(IReadOnlyList<Token> tokens, string source)
@@ -22,7 +25,11 @@ internal static class TriviaSplitter
                 if (i > 0 && tokens[i - 1].Kind != TokenKind.Newline)
                 {
                     while (trailCount < pieces.Count && pieces[trailCount].Kind != SyntaxTriviaKind.EndOfLine)
-                        trailCount++;
+                    {
+                        if (pieces[trailCount++] is { Kind: SyntaxTriviaKind.BlockComment } comment
+                            && comment.Text.IndexOfAny(LineBreaks) >= 0)
+                            break;
+                    }
                 }
                 if (trailCount > 0)
                     trailing[i - 1] = pieces.GetRange(0, trailCount).ToArray();

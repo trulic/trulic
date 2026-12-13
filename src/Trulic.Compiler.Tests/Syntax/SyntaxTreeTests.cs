@@ -20,10 +20,30 @@ public class SyntaxTreeTests
         foreach (var (name, source) in Corpus())
         {
             var tree = SyntaxTree.Parse(source);
-            if (tree.Root.ToFullString() != source)
-                failures.Add(name);
+            if (Spelled(tree) != source)
+                failures.Add($"{name}: tokens and trivia");
+            else if (tree.Root.ToFullString() != source)
+                failures.Add($"{name}: root text");
+            else if (tree.Root.DescendantNodesAndSelf().FirstOrDefault(n => n.ToString() != source.Substring(n.Span.Start, n.Span.Length)) is { } node)
+                failures.Add($"{name}: {node.Kind} at {node.Location.Line}:{node.Location.Column}");
         }
         Assert.Empty(failures);
+    }
+
+    // The tree's own text, token by token, so a token that holds the wrong text fails even when its
+    // width is right.
+    private static string Spelled(SyntaxTree tree)
+    {
+        var sb = new StringBuilder();
+        foreach (var token in tree.Root.DescendantTokens())
+        {
+            foreach (var piece in token.LeadingTrivia)
+                sb.Append(piece.Text);
+            sb.Append(token.Text);
+            foreach (var piece in token.TrailingTrivia)
+                sb.Append(piece.Text);
+        }
+        return sb.ToString();
     }
 
     [Fact]
@@ -43,7 +63,7 @@ public class SyntaxTreeTests
                 foreach (var variant in new[] { deleted, cut })
                 {
                     cases++;
-                    if (SyntaxTree.Parse(variant).Root.ToFullString() != variant)
+                    if (Spelled(SyntaxTree.Parse(variant)) != variant)
                         failures.Add($"{name} @ token {i} ({token.Kind})");
                 }
             }
@@ -141,6 +161,40 @@ public class SyntaxTreeTests
         var semicolon = tokens.Single(t => t.Kind == TokenKind.Semicolon);
         Assert.Equal("Whitespace: |BlockComment:/* the input */", Trivia(semicolon.TrailingTrivia));
         Assert.Equal(SyntaxKind.ReturnStatement, semicolon.Parent!.Kind);
+    }
+
+    [Fact]
+    public void A_block_comment_across_lines_trails_whole_and_the_space_after_it_leads_the_next_token()
+    {
+        var tree = SyntaxTree.Parse("module M\npure F(): Integer {\n  return /* first\r\nsecond */  1;\n}\n");
+
+        var tokens = tree.Root.DescendantTokens().ToList();
+        var returnToken = tokens.Single(t => t.Kind == TokenKind.Return);
+        Assert.Equal(["Whitespace", "BlockComment"], returnToken.TrailingTrivia.Select(t => t.Kind.ToString()));
+        var one = tokens.Single(t => t.Kind == TokenKind.IntegerLiteral);
+        Assert.Equal("  ", Assert.Single(one.LeadingTrivia).Text);
+    }
+
+    [Fact]
+    public void A_signed_number_in_a_pattern_is_a_literal_pattern()
+    {
+        var tree = SyntaxTree.Parse("""
+            module M
+
+            pure F(n: Integer): Integer {
+              return match n {
+                -1 => 2,
+                _ => -1,
+              };
+            }
+            """.Replace("\r\n", "\n"));
+
+        var arm = tree.Root.DescendantNodes().First(n => n.Kind == SyntaxKind.MatchArm);
+        var pattern = arm.ChildNodes().First();
+        Assert.Equal(SyntaxKind.LiteralPattern, pattern.Kind);
+        Assert.Equal("-1", pattern.ToString());
+        Assert.Empty(pattern.ChildNodes());
+        Assert.Contains(tree.Root.DescendantNodes(), n => n.Kind == SyntaxKind.UnaryExpression && n.ToString() == "-1");
     }
 
     [Fact]

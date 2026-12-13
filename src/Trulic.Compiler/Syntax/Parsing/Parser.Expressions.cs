@@ -264,6 +264,8 @@ public sealed partial class Parser
                         location: loc,
                         length: 1);
                 }
+                _cst?.UnwrapLastClosed();
+                node.Retag(SyntaxKind.LiteralPattern);
                 return Spanned(new LiteralExpr(literal.Kind, "-" + literal.RawValue, loc));
             }
             return Spanned(new UnaryExpr(op.Value, operand, loc));

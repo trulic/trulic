@@ -35,11 +35,18 @@ public abstract class SyntaxElement
     /// <summary>Where <see cref="Span"/> ends, as a line and column.</summary>
     public SourceLocation EndLocation => Tree.GetLocation(Span.End);
 
-    /// <summary>The source text the element covers, trivia included.</summary>
-    public string ToFullString() => Tree.Text.Substring(Position, GreenElement.FullWidth);
+    /// <summary>The element's text, trivia included, built from the tokens and trivia the tree holds.</summary>
+    public string ToFullString() => Write(leading: true, trailing: true);
 
-    /// <summary>The source text of <see cref="Span"/>.</summary>
-    public override string ToString() => Tree.Text.Substring(Span.Start, Span.Length);
+    /// <summary>The text of <see cref="Span"/>, built from the tokens and trivia the tree holds.</summary>
+    public override string ToString() => Write(leading: false, trailing: false);
+
+    private string Write(bool leading, bool trailing)
+    {
+        var sb = new StringBuilder(GreenElement.FullWidth);
+        GreenElement.WriteTo(sb, leading, trailing);
+        return sb.ToString();
+    }
 }
 
 /// <summary>A construct as written: its kind and its children, tokens and nodes in source order. Printing

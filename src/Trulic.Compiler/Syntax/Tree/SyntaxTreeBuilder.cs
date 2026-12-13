@@ -54,6 +54,17 @@ internal sealed class SyntaxTreeBuilder
             _events[start] = Event.Start(kind);
     }
 
+    /// <summary>Removes the node closed last and keeps its children in its place: a sign folds into the
+    /// numeric literal pattern after it.</summary>
+    public void UnwrapLastClosed()
+    {
+        var start = StartOfLastClosed();
+        if (start < 0)
+            return;
+        _events.RemoveAt(_events.Count - 1);
+        _events.RemoveAt(start);
+    }
+
     /// <summary>Moves the start of the node closed last back to <paramref name="checkpoint"/>, so the
     /// elements recorded between the two join it: a declaration takes the doc comment and modifiers its
     /// caller parsed first.</summary>
