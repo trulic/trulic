@@ -676,7 +676,7 @@ public static class ParserEmitter
 
     private static string EmitEnum(EnumDecl decl, Registry registry)
     {
-        var name = EnumEmitter.SelfInBoundary(decl, registry.Session);
+        var name = EnumEmitter.SelfInBoundary(decl.Name, registry.Session);
         var available = string.Join(", ", decl.Members
             .SelectMany(m => m.Alias is null || string.Equals(m.Alias, m.Name, StringComparison.Ordinal)
                 ? new[] { m.Name }

@@ -48,6 +48,11 @@ internal sealed class CodeGenSession
         Core?.DeclarationsOf<T>().FirstOrDefault(declaration => string.Equals(declaration.Name, name, StringComparison.Ordinal))
         ?? throw new InvalidOperationException($"'{name}' has no core IR in the module being emitted");
 
+    /// <summary>The typed declaration <paramref name="name"/> of the module being emitted.</summary>
+    internal T Declared<T>(string name) where T : Hir.BoundDecl =>
+        Core?.Source.Declaration<T>(name)
+        ?? throw new InvalidOperationException($"'{name}' has no typed declaration in the module being emitted");
+
     /// <summary>Lowers <paramref name="module"/> to the core IR when the session has none yet.</summary>
     internal void Lower(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
     {
@@ -173,6 +178,10 @@ internal sealed class CommonEmitContext
 
         return HostTypeMapping.SpellType(typeRef, context, qualifyUserHead, Recurse, MapType);
     }
+
+    /// <summary>The C# spelling of a typed type reference: the type it binds to, else its written spelling.</summary>
+    internal string ResolveType(Hir.BoundTypeRef typeRef) =>
+        _typeAnalysis is not null && typeRef.Type is { } bound ? ResolveType(bound) : ResolveType(typeRef.Written);
 
     internal string ResolveTypeName(string name) => ResolveType(TypeRef.Simple(name));
 

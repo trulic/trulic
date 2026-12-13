@@ -201,12 +201,17 @@ public static class CommonEmitter
     }
 
     public static string EmitDocComment(
-        DocComment? doc, string indent = "", IReadOnlyDictionary<string, string>? crefs = null)
+        DocComment? doc, string indent = "", IReadOnlyDictionary<string, string>? crefs = null) =>
+        EmitDocText(doc?.Text, indent, crefs);
+
+    /// <summary>The XML doc comment of the doc text <paramref name="doc"/>; empty when there is none.</summary>
+    internal static string EmitDocText(
+        string? doc, string indent = "", IReadOnlyDictionary<string, string>? crefs = null)
     {
         if (doc is null) return "";
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}/// <summary>");
-        foreach (var line in XmlDocMarkdown.Render(doc.Text, crefs))
+        foreach (var line in XmlDocMarkdown.Render(doc, crefs))
             sb.AppendLine($"{indent}/// {line}");
         sb.AppendLine($"{indent}/// </summary>");
         return sb.ToString();

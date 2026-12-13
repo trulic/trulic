@@ -75,7 +75,10 @@ internal sealed record BoundErrorDecl(AstNode Syntax, string Name, Visibility Vi
     : BoundDecl(Syntax, Name, Visibility, Doc);
 
 internal sealed record BoundEnumDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundEnumMember> Members)
-    : BoundDecl(Syntax, Name, Visibility, Doc);
+    : BoundDecl(Syntax, Name, Visibility, Doc)
+{
+    public EnumDecl Written => (EnumDecl)Syntax;
+}
 
 internal sealed record BoundTypeAliasDecl(
     AstNode Syntax,
@@ -158,7 +161,14 @@ internal sealed record BoundParameter(AstNode Syntax, string Name, BoundTypeRef 
 
 internal sealed record BoundVariant(AstNode Syntax, string Name, ImmutableArray<BoundField> Fields, string? Doc) : BoundNode(Syntax);
 
-internal sealed record BoundEnumMember(AstNode Syntax, string Name, long Value, string? Alias, string? Doc) : BoundNode(Syntax);
+internal sealed record BoundEnumMember(AstNode Syntax, string Name, long Value, string? Alias, string? Doc) : BoundNode(Syntax)
+{
+    /// <summary>The value written after <c>=</c>, or null when the member takes the next value.</summary>
+    public long? Discriminant => ((EnumMember)Syntax).Discriminant;
+
+    /// <summary>The text the member reads and writes as: its alias, else its name.</summary>
+    public string WireString => Alias ?? Name;
+}
 
 internal sealed record BoundImplementation(AstNode Syntax, string Trait, ImmutableArray<(string TraitField, ImmutableArray<string> Source)> Mappings)
     : BoundNode(Syntax);

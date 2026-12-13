@@ -1,22 +1,23 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Writes an enum as a C# enum and its boundary companion on an <see cref="IndentedCodeWriter"/>. Its members,
-/// in order, come from the declaration's <see cref="CoreEnum"/>; docs, aliases and written discriminants from the syntax
-/// each member lowers.</summary>
+/// in order, come from the declaration's <see cref="CoreEnum"/>; docs, aliases and written discriminants from the typed
+/// member each one lowers from.</summary>
 public static class EnumEmitter
 {
     internal static readonly IReadOnlyCollection<string> EmittedMemberNames =
         ["Format", "TryParse", "Parse", "ParseDraft", "ParseAt"];
 
-    internal static string SelfInBoundary(EnumDecl decl, CodeGenSession? session = null) =>
-        EmittedMemberNames.Contains(decl.Name)
-            ? (session?.Expressions.QualifiedInEmittingModule(decl.Name) ?? decl.Name)
-            : decl.Name;
+    internal static string SelfInBoundary(string name, CodeGenSession? session = null) =>
+        EmittedMemberNames.Contains(name)
+            ? (session?.Expressions.QualifiedInEmittingModule(name) ?? name)
+            : name;
 
     public static string Emit(
         EnumDecl decl,
@@ -24,25 +25,25 @@ public static class EnumEmitter
         IReadOnlyDictionary<string, string>? docCrefs = null)
     {
         if (decl is null) throw new System.ArgumentNullException(nameof(decl));
-        return Emit(decl, parserRegistry, docCrefs, CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]));
+        var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
+        return Emit(session.Declared<BoundEnumDecl>(decl.Name), parserRegistry, docCrefs, session);
     }
 
     internal static string Emit(
-        EnumDecl decl,
+        BoundEnumDecl decl,
         ParserEmitter.Registry? parserRegistry,
         IReadOnlyDictionary<string, string>? docCrefs,
         CodeGenSession session)
     {
-        if (decl is null) throw new System.ArgumentNullException(nameof(decl));
         var members = MembersOf(session.CoreDeclaration<CoreEnum>(decl.Name), decl);
 
         var writer = new IndentedCodeWriter();
-        writer.WriteRendered(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
+        writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         using (writer.Block($"{decl.Visibility.CSharpAccessibility()} enum {decl.Name}"))
         {
             foreach (var member in members)
             {
-                writer.WriteRendered(CommonEmitter.EmitDocComment(member.Doc, writer.CurrentIndent, docCrefs));
+                writer.WriteRendered(CommonEmitter.EmitDocText(member.Doc, writer.CurrentIndent, docCrefs));
                 if (member.Alias is not null)
                     writer.WriteLine($"[{EmittedTypeNames.TrulicEnumAliasAttribute}({Quote(member.Alias)})]");
                 writer.WriteLine(member.Discriminant is { } discriminant
@@ -65,17 +66,18 @@ public static class EnumEmitter
             if (parserRegistry is not null)
             {
                 writer.WriteLine();
-                writer.WriteRendered(ParserEmitter.EmitMembers(decl, parserRegistry) ?? string.Empty);
+                // The parser emitter still reads the written enum (#1651).
+                writer.WriteRendered(ParserEmitter.EmitMembers(decl.Written, parserRegistry) ?? string.Empty);
             }
         }
         return writer.ToString();
     }
 
     /// <summary>The written members of <paramref name="decl"/>, each paired with the member it lowers to.</summary>
-    private static IReadOnlyList<EnumMember> MembersOf(CoreEnum core, EnumDecl decl)
+    private static System.Collections.Immutable.ImmutableArray<BoundEnumMember> MembersOf(CoreEnum core, BoundEnumDecl decl)
     {
-        if (core.Members.Length != decl.Members.Count)
-            throw new System.InvalidOperationException($"'{decl.Name}' declares {decl.Members.Count} members and lowers {core.Members.Length}");
+        if (core.Members.Length != decl.Members.Length)
+            throw new System.InvalidOperationException($"'{decl.Name}' declares {decl.Members.Length} members and lowers {core.Members.Length}");
         for (var i = 0; i < core.Members.Length; i++)
             if (!string.Equals(core.Members[i].Name, decl.Members[i].Name, System.StringComparison.Ordinal))
                 throw new System.InvalidOperationException($"the member '{decl.Members[i].Name}' of '{decl.Name}' lowers to '{core.Members[i].Name}'");
@@ -84,9 +86,9 @@ public static class EnumEmitter
 
     private static string Quote(string s) => "\"" + CSharpSpelling.EscapeStringLiteral(s) + "\"";
 
-    private static void WriteFormat(IndentedCodeWriter writer, EnumDecl decl, IReadOnlyList<EnumMember> members, CodeGenSession session)
+    private static void WriteFormat(IndentedCodeWriter writer, BoundEnumDecl decl, System.Collections.Immutable.ImmutableArray<BoundEnumMember> members, CodeGenSession session)
     {
-        var self = SelfInBoundary(decl, session);
+        var self = SelfInBoundary(decl.Name, session);
         writer.WriteLine("/// <summary>The wire string of <paramref name=\"value\"/>: its declared alias, else its member name.</summary>");
         writer.WriteLine($"public static string Format({self} value) => value switch");
         using (writer.Block(closingSuffix: ";"))
@@ -99,9 +101,9 @@ public static class EnumEmitter
         }
     }
 
-    private static void WriteTryParse(IndentedCodeWriter writer, EnumDecl decl, IReadOnlyList<EnumMember> members, CodeGenSession session)
+    private static void WriteTryParse(IndentedCodeWriter writer, BoundEnumDecl decl, System.Collections.Immutable.ImmutableArray<BoundEnumMember> members, CodeGenSession session)
     {
-        var self = SelfInBoundary(decl, session);
+        var self = SelfInBoundary(decl.Name, session);
         writer.WriteLine("/// <summary>The member whose name or alias is <paramref name=\"text\"/>, or <c>None</c>.</summary>");
         writer.WriteLine($"public static {EmittedTypeNames.Option}<{self}> TryParse(string text) => text switch");
         using (writer.Block(closingSuffix: ";"))

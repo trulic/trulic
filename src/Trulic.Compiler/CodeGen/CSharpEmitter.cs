@@ -347,7 +347,7 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        foreach (var decl in module.Declarations.OfType<TraitDecl>())
+        foreach (var decl in prepared.Hir.DeclarationsOf<Hir.BoundTraitDecl>())
         {
             var body = TraitEmitter.Emit(decl, docCrefs, session);
             yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
@@ -391,7 +391,7 @@ public static class CSharpEmitter
         }
 
         // Emit enums (#353): a C# enum plus its Boundary companion.
-        foreach (var decl in enums)
+        foreach (var decl in prepared.Hir.DeclarationsOf<Hir.BoundEnumDecl>())
             yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry, docCrefs, session)));
 
         var injected = ExternContracts.InjectedErrors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
@@ -499,7 +499,7 @@ public static class CSharpEmitter
         }
 
         // Emit tags as attribute classes
-        foreach (var decl in tags)
+        foreach (var decl in prepared.Hir.DeclarationsOf<Hir.BoundTagDecl>())
         {
             var body = TagEmitter.Emit(decl, session);
             yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
