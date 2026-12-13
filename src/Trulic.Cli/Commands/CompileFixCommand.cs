@@ -154,7 +154,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         for (var i = 0; i < guardModules.Length; i++)
         {
             var rewrites = guards.PreconditionRewrites?[i] ?? [];
-            var result = IfRejectRewriter.Rewrite(letMatches[i].Output, guardModules[i], rewrites, options);
+            var result = IfRejectRewriter.Rewrite(letMatches[i].Output, rewrites, options);
             if (result.Output is null)
             {
                 var path = systemPaths[i];

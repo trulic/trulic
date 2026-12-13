@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// The formatter's public surface at the edges the snapshot corpus cannot
 /// reach: the failure results, the argument guards, and the node-level entry
 /// points that accept a SYNTHESIZED tree (#440). <c>FormatExpression</c> and
-/// <c>FormatParsed</c> take any <see cref="AstNode"/> a caller builds — the
+/// <c>FormatVerifyRow</c> take any <see cref="AstNode"/> a caller builds — the
 /// <c>if</c>-reject rewrite (#209) hands over an extracted condition — so the
 /// builder's fallback arms are reachable API behaviour, not dead code, and
 /// what they print is pinned here rather than assumed.
@@ -55,26 +55,19 @@ public class FormatterFacadeTests
     [Fact]
     public void NullArguments_AreRejected()
     {
-        var lex = Lexer.Tokenize("module M\n");
-        var module = TrulicParser.Parse("module M\n");
-
         Assert.Throws<ArgumentNullException>(() => Formatter.Format((string)null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.Format((Trulic.Compiler.Syntax.Tree.SyntaxTree)null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.FormatOrThrow(null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.FormatExpression(null!));
-        Assert.Throws<ArgumentNullException>(() => Formatter.FormatParsed(null!, lex, module));
-        Assert.Throws<ArgumentNullException>(() => Formatter.FormatParsed("module M\n", null!, module));
-        Assert.Throws<ArgumentNullException>(() => Formatter.FormatParsed("module M\n", lex, null!));
     }
 
     [Fact]
-    public void FormatParsed_ReusesTheSuppliedTree_WithoutReparsing()
+    public void FormatOfATree_UsesTheSuppliedTree_WithoutReparsing()
     {
         var source = "module M\ntrait A { X: Integer }\n";
-        var lex = Lexer.Tokenize(source);
-        var module = TrulicParser.Parse(source);
+        var (_, _, tree) = TrulicParser.TryParseWithTree(source);
 
-        var result = Formatter.FormatParsed(source, lex, module, new FormattingOptions(100, IndentStyle.Spaces2));
+        var result = Formatter.Format(tree, new FormattingOptions(100, IndentStyle.Spaces2));
 
         Assert.Equal("module M\n\ntrait A {\n  X: Integer\n}\n", result.Output, StringComparer.Ordinal);
         Assert.Empty(result.Diagnostics);
@@ -121,21 +114,6 @@ public class FormatterFacadeTests
         Assert.Equal("/* unsupported expr: Block */", Formatter.FormatExpression(block), StringComparer.Ordinal);
     }
 
-    [Fact]
-    public void UnsupportedDeclarationNode_RendersAsANamedMarker()
-    {
-        var stray = new ImportDecl("Stray.Path", null, Array.Empty<string>(), Origin);
-        var module = new ModuleDecl(
-            "M", Array.Empty<ImportDecl>(), new AstNode[] { stray }, null, Origin);
-
-        var result = Formatter.FormatParsed("module M\n", Lexer.Tokenize("module M\n"), module);
-
-        Assert.Equal(
-            "module M\n\n/* unsupported declaration: ImportDecl */\n",
-            result.Output,
-            StringComparer.Ordinal);
-    }
-
     /// <summary>
     /// A colon-bound item whose predicate is not a comparison cannot be
     /// factored, and the parser never builds one. The builder declines to the
@@ -156,21 +134,7 @@ public class FormatterFacadeTests
             new AstNode[] { new LiteralExpr(LiteralKind.Integer, "1", Origin) },
             new VerifyExpectation(null, new[] { item }, null, null, null, Origin),
             Origin);
-        var function = new FunctionDecl(
-            FunctionKind.Pure, "F", Array.Empty<ParamDecl>(), new TypeRef("Integer", Array.Empty<TypeRef>(), Origin),
-            null, Array.Empty<string>(), Array.Empty<CheckClause>(),
-            new[] { new VerifyBlock("v", new[] { assertion }, Array.Empty<string>(), Origin) },
-            null, null, Array.Empty<string>(), Origin);
-        var module = new ModuleDecl(
-            "M", Array.Empty<ImportDecl>(), new AstNode[] { function }, null, Origin);
-
-        var result = Formatter.FormatParsed("module M\n", Lexer.Tokenize("module M\n"), module,
-            new FormattingOptions(100, IndentStyle.Spaces2));
-
-        Assert.Equal(
-            "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { opaque }\n  }\n",
-            result.Output,
-            StringComparer.Ordinal);
+        Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow(assertion), StringComparer.Ordinal);
 
         // The reason the bare form is the safe decline, measured on real
         // source: it keeps the expression a predicate, and the colon form does

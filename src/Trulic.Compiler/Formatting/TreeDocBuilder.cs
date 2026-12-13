@@ -19,6 +19,9 @@ internal sealed partial class TreeDocBuilder
     // The next token whose leading trivia no member has taken.
     private int _leadingCursor;
 
+    // When set, the span outside of which no trailing comment is taken.
+    private SourceSpan? _within;
+
     public TreeDocBuilder(SyntaxTree tree)
     {
         _tree = tree;
@@ -38,10 +41,21 @@ internal sealed partial class TreeDocBuilder
         }
     }
 
-    /// <summary>The comments of the tree that the built doc does not hold, in source order.</summary>
-    public IEnumerable<SyntaxTrivia> MissingComments() =>
+    /// <summary>The comments of the tree (or of <paramref name="within"/>) that the built doc does not
+    /// hold, in source order.</summary>
+    public IEnumerable<SyntaxTrivia> MissingComments(SourceSpan? within = null) =>
         _tokens.SelectMany(t => t.LeadingTrivia.Concat(t.TrailingTrivia))
-            .Where(piece => piece.IsComment && !_emitted.Contains(piece.Position));
+            .Where(piece => piece.IsComment && !_emitted.Contains(piece.Position)
+                && (within is not { } span || span.Contains(piece.Position)));
+
+    /// <summary>The doc of the verify block <paramref name="block"/> alone, one level in. It takes the
+    /// comments between the first and the last token of the block, and no comment outside them.</summary>
+    public Doc BuildVerifyBlockAlone(SyntaxNode block)
+    {
+        _within = block.Span;
+        _leadingCursor = IndexOf(First(block)) + 1;
+        return Doc.Indent(BuildVerifyBlock(block));
+    }
 
     private static Doc T(string s) => Doc.Text(s);
 
@@ -213,7 +227,8 @@ internal sealed partial class TreeDocBuilder
         List<Doc>? found = null;
         foreach (var piece in onLine)
         {
-            if (_emitted.Contains(piece.Position) || !span.Contains(piece.Position))
+            if (_emitted.Contains(piece.Position) || !span.Contains(piece.Position)
+                || _within is { } within && !within.Contains(piece.Position))
                 continue;
             (found ??= new List<Doc>()).Add(Comment(piece));
         }

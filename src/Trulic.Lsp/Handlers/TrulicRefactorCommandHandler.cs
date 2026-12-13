@@ -73,7 +73,7 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         var source = analyzed.Source;
         var options = _workspace.ProjectConfig?.Formatting ?? Trulic.Compiler.Formatting.FormattingOptions.Default;
         var rewrites = analyzed.Rewrites.Where(rewrite => rewrite.Guard.Location.Line == guardLine).ToList();
-        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, analyzed.Module, rewrites, options);
+        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, rewrites, options);
 
         if (plan.Edits is null)
         {

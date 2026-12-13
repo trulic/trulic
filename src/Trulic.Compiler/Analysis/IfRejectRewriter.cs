@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -33,8 +34,8 @@ public static class IfRejectRewriter
         return ApplyPlan(source, PlanEdits(source, options, onlyGuardLine, scopeModules));
     }
 
-    internal static RewriteResult Rewrite(string source, ModuleDecl module, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options) =>
-        ApplyPlan(source, PlanEdits(source, module, rewrites, options));
+    internal static RewriteResult Rewrite(string source, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options) =>
+        ApplyPlan(source, PlanEdits(source, rewrites, options));
 
     private static RewriteResult ApplyPlan(string source, EditResult plan)
     {
@@ -51,13 +52,9 @@ public static class IfRejectRewriter
         if (source == null) throw new ArgumentNullException(nameof(source));
         options ??= FormattingOptions.Default;
 
-        var lex = Lexer.Tokenize(source);
-        if (lex.Diagnostics.Count > 0)
-            return new EditResult(null, 0, lex.Diagnostics, false);
-
-        var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
-        if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
-            return new EditResult(null, 0, parseDiagnostics, false);
+        var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(source);
+        if (module is null)
+            return new EditResult(null, 0, diagnostics, false);
 
         var rewrites = IfRejectPreconditionAnalyzer.Collect(module, scopeModules)
             .Where(f => f.Rewrite is not null)
@@ -65,22 +62,66 @@ public static class IfRejectRewriter
             .Where(r => onlyGuardLine is null || r.Guard.Location.Line == onlyGuardLine)
             .ToList();
 
-        return PlanEdits(source, module, rewrites, options, lex);
+        return PlanEdits(source, rewrites, options, tree);
     }
 
     internal static EditResult PlanEdits(
-        string source, ModuleDecl module, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options, LexResult? lex = null)
+        string source, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options, SyntaxTree? tree = null)
     {
         if (rewrites.Count == 0)
             return new EditResult(Array.Empty<SourceEdit>(), 0, Array.Empty<Diagnostic>(), false);
-        lex ??= Lexer.Tokenize(source);
+        tree ??= SyntaxTree.Parse(source);
 
         // Preferred path: surgical, comment-safe minimal edits.
-        if (TryPlanMinimal(source, lex, rewrites, options, out var edits))
+        if (TryPlanMinimal(source, tree, rewrites, options, out var edits))
             return new EditResult(edits, rewrites.Count, Array.Empty<Diagnostic>(), false);
 
-        var rewritten = ApplyAll(module, rewrites);
-        var formatted = Formatter.FormatParsed(source, lex, rewritten, options);
+        return PlanReformat(source, tree, rewrites, options);
+    }
+
+    /// <summary>
+    /// Removes the guard statements from the text and adds the check clauses after the function's last
+    /// check (or before its first block), then formats the edited text. The plan has no edits when a comment
+    /// is in a removed statement or when the formatter refuses the edited text.
+    /// </summary>
+    private static EditResult PlanReformat(
+        string source, SyntaxTree tree, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options)
+    {
+        var statements = tree.Root.DescendantNodes().Where(n => n.Parent?.Kind == SyntaxKind.Block).ToList();
+        var newline = DetectNewline(source);
+        var textEdits = new List<(int Start, int End, string Text)>();
+        foreach (var group in GroupByFunction(rewrites))
+        {
+            SyntaxNode? function = null;
+            foreach (var removed in group.Rewrites.SelectMany(r => r.StatementsToRemove).Distinct())
+            {
+                if (statements.FirstOrDefault(s => s.Location == removed.Location) is not { } statement)
+                    return new EditResult(null, 0, Array.Empty<Diagnostic>(), false);
+                if (CommentInside(statement) is { } comment)
+                    return new EditResult(null, 0, new[]
+                    {
+                        new Diagnostic(
+                            DiagnosticCodes.FormatterWouldDropComment,
+                            $"Rewrite would drop a comment ('{comment.Text.Trim()}'); refusing to write lossy output.",
+                            DiagnosticSeverity.Error,
+                            tree.GetLocation(comment.Position)),
+                    }, false);
+                textEdits.Add((statement.Span.Start, statement.Span.End, string.Empty));
+                function ??= Ancestor(statement, SyntaxKind.FunctionDeclaration);
+            }
+            if (function is null || CheckAnchor(function) is not { } anchor)
+                return new EditResult(null, 0, Array.Empty<Diagnostic>(), false);
+            var checks = string.Concat(group.Rewrites.Select(r => newline + RenderCheckLine(r.NewCheck, options)));
+            textEdits.Add((anchor.FullSpan.End, anchor.FullSpan.End, checks));
+        }
+
+        var edited = new System.Text.StringBuilder(source);
+        foreach (var (start, end, text) in textEdits.OrderByDescending(e => e.Start).ThenByDescending(e => e.End))
+        {
+            edited.Remove(start, end - start);
+            edited.Insert(start, text);
+        }
+        var formatted = Formatter.Format(edited.ToString(), options);
         if (formatted.Output is null)
             return new EditResult(null, 0, formatted.Diagnostics, false); // comment-drop guard
 
@@ -88,23 +129,61 @@ public static class IfRejectRewriter
         return new EditResult(new[] { whole }, rewrites.Count, formatted.Diagnostics, true);
     }
 
+    /// <summary>A comment between the first and the last token of <paramref name="node"/>, or null.</summary>
+    private static SyntaxTrivia? CommentInside(SyntaxNode node)
+    {
+        var tokens = node.DescendantTokens().ToList();
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var trivia = (i > 0 ? tokens[i].LeadingTrivia : Array.Empty<SyntaxTrivia>())
+                .Concat(i < tokens.Count - 1 ? tokens[i].TrailingTrivia : Array.Empty<SyntaxTrivia>());
+            if (trivia.FirstOrDefault(t => t.IsComment) is { } comment)
+                return comment;
+        }
+        return null;
+    }
+
+    private static SyntaxNode? Ancestor(SyntaxNode node, SyntaxKind kind)
+    {
+        for (var current = node.Parent; current is not null; current = current.Parent)
+            if (current.Kind == kind)
+                return current;
+        return null;
+    }
+
+    /// <summary>The token after which a new check clause goes: the last token of the function's last check,
+    /// else the last token before its first verify block, forall block or body.</summary>
+    private static SyntaxToken? CheckAnchor(SyntaxNode function)
+    {
+        if (function.ChildNodes(SyntaxKind.CheckClause).LastOrDefault() is { } lastCheck)
+            return lastCheck.LastToken();
+        var first = function.ChildNodes().FirstOrDefault(n =>
+            n.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock or SyntaxKind.Block);
+        if (first?.FirstToken() is not { } firstToken)
+            return null;
+        return function.DescendantTokens()
+            .TakeWhile(t => t.Span.Start < firstToken.Span.Start)
+            .LastOrDefault(t => t.Kind != TokenKind.Newline);
+    }
+
     private static bool TryPlanMinimal(
-        string source, LexResult lex, IReadOnlyList<PreconditionRewrite> rewrites,
+        string source, SyntaxTree tree, IReadOnlyList<PreconditionRewrite> rewrites,
         FormattingOptions options, out IReadOnlyList<SourceEdit> edits)
     {
         edits = Array.Empty<SourceEdit>();
         var lines = SplitLines(source);
 
         var commentLines = new HashSet<int>();
-        foreach (var t in lex.Trivia)
+        foreach (var token in tree.Root.DescendantTokens())
         {
-            if (t.Kind is not (TriviaKind.LineComment or TriviaKind.BlockComment))
-                continue;
-            var lastLine = t.Kind == TriviaKind.BlockComment
-                ? t.Line + t.Value.Replace("\r\n", "\n").Replace('\r', '\n').Count(c => c == '\n')
-                : t.Line;
-            for (var line = t.Line; line <= lastLine; line++)
-                commentLines.Add(line);
+            foreach (var t in token.LeadingTrivia.Concat(token.TrailingTrivia))
+            {
+                if (!t.IsComment)
+                    continue;
+                var lastLine = tree.GetLocation(t.Span.End - 1).Line;
+                for (var line = tree.GetLocation(t.Position).Line; line <= lastLine; line++)
+                    commentLines.Add(line);
+            }
         }
 
         var planned = new List<SourceEdit>();
@@ -289,42 +368,5 @@ public static class IfRejectRewriter
             return sourceLength;
         var offset = lineStarts[line - 1] + (column - 1);
         return Math.Min(Math.Max(offset, 0), sourceLength);
-    }
-
-    private static ModuleDecl ApplyAll(ModuleDecl module, IReadOnlyList<PreconditionRewrite> rewrites)
-    {
-        var byFunction = GroupByFunction(rewrites).ToList();
-
-        var newDeclarations = module.Declarations
-            .Select(d =>
-            {
-                if (d is FunctionDecl f)
-                {
-                    var bucket = byFunction.FirstOrDefault(b => ReferenceEquals(b.Function, f));
-                    if (bucket is not null)
-                        return ApplyToFunction(f, bucket.Rewrites);
-                }
-                return d;
-            })
-            .ToList();
-
-        return module with { Declarations = newDeclarations };
-    }
-
-    private static FunctionDecl ApplyToFunction(FunctionDecl func, IReadOnlyList<PreconditionRewrite> rewrites)
-    {
-        var removed = rewrites.SelectMany(r => r.StatementsToRemove).ToList();
-
-        var newStatements = func.Body!.Statements
-            .Where(s => !removed.Any(r => ReferenceEquals(r, s)))
-            .ToList();
-
-        var newChecks = func.Checks.Concat(rewrites.Select(r => r.NewCheck)).ToList();
-
-        return func with
-        {
-            Checks = newChecks,
-            Body = func.Body with { Statements = newStatements },
-        };
     }
 }

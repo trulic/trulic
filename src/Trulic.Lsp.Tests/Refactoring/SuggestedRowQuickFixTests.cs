@@ -356,11 +356,21 @@ public class SuggestedRowQuickFixTests
         var expected = "module M\n" + header + "verify \"" + title + "\" {\n        (3) == 1\n        " + suggestedRow + "\n    }" + trivia + body + "\n";
         Assert.Equal(expected, actual);
         Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(actual).Diagnostics);
+        // Without its comments, each text formats to the same module.
         static string? Canonical(string text)
         {
-            var lex = Trulic.Compiler.Syntax.Lexer.Tokenize(text) with { Trivia = [] };
-            return Trulic.Compiler.Formatting.Formatter.FormatParsed(text, lex, Trulic.Compiler.Syntax.TrulicParser.Parse(text)).Output;
+            var bare = new System.Text.StringBuilder();
+            foreach (var token in Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(text).Root.DescendantTokens())
+            {
+                foreach (var piece in token.LeadingTrivia)
+                    bare.Append(piece.IsComment ? " " : piece.Text);
+                bare.Append(token.Text);
+                foreach (var piece in token.TrailingTrivia)
+                    bare.Append(piece.IsComment ? " " : piece.Text);
+            }
+            return Trulic.Compiler.Formatting.Formatter.Format(bare.ToString()).Output;
         }
+        Assert.NotNull(Canonical(actual));
         Assert.Equal(Canonical(shared), Canonical(actual));
     }
 

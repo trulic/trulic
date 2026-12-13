@@ -170,21 +170,27 @@ public static class RowSuggestion
         ArgumentNullException.ThrowIfNull(module);
         if (Only(module, function) is not { } fn) return null;
         if (Plan(source, fn, rows, options) is { } insertion) return (source, insertion, false);
-        var lex = Lexer.Tokenize(source);
-        var (parsedModule, diagnostics) = Compiler.Syntax.Parsing.Parser.ParseModule(lex.Tokens);
-        if (parsedModule is null || lex.Diagnostics.Count > 0 || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) return null;
-        // A local block replacement must not import trivia from outside its source span.
-        var block = BlocksOf(fn) is { Count: > 0 } blocks ? blocks[0] : null;
-        lex = lex with { Trivia = block?.End is { } end
-            ? lex.Trivia.Where(t => (t.Line > block.Location.Line || t.Line == block.Location.Line && t.Column >= block.Location.Column)
-                && (t.Line < end.Line || t.Line == end.Line && t.Column < end.Column)).ToArray()
-            : [] };
-        if (Compiler.Formatting.Formatter.FormatParsed(source, lex, parsedModule, options).Output is { } formatted
+        // The caller keeps the text outside the verify block: with a block, format only the block.
+        if ((BlocksOf(fn) is { Count: > 0 } blocks ? WithFormattedBlock(source, blocks[0], options)
+                : Compiler.Formatting.Formatter.Format(source, options).Output) is { } formatted
             && TrulicParser.TryParse(formatted).Module is { } reformatted
             && Only(reformatted, function) is { } again
             && Plan(formatted, again, rows, options) is { } planned)
             return (formatted, planned, true);
         return null;
+    }
+
+    /// <summary><paramref name="source"/> with the text of <paramref name="block"/> formatted; null when the
+    /// formatter cannot write the block with each of its comments.</summary>
+    private static string? WithFormattedBlock(string source, VerifyBlock block, Compiler.Formatting.FormattingOptions? options)
+    {
+        var tree = Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var node = tree.Root.DescendantNodes().FirstOrDefault(n => n.Kind == Compiler.Syntax.Tree.SyntaxKind.VerifyBlock
+            && n.Location == block.Location);
+        if (node is null || Compiler.Formatting.Formatter.FormatVerifyBlock(tree, node, options) is not { } text)
+            return null;
+        var newline = Compiler.Formatting.Formatter.DetectNewline(source);
+        return source[..node.Span.Start] + (newline == "\n" ? text : text.Replace("\n", newline)) + source[node.Span.End..];
     }
 
     private static IEnumerable<FunctionDecl> RowOwners(ModuleDecl module) =>
