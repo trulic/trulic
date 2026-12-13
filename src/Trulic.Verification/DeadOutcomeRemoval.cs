@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 
@@ -149,46 +150,54 @@ public static class DeadOutcomeRemoval
         var key = finding.Key;
         var sites = DecisionSites.Of(fn);
         var at = new SourceLocation(key.Line, key.Column);
+        var tree = SyntaxTree.Parse(source);
         switch (key.Kind)
         {
             case BranchSiteKind.Check when sites.Checks.TryGetValue(at, out var check):
-                if (ConditionLeaf(source, check, key.OutcomeId) is { } checkLeaf) return checkLeaf;
+                if (ConditionLeaf(tree, check, key.OutcomeId) is { } checkLeaf) return checkLeaf;
                 if (key.OutcomeId == 0 && CannotFail(check)
                     && GuardLeaves.Of(check).Count == 1
-                    && fn.Checks.FirstOrDefault(c => c.Condition.Location == at) is { End: { } checkEnd } clause)
-                    return new Removal(clause.Location, checkEnd, "");
+                    && fn.Checks.FirstOrDefault(c => c.Condition.Location == at) is { } clause
+                    && tree.FindNode(clause.Location, kind: SyntaxKind.CheckClause) is { } clauseNode)
+                    return Remove(tree, clauseNode.Span, "");
                 return null;
             case BranchSiteKind.Condition when sites.Conditions.TryGetValue(at, out var condition):
-                return ConditionLeaf(source, condition, key.OutcomeId);
+                return ConditionLeaf(tree, condition, key.OutcomeId);
             case BranchSiteKind.If when sites.Ifs.TryGetValue(at, out var node) && node is IfStatement ifs:
             {
                 var live = key.OutcomeId == 1 ? ifs.ElseBlock : ifs.ThenBlock;
                 if (key.OutcomeId == 0 && ifs.ElseBlock is null) return null; // the code after the `if`
-                if (ifs.End is not { } ifEnd) return null;
+                if (tree.FindNode(ifs.Location, kind: SyntaxKind.IfStatement) is not { } ifNode) return null;
                 var conditionStays = !CannotFail(ifs.Condition);
                 if (live is not null && EndsItsBlock(fn.Body!, ifs))
-                    return !conditionStays && Inside(live) is var (from, to)
-                        ? new Removal(ifs.Location, ifEnd,
-                            IsShortLink(fn.Body!, ifs) && !live.IsElseIf ? "{" + Slice(source, from, to) + "}"
-                                : Dedent(Slice(source, from, to).Trim(), live, ifs))
+                    return !conditionStays && Inside(tree, ifNode, live) is { } inside
+                        ? Remove(tree, ifNode.Span,
+                            IsShortLink(fn.Body!, ifs) && !live.IsElseIf ? "{" + Text(tree, inside) + "}"
+                                : Dedent(Text(tree, inside).Trim(), tree, ifNode, live))
                         : null;
-                if (key.OutcomeId == 0 && ifs.ThenBlock.End is { } thenEnd)
-                    return new Removal(thenEnd, ifEnd, "");
+                if (key.OutcomeId == 0 && ifNode.ChildNode(SyntaxKind.Block) is { } thenBlock)
+                    return Remove(tree, new SourceSpan(thenBlock.Span.End, ifNode.Span.End - thenBlock.Span.End), "");
                 if (key.OutcomeId == 1 && ifs.ElseBlock is null && !conditionStays)
-                    return new Removal(ifs.Location, ifEnd, IsShortLink(fn.Body!, ifs) ? "{}" : "");
+                    return Remove(tree, ifNode.Span, IsShortLink(fn.Body!, ifs) ? "{}" : "");
                 return null;
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(at, out var match)
                 && key.OutcomeId < match.Arms.Count
-                && match.Arms[key.OutcomeId] is { End: { } armEnd } arm
-                && (arm.Guard is null || CannotFail(arm.Guard)):
-                return new Removal(arm.Location, armEnd, "");
+                && match.Arms[key.OutcomeId] is { } arm
+                && (arm.Guard is null || CannotFail(arm.Guard))
+                && tree.FindNode(arm.Location, kind: SyntaxKind.MatchArm) is { } armNode:
+                return Remove(tree, armNode.Span, "");
             default:
                 return null;
         }
     }
 
-    private static Removal? ConditionLeaf(string source, AstNode root, int outcome)
+    private static Removal Remove(SyntaxTree tree, SourceSpan span, string text) =>
+        new(tree.GetLocation(span.Start), tree.GetLocation(span.End), text);
+
+    private static string Text(SyntaxTree tree, SourceSpan span) => tree.Text.Substring(span.Start, span.Length);
+
+    private static Removal? ConditionLeaf(SyntaxTree tree, AstNode root, int outcome)
     {
         var leaves = GuardLeaves.Of(root);
         if (outcome / 2 >= leaves.Count) return null;
@@ -204,42 +213,21 @@ public static class DeadOutcomeRemoval
                 var value = outcome % 2 == 0;
                 if ((binary.Operator == "&&") != value) return null;
                 var other = ReferenceEquals(binary.Left, leaf) ? binary.Right : binary.Left;
-                return BalancedExpressionSpan(source, binary) is { } span && BalancedExpressionSpan(source, other) is { } kept
-                    ? new Removal(span.From, span.To, "(" + Slice(source, kept.From, kept.To) + ")") : null;
+                return Covering(tree, binary) is { } span && Covering(tree, other) is { } kept
+                    ? Remove(tree, span.Span, "(" + kept + ")") : null;
             }
             return Parent(binary.Left) ?? Parent(binary.Right);
         }
     }
 
-    private static (SourceLocation From, SourceLocation To)? BalancedExpressionSpan(string source, AstNode node)
+    /// <summary>The innermost node whose text holds the text of <paramref name="node"/>, so the parentheses of
+    /// a parenthesized operand stay with it.</summary>
+    private static SyntaxNode? Covering(SyntaxTree tree, AstNode node)
     {
         if (node.End is not { } end) return null;
-        var tokens = Lexer.Tokenize(source).Tokens.Where(t => t.Kind is not (TokenKind.Newline or TokenKind.Eof)).ToArray();
-        var pairs = new Dictionary<int, int>();
-        var opened = new Stack<int>();
-        for (var i = 0; i < tokens.Length; i++)
-        {
-            if (tokens[i].Kind == TokenKind.LParen) opened.Push(i);
-            else if (tokens[i].Kind == TokenKind.RParen)
-            {
-                if (opened.Count == 0) return null;
-                var from = opened.Pop();
-                pairs[from] = i;
-                pairs[i] = from;
-            }
-        }
-        if (opened.Count != 0) return null;
-        var first = Array.FindIndex(tokens, t => t.Line == node.Location.Line && t.Column == node.Location.Column);
-        var after = Array.FindIndex(tokens, t => t.Line > end.Line || t.Line == end.Line && t.Column >= end.Column);
-        var last = after < 0 ? tokens.Length - 1 : after - 1;
-        if (first < 0 || last < first) return null;
-        for (var i = first; i <= last; i++)
-        {
-            if (!pairs.TryGetValue(i, out var matching)) continue;
-            if (matching < first) { first = matching; i = first - 1; }
-            else if (matching > last) last = matching;
-        }
-        return (new SourceLocation(tokens[first].Line, tokens[first].Column), new SourceLocation(tokens[last].EndLine, tokens[last].EndColumn));
+        var start = tree.GetOffset(node.Location);
+        var stop = tree.GetOffset(end);
+        return start < 0 || stop < start ? null : tree.FindCoveringNode(new SourceSpan(start, stop - start));
     }
 
     internal static bool CannotFail(AstNode condition) => condition switch
@@ -252,26 +240,39 @@ public static class DeadOutcomeRemoval
         _ => false,
     };
 
-    private static string Dedent(string text, Block live, IfStatement ifs)
+    /// <summary><paramref name="text"/> with each line after the first moved left by the columns between the
+    /// <c>if</c> and the first statement of <paramref name="live"/>, when that statement starts a line.</summary>
+    private static string Dedent(string text, SyntaxTree tree, SyntaxNode ifNode, Block live)
     {
-        var first = live.Statements.Count > 0 ? live.Statements[0].Location
-            : live.TrailingExpr?.Location;
-        if (first is not { } at || at.Line == live.Location.Line) return text;
-        var shift = at.Column - ifs.Location.Column;
+        var first = live.Statements.Count > 0 ? live.Statements[0].Location : live.TrailingExpr?.Location;
+        if (first is not { } at || tree.FindNode(at) is not { } statement
+            || tree.FindNode(live.Location) is not { } block
+            || statement.Location.Line == block.Location.Line) return text;
+        var shift = statement.Location.Column - ifNode.Location.Column;
         if (shift <= 0) return text;
         var pad = new string(' ', shift);
-        var lines = text.Split('\n');
-        for (var i = 1; i < lines.Length; i++)
-            if (lines[i].StartsWith(pad, StringComparison.Ordinal))
-                lines[i] = lines[i][shift..];
-        return string.Join('\n', lines);
+        var lines = new LineMap(text);
+        var changes = new List<TextChange>();
+        for (var line = 2; line <= lines.LineCount; line++)
+        {
+            var start = lines.LineStart(line);
+            if (string.CompareOrdinal(text, start, pad, 0, shift) == 0)
+                changes.Add(new TextChange(new SourceSpan(start, shift), ""));
+        }
+        return TextChange.Apply(text, changes);
     }
 
-    private static (SourceLocation From, SourceLocation To)? Inside(Block block) =>
-        block.IsElseIf ? (block.Location, block.End!)
-        : block.End is { } end && end.Column > 1
-            ? (new SourceLocation(block.Location.Line, block.Location.Column + 1), new SourceLocation(end.Line, end.Column - 1))
-            : null;
+    /// <summary>The text between the braces of the live block, or the whole <c>else if</c> statement.</summary>
+    private static SourceSpan? Inside(SyntaxTree tree, SyntaxNode ifNode, Block block)
+    {
+        if (block.IsElseIf)
+            return ifNode.ChildNode(SyntaxKind.ElseClause)?.ChildNode(SyntaxKind.IfStatement)?.Span;
+        if (tree.FindNode(block.Location, kind: SyntaxKind.Block) is not { } node
+            || node.FirstToken() is not { Kind: TokenKind.LBrace } open
+            || node.LastToken() is not { Kind: TokenKind.RBrace } close)
+            return null;
+        return new SourceSpan(open.Span.End, close.Span.Start - open.Span.End);
+    }
 
     private static bool IsShortLink(AstNode node, IfStatement ifs) =>
         node is Block { IsElseIf: true, Statements: [var inner] } && ReferenceEquals(inner, ifs)
@@ -284,31 +285,13 @@ public static class DeadOutcomeRemoval
         return AstWalk.Children(node).Any(child => EndsItsBlock(child, ifs));
     }
 
-    private static int Offset(string source, SourceLocation at)
-    {
-        var line = 1;
-        var i = 0;
-        while (line < at.Line && i < source.Length)
-        {
-            if (source[i] == '\n') line++;
-            i++;
-        }
-        return Math.Min(source.Length, i + at.Column - 1);
-    }
-
-    private static string Slice(string source, SourceLocation from, SourceLocation to)
-    {
-        var start = Offset(source, from);
-        var end = Offset(source, to);
-        return end > start ? source[start..end] : "";
-    }
-
     public static string Apply(string source, Removal edit)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(edit);
-        var start = Offset(source, edit.Start);
-        var end = Offset(source, edit.End);
-        return source[..start] + edit.Text + source[end..];
+        var lines = new LineMap(source);
+        var start = lines.GetOffset(edit.Start);
+        var end = lines.GetOffset(edit.End);
+        return TextChange.Apply(source, [new TextChange(new SourceSpan(start, end - start), edit.Text)]);
     }
 }

@@ -88,7 +88,9 @@ public sealed class SyntaxTree
 
     /// <summary>The node that an <c>Ast/</c> record at <paramref name="start"/> was parsed from: the
     /// outermost node whose first token starts at <paramref name="start"/>, of <paramref name="kind"/> when
-    /// given, and ending at <paramref name="end"/> when given. Null when no node matches. This is the one
+    /// given, and ending at <paramref name="end"/> when given. A declaration or a verify block starts at its
+    /// doc comment, so with no such node, a node of <paramref name="kind"/> that holds the token at
+    /// <paramref name="start"/> as its own child matches too. Null when no node matches. This is the one
     /// bridge from an <c>Ast/</c> location to the tree; it goes when the <c>Ast/</c> records go.</summary>
     public SyntaxNode? FindNode(SourceLocation start, SourceLocation? end = null, SyntaxKind? kind = null)
     {
@@ -107,10 +109,22 @@ public sealed class SyntaxTree
             if ((kind is null || node.Kind == kind) && (end is null || node.Span.End == endOffset))
                 found = node;
         }
+        if (found is null && kind is not null && token.Parent is { } parent && parent.Kind == kind
+            && (end is null || parent.Span.End == endOffset))
+            found = parent;
         return found;
     }
 
-    internal SyntaxToken[] Tokens => _tokens ??= Root.DescendantTokens().ToArray();
+    /// <summary>The innermost node whose <see cref="SyntaxElement.Span"/> holds <paramref name="span"/>.</summary>
+    public SyntaxNode FindCoveringNode(SourceSpan span)
+    {
+        var node = FindToken(span.Start).Parent ?? Root;
+        while (node.Parent is not null && (node.Span.Start > span.Start || node.Span.End < span.End))
+            node = node.Parent;
+        return node;
+    }
+
+    internal SyntaxToken[] Tokens =>_tokens ??= Root.DescendantTokens().ToArray();
 
     /// <summary>The index of <paramref name="token"/> in <see cref="Tokens"/>.</summary>
     internal int IndexOf(SyntaxToken token)

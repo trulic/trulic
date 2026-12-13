@@ -64,7 +64,7 @@ public class ObligationCodeLensProviderTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         var module = workspace.GetDocumentModule(Uri)!;
-        return ObligationCodeLensProvider.GetCodeLenses(module, workspace.GetAllModules(), source, workspace.GetTokens(Uri));
+        return ObligationCodeLensProvider.GetCodeLenses(module, workspace.GetAllModules(), source);
     }
 
     [Fact]

@@ -301,7 +301,7 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
         if (_workspace.GetDocumentContent(uri) is { } source)
         {
             lspLenses.AddRange(ObligationCodeLensProvider.GetCodeLenses(
-                module, _workspace.GetAllModules(), source, _workspace.GetTokens(uri),
+                module, _workspace.GetAllModules(), source,
                 coordinator?.MeasuredObligationsForFile(uri, module, _workspace.GetAllModules)).Select(l => new CodeLens
             {
                 Range = At(l.Line, l.Column),

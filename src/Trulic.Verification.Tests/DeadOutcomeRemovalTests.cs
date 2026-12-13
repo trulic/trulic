@@ -240,6 +240,60 @@ public sealed class DeadOutcomeRemovalTests
         Assert.Equal(Formatted(output), output);
     }
 
+    /// <summary>The removal finds the dead branch and the live lines through the syntax tree, so it lifts
+    /// them at the right place for each line break the lexer reads, and keeps that line break.</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public void Plan_LiftsAMultiLineLiveSide_AtEachLineBreak(string lineBreak)
+    {
+        var source = """
+            module Test.Dead
+
+            pure Sign(n: Integer): Integer
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 4
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                } else {
+                    if (n >= 0) {
+                        let m = n * 2;
+                        return m - n;
+                    } else {
+                        return 0;
+                    }
+                }
+            }
+
+            """.ReplaceLineEndings(lineBreak);
+        var finding = Assert.Single(DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings);
+
+        var output = DeadOutcomeRemoval.Apply(source, DeadOutcomeRemoval.Plan(source, finding)!);
+
+        Assert.Equal("""
+            module Test.Dead
+
+            pure Sign(n: Integer): Integer
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 4
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                } else {
+                    let m = n * 2;
+                    return m - n;
+                }
+            }
+
+            """.ReplaceLineEndings(lineBreak), output);
+    }
+
     [Fact]
     public void DeadThenWithoutElse_RemovesTheStatement()
     {
