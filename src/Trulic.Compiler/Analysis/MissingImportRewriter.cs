@@ -33,7 +33,17 @@ public static class MissingImportRewriter
         var (module, parseDiagnostics, tree) = TrulicParser.TryParseWithTree(source);
         if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return [];
+        return Plan(tree, module, missing);
+    }
 
+    /// <summary>The insertions that import <paramref name="missing"/>, planned on <paramref name="tree"/>, the
+    /// parsed source of <paramref name="module"/>. A caller that plans more than one import for the same
+    /// source parses it once and gives each plan the same tree.</summary>
+    public static IReadOnlyList<TextChange> Plan(SyntaxTree tree, ModuleDecl module, IEnumerable<MissingImport> missing)
+    {
+        if (tree is null) throw new ArgumentNullException(nameof(tree));
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (missing is null) throw new ArgumentNullException(nameof(missing));
         var insertions = new List<TextChange>();
         var lines = new List<string>();
         foreach (var target in missing.GroupBy(m => m.Module, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -58,10 +68,14 @@ public static class MissingImportRewriter
             : tree.Root.DescendantNodes().FirstOrDefault(n => n.Kind == SyntaxKind.ModuleHeader);
         if (lines.Count > 0 && after is not null)
         {
-            // The new lines go after a comment on the line of the header or the last import.
+            // The new lines go after the comments on the line of the header or the last import. When code
+            // follows on this line, the last new line ends before it.
             var newline = tree.Lines.LineBreak;
-            var text = (module.Imports.Count > 0 ? "" : newline) + string.Join(newline, lines);
-            insertions.Add(TextChange.Insert(SyntaxEdits.LineEnd(after), newline + text));
+            var text = newline + (module.Imports.Count > 0 ? "" : newline) + string.Join(newline, lines);
+            var end = SyntaxEdits.LineEnd(after);
+            insertions.Add(after.LastToken()?.NextToken() is { Kind: not (TokenKind.Newline or TokenKind.Eof) } code
+                ? new TextChange(new SourceSpan(end, code.Span.Start - end), text + newline)
+                : TextChange.Insert(end, text));
         }
         return insertions;
     }

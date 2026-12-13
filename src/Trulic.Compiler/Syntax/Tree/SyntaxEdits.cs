@@ -102,17 +102,28 @@ public static class SyntaxEdits
             : TextChange.Insert(LineEnd(anchor), lineBreak + indent + text);
     }
 
-    /// <summary>The offset where the line that <paramref name="anchor"/> ends on stops: after the anchor
-    /// and each comment after it on this line, before the line break. Text inserted here with a leading
-    /// line break leaves each of these comments on the anchor's line.</summary>
+    /// <summary>The offset after <paramref name="anchor"/> and the run of comments after it: before the
+    /// line break, or before the next token when code follows on the line. A block comment that spans lines
+    /// does not end the run, so the offset never comes between two comments that share a line. Text inserted
+    /// here with a leading line break leaves each of these comments on the anchor's line.</summary>
     public static int LineEnd(SyntaxElement anchor)
     {
         var last = LastToken(anchor) ?? throw new ArgumentException("The anchor has no token.", nameof(anchor));
+        var next = last.NextToken();
         // The line break, or with no line break the end-of-file token, can own comments after the anchor's
         // own trailing trivia.
-        return last.NextToken() is { Kind: TokenKind.Newline or TokenKind.Eof } next
-            ? next.Span.Start
-            : last.FullSpan.End;
+        if (next is { Kind: TokenKind.Newline or TokenKind.Eof })
+            return next.Span.Start;
+        // The next token on the line can own comments too: its leading trivia up to a line break.
+        var end = last.FullSpan.End;
+        foreach (var trivia in next?.LeadingTrivia ?? [])
+        {
+            if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
+                break;
+            if (trivia.IsComment)
+                end = trivia.Span.End;
+        }
+        return end;
     }
 
     /// <summary>The first comment that overlaps <c>[start, end)</c>, or null.</summary>

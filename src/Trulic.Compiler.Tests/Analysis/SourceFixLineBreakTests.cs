@@ -79,6 +79,18 @@ public class SourceFixLineBreakTests
         Assert.Equal(expected + body, result[2].Output);
     }
 
+    [Fact]
+    public void A_new_import_line_keeps_a_comment_run_together_and_ends_before_the_code()
+    {
+        const string declaring = "module R.C\n\nshape Line {\n  Price: Decimal\n}\n";
+        const string code = "pure Uses(l: Line): Decimal { return l.Price; }\n";
+
+        var result = MissingImportRewriter.Rewrite([declaring, "module R.E /* block\n*/ /* keep */ " + code]);
+
+        Assert.Equal(1, result[1].Applied);
+        Assert.Equal("module R.E /* block\n*/ /* keep */\n\nimport R.C { Line }\n" + code, result[1].Output);
+    }
+
     [Theory]
     [MemberData(nameof(LineBreaks))]
     public void A_pascal_case_value_is_renamed_where_it_is_written(string lineBreak)

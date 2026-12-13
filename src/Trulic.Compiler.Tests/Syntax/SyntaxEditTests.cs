@@ -239,4 +239,16 @@ public class SyntaxEditTests
 
         Assert.Equal(expected, Edit(tree, SyntaxEdits.InsertLineAfter(header, "import N")));
     }
+
+    [Theory]
+    [InlineData("module M /* a\n*/ /* b */ pure F(): Integer { return 1; }", "/* b */")]
+    [InlineData("module M /* a */ // b\npure F(): Integer { return 1; }", "// b")]
+    [InlineData("module M /* a\n*/ /* b */", "/* b */")]
+    public void The_line_end_comes_after_each_comment_of_a_run(string source, string lastComment)
+    {
+        var tree = SyntaxTree.Parse(source);
+        var header = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.ModuleHeader);
+
+        Assert.Equal(source.IndexOf(lastComment, StringComparison.Ordinal) + lastComment.Length, SyntaxEdits.LineEnd(header));
+    }
 }

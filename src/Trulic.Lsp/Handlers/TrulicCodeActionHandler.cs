@@ -306,17 +306,19 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (wanted.Count == 0) yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
-        LineMap? lines = null;
+        // One parse for the request: each import is planned on the same tree.
+        var (module, parseDiagnostics, tree) = Trulic.Compiler.Syntax.TrulicParser.TryParseWithTree(source);
+        if (module is null || parseDiagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)) yield break;
         foreach (var group in wanted)
         {
             var import = group.Key;
-            var insertions = MissingImportRewriter.Plan(source, [import]);
+            var insertions = MissingImportRewriter.Plan(tree, module, [import]);
             if (insertions.Count == 0) continue;
             var joinsAList = !insertions[0].NewText.Contains("import ", StringComparison.Ordinal);
             yield return QuickFix(uri,
                 joinsAList ? $"Add `{import.Name}` to the import of `{import.Module}`" : $"Add `import {import.Module} {{ {import.Name} }}`",
                 group.Select(d => d.Diagnostic),
-                insertions.Select(insertion => LspTextEdits.From(lines ??= new LineMap(source), insertion)).ToList(),
+                insertions.Select(insertion => LspTextEdits.From(tree.Lines, insertion)).ToList(),
                 isPreferred: true);
         }
     }
