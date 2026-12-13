@@ -75,7 +75,7 @@ internal static class OptionPresence
 
     internal static Diagnostic UnwrapRefused(string wrapper, AstNode receiver, SourceLocation location)
     {
-        var spelled = Formatter.FormatExpression(receiver);
+        var spelled = Formatter.FormatExpression(AstFragmentText.Expression(receiver));
         var message = wrapper != "Option"
             ? $"`{spelled}.Value` throws when `{spelled}` holds an error. A `Result` has no `.Value`; pass it on whole."
             : $"`{spelled}.Value` throws when `{spelled}` is `None`, and no guard rules that out here. "

@@ -26,7 +26,7 @@ public static partial class DocSystemBuilder
             {
                 var hidden = table.InputVars.Select(column => disclosure.Reads(column, [])).ToArray();
                 return new DocRule.Table(
-                    [.. table.InputVars.Select(column => (DocValue)new DocValue.Shown(Formatter.FormatExpression(column), null))],
+                    [.. table.InputVars.Select(column => (DocValue)new DocValue.Shown(Expression(column), null))],
                     [.. table.Rows.Select((row, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
@@ -48,18 +48,18 @@ public static partial class DocSystemBuilder
                         return new DocRuleCase(
                             pattern,
                             arm.Guard is null ? null : disclosure.Value(arm.Guard, bound, Expression),
-                            disclosure.Result(arm.Body, bound, Formatter.FormatArmBody),
+                            disclosure.Result(arm.Body, bound, node => Formatter.FormatArmBody(AstFragmentText.ArmBody(node))),
                             Outcome(target, match.Location, BranchSiteKind.Match, ordinal));
                     })]);
             }
             case null:
-                return new DocRule.Source(disclosure.Result(body, [], node => Formatter.FormatBlock((Block)node)));
+                return new DocRule.Source(disclosure.Result(body, [], node => Formatter.FormatBlock(AstFragmentText.Block((Block)node))));
             default:
                 return new DocRule.Formula(disclosure.Result(returned, [], Expression));
         }
     }
 
-    private static string Expression(AstNode node) => Formatter.FormatExpression(node);
+    private static string Expression(AstNode node) => Formatter.FormatExpression(AstFragmentText.Expression(node));
 
     private static DocOutcomeId Outcome(string target, SourceLocation site, BranchSiteKind kind, int ordinal) =>
         new(target, site.Line, site.Column, kind, ordinal);
@@ -161,15 +161,17 @@ public static partial class DocSystemBuilder
         public DocValue Pattern(AstNode pattern, bool hidden, HashSet<string> bound)
         {
             if (pattern is IdentifierExpr { Name: "_" })
-                return Shown(pattern, Formatter.FormatPattern);
+                return Shown(pattern, Pattern);
             if (hidden)
             {
                 bound.UnionWith(_hir.Pattern(pattern)?.Binders.Select(binder => binder.Name) ?? []);
                 return new DocValue.Redacted();
             }
             bound.UnionWith(Binders(pattern));
-            return Shown(pattern, Formatter.FormatPattern);
+            return Shown(pattern, Pattern);
         }
+
+        private static string Pattern(AstNode pattern) => Formatter.FormatPattern(AstFragmentText.Pattern(pattern));
 
         public DocValue Result(AstNode node, HashSet<string> bound, Func<AstNode, string> format) =>
             _result ? new DocValue.Redacted() : Value(node, bound, format);

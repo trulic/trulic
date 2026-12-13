@@ -310,7 +310,7 @@ public static class IfRejectPreconditionAnalyzer
         Rewrite: null);
 
     private static string RenderCheck(AstNode condition, AstNode error) =>
-        $"{Formatter.FormatExpression(condition)} rejects {Formatter.FormatExpression(error)}";
+        $"{Formatter.FormatExpression(AstFragmentText.Expression(condition))} rejects {Formatter.FormatExpression(AstFragmentText.Expression(error))}";
 
     private static bool TrySingleReject(Block block, out RejectStatement reject)
     {

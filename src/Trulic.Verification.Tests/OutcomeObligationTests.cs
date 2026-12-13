@@ -25,6 +25,14 @@ public sealed class OutcomeObligationTests : IDisposable
         from taken in new[] { false, true }
         select new object[] { condition, role, taken };
 
+    // Each condition as a message quotes it: laid out from column 0, four spaces a level.
+    private static readonly System.Collections.Generic.Dictionary<string, string> Printed = new(StringComparer.Ordinal)
+    {
+        ["if (value) { true } else { false }"] = "if (value) { true } else { false }",
+        ["match value { true => true\n false => false }"] = "match value {\n    true => true\n    false => false\n}",
+        ["table (value) { (true) => true\n (false) => false }"] = "table (value) {\n    (true) => true\n    (false) => false\n}",
+    };
+
     [Theory]
     [MemberData(nameof(StructuralRoleCases))]
     public void StructuralExpressionOutcome_UsesSemanticKindMessage(string condition, string role, bool taken)
@@ -48,7 +56,7 @@ public sealed class OutcomeObligationTests : IDisposable
             _ => ((Compiler.Ast.BinaryExpr)run.Modules.Single().Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!.Statements.OfType<Compiler.Ast.IfStatement>().Single().Condition).Left,
         };
         Assert.Equal(expression.Location, outcome.Diagnostic.Location);
-        Assert.Equal($"Gate: the {(taken ? "false" : "true")} side of {role.ToLowerInvariant()} `{Compiler.Formatting.Formatter.FormatExpression(expression)}` (line {expression.Location.Line}) is reached by no verify row", outcome.Diagnostic.Message);
+        Assert.Equal($"Gate: the {(taken ? "false" : "true")} side of {role.ToLowerInvariant()} `{Printed[condition]}` (line {expression.Location.Line}) is reached by no verify row", outcome.Diagnostic.Message);
         Assert.Equal(coverage.SelectMany(owner => owner.Outcomes).Count(o => !o.MeetsObligation && o.Evidence != CoverageEvidence.Dead), findings.Count);
     }
 
@@ -107,6 +115,33 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Equal("{\"summary\":\"Rejections 1/1\",\"happyPaths\":0,\"requiredHappyPaths\":0,\"rejections\":[\"Fault.Bad\"],\"missing\":[]}",
             System.Text.Json.JsonSerializer.Serialize(emitted));
 
+    }
+
+    [Fact]
+    public void ATypeAliasRow_IsQuotedWithItsBareInput_LaidOutAsTheFormatterLaysItOut()
+    {
+        var run = Run("""
+            module Test.AliasQuote
+            error Fault { Bad }
+            private pure Boundary(n: Integer): Boolean { return n > 0; }
+            type Positive: Integer
+              check Boundary(value) rejects Fault.Bad
+              verify "boundary" {
+                (match true {
+                  true => 1
+                  false => 2
+                }) == 1
+                (0) rejects Fault.Bad
+              }
+            """);
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            new[]
+            {
+                "Boundary(1) → True (via Positive \"boundary\": match true {\n    true => 1\n    false => 2\n} == 1)",
+                "Boundary(0) → False (via Positive \"boundary\": 0 rejects Fault.Bad)",
+            },
+            CallerRows.DocCredit(run)["Test.AliasQuote.Boundary"].Quotes);
     }
 
     [Fact]

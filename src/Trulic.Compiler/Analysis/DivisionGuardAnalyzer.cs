@@ -134,7 +134,7 @@ public static class DivisionGuardAnalyzer
 
     private static void Report(AstNode divisor, List<Diagnostic> diagnostics)
     {
-        var rendered = Formatter.FormatExpression(divisor);
+        var rendered = Formatter.FormatExpression(AstFragmentText.Expression(divisor));
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionByZeroNotGuarded,
             $"divisor `{rendered}` is not guaranteed to be non-zero, so this division can throw at runtime",

@@ -1,4 +1,5 @@
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Formatting;
@@ -287,7 +288,9 @@ internal sealed partial class TreeDocBuilder
         return BracedMembers(header, LineOf(mt), arms, Closing(mt));
     }
 
-    private Doc BuildMatchArm(SyntaxNode arm)
+    /// <summary>The doc of a match arm; with <paramref name="elideBlock"/>, a block body shows as
+    /// <c>{ … }</c>.</summary>
+    private Doc BuildMatchArm(SyntaxNode arm, bool elideBlock = false)
     {
         var nodes = arm.ChildNodes().ToList();
         var head = BuildPattern(nodes[0]);
@@ -295,9 +298,9 @@ internal sealed partial class TreeDocBuilder
             ? Doc.Concat(T(" when "), Expr(g.ChildNodes().Single()))
             : Doc.Nil;
         var body = nodes[nodes.Count - 1];
-        var bodyDoc = body.Kind == SyntaxKind.Block
-            ? Doc.Concat(T(" "), BuildBlock(body))
-            : Doc.Concat(T(" "), BuildStatement(body, semicolon: false));
+        var bodyDoc = body.Kind != SyntaxKind.Block ? Doc.Concat(T(" "), BuildStatement(body, semicolon: false))
+            : elideBlock ? T(" { … }")
+            : Doc.Concat(T(" "), BuildBlock(body));
         return Doc.Concat(head, guard, T(" =>"), bodyDoc);
     }
 
@@ -356,7 +359,7 @@ internal sealed partial class TreeDocBuilder
                 return false;
             case SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern
                 or SyntaxKind.QualifiedNameExpression or SyntaxKind.CasePattern:
-                return IsQualified(operand) ? false : !ReadsAsAPlainOrTypeName(NameText(operand));
+                return IsQualified(operand) ? false : !(operand.FirstToken() is { } first && Parser.ReadsAsAName(first.Kind));
             case SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression or SyntaxKind.RecordPattern:
             case SyntaxKind.ItExpression:
                 return false;
@@ -461,34 +464,20 @@ internal sealed partial class TreeDocBuilder
     private static bool IsQualified(SyntaxNode name) => name.ChildTokens().Count(t => t.Kind != TokenKind.Dot) > 1
         || name.ChildNode(SyntaxKind.TypeArgumentList) is not null;
 
+    // The lexer already read the name's first token, so its kind decides; no name is lexed again.
+    private static bool StartsAQualifiedName(SyntaxNode name) =>
+        name.FirstToken() is { } first && Parser.StartsAQualifiedName(first.Kind);
+
     private static bool AbsorbsAFollowingDot(SyntaxNode node)
     {
         node = Unwrap(node);
         return node.Kind switch
         {
             SyntaxKind.QualifiedNameExpression => true,
-            SyntaxKind.CasePattern => IsQualified(node) || StartsAQualifiedName(NameText(node)),
-            SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern => StartsAQualifiedName(NameText(node)),
+            SyntaxKind.CasePattern => IsQualified(node) || StartsAQualifiedName(node),
+            SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern => StartsAQualifiedName(node),
             _ => false,
         };
-    }
-
-    private static bool StartsAQualifiedName(string name) =>
-        name.Length > 0
-        && !char.IsLower(name[0]) && name[0] != '_'
-        && FirstTokenKind(name) is TokenKind.TypeIdentifier or TokenKind.Option
-            or TokenKind.Result or TokenKind.List or TokenKind.Map;
-
-    private static bool ReadsAsAPlainOrTypeName(string name) =>
-        FirstTokenKind(name) is TokenKind.Identifier or TokenKind.TypeIdentifier
-            or TokenKind.Option or TokenKind.Result or TokenKind.List or TokenKind.Map;
-
-    private static TokenKind FirstTokenKind(string name)
-    {
-        var lexed = Lexer.Tokenize(name);
-        return lexed.Diagnostics.Count == 0 && lexed.Tokens.Count > 0
-            ? lexed.Tokens[0].Kind
-            : TokenKind.Eof;
     }
 
     private static int Prec(SyntaxNode node)

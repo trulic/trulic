@@ -77,35 +77,60 @@ public static class Formatter
         return result.Output;
     }
 
-    public static string FormatExpression(Ast.AstNode expr, FormattingOptions? options = null)
+    /// <summary>The canonical layout of the expression <paramref name="text"/>, from column 0, by the rules
+    /// that lay out a module. Text that does not parse as one expression comes back as it is.</summary>
+    public static string FormatExpression(string text, FormattingOptions? options = null) =>
+        FormatFragment(FragmentKind.Expression, text, options);
+
+    /// <summary>The canonical layout of the match or table pattern <paramref name="text"/>.</summary>
+    internal static string FormatPattern(string text) => FormatFragment(FragmentKind.Pattern, text);
+
+    /// <summary>The canonical layout of the block <paramref name="text"/>, braces included.</summary>
+    internal static string FormatBlock(string text) => FormatFragment(FragmentKind.Block, text);
+
+    /// <summary>The canonical layout of the match arm body <paramref name="text"/>: a block, or a statement
+    /// without its semicolon.</summary>
+    internal static string FormatArmBody(string text) => FormatFragment(FragmentKind.ArmBody, text);
+
+    /// <summary>The match arm <paramref name="text"/> on one line, with a block body shown as
+    /// <c>{ … }</c>.</summary>
+    public static string FormatMatchArm(string text) => FormatFragment(FragmentKind.MatchArm, text, OneLine);
+
+    /// <summary>The table row <paramref name="text"/> on one line.</summary>
+    public static string FormatTableRow(string text) => FormatFragment(FragmentKind.TableRow, text, OneLine);
+
+    /// <summary>The verify row <paramref name="text"/> of a verify block of <paramref name="owner"/>, on one
+    /// line.</summary>
+    public static string FormatVerifyRow(string text, VerifyRowOwner owner = VerifyRowOwner.Function) =>
+        FormatFragment(owner switch
+        {
+            VerifyRowOwner.TypeAlias => FragmentKind.TypeAliasVerifyRow,
+            VerifyRowOwner.Transitions => FragmentKind.TransitionVerifyRow,
+            _ => FragmentKind.FunctionVerifyRow,
+        }, text, OneLine);
+
+    private static readonly FormattingOptions OneLine = FormattingOptions.Default with { LineWidth = int.MaxValue / 2 };
+
+    /// <summary>The canonical layout of the fragment <paramref name="text"/>, or the text as it is when
+    /// <see cref="TryFormatFragment"/> has none.</summary>
+    internal static string FormatFragment(FragmentKind kind, string text, FormattingOptions? options = null) =>
+        TryFormatFragment(kind, text, options) ?? text;
+
+    /// <summary>The canonical layout of the fragment <paramref name="text"/>. The parser reads the text in a
+    /// small module that holds it where a fragment of <paramref name="kind"/> is written, and
+    /// <see cref="TreeDocBuilder"/> lays out its node alone. Null when the parser does not read the text as
+    /// one such node, or when it holds a comment the layout would drop.</summary>
+    internal static string? TryFormatFragment(FragmentKind kind, string text, FormattingOptions? options = null)
     {
-        if (expr == null) throw new System.ArgumentNullException(nameof(expr));
-        options ??= FormattingOptions.Default;
-        var doc = new AstFragmentDocBuilder().BuildExpr(expr);
-        return DocPrinter.Print(doc, options).TrimEnd('\n');
-    }
-
-    internal static string FormatPattern(Ast.AstNode pattern) => FormatDefault(builder => builder.BuildPatternDoc(pattern));
-
-    internal static string FormatBlock(Ast.Block block) => FormatDefault(builder => builder.BuildBlockDoc(block));
-
-    internal static string FormatArmBody(Ast.AstNode body) => FormatDefault(builder => builder.BuildArmBodyDoc(body));
-
-    private static string FormatDefault(System.Func<AstFragmentDocBuilder, Doc> build) =>
-        DocPrinter.Print(build(new AstFragmentDocBuilder()), FormattingOptions.Default).TrimEnd('\n');
-
-    public static string FormatMatchArm(Ast.MatchArm arm) => FormatLine(builder => builder.BuildArmLine(arm));
-
-    public static string FormatTableRow(Ast.TableRow row) => FormatLine(builder => builder.BuildTableRow(row));
-
-    public static string FormatVerifyRow(Ast.VerifyAssertion row, bool function = true) =>
-        FormatLine(builder => builder.BuildRowLine(row, function));
-
-    private static string FormatLine(System.Func<AstFragmentDocBuilder, Doc> build)
-    {
-        var doc = build(new AstFragmentDocBuilder());
-        var options = FormattingOptions.Default with { LineWidth = int.MaxValue / 2 };
-        return DocPrinter.Print(doc, options).TrimEnd('\n');
+        if (text == null) throw new System.ArgumentNullException(nameof(text));
+        var tree = SyntaxTree.Parse(TreeDocBuilder.FragmentHost(kind, text));
+        if (tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)
+            || TreeDocBuilder.FragmentNode(tree, kind) is not { } node
+            || node.Span.Length != text.Trim().Length)
+            return null;
+        var builder = new TreeDocBuilder(tree);
+        var printed = DocPrinter.Print(builder.BuildFragment(node, kind), options ?? FormattingOptions.Default).TrimEnd('\n');
+        return builder.MissingComments(node.Span).Any() ? null : printed;
     }
 
     internal static string DetectNewline(string source)

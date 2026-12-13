@@ -172,10 +172,16 @@ internal sealed partial class TreeDocBuilder
         return BracedMembers(header, SelfLine(v), rows, Closing(v));
     }
 
-    private Doc BuildAssertion(SyntaxNode row)
+    /// <summary>The doc of a verify row; with <paramref name="bareInput"/>, a row of inputs shows its first
+    /// input without the parentheses, as a type alias's row is quoted.</summary>
+    private Doc BuildAssertion(SyntaxNode row, bool bareInput = false)
     {
         Doc inputs;
-        if (row.ChildNode(SyntaxKind.VerifyInputList) is { } list)
+        if (bareInput && row.ChildNode(SyntaxKind.VerifyInputList) is { } values)
+        {
+            inputs = VerifyInputs(values).FirstOrDefault() is { } value ? Expr(value) : T("()");
+        }
+        else if (row.ChildNode(SyntaxKind.VerifyInputList) is { } list)
         {
             var items = VerifyInputs(list).Select(Expr).ToList();
             var head = list.ChildToken(TokenKind.It) is not null ? T("it(") : T("(");

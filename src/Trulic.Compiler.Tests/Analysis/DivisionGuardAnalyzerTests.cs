@@ -38,6 +38,32 @@ public class DivisionGuardAnalyzerTests
         Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
     }
 
+    /// <summary>A member read of a field named <c>Å</c>, written <c>(Å).N</c>, is quoted with its
+    /// parentheses: <c>Å.N</c> would read as one qualified name.</summary>
+    [Fact]
+    public void AParenthesizedReceiverThatReadsAsATypeName_KeepsItsParentheses()
+    {
+        var diags = Analyze("""
+            module Test.Div
+            union Status { Pending
+              Done }
+            shape Box { N: Integer }
+            error E { Bad }
+            shape Order {
+              S: Status
+              Å: Box
+
+              transitions on S {
+                Finish: Pending => Done
+                  check 10 / (Å).N > 1 rejects E.Bad
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.StartsWith("divisor `(Å).N` is not", d.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The accumulating boundary parser runs every alias check, so an
     /// earlier alias check guards no divisor in a later one; the same check
     /// still guards it.</summary>

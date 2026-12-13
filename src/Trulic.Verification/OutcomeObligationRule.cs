@@ -261,21 +261,21 @@ public static class OutcomeObligationRule
                         : ($"else branch of {expression}", e.ElseBranch.Location);
                 case MatchExpr match when key.Kind == BranchSiteKind.Match && key.OutcomeId >= 0 && key.OutcomeId < match.Arms.Count:
                     var arm = match.Arms[key.OutcomeId];
-                    return ($"arm `{Formatter.FormatMatchArm(arm)}`", arm.Location);
+                    return ($"arm `{Formatter.FormatMatchArm(AstFragmentText.MatchArm(arm))}`", arm.Location);
                 case TableExpr table when key.Kind == BranchSiteKind.Table && key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Count:
                     var row = table.Rows[key.OutcomeId];
-                    return ($"table row `{Formatter.FormatTableRow(row)}`", row.Location);
+                    return ($"table row `{Formatter.FormatTableRow(AstFragmentText.TableRow(row))}`", row.Location);
                 case AstNode guard when key.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check:
                     var leaves = GuardLeaves.Of(guard);
                     if (key.OutcomeId / 2 >= leaves.Count) return null;
                     var leaf = leaves[key.OutcomeId / 2];
                     var side = key.OutcomeId % 2 == 0 ? "false" : "true";
-                    return ($"the {side} side of {(key.Kind == BranchSiteKind.Guard ? "guard" : key.Kind == BranchSiteKind.Check ? "check" : "condition")} `{Formatter.FormatExpression(leaf)}`", leaf.Location);
+                    return ($"the {side} side of {(key.Kind == BranchSiteKind.Guard ? "guard" : key.Kind == BranchSiteKind.Check ? "check" : "condition")} `{Formatter.FormatExpression(AstFragmentText.Expression(leaf))}`", leaf.Location);
                 default:
                     return null;
             }
         }
 
-        private static string Condition(AstNode condition) => $"`if ({Formatter.FormatExpression(condition)})`";
+        private static string Condition(AstNode condition) => $"`if ({Formatter.FormatExpression(AstFragmentText.Expression(condition))})`";
     }
 }
