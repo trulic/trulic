@@ -154,8 +154,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     private IEnumerable<CommandOrCodeAction> RowLabelActions(
         string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
     {
-        if (diagnostics is null)
+        if (diagnostics is null || _workspace.GetDocumentContent(uri) is not { } source)
             yield break;
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             var code = diagnostic.Code?.String;
@@ -173,15 +174,18 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         continue;
                     var spelling = capabilities.FirstOrDefault(
                         candidate => string.Equals(candidate, label, StringComparison.OrdinalIgnoreCase));
-                    if (spelling is null)
+                    tree ??= SyntaxTree.Parse(source);
+                    if (spelling is null || tree.FindToken(named.Location) is not { } written)
                         continue;
-                    yield return ReplaceLabel(uri, diagnostic, named.Location, label.Length, spelling,
-                        $"Use capability label `{spelling}`");
+                    yield return QuickFix(uri, $"Use capability label `{spelling}`", [diagnostic],
+                        [LspTextEdits.From(tree.Lines, SyntaxEdits.Replace(written, spelling))], isPreferred: true);
                     yield break;
                 }
                 continue;
             }
 
+            tree ??= SyntaxTree.Parse(source);
+            var labelled = tree;
             var typedActions = _workspace.ReadHir(uri, module =>
             {
                 var result = new List<CommandOrCodeAction>();
@@ -199,11 +203,10 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         if (first is null)
                             continue;
                         var edits = VerifyRowLabelFixPlan.Suffix(row, first, input => bound.SlotOf(input)?.Name)
-                            .Select(edit => new TextEdit
-                            {
-                                Range = At(edit.Location),
-                                NewText = edit.Label + ": ",
-                            }).ToList();
+                            .Select(edit => (edit.Label, Input: labelled.FindToken(edit.Location)))
+                            .Where(edit => edit.Input is not null)
+                            .Select(edit => LspTextEdits.From(labelled.Lines, TextChange.Insert(edit.Input!.Span.Start, edit.Label + ": ")))
+                            .ToList();
                         if (edits.Count == 0)
                             continue;
                         result.Add(new CommandOrCodeAction(new CodeAction
@@ -290,20 +293,6 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 })),
             },
         });
-
-    private static CommandOrCodeAction ReplaceLabel(
-        string uri, LspDiagnostic diagnostic, SourceLocation location, int length, string text, string title)
-    {
-        var start = new Position(location.Line - 1, location.Column - 1);
-        return QuickFix(uri, title, [diagnostic], [new TextEdit
-        {
-            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(start, new Position(start.Line, start.Character + length)),
-            NewText = text,
-        }], isPreferred: true);
-    }
-
-    private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range At(SourceLocation location) =>
-        new(location.Line - 1, location.Column - 1, location.Line - 1, location.Column - 1);
 
     private IEnumerable<CommandOrCodeAction> MissingImportActions(
         string uri, Container<LspDiagnostic>? diagnostics)
