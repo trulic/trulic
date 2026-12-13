@@ -176,7 +176,40 @@ internal sealed record BoundImplementation(AstNode Syntax, string Trait, Immutab
 /// <summary>A <c>check</c>: the <see cref="Condition"/> a value holds, else the rejection <see cref="Rejects"/> names,
 /// with its label and <c>because</c> clause.</summary>
 internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condition, BoundExpr Rejects, string? Because)
-    : BoundNode(Syntax);
+    : BoundNode(Syntax)
+{
+    public CheckClause Written => (CheckClause)Syntax;
+
+    /// <summary>The rejection the check names, or null when its <c>rejects</c> names none.</summary>
+    public RejectionForm? RejectionForm => RejectionForms.Resolve(Written.RejectsExpr);
+
+    /// <summary>The rejection is written as a construction, <c>Owner.Kind { … }</c>.</summary>
+    public bool RejectsConstruction => Written.RejectsExpr is ConstructExpr;
+
+    /// <summary>The kind the check rejects with: the last name its <c>rejects</c> names.</summary>
+    public string Kind => TransitionGraph.ResolveVariantName(Written.RejectsExpr);
+
+    /// <summary>The kind the check declares inline: a bare name that no owner qualifies, or null.</summary>
+    public string? InlineVariant => RejectionForm is { Owner: null } form && !RejectsConstruction ? form.Variant : null;
+
+    /// <summary>How a boundary parser reports the check's failure. <paramref name="subjectType"/> is the type the check
+    /// reads, which lets a length check on a list infer <c>EmptyList</c>.</summary>
+    public CheckFailureDescriptor Failure(
+        string? aliasName, BoundTypeRef? subjectType, bool allowInference, Func<AstNode, string?>? rejectionIdentity = null) =>
+        CheckFailureDescriptor.Of(this, aliasName, subjectType, allowInference, rejectionIdentity);
+}
+
+/// <summary>The facts a list of checks gives together.</summary>
+internal static class BoundChecks
+{
+    /// <summary>The kinds <paramref name="checks"/> declare inline, in the order they first appear.</summary>
+    public static IReadOnlyList<string> InlineVariants(IEnumerable<BoundCheck> checks) =>
+        checks.Select(check => check.InlineVariant).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>The inline rejection union <paramref name="owner"/>'s checks declare, or null when they declare none.</summary>
+    public static VariantDomain? InlineRejections(string owner, ImmutableArray<BoundCheck> checks) =>
+        AliasRejectionKinds.DomainOf(string.Empty, owner, [.. checks.Select(check => check.Written)]);
+}
 
 /// <summary>A named <c>example</c> value of a declaration.</summary>
 internal sealed record BoundExample(AstNode Syntax, string Name, BoundTypeRef? Type, ImmutableArray<BoundFieldInit> Fields, string? Doc)
@@ -199,6 +232,24 @@ internal sealed record BoundVerifyRow(
     : BoundNode(Syntax)
 {
     public VerifyAssertion Written => (VerifyAssertion)Syntax;
+
+    /// <summary>The transition a row of a <c>transitions</c> block calls, or null when its first input is no call of a
+    /// name.</summary>
+    public string? CalledTransition =>
+        Written.Inputs.Count > 0 && Written.Inputs[0] is CallExpr { Target: IdentifierExpr { Name: var name } } ? name : null;
+
+    /// <summary>For each argument of the transition the row calls, the capability a named argument states, or null for
+    /// a positional argument; empty when the row calls none.</summary>
+    public ImmutableArray<string?> CallArgumentNames =>
+        Written.Inputs.Count > 0 && Written.Inputs[0] is CallExpr call
+            ? [.. call.Arguments.Select(argument => argument is FieldAssignment named ? named.Path[0] : null)]
+            : [];
+
+    /// <summary>The row folds a list of facts.</summary>
+    public bool IsFactSequence => TransitionFacts.SequenceOf(Written) is not null;
+
+    /// <summary>A row of facts that states the state it starts from.</summary>
+    public bool HasFromState => TransitionFacts.FromStateOf(Written) is not null;
 
     /// <summary>The slot of a written input, by the input's syntax or, for a positional input, its location.</summary>
     public BoundRowSlot? SlotOf(AstNode input)
@@ -250,7 +301,17 @@ internal sealed record BoundExpectation(
     BoundExpr? Rejects,
     ImmutableArray<BoundExpr>? Emits,
     ImmutableArray<BoundTag>? TaggedWith,
-    bool NotTagged) : BoundNode(Syntax);
+    bool NotTagged) : BoundNode(Syntax)
+{
+    /// <summary>The expected value as the formatter spells it, or null when the row expects no value.</summary>
+    public string? EqualitySpelling => Equality is { } value ? TrulicExpressionFormatter.Format(value.Syntax) : null;
+
+    /// <summary>The kind a <c>rejects</c> expectation names, or null when the row expects no rejection.</summary>
+    public string? RejectsKind => Rejects is { } rejects ? TransitionGraph.ResolveVariantName(rejects.Syntax) : null;
+
+    /// <summary>The row expects the transition to reject as not allowed from its state.</summary>
+    public bool RejectsNotAllowed => Rejects is { } rejects && TransitionRejections.NamesNotAllowed(rejects.Syntax);
+}
 
 internal sealed record BoundExpectationItem(AstNode Syntax, BoundFieldInit? Field, BoundExpr? Predicate, ImmutableArray<string>? BoundPath)
     : BoundNode(Syntax);

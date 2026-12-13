@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 
@@ -20,7 +21,25 @@ internal sealed record CoreStateMachine(
     ImmutableArray<CoreFactDispatch> Facts,
     ImmutableArray<CoreNever> Never,
     ImmutableArray<CoreVerifyBlock> Verify,
-    ImmutableArray<CoreForallBlock> Forall) : CoreNode(Origin);
+    ImmutableArray<CoreForallBlock> Forall) : CoreNode(Origin)
+{
+    /// <summary>The failure of a reader that needs the branch-table sites of <paramref name="machine"/>, which the
+    /// lowering did not give it: its operations or fact dispatches do not match the written entries and groups.</summary>
+    internal static InvalidOperationException Unsited(CoreStateMachine machine) =>
+        new($"the transitions of {machine.Owner} at {machine.Origin.Location} lower without their branch-table sites");
+
+    /// <summary>The site of <paramref name="arm"/>'s arrow, or a failure naming <paramref name="machine"/>.</summary>
+    internal static CoreOrigin ArrowSiteOf(CoreStateMachine machine, CoreTransitionArm arm) =>
+        arm.ArrowSite ?? throw Unsited(machine);
+
+    /// <summary>The branch-table target of <paramref name="operation"/>, or a failure naming <paramref name="machine"/>.</summary>
+    internal static string TargetOf(CoreStateMachine machine, CoreOperation operation) =>
+        operation.BranchTarget ?? throw Unsited(machine);
+
+    /// <summary>The branch-table target of <paramref name="dispatch"/>, or a failure naming <paramref name="machine"/>.</summary>
+    internal static string TargetOf(CoreStateMachine machine, CoreFactDispatch dispatch) =>
+        dispatch.BranchTarget ?? throw Unsited(machine);
+}
 
 /// <summary>The starting point: the case the state starts in, or the record <see cref="Record"/> builds.</summary>
 internal sealed record CoreInit(CoreOrigin Origin, string? State, CoreExpr? Record, ImmutableArray<CoreLocal> Locals) : CoreNode(Origin);

@@ -169,7 +169,7 @@ internal sealed partial class CoreInterpreter
         if (operation.Delegation is not null)
             throw Refuse(operation, $"the decorated transition {entry.Name}");
         var creation = operation.Kind == CoreOperationKind.Creation;
-        var target = operation.BranchTarget!;
+        var target = CoreStateMachine.TargetOf(machine.Core, operation);
         _budget.Enter();
         try
         {
@@ -326,7 +326,7 @@ internal sealed partial class CoreInterpreter
     private Result<object?, object?> ArrowOutcome(
         MachineInfo machine, CoreTransitionArm arm, CoreOperation operation, object? self, Frame frame)
     {
-        frame.Line = arm.ArrowSite!.Value.Location.Line;
+        frame.Line = CoreStateMachine.ArrowSiteOf(machine.Core, arm).Location.Line;
         RecordBranch(_sites.Of(arm), 0);
         foreach (var check in arm.Checks)
         {
@@ -372,7 +372,7 @@ internal sealed partial class CoreInterpreter
     {
         var dispatch = machine.Core.Facts[index];
         var group = machine.Block.Handles[index];
-        var target = dispatch.BranchTarget!;
+        var target = CoreStateMachine.TargetOf(machine.Core, dispatch);
         var errors = group.ErrorIn(machine.Module.Analysis) is not null;
         _budget.Enter();
         try
@@ -382,7 +382,7 @@ internal sealed partial class CoreInterpreter
             frame.Call = VerificationContext.IsActive ? VerificationContext.EnterCall(target, 0, [self, fact]) : -1;
             try
             {
-                var result = FactCase(dispatch, group, self, fact, errors, frame, at);
+                var result = FactCase(machine, dispatch, group, self, fact, errors, frame, at);
                 if (frame.Call < 0)
                     return result;
                 return errors
@@ -401,7 +401,7 @@ internal sealed partial class CoreInterpreter
         }
     }
 
-    private object? FactCase(CoreFactDispatch dispatch, Hir.BoundHandlesGroup group, object? self, object? fact, bool errors, Frame frame, CoreNode at)
+    private object? FactCase(MachineInfo machine, CoreFactDispatch dispatch, Hir.BoundHandlesGroup group, object? self, object? fact, bool errors, Frame frame, CoreNode at)
     {
         if (fact is EvaluatedTypeUnion)
             throw Refuse(at, "a fact of a union with type cases");
@@ -436,7 +436,7 @@ internal sealed partial class CoreInterpreter
                     if (arm.Shadowed || arm.SourceCase is null)
                         continue;
                     if (ArmHolds(operation, arm, self, handler, frame))
-                        return FactOutcome(arm, operation, self, errors, frame);
+                        return FactOutcome(machine, arm, operation, self, errors, frame);
                     if (arm.SourceCase == TransitionChains.Any && arm.Guard is null)
                         closedAll = true;
                 }
@@ -445,9 +445,9 @@ internal sealed partial class CoreInterpreter
         throw new InvalidOperationException($"the fact '{@case.CaseName}' has no arrow from this state");
     }
 
-    private object? FactOutcome(CoreTransitionArm arm, CoreOperation operation, object? self, bool errors, Frame frame)
+    private object? FactOutcome(MachineInfo machine, CoreTransitionArm arm, CoreOperation operation, object? self, bool errors, Frame frame)
     {
-        frame.Line = arm.ArrowSite!.Value.Location.Line;
+        frame.Line = CoreStateMachine.ArrowSiteOf(machine.Core, arm).Location.Line;
         RecordBranch(_sites.Of(arm), 0);
         if (!errors)
             return Success(arm, operation.State, self, frame);

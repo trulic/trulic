@@ -16,6 +16,14 @@ internal sealed record CheckFailureDescriptor(
     };
 
     public static CheckFailureDescriptor Of(
+        Hir.BoundCheck check,
+        string? aliasName,
+        Hir.BoundTypeRef? subjectType,
+        bool allowInference,
+        Func<AstNode, string?>? rejectionIdentity = null) =>
+        Of(check.Written, aliasName, subjectType?.Written, allowInference, rejectionIdentity);
+
+    public static CheckFailureDescriptor Of(
         CheckClause check,
         string? aliasName,
         TypeRef? subjectType,

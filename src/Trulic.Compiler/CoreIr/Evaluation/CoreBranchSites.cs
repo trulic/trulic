@@ -97,11 +97,11 @@ internal sealed class CoreBranchSites
     {
         if (machine.Operations.Any(operation => operation.BranchTarget is null)
             || machine.Facts.Any(dispatch => dispatch.BranchTarget is null))
-            return;
+            throw CoreStateMachine.Unsited(machine);
         foreach (var operation in machine.Operations)
         {
             var table = new List<EmittedBranchSite>();
-            Arms(operation, table);
+            Arms(machine, operation, table);
             if (operation.OtherwiseRejects is { } rejects && operation.OtherwiseSite is { } otherwise)
             {
                 Outcome(operation, BranchSiteKind.Otherwise, otherwise.Location, otherwise.End, table);
@@ -113,17 +113,19 @@ internal sealed class CoreBranchSites
         {
             var table = new List<EmittedBranchSite>();
             foreach (var handler in dispatch.Handlers)
-                Arms(handler.Operation, table);
+                Arms(machine, handler.Operation, table);
             _tables[dispatch.BranchTarget!] = table;
         }
     }
 
-    private void Arms(CoreOperation operation, List<EmittedBranchSite> table)
+    private void Arms(CoreStateMachine machine, CoreOperation operation, List<EmittedBranchSite> table)
     {
         foreach (var arm in operation.Arms)
         {
-            if (arm.ArrowSite is not { } site)
+            // An arm the lowering makes up, with no written arrow, has no site.
+            if (arm.ArrowIndex < 0)
                 continue;
+            var site = CoreStateMachine.ArrowSiteOf(machine, arm);
             if (arm.Guard is { } guard)
                 GuardSite(guard, BranchSiteKind.Guard, table);
             Outcome(arm, BranchSiteKind.Arrow, site.Location, site.End, table);
