@@ -1081,9 +1081,11 @@ Rename refuses, with the offending name and location:
 
 Moving a top-level declaration to another module cuts its full span (doc comments, tags, nested examples and verifies) and inserts it into the target, adjusting imports everywhere: the target gains imports for the declaration's dependencies, the source gains an import if it still uses the declaration, consumers' selective imports split between old and new homes, and emptied imports are stripped. Moves refuse when the target is an extern module (`TRULIC5007`) or when the move would create an import cycle (`TRULIC5006`, naming the cycle).
 
+Comments travel by one rule. The declaration takes its doc comment, the comments on their own lines directly above it (no blank line between), and the comments after it on its last line. A comment that a blank line separates from the declaration stays where it is. A move never drops a comment: when an import it would remove holds a comment, the move refuses with `TRULIC5011`.
+
 ### Extract
 
-- **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias (rewritten over `value`), the parameter is retyped, and every structurally identical check in the module is replaced the same way.
+- **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias (rewritten over `value`), the parameter is retyped, and every structurally identical check in the module is replaced the same way. The comments in the selected clause and after it on its last line go to the alias. An identical clause that holds a comment stays as written. When the selected clause shares its line with other code and holds a comment, the extract refuses with `TRULIC5011`.
 - **Extract function** — on a selected expression: free variables become typed parameters and the new function's kind follows the selection's capability footprint (`contextual` carrying the capability when the selection touches one, `pure` otherwise).
 
 ### Convert `if`-reject to a precondition `check`

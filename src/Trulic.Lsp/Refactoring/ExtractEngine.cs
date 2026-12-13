@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -23,14 +24,14 @@ public static class ExtractEngine
         if (module is null || content is null || table is null)
             return ExtractOutcome.NotApplicable();
 
-        var lines = SplitLines(content);
+        var tree = SyntaxTree.Parse(content);
 
         // The check clause under the cursor
-        var subject = FindCheckAt(module, line);
+        var subject = FindCheckAt(module, tree, line);
         if (subject is null)
             return ExtractOutcome.NotApplicable();
 
-        var (function, check) = subject.Value;
+        var (function, check, checkNode) = subject.Value;
 
         // Name validation and conflicts
         if (!IsValidTypeName(newTypeName))
@@ -64,92 +65,138 @@ public static class ExtractEngine
 
         var baseTypeName = subjectParam.Type.Name;
 
-        var canonical = CanonicalCheckText(lines, check, subjectParam.Name);
+        var canonical = string.Join("\n", CheckLines(checkNode, subjectParam.Name, comments: false));
+        var selectedSpan = RefactorSpan.OfClause(checkNode);
+        var selectedRemoval = selectedSpan.StartsLine && selectedSpan.EndsLine
+            ? selectedSpan.Removal(blankLineAfter: false)
+            : SyntaxEdits.Remove(checkNode);
+        if (selectedRemoval is null)
+        {
+            return ExtractOutcome.Refused(new RenameRefusal(
+                DiagnosticCodes.RefactorWouldDropComment,
+                $"Cannot extract type '{newTypeName}': removing the check clause would drop the comment on line {checkNode.Location.Line}.",
+                uri, line, column));
+        }
 
-        var matches = new List<(FunctionDecl Function, CheckClause Check, ParamDecl Param)>();
+        // A matching clause elsewhere that holds a comment stays as written.
+        var matches = new List<(FunctionDecl Function, ParamDecl Param, TextChange Removal)>();
         foreach (var declaration in module.Declarations.OfType<FunctionDecl>())
         {
             foreach (var candidate in declaration.Checks)
             {
+                if (ReferenceEquals(candidate, check))
+                {
+                    matches.Add((declaration, subjectParam, selectedRemoval.Value));
+                    continue;
+                }
+
                 var candidateParam = SingleConstrainedParameter(declaration, candidate);
-                if (candidateParam is null || candidateParam.Type.Name != baseTypeName)
+                if (candidateParam is null || candidateParam.Type.Name != baseTypeName
+                    || RefactorSpan.Node(tree, candidate.Location, SyntaxKind.CheckClause) is not { } candidateNode)
                     continue;
 
-                if (CanonicalCheckText(lines, candidate, candidateParam.Name) == canonical)
-                    matches.Add((declaration, candidate, candidateParam));
+                if (string.Join("\n", CheckLines(candidateNode, candidateParam.Name, comments: false)) == canonical
+                    && SyntaxEdits.Remove(candidateNode) is { } removal)
+                    matches.Add((declaration, candidateParam, removal));
             }
         }
 
         // Build the edits
-        var edits = new List<RangeEdit>();
+        var lineBreak = tree.Lines.LineBreak;
+        var changes = new List<TextChange>();
 
-        var insertLine = matches
-            .Select(m => MoveEngine.GetDeclarationSpan(module, m.Function, lines).StartLine)
+        var insertAt = matches
+            .Select(m => RefactorSpan.OfDeclaration(tree, m.Function)?.LineStart)
             .Min();
-        edits.Add(new RangeEdit(
-            uri, insertLine, 1, insertLine, 1,
-            $"type {newTypeName}: {baseTypeName}\n{IndentBlock(canonical)}\n\n"));
+        var typeNodes = matches.Select(m => RefactorSpan.Node(tree, m.Param.Type.Location, SyntaxKind.TypeReference)).ToList();
+        if (insertAt is null || typeNodes.Any(n => n is null))
+            return ExtractOutcome.NotApplicable();
 
-        foreach (var (_, matchedCheck, matchedParam) in matches)
+        var body = string.Join(lineBreak, CheckLines(checkNode, subjectParam.Name, comments: true).Select(l => "  " + l));
+        changes.Add(TextChange.Insert(
+            insertAt.Value, $"type {newTypeName}: {baseTypeName}{lineBreak}{body}{lineBreak}{lineBreak}"));
+
+        for (var i = 0; i < matches.Count; i++)
         {
-            var typeLoc = matchedParam.Type.Location;
-            var typeEnd = matchedParam.Type.End is { } end && end.Line == typeLoc.Line
-                ? end.Column
-                : typeLoc.Column + baseTypeName.Length;
-            edits.Add(new RangeEdit(
-                uri,
-                typeLoc.Line, typeLoc.Column,
-                typeLoc.Line, typeEnd,
-                newTypeName));
-
-            var matchEndLine = matchedCheck.End?.Line ?? matchedCheck.Location.Line;
-            edits.Add(new RangeEdit(
-                uri, matchedCheck.Location.Line, 1, matchEndLine + 1, 1, ""));
+            changes.Add(SyntaxEdits.Replace(typeNodes[i]!, newTypeName));
+            changes.Add(matches[i].Removal);
         }
 
         return new ExtractOutcome(
-            edits.OrderBy(e => e.StartLine).ThenBy(e => e.StartColumn).ToList(), null);
+            changes.Select(c => RangeEdit.From(uri, tree.Lines, c))
+                .OrderBy(e => e.StartLine).ThenBy(e => e.StartColumn).ToList(), null);
     }
 
-    private static string CanonicalCheckText(string[] lines, CheckClause check, string subjectName)
+    /// <summary>The lines of a check clause written over <c>value</c>: the clause's tokens with each use of
+    /// <paramref name="subjectName"/> renamed, its continuation lines without the clause's indentation, and,
+    /// with <paramref name="comments"/>, the comments in it and after it on its last line.</summary>
+    private static List<string> CheckLines(SyntaxNode check, string subjectName, bool comments)
     {
-        var startLine = check.Location.Line;
-        var endLine = check.End?.Line ?? startLine;
-        // Clamp to the available lines (defensive against stale positions).
-        endLine = Math.Clamp(endLine, startLine, lines.Length);
+        var indentation = SyntaxEdits.Indentation(check).Length;
+        var lines = new List<string>();
+        var line = new System.Text.StringBuilder();
+        var atLineStart = false;
 
-        var first = lines[startLine - 1];
-        var baseIndent = first.Length - first.AsSpan().TrimStart().Length;
-
-        var sb = new System.Text.StringBuilder();
-        for (var i = startLine; i <= endLine; i++)
+        void EndLine()
         {
-            if (i > startLine)
-                sb.Append('\n');
-            sb.Append(ReplaceWholeWord(StripIndent(lines[i - 1], baseIndent).TrimEnd(), subjectName, "value"));
+            lines.Add(line.ToString().TrimEnd());
+            line.Clear();
+            atLineStart = true;
         }
-        return sb.ToString();
+
+        void AddTrivia(SyntaxTrivia trivia)
+        {
+            if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
+                EndLine();
+            else if (trivia.Kind == SyntaxTriviaKind.Whitespace)
+                line.Append(atLineStart ? trivia.Text[Math.Min(indentation, trivia.Text.Length)..] : trivia.Text);
+            else if (trivia.IsComment && comments)
+            {
+                line.Append(trivia.Text);
+                atLineStart = false;
+            }
+        }
+
+        var first = check.FirstToken();
+        var last = check.LastToken();
+        SyntaxToken? previous = null;
+        foreach (var token in check.DescendantTokens())
+        {
+            if (!ReferenceEquals(token, first))
+                foreach (var trivia in token.LeadingTrivia)
+                    AddTrivia(trivia);
+
+            if (token.Kind == TokenKind.Newline)
+            {
+                EndLine();
+            }
+            else
+            {
+                var renamed = token.Kind == TokenKind.Identifier && token.Text == subjectName
+                    && previous?.Kind != TokenKind.Dot;
+                line.Append(renamed ? "value" : token.Text);
+                atLineStart = false;
+            }
+
+            if (!ReferenceEquals(token, last) || comments)
+                foreach (var trivia in token.TrailingTrivia)
+                    AddTrivia(trivia);
+            previous = token;
+        }
+        lines.Add(line.ToString().TrimEnd());
+        return lines;
     }
 
-    private static string StripIndent(string line, int count)
-    {
-        var take = Math.Min(count, line.Length);
-        if (line.AsSpan(0, take).IsWhiteSpace())
-            return line[take..];
-        return line.TrimStart();
-    }
-
-    private static string IndentBlock(string block) =>
-        string.Join("\n", block.Split('\n').Select(l => "  " + l));
-
-    private static (FunctionDecl Function, CheckClause Check)? FindCheckAt(ModuleDecl module, int line)
+    private static (FunctionDecl Function, CheckClause Check, SyntaxNode Node)? FindCheckAt(
+        ModuleDecl module, SyntaxTree tree, int line)
     {
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
             foreach (var check in function.Checks)
             {
-                if (check.Location.Line == line)
-                    return (function, check);
+                if (RefactorSpan.Node(tree, check.Location, SyntaxKind.CheckClause) is { } node
+                    && line >= node.Location.Line && line <= node.EndLocation.Line)
+                    return (function, check, node);
             }
         }
         return null;
@@ -175,11 +222,14 @@ public static class ExtractEngine
         if (module is null || content is null || table is null)
             return ExtractOutcome.NotApplicable();
 
-        var lines = SplitLines(content);
+        var tree = SyntaxTree.Parse(content);
+        var selectionStart = RefactorPositions.Offset(tree, startLine, startColumn);
+        var selectionEnd = RefactorPositions.Offset(tree, endLine, endColumn);
 
         // The enclosing function whose body contains the selection
-        var enclosing = FindEnclosingFunction(module, lines, startLine);
-        if (enclosing is null || enclosing.Body is null || startLine < enclosing.Body.Location.Line)
+        var enclosing = FindEnclosingFunction(module, tree, selectionStart);
+        var enclosingBody = enclosing?.Body is { } block ? RefactorSpan.Node(tree, block.Location, SyntaxKind.Block) : null;
+        if (enclosing is null || enclosingBody is null || selectionStart < enclosingBody.Span.Start)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
                 DiagnosticCodes.ExtractInvalidSelection,
@@ -208,22 +258,19 @@ public static class ExtractEngine
         }
 
         // The selected text must parse as an expression
-        var selectedText = ExtractText(lines, startLine, startColumn, endLine, endColumn);
+        (int Start, int End) selection = selectionStart >= 0 && selectionEnd >= selectionStart ? Trimmed(tree.Text, selectionStart, selectionEnd) : (-1, -1);
+        var selectedText = selection.Start >= 0 ? tree.Text[selectionStart..selectionEnd] : "";
         var hir = workspace.ReadHir(uri, static bound => bound);
         var body = (hir?.Node(enclosing) as BoundFunctionDecl)?.Body;
-        var selected = body is null ? null : HirWalk.DescendantsAndSelf(body)
+        var selected = body is null || selection.Start < 0 ? null : HirWalk.DescendantsAndSelf(body)
             .Where(candidate => candidate is not (BoundConversion or BoundLanding) && candidate.End is { } end
                 && MatchesSelection(candidate.Syntax.WrittenLocation ?? candidate.Location, end))
             .FirstOrDefault();
         var scope = selected is null ? null : hir!.ScopeAt(selected.Syntax);
         bool MatchesSelection(SourceLocation start, SourceLocation end)
         {
-            var text = ExtractText(lines, start.Line, start.Column, end.Line, end.Column);
-            var selectedOffset = ExtractText(lines, 1, 1, startLine, startColumn).Length
-                + selectedText.Length - selectedText.TrimStart().Length;
-            var candidateOffset = ExtractText(lines, 1, 1, start.Line, start.Column).Length
-                + text.Length - text.TrimStart().Length;
-            return candidateOffset == selectedOffset && text.Trim() == selectedText.Trim();
+            var (from, to) = (tree.GetOffset(start), tree.GetOffset(end));
+            return from >= 0 && to >= from && Trimmed(tree.Text, from, to) == selection;
         }
         var expression = scope is null ? null : selected?.Syntax;
         if (expression is null)
@@ -269,30 +316,47 @@ public static class ExtractEngine
             ? $"\n  using [{string.Join(", ", capabilities)}]"
             : "";
 
+        var lineBreak = tree.Lines.LineBreak;
+        var usingLine = capabilities.Count > 0
+            ? $"{lineBreak}  using [{string.Join(", ", capabilities)}]"
+            : "";
         var functionText =
-            $"\n{kind} {newFunctionName}({paramList}): {returnType}{usingClause}\n" +
-            "{\n" +
-            $"  return {selectedText};\n" +
-            "}\n";
+            $"{kind} {newFunctionName}({paramList}): {returnType}{usingLine}{lineBreak}" +
+            $"{{{lineBreak}" +
+            $"  return {selectedText};{lineBreak}" +
+            "}";
 
         var callText = $"{newFunctionName}({string.Join(", ", freeVariables)})";
-        var (_, enclosingEnd) = MoveEngine.GetDeclarationSpan(module, enclosing, lines);
+        if (RefactorSpan.OfDeclaration(tree, enclosing) is not { } enclosingSpan)
+            return ExtractOutcome.NotApplicable();
 
-        var edits = new List<RangeEdit>
+        var changes = new[]
         {
-            new(uri, startLine, startColumn, endLine, endColumn, callText),
-            new(uri, enclosingEnd + 1, 1, enclosingEnd + 1, 1, functionText),
+            new TextChange(new SourceSpan(selectionStart, selectionEnd - selectionStart), callText),
+            enclosingSpan.InsertAfter(functionText),
         };
 
-        return new ExtractOutcome(edits, null);
+        return new ExtractOutcome(changes.Select(c => RangeEdit.From(uri, tree.Lines, c)).ToList(), null);
     }
 
-    private static FunctionDecl? FindEnclosingFunction(ModuleDecl module, string[] lines, int line)
+    /// <summary>The span from <paramref name="start"/> to <paramref name="end"/> without the whitespace at its
+    /// ends.</summary>
+    private static (int Start, int End) Trimmed(string text, int start, int end)
     {
+        while (start < end && char.IsWhiteSpace(text[start]))
+            start++;
+        while (end > start && char.IsWhiteSpace(text[end - 1]))
+            end--;
+        return (start, end);
+    }
+
+    private static FunctionDecl? FindEnclosingFunction(ModuleDecl module, SyntaxTree tree, int offset)
+    {
+        if (offset < 0)
+            return null;
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
-            var (start, end) = MoveEngine.GetDeclarationSpan(module, function, lines);
-            if (line >= start && line <= end)
+            if (RefactorSpan.OfDeclaration(tree, function) is { } span && offset >= span.Start && offset <= span.End)
                 return function;
         }
         return null;
@@ -309,59 +373,4 @@ public static class ExtractEngine
         !string.IsNullOrEmpty(name) &&
         char.IsUpper(name[0]) &&
         TrulicIdentifier.IsValid(name);
-
-    private static string ReplaceWholeWord(string text, string word, string replacement)
-    {
-        var result = new System.Text.StringBuilder();
-        var index = 0;
-
-        while (index < text.Length)
-        {
-            var found = text.IndexOf(word, index, StringComparison.Ordinal);
-            if (found < 0)
-            {
-                result.Append(text, index, text.Length - index);
-                break;
-            }
-
-            var beforeOk = found == 0 || !TrulicIdentifier.IsContinue(text[found - 1]);
-            var afterIndex = found + word.Length;
-            var afterOk = afterIndex >= text.Length || !TrulicIdentifier.IsContinue(text[afterIndex]);
-
-            result.Append(text, index, found - index);
-            result.Append(beforeOk && afterOk ? replacement : word);
-            index = found + word.Length;
-        }
-
-        return result.ToString();
-    }
-
-    private static string ExtractText(
-        string[] lines, int startLine, int startColumn, int endLine, int endColumn)
-    {
-        if (startLine < 1 || startLine > lines.Length || endLine < 1 || endLine > lines.Length)
-            return "";
-
-        if (startLine == endLine)
-        {
-            var line = lines[startLine - 1];
-            var from = Math.Clamp(startColumn, 1, line.Length + 1);
-            var to = Math.Clamp(endColumn, from, line.Length + 1);
-            return line[(from - 1)..(to - 1)];
-        }
-
-        var firstLine = lines[startLine - 1];
-        var lastLine = lines[endLine - 1];
-        var clampedStart = Math.Clamp(startColumn, 1, firstLine.Length + 1);
-        var clampedEnd = Math.Clamp(endColumn, 1, lastLine.Length + 1);
-
-        var parts = new List<string> { firstLine[(clampedStart - 1)..] };
-        for (var i = startLine + 1; i < endLine; i++)
-            parts.Add(lines[i - 1]);
-        parts.Add(lastLine[..(clampedEnd - 1)]);
-        return string.Join("\n", parts);
-    }
-
-    private static string[] SplitLines(string content) =>
-        content.Replace("\r\n", "\n").Split('\n');
 }

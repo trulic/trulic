@@ -497,6 +497,8 @@ public static class DiagnosticCodes
 
     public const string RenameAmbiguousSymbol = "TRULIC5010";
 
+    public const string RefactorWouldDropComment = "TRULIC5011";
+
     public const string IfRejectShouldBePrecondition = "TRULIC6001";
 
     public const string LetBoundIfRejectShouldBePrecondition = "TRULIC6002";
