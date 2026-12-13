@@ -541,9 +541,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     /// <summary>The tree of <paramref name="source"/>: the workspace's tree of the document version while the
     /// document still holds that text, so the requests on one version share one tree.</summary>
     private SyntaxTree TreeOf(string uri, string source) =>
-        _workspace.GetSyntaxTree(uri) is { } tree && string.Equals(tree.Text, source, StringComparison.Ordinal)
-            ? tree
-            : SyntaxTree.Parse(source);
+        _workspace.GetSyntaxTree(uri, source) ?? SyntaxTree.Parse(source);
 
     private static bool HoldsNodeAt(AstNode root, int line, int column)
     {

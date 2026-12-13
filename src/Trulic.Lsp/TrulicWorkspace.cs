@@ -505,6 +505,19 @@ public sealed class TrulicWorkspace
         return state?.SyntaxTree;
     }
 
+    /// <summary>The tree of the document's current version when that version's text is
+    /// <paramref name="content"/>, else null. The text is compared before the tree is built, so a request
+    /// that read an older version builds no tree for the newer one.</summary>
+    internal SyntaxTree? GetSyntaxTree(string uri, string content)
+    {
+        DocumentState? state;
+        lock (_gate)
+        {
+            state = _documents.GetValueOrDefault(uri);
+        }
+        return state is not null && string.Equals(state.Content, content, StringComparison.Ordinal) ? state.SyntaxTree : null;
+    }
+
     public string? GetDocumentContent(string uri)
     {
         lock (_gate)
