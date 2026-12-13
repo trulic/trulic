@@ -173,6 +173,8 @@ public class SyntaxSpellingTests
     [InlineData("Total: 0", "Total: 0")]
     [InlineData("Total: > 0", "Total > 0")]
     [InlineData("(Total > 0)", "Total > 0")]
+    [InlineData("Home: { Zip: > 9 || < 0 }", "Home.Zip > 9 || Home.Zip < 0")]
+    [InlineData("Home: { Addr: { Zip: > 9 || < 0 } }", "Home.Addr.Zip > 9 || Home.Addr.Zip < 0")]
     public void A_field_expectation_spells_the_predicate_it_checks(string item, string spelled)
     {
         var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(Expectation(item));
@@ -201,22 +203,40 @@ public class SyntaxSpellingTests
     }
 
     [Fact]
-    public void A_field_comparison_chain_spells_in_work_linear_in_its_length()
+    public void A_field_comparison_chain_spells_in_work_linear_in_its_length() =>
+        AssertLinear(
+            1500,
+            n => $"A.B: {{ C.D: {string.Join(" && ", Enumerable.Repeat("> 0", n))} }}",
+            SyntaxKind.BinaryPattern,
+            n => string.Join(" && ", Enumerable.Repeat("A.B.C.D > 0", n)));
+
+    [Fact]
+    public void A_deep_nested_field_expectation_spells_in_work_linear_in_its_depth() =>
+        AssertLinear(
+            1000,
+            n => string.Concat(Enumerable.Repeat("A: { ", n)) + "Z: 0" + string.Concat(Enumerable.Repeat(" }", n)),
+            SyntaxKind.FieldExpectation,
+            n => string.Concat(Enumerable.Repeat("A.", n)) + "Z == 0");
+
+    // Spelling an item twice the size allocates less than three times as much: linear work, not quadratic.
+    private static void AssertLinear(int size, Func<int, string> item, SyntaxKind kind, Func<int, string> spelled)
     {
-        var (small, large) = (Allocated(1500), Allocated(3000));
+        long small = 0, large = 0;
+        // The parser recurses into each nested expectation, so the test gives it a large stack.
+        var thread = new Thread(() => (small, large) = (Allocated(size), Allocated(2 * size)), 256 << 20);
+        thread.Start();
+        thread.Join();
 
-        Assert.True(large < 3 * small, $"{small} bytes for 1500 comparisons, {large} bytes for 3000");
+        Assert.True(large < 3 * small, $"{small} bytes at {size}, {large} bytes at {2 * size}");
 
-        static long Allocated(int comparisons)
+        long Allocated(int n)
         {
-            var tree = TrulicParser.ParseSyntaxTree(
-                Expectation($"A.B: {{ C.D: {string.Join(" && ", Enumerable.Repeat("> 0", comparisons))} }}"));
-            var chain = First(tree.Root, SyntaxKind.BinaryPattern);
-            SyntaxSpelling.Spell(chain);
+            var node = First(TrulicParser.ParseSyntaxTree(Expectation(item(n))).Root, kind);
+            SyntaxSpelling.Spell(node);
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var spelled = SyntaxSpelling.Spell(chain);
+            var text = SyntaxSpelling.Spell(node);
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(string.Join(" && ", Enumerable.Repeat("A.B.C.D > 0", comparisons)), spelled);
+            Assert.Equal(spelled(n), text);
             return allocated;
         }
     }
@@ -397,6 +417,7 @@ public class SyntaxSpellingTests
                 (o) is { Home: { Zip: "0", City: "x" }, Home: { Zip: "0" }, Total: 0, Total: > 0 }
                 (o) is { Home: { Zip: > "0" && < "9", City: "x" }, Home: { City: "x", Zip: > "0" || < "9" } }
                 (o) is { A: { E: 3, B.C: { D: 1, F: 2 } }, A: { B: { D: 1, F: 2 }, E: 3 }, (Total > 0) }
+                (o) is { Home: { Zip: > 9 || < 0 }, Home: { Addr: { Zip: > 9 || < 0 } } }
               }
             {
               return o;

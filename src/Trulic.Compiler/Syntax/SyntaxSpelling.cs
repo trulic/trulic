@@ -51,17 +51,21 @@ internal static class SyntaxSpelling
     private static readonly int AdditivePrecedence = Precedence("+");
     private static readonly int MultiplicativePrecedence = Precedence("*");
 
-    /// <summary>Sets the path of the field that the field comparisons after it read.</summary>
-    private sealed record FieldPathScope(string Path);
+    /// <summary>Enters the field that the items and comparisons after it read, as in <c>Home: { … }</c>.</summary>
+    private sealed record EnterField(IReadOnlyList<string> Names);
 
-    /// <summary>Writes a node from an explicit stack of work: text to append, a node to expand, or a field path
-    /// to set. Expanding a node adds its parts to the stack in order, so a chain never recurses.</summary>
-    private sealed class Writer(string fieldPath)
+    /// <summary>Leaves the field that the matching <see cref="EnterField"/> entered.</summary>
+    private sealed record LeaveField(int Count);
+
+    /// <summary>Writes a node from an explicit stack of work: text to append, a node to expand, or a field to enter
+    /// or leave. Expanding a node adds its parts to the stack in order, so a chain never recurses. The path of the
+    /// field is one buffer of names, written out only where a comparison reads it.</summary>
+    private sealed class Writer(List<string> fieldPath)
     {
         private readonly StringBuilder _text = new();
         private readonly Stack<object> _work = new();
         private readonly List<object> _parts = [];
-        private string _fieldPath = fieldPath;
+        private readonly List<string> _fieldPath = fieldPath;
 
         public string Write(SyntaxNode root)
         {
@@ -73,8 +77,11 @@ internal static class SyntaxSpelling
                     case string text:
                         _text.Append(text);
                         break;
-                    case FieldPathScope scope:
-                        _fieldPath = scope.Path;
+                    case EnterField enter:
+                        _fieldPath.AddRange(enter.Names);
+                        break;
+                    case LeaveField leave:
+                        _fieldPath.RemoveRange(_fieldPath.Count - leave.Count, leave.Count);
                         break;
                     case var node:
                         _parts.Clear();
@@ -143,14 +150,20 @@ internal static class SyntaxSpelling
                     break;
                 case FieldComparisonExpectationSyntax comparison:
                     // The Ast compares a made-up read of the field the expectation names.
-                    Binary(null, comparison.Operator, comparison.Right?.Node, leftText: _fieldPath);
+                    Binary(null, comparison.Operator, comparison.Right?.Node, leftText: FieldPath([]));
                     break;
                 case FieldExpectationSyntax field:
                     FieldExpectation(field);
                     break;
                 case NestedFieldExpectationSyntax nested:
-                    // The Ast joins the items with made-up `&&`s, the first item innermost.
+                    // The Ast keeps a sole item as it is, and joins more with made-up `&&`s, the first item
+                    // innermost.
                     var items = nested.Items;
+                    if (items.Count == 1)
+                    {
+                        Add(items[0]);
+                        break;
+                    }
                     for (var i = 0; i < items.Count; i++)
                     {
                         if (i > 0)
@@ -306,12 +319,12 @@ internal static class SyntaxSpelling
         // An item of an `is { … }` expectation: the predicate the Ast builds for it.
         private void FieldExpectation(FieldExpectationSyntax field)
         {
-            var path = field.Path is { } names ? Joined(_fieldPath, names) : null;
+            var names = field.Path;
             if (field.Value is { } value)
             {
                 // At the top, `F: v` is a field assignment; inside `G: { … }` it compares the field.
                 if (field.Node.Parent?.Kind == SyntaxKind.NestedFieldExpectation)
-                    Binary(null, "==", value.Node, leftText: path);
+                    Binary(null, "==", value.Node, leftText: FieldPath(names ?? []));
                 else
                 {
                     Add(string.Join(".", field.Path ?? []));
@@ -321,16 +334,19 @@ internal static class SyntaxSpelling
             }
             else if (field.Predicate is { } predicate)
             {
-                if (path is null)
+                if (names is null)
                 {
                     Add(predicate);
                     return;
                 }
-                _parts.Add(new FieldPathScope(path));
+                _parts.Add(new EnterField(names));
                 Add(predicate);
-                _parts.Add(new FieldPathScope(_fieldPath));
+                _parts.Add(new LeaveField(names.Count));
             }
         }
+
+        // The field a comparison reads: the fields entered so far, then the names of its own item.
+        private string FieldPath(IReadOnlyList<string> names) => string.Join(".", _fieldPath.Concat(names));
 
         private void Unary(string? op, SyntaxNode? operand)
         {
@@ -602,23 +618,18 @@ internal static class SyntaxSpelling
 
     // The path of the field that the expectations around a node read, outermost first: empty outside an
     // `is { … }` item. The writer extends it as it enters a nested item, so it walks the ancestors once.
-    private static string EnclosingFieldPath(SyntaxNode node)
+    private static List<string> EnclosingFieldPath(SyntaxNode node)
     {
-        List<IReadOnlyList<string>>? paths = null;
+        var paths = new List<IReadOnlyList<string>>();
         for (var ancestor = node.Parent; ancestor?.Kind is SyntaxKind.BinaryPattern or SyntaxKind.ParenthesizedPattern
                  or SyntaxKind.FieldExpectation or SyntaxKind.NestedFieldExpectation; ancestor = ancestor.Parent)
         {
             if (SyntaxView.Of(ancestor) is FieldExpectationSyntax { Path: { } path })
-                (paths ??= []).Add(path);
+                paths.Add(path);
         }
-        if (paths is null)
-            return "";
         paths.Reverse();
-        return string.Join(".", paths.SelectMany(p => p));
+        return [.. paths.SelectMany(p => p)];
     }
-
-    private static string Joined(string prefix, IReadOnlyList<string> names) =>
-        prefix.Length == 0 ? string.Join(".", names) : prefix + "." + string.Join(".", names);
 
     // The node inside any parentheses around it.
     private static SyntaxNode? Through(SyntaxNode? node)
