@@ -137,7 +137,8 @@ public static class CallerRows
         var shown = DocRowDisclosure.Shown(
             secrets.TaggedFields.Redact(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, hir.Analysis, secrets.RedactingTagNames)),
             inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
-        return Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(shown, at.Function), at.Function);
+        var owner = at.Function ? VerifyRowOwner.Function : at.TransitionRows ? VerifyRowOwner.Transitions : VerifyRowOwner.TypeAlias;
+        return Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(shown, owner), owner);
     }
 
     private static int IndexOf(IReadOnlyList<CallRecord> calls, CallRecord call)

@@ -21,8 +21,20 @@ internal enum FragmentKind
     /// <summary>A row of a function's verify block, <c>(inputs) == expected</c>.</summary>
     FunctionVerifyRow,
 
+    /// <summary>A row of a type alias's verify block, written <c>(value) == expected</c> and laid out with
+    /// the value bare, <c>value == expected</c>.</summary>
+    TypeAliasVerifyRow,
+
     /// <summary>A row of a <c>transitions</c> block's verify block, <c>Op(state) is { … }</c>.</summary>
     TransitionVerifyRow,
+}
+
+/// <summary>The declaration whose verify block holds a row: the form a row is written and quoted in.</summary>
+public enum VerifyRowOwner
+{
+    Function,
+    TypeAlias,
+    Transitions,
 }
 
 internal sealed partial class TreeDocBuilder
@@ -41,6 +53,7 @@ internal sealed partial class TreeDocBuilder
             FragmentKind.MatchArm => $"{head} {{\n  return match x {{\n    {text}\n  }};\n}}\n",
             FragmentKind.TableRow => $"{head} {{\n  return table (x) {{\n    {text}\n  }};\n}}\n",
             FragmentKind.FunctionVerifyRow => $"{head}\n  verify \"v\" {{\n    {text}\n  }}\n{{\n  return 0;\n}}\n",
+            FragmentKind.TypeAliasVerifyRow => $"module Fragment\n\ntype T: Integer\n  verify \"v\" {{\n    {text}\n  }}\n",
             FragmentKind.TransitionVerifyRow =>
                 $"module Fragment\n\nentity E {{\n  S: Integer\n\n  transitions on S {{\n    verify \"v\" {{\n      {text}\n    }}\n  }}\n}}\n",
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
@@ -48,20 +61,36 @@ internal sealed partial class TreeDocBuilder
     }
 
     /// <summary>The node of the fragment in a tree of <see cref="FragmentHost"/>; null when the parser read
-    /// something else there.</summary>
+    /// something else there, or more than one node where the host holds one.</summary>
     public static SyntaxNode? FragmentNode(SyntaxTree tree, FragmentKind kind)
     {
         var nodes = tree.Root.DescendantNodesAndSelf();
+        SyntaxNode? In(SyntaxKind container, SyntaxKind? entry = null) =>
+            nodes.FirstOrDefault(n => n.Kind == container) is { } found
+                ? Only(entry is { } entryKind ? found.ChildNodes(entryKind) : found.ChildNodes())
+                : null;
         return kind switch
         {
-            FragmentKind.Expression => nodes.FirstOrDefault(n => n.Kind == SyntaxKind.ArgumentList)?.ChildNodes().SingleOrDefault(),
-            FragmentKind.Pattern => nodes.FirstOrDefault(n => n.Kind == SyntaxKind.MatchArm)?.ChildNodes().FirstOrDefault(),
-            FragmentKind.Block => nodes.FirstOrDefault(n => n.Kind == SyntaxKind.FunctionDeclaration)?.ChildNode(SyntaxKind.Block),
-            FragmentKind.ArmBody => nodes.FirstOrDefault(n => n.Kind == SyntaxKind.MatchArm)?.ChildNodes().LastOrDefault(),
-            FragmentKind.MatchArm => nodes.FirstOrDefault(n => n.Kind == SyntaxKind.MatchArm),
-            FragmentKind.TableRow => nodes.FirstOrDefault(n => n.Kind == SyntaxKind.TableRow),
-            _ => nodes.FirstOrDefault(n => n.Kind == SyntaxKind.VerifyRow),
+            FragmentKind.Expression => In(SyntaxKind.ArgumentList),
+            FragmentKind.Pattern => In(SyntaxKind.MatchExpression, SyntaxKind.MatchArm)?.ChildNodes().FirstOrDefault(),
+            FragmentKind.Block => In(SyntaxKind.Module, SyntaxKind.FunctionDeclaration)?.ChildNode(SyntaxKind.Block),
+            FragmentKind.ArmBody => In(SyntaxKind.MatchExpression, SyntaxKind.MatchArm)?.ChildNodes().LastOrDefault(),
+            FragmentKind.MatchArm => In(SyntaxKind.MatchExpression, SyntaxKind.MatchArm),
+            FragmentKind.TableRow => In(SyntaxKind.TableExpression, SyntaxKind.TableRow),
+            _ => In(SyntaxKind.VerifyBlock, SyntaxKind.VerifyRow),
         };
+    }
+
+    private static SyntaxNode? Only(IEnumerable<SyntaxNode> nodes)
+    {
+        SyntaxNode? only = null;
+        foreach (var node in nodes)
+        {
+            if (only is not null)
+                return null;
+            only = node;
+        }
+        return only;
     }
 
     /// <summary>The doc of <paramref name="node"/> laid out alone as a fragment of <paramref name="kind"/>,
@@ -78,6 +107,7 @@ internal sealed partial class TreeDocBuilder
             FragmentKind.ArmBody => node.Kind == SyntaxKind.Block ? BuildBlock(node) : BuildStatement(node, semicolon: false),
             FragmentKind.MatchArm => BuildMatchArm(node, elideBlock: true),
             FragmentKind.TableRow => BuildTableRow(node),
+            FragmentKind.TypeAliasVerifyRow => BuildAssertion(node, bareInput: true),
             _ => BuildAssertion(node),
         };
     }

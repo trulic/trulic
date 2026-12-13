@@ -134,7 +134,7 @@ public class FormatterFacadeTests
             new AstNode[] { new LiteralExpr(LiteralKind.Integer, "1", Origin) },
             new VerifyExpectation(null, new[] { item }, null, null, null, Origin),
             Origin);
-        Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(assertion, function: true)), StringComparer.Ordinal);
+        Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(assertion, VerifyRowOwner.Function)), StringComparer.Ordinal);
 
         // The reason the bare form is the safe decline, measured on real
         // source: it keeps the expression a predicate, and the colon form does

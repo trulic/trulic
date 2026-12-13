@@ -509,6 +509,21 @@ public sealed partial class Parser
         TokenKind.TypeIdentifier or TokenKind.Option or TokenKind.Result
         or TokenKind.List or TokenKind.Map;
 
+    /// <summary>Whether <paramref name="name"/> reads as the head of a qualified name, so that a <c>.</c>
+    /// after it continues the name instead of reading a member: <c>Shape.Area</c> is one name.</summary>
+    internal static bool StartsAQualifiedName(string name) => FirstTokenKind(name) is { } kind && IsTypeNameStart(kind);
+
+    /// <summary>Whether <paramref name="name"/> reads as a name: a plain name or the head of a qualified
+    /// one, and not a keyword such as <c>None</c>.</summary>
+    internal static bool ReadsAsAName(string name) =>
+        FirstTokenKind(name) is { } kind && (kind == TokenKind.Identifier || IsTypeNameStart(kind));
+
+    private static TokenKind? FirstTokenKind(string name)
+    {
+        var lexed = Lexer.Tokenize(name);
+        return lexed.Diagnostics.Count == 0 && lexed.Tokens.Count > 0 ? lexed.Tokens[0].Kind : null;
+    }
+
     internal static string Describe(TokenKind kind) => kind switch
     {
         TokenKind.Semicolon => "`;`",

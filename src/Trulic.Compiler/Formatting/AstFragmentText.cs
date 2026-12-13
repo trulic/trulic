@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Parsing;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -26,12 +27,11 @@ internal static class AstFragmentText
     public static string TableRow(TableRow row) =>
         "(" + string.Join(", ", row.Patterns.Select(PatternText)) + ") => " + Expr(row.Result, pattern: false);
 
-    /// <summary>A verify row as a function's verify block writes it or, with <paramref name="function"/>
-    /// false, as a <c>transitions</c> block's does.</summary>
-    public static string VerifyRow(VerifyAssertion row, bool function)
+    /// <summary>A verify row as the verify block of <paramref name="owner"/> writes it.</summary>
+    public static string VerifyRow(VerifyAssertion row, VerifyRowOwner owner)
     {
         string inputs;
-        if (function)
+        if (owner != VerifyRowOwner.Transitions)
         {
             inputs = (row.SubjectExplicit ? "it(" : "(") + string.Join(", ", row.Inputs.Select(Expression)) + ")";
         }
@@ -136,8 +136,8 @@ internal static class AstFragmentText
         RoundedExpr r => Operand(r.Operand, pattern) + " rounded " + r.RoundingMode
             + (r.Increment is not null ? " by " + Expr(r.Increment, pattern) : " to " + r.DecimalPlaces.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         CallExpr c => Operand(c.Target, pattern) + Arguments(c.Arguments, pattern),
-        // `Shape.Area` would read as one qualified name, so a type-like object takes parentheses.
-        MemberAccessExpr m => (m.Object is IdentifierExpr { Name: [>= 'A' and <= 'Z', ..] } or QualifiedIdentifierExpr
+        // `Shape.Area` would read as one qualified name, so such an object takes parentheses.
+        MemberAccessExpr m => (m.Object is IdentifierExpr id && Parser.StartsAQualifiedName(id.Name) || m.Object is QualifiedIdentifierExpr
             ? "(" + Expr(m.Object, pattern) + ")"
             : Operand(m.Object, pattern)) + "." + m.MemberName,
         IndexExpr ix => Operand(ix.Collection, pattern) + "[" + Expr(ix.Index, pattern) + "]",

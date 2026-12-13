@@ -99,28 +99,38 @@ public static class Formatter
     /// <summary>The table row <paramref name="text"/> on one line.</summary>
     public static string FormatTableRow(string text) => FormatFragment(FragmentKind.TableRow, text, OneLine);
 
-    /// <summary>The verify row <paramref name="text"/> on one line: a row of a function's verify block, or
-    /// with <paramref name="function"/> false a row of a <c>transitions</c> block's.</summary>
-    public static string FormatVerifyRow(string text, bool function = true) =>
-        FormatFragment(function ? FragmentKind.FunctionVerifyRow : FragmentKind.TransitionVerifyRow, text, OneLine);
+    /// <summary>The verify row <paramref name="text"/> of a verify block of <paramref name="owner"/>, on one
+    /// line.</summary>
+    public static string FormatVerifyRow(string text, VerifyRowOwner owner = VerifyRowOwner.Function) =>
+        FormatFragment(owner switch
+        {
+            VerifyRowOwner.TypeAlias => FragmentKind.TypeAliasVerifyRow,
+            VerifyRowOwner.Transitions => FragmentKind.TransitionVerifyRow,
+            _ => FragmentKind.FunctionVerifyRow,
+        }, text, OneLine);
 
     private static readonly FormattingOptions OneLine = FormattingOptions.Default with { LineWidth = int.MaxValue / 2 };
 
+    /// <summary>The canonical layout of the fragment <paramref name="text"/>, or the text as it is when
+    /// <see cref="TryFormatFragment"/> has none.</summary>
+    internal static string FormatFragment(FragmentKind kind, string text, FormattingOptions? options = null) =>
+        TryFormatFragment(kind, text, options) ?? text;
+
     /// <summary>The canonical layout of the fragment <paramref name="text"/>. The parser reads the text in a
     /// small module that holds it where a fragment of <paramref name="kind"/> is written, and
-    /// <see cref="TreeDocBuilder"/> lays out its node alone. Text that the parser does not read as one such
-    /// node, or that holds a comment the layout would drop, comes back as it is.</summary>
-    internal static string FormatFragment(FragmentKind kind, string text, FormattingOptions? options = null)
+    /// <see cref="TreeDocBuilder"/> lays out its node alone. Null when the parser does not read the text as
+    /// one such node, or when it holds a comment the layout would drop.</summary>
+    internal static string? TryFormatFragment(FragmentKind kind, string text, FormattingOptions? options = null)
     {
         if (text == null) throw new System.ArgumentNullException(nameof(text));
         var tree = SyntaxTree.Parse(TreeDocBuilder.FragmentHost(kind, text));
         if (tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)
             || TreeDocBuilder.FragmentNode(tree, kind) is not { } node
             || node.Span.Length != text.Trim().Length)
-            return text;
+            return null;
         var builder = new TreeDocBuilder(tree);
         var printed = DocPrinter.Print(builder.BuildFragment(node, kind), options ?? FormattingOptions.Default).TrimEnd('\n');
-        return builder.MissingComments(node.Span).Any() ? text : printed;
+        return builder.MissingComments(node.Span).Any() ? null : printed;
     }
 
     internal static string DetectNewline(string source)

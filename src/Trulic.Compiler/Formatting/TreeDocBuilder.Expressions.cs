@@ -1,4 +1,5 @@
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Formatting;
@@ -358,7 +359,7 @@ internal sealed partial class TreeDocBuilder
                 return false;
             case SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern
                 or SyntaxKind.QualifiedNameExpression or SyntaxKind.CasePattern:
-                return IsQualified(operand) ? false : !ReadsAsAPlainOrTypeName(NameText(operand));
+                return IsQualified(operand) ? false : !Parser.ReadsAsAName(NameText(operand));
             case SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression or SyntaxKind.RecordPattern:
             case SyntaxKind.ItExpression:
                 return false;
@@ -469,28 +470,10 @@ internal sealed partial class TreeDocBuilder
         return node.Kind switch
         {
             SyntaxKind.QualifiedNameExpression => true,
-            SyntaxKind.CasePattern => IsQualified(node) || StartsAQualifiedName(NameText(node)),
-            SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern => StartsAQualifiedName(NameText(node)),
+            SyntaxKind.CasePattern => IsQualified(node) || Parser.StartsAQualifiedName(NameText(node)),
+            SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern => Parser.StartsAQualifiedName(NameText(node)),
             _ => false,
         };
-    }
-
-    private static bool StartsAQualifiedName(string name) =>
-        name.Length > 0
-        && !char.IsLower(name[0]) && name[0] != '_'
-        && FirstTokenKind(name) is TokenKind.TypeIdentifier or TokenKind.Option
-            or TokenKind.Result or TokenKind.List or TokenKind.Map;
-
-    private static bool ReadsAsAPlainOrTypeName(string name) =>
-        FirstTokenKind(name) is TokenKind.Identifier or TokenKind.TypeIdentifier
-            or TokenKind.Option or TokenKind.Result or TokenKind.List or TokenKind.Map;
-
-    private static TokenKind FirstTokenKind(string name)
-    {
-        var lexed = Lexer.Tokenize(name);
-        return lexed.Diagnostics.Count == 0 && lexed.Tokens.Count > 0
-            ? lexed.Tokens[0].Kind
-            : TokenKind.Eof;
     }
 
     private static int Prec(SyntaxNode node)

@@ -118,6 +118,33 @@ public sealed class OutcomeObligationTests : IDisposable
     }
 
     [Fact]
+    public void ATypeAliasRow_IsQuotedWithItsBareInput_LaidOutAsTheFormatterLaysItOut()
+    {
+        var run = Run("""
+            module Test.AliasQuote
+            error Fault { Bad }
+            private pure Boundary(n: Integer): Boolean { return n > 0; }
+            type Positive: Integer
+              check Boundary(value) rejects Fault.Bad
+              verify "boundary" {
+                (match true {
+                  true => 1
+                  false => 2
+                }) == 1
+                (0) rejects Fault.Bad
+              }
+            """);
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            new[]
+            {
+                "Boundary(1) → True (via Positive \"boundary\": match true {\n    true => 1\n    false => 2\n} == 1)",
+                "Boundary(0) → False (via Positive \"boundary\": 0 rejects Fault.Bad)",
+            },
+            CallerRows.DocCredit(run)["Test.AliasQuote.Boundary"].Quotes);
+    }
+
+    [Fact]
     public void PrivateWithoutCallers_OwesOutcomesInsteadOfOwnRows()
     {
         var run = Run("""
