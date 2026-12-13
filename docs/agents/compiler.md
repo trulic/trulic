@@ -70,7 +70,7 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 - A comment with line breaks keeps its own bytes. The formatter changes only the line breaks between lines of code to the file's line break.
 - When the builder does not write a comment, the format stops with TRULIC9002 at that comment. Do not add a second lex of the output to find a lost comment.
 - `Formatter.Format(SyntaxTree)` formats a tree that a caller has parsed already, for example with `TrulicParser.TryParseWithTree`. Use it to parse a file once.
-- `AstFragmentDocBuilder` prints a node that code makes, such as a new `check` condition or a suggested verify row (`FormatExpression`, `FormatVerifyRow`). It writes no comments. Do not use it to format a module.
+- A fragment that code writes or quotes, such as a new `check` condition or a suggested verify row, is text. `Formatter.FormatExpression(string)`, `FormatVerifyRow(string, …)` and their peers parse it in a small module and lay out its node alone with the `TreeDocBuilder` rules, so a fragment and a module have one layout. A caller that holds only an `Ast/` node spells it first with `AstFragmentText`, which has no layout. Text that does not parse as the fragment comes back as it is.
 - A code action that changes a module edits the source text and then formats the edited text. Do not format a changed `Ast/` record with the trivia of the original source.
 
 ## Source edits

@@ -213,7 +213,7 @@ public static class GenericCheckVisibilityAnalyzer
 
     private static void Report(Context ctx, AstNode at, string operation, string typeParam)
     {
-        var rendered = Formatter.FormatExpression(at);
+        var rendered = Formatter.FormatExpression(AstFragmentText.Expression(at));
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TypeParamCheckOperation,
             $"{ctx.Kind} '{ctx.DeclName}' applies {operation} to a value of type parameter "

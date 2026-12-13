@@ -287,7 +287,9 @@ internal sealed partial class TreeDocBuilder
         return BracedMembers(header, LineOf(mt), arms, Closing(mt));
     }
 
-    private Doc BuildMatchArm(SyntaxNode arm)
+    /// <summary>The doc of a match arm; with <paramref name="elideBlock"/>, a block body shows as
+    /// <c>{ … }</c>.</summary>
+    private Doc BuildMatchArm(SyntaxNode arm, bool elideBlock = false)
     {
         var nodes = arm.ChildNodes().ToList();
         var head = BuildPattern(nodes[0]);
@@ -295,9 +297,9 @@ internal sealed partial class TreeDocBuilder
             ? Doc.Concat(T(" when "), Expr(g.ChildNodes().Single()))
             : Doc.Nil;
         var body = nodes[nodes.Count - 1];
-        var bodyDoc = body.Kind == SyntaxKind.Block
-            ? Doc.Concat(T(" "), BuildBlock(body))
-            : Doc.Concat(T(" "), BuildStatement(body, semicolon: false));
+        var bodyDoc = body.Kind != SyntaxKind.Block ? Doc.Concat(T(" "), BuildStatement(body, semicolon: false))
+            : elideBlock ? T(" { … }")
+            : Doc.Concat(T(" "), BuildBlock(body));
         return Doc.Concat(head, guard, T(" =>"), bodyDoc);
     }
 

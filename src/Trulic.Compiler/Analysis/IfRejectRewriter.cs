@@ -211,7 +211,7 @@ public static class IfRejectRewriter
     }
 
     private static string RenderCheckLine(CheckClause check, FormattingOptions options) =>
-        $"check {Formatter.FormatExpression(check.Condition, options)} rejects {Formatter.FormatExpression(check.RejectsExpr, options)}";
+        $"check {Formatter.FormatExpression(AstFragmentText.Expression(check.Condition), options)} rejects {Formatter.FormatExpression(AstFragmentText.Expression(check.RejectsExpr), options)}";
 
     private sealed record FunctionGroup(FunctionDecl Function, List<PreconditionRewrite> Rewrites);
 

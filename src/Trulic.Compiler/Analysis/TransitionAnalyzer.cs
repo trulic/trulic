@@ -2437,7 +2437,7 @@ public static class TransitionAnalyzer
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m when IsNamePath(m.Object) =>
             $"{DescribeSubject(m.Object)}.{m.MemberName}",
-        _ => Formatting.Formatter.FormatExpression(subject),
+        _ => Formatting.Formatter.FormatExpression(Formatting.AstFragmentText.Expression(subject)),
     };
 
     private static bool IsNamePath(AstNode node) => node switch

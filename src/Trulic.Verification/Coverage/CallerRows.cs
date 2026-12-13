@@ -137,7 +137,7 @@ public static class CallerRows
         var shown = DocRowDisclosure.Shown(
             secrets.TaggedFields.Redact(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, hir.Analysis, secrets.RedactingTagNames)),
             inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
-        return Formatter.FormatVerifyRow(shown, at.Function);
+        return Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(shown, at.Function), at.Function);
     }
 
     private static int IndexOf(IReadOnlyList<CallRecord> calls, CallRecord call)

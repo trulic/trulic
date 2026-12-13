@@ -58,7 +58,7 @@ public class FormatterFacadeTests
         Assert.Throws<ArgumentNullException>(() => Formatter.Format((string)null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.Format((Trulic.Compiler.Syntax.Tree.SyntaxTree)null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.FormatOrThrow(null!));
-        Assert.Throws<ArgumentNullException>(() => Formatter.FormatExpression(null!));
+        Assert.Throws<ArgumentNullException>(() => Formatter.FormatExpression((string)null!));
     }
 
     [Fact]

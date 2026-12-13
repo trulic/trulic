@@ -701,9 +701,9 @@ public static class VariantConstructionAnalyzer
     /// and a pattern prints as one.</summary>
     private static string Written(
         ConstructExpr brace, CallExpr call, HashSet<AstNode> patterns, Dictionary<AstNode, BindingPattern> binders) =>
-        binders.TryGetValue(call, out var binder) ? Formatting.Formatter.FormatPattern(binder with { Case = brace })
-        : patterns.Contains(call) ? Formatting.Formatter.FormatPattern(brace)
-        : Formatting.Formatter.FormatExpression(brace);
+        binders.TryGetValue(call, out var binder) ? Formatting.Formatter.FormatPattern(Formatting.AstFragmentText.Pattern(binder with { Case = brace }))
+        : patterns.Contains(call) ? Formatting.Formatter.FormatPattern(Formatting.AstFragmentText.Pattern(brace))
+        : Formatting.Formatter.FormatExpression(Formatting.AstFragmentText.Expression(brace));
 
     /// <summary>Each positional case a whole-case binder names
     /// (<c>Rect rect(w, h)</c>), with its binder.</summary>
