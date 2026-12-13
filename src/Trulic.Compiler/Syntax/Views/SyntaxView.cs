@@ -146,14 +146,18 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
         return null;
     }
 
-    /// <summary>The view of a value node, through its parentheses.</summary>
+    /// <summary>The view of a value node, through its parentheses, or null for parentheses with no value
+    /// in them, such as <c>()</c> on a tree with a parse error. <see cref="Of"/> still gives the view of
+    /// the parentheses.</summary>
     private protected static SyntaxView? Unwrapped(SyntaxNode node) => Of(Through(node));
 
-    private static SyntaxNode Through(SyntaxNode node)
+    // The node inside the parentheses, or null if they hold no node.
+    private static SyntaxNode? Through(SyntaxNode node)
     {
-        while (node.Kind is SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern && FirstChildNode(node) is { } inner)
-            node = inner;
-        return node;
+        SyntaxNode? inner = node;
+        while (inner is { Kind: SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern })
+            inner = FirstChildNode(inner);
+        return inner;
     }
 
     private static SyntaxNode? FirstChildNode(SyntaxNode node)
@@ -170,7 +174,10 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     /// <summary>The names of a dotted path such as <c>Home.City</c>: the canonical value of each name token,
     /// without the dots.</summary>
     private protected static IReadOnlyList<string> Names(SyntaxNode? path) =>
-        path is null ? [] : [.. path.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value)];
+        path is null ? [] : [.. path.ChildTokens().Where(t => AsName(t) is not null).Select(t => t.Value)];
+
+    /// <summary>The names of a dotted path joined with dots, or null if the path has no name.</summary>
+    private protected static string? Dotted(SyntaxNode? path) => Names(path) is { Count: > 0 } names ? string.Join(".", names) : null;
 
     /// <summary>Whether the last token before <paramref name="closing"/> is a comma.</summary>
     private protected static bool TrailingCommaBefore(SyntaxNode list, TokenKind closing)
@@ -208,7 +215,7 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
             return syntax.FirstToken();
         // A parenthesized operand gives the Ast node inside it, so the start is inside the parentheses.
         if (StartsAtOperand(syntax.Kind) && children[i] is SyntaxNode operand)
-            return WrittenStart(Through(operand));
+            return Through(operand) is { } inner ? WrittenStart(inner) : operand.FirstToken();
         for (; i < children.Count; i++)
         {
             if (children[i] is SyntaxToken token)

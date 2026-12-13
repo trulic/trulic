@@ -29,8 +29,8 @@ internal sealed class CasePatternSyntax(SyntaxNode node) : PatternSyntax(node)
 
     public IReadOnlyList<string> Parts => [.. PartTokens.Select(t => t.Value)];
 
-    /// <summary>The parts joined with dots.</summary>
-    public string Name => string.Join(".", Parts);
+    /// <summary>The parts joined with dots, or null where a parse error left the name out.</summary>
+    public string? Name => PartTokens.Count == 0 ? null : string.Join(".", Parts);
 
     public IReadOnlyList<TypeReferenceSyntax> HeadTypeArguments => QualifiedNames.HeadTypeArguments(Node);
 }

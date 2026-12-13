@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Syntax.Views;
 /// <see cref="ModuleDecl"/>.</summary>
 internal sealed class ModuleSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public string Name => string.Join(".", Names(Header?.ChildNode(SyntaxKind.QualifiedName)));
+    public string? Name => Dotted(Header?.ChildNode(SyntaxKind.QualifiedName));
 
     public bool IsExtern => Header?.ChildToken(TokenKind.Extern) is not null;
 
@@ -30,7 +30,7 @@ internal sealed class ModuleSyntax(SyntaxNode node) : SyntaxView(node)
 /// <summary><c>import Path as Alias { Types }</c>. The Ast record is <see cref="ImportDecl"/>.</summary>
 internal sealed class ImportSyntax(SyntaxNode node) : SyntaxView(node)
 {
-    public string ModulePath => string.Join(".", Names(Child(SyntaxKind.QualifiedName)));
+    public string? ModulePath => Dotted(Child(SyntaxKind.QualifiedName));
 
     public string? Alias => Token(TokenKind.As) is null ? null : Token(TokenKind.TypeIdentifier)?.Value;
 

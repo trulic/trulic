@@ -272,6 +272,33 @@ public class SyntaxViewTests
     }
 
     [Fact]
+    public void Empty_parentheses_read_as_a_missing_value_and_stay_in_the_tree()
+    {
+        var root = SyntaxTree.Parse("module M\n\npure F(x: Integer): Integer {\n  return ();\n}\n").Root;
+        var statement = Assert.IsType<ReturnStatementSyntax>(SyntaxView.Of(root.DescendantNodes().First(n => n.Kind == SyntaxKind.ReturnStatement)));
+
+        Assert.Null(statement.Value);
+        Assert.IsType<ParenthesizedExpressionSyntax>(SyntaxView.Of(statement.Node.ChildNode(SyntaxKind.ParenthesizedExpression)));
+        Assert.Null(Assert.IsType<ParenthesizedExpressionSyntax>(SyntaxView.Of(statement.Node.ChildNode(SyntaxKind.ParenthesizedExpression))).Expression);
+
+        var match = SyntaxTree.Parse("module M\n\npure F(x: Integer): Integer {\n  return match x {\n    () => 1,\n    _ => 0,\n  };\n}\n").Root;
+        var arm = Assert.IsType<MatchArmSyntax>(SyntaxView.Of(match.DescendantNodes().First(n => n.Kind == SyntaxKind.MatchArm)));
+        Assert.Null(arm.Pattern);
+        Assert.IsType<ParenthesizedPatternSyntax>(SyntaxView.Of(arm.Node.ChildNode(SyntaxKind.ParenthesizedPattern)));
+    }
+
+    [Fact]
+    public void A_missing_module_or_import_path_reads_as_null()
+    {
+        var module = (ModuleSyntax)SyntaxView.Of(SyntaxTree.Parse("module\n").Root.ChildNode(SyntaxKind.Module))!;
+        Assert.Null(module.Name);
+
+        var withImport = (ModuleSyntax)SyntaxView.Of(SyntaxTree.Parse("module M\n\nimport\n").Root.ChildNode(SyntaxKind.Module))!;
+        Assert.Equal("M", withImport.Name);
+        Assert.Null(Assert.Single(withImport.Imports).ModulePath);
+    }
+
+    [Fact]
     public void Two_views_of_one_node_are_equal_and_share_the_node_that_a_lookup_keys_on()
     {
         var view = Expression<BinaryExpressionSyntax>("a + 1");
@@ -320,10 +347,10 @@ public class SyntaxViewTests
         string[] bodies =
         [
             "pure Fix(o: Order): Order {\n  return o with { Items[0].Qty: 1, Items[1].Note: \"x\", };\n}\n",
-            "pure Pick(s: Shape): Integer {\n  return match s {\n    Circle c(r) => r,\n    Square q { Side: w } => w,\n  };\n}\n",
+            "pure Pick(s: Shape): Integer {\n  return match s {\n    Circle c(r) => r,\n    Circle whole() => 0,\n    Square q { Side: w } => w,\n  };\n}\n",
             "pure Sign(n: Integer): Integer {\n  return match n {\n    -(1) => 1,\n    (2) => 2,\n    -n => 3,\n    1 + 2 => 4,\n    m.Abs => 5,\n    _ => 0,\n  };\n}\n",
             "pure Many(xs: List<Integer>): Integer {\n  return match xs {\n    [a, b] => a,\n    _ => 0,\n  };\n}\n",
-            "pure Unbox(b: Box<Integer>): Integer {\n  return match b {\n    Box<Integer> x => 1,\n    _ => 0,\n  };\n}\n",
+            "pure Unbox(b: Box<Integer>): Integer {\n  return match b {\n    Box<Integer> x => 1,\n    Box<Integer> whole { Value: v } => v,\n    _ => 0,\n  };\n}\n",
             "pure City(o: Order): String {\n  return match o {\n    Order { Home.City: c, Home.Zip: z } => c,\n  };\n}\n",
             "pure Same(o: Order): Order\n  verify \"nested\" {\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is { Home: { City: \"Oslo\", Zip: > \"0\" && < \"9\" } }\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is not Order { Items: [], Home: Address { City: \"Rome\", Zip: \"1\" } }\n  }\n{\n  return o;\n}\n",
             "union S {\n  A\n  B\n\n  transitions {\n    init A\n    Ev {\n      Ping: A => B when true\n      Ping: _ => unchanged\n    }\n\n    verify \"rows\" {\n      [Ev.Ping] from B is B\n    }\n  }\n}\n",
@@ -551,11 +578,12 @@ public class SyntaxViewTests
                     {
                         case CallExpr call when _map.IsDesugared(call):
                             Child("Case", call.Target, v.Case);
-                            Nodes("Arguments", call.Arguments, v.Arguments ?? []);
+                            Nodes("Arguments", call.Arguments, v.Arguments);
                             break;
                         case ConstructExpr construct when _map.IsDesugared(construct):
-                            Child("Case", construct.Type, v.Case);
-                            Nodes("Fields", construct.WrittenAssignments ?? construct.Assignments, v.Fields ?? []);
+                            // `Box<Integer> whole { … }`: the Ast takes the type out of the written type case.
+                            Child("Case", construct.Type, v.Case is TypeCasePatternSyntax typeCase ? typeCase.Type : v.Case);
+                            Nodes("Fields", construct.WrittenAssignments ?? construct.Assignments, v.Fields);
                             break;
                         default:
                             Child("Case", b.Case, v.Case);
@@ -824,6 +852,8 @@ public class SyntaxViewTests
                     {
                         Child("Predicate", p.Predicate, v.Predicate);
                     }
+                    if (v.BoundPath is { } bound)
+                        Chain(p.Predicate!, bound, v.Predicate);
                     break;
 
                 case (TransitionsBlock t, TransitionsBlockSyntax v):
@@ -926,7 +956,30 @@ public class SyntaxViewTests
                 else
                 {
                     Value("Nested.Predicate", _map.NodeOf(parts[i]), item.Predicate?.Node);
+                    Chain(parts[i], full, item.Predicate);
                 }
+            }
+        }
+
+        // The parser lowers each comparison `> 0` of a chain to `Path > 0` over a made-up read of the field.
+        private void Chain(AstNode ast, IReadOnlyList<string> path, SyntaxView? view)
+        {
+            switch (ast, view)
+            {
+                case (BinaryExpr b, BinaryPatternSyntax chain):
+                    Value("Chain.Operator", b.Operator, chain.Operator);
+                    Chain(b.Left, path, chain.Left);
+                    Chain(b.Right, path, chain.Right);
+                    break;
+                case (BinaryExpr b, FieldComparisonExpectationSyntax comparison):
+                    Strings("Comparison.Path", PathOf(b.Left), path);
+                    Value("Comparison.Operator", b.Operator, comparison.Operator);
+                    Child("Comparison.Right", b.Right, comparison.Right);
+                    break;
+                default:
+                    // A later operand of a chain can be a plain value: `> 0 && x`.
+                    Child("Chain operand", ast, view);
+                    break;
             }
         }
 
