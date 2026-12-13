@@ -573,7 +573,7 @@ internal sealed class DocumentSymbolWalker
 
     private void WalkArrowWithSources(TransitionArrow arrow, string entityName, string? unionTypeName)
     {
-        if (arrow.Inherited || arrow.SourcePatterns is not { } sources || !sources.Any(TransitionPatterns.Binds))
+        if (arrow.SourcePatterns is not { } sources || !sources.Any(TransitionPatterns.Binds))
         {
             WalkArrow(arrow, entityName, unionTypeName);
             return;
@@ -592,7 +592,7 @@ internal sealed class DocumentSymbolWalker
     private void WalkArrow(TransitionArrow arrow, string entityName, string? unionTypeName)
     {
         WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
-        if (!arrow.Inherited && arrow.SourcePatterns is { } sources)
+        if (arrow.SourcePatterns is { } sources)
             foreach (var source in sources)
                 WalkTransitionPattern(source, unionTypeName);
         if (arrow.TargetVariant is IdentifierExpr read && ValueNameCase.IsValueName(read.Name))

@@ -236,8 +236,8 @@ public static partial class LogicHasher
                     Nodes(arrow.Updates);
                     _out.Flag(arrow.FromInit);
                     _out.Flag(arrow.FromAny);
-                    _out.Flag(arrow.Syntax is TransitionArrow { Inherited: true });
-                    _out.Flag(arrow.Syntax is TransitionArrow { ClauseCopy: true });
+                    _out.Flag(arrow.Inherited);
+                    _out.Flag(arrow.ClauseCopy);
                     break;
                 case BoundNeverTransition never:
                     _out.Open("never");

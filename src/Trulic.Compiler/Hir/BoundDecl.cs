@@ -271,7 +271,30 @@ internal sealed record BoundTransitions(
     /// <summary>The capabilities the block's rows may supply: its own and, for a decorating block, those of the block
     /// it decorates. <see cref="Capabilities"/> holds only the ones written.</summary>
     public ImmutableArray<string> CapabilitiesInForce { get; init; } = [];
+
+    /// <summary>For a decorating block, each transition of the union's block that is not a creation, in the union's
+    /// order, as the block takes it over; empty for any other block.</summary>
+    public ImmutableArray<BoundLentTransition> Lent { get; init; } = [];
+
+    /// <summary>The state the block starts in: its own <c>init</c>, or for a decorating block the union's.</summary>
+    public string? StartState { get; init; }
 }
+
+/// <summary>A transition of a union's block that a decorating block takes over. <see cref="Parameters"/> holds the
+/// union's parameters at the type the governed field holds, then the block's own; <see cref="Clauses"/> holds the
+/// checks and updates the block adds to every arrow. <see cref="Moves"/> is false for a transition with no arrow.</summary>
+internal sealed record BoundLentTransition(
+    string Name,
+    SourceLocation Location,
+    SourceLocation? End,
+    int LentParameters,
+    ImmutableArray<BoundLentParameter> Parameters,
+    BoundTransitionArrow? Clauses,
+    bool Moves);
+
+/// <summary>A parameter of a <see cref="BoundLentTransition"/>: its name and type, and for one the decorating block
+/// writes, its bound node.</summary>
+internal sealed record BoundLentParameter(string Name, BoundType? Type, BoundParameter? Own);
 
 /// <summary>A transition or a fact: its parameters and its arrows, with the stated rationale. <see cref="Clauses"/> holds
 /// the checks and updates a decorating block adds to every arrow of the transition.</summary>
@@ -305,6 +328,13 @@ internal sealed record BoundTransitionArrow(
     bool FromAny) : BoundNode(Syntax)
 {
     public bool IsUnchanged => Target is null;
+
+    /// <summary>The arrow is one of a union's that a decorating block took over, in a module bound after its
+    /// decorations were folded in.</summary>
+    public bool Inherited { get; init; }
+
+    /// <summary>The arrow holds a copy of a decorating block's clauses, not the clauses as written.</summary>
+    public bool ClauseCopy { get; init; }
 }
 
 /// <summary>A <c>never</c> entry, with its <c>because</c> clause.</summary>

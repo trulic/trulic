@@ -60,17 +60,44 @@ public static class TransitionOwners
             TargetVariant = null, Guard = null,
         };
 
+    /// <summary>The target and the host of each owner <see cref="Of"/> gives over <paramref name="modules"/> with each
+    /// decorating block folded in, read from the blocks as written.</summary>
+    public static IEnumerable<(string Target, string Host)> Targets(IReadOnlyList<ModuleDecl> modules)
+    {
+        var fold = TransitionDecoration.Fold(modules);
+        foreach (var module in modules)
+            foreach (var declaration in module.Declarations)
+            {
+                var (name, block) = HostBlock(declaration);
+                if (block is null) continue;
+                var host = module.Name + "." + name;
+                if (fold.Of(declaration) is { } decoration)
+                {
+                    if (decoration.Refused) continue;
+                    foreach (var lent in decoration.Transitions)
+                        yield return (host + "." + decoration.NameOf(lent), host);
+                }
+                else
+                    foreach (var entry in block.Entries)
+                        yield return (CommandTarget(host, block, entry), host);
+                foreach (var group in block.Handles)
+                    yield return (FactTarget(host, group), host);
+            }
+    }
+
+    private static (string Name, TransitionsBlock? Block) HostBlock(AstNode declaration) => declaration switch
+    {
+        ShapeDecl s => (s.Name, s.Transitions),
+        EntityDecl e => (e.Name, e.Transitions),
+        UnionDecl u => (u.Name, u.Transitions),
+        _ => ("", null),
+    };
+
     public static IEnumerable<Owner> Of(ModuleDecl module)
     {
         foreach (var declaration in module.Declarations)
         {
-            var (name, block) = declaration switch
-            {
-                ShapeDecl s => (s.Name, s.Transitions),
-                EntityDecl e => (e.Name, e.Transitions),
-                UnionDecl u => (u.Name, u.Transitions),
-                _ => ("", (TransitionsBlock?)null),
-            };
+            var (name, block) = HostBlock(declaration);
             if (block is null) continue;
             var host = module.Name + "." + name;
             foreach (var entry in block.Entries)

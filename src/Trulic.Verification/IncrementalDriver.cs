@@ -253,7 +253,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             moduleList, VerifyRunner.OutcomesTakenByRows(rows, loaded.Rows.BranchTables),
             maxParallelSmt: 1, targets, cancellationToken: cancellationToken);
         var reports = new List<DeadOutcomeReport>(requested.Count);
-        var transitionHosts = TransitionDecoration.Expand(moduleList).SelectMany(TransitionOwners.Of)
+        var transitionHosts = TransitionOwners.Targets(moduleList)
             .GroupBy(owner => owner.Target, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         var losses = DeadOutcomeRule.ResourceResults(output, moduleList, pathList);
