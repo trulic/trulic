@@ -118,9 +118,8 @@ public static class FacadeEmitter
         var successType = emits ? $"{EmittedTypeNames.DomainOutcome}<{returnType}>" : returnType;
         var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Length > 0);
         string errorType;
-        // The function emitter still reads the written function (#1651).
         if (func.Rejects.Length > 0)
-            errorType = hasValidatedAliasParam ? "object" : FunctionEmitter.ErrorTypeOf(session, func.Written, context)!;
+            errorType = hasValidatedAliasParam ? "object" : FunctionEmitter.ErrorTypeOf(session, func, context)!;
         else
             errorType = "string";
         var fullReturnType = $"{EmittedTypeNames.Result}<{successType}, {errorType}>";
@@ -164,7 +163,7 @@ public static class FacadeEmitter
 
             if (func.Rejects.Length > 0)
             {
-                writer.WriteLine($"{FunctionEmitter.ReturnTypeOf(session, func.Written, emits, context)} result = {callExpr};");
+                writer.WriteLine($"{FunctionEmitter.ReturnTypeOf(session, func, emits, context)} result = {callExpr};");
                 writer.WriteLine("if (result.IsError)");
                 using (writer.Indent())
                     writer.WriteLine($"return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(result.Error);");

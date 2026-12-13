@@ -267,6 +267,18 @@ internal sealed partial class ExpressionEmitSession
 
 internal sealed partial class ExpressionEmitSession
 {
+    internal IReadOnlyList<(Hir.BoundParameter Param, BoundType Type)> EntryCheckedParams(
+        System.Collections.Immutable.ImmutableArray<Hir.BoundParameter> parameters)
+    {
+        if (_typeAnalysis is null)
+            return [];
+        var checkedParams = new List<(Hir.BoundParameter, BoundType)>();
+        foreach (var parameter in parameters)
+            if (parameter.Type.Type is { } type && CarriesChecks(type))
+                checkedParams.Add((parameter, type));
+        return checkedParams;
+    }
+
     internal IReadOnlyList<(ParamDecl Param, BoundType Type)> EntryCheckedParams(IReadOnlyList<ParamDecl> parameters)
     {
         if (_typeAnalysis is not { } analysis)

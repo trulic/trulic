@@ -147,6 +147,23 @@ internal sealed record BoundFunctionDecl(
 
     /// <summary>A call of the function answers a result: it declares a rejection, or it is an extern.</summary>
     public bool ReturnsResult => ExternContracts.ReturnsResult(Written);
+
+    /// <summary>The rejection the function declares, as written (<c>A | B</c> for two channels); null for none.</summary>
+    public string? RejectsName => Written.Rejects?.Name;
+
+    /// <summary>The type a call answers on success: the <c>T</c> of an extern that answers <c>Result&lt;T, E&gt;</c>,
+    /// else the return type.</summary>
+    public BoundTypeRef SuccessType =>
+        WritesResult
+            ? new BoundTypeRef(ExternContracts.GetSuccessType(Written), ReturnType.Type is { TypeArguments.Count: 2 } result ? result.TypeArguments[0] : null)
+            : ReturnType;
+
+    /// <summary>The error type a call rejects with: the one the function declares, or for an extern the <c>E</c> of
+    /// the result it answers, else <c>ExternFault</c>; null for a function that rejects with nothing.</summary>
+    public BoundTypeRef? EffectiveRejectsType =>
+        ExternContracts.GetEffectiveRejects(Written) is not { } rejects ? null
+        : ReferenceEquals(rejects, Written.Rejects) && Rejects.Length == 1 ? Rejects[0]
+        : new BoundTypeRef(rejects, WritesResult && ReturnType.Type is { TypeArguments.Count: 2 } result ? result.TypeArguments[1] : null);
 }
 
 internal sealed record BoundProjectionDecl(
@@ -413,6 +430,18 @@ internal sealed record BoundTransitions(
     /// <summary>The author's error a transition's check or <c>otherwise</c> rejects with, read in
     /// <paramref name="analysis"/>.</summary>
     public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.BlockError(Written, analysis);
+
+    /// <summary>For a decorating block, the error of the union transitions it takes over, read in
+    /// <paramref name="analysis"/>; null when they reject with none.</summary>
+    public VariantDomain? LentErrorIn(ModuleAnalysis analysis) => TransitionRejections.LentError(Written, analysis);
+
+    /// <summary>Whether the block's owner, with the type parameters <paramref name="typeParams"/>, gets a command
+    /// union.</summary>
+    public bool GeneratesCommands(IReadOnlyList<string> typeParams) => TransitionOwnership.GeneratesCommands(Written, typeParams);
+
+    /// <summary>The states of <paramref name="union"/>, the union the block moves, that no transition leaves.</summary>
+    public IReadOnlyList<string> FinalStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>
+        TransitionGraph.Of(Written, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).FinalStates;
 
     /// <summary>Where the <c>otherwise</c> of <paramref name="entry"/> is written, or null when it has none.</summary>
     public static (SourceLocation Location, SourceLocation? End)? OtherwiseSite(BoundTransitionEntry entry) =>

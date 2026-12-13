@@ -65,7 +65,7 @@ internal static class ShapeEmitter
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
         // The wire form still reads the written fields (#1651).
-        var converters = WireFormWriter.FieldConverters([name], typeParams, [.. fields.Select(f => f.Written)], parserRegistry);
+        var converters = WireFormWriter.FieldConverters([name], typeParams, [.. fields.Select(WireFormWriter.WireField.Of)], parserRegistry);
         string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags, tagDecls)
             + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
         var positionalAttrs = !isEntity || identityFields!.Count > 0;

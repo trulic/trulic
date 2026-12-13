@@ -90,8 +90,8 @@ public static class UnionEmitter
     }
 
     /// <summary>The cases each record the wire form writes, with the written fields it still reads (#1651).</summary>
-    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> WrittenRecords(IReadOnlyList<BoundVariant> variants) =>
-        variants.Select(variant => (variant.Name, (IReadOnlyList<FieldDecl>)[.. variant.Fields.Select(field => field.Written)]));
+    private static IEnumerable<(string Name, IReadOnlyList<WireFormWriter.WireField> Fields)> WrittenRecords(IReadOnlyList<BoundVariant> variants) =>
+        variants.Select(variant => (variant.Name, (IReadOnlyList<WireFormWriter.WireField>)[.. variant.Fields.Select(WireFormWriter.WireField.Of)]));
 
     /// <summary>The typed cases of <paramref name="owner"/>, each paired with the case it lowers to; an error may carry
     /// cases its declaration does not write, which follow the written ones.</summary>

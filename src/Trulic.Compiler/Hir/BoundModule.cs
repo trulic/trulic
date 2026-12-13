@@ -109,6 +109,10 @@ internal sealed class BoundModule
     public T? Declaration<T>(string name) where T : BoundDecl =>
         Declarations.OfType<T>().FirstOrDefault(declaration => string.Equals(declaration.Name, name, StringComparison.Ordinal));
 
+    /// <summary>The type declaration <paramref name="declaration"/> of this module, as the analysis summarizes it.</summary>
+    public BoundTypeDeclaration TypeDeclarationOf(BoundUnionDecl declaration) =>
+        new(Syntax, declaration.Syntax, declaration.TypeParameters.Length);
+
     /// <summary>What a row of <paramref name="function"/> checks: what it answers on success, so an extern that answers
     /// <c>Result&lt;T, E&gt;</c> is checked as a <c>T</c>.</summary>
     public BoundType? SuccessTypeOf(BoundFunctionDecl function) =>

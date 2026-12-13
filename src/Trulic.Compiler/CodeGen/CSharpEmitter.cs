@@ -178,8 +178,7 @@ public static class CSharpEmitter
         var prepared = Prepare(
             module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
             skipDocCrefs: true);
-        // The function emitter still reads the written function (#1651).
-        if (prepared.Hir.Declaration<Hir.BoundFunctionDecl>(functionName)?.Written is not { } decl) return null;
+        if (prepared.Hir.Declaration<Hir.BoundFunctionDecl>(functionName) is not { } decl) return null;
 
         var session = new CodeGenSession(isProductionEmit: true, keepAllCheckParameters: keepAllCheckParameters);
         var lookupForNamespaces = prepared.LookupForNamespaces;
@@ -374,8 +373,7 @@ public static class CSharpEmitter
         {
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = TransitionOwnership.IsStatusColumn(decl.Written, governors.ContainsKey(qualified));
-            // The transition emitter still reads the written block (#1651).
-            var commands = session.Transitions.EmitCommands(decl.TypeParameters, decl.Transitions?.Written, emitContext, decl.Name, parserRegistry);
+            var commands = session.Transitions.EmitCommands(decl.TypeParameters, decl.Transitions, emitContext, decl.Name, parserRegistry);
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
@@ -387,7 +385,7 @@ public static class CSharpEmitter
                 session: session));
             writer.WriteRendered(commands.Classes);
             if (decl.Transitions is not null)
-                WriteTransitionsClass(writer, decl.Visibility, decl.Name, session.Transitions.Emit(decl.Written, emitContext, calleeCapabilities));
+                WriteTransitionsClass(writer, decl.Visibility, decl.Name, session.Transitions.Emit(decl, emitContext, calleeCapabilities));
             yield return ($"{decl.Name}.g.cs", Wrap(writer.ToString()));
         }
 
@@ -408,19 +406,17 @@ public static class CSharpEmitter
             .SelectMany(m => m.Declarations.OfType<TagDecl>())
             .GroupBy(t => t.Name)
             .ToDictionary(g => g.Key, g => g.First());
-        // The transition emitter and the governed union still read the written block and fields (#1651).
         string EmitRecordWithTransitions(
-            Hir.BoundRecordDecl decl, Func<string, string> emitBody, Func<UnionDecl?, string> emitTransitions)
+            Hir.BoundRecordDecl decl, Func<string, string> emitBody, Func<BoundTypeDeclaration?, string> emitTransitions)
         {
-            var transitions = decl.Transitions?.Written;
+            var transitions = decl.Transitions;
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, transitions, emitContext, decl.Name, parserRegistry);
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(emitBody(commands.Members));
             writer.WriteRendered(commands.Classes);
             if (transitions is not null)
                 WriteTransitionsClass(writer, decl.Visibility, decl.Name,
-                    emitTransitions(TransitionSurface.GovernedUnion(
-                        [.. decl.Fields.Select(field => field.Written)], transitions, module, moduleLookupForTags)));
+                    emitTransitions(TransitionSurface.GovernedUnion(decl, module, moduleLookupForTags)));
             return writer.ToString();
         }
 
@@ -430,7 +426,7 @@ public static class CSharpEmitter
             var body = EmitRecordWithTransitions(decl,
                 nested => ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
                     check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
-                governed => session.Transitions.Emit(decl.Written, emitContext, calleeCapabilities, gp, governed));
+                governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -440,7 +436,7 @@ public static class CSharpEmitter
             var body = EmitRecordWithTransitions(decl,
                 nested => EntityEmitter.Emit(decl, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
                     check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
-                governed => session.Transitions.Emit(decl.Written, emitContext, calleeCapabilities, gp, governed));
+                governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -468,21 +464,20 @@ public static class CSharpEmitter
             writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
             using (writer.Block($"public {classModifiers} class {className}"))
             {
-                // The function emitter still reads the written function (#1651).
-                foreach (var decl in functions.Select(function => function.Written))
+                foreach (var decl in functions)
                 {
                     if (FunctionEmitter.ChannelsOf(session, decl) is { Groups.Count: > 1 } channels)
                     {
                         RejectionUnionEmitter.Write(
                             writer,
-                            FunctionEmitter.RejectionUnionName(decl),
+                            FunctionEmitter.RejectionUnionName(decl.Name),
                             channels.Groups
                                 .Select(group => new RejectionUnionEmitter.Group(
                                     group.Name, session.Expressions.GroupTypeName(group, emitContext, qualified: true)))
                                 .ToList(),
                             $"The rejections {decl.Name} declares: {channels.Spelling}.",
                             decl.Visibility.CSharpAccessibility(),
-                            $"{session.Expressions.FunctionsClassSpelling(module.Name)}.{FunctionEmitter.RejectionUnionName(decl)}");
+                            $"{session.Expressions.FunctionsClassSpelling(module.Name)}.{FunctionEmitter.RejectionUnionName(decl.Name)}");
                         writer.WriteLine();
                     }
                     // A function renders at the class's member level.
@@ -507,7 +502,7 @@ public static class CSharpEmitter
         }
 
         var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0
-            || WireFormWriter.HasFieldConverters(errorFields.Select(field => field.Written), parserRegistry, timeOnly: true);
+            || WireFormWriter.HasFieldConverters(errorFields.Select(WireFormWriter.WireField.Of), parserRegistry, timeOnly: true);
         if (hasParseable)
         {
             var usesDateOrTime =
@@ -532,12 +527,11 @@ public static class CSharpEmitter
     {
         var governors = TransitionOwnership.Governors(allModules ?? [module]);
         var names = new HashSet<string>(ReservedMemberNames.ObjectMemberNames, StringComparer.Ordinal);
-        names.UnionWith(TransitionEmitSession.EmittedMemberNames(module));
+        names.UnionWith(TransitionEmitSession.EmittedMemberNames(hir));
         foreach (var declaration in hir.Declarations)
             names.UnionWith(declaration switch
             {
-                // The function emitter still reads the written function (#1651).
-                Hir.BoundFunctionDecl function => FunctionEmitter.EmittedMemberNames(function.Written),
+                Hir.BoundFunctionDecl function => FunctionEmitter.EmittedMemberNames(function),
                 Hir.BoundTypeAliasDecl alias => TypeEmitter.EmittedMemberNames(alias),
                 Hir.BoundShapeDecl shape => ShapeEmitter.EmittedMemberNames(shape),
                 Hir.BoundEntityDecl entity => EntityEmitter.EmittedMemberNames(entity),

@@ -31,11 +31,10 @@ internal sealed partial class ExpressionEmitSession
 
     private int NextBranchId() => Branches.NextBranchId();
 
-    internal int RecordTransitionOutcome(AstNode node, BranchSiteKind kind)
+    internal int RecordTransitionOutcome(SourceLocation location, SourceLocation? end, BranchSiteKind kind)
     {
         var id = NextBranchId();
-        Branches.Record(new EmittedBranchSite(id, kind, node.Location,
-            [new BranchOutcome(0, node.Location, node.End)]));
+        Branches.Record(new EmittedBranchSite(id, kind, location, [new BranchOutcome(0, location, end)]));
         return id;
     }
 
@@ -132,6 +131,12 @@ internal sealed partial class ExpressionEmitSession
                     ? Common.ResolveEmissionTypeName(declaringModule, name)
                     : Common.ResolveTypeName(name),
                 StringComparer.Ordinal);
+
+    /// <summary>The C# spelling of the type <paramref name="type"/> resolves to below its aliases.</summary>
+    internal string ResolveBaseType(Hir.BoundTypeRef type) =>
+        _typeAnalysis is not null && type.Type is { } bound && _typeAnalysis.ResolveBaseType(bound) is { } resolved
+            ? Common.SpellBoundType(resolved.Base, BoundTypeNamespace)
+            : Common.ResolveType(type);
 
     internal string ResolveBaseType(TypeRef type)
     {
@@ -799,19 +804,28 @@ internal sealed partial class ExpressionEmitSession
     internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
         union.TypeCases.Count > 0 ? $"{{ Value: {casePattern} }}" : casePattern;
 
-    internal string? TypeCaseValueType(TypeRef union, string caseName)
+    internal static string TypeUnionValuePattern(Analysis.BoundTypeDeclaration union, string casePattern) =>
+        union.TypeCaseCount > 0 ? $"{{ Value: {casePattern} }}" : casePattern;
+
+    internal string? TypeCaseValueType(Hir.BoundTypeRef union, string caseName) => TypeCaseValueType(union.Type, caseName);
+
+    /// <summary>The type the case <paramref name="caseName"/> of the union named <paramref name="union"/> holds.</summary>
+    internal string? TypeCaseValueType(string union, string caseName) => TypeCaseValueType(_typeAnalysis?.BindTypeNamed(union), caseName);
+
+    private string? TypeCaseValueType(Analysis.BoundType? bound, string caseName)
     {
         if (_typeAnalysis is not { } analysis
-            || analysis.BindType(union) is not { } bound
+            || bound is null
             || analysis.CaseTypeOf(bound, caseName, analysis.VariantInjectionScope()) is not { } caseType
             || caseType.Identity is Analysis.BoundTypeIdentity.Case)
             return null;
         return Common.SpellBoundType(caseType, BoundTypeNamespace);
     }
 
-    internal UnionDecl? UnionDeclarationOf(TypeRef union) =>
-        _typeAnalysis is { } analysis && analysis.BindType(union) is { } bound
-            ? analysis.ResolvedDeclarationOf(bound)?.Declaration as UnionDecl
+    internal Analysis.BoundTypeDeclaration? UnionDeclarationOf(Hir.BoundTypeRef union) =>
+        _typeAnalysis is { } analysis && union.Type is { } bound
+            && analysis.ResolvedDeclarationOf(bound) is { Kind: Analysis.TypeDeclarationKind.Union } declaration
+            ? declaration
             : null;
 
     internal string? CaseHoldingPattern(Analysis.BoundType union, string caseName, string binder)

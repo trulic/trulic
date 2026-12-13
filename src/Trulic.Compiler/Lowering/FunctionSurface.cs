@@ -20,6 +20,22 @@ internal static class FunctionSurface
         && !HostTypeMapping.IsHostScalarType(
             spellType?.Invoke(decl.Params[0].Type) ?? HostTypeMapping.SpellType(decl.Params[0].Type, context));
 
+    /// <summary>Whether the function lowers to an extension method on its first parameter, its type spelled by
+    /// <paramref name="spellType"/>.</summary>
+    internal static bool EmitsAsExtensionMethod(Hir.BoundFunctionDecl decl, Func<Hir.BoundTypeRef, string> spellType) =>
+        decl.Kind != FunctionKind.Extern
+        && decl.Parameters.Length > 0
+        && !HostTypeMapping.IsHostScalarType(spellType(decl.Parameters[0].Type));
+
+    internal static IEnumerable<(FunctionArgumentKind Kind, int Index)> FunctionArguments(Hir.BoundFunctionDecl decl)
+    {
+        for (var i = 0; i < decl.Parameters.Length; i++)
+            yield return (FunctionArgumentKind.Parameter, i);
+        if (decl.Kind == FunctionKind.Contextual)
+            for (var i = 0; i < decl.Capabilities.Length; i++)
+                yield return (FunctionArgumentKind.Capability, i);
+    }
+
     internal static IEnumerable<(FunctionArgumentKind Kind, int Index)> FunctionArguments(FunctionDecl decl)
     {
         for (var i = 0; i < decl.Params.Count; i++)

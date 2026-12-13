@@ -58,8 +58,15 @@ internal static class WireFormWriter
         return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
     }
 
+    /// <summary>A member the wire form reads and writes: a record's field or a command's parameter, under the name
+    /// the C# member has.</summary>
+    internal sealed record WireField(string Name, Hir.BoundTypeRef Type, System.Collections.Immutable.ImmutableArray<Hir.BoundTag> Tags)
+    {
+        public static WireField Of(Hir.BoundField field) => new(field.Name, field.Type, field.Tags);
+    }
+
     internal static (IReadOnlyDictionary<string, string> Attributes, string Classes) FieldConverters(
-        IReadOnlyList<string> declaration, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields, ParserEmitter.Registry? registry,
+        IReadOnlyList<string> declaration, IReadOnlyList<string> typeParams, IReadOnlyList<WireField> fields, ParserEmitter.Registry? registry,
         string? label = null, bool timeOnly = false, bool genericCase = false)
     {
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -68,9 +75,11 @@ internal static class WireFormWriter
             return (attributes, "");
         foreach (var field in fields)
         {
-            if (registry.Bind(field.Type) is not { } type)
+            // The parser registry still binds and parses the written type (#1651).
+            var written = field.Type.Written;
+            if (registry.Bind(written) is not { } type)
                 continue;
-            if (!TakesConverter(field, type, registry.Analysis, timeOnly, genericCase))
+            if (!TakesConverter(written, type, registry.Analysis, timeOnly, genericCase))
                 continue;
             // An escaped keyword (`@lock`) is a member name, not part of a type name.
             var fieldName = field.Name.TrimStart('@');
@@ -90,7 +99,7 @@ internal static class WireFormWriter
                 attributes[field.Name] = $"[property: {EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))] ";
                 continue;
             }
-            var used = typeParams.Where(p => Uses(field.Type, p)).ToList();
+            var used = typeParams.Where(p => Uses(written, p)).ToList();
             var arguments = ConverterTypeParameters(used);
             string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
             var self = registry.Render(type, Substitute);
@@ -109,7 +118,7 @@ internal static class WireFormWriter
                 sb =>
                 {
                     sb.AppendLine();
-                    sb.Append(ParserEmitter.EmitValueParser(field.Type, registry, redact, used, Substitute));
+                    sb.Append(ParserEmitter.EmitValueParser(written, registry, redact, used, Substitute));
                     if (used.Count > 0)
                         EmitReadArgument(sb);
                 }, handleNull: handleNull);
@@ -131,7 +140,7 @@ internal static class WireFormWriter
 
     internal static (Func<string, string, string> Attributes, string Classes) RecordConverters(
         IReadOnlyList<string> owner, string labelPrefix, IReadOnlyList<string> typeParams,
-        IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> records,
+        IEnumerable<(string Name, IReadOnlyList<WireField> Fields)> records,
         ParserEmitter.Registry? registry, bool unionCases = false)
     {
         if (registry is null)
@@ -154,15 +163,15 @@ internal static class WireFormWriter
     private static string ConverterName(IReadOnlyList<string> parts, string suffix) =>
         "__Trulic" + string.Concat(parts.Select(part => part.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + part)) + suffix;
 
-    internal static bool HasFieldConverters(IEnumerable<FieldDecl> fields, ParserEmitter.Registry? registry, bool timeOnly = false) =>
+    internal static bool HasFieldConverters(IEnumerable<WireField> fields, ParserEmitter.Registry? registry, bool timeOnly = false) =>
         registry is not null
-        && fields.Any(field => registry.Bind(field.Type) is { } type
-            && TakesConverter(field, type, registry.Analysis, timeOnly));
+        && fields.Any(field => registry.Bind(field.Type.Written) is { } type
+            && TakesConverter(field.Type.Written, type, registry.Analysis, timeOnly));
 
     private static UnionDecl? InlineUnionOf(BoundType type, ModuleAnalysis analysis) =>
         analysis.DeclarationOf(type)?.Declaration is UnionDecl { TypeCases.Count: 0 } union ? union : null;
 
-    private static bool TakesConverter(FieldDecl field, BoundType type, ModuleAnalysis analysis, bool timeOnly, bool genericCase = false)
+    private static bool TakesConverter(TypeRef written, BoundType type, ModuleAnalysis analysis, bool timeOnly, bool genericCase = false)
     {
         var reading = ReadingOf(type, analysis);
         var readsField = type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
@@ -172,11 +181,11 @@ internal static class WireFormWriter
         var plainInlineUnion = InlineUnionOf(type, analysis) is { TypeParams.Count: 0 };
         if (!timeOnly)
             return readsField || reading.TakesFieldConverter || plainInlineUnion
-                || (readsUnion && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis));
+                || (readsUnion && BoundaryParserTypeAnalyzer.HasBoundaryParser(written, analysis));
         return type.Identity is BoundTypeIdentity.TypeParameter
             || (genericCase && plainInlineUnion)
             || ((reading.ReadsTime || (genericCase && (readsField || readsUnion)))
-                && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis));
+                && BoundaryParserTypeAnalyzer.HasBoundaryParser(written, analysis));
     }
 
     private static void EmitNullGuardConverter(StringBuilder sb, string className, string self, string errorLabel)

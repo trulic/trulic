@@ -170,6 +170,10 @@ public static class CommonEmitter
         return EmitInstantParameterNormalization([.. parameters.Select(parameter => (parameter.Name, parameter.Type))], indent);
     }
 
+    internal static string EmitInstantParameterNormalization(
+        System.Collections.Immutable.ImmutableArray<Hir.BoundParameter> parameters, string indent) =>
+        EmitInstantParameterNormalization([.. parameters.Select(parameter => (parameter.Name, parameter.Type.Written))], indent);
+
     /// <summary>Normalizes each instant among <paramref name="parameters"/>, each a name and the type it is written
     /// with.</summary>
     internal static string EmitInstantParameterNormalization(
@@ -242,9 +246,18 @@ public static class CommonEmitter
         DocComment? doc,
         string indent = "",
         IReadOnlyList<string>? capabilities = null,
+        IReadOnlyDictionary<string, string>? crefs = null) =>
+        EmitFunctionXmlDocText(doc?.Text, indent, capabilities, crefs);
+
+    /// <summary>The XML doc of a function with the doc text <paramref name="doc"/>, a parameter entry for each of its
+    /// <paramref name="capabilities"/>.</summary>
+    internal static string EmitFunctionXmlDocText(
+        string? doc,
+        string indent = "",
+        IReadOnlyList<string>? capabilities = null,
         IReadOnlyDictionary<string, string>? crefs = null)
     {
-        var sb = new StringBuilder(EmitDocComment(doc, indent, crefs));
+        var sb = new StringBuilder(EmitDocText(doc, indent, crefs));
 
         if (capabilities is { Count: > 0 })
         {
