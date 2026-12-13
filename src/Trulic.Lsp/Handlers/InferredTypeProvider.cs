@@ -15,7 +15,7 @@ public static class InferredTypeProvider
             var text = HirInferredTypes.Spell(type);
             return new HoverResult(found switch
             {
-                BoundLet let => $"```trulic\nlet {Written(workspace, uri, let.Written) ?? let.Name}: {text}\n```",
+                BoundLet let => $"```trulic\nlet {NameToken(workspace.GetTokens(uri), let.Location)?.Value ?? let.Name}: {text}\n```",
                 BoundLambda lambda when type.TypeArguments.Count == 2 =>
                     $"```trulic\n({TokenAt(workspace.GetTokens(uri), lambda.Location)?.Value ?? lambda.Parameter}: "
                     + $"{HirInferredTypes.Spell(type.TypeArguments[0])}) => {HirInferredTypes.Spell(type.TypeArguments[1])}\n```",
@@ -29,7 +29,7 @@ public static class InferredTypeProvider
             var tokens = workspace.GetTokens(uri);
             var hints = new List<LetTypeHint>();
             foreach (var let in module.UnannotatedLets())
-                if (NameToken(tokens, let.Written) is { } name)
+                if (NameToken(tokens, let.Location) is { } name)
                     hints.Add(new LetTypeHint(name.Line, name.EndColumn, ": " + HirInferredTypes.Spell(let.Type!)));
             return hints;
         }) ?? [];
@@ -41,7 +41,7 @@ public static class InferredTypeProvider
             var spans = new List<RedundantAnnotation>();
             foreach (var let in module.RedundantAnnotations())
             {
-                if (NameToken(tokens, let) is not { } name) continue;
+                if (NameToken(tokens, let.Location) is not { } name) continue;
                 var index = IndexOf(tokens, name) + 1;
                 if (index >= tokens.Count || tokens[index].Kind != TokenKind.Colon) continue;
                 var last = index;
@@ -49,7 +49,7 @@ public static class InferredTypeProvider
                     last++;
                 spans.Add(new RedundantAnnotation(
                     tokens[index].Line, tokens[index].Column, tokens[last].EndLine, tokens[last].EndColumn,
-                    let.TypeAnnotation!.Format()));
+                    let.Annotation));
             }
             return spans;
         }) ?? [];
@@ -62,22 +62,22 @@ public static class InferredTypeProvider
         foreach (var node in module.AllNodes())
         {
             if (node is not (BoundExpr or BoundPattern or BoundLet) || node is BoundConversion or BoundLanding
-                || BoundModule.TypeOf(node) is null && node.Syntax is not (IdentifierExpr or QualifiedIdentifierExpr)
-                || !Contains(node.Syntax, line, column))
+                || BoundModule.TypeOf(node) is null && !node.IsWrittenName
+                || !Contains(node, line, column))
                 continue;
-            if (found is null || Within(node.Syntax, found.Syntax))
+            if (found is null || Within(node, found))
                 found = node;
         }
         return found;
     }
 
-    private static bool Within(AstNode inner, AstNode outer) =>
+    private static bool Within(BoundNode inner, BoundNode outer) =>
         Compare(inner.Location, outer.Location) >= 0 && Compare(inner.End!, outer.End!) <= 0;
 
     private static int Compare(SourceLocation a, SourceLocation b) =>
         a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column);
 
-    private static bool Contains(AstNode node, int line, int column)
+    private static bool Contains(BoundNode node, int line, int column)
     {
         if (node.End is not { } end) return false;
         var start = node.Location;
@@ -86,13 +86,10 @@ public static class InferredTypeProvider
         return afterStart && beforeEnd;
     }
 
-    private static string? Written(TrulicWorkspace workspace, string uri, LetStatement let) =>
-        NameToken(workspace.GetTokens(uri), let)?.Value;
-
-    private static Token? NameToken(IReadOnlyList<Token> tokens, LetStatement let)
+    private static Token? NameToken(IReadOnlyList<Token> tokens, SourceLocation let)
     {
         for (var i = 0; i + 1 < tokens.Count; i++)
-            if (tokens[i].Kind == TokenKind.Let && tokens[i].Line == let.Location.Line && tokens[i].Column == let.Location.Column)
+            if (tokens[i].Kind == TokenKind.Let && tokens[i].Line == let.Line && tokens[i].Column == let.Column)
                 return tokens[i + 1].Kind == TokenKind.Identifier ? tokens[i + 1] : null;
         return null;
     }

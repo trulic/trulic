@@ -5,6 +5,7 @@ using Trulic.Lsp.Verification;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Handlers;
 
@@ -24,9 +25,10 @@ public static class HoverProvider
         VerificationStateStore? states,
         LiveMutationCoordinator? liveMutation)
     {
-        var module = workspace.GetDocumentModule(uri);
+        var source = workspace.GetDocumentSource(uri);
+        var module = source is null ? null : ModuleSyntax.Of(source.Tree);
         if (module is not null && IsOnModuleName(workspace, uri, module, line, column))
-            return new HoverResult(FormatModule(module).ReplaceLineEndings("\n"));
+            return new HoverResult(FormatModule(source!.Name, module).ReplaceLineEndings("\n"));
         if (TemporalCallHover(workspace, uri, line, column) is { } timeCall)
             return timeCall;
 
@@ -35,7 +37,7 @@ public static class HoverProvider
             return AliasRejectionHover(workspace, uri, line, column)
                 ?? InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
-        var sourceUri = module is not null && string.Equals(module.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
+        var sourceUri = source is not null && string.Equals(source.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
             ? uri
             : workspace.GetUriForModule(result.Symbol.ModuleName);
         Func<AstNode, string?> rejectedError = payload => sourceUri is null
@@ -104,21 +106,19 @@ public static class HoverProvider
         });
     }
 
-    private static bool IsOnFactGroupHead(ModuleDecl module, int line, int column) =>
+    private static bool IsOnFactGroupHead(ModuleSyntax module, int line, int column) =>
         module.Declarations
             .Select(declaration => declaration switch
             {
-                UnionDecl u => u.Transitions,
-                ShapeDecl s => s.Transitions,
-                EntityDecl e => e.Transitions,
+                UnionDeclarationSyntax u => u.Transitions,
+                RecordDeclarationSyntax r => r.Transitions,
                 _ => null,
             })
             .SelectMany(block => block?.Handles ?? [])
-            .Any(group => group.Union.Location.Line == line
-                && column >= group.Union.Location.Column
-                && column <= (group.Union.End is { } end && end.Line == line
-                    ? end.Column
-                    : group.Union.Location.Column + group.Union.Name.Length));
+            .Select(group => group.Union)
+            .Any(head => head is not null && head.Location.Line == line
+                && column >= head.Location.Column
+                && column <= (head.End.Line == line ? head.End.Column : head.Location.Column + (head.Name?.Length ?? 0)));
 
     private static HoverResult? AliasRejectionHover(TrulicWorkspace workspace, string uri, int line, int column)
     {
@@ -155,7 +155,7 @@ public static class HoverProvider
         return new HoverResult(sb.ToString().ReplaceLineEndings("\n"));
     }
 
-    private static bool IsOnModuleName(TrulicWorkspace workspace, string uri, ModuleDecl module, int line, int column)
+    private static bool IsOnModuleName(TrulicWorkspace workspace, string uri, ModuleSyntax module, int line, int column)
     {
         if (line != module.Location.Line)
             return false;
@@ -164,10 +164,10 @@ public static class HoverProvider
             && token.Column > module.Location.Column;
     }
 
-    private static string FormatModule(ModuleDecl module)
+    private static string FormatModule(string name, ModuleSyntax module)
     {
         var sb = new StringBuilder();
-        sb.Append("```trulic\n").Append(module.IsExtern ? "extern module " : "module ").AppendLine(module.Name);
+        sb.Append("```trulic\n").Append(module.IsExtern ? "extern module " : "module ").AppendLine(name);
         sb.Append("```");
         if (module.Rationale is { } rationale && !string.IsNullOrWhiteSpace(rationale.Text))
         {
