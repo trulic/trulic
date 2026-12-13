@@ -250,6 +250,7 @@ public sealed partial class Parser
             using var node = Node(ExprOrPattern(SyntaxKind.UnaryExpression));
             var loc = Loc;
             var op = Advance();
+            var bare = Kind is TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral;
             var operand = ParsePostfixExpr();
             if (_armPatternDepth > 0
                 && op.Kind == TokenKind.Minus
@@ -264,8 +265,11 @@ public sealed partial class Parser
                         location: loc,
                         length: 1);
                 }
-                _cst?.UnwrapLastClosed();
-                node.Retag(SyntaxKind.LiteralPattern);
+                if (bare)
+                {
+                    _cst?.UnwrapLastClosed();
+                    node.Retag(SyntaxKind.LiteralPattern);
+                }
                 return Spanned(new LiteralExpr(literal.Kind, "-" + literal.RawValue, loc));
             }
             return Spanned(new UnaryExpr(op.Value, operand, loc));

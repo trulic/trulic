@@ -198,6 +198,27 @@ public class SyntaxTreeTests
     }
 
     [Fact]
+    public void A_sign_before_a_parenthesized_number_keeps_the_grouping_node()
+    {
+        var tree = SyntaxTree.Parse("module M\n\npure F(n: Integer): Integer {\n  return match n {\n    -(1) => 2,\n    _ => 0,\n  };\n}\n");
+
+        var arm = tree.Root.DescendantNodes().First(n => n.Kind == SyntaxKind.MatchArm);
+        var pattern = arm.ChildNodes().First();
+        Assert.Equal(SyntaxKind.UnaryPattern, pattern.Kind);
+        Assert.Equal(SyntaxKind.ParenthesizedPattern, Assert.Single(pattern.ChildNodes()).Kind);
+    }
+
+    [Fact]
+    public void A_comment_before_the_end_of_the_file_is_inside_the_roots_span()
+    {
+        const string source = "module M // comment";
+        var tree = SyntaxTree.Parse(source);
+
+        Assert.Equal(source, tree.Root.ToString());
+        Assert.Equal(source, tree.Root.ToFullString());
+    }
+
+    [Fact]
     public void Patterns_statements_and_expressions_are_distinct_kinds()
     {
         var tree = SyntaxTree.Parse("""

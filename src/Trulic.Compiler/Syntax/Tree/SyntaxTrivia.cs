@@ -20,7 +20,8 @@ public enum SyntaxTriviaKind
 }
 
 /// <summary>Text between two tokens. A token owns the trivia before it on its own line and earlier lines
-/// (leading), and the trivia after it up to its line break (trailing).</summary>
+/// (leading), and the trivia after it up to its line break (trailing). A block comment that starts in the
+/// trailing trivia and spans lines trails whole, and the trivia after it leads the next token.</summary>
 public sealed class SyntaxTrivia
 {
     internal SyntaxTrivia(SyntaxTriviaKind kind, string text, int position)

@@ -50,7 +50,8 @@ public static class TrulicParser
 
     /// <summary>The lossless tree of <paramref name="source"/>, which exists for every input. The tokens
     /// that recovery skips after a parse error go into an <see cref="SyntaxKind.Error"/> node. A recovery
-    /// that skips no token leaves no node; only its diagnostic shows it.</summary>
+    /// that skips no token leaves no node. Its parse diagnostic is in <see cref="SyntaxTree.Diagnostics"/>
+    /// only when the source has no lexer error, because lexer errors replace parse diagnostics.</summary>
     public static SyntaxTree ParseSyntaxTree(string source) => TryParseWithTree(source).Tree;
 
     /// <summary>The module of <paramref name="source"/>, as <see cref="TryParse"/>, and the lossless tree of

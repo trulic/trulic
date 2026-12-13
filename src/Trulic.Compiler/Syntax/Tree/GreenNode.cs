@@ -10,6 +10,10 @@ internal abstract class GreenElement
     /// <summary>Appends the element's own text, trivia included unless the flags leave it out at the
     /// element's two edges.</summary>
     public abstract void WriteTo(System.Text.StringBuilder sb, bool leading, bool trailing);
+
+    /// <summary>Whether the element is a token or holds one. An end-of-file token has no width but still
+    /// marks an edge of its parent.</summary>
+    public abstract bool HasToken { get; }
 }
 
 internal readonly record struct GreenTrivia(SyntaxTriviaKind Kind, string Text);
@@ -47,6 +51,8 @@ internal sealed class GreenToken : GreenElement
     public int TrailingWidth { get; }
 
     public override int FullWidth => LeadingWidth + Text.Length + TrailingWidth;
+
+    public override bool HasToken => true;
 
     public override void WriteTo(System.Text.StringBuilder sb, bool leading, bool trailing)
     {
@@ -86,13 +92,24 @@ internal sealed class GreenNode : GreenElement
 
     public override int FullWidth => _fullWidth;
 
+    public override bool HasToken
+    {
+        get
+        {
+            foreach (var child in Children)
+                if (child.HasToken)
+                    return true;
+            return false;
+        }
+    }
+
     public override void WriteTo(System.Text.StringBuilder sb, bool leading, bool trailing)
     {
         var first = 0;
-        while (first < Children.Length && Children[first].FullWidth == 0)
+        while (first < Children.Length && !Children[first].HasToken)
             first++;
         var last = Children.Length - 1;
-        while (last >= 0 && Children[last].FullWidth == 0)
+        while (last >= 0 && !Children[last].HasToken)
             last--;
         for (var i = first; i <= last; i++)
             Children[i].WriteTo(sb, leading || i > first, trailing || i < last);
