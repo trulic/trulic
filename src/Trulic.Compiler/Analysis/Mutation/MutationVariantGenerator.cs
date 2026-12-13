@@ -13,8 +13,16 @@ internal static class MutationVariantGenerator
     public static IReadOnlyList<MutationVariant> Generate(ModuleDecl module) =>
         Generate(module, new[] { module });
 
+    /// <summary>The variants of the one module of <paramref name="source"/>, written as edits of its text.</summary>
+    public static IReadOnlyList<MutationVariant> Generate(SourceModule source) =>
+        Generate(source.Module, new[] { source.Module }, source);
+
+    /// <summary>The variants of <paramref name="module"/>. With <paramref name="source"/>, the text the module was
+    /// parsed from, each variant is an edit of that text (<see cref="MutationTextEdit"/>) and parses its module when
+    /// read. Without it, each variant names its mutation and has no module (<see cref="MutationVariant.Unwritten"/>),
+    /// for a reader that needs only the identities, such as the editor placing a survivor.</summary>
     public static IReadOnlyList<MutationVariant> Generate(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, SourceModule? source = null)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
@@ -26,16 +34,22 @@ internal static class MutationVariantGenerator
             ModuleAnalysis.Build(module, allModules),
             VariantDomains.BuildIndex(module, allModules, moduleLookup),
             BoundNames.OfModule(module, allModules),
-            VisibleFunctionNames(module, allModules));
+            VisibleFunctionNames(module, allModules))
+        {
+            Source = source is null ? null : Written(module, source),
+        };
 
         foreach (var declaration in module.Declarations)
         {
+            ctx.Declaration = declaration;
             ctx.SubjectKind = SubjectKindOf(declaration);
+            ctx.LocalNames = LocalNamesOf(ctx.Analysis, declaration);
             var inherited = InheritedRoots(declaration);
             ctx.Copies = ClauseCopies(declaration);
             foreach (var root in CodeRootEnumerator.Enumerate(module, declaration, allModules))
             {
                 if (inherited.Contains(root.Node)) continue;
+                ctx.Part = MutationEditedPart.Of(declaration, root.Node);
                 IReadOnlyList<BinaryExpr> checkOperandDropSites = [];
                 if (root.Kind == CodeRootKind.CheckCondition)
                 {
@@ -64,12 +78,44 @@ internal static class MutationVariantGenerator
                 }
             }
             if (declaration is FunctionDecl function)
+            {
+                ctx.Part = function.Body is null ? null : new MutationEditedPart.Body();
                 AddParameterTranspositions(ctx, function);
+            }
+            ctx.Part = null;
             AddArrowEdits(ctx, declaration);
         }
 
         return ctx.Results;
     }
+
+    // The text of `module`. A text parsed apart from the module shares no node with it, so no site would find its
+    // text and every variant would be lost; that is the caller's mistake, and it fails here.
+    private static MutationSource Written(ModuleDecl module, SourceModule source)
+    {
+        var written = new MutationSource(source);
+        return written.Holds(module)
+            ? written
+            : throw new ArgumentException(
+                $"The text given for module '{module.Name}' is not the parse the module came from.", nameof(source));
+    }
+
+    // The parameters of a function and the names its body binds: the names that read as a value in the place of a
+    // receiver. Elsewhere no name is known to, so a name moved there goes in parentheses.
+    private static HashSet<string> LocalNamesOf(ModuleAnalysis analysis, AstNode declaration)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        if (declaration is not FunctionDecl function)
+            return names;
+        foreach (var parameter in function.Params)
+            names.Add(parameter.Name);
+        if (function.Body is { } body)
+            names.UnionWith(HirReader.After.BindersUnder(body, new Dictionary<string, string>(StringComparer.Ordinal), analysis));
+        return names;
+    }
+
+    private static bool PlainName(Context ctx, AstNode node) =>
+        node is IdentifierExpr { Name: var name } && ctx.LocalNames.Contains(name);
 
     private static HashSet<AstNode> InheritedRoots(AstNode declaration)
     {
@@ -257,7 +303,8 @@ internal static class MutationVariantGenerator
                 {
                     Emit(ctx, una, una.Operand, MutationOp.NegationRemoval, root.TargetFqn,
                         TrulicExpressionFormatter.Format(una),
-                        TrulicExpressionFormatter.Format(una.Operand));
+                        TrulicExpressionFormatter.Format(una.Operand),
+                        edit: source => source.ReplaceWith(una, una.Operand));
                 }
                 break;
             case RoundedExpr rounded:
@@ -265,7 +312,8 @@ internal static class MutationVariantGenerator
                     is { } flippedMode)
                 {
                     Emit(ctx, rounded, rounded with { RoundingMode = flippedMode },
-                        MutationOp.RoundingModeFlip, root.TargetFqn, rounded.RoundingMode, flippedMode);
+                        MutationOp.RoundingModeFlip, root.TargetFqn, rounded.RoundingMode, flippedMode,
+                        edit: source => source.RoundingMode(rounded, flippedMode));
                 }
                 AddRoundingDigitSteps(ctx, rounded, root.TargetFqn);
                 break;
@@ -323,13 +371,39 @@ internal static class MutationVariantGenerator
                 ctx, call, call with { Arguments = [call.Arguments[0]] },
                 MutationOp.CollationCapabilityElision, targetFqn,
                 $"{target}({selectorText}, {TrulicExpressionFormatter.Format(call.Arguments[1])})",
-                $"{target}({selectorText})");
+                $"{target}({selectorText})",
+                edit: source => source.Written(call.Arguments[0]) is { } kept && source.Written(call.Arguments[1]) is { } dropped
+                    ? [new Syntax.Tree.TextChange(new Syntax.Tree.SourceSpan(kept.Span.End, dropped.Span.End - kept.Span.End), "")]
+                    : null);
             return;
         }
         if (operation is not { IsAccepted: true, Signature: not null }) return;
         var member = operation.Member;
         var signature = operation.Signature;
 
+        Func<MutationSource, IReadOnlyList<Syntax.Tree.TextChange>?>? edit = signature.MutationKind switch
+        {
+            IntrinsicMutationKind.ReplaceMember => source => source.Rename(site.Node, signature.MutationMember!),
+            IntrinsicMutationKind.ReplaceWithReceiver => source => source.Written(member.Object) is { } receiver
+                ? source.Replace(site.Node, WithValues(source, receiver, operation.AliasHops))
+                : null,
+            IntrinsicMutationKind.ReplaceWithHead => source => source.Rename(site.Node, "Head"),
+            IntrinsicMutationKind.ReverseResult => source => source.Node(site.Node) is { } written
+                ? source.Replace(site.Node, source.Postfix(written, member: true) + ".Reverse")
+                : null,
+            IntrinsicMutationKind.ReverseReceiver => source => source.Written(member.Object) is { } receiver
+                ? [new Syntax.Tree.TextChange(receiver.Span, source.Postfix(receiver, member: true) + ".Reverse")]
+                : null,
+            IntrinsicMutationKind.ReplaceWithEquality
+                when site.Node is CallExpr { Arguments: [var other] }
+                     && operation.ArgumentTypes[0] is { } otherType
+                     && ctx.Analysis.ResolveBaseType(otherType) is { } otherBase =>
+                source => source.Written(member.Object) is { } left && source.Written(other) is { } right
+                    ? source.Replace(site.Node,
+                        $"({WithValues(source, left, operation.AliasHops, 3)} == {WithValues(source, right, otherBase.AliasHops, 3)})")
+                    : null,
+            _ => null,
+        };
         AstNode? replacement = signature.MutationKind switch
         {
             IntrinsicMutationKind.ReplaceMember => RenameMember(site.Node, signature.MutationMember!),
@@ -355,7 +429,7 @@ internal static class MutationVariantGenerator
                     UnwrapReceiver(other, otherBase.AliasHops), site.Node.Location),
             _ => null,
         };
-        if (replacement is not null)
+        if (replacement is not null && edit is not null)
         {
             Emit(
                 ctx,
@@ -364,7 +438,8 @@ internal static class MutationVariantGenerator
                 MutationOp.IntrinsicCallReplacement,
                 targetFqn,
                 TrulicExpressionFormatter.Format(site.Node),
-                TrulicExpressionFormatter.Format(replacement));
+                TrulicExpressionFormatter.Format(replacement),
+                edit: edit);
         }
 
         if (signature.Name is "mod" or "rem"
@@ -385,7 +460,8 @@ internal static class MutationVariantGenerator
                 MutationOp.ArgumentTransposition,
                 targetFqn,
                 TrulicExpressionFormatter.Format(remainderCall),
-                TrulicExpressionFormatter.Format(transposed));
+                TrulicExpressionFormatter.Format(transposed),
+                edit: source => source.Swap(member.Object, divisor, firstIsReceiver: true, plainName: PlainName(ctx, divisor)));
         }
     }
 
@@ -400,6 +476,17 @@ internal static class MutationVariantGenerator
             call with { Target = target },
         _ => null,
     };
+
+    // The written receiver, read through `.Value` once for each alias it unwraps.
+    private static string WithValues(MutationSource source, Syntax.Tree.SyntaxNode written, int aliasHops, int precedence = 0)
+    {
+        if (aliasHops == 0)
+            return precedence == 0 ? source.Text(written) : source.Operand(written, precedence);
+        var text = source.Postfix(written, member: true);
+        for (var i = 0; i < aliasHops; i++)
+            text += ".Value";
+        return text;
+    }
 
     private static AstNode UnwrapReceiver(AstNode receiver, int aliasHops)
     {
@@ -417,7 +504,8 @@ internal static class MutationVariantGenerator
             return;
         var original = TrulicExpressionFormatter.Format(condition);
         Emit(ctx, condition, new LiteralExpr(LiteralKind.Boolean, "true", condition.Location),
-            MutationOp.CheckOperandDrop, targetFqn, original, "true", removedOperand: original);
+            MutationOp.CheckOperandDrop, targetFqn, original, "true", removedOperand: original,
+            edit: source => source.Replace(condition, "true"));
     }
 
     private static bool ContainsBooleanConnective(AstNode node) =>
@@ -455,10 +543,10 @@ internal static class MutationVariantGenerator
         var right = OperandText(binary.Right);
         Emit(ctx, binary, binary.Right, MutationOp.CheckOperandDrop, targetFqn,
             original, TrulicExpressionFormatter.Format(binary.Right), removedOperand: $"{left} {binary.Operator}",
-            removedConnective: binary.Operator);
+            removedConnective: binary.Operator, edit: source => source.ReplaceWith(binary, binary.Right));
         Emit(ctx, binary, binary.Left, MutationOp.CheckOperandDrop, targetFqn,
             original, TrulicExpressionFormatter.Format(binary.Left), removedOperand: $"{binary.Operator} {right}",
-            removedConnective: binary.Operator);
+            removedConnective: binary.Operator, edit: source => source.ReplaceWith(binary, binary.Left));
     }
 
     private static string OperandText(AstNode operand) => operand is BinaryExpr binary
@@ -488,7 +576,7 @@ internal static class MutationVariantGenerator
         }
 
         Emit(ctx, bin, bin with { Operator = replacement }, op.Value, targetFqn,
-            bin.Operator, replacement);
+            bin.Operator, replacement, edit: source => source.BinaryOperator(bin, replacement));
     }
 
     private static MutationOp? ClassifyBinaryOperator(string op) => op switch
@@ -550,7 +638,7 @@ internal static class MutationVariantGenerator
         }
         var flipped = literal.RawValue == "true" ? "false" : "true";
         Emit(ctx, literal, literal with { RawValue = flipped }, op, targetFqn,
-            literal.RawValue, flipped);
+            literal.RawValue, flipped, edit: source => source.Replace(literal, flipped));
     }
 
     private static void AddVariantStep(
@@ -571,7 +659,8 @@ internal static class MutationVariantGenerator
         var replacement = RenameVariant(cell, next);
         if (replacement is null) return;
         Emit(ctx, cell, replacement, op, targetFqn,
-            TrulicExpressionFormatter.Format(cell), TrulicExpressionFormatter.Format(replacement));
+            TrulicExpressionFormatter.Format(cell), TrulicExpressionFormatter.Format(replacement),
+            edit: source => source.Rename(cell, next));
     }
 
     // ---- Rounding precision steps ----------------------------------------------
@@ -585,7 +674,7 @@ internal static class MutationVariantGenerator
             {
                 if (step is < 0 or > int.MaxValue) continue;
                 Emit(ctx, rounded, rounded with { DecimalPlaces = (int)step }, MutationOp.RoundingDigitStep,
-                    targetFqn, $"to {places}", $"to {step}");
+                    targetFqn, $"to {places}", $"to {step}", edit: source => source.RoundingPlaces(rounded, step));
             }
             return;
         }
@@ -595,7 +684,8 @@ internal static class MutationVariantGenerator
         {
             var stepped = IncrementLiteral(literal, up);
             Emit(ctx, rounded, rounded with { Increment = stepped }, MutationOp.RoundingDigitStep,
-                targetFqn, $"by {literal.RawValue}", $"by {stepped.RawValue}");
+                targetFqn, $"by {literal.RawValue}", $"by {stepped.RawValue}",
+                edit: source => source.Replace(literal, stepped.RawValue));
         }
     }
 
@@ -624,7 +714,7 @@ internal static class MutationVariantGenerator
             statements.RemoveAt(i);
             Emit(ctx, block, block with { Statements = statements }, MutationOp.GuardDeletion, targetFqn,
                 $"if ({TrulicExpressionFormatter.Format(guard.Condition)}) {{ … }}", "(removed)",
-                guard.Location, guard.End);
+                guard.Location, guard.End, edit: source => source.Remove(block, guard));
         }
     }
 
@@ -634,7 +724,8 @@ internal static class MutationVariantGenerator
         var negated = new UnaryExpr("!", condition, condition.Location);
         Emit(ctx, condition, negated, MutationOp.ConditionNegation, targetFqn,
             $"if ({TrulicExpressionFormatter.Format(condition)})",
-            $"if ({TrulicExpressionFormatter.Format(negated)})");
+            $"if ({TrulicExpressionFormatter.Format(negated)})",
+            edit: source => source.Negate(condition));
     }
 
     private static bool HoldsAConditionEdit(AstNode node) =>
@@ -651,8 +742,10 @@ internal static class MutationVariantGenerator
             var arms = new List<MatchArm>(match.Arms);
             arms[i] = arms[i] with { Guard = null };
             var pattern = TrulicExpressionFormatter.Format(match.Arms[i].Pattern);
+            var arm = match.Arms[i];
             Emit(ctx, match, match with { Arms = arms }, MutationOp.GuardDeletion, targetFqn,
-                $"{pattern} when {TrulicExpressionFormatter.Format(guard)}", pattern);
+                $"{pattern} when {TrulicExpressionFormatter.Format(guard)}", pattern,
+                edit: source => source.RemoveGuard(arm));
         }
     }
 
@@ -706,8 +799,11 @@ internal static class MutationVariantGenerator
                     Target = receiver with { Object = swappedArguments[0] },
                     Arguments = swappedArguments.Skip(1).ToList(),
                 };
+            var (first, second) = (written[i], written[i + 1]);
+            var intoReceiver = receiver is not null && i == 0;
             Emit(ctx, call, swapped, MutationOp.ArgumentTransposition, targetFqn,
-                TrulicExpressionFormatter.Format(call), TrulicExpressionFormatter.Format(swapped));
+                TrulicExpressionFormatter.Format(call), TrulicExpressionFormatter.Format(swapped),
+                edit: source => source.Swap(first, second, intoReceiver, PlainName(ctx, second)));
         }
     }
 
@@ -734,21 +830,27 @@ internal static class MutationVariantGenerator
             if (reads.Count == 0) continue;
             if (ReadsSymmetrically(ctx.Analysis, [function.Body], first.Name, second.Name)) continue;
 
-            ModuleDecl? rewritten = ctx.Module;
-            foreach (var read in reads)
-            {
-                var other = string.Equals(read.Name, first.Name, StringComparison.Ordinal) ? second.Name : first.Name;
-                rewritten = rewritten is null ? null : MutationRewriter.ReplaceInModule(rewritten, read, read with { Name = other });
-            }
-            if (rewritten is null) continue;
-
             var type = first.Type.Format();
-            ctx.Results.Add(new MutationVariant(
-                rewritten, $"{ctx.Module.Name}.{function.Name}", MutationOp.ParameterTransposition,
-                first.Location, second.End ?? second.Location,
-                $"({first.Name}: {type}, {second.Name}: {type})",
-                $"({second.Name}: {type}, {first.Name}: {type})",
-                ctx.SubjectKind));
+            var (firstName, secondName) = (first.Name, second.Name);
+            var (target, from, to) = ($"{ctx.Module.Name}.{function.Name}", first.Location, second.End ?? second.Location);
+            var (original, swapped) = ($"({first.Name}: {type}, {second.Name}: {type})", $"({second.Name}: {type}, {first.Name}: {type})");
+            if (ctx.Source is not { } source)
+            {
+                ctx.Results.Add(MutationVariant.Unwritten(
+                    target, MutationOp.ParameterTransposition, from, to, original, swapped, ctx.SubjectKind));
+                continue;
+            }
+            var renamed = reads.Select(read => source.Rename(
+                read, string.Equals(read.Name, firstName, StringComparison.Ordinal) ? secondName : firstName)).ToList();
+            if (ctx.Part is null || renamed.Any(changes => changes is null))
+                continue;
+            ctx.Results.Add(MutationVariant.Edited(
+                new MutationTextEdit(source, ctx.Module, ctx.Declaration!, ctx.Part, [.. renamed.SelectMany(changes => changes!)],
+                    [.. reads.Select(read => ((AstNode)read, (AstNode)(read with
+                    {
+                        Name = string.Equals(read.Name, firstName, StringComparison.Ordinal) ? secondName : firstName,
+                    })))]),
+                target, MutationOp.ParameterTransposition, from, to, original, swapped, ctx.SubjectKind));
         }
     }
 
@@ -831,8 +933,10 @@ internal static class MutationVariantGenerator
 
             var replacement = RenameVariant(error, candidate.Name);
             if (replacement is null) continue;
+            var name = candidate.Name;
             Emit(ctx, error, replacement, MutationOp.RejectionKindSwap, targetFqn,
-                TrulicExpressionFormatter.Format(error), TrulicExpressionFormatter.Format(replacement));
+                TrulicExpressionFormatter.Format(error), TrulicExpressionFormatter.Format(replacement),
+                edit: source => source.Rename(error, name));
         }
     }
 
@@ -1111,10 +1215,11 @@ internal static class MutationVariantGenerator
                     var written = TrulicExpressionFormatter.Format(guard);
                     Emit(ctx, arrow, arrow with { Guard = null }, MutationOp.ArrowGuardEdit, targetFqn,
                         ArrowText(arrow), ArrowText(arrow with { Guard = null }),
-                        guard.Location, guard.End);
+                        guard.Location, guard.End, edit: source => source.RemoveGuard(arrow));
                     var negated = new UnaryExpr("!", guard, guard.Location);
                     Emit(ctx, guard, negated, MutationOp.ArrowGuardEdit, targetFqn,
-                        $"when {written}", $"when {TrulicExpressionFormatter.Format(negated)}");
+                        $"when {written}", $"when {TrulicExpressionFormatter.Format(negated)}",
+                        edit: source => source.Negate(guard));
                 }
 
                 for (var j = i + 1; j < entry.Arrows.Count; j++)
@@ -1125,10 +1230,11 @@ internal static class MutationVariantGenerator
                         break;
                     var arrows = new List<TransitionArrow>(entry.Arrows);
                     (arrows[i], arrows[j]) = (arrows[j], arrows[i]);
+                    var later = entry.Arrows[j];
                     Emit(ctx, entry, entry with { Arrows = arrows }, MutationOp.ArrowReorder, targetFqn,
-                        $"{ArrowText(arrow)}; {ArrowText(entry.Arrows[j])}",
-                        $"{ArrowText(entry.Arrows[j])}; {ArrowText(arrow)}",
-                        arrow.Location, entry.Arrows[j].End);
+                        $"{ArrowText(arrow)}; {ArrowText(later)}",
+                        $"{ArrowText(later)}; {ArrowText(arrow)}",
+                        arrow.Location, later.End, edit: source => source.Swap(arrow, later));
                     break;
                 }
             }
@@ -1169,10 +1275,12 @@ internal static class MutationVariantGenerator
                 order.Add(v.Name);
         var index = order.IndexOf(variantName);
         if (index < 0 || order.Count < 2) return;
-        var replacement = RenameVariant(target, order[(index + 1) % order.Count]);
+        var next = order[(index + 1) % order.Count];
+        var replacement = RenameVariant(target, next);
         if (replacement is null) return;
         Emit(ctx, target, replacement, MutationOp.ArrowTargetSwap, targetFqn,
-            ArrowText(arrow), ArrowText(arrow with { TargetVariant = replacement }));
+            ArrowText(arrow), ArrowText(arrow with { TargetVariant = replacement }),
+            edit: source => source.Rename(target, next));
     }
 
     private static string ArrowText(TransitionArrow arrow)
@@ -1191,25 +1299,48 @@ internal static class MutationVariantGenerator
     // ---- Emission -------------------------------------------------------------
 
     private static void Emit(
-        Context ctx, AstNode target, AstNode replacement, MutationOp op, string targetFqn,
-        string original, string replacementText, string? removedOperand = null,
-        string? removedConnective = null) =>
-        Emit(ctx, target, replacement, op, targetFqn, original, replacementText, target.Location, target.End,
+        Context ctx, AstNode target, AstNode intended, MutationOp op, string targetFqn,
+        string original, string replacementText, Func<MutationSource, IReadOnlyList<Syntax.Tree.TextChange>?> edit,
+        string? removedOperand = null, string? removedConnective = null) =>
+        Emit(ctx, target, intended, op, targetFqn, original, replacementText, target.Location, target.End, edit,
             removedOperand, removedConnective);
 
+    /// <summary>Adds the variant that <paramref name="edit"/> writes as an edit of the module's text, in the part of
+    /// the declaration that holds <paramref name="target"/>; its new parse must read <paramref name="intended"/> in
+    /// the place of <paramref name="target"/> (<see cref="MutationTextEdit.Intended"/>). A site whose edit is null, because the parser made it up
+    /// and it has no text of its own, gets no variant. Without the text, the variant names the mutation and has no
+    /// module (<see cref="MutationVariant.Unwritten"/>).</summary>
     private static void Emit(
-        Context ctx, AstNode target, AstNode replacement, MutationOp op, string targetFqn,
+        Context ctx, AstNode target, AstNode intended, MutationOp op, string targetFqn,
         string original, string replacementText, SourceLocation location, SourceLocation? end,
+        Func<MutationSource, IReadOnlyList<Syntax.Tree.TextChange>?> edit,
         string? removedOperand = null, string? removedConnective = null)
     {
-        var rewritten = MutationRewriter.ReplaceInModule(ctx.Module, target, replacement);
-        if (ctx.Copies.TryGetValue(target, out var copies))
-            foreach (var copy in copies)
-                rewritten = rewritten is null ? null : MutationRewriter.ReplaceInModule(rewritten, copy, AstClone.Deep(replacement));
-        if (rewritten is null) return; // not in an executable position — decline
-        ctx.Results.Add(new MutationVariant(
-            rewritten, targetFqn, op, location, end, original, replacementText,
-            ctx.SubjectKind, removedOperand, removedConnective));
+        if (ctx.Source is not { } source)
+        {
+            ctx.Results.Add(MutationVariant.Unwritten(
+                targetFqn, op, location, end, original, replacementText, ctx.SubjectKind, removedOperand, removedConnective));
+            return;
+        }
+        if (edit(source) is not { } changes || PartOf(ctx, source, target, changes) is not { } part)
+            return;
+        ctx.Results.Add(MutationVariant.Edited(
+            new MutationTextEdit(source, ctx.Module, ctx.Declaration!, part, changes, [(target, intended)]),
+            targetFqn, op, location, end, original, replacementText, ctx.SubjectKind, removedOperand, removedConnective));
+    }
+
+    /// <summary>The part of the declaration in hand that <paramref name="changes"/> edit: the part of the code root,
+    /// or else, in a transition, the written node <paramref name="target"/> when its text holds every change.</summary>
+    private static MutationEditedPart? PartOf(
+        Context ctx, MutationSource source, AstNode target, IReadOnlyList<Syntax.Tree.TextChange> changes)
+    {
+        ctx.Copies.TryGetValue(target, out var copies);
+        if (ctx.Part is { } part)
+            return copies is null ? part : null;
+        if (source.Written(target) is not { } written
+            || changes.Any(change => change.Span.Start < written.Span.Start || change.Span.End > written.Span.End))
+            return null;
+        return new MutationEditedPart.Splice(target, copies ?? []);
     }
 
     internal static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch
@@ -1247,7 +1378,19 @@ internal static class MutationVariantGenerator
 
         public HashSet<AstNode> Claimed { get; set; } = new(ByReference.Instance);
 
+        /// <summary>The parameters and locals of the declaration in hand (<see cref="LocalNamesOf"/>).</summary>
+        public HashSet<string> LocalNames { get; set; } = new(StringComparer.Ordinal);
+
         public Dictionary<AstNode, List<AstNode>> Copies { get; set; } = new(ByReference.Instance);
+
+        /// <summary>The text of the module, when the caller gave it.</summary>
+        public MutationSource? Source { get; init; }
+
+        public AstNode? Declaration { get; set; }
+
+        /// <summary>The part of <see cref="Declaration"/> that holds the code root of the sites in hand, or null
+        /// when a text edit does not change it yet.</summary>
+        public MutationEditedPart? Part { get; set; }
 
         public Context(
             ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis,

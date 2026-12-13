@@ -145,7 +145,8 @@ public sealed partial class Parser
 
         OpenAt(checkpoint, SyntaxKind.RoundedExpression);
         var rounded = Advance();
-        if (expr is BinaryExpr { Operator: "/", Right: LiteralExpr divisor } division && IsLiteralOne(divisor))
+        if (_authoringRules
+            && expr is BinaryExpr { Operator: "/", Right: LiteralExpr divisor } division && IsLiteralOne(divisor))
         {
             throw Error(
                 "dividing by 1 changes nothing; round the value directly",

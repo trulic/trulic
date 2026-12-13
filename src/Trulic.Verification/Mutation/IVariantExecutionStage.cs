@@ -34,12 +34,12 @@ internal sealed class ExecutionStageAdapter : IVariantExecutionStage
 internal interface IMutationVariantSource
 {
     IReadOnlyList<Trulic.Compiler.Analysis.Mutation.MutationVariant> VariantsOf(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules);
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, Trulic.Compiler.Syntax.SourceModule? source);
 }
 
 internal sealed class GeneratorVariantSource : IMutationVariantSource
 {
     public IReadOnlyList<Trulic.Compiler.Analysis.Mutation.MutationVariant> VariantsOf(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
-        Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator.Generate(module, allModules);
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, Trulic.Compiler.Syntax.SourceModule? source) =>
+        Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator.Generate(module, allModules, source);
 }

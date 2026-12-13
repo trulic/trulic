@@ -586,10 +586,11 @@ public class SampledEquivalenceTests
         var path = Path.Combine(Trulic.Testing.GoldenFile.RepoRoot(), "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic");
         var source = File.ReadAllText(path);
         Assert.NotEqual(source, source.Replace("\"Decimal\" => 2", "\"Decimal\" => 1", StringComparison.Ordinal));
-        var module = TrulicParser.Parse(source.Replace("\"Decimal\" => 2", "\"Decimal\" => 1", StringComparison.Ordinal));
+        var parsed = SourceModule.Parse(source.Replace("\"Decimal\" => 2", "\"Decimal\" => 1", StringComparison.Ordinal));
+        var module = parsed.Module;
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        var selected = MutationVariantGenerator.Generate(module).Where(variant =>
+        var selected = MutationVariantGenerator.Generate(parsed).Where(variant =>
             (variant.TargetFqn.EndsWith(".NumericJoin", StringComparison.Ordinal) &&
                 (variant.Op == MutationOp.ParameterTransposition || variant.Original == "<")) ||
             (variant.TargetFqn.EndsWith(".ScalarStep", StringComparison.Ordinal) && variant.Original == ">")).ToArray();
@@ -625,7 +626,8 @@ public class SampledEquivalenceTests
         var root = Trulic.Testing.GoldenFile.RepoRoot();
         string[] paths = ["examples/PropertyVerification.trulic", "patterns/money.trulic",
             "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic", "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"];
-        var modules = paths.Select(path => TrulicParser.Parse(File.ReadAllText(Path.Combine(root, path)))).ToArray();
+        var sources = paths.Select(path => SourceModule.Parse(File.ReadAllText(Path.Combine(root, path)))).ToArray();
+        var modules = sources.Select(source => source.Module).ToArray();
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         using var population = JsonDocument.Parse(File.ReadAllText(Path.Combine(root,
@@ -641,7 +643,7 @@ public class SampledEquivalenceTests
         {
             var target = acceptance.GetProperty("Target").GetString()!;
             var module = Assert.Single(modules, module => target.StartsWith(module.Name + ".", StringComparison.Ordinal));
-            var variants = MutationVariantGenerator.Generate(module, modules);
+            var variants = MutationVariantGenerator.Generate(module, modules, sources[Array.IndexOf(modules, module)]);
             var identities = MutationRatchet.Identities(variants);
             var originalEdit = acceptance.GetProperty("Edit").GetString()!;
             var edit = target.EndsWith(".NumericResult", StringComparison.Ordinal) || target.EndsWith(".SumResult", StringComparison.Ordinal)
@@ -672,10 +674,11 @@ public class SampledEquivalenceTests
     public void CurrentRankRules_HaveNoUnclassifiedHistoricalAcceptances()
     {
         var path = Path.Combine(Trulic.Testing.GoldenFile.RepoRoot(), "src", "Trulic.Compiler", "Analysis", "ConversionLatticePolicy.trulic");
-        var module = TrulicParser.Parse(File.ReadAllText(path));
+        var parsed = SourceModule.Parse(File.ReadAllText(path));
+        var module = parsed.Module;
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        var variants = MutationVariantGenerator.Generate(module);
+        var variants = MutationVariantGenerator.Generate(parsed);
         var selected = variants.Where(variant =>
             (variant.TargetFqn.EndsWith(".NumericJoin", StringComparison.Ordinal) &&
                 (variant.Op == MutationOp.ParameterTransposition || variant.Original == "<")) ||

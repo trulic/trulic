@@ -35,8 +35,14 @@ public sealed partial class Parser
     /// source text to take trivia from.</summary>
     private readonly SyntaxTreeBuilder? _cst;
 
-    private Parser(IReadOnlyList<Token> tokens, bool buildTree = false)
+    /// <summary>False for the text of a mutation variant: the parser then skips the rules it applies to how code is
+    /// written rather than to its grammar, such as <see cref="DiagnosticCodes.RoundedDivisionByOne"/>. A variant is
+    /// code no author wrote, and it is measured as the module the edit makes.</summary>
+    private readonly bool _authoringRules = true;
+
+    private Parser(IReadOnlyList<Token> tokens, bool buildTree = false, bool authoringRules = true)
     {
+        _authoringRules = authoringRules;
         _tokens = tokens.Count > 0
             ? tokens
             : [new Token(TokenKind.Eof, string.Empty, 0, 0, 0, 0)];
@@ -49,6 +55,15 @@ public sealed partial class Parser
     {
         if (tokens == null) throw new ArgumentNullException(nameof(tokens));
         var parser = new Parser(tokens);
+        return (parser.ParseModuleOrNull(), parser._diagnostics);
+    }
+
+    /// <summary>The module of <paramref name="tokens"/>, as <see cref="ParseModule(IReadOnlyList{Token})"/>, but
+    /// without the authoring rules (<see cref="_authoringRules"/>): only the grammar can fail it.</summary>
+    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) ParseModuleByGrammar(
+        IReadOnlyList<Token> tokens)
+    {
+        var parser = new Parser(tokens, authoringRules: false);
         return (parser.ParseModuleOrNull(), parser._diagnostics);
     }
 

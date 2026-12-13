@@ -1,9 +1,13 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.Analysis.Mutation;
+namespace Trulic.Compiler.Analysis;
 
-internal static class MutationRewriter
+/// <summary>Puts one node in the place of another, found by reference, and rebuilds only the nodes above it: in a
+/// declaration's code (a function's body, the check clauses, a transition's arrows, facts and <c>init</c> record), or
+/// below any node. A mutation variant is a text edit (ADR 0051); the graft of its new parse into the analyzed module
+/// uses this, as do the readers that rebuild a module with one call or field value replaced.</summary>
+internal static class AstSplice
 {
     public static ModuleDecl? ReplaceInModule(ModuleDecl module, AstNode target, AstNode replacement)
     {
@@ -20,7 +24,7 @@ internal static class MutationRewriter
         return null;
     }
 
-    private static AstNode ReplaceInDeclaration(AstNode decl, AstNode target, AstNode replacement)
+    internal static AstNode ReplaceInDeclaration(AstNode decl, AstNode target, AstNode replacement)
     {
         switch (decl)
         {
@@ -97,7 +101,7 @@ internal static class MutationRewriter
             groups[g] = group with { Facts = facts };
             return transitions with { Handles = groups };
         }
-        // A value of the `init { … }` record (#744).
+        // A value of the `init { … }` record.
         if (transitions.InitRecord is { } record)
             for (var i = 0; i < record.Count; i++)
             {
@@ -118,7 +122,7 @@ internal static class MutationRewriter
             var entry = entries[e];
             if (ReferenceEquals(entry, target))
             {
-                // An arrow reorder (#744) replaces the whole entry.
+                // A whole entry, such as one whose arrows a mutation reorders.
                 var reordered = CopyPrefix(entries, entries.Count);
                 reordered[e] = (TransitionEntry)replacement;
                 return reordered;
@@ -150,7 +154,7 @@ internal static class MutationRewriter
     private static TransitionArrow ReplaceInArrow(
         TransitionArrow arrow, AstNode target, AstNode replacement)
     {
-        // A dropped guard (#744) replaces the whole arrow.
+        // A whole arrow, such as one whose guard a mutation drops.
         if (ReferenceEquals(arrow, target)) return (TransitionArrow)replacement;
         var guard = arrow.Guard is { } writtenGuard
             ? Replace(writtenGuard, target, replacement)

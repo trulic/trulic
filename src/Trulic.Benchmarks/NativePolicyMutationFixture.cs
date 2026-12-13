@@ -205,7 +205,7 @@ internal sealed class NativePolicyMutationFixture
     {
         var source = new GeneratorVariantSource();
         var method = typeof(IMutationVariantSource).GetMethod("VariantsOf")!;
-        var variants = (IEnumerable)method.Invoke(source, [baseline.Modules.Single(), baseline.Modules])!;
+        var variants = (IEnumerable)method.Invoke(source, [baseline.Modules.Single(), baseline.Modules, baseline.SourceOf(baseline.Modules.Single())])!;
         return variants.Cast<object>().Select(variant => IdentityOf(variant, baseline.Modules.Single()))
             .Where(identity => target is null || identity.Target == target)
             .OrderBy(identity => identity.Line).ThenBy(identity => identity.Column).ToArray();

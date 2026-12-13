@@ -25,6 +25,7 @@ internal sealed record LiveMutationBatchRequest(
     TrulicProjectConfig? Config,
     IReadOnlyList<ModuleDecl> AllModules,
     IReadOnlyList<string> AllModulePaths,
+    IReadOnlyDictionary<string, SourceModule> Sources,
     IReadOnlyList<LiveMutationTarget> Targets,
     IReadOnlySet<string> RunModuleNames,
     IReadOnlyList<string> BoundImplFiles,

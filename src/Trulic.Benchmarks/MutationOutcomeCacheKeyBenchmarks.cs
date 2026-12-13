@@ -161,10 +161,10 @@ public class MutationOutcomeCacheKeyBenchmarks
             sources.Add(sb.ToString());
         }
 
-        var analyzed = AnalyzeClean(sources, "small");
+        var (analyzed, parsedSmall) = AnalyzeClean(sources, "small");
         _smallTargetFqn = "Bench.KeySmall.M0.Target";
         _smallBaseline = LogicHasher.CreateBaselineHashState(analyzed);
-        (_smallSubstituted, _smallReplacement) = FirstVariantSubstituted(analyzed, 0, _smallTargetFqn);
+        (_smallSubstituted, _smallReplacement) = FirstVariantSubstituted(analyzed, parsedSmall, 0, _smallTargetFqn);
         _smallSelected =
         [
             (_smallTargetFqn, "small:0"),
@@ -274,10 +274,10 @@ public class MutationOutcomeCacheKeyBenchmarks
             sources.Add(sb.ToString());
         }
 
-        var analyzed = AnalyzeClean(sources, "shared");
+        var (analyzed, parsedShared) = AnalyzeClean(sources, "shared");
         _sharedTargetFqn = "Bench.KeyShared.M0.Target";
         _sharedBaseline = LogicHasher.CreateBaselineHashState(analyzed);
-        (_sharedSubstituted, _sharedReplacement) = FirstVariantSubstituted(analyzed, 0, _sharedTargetFqn);
+        (_sharedSubstituted, _sharedReplacement) = FirstVariantSubstituted(analyzed, parsedShared, 0, _sharedTargetFqn);
         _sharedSelected = selected.ToArray();
 
         AssertKeyReady(_sharedSubstituted, _sharedBaseline, 0, _sharedReplacement, _sharedTargetFqn, _sharedSelected, "shared");
@@ -375,27 +375,27 @@ public class MutationOutcomeCacheKeyBenchmarks
             sources.Add(sb.ToString());
         }
 
-        var analyzed = AnalyzeClean(sources, "wide");
+        var (analyzed, parsedWide) = AnalyzeClean(sources, "wide");
         _wideTargetFqn = "Bench.KeyWide.M0.Target";
         _wideBaseline = LogicHasher.CreateBaselineHashState(analyzed);
-        (_wideSubstituted, _wideReplacement) = FirstVariantSubstituted(analyzed, 0, _wideTargetFqn);
+        (_wideSubstituted, _wideReplacement) = FirstVariantSubstituted(analyzed, parsedWide, 0, _wideTargetFqn);
         _wideSelected = selected.ToArray();
 
         AssertKeyReady(_wideSubstituted, _wideBaseline, 0, _wideReplacement, _wideTargetFqn, _wideSelected, "wide");
     }
 
-    private static List<ModuleDecl> AnalyzeClean(IReadOnlyList<string> sources, string corpus)
+    private static (List<ModuleDecl> Analyzed, List<SourceModule> Parsed) AnalyzeClean(IReadOnlyList<string> sources, string corpus)
     {
-        var parsed = new List<ModuleDecl>(sources.Count);
+        var parsed = new List<SourceModule>(sources.Count);
         for (var i = 0; i < sources.Count; i++)
         {
-            var (module, diagnostics) = TrulicParser.TryParse(sources[i]);
+            var (module, diagnostics) = SourceModule.TryParse(sources[i]);
             if (module is null || diagnostics.Any(d => d.Severity == TrulicDiagnosticSeverity.Error))
                 throw new InvalidOperationException($"Benchmark corpus '{corpus}' module {i} failed to parse.");
             parsed.Add(module);
         }
 
-        var analysis = SemanticAnalyzer.Analyze(parsed);
+        var analysis = SemanticAnalyzer.Analyze(parsed.Select(source => source.Module).ToList());
         var errors = analysis.Diagnostics
             .Where(d => d.Severity == TrulicDiagnosticSeverity.Error)
             .Select(d => $"{d.Code}: {d.Message}")
@@ -403,13 +403,13 @@ public class MutationOutcomeCacheKeyBenchmarks
         if (errors.Count > 0)
             throw new InvalidOperationException(
                 $"Benchmark corpus '{corpus}' is not analysis-clean:\n" + string.Join("\n", errors));
-        return analysis.Modules.ToList();
+        return (analysis.Modules.ToList(), parsed);
     }
 
     private static (List<ModuleDecl> Substituted, ModuleDecl Replacement) FirstVariantSubstituted(
-        IReadOnlyList<ModuleDecl> modules, int moduleIndex, string targetFqn)
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<SourceModule> parsed, int moduleIndex, string targetFqn)
     {
-        var variants = MutationVariantGenerator.Generate(modules[moduleIndex], modules);
+        var variants = MutationVariantGenerator.Generate(modules[moduleIndex], modules, parsed[moduleIndex]);
         var variant = variants.FirstOrDefault(v => string.Equals(v.TargetFqn, targetFqn, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"No mutation variant generated for '{targetFqn}'.");
 

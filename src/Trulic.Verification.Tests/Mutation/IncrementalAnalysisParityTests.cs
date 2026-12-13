@@ -404,7 +404,8 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
         Assert.False(root.HasErrors, string.Join(Environment.NewLine, root.Diagnostics.Select(d => d.Message)));
         var paths = root.Sources.ToList();
         var absolute = paths.Select(Path.GetFullPath).ToList();
-        var parsed = paths.Select(path => TrulicParser.TryParse(File.ReadAllText(path)).Module!).ToList();
+        var sources = paths.Select(path => SourceModule.TryParse(File.ReadAllText(path)).Module!).ToList();
+        var parsed = sources.Select(source => source.Module).ToList();
         var configDirectory = Path.GetDirectoryName(Path.GetFullPath(configPath));
         var analysis = SemanticAnalyzer.Analyze(parsed, root.Config, absolute, configDirectory);
         Assert.True(!analysis.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error),
@@ -418,7 +419,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
         for (var m = 0; m < modules.Count; m++)
         {
             var scope = MutationScope.Of(modules, paths, absolute, configDirectory, m, hostNames);
-            foreach (var variant in MutationVariantGenerator.Generate(modules[m], modules))
+            foreach (var variant in MutationVariantGenerator.Generate(modules[m], modules, sources[m]))
                 work.Add((scope, m, variant));
         }
 

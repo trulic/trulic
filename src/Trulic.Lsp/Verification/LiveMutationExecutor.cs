@@ -223,7 +223,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             && request.BoundImplFiles.Count == 0
             && !analysis.Modules.Any(m => m.IsExtern || m.ImplPaths.Count > 0)
             && EvaluatedMutationBaseline.Capture(
-                analysis, paths, request.RunModuleNames, request.Config, request.RootPath, out refusal, cancellationToken) is { } evaluated)
+                analysis, paths, request.Sources, request.RunModuleNames, request.Config, request.RootPath, out refusal, cancellationToken) is { } evaluated)
         {
             return new CapturedBaseline(
                 evaluated,
@@ -283,6 +283,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             Modules = analysis.Modules,
             ModulePaths = paths,
             BranchTables = load.BranchTables,
+            Sources = request.Sources,
         };
         var baseline = MutationBaseline.From(
             verifyRun, request.Config, request.RootPath, skipFailedDeclarations: true);
