@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
@@ -54,15 +54,15 @@ public static class VerifyRowLabelRewriter
     private static RewriteResult Apply(
         string source, ModuleDecl module, BoundFacts typed, IReadOnlyList<Diagnostic> diagnostics)
     {
-        var edits = new SortedDictionary<int, (int Length, string Text)>();
+        var tree = SyntaxTree.Parse(source);
+        var edits = new SortedDictionary<int, TextChange>();
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code == DiagnosticCodes.CapabilityLabelCaseMismatch
-                && diagnostic.Expected is [var spelling]
-                && SourceRewriteSupport.OffsetOf(source, diagnostic.Location) is var capabilityOffset
-                && capabilityOffset >= 0)
+                && diagnostic.Expected is [var spelling])
             {
-                edits[capabilityOffset] = (diagnostic.Length, spelling);
+                if (tree.FindToken(diagnostic.Location) is { } label)
+                    edits[label.Span.Start] = SyntaxEdits.Replace(label, spelling);
                 continue;
             }
 
@@ -80,21 +80,15 @@ public static class VerifyRowLabelRewriter
                         continue;
                     foreach (var edit in VerifyRowLabelFixPlan.Suffix(row, first, typed))
                     {
-                        if (SourceRewriteSupport.OffsetOf(source, edit.Location) is var offset && offset >= 0)
-                        {
-                            if (!edits.ContainsKey(offset))
-                                edits[offset] = (0, edit.Label + ": ");
-                        }
+                        if (tree.FindToken(edit.Location) is { } input && !edits.ContainsKey(input.Span.Start))
+                            edits[input.Span.Start] = TextChange.Insert(input.Span.Start, edit.Label + ": ");
                     }
                 }
             }
         }
 
-        if (edits.Count == 0)
-            return new RewriteResult(source, 0);
-        var builder = new StringBuilder(source);
-        foreach (var edit in edits.Reverse())
-            builder.Remove(edit.Key, edit.Value.Length).Insert(edit.Key, edit.Value.Text);
-        return new RewriteResult(builder.ToString(), edits.Count);
+        return edits.Count == 0
+            ? new RewriteResult(source, 0)
+            : new RewriteResult(TextChange.Apply(source, edits.Values), edits.Count);
     }
 }

@@ -73,7 +73,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var text = string.Join("\n", lines[(deadLine - 1)..end.Line].Select((line, index) =>
             index == end.Line - deadLine ? line[..(end.Column - 1)].Trim() : line.Trim())).Trim();
         Assert.Equal("return 99;\nreturn 100;", text);
-        Assert.Null(DeadOutcomeRemoval.Plan(source, finding));
+        Assert.Null(DeadOutcomeRemoval.Plan(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), finding));
     }
 
     [Theory]

@@ -1175,7 +1175,7 @@ public class TrulicCoverageTests : IDisposable
             covered.Outcomes.OrderBy(o => o.Key.OutcomeId).Select(o => o.Evidence));
         Assert.Equal(new[] { target }, run.DeadOutcomes.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key));
         var finding = Assert.Single(DeadOutcomeRule.Run(run.Modules).Findings);
-        var removal = Assert.IsType<DeadOutcomeRemoval.Removal>(DeadOutcomeRemoval.Plan(source, finding));
+        var removal = Assert.IsType<DeadOutcomeRemoval.Removal>(DeadOutcomeRemoval.Plan(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), finding));
         var rewritten = DeadOutcomeRemoval.Apply(source, removal);
         var fixedRun = RunSource("DeadCheck.trulic", rewritten);
         Assert.DoesNotContain(fixedRun.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);

@@ -162,4 +162,24 @@ public class FactArmQuickFixTests
             $"      Restored: _ => unchanged{newline}      Reading: _ => unchanged{newline}", StringComparison.Ordinal), fixedSource);
         Assert.Equal([], Errors(fixedSource));
     }
+
+    /// <summary>The fix finds the group's closing brace through the syntax tree, so a file whose lines end
+    /// with a carriage return alone gets it too, with that line break.</summary>
+    [Fact]
+    public async Task ACarriageReturnOnlyFile_GetsTheCatchAll_WithItsLineBreak()
+    {
+        var source = Lamp("      Surge: _ => Broken").ReplaceLineEndings("\r");
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+
+        var fix = Assert.Single(await FixesAsync(workspace));
+
+        var edit = Assert.Single(Assert.Single(fix.Edit!.Changes!).Value);
+        var lines = new Trulic.Compiler.Syntax.Tree.LineMap(source);
+        int Offset(Position p) => lines.GetOffset(new SourceLocation(p.Line + 1, p.Character + 1));
+        var fixedSource = source[..Offset(edit.Range.Start)] + edit.NewText + source[Offset(edit.Range.End)..];
+        Assert.Equal(source.Replace("      Surge: _ => Broken\r",
+            "      Surge: _ => Broken\r      Restored: _ => unchanged\r", StringComparison.Ordinal), fixedSource);
+        Assert.Equal([], Errors(fixedSource));
+    }
 }

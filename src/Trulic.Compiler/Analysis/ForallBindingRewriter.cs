@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -12,8 +12,7 @@ public static class ForallBindingRewriter
 {
     public sealed record Plan(
         SourceLocation BlockLocation,
-        SourceLocation InsertAt,
-        string Text,
+        TextChange Change,
         IReadOnlyList<string> Names,
         IReadOnlyList<SourceLocation> ReadLocations);
 
@@ -30,21 +29,15 @@ public static class ForallBindingRewriter
         if (planned.Output is null || planned.Plans.Count == 0)
             return planned;
 
-        var starts = LineStartOffsets(source);
-        var output = new StringBuilder(source);
-        foreach (var plan in planned.Plans.OrderByDescending(p => Offset(starts, source.Length, p.InsertAt)))
-            output.Insert(Offset(starts, source.Length, plan.InsertAt), plan.Text);
-        return planned with { Output = output.ToString(), Applied = planned.Plans.Count };
+        var output = TextChange.Apply(source, planned.Plans.Select(plan => plan.Change));
+        return planned with { Output = output, Applied = planned.Plans.Count };
     }
 
     public static RewriteResult Plans(
         string source, IReadOnlyList<ModuleDecl>? systemModules = null)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
-        var lex = Lexer.Tokenize(source);
-        if (lex.Diagnostics.Count > 0)
-            return new RewriteResult(null, 0, lex.Diagnostics, []);
-        var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
+        var (module, parseDiagnostics, tree) = TrulicParser.TryParseWithTree(source);
         if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new RewriteResult(null, 0, parseDiagnostics, []);
 
@@ -80,61 +73,16 @@ public static class ForallBindingRewriter
                 var missing = new HashSet<string>(
                     blockFindings.Select(d => d.MissingForallBinding!.Parameter), StringComparer.Ordinal);
                 var names = fn.Params.Where(p => missing.Contains(p.Name)).Select(p => p.Name).ToList();
-                var close = ClosingBindingParen(lex.Tokens, block);
-                if (close is null) continue;
+                if (tree.FindNode(block.Location, kind: SyntaxKind.VerifyForallBlock)
+                    ?.ChildNode(SyntaxKind.ForallBindingList)?.ChildToken(TokenKind.RParen) is not { } close)
+                    continue;
                 plans.Add(new Plan(
                     block.Location,
-                    new SourceLocation(close.Line, close.Column),
-                    (block.Bindings.Count == 0 ? "" : ", ") + string.Join(", ", names),
+                    TextChange.Insert(close.Span.Start, (block.Bindings.Count == 0 ? "" : ", ") + string.Join(", ", names)),
                     names,
                     blockFindings.Select(d => d.Location).ToList()));
             }
         }
         return new RewriteResult(source, 0, Array.Empty<Diagnostic>(), plans);
-    }
-
-    private static Token? ClosingBindingParen(IReadOnlyList<Token> tokens, ForallBlock block)
-    {
-        var verify = tokens.FindIndex(t => t.Kind == TokenKind.Verify
-            && t.Line == block.Location.Line && t.Column == block.Location.Column);
-        if (verify < 0) return null;
-        var forall = -1;
-        for (var i = verify + 1; i < tokens.Count; i++)
-        {
-            if (tokens[i].Kind == TokenKind.Forall)
-            {
-                forall = i;
-                break;
-            }
-            if (tokens[i].Kind == TokenKind.LBrace) return null;
-        }
-        if (forall < 0) return null;
-        for (var i = forall + 1; i < tokens.Count; i++)
-        {
-            if (tokens[i].Kind == TokenKind.RParen) return tokens[i];
-            if (tokens[i].Kind == TokenKind.LBrace) return null;
-        }
-        return null;
-    }
-
-    private static int FindIndex(this IReadOnlyList<Token> tokens, Func<Token, bool> predicate)
-    {
-        for (var i = 0; i < tokens.Count; i++)
-            if (predicate(tokens[i])) return i;
-        return -1;
-    }
-
-    private static int[] LineStartOffsets(string source)
-    {
-        var starts = new List<int> { 0 };
-        for (var i = 0; i < source.Length; i++)
-            if (source[i] == '\n') starts.Add(i + 1);
-        return starts.ToArray();
-    }
-
-    private static int Offset(int[] starts, int length, SourceLocation location)
-    {
-        if (location.Line < 1 || location.Line > starts.Length) return length;
-        return Math.Min(length, starts[location.Line - 1] + Math.Max(0, location.Column - 1));
     }
 }

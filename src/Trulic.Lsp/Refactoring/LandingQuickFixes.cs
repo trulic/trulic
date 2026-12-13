@@ -1,12 +1,12 @@
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Lsp.Refactoring;
 
 internal static class LandingQuickFixes
 {
-    internal sealed record Fix(string Title, IReadOnlyList<VerifyRowInsertion.Edit> Edits);
+    internal sealed record Fix(string Title, IReadOnlyList<TextChange> Edits);
 
     internal sealed record Reading(
         string Expression, string Alias, string? Rejection, IReadOnlyDictionary<string, string> Inputs);
@@ -68,11 +68,9 @@ internal static class LandingQuickFixes
         return null;
     }
 
-    public static Fix? DeclareRejection(
-        string source, IReadOnlyList<Token> tokens, FunctionDecl function, Reading reading)
+    public static Fix? DeclareRejection(SyntaxTree tree, FunctionDecl function, Reading reading)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(tokens);
+        ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(reading);
         if (reading.Rejection is not { } rejection || function.Params.Count == 0)
@@ -84,11 +82,10 @@ internal static class LandingQuickFixes
                 return null;
             arguments.Add(value);
         }
-        var lines = source.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
-        if (Clause(lines, tokens, function, rejection, Formatter.DetectNewline(source)) is not { } clause)
+        if (Clause(tree, function, rejection) is not { } clause)
             return null;
         var row = $"({string.Join(", ", arguments)}) rejects {rejection}";
-        if (VerifyRowInsertion.For(source, tokens, function, row) is not { } witness)
+        if (VerifyRowInsertion.For(tree, function, row) is not { } witness)
             return null;
         return new Fix(
             $"Declare `rejects {rejection}` on {function.Name} and add the row `{row}`",
@@ -96,73 +93,73 @@ internal static class LandingQuickFixes
     }
 
     public static Fix? WrapInMatch(
-        string source, ModuleDecl module, int line, int column, Reading reading)
+        SyntaxTree tree, ModuleDecl module, int line, int column, Reading reading)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(reading);
         if (reading.Rejection is not { } rejection
             || module.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(a => a.Name == reading.Alias) is not { } alias
             || SureLandingAnalyzer.AcceptedConstant(alias, ModuleAnalysis.Build(module)) is not { } fallback)
             return null;
-        var lines = source.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
-        if (line < 1 || line > lines.Count)
+        // The expression the message names, as written at the diagnostic.
+        if (tree.FindToken(new SourceLocation(line, column)) is not { } first)
             return null;
-        var text = lines[line - 1];
-        var start = column - 1;
-        if (start < 0 || start + reading.Expression.Length > text.Length
-            || !string.Equals(text.Substring(start, reading.Expression.Length), reading.Expression, StringComparison.Ordinal))
+        var start = first.Span.Start;
+        SyntaxNode? expression = null;
+        for (var node = first.Parent; node is not null && node.Span.Start == start && expression is null; node = node.Parent)
+            if (node.ToString() == reading.Expression)
+                expression = node;
+        if (expression is null)
             return null;
-        var indent = text[..(text.Length - text.TrimStart(' ', '\t').Length)];
-        var newline = Formatter.DetectNewline(source);
+        var indent = SyntaxEdits.Indentation(expression);
+        var newline = tree.Lines.LineBreak;
         var wrapped = $"match {alias.Name}({reading.Expression}) {{{newline}"
             + $"{indent}  {rejection} => {fallback}{newline}"
             + $"{indent}  landed => landed{newline}"
             + $"{indent}}}";
         return new Fix(
             $"Handle `{rejection}`: wrap `{reading.Expression}` in `match {alias.Name}(…)`",
-            [new VerifyRowInsertion.Edit(line - 1, start, line - 1, start + reading.Expression.Length, wrapped)]);
+            [SyntaxEdits.Replace(expression, wrapped)]);
     }
 
-    private static VerifyRowInsertion.Edit? Clause(
-        List<string> lines, IReadOnlyList<Token> tokens, FunctionDecl function, string rejection, string newline)
+    /// <summary>The kind added to the function's <c>rejects</c> clause when that clause starts its line, or a
+    /// new clause line before the function's first clause after its header, or before a body that starts
+    /// its line.</summary>
+    private static TextChange? Clause(SyntaxTree tree, FunctionDecl function, string rejection)
     {
-        string LineAt(int line) => line >= 1 && line <= lines.Count ? lines[line - 1] : "";
         if (function.RejectsClauseLocation is { } existing)
         {
-            var clauseLine = LineAt(existing.Line);
-            if (!clauseLine.TrimStart().StartsWith("rejects", StringComparison.Ordinal))
-                return null;
-            var end = clauseLine.TrimEnd().Length;
-            return new VerifyRowInsertion.Edit(existing.Line - 1, end, existing.Line - 1, end, $" | {rejection}");
+            return tree.FindNode(existing, kind: SyntaxKind.RejectsClause) is { } clause && SyntaxEdits.StartsLine(clause)
+                ? TextChange.Insert(clause.Span.End, $" | {rejection}")
+                : null;
         }
         var header = function.Location.Line;
-        var next = function.Checks.Select(c => c.Location.Line)
-            .Concat(function.VerifyBlocks.Select(b => b.Location.Line))
-            .Concat(function.ForallBlocks.Select(b => b.Location.Line))
-            .Where(l => l > header)
-            .DefaultIfEmpty(int.MaxValue)
-            .Min();
-        if (next == int.MaxValue)
+        SyntaxElement? next = function.Checks.Select(c => c.Location)
+            .Concat(function.VerifyBlocks.Select(b => b.Location))
+            .Concat(function.ForallBlocks.Select(b => b.Location))
+            .Where(l => l.Line > header)
+            .OrderBy(l => l.Line)
+            .Select(tree.FindToken)
+            .FirstOrDefault();
+        if (next is null)
         {
-            if (function.Body is null)
+            if (function.Body is null
+                || tree.FindNode(function.Body.Location, kind: SyntaxKind.Block)?.FirstToken() is not { Kind: TokenKind.LBrace } open
+                || open.Location.Line <= header || !SyntaxEdits.StartsLine(open))
                 return null;
-            var open = tokens.FirstOrDefault(t => t.Kind == TokenKind.LBrace
-                && t.Line == function.Body.Location.Line && t.Column == function.Body.Location.Column);
-            var bodyLine = LineAt(function.Body.Location.Line);
-            if (open is null || open.Line <= header || bodyLine.TrimStart().Length == 0 || bodyLine.TrimStart()[0] != '{')
-                return null;
-            next = open.Line;
+            next = open;
         }
-        var functionIndent = Indentation(LineAt(header));
+        var functionIndent = IndentationAt(tree, function.Location);
         var clauseIndent = function.Checks.Count > 0 && function.Checks[0].Location.Line > header
-            ? Indentation(LineAt(function.Checks[0].Location.Line))
+            ? IndentationAt(tree, function.Checks[0].Location)
             : functionIndent + "  ";
-        return new VerifyRowInsertion.Edit(next - 1, 0, next - 1, 0, $"{clauseIndent}rejects {rejection}{newline}");
+        return TextChange.Insert(SyntaxEdits.LineStart(next), $"{clauseIndent}rejects {rejection}{tree.Lines.LineBreak}");
     }
+
+    private static string IndentationAt(SyntaxTree tree, SourceLocation location) =>
+        tree.FindToken(location) is { } token ? SyntaxEdits.Indentation(token) : "";
 
     private static bool IsName(string text) =>
         text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') && text.All(c => char.IsLetterOrDigit(c) || c == '_');
-
-    private static string Indentation(string line) => line[..(line.Length - line.TrimStart(' ', '\t').Length)];
 }

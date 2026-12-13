@@ -8,19 +8,22 @@ namespace Trulic.Compiler.Syntax.Tree;
 /// input, including one the parser recovered from.</summary>
 public sealed class SyntaxTree
 {
-    private readonly int[] _lineStarts;
     private SyntaxNode? _root;
     private AstSyntaxMap? _astMap;
+    private SyntaxToken[]? _tokens;
 
     internal SyntaxTree(string text, GreenNode green, IReadOnlyList<Diagnostic> diagnostics)
     {
         Text = text;
         Green = green;
         Diagnostics = diagnostics;
-        _lineStarts = LineStarts(text);
+        Lines = new LineMap(text);
     }
 
     public string Text { get; }
+
+    /// <summary>The lines of <see cref="Text"/>.</summary>
+    public LineMap Lines { get; }
 
     /// <summary>The <see cref="SyntaxKind.SourceFile"/> node.</summary>
     public SyntaxNode Root
@@ -60,32 +63,100 @@ public sealed class SyntaxTree
 
     public static SyntaxTree Parse(string text) => TrulicParser.ParseSyntaxTree(text);
 
-    /// <summary>The line and column of <paramref name="offset"/>, counted as the lexer counts them: from 1,
-    /// one column per UTF-16 character, with <c>\r\n</c>, <c>\r</c>, and <c>\n</c> each ending a line.</summary>
-    public SourceLocation GetLocation(int offset)
+    /// <inheritdoc cref="LineMap.GetLocation"/>
+    public SourceLocation GetLocation(int offset) => Lines.GetLocation(offset);
+
+    /// <inheritdoc cref="LineMap.GetOffset"/>
+    public int GetOffset(SourceLocation location) => Lines.GetOffset(location);
+
+    /// <summary>The token whose text or trivia holds <paramref name="offset"/>; the end-of-file token at the
+    /// end of the text.</summary>
+    public SyntaxToken FindToken(int offset)
     {
-        var line = Array.BinarySearch(_lineStarts, offset);
-        if (line < 0)
-            line = ~line - 1;
-        return new SourceLocation(line + 1, offset - _lineStarts[line] + 1);
+        var tokens = Tokens;
+        int low = 0, high = tokens.Length - 1;
+        while (low < high)
+        {
+            var mid = (low + high + 1) / 2;
+            if (tokens[mid].Position <= offset)
+                low = mid;
+            else
+                high = mid - 1;
+        }
+        return tokens[low];
     }
 
-    private static int[] LineStarts(string text)
+    /// <summary>The token whose text starts at <paramref name="start"/>, or null. With
+    /// <see cref="FindNode"/>, the bridge from an <c>Ast/</c> location to the tree.</summary>
+    public SyntaxToken? FindToken(SourceLocation start)
     {
-        var starts = new List<int> { 0 };
-        for (var i = 0; i < text.Length; i++)
+        var offset = GetOffset(start);
+        return offset >= 0 && FindToken(offset) is { } token && token.Span.Start == offset ? token : null;
+    }
+
+    /// <summary>The node that an <c>Ast/</c> record at <paramref name="start"/> was parsed from: the
+    /// outermost node whose first token starts at <paramref name="start"/>, of <paramref name="kind"/> when
+    /// given, and ending at <paramref name="end"/> when given. A declaration or a verify block starts at its
+    /// doc comment, so with no such node, a node of <paramref name="kind"/> that holds the token at
+    /// <paramref name="start"/> as its own child matches too. Null when no node matches. This is the one
+    /// bridge from an <c>Ast/</c> location to the tree; it goes when the <c>Ast/</c> records go.</summary>
+    public SyntaxNode? FindNode(SourceLocation start, SourceLocation? end = null, SyntaxKind? kind = null)
+    {
+        var offset = GetOffset(start);
+        if (offset < 0)
+            return null;
+        var endOffset = end is null ? -1 : GetOffset(end);
+        if (end is not null && endOffset < 0)
+            return null;
+        var token = FindToken(offset);
+        if (token.Span.Start != offset)
+            return null;
+        SyntaxNode? found = null;
+        for (var node = token.Parent; node is not null && node.Span.Start == offset; node = node.Parent)
         {
-            if (text[i] == '\r')
-            {
-                if (i + 1 < text.Length && text[i + 1] == '\n')
-                    i++;
-                starts.Add(i + 1);
-            }
-            else if (text[i] == '\n')
-            {
-                starts.Add(i + 1);
-            }
+            if ((kind is null || node.Kind == kind) && (end is null || node.Span.End == endOffset))
+                found = node;
         }
-        return starts.ToArray();
+        if (found is null && kind is not null && token.Parent is { } parent && parent.Kind == kind
+            && (end is null || parent.Span.End == endOffset))
+            found = parent;
+        return found;
+    }
+
+    /// <summary>The innermost node whose <see cref="SyntaxElement.Span"/> holds <paramref name="span"/>.
+    /// A node's span excludes its trivia. Null when no node's span holds <paramref name="span"/>, for example
+    /// when the span starts in the whitespace before the first token.</summary>
+    public SyntaxNode? FindCoveringNode(SourceSpan span)
+    {
+        for (SyntaxNode? node = FindToken(span.Start).Parent ?? Root; node is not null; node = node.Parent)
+            if (node.Span.Start <= span.Start && span.End <= node.Span.End)
+                return node;
+        return null;
+    }
+
+    internal SyntaxToken[] Tokens =>_tokens ??= Root.DescendantTokens().ToArray();
+
+    /// <summary>The index of <paramref name="token"/> in <see cref="Tokens"/>.</summary>
+    internal int IndexOf(SyntaxToken token)
+    {
+        var tokens = Tokens;
+        int low = 0, high = tokens.Length - 1;
+        while (low <= high)
+        {
+            var mid = (low + high) / 2;
+            var position = tokens[mid].Position;
+            if (position == token.Position)
+            {
+                // A zero-width token shares its position with the token after it.
+                while (mid > 0 && tokens[mid - 1].Position == position) mid--;
+                while (!ReferenceEquals(tokens[mid], token) && mid + 1 < tokens.Length && tokens[mid + 1].Position == position) mid++;
+                return mid;
+            }
+            if (position < token.Position)
+                low = mid + 1;
+            else
+                high = mid - 1;
+        }
+        return -1;
     }
 }

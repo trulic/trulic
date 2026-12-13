@@ -84,13 +84,10 @@ public class LandingQuickFixTests
         var source = sourceLf.ReplaceLineEndings(newline);
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
         var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
-        var edit = VerifyRowInsertion.For(source, Trulic.Compiler.Syntax.Lexer.Tokenize(source).Tokens, function, "(2) == 2");
+        var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var edit = VerifyRowInsertion.For(tree, function, "(2) == 2");
         Assert.NotNull(edit);
-        var protocolEdit = new TextEdit
-        {
-            Range = new LspRange(edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
-            NewText = edit.Text,
-        };
+        var protocolEdit = LspTextEdits.From(tree.Lines, edit.Value);
         var action = new CodeAction
         {
             Edit = new WorkspaceEdit
@@ -109,10 +106,13 @@ public class LandingQuickFixTests
         const string source = "module Test.Insert pure Echo(n: Integer): Integer { return n; }";
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
         var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
-        var edit = VerifyRowInsertion.For(source, Trulic.Compiler.Syntax.Lexer.Tokenize(source).Tokens, function, "(2) == 2");
+        var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var edit = VerifyRowInsertion.For(tree, function, "(2) == 2");
         Assert.NotNull(edit);
+        var protocolEdit = LspTextEdits.From(tree.Lines, edit.Value);
         Assert.Equal((0, 49, 0, 50, "\n  verify \"boundary\" {\n    (2) == 2\n  }\n"),
-            (edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter, edit.Text));
+            ((int)protocolEdit.Range.Start.Line, (int)protocolEdit.Range.Start.Character,
+                (int)protocolEdit.Range.End.Line, (int)protocolEdit.Range.End.Character, protocolEdit.NewText));
     }
 
     private const string Uri = "file:///landing.trulic";
@@ -472,6 +472,53 @@ public class LandingQuickFixTests
         AssertBuilds(fixedSource);
     }
 
+    /// <summary>The new kind joins the <c>rejects</c> clause where the clause ends, so a comment after it
+    /// stays a comment, and a file whose lines end with a carriage return alone gets the fix too.</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    public async Task ARejectsClauseWithACommentAfterIt_GetsTheKindBeforeTheComment(string newline)
+    {
+        var source = """
+            module Test.Landing
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            type Small: Integer
+              check value <= 10 rejects TooBig("small")
+
+            pure Both(i: Integer): Integer
+              rejects Small.TooBig // the small channel
+              verify "rows" {
+                (1) == 2
+                (11) rejects Small.TooBig
+              }
+            {
+              let s: Small = i;
+              let w: WireId = i;
+              return s.Value + w.Value;
+            }
+            """.ReplaceLineEndings(newline);
+
+        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(16, 18)),
+            a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
+
+        var lines = new Trulic.Compiler.Syntax.Tree.LineMap(source);
+        var fixedSource = Trulic.Compiler.Syntax.Tree.TextChange.Apply(source,
+            Assert.Single(action.Edit!.Changes!).Value.Select(edit =>
+            {
+                var start = lines.GetOffset(new SourceLocation((int)edit.Range.Start.Line + 1, (int)edit.Range.Start.Character + 1));
+                var end = lines.GetOffset(new SourceLocation((int)edit.Range.End.Line + 1, (int)edit.Range.End.Character + 1));
+                return new Trulic.Compiler.Syntax.Tree.TextChange(new Trulic.Compiler.Syntax.Tree.SourceSpan(start, end - start), edit.NewText);
+            }));
+        Assert.Equal(
+            source.Replace("  rejects Small.TooBig // the small channel", "  rejects Small.TooBig | WireId.OutOfRange // the small channel", StringComparison.Ordinal)
+                .Replace($"    (11) rejects Small.TooBig{newline}", $"    (11) rejects Small.TooBig{newline}    (-1) rejects WireId.OutOfRange{newline}", StringComparison.Ordinal),
+            fixedSource);
+        AssertBuilds(fixedSource);
+    }
+
     [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]
@@ -549,13 +596,13 @@ public class LandingQuickFixTests
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(Source);
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, Source);
-        var tokens = workspace.GetTokens(Uri);
+        var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(Source);
         var bare = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
         var reading = LandingQuickFixes.Read(Counterexample)!;
 
-        Assert.Null(LandingQuickFixes.DeclareRejection(Source, tokens, bare, reading with { Rejection = null }));
-        Assert.Null(LandingQuickFixes.DeclareRejection(Source, tokens, bare with { Params = [] }, reading));
-        Assert.NotNull(LandingQuickFixes.DeclareRejection(Source, tokens, bare, reading));
+        Assert.Null(LandingQuickFixes.DeclareRejection(tree, bare, reading with { Rejection = null }));
+        Assert.Null(LandingQuickFixes.DeclareRejection(tree, bare with { Params = [] }, reading));
+        Assert.NotNull(LandingQuickFixes.DeclareRejection(tree, bare, reading));
     }
 
     [Theory]
@@ -580,10 +627,11 @@ public class LandingQuickFixTests
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
         var reading = LandingQuickFixes.Read(Counterexample)!;
 
-        Assert.Null(LandingQuickFixes.WrapInMatch(source, module, 11, 19, reading));
-        Assert.Null(LandingQuickFixes.WrapInMatch(Source, Trulic.Compiler.Syntax.TrulicParser.Parse(Source), 11, 19,
+        var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(Source);
+        Assert.Null(LandingQuickFixes.WrapInMatch(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, 11, 19, reading));
+        Assert.Null(LandingQuickFixes.WrapInMatch(tree, Trulic.Compiler.Syntax.TrulicParser.Parse(Source), 11, 19,
             reading with { Alias = "Elsewhere" }));
-        Assert.NotNull(LandingQuickFixes.WrapInMatch(Source, Trulic.Compiler.Syntax.TrulicParser.Parse(Source), 11, 19, reading));
+        Assert.NotNull(LandingQuickFixes.WrapInMatch(tree, Trulic.Compiler.Syntax.TrulicParser.Parse(Source), 11, 19, reading));
     }
 
     [Fact]

@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -45,60 +46,58 @@ public static class MemberSpellingRewriter
 
     private static (string Output, int Applied) Apply(string source, IEnumerable<(int Line, int Column, string Name)> sites)
     {
-        var lineStarts = SourceRewriteSupport.LineStarts(source);
-        var starts = new SortedSet<int>();
+        var tree = SyntaxTree.Parse(source);
+        var names = new SortedDictionary<int, SyntaxToken>();
         foreach (var (line, column, name) in sites)
         {
-            if (line < 1 || line > lineStarts.Count || column < 1) continue;
-            var at = lineStarts[line - 1] + column - 1;
-            if ((NameAfter(source, at, name) ?? NameBeforeAColon(source, at, name)) is { } start)
-                starts.Add(start);
+            var at = tree.GetOffset(new SourceLocation(line, column));
+            if (at < 0) continue;
+            var token = tree.FindToken(at);
+            if ((NameAfter(token, at, name) ?? NameBeforeAColon(token, at, name)) is { } found)
+                names[found.Span.Start] = found;
         }
-        var builder = new StringBuilder(source);
-        var applied = 0;
-        foreach (var start in starts.Reverse())
+        var changes = new List<TextChange>();
+        foreach (var token in names.Values)
         {
-            var word = SourceRewriteSupport.WordAt(source, start)!;
-            var renamed = MemberSpellings.CurrentOf(word) ?? word;
-            var parentheses = EmptyArgumentList(source, start + word.Length);
-            if (renamed == word && parentheses == 0) continue;
-            builder.Remove(start, word.Length + parentheses).Insert(start, renamed);
-            applied++;
+            var renamed = MemberSpellings.CurrentOf(token.Text) ?? token.Text;
+            var end = EmptyArgumentList(token) is { } close ? close.Span.End : token.Span.End;
+            if (renamed == token.Text && end == token.Span.End) continue;
+            changes.Add(new TextChange(new SourceSpan(token.Span.Start, end - token.Span.Start), renamed));
         }
-        return applied == 0 ? (source, 0) : (builder.ToString(), applied);
+        return changes.Count == 0 ? (source, 0) : (TextChange.Apply(source, changes), changes.Count);
     }
 
-    private static int? NameAfter(string source, int from, string name)
+    /// <summary>The member name at <paramref name="at"/>, or the first one after a dot in the member path
+    /// that holds it.</summary>
+    private static SyntaxToken? NameAfter(SyntaxToken token, int at, string name)
     {
-        if (SourceRewriteSupport.WordAt(source, from) == name) return from;
-        while (from > 0 && source[from - 1] is ' ' or '\t') from--;
-        if (from > 0 && source[from - 1] == '.') from--;
-        for (var at = from; at < source.Length && (TrulicIdentifier.IsContinue(source[at]) || source[at] is '.' or ' ' or '\t'); at++)
+        if (token.Span.Start == at && token.Text == name) return token;
+        if (token.PreviousToken() is { Kind: TokenKind.Dot } dot) token = dot;
+        for (SyntaxToken? current = token; current is not null && (current.Kind == TokenKind.Dot || IsWord(current)); current = current.NextToken())
         {
-            if (source[at] != '.') continue;
-            var start = at + 1;
-            while (start < source.Length && char.IsWhiteSpace(source[start])) start++;
-            if (SourceRewriteSupport.WordAt(source, start) == name) return start;
+            if (current.Kind != TokenKind.Dot) continue;
+            var next = current.NextToken();
+            while (next is { Kind: TokenKind.Newline }) next = next.NextToken();
+            if (next is not null && next.Text == name) return next;
         }
         return null;
     }
 
-    private static int? NameBeforeAColon(string source, int at, string name)
-    {
-        var end = at - 1;
-        while (end >= 0 && source[end] is ' ' or '\t') end--;
-        if (end < 0 || source[end] != ':') return null;
-        end--;
-        while (end >= 0 && source[end] is ' ' or '\t') end--;
-        var start = end - name.Length + 1;
-        return start >= 0 && SourceRewriteSupport.WordAt(source, start) == name ? start : null;
-    }
+    /// <summary>The field name before the colon of the assignment whose value is at <paramref name="at"/>.</summary>
+    private static SyntaxToken? NameBeforeAColon(SyntaxToken token, int at, string name) =>
+        token.Span.Start == at && token.PreviousToken() is { Kind: TokenKind.Colon } colon
+            && colon.PreviousToken() is { } field && field.Text == name
+            ? field
+            : null;
 
-    private static int EmptyArgumentList(string source, int at)
-    {
-        if (at >= source.Length || source[at] != '(') return 0;
-        var close = at + 1;
-        while (close < source.Length && source[close] is ' ' or '\t') close++;
-        return close < source.Length && source[close] == ')' ? close - at + 1 : 0;
-    }
+    /// <summary>The closing parenthesis of an empty argument list right after <paramref name="name"/>.</summary>
+    private static SyntaxToken? EmptyArgumentList(SyntaxToken name) =>
+        name.NextToken() is { Kind: TokenKind.LParen } open && open.Span.Start == name.Span.End
+            && open.NextToken() is { Kind: TokenKind.RParen } close
+            && open.TrailingTrivia.Concat(close.LeadingTrivia).All(t => t.Kind == SyntaxTriviaKind.Whitespace)
+            ? close
+            : null;
+
+    private static bool IsWord(SyntaxToken token) =>
+        token.Text.Length > 0 && token.Text.All(TrulicIdentifier.IsContinue);
 }

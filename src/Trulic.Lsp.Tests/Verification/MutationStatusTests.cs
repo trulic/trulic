@@ -476,12 +476,9 @@ public sealed class MutationStatusTests : IDisposable
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///insert.trulic", source);
         var function = workspace.GetDocumentModule("file:///insert.trulic")!.Declarations.OfType<FunctionDecl>().Single();
-        var edit = VerifyRowInsertion.For(source, workspace.GetTokens("file:///insert.trulic"), function, row)!;
-        return Apply(source, new TextEdit
-        {
-            Range = new LspRange(edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
-            NewText = edit.Text,
-        });
+        var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var edit = VerifyRowInsertion.For(tree, function, row)!.Value;
+        return Apply(source, LspTextEdits.From(tree.Lines, edit));
     }
 
     [Fact]

@@ -35,6 +35,15 @@ public abstract class SyntaxElement
     /// <summary>Where <see cref="Span"/> ends, as a line and column.</summary>
     public SourceLocation EndLocation => Tree.GetLocation(Span.End);
 
+    /// <summary>The nearest node above this element of <paramref name="kind"/>, or null.</summary>
+    public SyntaxNode? FirstAncestor(SyntaxKind kind)
+    {
+        for (var node = Parent; node is not null; node = node.Parent)
+            if (node.Kind == kind)
+                return node;
+        return null;
+    }
+
     /// <summary>The element's text, trivia included, built from the tokens and trivia the tree holds.</summary>
     public string ToFullString() => Write(leading: true, trailing: true);
 
@@ -220,6 +229,20 @@ public sealed class SyntaxToken : SyntaxElement
     public string Value => Green.Value;
 
     public override SourceSpan Span => new(Position + Green.LeadingWidth, Green.Text.Length);
+
+    /// <summary>The token after this one in the source, or null after the end-of-file token.</summary>
+    public SyntaxToken? NextToken()
+    {
+        var index = Tree.IndexOf(this);
+        return index >= 0 && index + 1 < Tree.Tokens.Length ? Tree.Tokens[index + 1] : null;
+    }
+
+    /// <summary>The token before this one in the source, or null for the first token.</summary>
+    public SyntaxToken? PreviousToken()
+    {
+        var index = Tree.IndexOf(this);
+        return index > 0 ? Tree.Tokens[index - 1] : null;
+    }
 
     public IReadOnlyList<SyntaxTrivia> LeadingTrivia => _leading ??= Trivia(Green.Leading, Position);
 

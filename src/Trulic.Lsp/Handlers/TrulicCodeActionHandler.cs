@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
@@ -153,8 +154,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     private IEnumerable<CommandOrCodeAction> RowLabelActions(
         string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
     {
-        if (diagnostics is null)
+        if (diagnostics is null || _workspace.GetDocumentContent(uri) is not { } source)
             yield break;
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             var code = diagnostic.Code?.String;
@@ -172,15 +174,18 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         continue;
                     var spelling = capabilities.FirstOrDefault(
                         candidate => string.Equals(candidate, label, StringComparison.OrdinalIgnoreCase));
-                    if (spelling is null)
+                    tree ??= SyntaxTree.Parse(source);
+                    if (spelling is null || tree.FindToken(named.Location) is not { } written)
                         continue;
-                    yield return ReplaceLabel(uri, diagnostic, named.Location, label.Length, spelling,
-                        $"Use capability label `{spelling}`");
+                    yield return QuickFix(uri, $"Use capability label `{spelling}`", [diagnostic],
+                        [LspTextEdits.From(tree.Lines, SyntaxEdits.Replace(written, spelling))], isPreferred: true);
                     yield break;
                 }
                 continue;
             }
 
+            tree ??= SyntaxTree.Parse(source);
+            var labelled = tree;
             var typedActions = _workspace.ReadHir(uri, module =>
             {
                 var result = new List<CommandOrCodeAction>();
@@ -198,11 +203,10 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         if (first is null)
                             continue;
                         var edits = VerifyRowLabelFixPlan.Suffix(row, first, input => bound.SlotOf(input)?.Name)
-                            .Select(edit => new TextEdit
-                            {
-                                Range = At(edit.Location),
-                                NewText = edit.Label + ": ",
-                            }).ToList();
+                            .Select(edit => (edit.Label, Input: labelled.FindToken(edit.Location)))
+                            .Where(edit => edit.Input is not null)
+                            .Select(edit => LspTextEdits.From(labelled.Lines, TextChange.Insert(edit.Input!.Span.Start, edit.Label + ": ")))
+                            .ToList();
                         if (edits.Count == 0)
                             continue;
                         result.Add(new CommandOrCodeAction(new CodeAction
@@ -290,20 +294,6 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             },
         });
 
-    private static CommandOrCodeAction ReplaceLabel(
-        string uri, LspDiagnostic diagnostic, SourceLocation location, int length, string text, string title)
-    {
-        var start = new Position(location.Line - 1, location.Column - 1);
-        return QuickFix(uri, title, [diagnostic], [new TextEdit
-        {
-            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(start, new Position(start.Line, start.Character + length)),
-            NewText = text,
-        }], isPreferred: true);
-    }
-
-    private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range At(SourceLocation location) =>
-        new(location.Line - 1, location.Column - 1, location.Line - 1, location.Column - 1);
-
     private IEnumerable<CommandOrCodeAction> MissingImportActions(
         string uri, Container<LspDiagnostic>? diagnostics)
     {
@@ -316,24 +306,19 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (wanted.Count == 0) yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
+        // One parse for the request: each import is planned on the same tree.
+        var (module, parseDiagnostics, tree) = Trulic.Compiler.Syntax.TrulicParser.TryParseWithTree(source);
+        if (module is null || parseDiagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)) yield break;
         foreach (var group in wanted)
         {
             var import = group.Key;
-            var insertions = MissingImportRewriter.Plan(source, [import]);
+            var insertions = MissingImportRewriter.Plan(tree, module, [import]);
             if (insertions.Count == 0) continue;
-            var joinsAList = !insertions[0].Text.Contains("import ", StringComparison.Ordinal);
+            var joinsAList = !insertions[0].NewText.Contains("import ", StringComparison.Ordinal);
             yield return QuickFix(uri,
                 joinsAList ? $"Add `{import.Name}` to the import of `{import.Module}`" : $"Add `import {import.Module} {{ {import.Name} }}`",
                 group.Select(d => d.Diagnostic),
-                insertions.Select(insertion =>
-                {
-                    var (line, character) = LspPositionConverter.ToLsp(insertion.Line, insertion.Column);
-                    return new TextEdit
-                    {
-                        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
-                        NewText = insertion.Text,
-                    };
-                }).ToList(),
+                insertions.Select(insertion => LspTextEdits.From(tree.Lines, insertion)).ToList(),
                 isPreferred: true);
         }
     }
@@ -346,6 +331,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         var plans = ForallBindingRewriter.Plans(source, _workspace.GetAllModules()).Plans;
+        LineMap? lines = null;
         foreach (var plan in plans)
         {
             var matching = diagnostics.Where(d =>
@@ -356,11 +342,10 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 return plan.ReadLocations.Contains(new SourceLocation(at.Line, at.Column));
             }).ToList();
             if (matching.Count == 0) continue;
-            var (line, character) = LspPositionConverter.ToLsp(plan.InsertAt.Line, plan.InsertAt.Column);
             yield return QuickFix(uri,
                 plan.Names.Count == 1 ? $"Add '{plan.Names[0]}' to the forall bindings" : "Add missing parameters to the forall bindings",
                 matching,
-                [new TextEdit { Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character), NewText = plan.Text }],
+                [LspTextEdits.From(lines ??= new LineMap(source), plan.Change)],
                 isPreferred: true);
         }
     }
@@ -371,7 +356,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (diagnostics is null) yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
-        var lines = source.Split('\n');
+        SyntaxTree? tree = null;
         var blocks = module.Declarations
             .Select(d => d switch { UnionDecl u => u.Transitions, ShapeDecl sh => sh.Transitions, EntityDecl e => e.Transitions, _ => null })
             .OfType<TransitionsBlock>()
@@ -386,25 +371,23 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .SelectMany(block => block.Handles.Select(group => (Block: block, Group: group)))
                 .FirstOrDefault(x => x.Group.Union.Location.Line - 1 == diagnostic.Range.Start.Line
                     && x.Group.Union.Location.Column - 1 == diagnostic.Range.Start.Character);
-            if (found.Group is not { End: { } end } group || found.Block.Entries.Any(e => e.Name == variant))
+            if (found.Group is not { } group || found.Block.Entries.Any(e => e.Name == variant))
                 continue;
-            var closingLine = end.Line - 1;
-            if (closingLine < 0 || closingLine >= lines.Length || lines[closingLine].Trim().TrimEnd('\r') != "}")
+            tree ??= SyntaxTree.Parse(source);
+            // The group's `}` stands alone on its line, and the new fact goes on the line before it.
+            if (tree.FindNode(group.Location, kind: SyntaxKind.FactGroup) is not { } groupNode
+                || groupNode.LastToken() is not { Kind: TokenKind.RBrace } close
+                || !SyntaxEdits.StartsLine(close) || !SyntaxEdits.EndsLine(close))
                 continue;
-            var indent = group.Facts.Count > 0
-                ? new string(' ', group.Facts[^1].Location.Column - 1)
-                : lines[closingLine][..(lines[closingLine].Length - lines[closingLine].TrimStart().Length)] + "  ";
+            var lastFact = groupNode.ChildNodes(SyntaxKind.Fact).LastOrDefault();
+            var indent = lastFact is not null ? SyntaxEdits.Indentation(lastFact) : SyntaxEdits.Indentation(close) + "  ";
             var text = $"{variant}: _ => unchanged";
             var typeCase = _workspace.GetSymbolTable(uri)?.ResolveType(group.Union.Name)?.Declaration is UnionDecl union
                 && !union.Variants.Any(v => v.Name == variant)
                 && TransitionFacts.MembersOf(union).Contains(variant);
             var member = typeCase ? $"`{variant}` of `{group.Union.Name}`" : $"`{group.Union.Name}.{variant}`";
             yield return QuickFix(uri, $"Take {member} in every state it is not taken: `{text}`", [diagnostic],
-                [new TextEdit
-                {
-                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(closingLine, 0, closingLine, 0),
-                    NewText = indent + text + Formatter.DetectNewline(source),
-                }]);
+                [LspTextEdits.From(tree.Lines, SyntaxEdits.InsertLineBefore(close, text, indent)!.Value)]);
         }
     }
 
@@ -414,6 +397,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (diagnostics is null) yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UnprovenLanding) continue;
@@ -424,18 +408,15 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .FirstOrDefault(f => f.Body is not null && HoldsNodeAt(f.Body, line, column));
             var declarable = diagnostic.Message.Contains("declare the rejection", StringComparison.Ordinal);
             var fixes = new List<LandingQuickFixes.Fix>();
+            tree ??= SyntaxTree.Parse(source);
             if (function is not null && declarable
-                && LandingQuickFixes.DeclareRejection(source, _workspace.GetTokens(uri), function, reading) is { } declared)
+                && LandingQuickFixes.DeclareRejection(tree, function, reading) is { } declared)
                 fixes.Add(declared);
-            if (LandingQuickFixes.WrapInMatch(source, module, line, column, reading) is { } wrapped)
+            if (LandingQuickFixes.WrapInMatch(tree, module, (int)line, (int)column, reading) is { } wrapped)
                 fixes.Add(wrapped);
             foreach (var fix in fixes)
-                yield return QuickFix(uri, fix.Title, [diagnostic], fix.Edits.Select(edit => new TextEdit
-                {
-                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                        edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
-                    NewText = edit.Text,
-                }).ToList());
+                yield return QuickFix(uri, fix.Title, [diagnostic],
+                    fix.Edits.Select(edit => LspTextEdits.From(tree.Lines, edit)).ToList());
         }
     }
 
@@ -445,7 +426,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var candidates = diagnostics.Where(d => d.Code?.String is DiagnosticCodes.DeadContractMember
             or DiagnosticCodes.UnknownVariantPattern).ToList();
         if (candidates.Count == 0 || _workspace.GetDocumentContent(uri) is not { } source) yield break;
-        var lexed = Lexer.Tokenize(source);
+        var tree = SyntaxTree.Parse(source);
         var offered = new HashSet<SourceFix>();
         foreach (var diagnostic in _workspace.GetDiagnostics(uri))
         {
@@ -457,99 +438,107 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
             if (_workspace.GetDocumentVersion(uri) != version) yield break;
             offered.Add(fix);
-            yield return VersionedQuickFix(uri, version, fix.Title, current, RejectionEdits(fix, lexed, Formatter.DetectNewline(source)));
+            yield return VersionedQuickFix(uri, version, fix.Title, current,
+                RejectionEdits(fix, tree).Select(edit => LspTextEdits.From(tree.Lines, edit)).ToList());
         }
     }
 
-    internal static IEnumerable<TextEdit> RejectionEdits(SourceFix fix, LexResult lexed, string newline)
+    internal static IEnumerable<TextChange> RejectionEdits(SourceFix fix, SyntaxTree tree)
     {
-        foreach (var change in fix.RemoveTrailingComma ? fix.Changes : KeepRejectsWithItsFirstKind(fix.Changes, lexed, newline))
+        var changes = fix.Changes.Select(change =>
+        {
+            var start = tree.GetOffset(change.Start);
+            return new TextChange(new SourceSpan(start, tree.GetOffset(change.End) - start), change.Replacement);
+        }).ToList();
+        foreach (var change in fix.RemoveTrailingComma ? changes : KeepRejectsWithItsFirstKind(changes, tree))
         {
             if (!fix.RemoveTrailingComma)
             {
-                foreach (var edit in PreserveClauseComments(change, lexed))
-                    yield return AsTextEdit(edit);
+                foreach (var edit in PreserveClauseComments(change, tree))
+                    yield return edit;
                 continue;
             }
 
-            yield return AsTextEdit(change);
-            if (lexed.Tokens.FirstOrDefault(token => token.Kind != TokenKind.Newline
-                && (token.Line, token.Column).CompareTo((change.End.Line, change.End.Column)) >= 0)
-                is { Kind: TokenKind.Comma } comma)
-                yield return AsTextEdit(new SourceChange(new SourceLocation(comma.Line, comma.Column),
-                    new SourceLocation(comma.EndLine, comma.EndColumn), ""));
+            yield return change;
+            if (TokenFrom(tree, change.Span.End) is { Kind: TokenKind.Comma } comma)
+                yield return SyntaxEdits.Replace(comma, "");
         }
     }
 
-    internal static IReadOnlyList<SourceChange> KeepRejectsWithItsFirstKind(
-        IReadOnlyList<SourceChange> changes, LexResult lexed, string newline)
+    /// <summary>The first token, other than a line break, that starts at or after <paramref name="offset"/>.</summary>
+    private static SyntaxToken? TokenFrom(SyntaxTree tree, int offset)
     {
-        if (changes is not [var leading, ..] || leading.Replacement.Length != 0 || leading.Start.Line == leading.End.Line)
+        SyntaxToken? token = tree.FindToken(offset);
+        if (token.Span.Start < offset) token = token.NextToken();
+        while (token is { Kind: TokenKind.Newline }) token = token.NextToken();
+        return token;
+    }
+
+    /// <summary>The comments that start in <c>[start, end)</c>, in source order.</summary>
+    private static List<SyntaxTrivia> CommentsIn(SyntaxTree tree, int start, int end)
+    {
+        var comments = new List<SyntaxTrivia>();
+        for (SyntaxToken? token = tree.FindToken(start); token is not null && token.Position < end; token = token.NextToken())
+            comments.AddRange(token.LeadingTrivia.Concat(token.TrailingTrivia)
+                .Where(trivia => trivia.IsComment && trivia.Position >= start && trivia.Position < end));
+        return comments;
+    }
+
+    internal static IReadOnlyList<TextChange> KeepRejectsWithItsFirstKind(IReadOnlyList<TextChange> changes, SyntaxTree tree)
+    {
+        if (changes is not [var leading, ..] || leading.NewText.Length != 0
+            || tree.GetLocation(leading.Span.Start).Line == tree.GetLocation(leading.Span.End).Line)
             return changes;
-        var start = (leading.Start.Line, leading.Start.Column);
-        var end = (leading.End.Line, leading.End.Column);
-        if (lexed.Tokens.TakeWhile(token => (token.Line, token.Column).CompareTo(start) < 0)
-            .LastOrDefault(token => token.Kind != TokenKind.Newline) is not { Kind: TokenKind.Rejects } keyword
-            || !lexed.Trivia.Any(trivia => trivia.Kind != TriviaKind.BlankLine
-                && (trivia.Line, trivia.Column).CompareTo(start) >= 0 && (trivia.Line, trivia.Column).CompareTo(end) < 0))
+        SyntaxToken? keyword = tree.FindToken(leading.Span.Start);
+        if (keyword.Span.Start >= leading.Span.Start) keyword = keyword.PreviousToken();
+        while (keyword is { Kind: TokenKind.Newline }) keyword = keyword.PreviousToken();
+        if (keyword is not { Kind: TokenKind.Rejects } || CommentsIn(tree, leading.Span.Start, leading.Span.End).Count == 0)
             return changes;
 
         // A line break after `rejects` cannot precede its first kind.
         var updated = changes.ToList();
-        var inlineWithSignature = lexed.Tokens.Any(token => token.Line == keyword.Line && token.Column < keyword.Column);
-        updated[0] = leading with
-        {
-            Start = new SourceLocation(keyword.Line, keyword.Column),
-            Replacement = inlineWithSignature ? newline + new string(' ', leading.End.Column - 1) : "",
-        };
-        if (updated.Count > 1 && updated[1].Start == leading.End)
-            updated[1] = updated[1] with { Replacement = "rejects " + updated[1].Replacement };
+        var end = leading.Span.End;
+        updated[0] = new TextChange(new SourceSpan(keyword.Span.Start, end - keyword.Span.Start),
+            SyntaxEdits.StartsLine(keyword) ? "" : tree.Lines.LineBreak + new string(' ', tree.GetLocation(end).Column - 1));
+        if (updated.Count > 1 && updated[1].Span.Start == end)
+            updated[1] = updated[1] with { NewText = "rejects " + updated[1].NewText };
         else
-            updated.Insert(1, new SourceChange(leading.End, leading.End, "rejects "));
+            updated.Insert(1, TextChange.Insert(end, "rejects "));
         return updated;
     }
 
-    internal static IEnumerable<SourceChange> PreserveClauseComments(SourceChange change, LexResult lexed)
+    internal static IEnumerable<TextChange> PreserveClauseComments(TextChange change, SyntaxTree tree)
     {
-        var start = (change.Start.Line, change.Start.Column);
-        var end = (change.End.Line, change.End.Column);
-        var comments = lexed.Trivia.Where(trivia => trivia.Kind != TriviaKind.BlankLine
-                && (trivia.Line, trivia.Column).CompareTo(start) >= 0
-                && (trivia.Line, trivia.Column).CompareTo(end) < 0)
-            .Select(trivia => (trivia.Line, trivia.Column)).ToList();
+        var start = change.Span.Start;
+        var end = change.Span.End;
+        var comments = CommentsIn(tree, start, end).Select(comment => comment.Position).ToList();
         if (comments.Count == 0)
         {
             yield return change;
             yield break;
         }
 
-        var runs = lexed.Tokens.Where(token => token.Kind != TokenKind.Newline
-                && (token.Line, token.Column).CompareTo(start) >= 0 && (token.EndLine, token.EndColumn).CompareTo(end) <= 0)
-            .GroupBy(token => comments.Count(comment => comment.CompareTo((token.Line, token.Column)) < 0));
-        var replacement = change.Replacement;
+        var tokens = new List<SyntaxToken>();
+        for (SyntaxToken? token = tree.FindToken(start); token is not null && token.Span.Start < end; token = token.NextToken())
+            if (token.Kind != TokenKind.Newline && token.Span.Start >= start && token.Span.End <= end)
+                tokens.Add(token);
+        var runs = tokens.GroupBy(token => comments.Count(comment => comment < token.Span.Start));
+        var replacement = change.NewText;
+        int Line(int offset) => tree.GetLocation(offset).Line;
         foreach (var run in runs)
         {
             var first = run.First();
-            var last = run.Last();
-            var cut = (last.EndLine, last.EndColumn);
-            var beforeComment = run.Key < comments.Count && comments[run.Key].Line == cut.EndLine;
+            var cut = run.Last().Span.End;
+            var beforeComment = run.Key < comments.Count && Line(comments[run.Key]) == Line(cut);
             if (beforeComment)
                 cut = comments[run.Key];
-            else if (run.Key == comments.Count && change.End.Line == cut.EndLine)
+            else if (run.Key == comments.Count && Line(end) == Line(cut))
                 cut = end;
-            yield return new SourceChange(new SourceLocation(first.Line, first.Column),
-                new SourceLocation(cut.Item1, cut.Item2),
+            yield return new TextChange(new SourceSpan(first.Span.Start, cut - first.Span.Start),
                 beforeComment && replacement.Length > 0 && !char.IsWhiteSpace(replacement[^1]) ? replacement + " " : replacement);
             replacement = "";
         }
     }
-
-    private static TextEdit AsTextEdit(SourceChange change) => new()
-    {
-        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-            change.Start.Line - 1, change.Start.Column - 1, change.End.Line - 1, change.End.Column - 1),
-        NewText = change.Replacement,
-    };
 
     private static bool HoldsNodeAt(AstNode root, int line, int column)
     {
@@ -583,6 +572,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         var currentHash = CurrentDeadOutcomeHashes(uri);
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UnreachableOutcome) continue;
@@ -600,7 +590,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (currentHash(report.TargetFunction) != report.LogicHash)
                 continue;
             var current = finding with { Function = function };
-            if (Trulic.Verification.DeadOutcomeRemoval.Plan(source, current) is not { } removal) continue;
+            tree ??= SyntaxTree.Parse(source);
+            if (Trulic.Verification.DeadOutcomeRemoval.Plan(tree, current) is not { } removal) continue;
             var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);
             var others = TrulicLanguageServer.CollectWorkspaceModules(_workspace)
                 .Select(m => m.Module)
@@ -664,6 +655,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (source is null) yield break;
         var version = _workspace.GetDocumentVersion(uri);
         var currentHash = CurrentDeadOutcomeHashes(uri);
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UntakenOutcome) continue;
@@ -673,7 +665,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     ? Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, name[6..])
                     : $"{module.Name}.{name}") != hash)
                 continue;
-            if (PlanSuggestedRowEdit(source, module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
+            tree ??= SyntaxTree.Parse(source);
+            if (PlanSuggestedRowEdit(tree, module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
             yield return VersionedQuickFix(uri, version,
                 $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
@@ -682,22 +675,18 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
-    internal static TextEdit? PlanSuggestedRowEdit(string source, ModuleDecl module, string name, string row,
+    /// <summary>The edit that adds <paramref name="row"/> to <paramref name="name"/>, planned on
+    /// <paramref name="tree"/>, the parsed text of the document that <paramref name="module"/> comes
+    /// from.</summary>
+    internal static TextEdit? PlanSuggestedRowEdit(SyntaxTree tree, ModuleDecl module, string name, string row,
         Trulic.Compiler.Formatting.FormattingOptions? formatting)
     {
-        if (Trulic.Verification.RowSuggestion.PlanOne(source, module, name, [row], formatting)
+        if (Trulic.Verification.RowSuggestion.PlanOne(tree, module, name, [row], formatting)
             is not var (planned, insertion, formatted))
             return null;
         if (!formatted)
-        {
-            var (line, character) = LspPositionConverter.ToLsp(insertion.At.Line, insertion.At.Column);
-            return new TextEdit
-            {
-                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
-                // Plan writes the source's own line break.
-                NewText = insertion.Text,
-            };
-        }
+            // Plan writes the source's own line break.
+            return LspTextEdits.From(tree.Lines, insertion);
 
         static AstNode Owner(ModuleDecl m, string n) => m.Declarations.Single(declaration => declaration switch {
             FunctionDecl function => function.Name == n,
@@ -709,28 +698,32 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             TypeAliasDecl alias => alias.VerifyBlocks,
             _ => [],
         };
+        // A block's text runs from its `verify` keyword; a doc comment above it stays.
+        static SourceSpan? BlockSpan(SyntaxTree tree, VerifyBlock block) =>
+            tree.FindNode(block.Location, kind: SyntaxKind.VerifyBlock) is { } node && node.ChildToken(TokenKind.Verify) is { } verify
+                ? new SourceSpan(verify.Span.Start, node.Span.End - verify.Span.Start)
+                : null;
         var originalOwner = Owner(module, name);
         var originalBlock = Blocks(originalOwner) is { Count: > 0 } blocks ? blocks[0] : null;
         var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
-        var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
-        var updatedBlock = Blocks(Owner(parsed, name))[0];
+        var (parsed, _, updatedTree) = Trulic.Compiler.Syntax.TrulicParser.TryParseWithTree(updated);
         // The block's text as the plan wrote it: its line breaks, also those in a comment, stay as they are.
-        var blockText = updated[Trulic.Verification.RowSuggestion.OffsetOf(updated, updatedBlock.Location)
-            ..Trulic.Verification.RowSuggestion.OffsetOf(updated, updatedBlock.End!)];
-        var newline = Trulic.Verification.RowSuggestion.NewlineOf(source);
-        var start = originalBlock?.Location
-            ?? (originalOwner is FunctionDecl function ? function.Body!.Location : ((TypeAliasDecl)originalOwner).Checks[^1].End!);
-        var end = originalBlock?.End ?? start;
-        return new TextEdit
-        {
-            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
-            // A new block holds only the rows: its text, from a formatted copy of the file, takes the file's
-            // line break.
-            NewText = originalBlock is not null
-                ? blockText
-                : (originalOwner is TypeAliasDecl ? newline : "") + blockText.ReplaceLineEndings(newline) + newline,
-        };
+        if (parsed is null || BlockSpan(updatedTree, Blocks(Owner(parsed, name))[0]) is not { } written)
+            return null;
+        var blockText = updated.Substring(written.Start, written.Length);
+        var newline = tree.Lines.LineBreak;
+        SourceSpan? replaced = originalBlock is not null
+            ? BlockSpan(tree, originalBlock)
+            : originalOwner is FunctionDecl function
+                ? tree.FindNode(function.Body!.Location, kind: SyntaxKind.Block) is { } body ? new SourceSpan(body.Span.Start, 0) : null
+                : tree.FindNode(((TypeAliasDecl)originalOwner).Checks[^1].Location, kind: SyntaxKind.CheckClause) is { } check
+                    ? new SourceSpan(check.Span.End, 0) : null;
+        if (replaced is not { } span)
+            return null;
+        // A new block holds only the rows: its text, from a formatted copy of the file, takes the file's line break.
+        return LspTextEdits.From(tree.Lines, new TextChange(span, originalBlock is not null
+            ? blockText
+            : (originalOwner is TypeAliasDecl ? newline : "") + blockText.ReplaceLineEndings(newline) + newline));
     }
 
     private IEnumerable<CommandOrCodeAction> AddVerifyRowActions(
@@ -740,6 +733,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         var placed = MutationStatus.Survivors(_workspace, uri);
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.IndistinguishableMutationVariant) continue;
@@ -761,21 +755,17 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (function is null && alias is null) continue;
             TextEdit textEdit;
             string ownerName;
+            tree ??= SyntaxTree.Parse(source);
             if (function is not null)
             {
-                if (VerifyRowInsertion.For(source, _workspace.GetTokens(uri), function, row) is not { } edit) continue;
-                textEdit = new TextEdit
-                {
-                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                        edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
-                    NewText = edit.Text,
-                };
+                if (VerifyRowInsertion.For(tree, function, row) is not { } edit) continue;
+                textEdit = LspTextEdits.From(tree.Lines, edit);
                 ownerName = function.Name;
             }
             else
             {
                 ownerName = alias!.Name;
-                if (PlanSuggestedRowEdit(source, module, "check:" + ownerName, row,
+                if (PlanSuggestedRowEdit(tree, module, "check:" + ownerName, row,
                     _workspace.ProjectConfig?.Formatting) is not { } aliasEdit) continue;
                 textEdit = aliasEdit;
             }
