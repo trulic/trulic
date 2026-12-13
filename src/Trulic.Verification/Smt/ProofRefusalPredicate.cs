@@ -68,8 +68,8 @@ public static class ProofRefusalPredicate
     private static Func<CallExpr, bool> BuildsPayloadCase(BoundModule hir)
     {
         var analysis = hir.Analysis;
-        var bareUnion = PayloadCaseConstruction.TableUnionOf(hir);
-        var calls = PayloadCaseConstruction.CallsOf(analysis);
+        var bareUnion = PayloadCaseConstruction.SyntaxTableUnionOf(hir);
+        var calls = PayloadCaseConstruction.SyntaxCallsOf(analysis);
         return call => PayloadCaseConstruction.Of(call, analysis.EffectiveVariantsOf, bareUnion, calls) is not null;
     }
 

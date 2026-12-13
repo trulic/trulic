@@ -24,6 +24,9 @@ internal sealed class RejectionConstructions
 
     public ChannelSet Channels => _channels;
 
+    /// <summary>As <see cref="IdentityOf(AstNode?)"/>, at the construct of <paramref name="node"/>.</summary>
+    public string? IdentityOf(BoundNode? node) => IdentityOf(node?.Syntax);
+
     public string? IdentityOf(AstNode? node)
     {
         if (node is not (IdentifierExpr or QualifiedIdentifierExpr or CallExpr or ConstructExpr)

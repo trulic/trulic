@@ -1,0 +1,108 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Hir;
+
+/// <summary>An input of a <see cref="BoundCheckOwner"/>, as <see cref="CheckOwnerInput"/> names it: a function's
+/// parameter, the <c>value</c> of a checked type alias, or a field of a checked shape or entity.</summary>
+internal sealed record BoundCheckOwnerInput(string Name, BoundTypeRef Type, SourceLocation Location);
+
+/// <summary>A <see cref="CheckOwner"/> read from the typed IR: a function, or a checked type alias, shape or entity,
+/// with its checks, verify blocks and inputs as bound nodes. <see cref="Of(BoundModule)"/> lists a module's owners in
+/// the order <see cref="CheckOwners.Of"/> lists them.</summary>
+internal sealed record BoundCheckOwner(
+    string Module,
+    BoundDecl Declaration,
+    string Name,
+    Visibility Visibility,
+    ImmutableArray<BoundCheck> Checks,
+    ImmutableArray<BoundVerify> VerifyBlocks,
+    ImmutableArray<BoundCheckOwnerInput> Inputs)
+{
+    /// <summary>The outcome owner key: <c>Module.Function</c> or <c>check:Module.Type</c>.</summary>
+    public string Target => Declaration is BoundFunctionDecl ? Module + "." + Name : CheckOwners.CheckTarget(Module, Name);
+
+    /// <summary>The function, or null for a checked type.</summary>
+    public BoundFunctionDecl? Function => Declaration as BoundFunctionDecl;
+
+    public bool IsCheckedType => Declaration is not BoundFunctionDecl;
+
+    /// <summary>The function's body; null for a checked type and for a function without one.</summary>
+    public BoundBlock? Body => Function?.Body;
+
+    /// <summary>True when the owner runs logic a row can reach: a checked type, or a function with a body.</summary>
+    public bool Evaluates => Function is not { Body: null };
+
+    public SourceLocation Location => Declaration.Location;
+
+    /// <summary>The owner of <paramref name="function"/>, declared in the module named <paramref name="module"/>.</summary>
+    public static BoundCheckOwner OfFunction(string module, BoundFunctionDecl function) =>
+        new(module, function, function.Name, function.Visibility, function.Checks, function.Verify,
+            [.. function.Parameters.Select(parameter => new BoundCheckOwnerInput(parameter.Name, parameter.Type, parameter.Location))]);
+
+    /// <summary>The owner a checked type alias, shape or entity is, or null for any other declaration or one without
+    /// checks.</summary>
+    public static BoundCheckOwner? OfType(string module, BoundDecl declaration) => declaration switch
+    {
+        BoundTypeAliasDecl { Checks.Length: > 0 } alias => new(module, alias, alias.Name, alias.Visibility, alias.Checks,
+            alias.Verify, [new BoundCheckOwnerInput("value", alias.Base, alias.Location)]),
+        BoundRecordDecl { Checks.Length: > 0 } record => new(module, record, record.Name, record.Visibility, record.Checks, [],
+            [.. record.Fields.Select(field => new BoundCheckOwnerInput(field.Name, field.Type, field.Location))]),
+        _ => null,
+    };
+
+    /// <summary>Each function of <paramref name="hir"/>, and each type alias, shape and entity with checks, in
+    /// declaration order.</summary>
+    public static IEnumerable<BoundCheckOwner> Of(BoundModule hir)
+    {
+        foreach (var declaration in hir.Declarations)
+        {
+            if (declaration is BoundFunctionDecl function) yield return OfFunction(hir.Syntax.Name, function);
+            else if (OfType(hir.Syntax.Name, declaration) is { } owner) yield return owner;
+        }
+    }
+}
+
+/// <summary>A <see cref="TransitionOwners.Owner"/> read from the typed IR: a transition of a <c>transitions</c> block,
+/// or a <c>handles</c> group, with the block and the entry or group as bound nodes. <see cref="Of(BoundModule)"/> lists
+/// a module's owners in the order <see cref="TransitionOwners.Of"/> lists them.</summary>
+internal sealed record BoundTransitionOwner(
+    string Target, string Host, BoundTransitions Block, BoundTransitionEntry? Command, BoundHandlesGroup? Facts)
+{
+    /// <summary>The arrows the owner decides between. A transition a decorating block takes over is one arrow, which
+    /// enters no case and states no guard of its own, at the site <see cref="SiteOf"/> gives.</summary>
+    public IEnumerable<BoundTransitionArrow> Arrows => Command is { } command
+        ? command.Arrows.Any(arrow => arrow.Inherited)
+            ? command.Arrows.Take(1).Select(arrow => arrow with { Target = null, Guard = null })
+            : command.Arrows
+        : Facts!.Facts.SelectMany(fact => fact.Arrows);
+
+    /// <summary>Where <paramref name="arrow"/>, one of <see cref="Arrows"/>, stands, as the projected arrow of
+    /// <see cref="TransitionOwners.Owner.Arrows"/> stands.</summary>
+    public (SourceLocation Location, SourceLocation? End) SiteOf(BoundTransitionArrow arrow) =>
+        Command is { } command ? Block.ArrowSite(command, arrow) : (arrow.Location, arrow.End);
+
+    /// <summary>The owners of each <c>transitions</c> block of <paramref name="hir"/>, in declaration order.</summary>
+    public static IEnumerable<BoundTransitionOwner> Of(BoundModule hir)
+    {
+        foreach (var declaration in hir.Declarations)
+        {
+            var block = declaration switch
+            {
+                BoundRecordDecl record => record.Transitions,
+                BoundUnionDecl union => union.Transitions,
+                _ => null,
+            };
+            if (block is null) continue;
+            var host = hir.Syntax.Name + "." + declaration.Name;
+            foreach (var entry in block.Entries)
+                yield return new BoundTransitionOwner(block.CommandTarget(host, entry), host, block, entry, null);
+            foreach (var group in block.Handles)
+                yield return new BoundTransitionOwner(BoundTransitions.FactTarget(host, group), host, block, null, group);
+        }
+    }
+}

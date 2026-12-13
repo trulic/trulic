@@ -10,9 +10,72 @@ namespace Trulic.Compiler.Hir;
 /// and every semantic fact from the node.</summary>
 internal abstract record BoundNode(AstNode Syntax)
 {
-    public SourceLocation Location => Syntax.Location;
+    /// <summary>The construct stands for nothing an author wrote: an engine built it, such as the receiver of a field
+    /// the SMT encoder reads off a record input. Its <see cref="Syntax"/> is <see cref="Synthesis.NoSyntax"/>, every
+    /// read of the typing at it gives nothing, and its written form is its own shape.</summary>
+    public bool Synthesized { get; init; }
 
-    public SourceLocation? End => Syntax.End;
+    /// <summary>Where a synthesized construct stands, the place the construct it was made for has.</summary>
+    public SourceLocation? SynthesizedAt { get; init; }
+
+    /// <summary>Where a synthesized construct ends, or null when it states no end.</summary>
+    public SourceLocation? SynthesizedEnd { get; init; }
+
+    public SourceLocation Location => Synthesized ? SynthesizedAt ?? Synthesis.NoSyntax.Location : Syntax.Location;
+
+    public SourceLocation? End => Synthesized ? SynthesizedEnd : Syntax.End;
+
+    /// <summary>The name of the written form, such as <c>CallExpr</c> or <c>Block</c>, as a refusal names a form it
+    /// does not read. A synthesized construct names the form it would be written as.</summary>
+    public string FormName => Synthesized ? Synthesis.FormNameOf(this) : Syntax.GetType().Name;
+
+    /// <summary>The name the construct is written as when it is one bare name, such as <c>total</c> or <c>_</c>; null
+    /// for any other form.</summary>
+    public string? WrittenName => Synthesized
+        ? this switch
+        {
+            BoundReference { SelfObject: null, Name: var name } and not BoundFieldReference { WrittenWithSelf: true } => name,
+            _ => null,
+        }
+        : Syntax is IdentifierExpr id ? id.Name : null;
+
+    /// <summary>The parts of the dotted name the construct is written as, such as <c>order.Total</c>; null for any
+    /// other form.</summary>
+    public IReadOnlyList<string>? WrittenPath => Synthesized
+        ? this is BoundPath path ? path.Parts : null
+        : Syntax is QualifiedIdentifierExpr dotted ? dotted.Parts : null;
+
+    /// <summary>The parts of the dotted name a call is written to, such as <c>Status.Rejected</c> in
+    /// <c>Status.Rejected(reason)</c>; null for any other form.</summary>
+    public IReadOnlyList<string>? WrittenCallPath => Synthesized
+        ? this is BoundCall { Callee: BoundPath { Synthesized: true } path } ? path.Parts : null
+        : Syntax is CallExpr { Target: QualifiedIdentifierExpr dotted } ? dotted.Parts : null;
+}
+
+/// <summary>What a construct an engine builds, rather than an author writes, stands on.</summary>
+internal static class Synthesis
+{
+    /// <summary>The syntax of every synthesized construct: it is no construct, and no read keys anything on it.</summary>
+    public static readonly AstNode NoSyntax = new IdentifierExpr("", new SourceLocation(0, 0));
+
+    /// <summary>The form a synthesized construct would be written as.</summary>
+    public static string FormNameOf(BoundNode node) => node switch
+    {
+        BoundLiteral => nameof(LiteralExpr),
+        BoundFieldReference { WrittenWithSelf: true, SelfObject: not null } => nameof(MemberAccessExpr),
+        BoundFieldReference { WrittenWithSelf: true } => nameof(QualifiedIdentifierExpr),
+        BoundReference => nameof(IdentifierExpr),
+        BoundPath => nameof(QualifiedIdentifierExpr),
+        BoundMemberAccess => nameof(MemberAccessExpr),
+        BoundBinary => nameof(BinaryExpr),
+        BoundUnary => nameof(UnaryExpr),
+        BoundCall => nameof(CallExpr),
+        BoundConditional => nameof(IfExpr),
+        BoundMatch => nameof(MatchExpr),
+        BoundBlock => nameof(Block),
+        BoundLet => nameof(LetStatement),
+        _ => node.GetType().Name,
+    };
 }
 
 /// <summary>Compares two nodes by the construct they were bound from, so a node read through two bindings of one

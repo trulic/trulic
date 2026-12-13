@@ -20,7 +20,7 @@ internal sealed class SmtExprEncoder
     private readonly Context _ctx;
     private readonly Dictionary<(Sort Sort, string DeclaringType, string Member), FuncDecl> _projections = new();
     private readonly List<(uint Receiver, string ReceiverType, string Member, Expr Read)> _inputFieldReads = new();
-    private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
+    private readonly Func<BoundExpr, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
     private readonly List<BoolExpr> _domainAxioms = new();
     private readonly HashSet<(string Kind, Expr Term)> _domainAxiomSeen = new();
@@ -78,7 +78,7 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
-    private ArithExpr EncodeRounded(RoundedExpr rounded, IReadOnlyDictionary<string, Expr> env)
+    private ArithExpr EncodeRounded(BoundRounded rounded, IReadOnlyDictionary<string, Expr> env)
     {
         var value = ToArith(Encode(rounded.Operand, env));
         var real = value is IntExpr whole ? _ctx.MkInt2Real(whole) : (RealExpr)value;
@@ -104,13 +104,13 @@ internal sealed class SmtExprEncoder
         var fraction = _ctx.MkSub(units, lower);
         var positive = _ctx.MkGe(units, _ctx.MkReal(0));
         var ceil = _ctx.MkITE(_ctx.MkEq(units, lower), floor, _ctx.MkAdd(floor, _ctx.MkInt(1)));
-        var tie = rounded.RoundingMode switch
+        var tie = rounded.Mode switch
         {
             "HalfEven" => _ctx.MkEq(_ctx.MkMod(floor, _ctx.MkInt(2)), _ctx.MkInt(1)),
             "HalfUp" => positive,
             _ => _ctx.MkNot(positive),
         };
-        Expr selected = rounded.RoundingMode switch
+        Expr selected = rounded.Mode switch
         {
             "Floor" => floor,
             "Ceiling" => ceil,
@@ -224,7 +224,8 @@ internal sealed class SmtExprEncoder
 
     internal Action<OutcomeKey, BoolExpr?, IReadOnlyList<int>>? OutcomeEntered { get; set; }
 
-    private readonly Dictionary<AstNode, OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
+    // The leaves of the guard being encoded, by the construct each was bound from.
+    private readonly Dictionary<object, OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
 
     public BoolExpr? CurrentPathGuard() => _pathStack.Count switch
     {
@@ -357,21 +358,61 @@ internal sealed class SmtExprEncoder
 
     private readonly Func<string, string, string?>? _memberType;
 
-    public Func<AstNode, string?>? TableBase { get; init; }
+    /// <summary>The built-in base type of the value the typed IR types <paramref name="node"/> with, such as
+    /// <c>Decimal</c> for a literal a table column reads as a decimal.</summary>
+    private string? TableBase(BoundExpr node) =>
+        Hir?.TypeAt(node) is { } type
+        && Hir.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+            ? builtIn.Name
+            : null;
 
-    public Func<AstNode, bool>? TableWidens { get; init; }
+    /// <summary>Whether <paramref name="node"/> widens from <c>Integer</c> to <c>Decimal</c> to fill its slot.</summary>
+    private bool TableWidens(BoundExpr node) =>
+        Hir?.ConversionAt(node) is var conversion
+        && (Widens(conversion)
+            || conversion is BoundConversionKind.Path(var first, var then) && (Widens(first) || Widens(then)));
 
-    public Func<AstNode, int, bool>? ReadsAliasValue { get; init; }
+    private static bool Widens(BoundConversionKind? conversion) =>
+        conversion is BoundConversionKind.Widen { From: "Integer", To: "Decimal" };
 
-    public Func<AstNode, bool>? ReadsOptionPayload { get; init; }
+    /// <summary>The case of a union <paramref name="node"/> converts to, to fill its slot.</summary>
+    private (string Union, string Case)? TableCase(BoundExpr node) =>
+        Hir?.ConversionAt(node) switch
+        {
+            BoundConversionKind.ToCase toCase => (Hir.Analysis.BaseTypeName(toCase.Union), toCase.Case),
+            BoundConversionKind.Path(_, BoundConversionKind.ToCase toCase) => (Hir.Analysis.BaseTypeName(toCase.Union), toCase.Case),
+            _ => null,
+        };
 
-    public Func<QualifiedIdentifierExpr, bool>? ReadsVariant { get; init; }
+    /// <summary>Whether part <paramref name="part"/> of <paramref name="node"/>, a member access or a dotted name,
+    /// reads the <c>Value</c> of an alias that declares no member of that name, so it reads the value itself.</summary>
+    private bool ReadsAliasValue(BoundExpr node, int part)
+    {
+        if (Hir is null)
+            return false;
+        var receiver = node.WrittenMemberAccess is ({ } receiverObject, "Value")
+            ? Hir.TypeAt(receiverObject)
+            : node.WrittenPath is { } parts && parts[part] == "Value"
+                ? part == parts.Count - 1
+                    ? Hir.SymbolAt(node) is BoundMemberSymbol { Owner: var owner } ? owner : null
+                    : part >= 1 ? Hir.PathPrefixTypeAt(node, part) : null
+                : null;
+        return receiver is not null
+            && Hir.Analysis.ResolveBaseType(receiver) is { AliasHops: >= 1 }
+            && !Hir.Analysis.DeclaresMember(receiver, "Value");
+    }
 
-    public Func<AstNode, (string Union, string Case)?>? TableCase { get; init; }
+    private bool ReadsVariant(BoundExpr path) => Hir?.SymbolAt(path) is BoundVariantSymbol;
 
-    public Func<AstNode, string?>? BareUnion { get; init; }
+    private string? BareUnion(BoundExpr node) =>
+        Hir is null ? null : (_bareUnion ??= PayloadCaseConstruction.TableUnionOf(Hir))(node);
 
-    public Func<AstNode, bool>? CallsFunction { get; init; }
+    private Func<BoundExpr, string?>? _bareUnion;
+
+    private bool CallsFunction(BoundExpr node) =>
+        Hir is not null && (_callsFunction ??= PayloadCaseConstruction.CallsOf(Hir.Analysis))(node);
+
+    private Func<BoundExpr, bool>? _callsFunction;
 
     public Func<string, string, string?>? MemberReadRefusal { get; init; }
     public Func<string, string, Trulic.Compiler.Analysis.CheckedType?>? MemberRecordOf { get; init; }
@@ -406,7 +447,7 @@ internal sealed class SmtExprEncoder
                     foreach (var field in type.Fields)
                         if (read.Contains(field.Name))
                             env[field.Name] = EncodeProjection(record, field.Name);
-                    if (Encode(check.Condition, env) is not BoolExpr holds)
+                    if (Encode(Bind(check.Condition), env) is not BoolExpr holds)
                         continue;
                     axioms.Add(holds);
                     for (int i = mark; i < _overflowObligations.Count; i++)
@@ -444,25 +485,25 @@ internal sealed class SmtExprEncoder
 
     public SmtExprEncoder(
         Context ctx,
-        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback)
+        Func<BoundExpr, IReadOnlyDictionary<string, Expr>, Expr>? fallback)
         : this(ctx, fallback, memberType: null) { }
 
     public SmtExprEncoder(
         Context ctx,
-        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
+        Func<BoundExpr, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType)
         : this(ctx, fallback, memberType, equality: null) { }
 
     public SmtExprEncoder(
         Context ctx,
-        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
+        Func<BoundExpr, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality)
         : this(ctx, fallback, memberType, equality, memberChecks: null, variants: null) { }
 
     public SmtExprEncoder(
         Context ctx,
-        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
+        Func<BoundExpr, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality,
         Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
@@ -477,27 +518,46 @@ internal sealed class SmtExprEncoder
         _variants = variants;
     }
 
+    /// <summary>The value <paramref name="node"/> holds as typed IR, read through the typed IR of the module that
+    /// declares it; a construct no binding reached, such as one the engine builds, is read off its written form.</summary>
+    internal BoundExpr Bind(AstNode node) =>
+        Hir is { } hir ? hir.Owning(node).Bind(node) : new UnboundHir(null).Expression(node);
+
+    internal BoundPattern BindPattern(AstNode node) =>
+        Hir is { } hir ? hir.Owning(node).BindPattern(node) : new UnboundHir(null).Pattern(node);
+
+    /// <summary>As <see cref="Encode(BoundExpr, IReadOnlyDictionary{string, Expr}, string?, bool)"/>, for a
+    /// construct that is not yet read as typed IR.</summary>
     public Expr Encode(
         AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null, bool beforeCase = false)
     {
         ArgumentNullException.ThrowIfNull(node);
+        return Encode(Bind(node), env, expectedBaseType, beforeCase);
+    }
+
+    public Expr Encode(
+        BoundExpr node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null, bool beforeCase = false)
+    {
+        ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(env);
 
-        if (ReadsOptionPayload?.Invoke(node) == true)
+        // A conversion, a landing or a narrowed read wraps the value it slots; each is read at the construct.
+        node = HirBinder.Unwrap(node);
+        if (Hir?.ReadsPresentValue(node) == true)
             throw new EncoderUnknownException("this tier states no payload of an `Option` that a guard proves holds one");
         var term = EncodeTerm(node, env, expectedBaseType);
-        if (term is IntExpr whole && TableWidens?.Invoke(node) == true)
+        if (term is IntExpr whole && TableWidens(node))
             term = _ctx.MkInt2Real(whole);
         Encoded?.Invoke(node, term);
-        if (OutcomeEntered is not null && _guardLeaves.TryGetValue(node, out var leaf) && term is BoolExpr holds)
+        if (OutcomeEntered is not null && _guardLeaves.TryGetValue(node.Syntax, out var leaf) && term is BoolExpr holds)
         {
             OutcomeEntered(leaf, (BoolExpr)_ctx.MkNot(holds), [node.Location.Line]);
             OutcomeEntered(leaf with { OutcomeId = leaf.OutcomeId + 1 }, holds, [node.Location.Line]);
         }
-        return !beforeCase && TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
+        return !beforeCase && TableCase(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
     }
 
-    internal Action<AstNode, Expr>? Encoded { get; set; }
+    internal Action<BoundExpr, Expr>? Encoded { get; set; }
 
     internal int PathDepth => _pathStack.Count;
 
@@ -510,29 +570,33 @@ internal sealed class SmtExprEncoder
         }
     }
 
-    private static bool IsConversionCall(CallExpr call) =>
-        call.Arguments.Count == 0
+    private static bool IsConversionCall(BoundCall call) =>
+        call.Arguments.Length == 0
         && CalleeNameOf(call) is ("toDecimalExact" or "toIntegerExact")
         && HasMemberCallReceiver(call);
 
-    private static string? RemainderCallName(CallExpr call) =>
-        call.Arguments.Count == 1
+    private static string? RemainderCallName(BoundCall call) =>
+        call.Arguments.Length == 1
         && CalleeNameOf(call) is ("mod" or "rem") and var name
         && HasMemberCallReceiver(call)
             ? name
             : null;
 
-    private static bool HasMemberCallReceiver(CallExpr call) => call.Target is
-        MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 };
+    private static bool HasMemberCallReceiver(BoundCall call) =>
+        HirBinder.Unwrap(call.Callee) is var target
+        && (target.WrittenMemberAccess is not null || target.WrittenPath is { Count: >= 2 });
 
-    private Expr EncodeMemberCallReceiver(CallExpr call, IReadOnlyDictionary<string, Expr> env) => call.Target switch
+    private Expr EncodeMemberCallReceiver(BoundCall call, IReadOnlyDictionary<string, Expr> env)
     {
-        MemberAccessExpr member => Encode(member.Object, env),
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } path => EncodeQualifiedProjection(path, env, path.Parts.Count - 1),
-        _ => throw new EncoderUnknownException($"call target `{call.Target.GetType().Name}` has no receiver"),
-    };
+        var target = HirBinder.Unwrap(call.Callee);
+        if (target.WrittenMemberAccess is var (receiver, _))
+            return Encode(receiver, env);
+        if (target.WrittenPath is { Count: >= 2 } parts)
+            return EncodeQualifiedProjection(target, parts, env, parts.Count - 1);
+        throw new EncoderUnknownException($"call target `{target.FormName}` has no receiver");
+    }
 
-    private ArithExpr EncodeRemainder(string name, CallExpr call, IReadOnlyDictionary<string, Expr> env)
+    private ArithExpr EncodeRemainder(string name, BoundCall call, IReadOnlyDictionary<string, Expr> env)
     {
         var dividend = EncodeMemberCallReceiver(call, env);
         var divisor = Encode(call.Arguments[0], env);
@@ -571,20 +635,42 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
-    private Expr EncodeTerm(AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
+    /// <summary>The literal a number is written as, with the sign a negation writes before it, such as <c>-1.5</c>.</summary>
+    private static (string Sign, BoundLiteral Literal)? NumericLiteral(BoundExpr node) => node switch
     {
-        if ((expectedBaseType ?? TableBase?.Invoke(node)) == "Decimal"
-            && LiteralShapes.AsNumericLiteral(node) is { } literal)
+        BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal => ("", literal),
+        BoundUnary { Operator: "-", Operand: var operand }
+            when HirBinder.Unwrap(operand) is BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal
+            => ("-", literal),
+        _ => null,
+    };
+
+    private Expr EncodeTerm(BoundExpr node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
+    {
+        if ((expectedBaseType ?? TableBase(node)) == "Decimal"
+            && NumericLiteral(node) is var (sign, literal))
         {
-            var sign = node is UnaryExpr { Operator: "-" } ? "-" : "";
-            var value = _ctx.MkReal(sign + literal.RawValue);
+            var value = _ctx.MkReal(sign + literal.Value);
             _overflowObligations.Add(new OverflowObligation(value, DecimalRange, CurrentPathGuard(),
                 Condition: HeldExactly(value), Kind: DefectKind.NonRepresentableConversion));
             return value;
         }
+        if (node.WrittenName is { } name)
+        {
+            if (env.TryGetValue(name, out var bound))
+                return bound;
+            if (VariantValueNamed(node, env) is var (bareUnion, bareCase)
+                && TryEncodeVariantValue(bareUnion, bareCase) is { } bareValue)
+                return bareValue;
+            throw new EncoderUnknownException($"identifier `{name}` is not bound");
+        }
+        if (node.WrittenPath is { } path)
+            return EncodeQualifiedProjection(node, path, env);
+        if (node.WrittenMemberAccess is var (receiver, member))
+            return ReadsAliasValue(node, 0) ? Encode(receiver, env) : EncodeProjection(Encode(receiver, env), member);
         switch (node)
         {
-            case CallExpr conversion when IsConversionCall(conversion):
+            case BoundCall conversion when IsConversionCall(conversion):
             {
                 var operand = ToArith(EncodeMemberCallReceiver(conversion, env));
                 var real = operand is IntExpr integer ? _ctx.MkInt2Real(integer) : (RealExpr)operand;
@@ -597,42 +683,29 @@ internal sealed class SmtExprEncoder
                 SeedBaseType(result, decimalTarget ? "Decimal" : "Integer");
                 return result;
             }
-            case CallExpr remainder when RemainderCallName(remainder) is { } remainderName:
+            case BoundCall remainder when RemainderCallName(remainder) is { } remainderName:
                 return EncodeRemainder(remainderName, remainder, env);
-            case LiteralExpr lit:
+            case BoundLiteral lit:
                 return EncodeLiteral(lit, expectedBaseType
-                    ?? TableBase?.Invoke(lit));
-            case IdentifierExpr id:
-                if (env.TryGetValue(id.Name, out var bound))
-                    return bound;
-                if (VariantValueNamed(id, env) is var (bareUnion, bareCase)
-                    && TryEncodeVariantValue(bareUnion, bareCase) is { } bareValue)
-                    return bareValue;
-                throw new EncoderUnknownException($"identifier `{id.Name}` is not bound");
-            case BinaryExpr b:
+                    ?? TableBase(lit));
+            case BoundBinary b:
                 return EncodeBinary(b, env, expectedBaseType);
-            case UnaryExpr u:
+            case BoundUnary u:
                 return EncodeUnary(u, env);
-            case IfExpr ife:
+            case BoundConditional ife:
                 return EncodeIfExpr(ife, env);
-            case MemberAccessExpr m when ReadsAliasValue?.Invoke(m, 0) == true:
-                return Encode(m.Object, env);
-            case MemberAccessExpr m:
-                return EncodeProjection(Encode(m.Object, env), m.MemberName);
-            case QualifiedIdentifierExpr q:
-                return EncodeQualifiedProjection(q, env);
-            case MatchExpr m:
+            case BoundMatch m:
                 return EncodeMatch(m, env);
-            case WithExpr w:
+            case BoundWith w:
                 return EncodeWith(w, env);
-            case CallExpr or ConstructExpr when _variants is not null
+            case BoundCall or BoundRecord or BoundMap when _variants is not null
                 && PayloadCaseConstruction.Of(
-                    node, _variants.VariantsOf, BareUnion ?? (_ => null), CallsFunction ?? (_ => false), env.ContainsKey) is { } built:
+                    node, _variants.VariantsOf, BareUnion, CallsFunction, env.ContainsKey) is { } built:
                 return EncodePayloadCase(built, env);
-            case ConstructExpr { Type.TypeArgs.Count: 0 } record
-                when _equality?.DeclaredFieldsOf(record.Type.Name) is { Count: > 0 } declared:
-                return EncodeRecordLiteral(record, declared, env);
-            case RoundedExpr rounded:
+            case var _ when Construction(node) is ({ Arity: 0 } written, var fields)
+                && _equality?.DeclaredFieldsOf(written.Head) is { Count: > 0 } declared:
+                return EncodeRecordLiteral(written.Head, fields, declared, env);
+            case BoundRounded rounded:
                 return EncodeRounded(rounded, env);
             default:
                 if (_fallback is not null)
@@ -642,49 +715,67 @@ internal sealed class SmtExprEncoder
                 throw new EncoderUnknownException(
                     CalleeNameOf(node) is { } callee
                         ? $"call to `{callee}` is not encoded by the SMT expression encoder"
-                        : $"expression form `{node.GetType().Name}` is not encoded by the SMT expression encoder");
+                        : $"expression form `{node.FormName}` is not encoded by the SMT expression encoder");
         }
     }
 
-    private static string? CalleeNameOf(AstNode node) => node switch
+    /// <summary>The written type and the field initializers of a construction <c>Type { Field: value }</c>.</summary>
+    private static (BoundTypeRef Written, IReadOnlyList<BoundFieldInit> Fields)? Construction(BoundExpr node) => node switch
     {
-        CallExpr { Target: MemberAccessExpr member } => member.MemberName,
-        CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified } => qualified.Parts[^1],
-        CallExpr { Target: IdentifierExpr identifier } => identifier.Name,
+        BoundRecord record => (record.Written, record.Fields),
+        BoundMap map => (map.Written, map.Entries),
         _ => null,
     };
 
+    private static string? CalleeNameOf(BoundExpr node)
+    {
+        if (node is not BoundCall { Callee: var callee })
+            return null;
+        var target = HirBinder.Unwrap(callee);
+        return target.WrittenMemberAccess is var (_, member) ? member
+            : target.WrittenPath is { Count: >= 1 } parts ? parts[^1]
+            : target.WrittenName;
+    }
+
+    /// <summary>As <see cref="EncodeBool(BoundExpr, IReadOnlyDictionary{string, Expr})"/>, for a construct that is not
+    /// yet read as typed IR.</summary>
     public BoolExpr EncodeBool(AstNode node, IReadOnlyDictionary<string, Expr> env)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return EncodeBool(Bind(node), env);
+    }
+
+    public BoolExpr EncodeBool(BoundExpr node, IReadOnlyDictionary<string, Expr> env)
     {
         var encoded = Encode(node, env);
         if (encoded is not BoolExpr bexpr)
         {
             throw new EncoderUnknownException(
-                $"expression `{node.GetType().Name}` did not encode as Boolean");
+                $"expression `{HirBinder.Unwrap(node).FormName}` did not encode as Boolean");
         }
         return bexpr;
     }
 
-    private Expr EncodeLiteral(LiteralExpr lit, string? expectedBaseType) => lit.Kind switch
+    private Expr EncodeLiteral(BoundLiteral lit, string? expectedBaseType) => lit.Kind switch
     {
-        LiteralKind.Integer => _ctx.MkNumeral(lit.RawValue, expectedBaseType is "Rational" or "Decimal" ? _ctx.RealSort : _ctx.IntSort),
-        LiteralKind.Decimal => _ctx.MkNumeral(lit.RawValue, _ctx.RealSort),
-        LiteralKind.Boolean => lit.RawValue is "true" ? _ctx.MkTrue() : _ctx.MkFalse(),
+        LiteralKind.Integer => _ctx.MkNumeral(lit.Value, expectedBaseType is "Rational" or "Decimal" ? _ctx.RealSort : _ctx.IntSort),
+        LiteralKind.Decimal => _ctx.MkNumeral(lit.Value, _ctx.RealSort),
+        LiteralKind.Boolean => lit.Value is "true" ? _ctx.MkTrue() : _ctx.MkFalse(),
         LiteralKind.String => EncodeStringLiteral(lit, expectedBaseType),
         _ => throw new EncoderUnknownException($"literal kind `{lit.Kind}` is not encoded"),
     };
 
-    private ArithExpr EncodeStringLiteral(LiteralExpr lit, string? expectedBaseType)
+    private ArithExpr EncodeStringLiteral(BoundLiteral lit, string? expectedBaseType)
     {
-        if (SmtTimeLiteral.WholeNumberFor(expectedBaseType, lit.RawValue) is { } count)
+        if (SmtTimeLiteral.WholeNumberFor(expectedBaseType, lit.Value) is { } count)
             return TimeLiteralTerm(expectedBaseType!, count);
 
         throw new EncoderRefusalException(
             expectedBaseType is null
-                ? $"the literal `\"{lit.RawValue}\"` is refused: nothing in this position "
+                ? $"the literal `\"{lit.Value}\"` is refused: nothing in this position "
                   + "declares a type for it, and a bare `String` is an uninterpreted sort with "
                   + "no term that names one element (ADR-0028)"
-                : $"the literal `\"{lit.RawValue}\"` is refused: it names no `{expectedBaseType}` "
+                : $"the literal `\"{lit.Value}\"` is refused: it names no `{expectedBaseType}` "
                   + "this encoder can state as a whole number (ADR-0029)",
             VerificationFailureReason.RefusedOperator);
     }
@@ -704,7 +795,7 @@ internal sealed class SmtExprEncoder
     }
 
     private (Expr Left, Expr Right) EncodeOperands(
-        BinaryExpr b, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
+        BoundBinary b, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
     {
         var leftSpells = IsStringLiteral(b.Left);
         var rightSpells = IsStringLiteral(b.Right);
@@ -722,11 +813,11 @@ internal sealed class SmtExprEncoder
         return (Encode(b.Left, env, expectedBaseType), Encode(b.Right, env, expectedBaseType));
     }
 
-    private static bool IsStringLiteral(AstNode node) =>
-        node is LiteralExpr { Kind: LiteralKind.String };
+    private static bool IsStringLiteral(BoundExpr node) =>
+        HirBinder.Unwrap(node) is BoundLiteral { Kind: LiteralKind.String };
 
     private Expr EncodeBinary(
-        BinaryExpr b, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null)
+        BoundBinary b, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null)
     {
         if (b.Operator is "&&" or "||")
         {
@@ -761,7 +852,7 @@ internal sealed class SmtExprEncoder
         };
     }
 
-    private BoolExpr EncodeShortCircuit(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
+    private BoolExpr EncodeShortCircuit(BoundBinary b, IReadOnlyDictionary<string, Expr> env)
     {
         var isAnd = b.Operator == "&&";
         var left = ToBool(Encode(b.Left, env));
@@ -922,7 +1013,7 @@ internal sealed class SmtExprEncoder
     private bool IsOpaque(Sort sort)
         => sort != _ctx.IntSort && sort != _ctx.RealSort && sort != _ctx.BoolSort;
 
-    private Expr EncodeUnary(UnaryExpr u, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodeUnary(BoundUnary u, IReadOnlyDictionary<string, Expr> env)
     {
         var inner = Encode(u.Operand, env);
         return u.Operator switch
@@ -933,10 +1024,19 @@ internal sealed class SmtExprEncoder
         };
     }
 
+    /// <summary>As <see cref="EncodeCondition(BoundExpr, IReadOnlyDictionary{string, Expr}, BranchSiteKind)"/>, for
+    /// a construct that is not yet read as typed IR.</summary>
     internal Expr EncodeCondition(AstNode condition, IReadOnlyDictionary<string, Expr> env, BranchSiteKind kind = BranchSiteKind.Condition)
     {
-        if (kind != BranchSiteKind.Check && condition is not BinaryExpr { Operator: "&&" or "||" }) return Encode(condition, env);
-        var leaves = GuardLeaves.Of(condition);
+        ArgumentNullException.ThrowIfNull(condition);
+        return EncodeCondition(Bind(condition), env, kind);
+    }
+
+    internal Expr EncodeCondition(BoundExpr condition, IReadOnlyDictionary<string, Expr> env, BranchSiteKind kind = BranchSiteKind.Condition)
+    {
+        if (kind != BranchSiteKind.Check && HirBinder.Unwrap(condition) is not BoundBinary { Operator: "&&" or "||" })
+            return Encode(condition, env);
+        var leaves = GuardLeaves.Of(condition.Syntax);
         try
         {
             for (var i = 0; i < leaves.Count; i++)
@@ -949,7 +1049,7 @@ internal sealed class SmtExprEncoder
         }
     }
 
-    private Expr EncodeIfExpr(IfExpr ife, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodeIfExpr(BoundConditional ife, IReadOnlyDictionary<string, Expr> env)
     {
         var cond = EncodeCondition(ife.Condition, env);
         if (cond is not BoolExpr bcond)
@@ -963,7 +1063,7 @@ internal sealed class SmtExprEncoder
         try
         {
             OutcomeEntered?.Invoke(OutcomeKey.At(ife.Location, BranchSiteKind.If, 1), null, []);
-            thenE = Encode(ife.ThenBranch, env);
+            thenE = Encode(ife.Then, env);
         }
         finally { PopPathGuard(); }
 
@@ -972,7 +1072,7 @@ internal sealed class SmtExprEncoder
         try
         {
             OutcomeEntered?.Invoke(OutcomeKey.At(ife.Location, BranchSiteKind.If, 0), null, []);
-            elseE = Encode(ife.ElseBranch, env);
+            elseE = Encode(ife.Else, env);
         }
         finally { PopPathGuard(); }
 
@@ -1044,23 +1144,25 @@ internal sealed class SmtExprEncoder
         $"{what} `{DescribeSort(a)}` on one side and `{DescribeSort(b)}` on the "
         + "other, and this tier encodes no common sort for the two";
 
+    /// <summary>The value the first <paramref name="partCount"/> parts of <paramref name="qualified"/>, written as the
+    /// dotted name <paramref name="parts"/>, read: the value in scope at its head, then a member per part.</summary>
     private Expr EncodeQualifiedProjection(
-        QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env, int? partCount = null)
+        BoundExpr qualified, IReadOnlyList<string> parts, IReadOnlyDictionary<string, Expr> env, int? partCount = null)
     {
-        var count = partCount ?? qualified.Parts.Count;
-        if (!env.TryGetValue(qualified.Parts[0], out var current)
-            || (count == qualified.Parts.Count && ReadsVariant?.Invoke(qualified) == true))
+        var count = partCount ?? parts.Count;
+        if (!env.TryGetValue(parts[0], out var current)
+            || (count == parts.Count && ReadsVariant(qualified)))
         {
-            if (count == qualified.Parts.Count && VariantValueNamed(qualified, env) is var (union, variant)
+            if (count == parts.Count && VariantValueNamed(qualified, env) is var (union, variant)
                 && TryEncodeVariantValue(union, variant) is { } variantValue) return variantValue;
             throw new EncoderUnknownException(
-                $"qualified name `{string.Join(".", qualified.Parts.Take(count))}` is not a bound value projection");
+                $"qualified name `{string.Join(".", parts.Take(count))}` is not a bound value projection");
         }
         for (int i = 1; i < count; i++)
         {
-            if (ReadsAliasValue?.Invoke(qualified, i) == true)
+            if (ReadsAliasValue(qualified, i))
                 continue;
-            current = EncodeProjection(current, qualified.Parts[i]);
+            current = EncodeProjection(current, parts[i]);
         }
         return current;
     }
@@ -1269,7 +1371,7 @@ internal sealed class SmtExprEncoder
                 {
                     foreach (var check in checks)
                     {
-                        if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
+                        if (Encode(Bind(check.Condition), valueEnv) is not BoolExpr axiom)
                         {
                             throw new EncoderUnknownException(
                                 $"`check` on the type of `{describedMember}` did not encode as Boolean");
@@ -1351,23 +1453,6 @@ internal sealed class SmtExprEncoder
         throw new EncoderUnknownException($"expected boolean operand, got {DescribeSort(e)}");
     }
 
-    private static bool IsLiteralOne(AstNode node)
-    {
-        if (node is not LiteralExpr lit) return false;
-        if (lit.Kind is not (LiteralKind.Integer or LiteralKind.Decimal)) return false;
-        var raw = lit.RawValue;
-        if (raw is "1" or "1.0") return true;
-        if (raw.Length >= 2 && raw[0] == '1' && raw[1] == '.')
-        {
-            for (int i = 2; i < raw.Length; i++)
-            {
-                if (raw[i] != '0') return false;
-            }
-            return true;
-        }
-        return false;
-    }
-
     // ---- match (#897) -------------------------------------------------------
 
     private readonly Dictionary<(uint Sort, string Union, string Variant), FuncDecl> _recognisers = new();
@@ -1377,7 +1462,7 @@ internal sealed class SmtExprEncoder
 
     private int _unmatchedSerial;
 
-    private Expr EncodeMatch(MatchExpr match, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodeMatch(BoundMatch match, IReadOnlyDictionary<string, Expr> env)
     {
         RefuseHandlingForm(match);
         var subject = Encode(match.Subject, env);
@@ -1400,17 +1485,17 @@ internal sealed class SmtExprEncoder
 
         var variantNames = variants is null ? null : variants.Select(v => v.Name).ToList();
         if (!(Hir?.Owning(match).ClosedByUnguardedArms(match, variantNames)
-                ?? MatchArmSubsumption.ClosedByUnguardedArms(match, variantNames, subjectIsBoolean: false)))
+                ?? BoundModule.ClosedByUnguardedArmsUntyped(match, variantNames)))
         {
             throw new EncoderUnknownException(
                 "match arms do not close the subject's domain, so the value of an unmatched "
                 + "subject is not encoded by the SMT expression encoder");
         }
 
-        var conditions = new List<BoolExpr>(match.Arms.Count);
-        var bodies = new List<Expr>(match.Arms.Count);
-        var unmatchedSoFar = new List<BoolExpr>(match.Arms.Count);
-        var conditionLines = new List<int>(match.Arms.Count);
+        var conditions = new List<BoolExpr>(match.Arms.Length);
+        var bodies = new List<Expr>(match.Arms.Length);
+        var unmatchedSoFar = new List<BoolExpr>(match.Arms.Length);
+        var conditionLines = new List<int>(match.Arms.Length);
 
         foreach (var (arm, armIndex) in liveArms)
         {
@@ -1424,7 +1509,7 @@ internal sealed class SmtExprEncoder
             PushPathGuard(reached, reachedLines);
             BoolExpr? guard = null;
             var leaves = arm.Guard is not null && OutcomeEntered is not null
-                ? GuardLeaves.Of(arm.Guard)
+                ? GuardLeaves.Of(arm.Guard.Syntax)
                 : [];
             try
             {
@@ -1472,8 +1557,21 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
+    /// <summary>As <see cref="ArmCoverage(BoundMatch, Expr, IReadOnlyDictionary{string, Expr}, string?, IReadOnlyList{EffectiveVariant}?)"/>,
+    /// for a <c>match</c> that is not yet read as typed IR.</summary>
     internal BoolExpr ArmCoverage(
         MatchExpr match,
+        Expr subject,
+        IReadOnlyDictionary<string, Expr> env,
+        string? subjectUnion,
+        IReadOnlyList<EffectiveVariant>? subjectVariants)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        return ArmCoverage((BoundMatch)HirBinder.Unwrap(Bind(match)), subject, env, subjectUnion, subjectVariants);
+    }
+
+    internal BoolExpr ArmCoverage(
+        BoundMatch match,
         Expr subject,
         IReadOnlyDictionary<string, Expr> env,
         string? subjectUnion,
@@ -1572,12 +1670,12 @@ internal sealed class SmtExprEncoder
         }
     }
 
-    private static AstNode ArmValue(MatchArm arm) => arm.Body switch
+    private static BoundExpr ArmValue(BoundMatchArm arm) => HirBinder.Unwrap(arm.Body) switch
     {
-        ExprStatement statement => statement.Expression,
-        Block => throw new EncoderUnknownException(
+        BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } value } => value,
+        BoundBlock { Form: BoundBlockForm.Block } => throw new EncoderUnknownException(
             "match arm body form `Block` is not encoded by the SMT expression encoder"),
-        var other => other,
+        _ => arm.Body,
     };
 
     private BoolExpr Conjoin(List<BoolExpr> prior, BoolExpr last)
@@ -1597,27 +1695,29 @@ internal sealed class SmtExprEncoder
         return child;
     }
 
-    internal void RefuseHandlingForm(MatchExpr match)
+    internal void RefuseHandlingForm(MatchExpr match) => RefuseHandlingForm((BoundMatch)HirBinder.Unwrap(Bind(match)));
+
+    internal void RefuseHandlingForm(BoundMatch match)
     {
         if (Hir?.Owning(match).HandlingOf(match) is { } handling)
             throw new EncoderUnknownException(HandlingFormRefusal(handling));
     }
 
-    private IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        Hir?.Owning(match).LiveArms(match) ?? MatchArmSubsumption.LiveArms(match);
+    private IReadOnlyList<(BoundMatchArm Arm, int Index)> LiveArms(BoundMatch match) =>
+        Hir?.Owning(match).LiveArms(match) ?? BoundModule.LiveArmsUntyped(match);
 
     private static string HandlingFormRefusal(RejectionHandling handling) =>
         $"match over `{handling.Errors.Name}` kinds and a success value of type `{handling.Success.Name}` "
         + "(a match over a rejecting call) is not encoded by the SMT expression encoder: the "
         + "subject is the call's outcome, which this tier has no sort for";
 
-    private string? UnionNamedByArms(IReadOnlyList<(MatchArm Arm, int Index)> arms)
+    private string? UnionNamedByArms(IReadOnlyList<(BoundMatchArm Arm, int Index)> arms)
     {
         string? union = null;
         foreach (var (arm, _) in arms)
         {
             // A case that binds names its union as the bare case does (#1241, D16).
-            var head = arm.Pattern is BindingPattern binding ? binding.Case : arm.Pattern;
+            var head = arm.Pattern is BoundAsPattern binding ? binding.Inner : arm.Pattern;
             if (!TryReadVariantPattern(head, out var owner, out _, out _)) continue;
             if (union is null) { union = owner; continue; }
             if (!string.Equals(union, owner, StringComparison.Ordinal))
@@ -1634,7 +1734,7 @@ internal sealed class SmtExprEncoder
     /// engine builds is spelled <c>Union.Variants.Case</c>; a written case is read from the typed IR, and only when it
     /// names a case of the union of the value it meets.</summary>
     private bool TryReadVariantPattern(
-        AstNode pattern, out string union, out string variant, out IReadOnlyList<AstNode> payload)
+        BoundPattern pattern, out string union, out string variant, out IReadOnlyList<BoundNode> payload)
     {
         if (TryReadBuiltVariantPattern(pattern, out union, out variant, out payload))
             return true;
@@ -1643,30 +1743,32 @@ internal sealed class SmtExprEncoder
             return false;
         union = owner;
         variant = name;
-        payload = pattern switch
-        {
-            CallExpr call => call.Arguments,
-            ConstructExpr construct => construct.Assignments,
-            _ => Array.Empty<AstNode>(),
-        };
+        payload = PayloadOf(pattern);
         return true;
     }
 
+    /// <summary>The positions a case pattern destructures as written: the arguments of <c>Case(a, b)</c>, or the
+    /// <c>Field: pattern</c>s of <c>Case { Field: pattern }</c>.</summary>
+    private static IReadOnlyList<BoundNode> PayloadOf(BoundPattern pattern) => pattern switch
+    {
+        BoundVariantPattern { Head: not null } call => call.Payload,
+        BoundRecordPattern record => record.Fields,
+        _ => Array.Empty<BoundNode>(),
+    };
+
     private static bool TryReadBuiltVariantPattern(
-        AstNode pattern, out string union, out string variant, out IReadOnlyList<AstNode> payload)
+        BoundPattern pattern, out string union, out string variant, out IReadOnlyList<BoundNode> payload)
     {
         union = string.Empty;
         variant = string.Empty;
-        payload = Array.Empty<AstNode>();
+        payload = Array.Empty<BoundNode>();
 
         var (path, arguments) = pattern switch
         {
-            QualifiedIdentifierExpr q => (q.Parts, (IReadOnlyList<AstNode>)Array.Empty<AstNode>()),
-            CallExpr { Target: QualifiedIdentifierExpr q } call => (q.Parts, call.Arguments),
-            ConstructExpr construct => (
-                (IReadOnlyList<string>)construct.Type.Name.Split('.'),
-                (IReadOnlyList<AstNode>)construct.Assignments),
-            _ => (null, Array.Empty<AstNode>()),
+            _ when pattern.WrittenPath is { } parts => (parts, Array.Empty<BoundNode>()),
+            _ when pattern.WrittenCallPath is { } parts => (parts, PayloadOf(pattern)),
+            BoundRecordPattern record => ((IReadOnlyList<string>)record.WrittenTypeName.Split('.'), PayloadOf(pattern)),
+            _ => ((IReadOnlyList<string>?)null, Array.Empty<BoundNode>()),
         };
 
         if (path is not { Count: >= 3 }) return false;
@@ -1679,27 +1781,36 @@ internal sealed class SmtExprEncoder
     }
 
     internal BoolExpr SubjectMatches(AstNode pattern, Expr subject) =>
+        PatternPredicate(BindPattern(pattern), subject, new Dictionary<string, Expr>(StringComparer.Ordinal));
+
+    internal BoolExpr SubjectMatches(BoundPattern pattern, Expr subject) =>
         PatternPredicate(pattern, subject, new Dictionary<string, Expr>(StringComparer.Ordinal));
 
-    internal BoolExpr PatternPredicate(
-        AstNode pattern, Expr subject, Dictionary<string, Expr> bindings)
-    {
-        if (PatternSyntax.IsWildcard(pattern)) return _ctx.MkTrue();
+    internal BoolExpr PatternPredicate(AstNode pattern, Expr subject, Dictionary<string, Expr> bindings) =>
+        PatternPredicate(BindPattern(pattern), subject, bindings);
 
-        if (pattern is BindingPattern binding)
+    /// <summary>A name a pattern binds: lowercase, and not <c>_</c>.</summary>
+    private static bool IsBinderName(string? name) =>
+        name is { Length: > 0 } and not "_" && !char.IsUpper(name[0]);
+
+    internal BoolExpr PatternPredicate(
+        BoundPattern pattern, Expr subject, Dictionary<string, Expr> bindings)
+    {
+        if (pattern is BoundWildcardPattern) return _ctx.MkTrue();
+
+        if (pattern is BoundAsPattern binding)
         {
-            var matched = PatternPredicate(binding.Case, subject, bindings);
-            bindings[binding.Name.Name] =
-                TryReadVariantPattern(binding.Case, out var caseOwner, out var caseName, out _)
+            var matched = PatternPredicate(binding.Inner, subject, bindings);
+            bindings[binding.Name] =
+                TryReadVariantPattern(binding.Inner, out var caseOwner, out var caseName, out _)
                     ? WholeCaseBinding(subject, caseOwner, caseName)
                     : subject;
             return matched;
         }
 
-        if (ComparisonPatterns.IsLeadingOperatorPattern(pattern))
+        if (pattern is BoundComparisonPattern { Subject.WrittenName: "_" } comparison)
         {
-            var comparison = (BinaryExpr)pattern;
-            var threshold = Encode(comparison.Right, bindings, BaseTypeOf(subject));
+            var threshold = Encode(comparison.Operand, bindings, BaseTypeOf(subject));
             var (left, right) = OrderableOperands(comparison.Operator, subject, threshold);
             return comparison.Operator switch
             {
@@ -1711,7 +1822,7 @@ internal sealed class SmtExprEncoder
             };
         }
 
-        if (pattern is LiteralExpr literal)
+        if (pattern is BoundLiteralPattern { Value: var value } && HirBinder.Unwrap(value) is BoundLiteral literal)
         {
             return Equate(subject, EncodeLiteral(literal, BaseTypeOf(subject)), BaseTypeOf(subject));
         }
@@ -1723,28 +1834,41 @@ internal sealed class SmtExprEncoder
             return recogniser;
         }
 
-        if (Hir?.Owning(pattern).Pattern(pattern) is BoundRecordPattern { Scalar: not null })
+        if (Hir?.Owning(pattern).PatternAt(pattern) is BoundRecordPattern { Scalar: not null }
+            && pattern is BoundRecordPattern record)
         {
             var fields = new List<BoolExpr>();
-            foreach (var field in ((ConstructExpr)pattern).Assignments)
+            foreach (var field in record.Fields)
             {
-                if (PatternSyntax.IsWildcard(field.Value)) continue;
+                if (field.Pattern.WrittenName == "_") continue;
                 var member = EncodeProjection(subject, field.Path[^1]);
-                if (field.Value is IdentifierExpr binder && PatternSyntax.IsBinder(binder))
-                    bindings[binder.Name] = member;
+                if (IsBinderName(field.Pattern.WrittenName))
+                    bindings[field.Pattern.WrittenName!] = member;
                 else
-                    fields.Add(PatternPredicate(field.Value, member, bindings));
+                    fields.Add(PatternPredicate(field.Pattern, member, bindings));
             }
             return fields.Count == 0 ? _ctx.MkTrue() : _ctx.MkAnd(fields);
         }
 
         throw new EncoderUnknownException(
-            $"match arm pattern `{pattern.GetType().Name}` is not encoded by the SMT expression encoder");
+            $"match arm pattern `{pattern.FormName}` is not encoded by the SMT expression encoder");
+    }
+
+    /// <summary>As <see cref="BindCase(Expr, string, string?, string?, IReadOnlyList{BoundNode}, Dictionary{string, Expr})"/>,
+    /// for payload positions that are not yet read as typed IR.</summary>
+    internal void BindCase(
+        Expr subject, string union, string? caseName, string? whole,
+        IReadOnlyList<AstNode> payload, Dictionary<string, Expr> bindings)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        BindCase(subject, union, caseName, whole,
+            [.. payload.Select(item => Hir is { } hir ? hir.Owning(item).BindPayloadItem(item) : new UnboundHir(null).PayloadItem(item))],
+            bindings);
     }
 
     internal void BindCase(
         Expr subject, string union, string? caseName, string? whole,
-        IReadOnlyList<AstNode> payload, Dictionary<string, Expr> bindings)
+        IReadOnlyList<BoundNode> payload, Dictionary<string, Expr> bindings)
     {
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(bindings);
@@ -1762,16 +1886,25 @@ internal sealed class SmtExprEncoder
             ?.PayloadFields;
         for (var i = 0; i < payload.Count; i++)
         {
-            var (field, slot) = payload[i] switch
+            var (field, slot) = NamedPosition(payload[i]) switch
             {
-                FieldAssignment { Path.Count: 1 } named => (named.Path[0], named.Value),
+                ({ Length: 1 } path, var named) => (path[0], named),
                 _ when fields is not null && i < fields.Count => (fields[i], payload[i]),
                 _ => (null, payload[i]),
             };
-            if (field is not null && slot is IdentifierExpr binder && !PatternSyntax.IsWildcard(binder))
-                bindings[binder.Name] = BindPayloadField(subject, union, caseName, field);
+            if (field is not null && slot.WrittenName is { } binder and not "_")
+                bindings[binder] = BindPayloadField(subject, union, caseName, field);
         }
     }
+
+    /// <summary>The field path and the pattern of a position written <c>Field: pattern</c>, in a construction pattern
+    /// or as an argument of a call pattern; null for a positional pattern.</summary>
+    private static (System.Collections.Immutable.ImmutableArray<string> Path, BoundNode Slot)? NamedPosition(BoundNode item) => item switch
+    {
+        BoundRecordPatternField field => (field.Path, field.Pattern),
+        BoundValuePattern { Value: var value } when HirBinder.Unwrap(value) is BoundFieldInit argument => (argument.Path, argument.Value),
+        _ => null,
+    };
 
     private Expr WholeCaseBinding(Expr subject, string union, string caseName) =>
         _variants?.TypeCaseBaseType(union, caseName) is { } caseBase
@@ -1782,7 +1915,7 @@ internal sealed class SmtExprEncoder
         Expr subject,
         string union,
         string variant,
-        IReadOnlyList<AstNode> payload,
+        IReadOnlyList<BoundNode> payload,
         Dictionary<string, Expr> bindings)
     {
         if (payload.Count == 0) return;
@@ -1792,20 +1925,20 @@ internal sealed class SmtExprEncoder
             var held = CaseValue(subject, union, variant, caseBase);
             foreach (var item in payload)
             {
-                if (item is not FieldAssignment { Path.Count: 1 } named)
+                if (NamedPosition(item) is not ({ Length: 1 } namedPath, var namedSlot))
                 {
                     throw new EncoderUnknownException(
                         $"match arm destructures the type case `{union}.{variant}` positionally, so the "
                         + "binding names no field and is not encoded by the SMT expression encoder");
                 }
-                if (PatternSyntax.IsWildcard(named.Value)) continue;
-                if (named.Value is not IdentifierExpr fieldBinder)
+                if (namedSlot.WrittenName == "_") continue;
+                if (namedSlot.WrittenName is not { } fieldBinder)
                 {
                     throw new EncoderUnknownException(
-                        $"match arm payload pattern `{named.Value.GetType().Name}` is not encoded by the "
+                        $"match arm payload pattern `{namedSlot.FormName}` is not encoded by the "
                         + "SMT expression encoder");
                 }
-                bindings[fieldBinder.Name] = EncodeProjection(held, named.Path[0]);
+                bindings[fieldBinder] = EncodeProjection(held, namedPath[0]);
             }
             return;
         }
@@ -1822,24 +1955,24 @@ internal sealed class SmtExprEncoder
 
         for (var i = 0; i < payload.Count; i++)
         {
-            var (fieldName, slot) = payload[i] switch
+            var (fieldName, slot) = NamedPosition(payload[i]) switch
             {
-                FieldAssignment { Path.Count: 1 } named => (named.Path[0], named.Value),
+                ({ Length: 1 } path, var named) => (path[0], named),
                 _ when i < fields.Count => (fields[i], payload[i]),
                 _ => throw new EncoderUnknownException(
                     $"match arm destructures `{union}.{variant}` past its payload, so the binding "
                     + "names no field and is not encoded by the SMT expression encoder"),
             };
 
-            if (PatternSyntax.IsWildcard(slot)) continue;
-            if (slot is not IdentifierExpr binder)
+            if (slot.WrittenName == "_") continue;
+            if (slot.WrittenName is not { } binder)
             {
                 throw new EncoderUnknownException(
-                    $"match arm payload pattern `{slot.GetType().Name}` is not encoded by the "
+                    $"match arm payload pattern `{slot.FormName}` is not encoded by the "
                     + "SMT expression encoder");
             }
 
-            bindings[binder.Name] = BindPayloadField(subject, union, variant, fieldName);
+            bindings[binder] = BindPayloadField(subject, union, variant, fieldName);
         }
     }
 
@@ -1962,7 +2095,7 @@ internal sealed class SmtExprEncoder
 
     private readonly Dictionary<(uint, string, string), FuncDecl> _caseConstructors = new();
 
-    private Expr EncodePayloadCase(PayloadCaseConstruction.Built built, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodePayloadCase(PayloadCaseConstruction.BuiltCase built, IReadOnlyDictionary<string, Expr> env)
     {
         var (union, variant, arguments) = (built.Union, built.Case.Name, built.Values);
         var fields = built.Case.PayloadFields;
@@ -2035,7 +2168,7 @@ internal sealed class SmtExprEncoder
         return decl;
     }
 
-    private BoolExpr? TryEncodeVariantTest(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
+    private BoolExpr? TryEncodeVariantTest(BoundBinary b, IReadOnlyDictionary<string, Expr> env)
     {
         foreach (var (value, named) in new[] { (b.Left, b.Right), (b.Right, b.Left) })
         {
@@ -2057,7 +2190,7 @@ internal sealed class SmtExprEncoder
         baseType is "Option" or "List" or "Map" or "Set";
 
     private Expr EncodeBuiltValue(
-        AstNode value, IReadOnlyDictionary<string, Expr> env, string baseType, string field)
+        BoundExpr value, IReadOnlyDictionary<string, Expr> env, string baseType, string field)
     {
         try
         {
@@ -2080,12 +2213,12 @@ internal sealed class SmtExprEncoder
     private int _recordSerial;
 
     private Expr EncodeRecordLiteral(
-        ConstructExpr record, IReadOnlyList<string> fields, IReadOnlyDictionary<string, Expr> env)
+        string typeName, IReadOnlyList<BoundFieldInit> assignments, IReadOnlyList<string> fields,
+        IReadOnlyDictionary<string, Expr> env)
     {
-        var typeName = record.Type.Name;
-        if (record.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry)
-            || record.Assignments.Select(a => a.Path[0]).Distinct(StringComparer.Ordinal).Count() != record.Assignments.Count
-            || !fields.All(f => record.Assignments.Any(a => a.Path[0] == f)))
+        if (assignments.Any(a => a.Path.Length != 1 || a.IsMapEntry)
+            || assignments.Select(a => a.Path[0]).Distinct(StringComparer.Ordinal).Count() != assignments.Count
+            || !fields.All(f => assignments.Any(a => a.Path[0] == f)))
         {
             throw new EncoderRefusalException(
                 $"a record literal of `{typeName}` that does not name each declared field once is not encoded "
@@ -2096,7 +2229,7 @@ internal sealed class SmtExprEncoder
         var result = _ctx.MkConst($"{RecordPrefix}{_recordSerial++}", SmtTypeMapping.SortFor(_ctx, typeName));
         SeedBaseType(result, typeName);
         _computed.Add(result);
-        foreach (var assignment in record.Assignments)
+        foreach (var assignment in assignments)
         {
             var name = assignment.Path[0];
             if (_equality!.FieldBaseType(typeName, name) is not { } fieldType || HasNoScalarSort(fieldType))
@@ -2138,7 +2271,7 @@ internal sealed class SmtExprEncoder
         return false;
     }
 
-    private Expr EncodeWith(WithExpr with, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodeWith(BoundWith with, IReadOnlyDictionary<string, Expr> env)
     {
         var baseTerm = Encode(with.Base, env);
         var typeName = BaseTypeOf(baseTerm)
@@ -2149,10 +2282,10 @@ internal sealed class SmtExprEncoder
                 "expression form `WithExpr` is not encoded over a value that is not a shape or entity this module can see");
         }
 
-        var updates = new Dictionary<string, AstNode>(StringComparer.Ordinal);
-        foreach (var assignment in with.Assignments)
+        var updates = new Dictionary<string, BoundExpr>(StringComparer.Ordinal);
+        foreach (var assignment in with.Updates)
         {
-            if (assignment is not FieldAssignment { Path.Count: 1 } field)
+            if (HirBinder.Unwrap(assignment) is not BoundFieldInit { Path.Length: 1 } field)
             {
                 throw new EncoderUnknownException(
                     "expression form `WithExpr` is not encoded with a nested or indexed field path");
@@ -2241,14 +2374,14 @@ internal sealed class SmtExprEncoder
 
     /// <summary>The union and case a name spells as a value: <c>Union.Variants.Case</c> as the engine builds it, a
     /// written <c>Active</c> or <c>Status.Active</c> as the typed IR resolves it, or a qualified <c>Union.Case</c>.</summary>
-    private (string Union, string Variant)? VariantValueNamed(AstNode node, IReadOnlyDictionary<string, Expr> env)
+    private (string Union, string Variant)? VariantValueNamed(BoundExpr node, IReadOnlyDictionary<string, Expr> env)
     {
         if (Hir?.Owning(node) is { } hir && WrittenCases.OfValue(node, hir) is { } named)
             return named;
-        if (node is QualifiedIdentifierExpr { Parts: [.., var builtUnion, "Variants", var builtCase] })
+        if (node.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
             return (builtUnion, builtCase);
-        return node is QualifiedIdentifierExpr { Parts.Count: >= 2 } q && !env.ContainsKey(q.Parts[0])
-            ? (q.Parts[^2], q.Parts[^1])
+        return node.WrittenPath is { Count: >= 2 } q && !env.ContainsKey(q[0])
+            ? (q[^2], q[^1])
             : null;
     }
 

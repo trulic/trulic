@@ -24,8 +24,10 @@ internal static class TransitionClaimFunctions
 
     private const string HiddenPrefix = "__transition_";
 
-    internal static bool IsHidden(FunctionDecl function) =>
-        function.Name.StartsWith(HiddenPrefix, StringComparison.Ordinal);
+    internal static bool IsHidden(FunctionDecl function) => IsHidden(function.Name);
+
+    /// <summary>Whether the function named <paramref name="name"/> is one a claim builds for a transition.</summary>
+    internal static bool IsHidden(string name) => name.StartsWith(HiddenPrefix, StringComparison.Ordinal);
 
     public static IReadOnlyList<Claim> Build(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -83,7 +85,7 @@ internal static class TransitionClaimFunctions
             return Refuse($"the state of `{host}` is not a union whose variants this tier knows");
 
         var at = block.Location;
-        var calls = PayloadCaseConstruction.CallsOf(analysis);
+        var calls = PayloadCaseConstruction.SyntaxCallsOf(analysis);
         var state = transitions.TargetField is { } governed
             ? (AstNode)new QualifiedIdentifierExpr([Self, governed], at)
             : new IdentifierExpr(Self, at);
@@ -262,7 +264,7 @@ internal static class TransitionClaimFunctions
     {
         if (value is CallExpr or ConstructExpr
             && analysis.EffectiveVariantsOf(analysis.BaseTypeName(slot)) is { } payloadVariants
-            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants, PayloadCaseConstruction.CallsOf(analysis)) is { } payload)
+            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants, PayloadCaseConstruction.SyntaxCallsOf(analysis)) is { } payload)
             return payload;
         if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
         var union = analysis.BaseTypeName(slot);

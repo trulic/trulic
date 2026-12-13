@@ -71,11 +71,11 @@ public static class ModuleVcGenerator
             var sourceFile = modulePaths[i];
 
             if (Wants(ModuleVcClaim.CheckSatisfiability))
-                subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, hir));
+                subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(sourceFile, hir));
             if (Wants(ModuleVcClaim.RejectionCompleteness))
                 subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, hir));
             if (Wants(ModuleVcClaim.MatchExhaustivenessUnderGuards))
-                subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, hir));
+                subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(sourceFile, hir));
             if (Wants(ModuleVcClaim.InvariantPreservation))
                 subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, hir, proveOnly, rootFilter));
             if (Wants(ModuleVcClaim.DecisionTableCoverage) || Wants(ModuleVcClaim.DecisionTableReachability))

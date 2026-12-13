@@ -105,7 +105,7 @@ internal sealed partial class HirBinder
             : new BoundVariantPattern(pattern, type, slot, name, symbol, head, payload);
     }
 
-    private static string CaseName(AstNode head) => head switch
+    internal static string CaseName(AstNode head) => head switch
     {
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr path => path.Parts[path.Parts.Count - 1],
