@@ -62,7 +62,8 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 ## Formatter
 
 - `Formatter.Format` formats a module from its lossless tree only (`Formatting/TreeDocBuilder*.cs`). It reads each comment from the trivia of the token that holds it. It does not read the `Ast/` records or the lexer's trivia list.
-- An own-line comment goes before the member whose first token it leads. A comment after code goes at the end of the member line it is on. The builder marks each comment that it writes.
+- An own-line comment goes before the next member that the builder visits after it. This member can be later in the file: a comment before the module header or between imports goes before the first declaration. A comment after code goes at the end of the first member that asks for its line, or at the end of a member that spans lines when the comment is on its last line. The builder marks each comment that it writes.
+- A comment with line breaks keeps its own bytes. The formatter changes only the line breaks between lines of code to the file's line break.
 - When the builder does not write a comment, the format stops with TRULIC9002 at that comment. Do not add a second lex of the output to find a lost comment.
 - `Formatter.Format(SyntaxTree)` formats a tree that a caller has parsed already, for example with `TrulicParser.TryParseWithTree`. Use it to parse a file once.
 - `AstFragmentDocBuilder` prints a node that code makes, such as a new `check` condition or a suggested verify row (`FormatExpression`, `FormatVerifyRow`). It writes no comments. Do not use it to format a module.

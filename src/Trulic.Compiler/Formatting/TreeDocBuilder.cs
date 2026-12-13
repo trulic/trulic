@@ -5,9 +5,9 @@ using Trulic.Compiler.Syntax.Tree;
 namespace Trulic.Compiler.Formatting;
 
 /// <summary>Builds the <see cref="Doc"/> of a module from its lossless tree. A comment comes from the trivia
-/// of the token that holds it: an own-line comment goes before the member whose first token it leads, and a
-/// comment after code goes at the end of the member line it is on. A comment that has no such place is not
-/// emitted, and <see cref="Formatter"/> refuses the file.</summary>
+/// of the token that holds it: an own-line comment goes before the next member that the builder visits after
+/// it, and a comment after code goes at the end of the first member that asks for its line. A comment that
+/// no member takes is not emitted, and <see cref="Formatter"/> refuses the file.</summary>
 internal sealed partial class TreeDocBuilder
 {
     private readonly SyntaxTree _tree;
@@ -48,13 +48,22 @@ internal sealed partial class TreeDocBuilder
             .Where(piece => piece.IsComment && !_emitted.Contains(piece.Position)
                 && (within is not { } span || span.Contains(piece.Position)));
 
-    /// <summary>The doc of the verify block <paramref name="block"/> alone, one level in. It takes the
-    /// comments between the first and the last token of the block, and no comment outside them.</summary>
+    /// <summary>The doc of the verify block <paramref name="block"/> from its <c>verify</c> keyword on, one level
+    /// in. It takes the comments between the keyword and the last token of the block, and no comment outside
+    /// them.</summary>
     public Doc BuildVerifyBlockAlone(SyntaxNode block)
     {
-        _within = block.Span;
-        _leadingCursor = IndexOf(First(block)) + 1;
-        return Doc.Indent(BuildVerifyBlock(block));
+        var keyword = block.ChildToken(TokenKind.Verify)!;
+        _within = VerifyBlockSpan(block);
+        _leadingCursor = IndexOf(keyword) + 1;
+        return Doc.Indent(BuildVerifyBlockBody(block));
+    }
+
+    /// <summary>The span of <paramref name="block"/> from its <c>verify</c> keyword to its last token.</summary>
+    public static SourceSpan VerifyBlockSpan(SyntaxNode block)
+    {
+        var start = block.ChildToken(TokenKind.Verify)!.Span.Start;
+        return new SourceSpan(start, block.Span.End - start);
     }
 
     private static Doc T(string s) => Doc.Text(s);
@@ -126,15 +135,19 @@ internal sealed partial class TreeDocBuilder
     private static string QualifiedName(SyntaxNode name) =>
         string.Join(".", name.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value));
 
-    private static Doc BuildRationale(SyntaxNode rationale)
+    private Doc BuildRationale(SyntaxNode rationale)
     {
         var text = NormalizeRationale(rationale.ChildToken(TokenKind.RationaleText)!.Value);
         var lines = text.Split('\n');
         var body = new List<Doc>(lines.Length);
         foreach (var line in lines)
             body.Add(line.Length == 0 ? Doc.Nil : T(line));
+        // A comment after the keyword trails the opening line.
+        var header = TakeTrailing(LineOf(rationale.ChildToken(TokenKind.Rationale)!)) is { } trailing
+            ? Doc.Concat(T("rationale {  "), trailing)
+            : T("rationale {");
         return Doc.Concat(
-            T("rationale {"),
+            header,
             Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, body))),
             Doc.Hardline,
             T("}"));
@@ -184,27 +197,22 @@ internal sealed partial class TreeDocBuilder
     }
 
     /// <summary>The comment lines and blank lines that lead the tokens up to <paramref name="upTo"/> and that
-    /// no member took before, one entry each, with a run of blank lines as one <see cref="Doc.Nil"/>. A comment
-    /// that leads an earlier token is emitted only when nothing but line breaks, commas, and an opening brace
-    /// stands between it and <paramref name="upTo"/>: anywhere else, emitting it here would move it.</summary>
+    /// no member took before, one entry each, with a run of blank lines as one <see cref="Doc.Nil"/>. As the
+    /// formatter has always done, an own-line comment goes before the next member that takes it, also when
+    /// it stood inside the previous member or before the module header.</summary>
     private List<Doc> TakeLeading(SyntaxToken upTo)
     {
         var last = IndexOf(upTo);
         var lines = new List<Doc>();
         for (; _leadingCursor <= last; _leadingCursor++)
         {
-            var inPlace = true;
-            for (var between = _leadingCursor; between < last && inPlace; between++)
-                inPlace = _tokens[between].Kind is TokenKind.Newline or TokenKind.Comma or TokenKind.LBrace;
-
             var lineHasComment = false;
             foreach (var piece in _tokens[_leadingCursor].LeadingTrivia)
             {
                 if (piece.IsComment)
                 {
                     lineHasComment = true;
-                    if (inPlace)
-                        lines.Add(Comment(piece));
+                    lines.Add(Comment(piece));
                 }
                 else if (piece.Kind == SyntaxTriviaKind.EndOfLine)
                 {
@@ -217,18 +225,16 @@ internal sealed partial class TreeDocBuilder
         return lines;
     }
 
-    /// <summary>The comments after code on <paramref name="line"/> inside <paramref name="scope"/> that no
-    /// member took before, joined by a space; null when there is none.</summary>
-    private Doc? TakeTrailing(SyntaxNode scope, int line)
+    /// <summary>The comments after code on <paramref name="line"/> that no member took before, joined by a
+    /// space; null when there is none. The first member that asks for a line takes all of its comments.</summary>
+    private Doc? TakeTrailing(int line)
     {
         if (!_trailingByLine.TryGetValue(line, out var onLine))
             return null;
-        var span = scope.FullSpan;
         List<Doc>? found = null;
         foreach (var piece in onLine)
         {
-            if (_emitted.Contains(piece.Position) || !span.Contains(piece.Position)
-                || _within is { } within && !within.Contains(piece.Position))
+            if (_emitted.Contains(piece.Position) || _within is { } within && !within.Contains(piece.Position))
                 continue;
             (found ??= new List<Doc>()).Add(Comment(piece));
         }
@@ -238,19 +244,42 @@ internal sealed partial class TreeDocBuilder
     private Doc Comment(SyntaxTrivia piece)
     {
         _emitted.Add(piece.Position);
-        return T(piece.Text);
+        if (piece.Text.IndexOfAny(LineBreaks) < 0)
+            return T(piece.Text);
+        // The printer's text has its line breaks changed to the file's. A placeholder of the same width
+        // stands in for a comment with line breaks, so that the comment keeps its own bytes.
+        var placeholder = new StringBuilder().Append(PlaceholderStart);
+        for (var index = _multiline.Count; index > 0 || placeholder.Length == 1; index /= 64)
+            placeholder.Append((char)(PlaceholderDigit + index % 64));
+        placeholder.Append(PlaceholderFill, piece.Text.Length - placeholder.Length);
+        _multiline.Add((placeholder.ToString(), piece.Text));
+        return T(placeholder.ToString());
     }
+
+    /// <summary><paramref name="printed"/> with each comment that has line breaks written back as it is in
+    /// the source.</summary>
+    public string RestoreComments(string printed)
+    {
+        foreach (var (placeholder, text) in _multiline)
+            printed = printed.Replace(placeholder, text);
+        return printed;
+    }
+
+    private static readonly char[] LineBreaks = { '\r', '\n' };
+    private const char PlaceholderStart = '\uE000';
+    private const char PlaceholderFill = '\uE001';
+    private const char PlaceholderDigit = '\uE100';
+    private readonly List<(string Placeholder, string Text)> _multiline = new();
 
     private Doc BracedMembers(
         Doc header,
-        SyntaxNode scope,
         int headerLine,
         List<MemberItem> items,
         SyntaxToken? closing,
         bool blankBetween = false,
         bool spaceBeforeBrace = true)
     {
-        var headerTrailing = TakeTrailing(scope, headerLine);
+        var headerTrailing = TakeTrailing(headerLine);
         var entries = new List<Doc>();
         for (var i = 0; i < items.Count; i++)
         {
@@ -265,7 +294,7 @@ internal sealed partial class TreeDocBuilder
             AppendMemberLeading(entries, leading, isFirst: entries.Count == 0);
 
             var doc = item.Build();
-            var trailing = TakeTrailing(scope, item.SelfLine);
+            var trailing = Joined(TakeTrailing(item.SelfLine), TakeTrailingAtEnd(item.Last, item.SelfLine));
             entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
         }
 
@@ -300,15 +329,33 @@ internal sealed partial class TreeDocBuilder
             entries.Add(leading[i]);
     }
 
+    /// <summary>The comments after code on the last line of a member that spans lines, when no code follows
+    /// on that line; null when there is none. The formatter puts a comment from the first line of a member
+    /// at its end: when the member wraps, the next pass finds the comment on the last line.</summary>
+    private Doc? TakeTrailingAtEnd(SyntaxToken last, int selfLine)
+    {
+        var lastLine = LineOf(last);
+        var index = IndexOf(last);
+        if (lastLine == selfLine
+            || index + 1 < _tokens.Count && _tokens[index + 1].Kind is not (TokenKind.Newline or TokenKind.Eof))
+            return null;
+        return TakeTrailing(lastLine);
+    }
+
+    private static Doc? Joined(Doc? first, Doc? second) =>
+        first is null ? second : second is null ? first : Doc.Concat(first, T(" "), second);
+
     private readonly struct MemberItem
     {
         public readonly SyntaxToken First;
+        public readonly SyntaxToken Last;
         public readonly int SelfLine;
         public readonly Func<Doc> Build;
 
-        public MemberItem(SyntaxToken first, int selfLine, Func<Doc> build)
+        public MemberItem(SyntaxToken first, SyntaxToken last, int selfLine, Func<Doc> build)
         {
             First = first;
+            Last = last;
             SelfLine = selfLine;
             Build = build;
         }

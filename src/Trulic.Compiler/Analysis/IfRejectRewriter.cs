@@ -112,6 +112,10 @@ public static class IfRejectRewriter
             if (function is null || CheckAnchor(function) is not { } anchor)
                 return new EditResult(null, 0, Array.Empty<Diagnostic>(), false);
             var checks = string.Concat(group.Rewrites.Select(r => newline + RenderCheckLine(r.NewCheck, options)));
+            // A clause after the anchor on the same line goes to the next line.
+            var next = tree.Root.DescendantTokens().First(t => t.Span.Start >= anchor.Span.End);
+            if (next.Kind is not (TokenKind.Newline or TokenKind.Eof))
+                checks += newline;
             textEdits.Add((anchor.FullSpan.End, anchor.FullSpan.End, checks));
         }
 

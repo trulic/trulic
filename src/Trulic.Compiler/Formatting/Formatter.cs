@@ -39,13 +39,14 @@ public static class Formatter
 
         var newline = DetectNewline(tree.Text);
         var body = printed.Replace("\r\n", "\n").TrimEnd('\n');
-        var output = (newline == "\n" ? body : body.Replace("\n", newline)) + newline;
+        var output = builder.RestoreComments((newline == "\n" ? body : body.Replace("\n", newline)) + newline);
         return new FormatResult(output, tree.Diagnostics);
     }
 
-    /// <summary>The canonical text of the verify block <paramref name="block"/> of <paramref name="tree"/>,
-    /// as it stands one level in; its first line has no indent. Null when the tree has an error or when the
-    /// text would not hold each comment between the first and the last token of the block.</summary>
+    /// <summary>The canonical text of the verify block <paramref name="block"/> of <paramref name="tree"/>, from
+    /// its <c>verify</c> keyword on, as it stands one level in; its first line has no indent. A doc comment
+    /// above the block is not part of the text. Null when the tree has an error or when the text would not
+    /// hold each comment between the keyword and the last token of the block.</summary>
     internal static string? FormatVerifyBlock(SyntaxTree tree, SyntaxNode block, FormattingOptions? options = null)
     {
         if (tree == null) throw new System.ArgumentNullException(nameof(tree));
@@ -54,7 +55,7 @@ public static class Formatter
             return null;
         var builder = new TreeDocBuilder(tree);
         var printed = DocPrinter.Print(builder.BuildVerifyBlockAlone(block), options ?? FormattingOptions.Default);
-        return builder.MissingComments(block.Span).Any() ? null : printed.Replace("\r\n", "\n").TrimEnd('\n');
+        return builder.MissingComments(TreeDocBuilder.VerifyBlockSpan(block)).Any() ? null : builder.RestoreComments(printed.Replace("\r\n", "\n").TrimEnd('\n'));
     }
 
     private static string CommentBody(string comment) =>

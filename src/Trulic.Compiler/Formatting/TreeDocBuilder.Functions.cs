@@ -49,7 +49,7 @@ internal sealed partial class TreeDocBuilder
 
         var pending = children
             .Select((node, index) => (Node: node, Index: index, Category: SpecCategory(node.Kind)))
-            .Where(item => item.Category is not null)
+            .Where(item => item.Category is not null && !IsEmptyUsing(item.Node))
             .Select(item => (item.Node, Category: item.Category!.Value, item.Index, Line: LineOf(First(item.Node))))
             .OrderBy(item => item.Line).ThenBy(item => item.Category).ThenBy(item => item.Index)
             .ToList();
@@ -59,8 +59,10 @@ internal sealed partial class TreeDocBuilder
         {
             var leading = TakeLeading(First(item.Node));
             var content = BuildFunctionSpec(item.Node);
-            if (item.Category != FunctionSpecCategory.Verify
-                && TakeTrailing(f, SelfLine(item.Node)) is { } trailing)
+            var trailing = Joined(
+                item.Category != FunctionSpecCategory.Verify ? TakeTrailing(SelfLine(item.Node)) : null,
+                TakeTrailingAtEnd(item.Node.LastToken()!, SelfLine(item.Node)));
+            if (trailing is not null)
                 content = Doc.Concat(content, T("  "), trailing);
             captured.Add((item.Category, item.Index, leading, content));
         }
@@ -91,6 +93,10 @@ internal sealed partial class TreeDocBuilder
         SyntaxKind.VerifyBlock => BuildVerifyBlock(node),
         _ => BuildForall(node),
     };
+
+    // `using []` names no capability, and the formatter leaves it out.
+    private static bool IsEmptyUsing(SyntaxNode node) =>
+        node.Kind == SyntaxKind.UsingClause && !node.ChildTokens(TokenKind.TypeIdentifier).Any();
 
     private static string UsingText(SyntaxNode clause) =>
         "using [" + string.Join(", ", clause.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)) + "]";
@@ -155,13 +161,15 @@ internal sealed partial class TreeDocBuilder
             || Parser.StringContinuesAsCondition(lexed.Tokens[0]);
     }
 
-    private Doc BuildVerifyBlock(SyntaxNode v)
+    private Doc BuildVerifyBlock(SyntaxNode v) => WithDocAndTags(v, BuildVerifyBlockBody(v));
+
+    private Doc BuildVerifyBlockBody(SyntaxNode v)
     {
         var header = T("verify " + Quote(v.ChildToken(TokenKind.StringLiteral)!.Value));
         if (v.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
             header = Doc.Concat(header, T(" "), FulfillsClause(fulfills));
         var rows = v.ChildNodes(SyntaxKind.VerifyRow).Select(a => Member(a, () => BuildAssertion(a))).ToList();
-        return WithDocAndTags(v, BracedMembers(header, v, SelfLine(v), rows, Closing(v)));
+        return BracedMembers(header, SelfLine(v), rows, Closing(v));
     }
 
     private Doc BuildAssertion(SyntaxNode row)
@@ -240,7 +248,7 @@ internal sealed partial class TreeDocBuilder
             header = Doc.Concat(header, T(" where "), Expr(where.ChildNodes().Single()));
 
         var rows = block.ChildNodes(SyntaxKind.VerifyRow).Select(a => Member(a, () => BuildAssertion(a))).ToList();
-        return BracedMembers(header, block, LineOf(block.ChildToken(TokenKind.LBrace)!), rows, Closing(block));
+        return BracedMembers(header, LineOf(block.ChildToken(TokenKind.LBrace)!), rows, Closing(block));
     }
 
     private Doc BuildTransitions(SyntaxNode t)
@@ -255,7 +263,7 @@ internal sealed partial class TreeDocBuilder
         {
             switch (member.Kind)
             {
-                case SyntaxKind.UsingClause:
+                case SyntaxKind.UsingClause when !IsEmptyUsing(member):
                     members.Add((LineOf(member), 0, Member(member, () => T(UsingText(member)))));
                     break;
                 case SyntaxKind.InitState:
@@ -282,7 +290,7 @@ internal sealed partial class TreeDocBuilder
                     foreach (var claim in member.ChildNodes(SyntaxKind.NeverClaim))
                     {
                         var headerComment = headerLine != LineOf(claim) && takenHeaders.Add(headerLine)
-                            ? TakeTrailing(member, headerLine)
+                            ? TakeTrailing(headerLine)
                             : null;
                         members.Add((LineOf(claim), 4, Member(claim, () => headerComment is null
                             ? BuildNeverClaim(claim)
@@ -298,7 +306,7 @@ internal sealed partial class TreeDocBuilder
             }
         }
         var items = members.OrderBy(m => m.TopLine).ThenBy(m => m.Group).Select(m => m.Item).ToList();
-        return BracedMembers(header, t, LineOf(keyword), items, Closing(t));
+        return BracedMembers(header, LineOf(keyword), items, Closing(t));
     }
 
     private Doc BuildTransitionEntry(SyntaxNode e)
@@ -341,10 +349,10 @@ internal sealed partial class TreeDocBuilder
             if (otherwise is not null)
             {
                 var error = otherwise.ChildNodes().Single();
-                members.Add(new MemberItem(First(otherwise), LineOf(error), () => Doc.Concat(T("otherwise rejects "), Expr(error))));
+                members.Add(new MemberItem(First(otherwise), otherwise.LastToken()!, LineOf(error), () => Doc.Concat(T("otherwise rejects "), Expr(error))));
             }
             var opening = e.ChildToken(TokenKind.LBrace) ?? self;
-            body = BracedMembers(header, e, LineOf(opening), members, Closing(e));
+            body = BracedMembers(header, LineOf(opening), members, Closing(e));
         }
         return WithDocAndTags(e, body);
     }
@@ -375,7 +383,7 @@ internal sealed partial class TreeDocBuilder
     {
         var header = T(TypeText(group.ChildNode(SyntaxKind.TypeReference)!));
         var facts = group.ChildNodes(SyntaxKind.Fact).Select(f => Member(f, () => BuildTransitionEntry(f))).ToList();
-        return BracedMembers(header, group, LineOf(group), facts, Closing(group));
+        return BracedMembers(header, LineOf(group), facts, Closing(group));
     }
 
     private Doc BuildTransitionArrow(SyntaxNode arrow)

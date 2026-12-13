@@ -43,7 +43,7 @@ internal sealed partial class TreeDocBuilder
 
     private static int SelfLine(SyntaxNode node) => LineOf(SelfToken(node));
 
-    private static MemberItem Member(SyntaxNode node, Func<Doc> build) => new(First(node), SelfLine(node), build);
+    private static MemberItem Member(SyntaxNode node, Func<Doc> build) => new(First(node), node.LastToken()!, SelfLine(node), build);
 
     private static string PrivatePrefix(SyntaxNode declaration) =>
         declaration.ChildToken(TokenKind.Private) is null ? "" : "private ";
@@ -106,7 +106,7 @@ internal sealed partial class TreeDocBuilder
     private Doc BuildShape(SyntaxNode s)
     {
         var header = T(PrivatePrefix(s) + "shape " + NameOf(s) + TypeParams(s) + TraitImpls(s));
-        var body = BracedMembers(header, s, SelfLine(s), ShapeMembers(s), Closing(s));
+        var body = BracedMembers(header, SelfLine(s), ShapeMembers(s), Closing(s));
         return WithDocAndTags(s, body, tags: true);
     }
 
@@ -116,7 +116,7 @@ internal sealed partial class TreeDocBuilder
             ? "(" + string.Join(", ", clause.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)) + ")"
             : string.Empty;
         var header = T(PrivatePrefix(e) + "entity " + NameOf(e) + TypeParams(e) + identity + TraitImpls(e));
-        var body = BracedMembers(header, e, SelfLine(e), ShapeMembers(e), Closing(e));
+        var body = BracedMembers(header, SelfLine(e), ShapeMembers(e), Closing(e));
         return WithDocAndTags(e, body, tags: true);
     }
 
@@ -157,7 +157,7 @@ internal sealed partial class TreeDocBuilder
         var fields = ex.ChildNodes(SyntaxKind.FieldAssignment)
             .Select(f => Member(f, () => BuildFieldAssignment(f)))
             .ToList();
-        return WithDocAndTags(ex, BracedMembers(header, ex, SelfLine(ex), fields, Closing(ex)));
+        return WithDocAndTags(ex, BracedMembers(header, SelfLine(ex), fields, Closing(ex)));
     }
 
     private static Doc BuildImplementBlock(SyntaxNode b)
@@ -186,14 +186,14 @@ internal sealed partial class TreeDocBuilder
         var members = variants.Select(v => Member(v, () => BuildVariant(v))).ToList();
         if (u.ChildNode(SyntaxKind.TransitionsBlock) is { } transitions)
             members.Add(Member(transitions, () => BuildTransitions(transitions)));
-        return WithDocAndTags(u, BracedMembers(header, u, SelfLine(u), members, Closing(u)));
+        return WithDocAndTags(u, BracedMembers(header, SelfLine(u), members, Closing(u)));
     }
 
     private Doc BuildEnum(SyntaxNode en)
     {
         var header = T(PrivatePrefix(en) + "enum " + NameOf(en));
         var members = en.ChildNodes(SyntaxKind.EnumMember).Select(m => Member(m, () => BuildEnumMember(m))).ToList();
-        return WithDocAndTags(en, BracedMembers(header, en, SelfLine(en), members, Closing(en)));
+        return WithDocAndTags(en, BracedMembers(header, SelfLine(en), members, Closing(en)));
     }
 
     private Doc BuildEnumMember(SyntaxNode m)
@@ -212,7 +212,7 @@ internal sealed partial class TreeDocBuilder
     {
         var header = T(PrivatePrefix(e) + "error " + NameOf(e));
         var members = e.ChildNodes(SyntaxKind.UnionVariant).Select(v => Member(v, () => BuildVariant(v))).ToList();
-        return WithDocAndTags(e, BracedMembers(header, e, SelfLine(e), members, Closing(e)));
+        return WithDocAndTags(e, BracedMembers(header, SelfLine(e), members, Closing(e)));
     }
 
     private Doc BuildVariant(SyntaxNode v)
@@ -237,7 +237,7 @@ internal sealed partial class TreeDocBuilder
     {
         var header = T(PrivatePrefix(tr) + "trait " + NameOf(tr));
         var members = tr.ChildNodes(SyntaxKind.FieldDeclaration).Select(f => Member(f, () => BuildField(f))).ToList();
-        return WithDocAndTags(tr, BracedMembers(header, tr, SelfLine(tr), members, Closing(tr)));
+        return WithDocAndTags(tr, BracedMembers(header, SelfLine(tr), members, Closing(tr)));
     }
 
     private static Doc BuildTagDecl(SyntaxNode tag)
@@ -283,7 +283,7 @@ internal sealed partial class TreeDocBuilder
                     break;
             }
         }
-        return BracedMembers(header, p, SelfLine(p), entries, Closing(p), blankBetween: true);
+        return BracedMembers(header, SelfLine(p), entries, Closing(p), blankBetween: true);
     }
 
     private Doc BuildInitBlock(SyntaxNode init)
@@ -291,7 +291,7 @@ internal sealed partial class TreeDocBuilder
         var fields = init.ChildNodes(SyntaxKind.FieldAssignment)
             .Select(f => Member(f, () => Doc.Concat(BuildFieldAssignment(f), T(","))))
             .ToList();
-        return BracedMembers(T("init"), init, SelfLine(init), fields, Closing(init));
+        return BracedMembers(T("init"), SelfLine(init), fields, Closing(init));
     }
 
     private Doc BuildWhenHandler(SyntaxNode h)

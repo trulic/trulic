@@ -67,6 +67,91 @@ public class FormatterCommentTests
             StringComparer.Ordinal);
     }
 
+    [Fact]
+    public void EachCommentedVariantOfTheCorpus_ThatFormats_FormatsAgainToTheSameText()
+    {
+        var failures = new List<string>();
+        var formatted = 0;
+        foreach (var (name, source) in SyntaxTreeTests.Corpus())
+        {
+            var tree = SyntaxTree.Parse(source);
+            if (tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                continue;
+            var tokens = tree.Root.DescendantTokens().Where(t => t.Kind != Trulic.Compiler.Syntax.TokenKind.Newline).ToList();
+            for (var k = 0; k < 6 && k < tokens.Count; k++)
+            {
+                var at = tokens[k * tokens.Count / 6].Span.Start;
+                foreach (var comment in new[] { "// c\n", "/* c */ " })
+                {
+                    if (Formatter.Format(source[..at] + comment + source[at..]).Output is not { } output)
+                        continue;
+                    formatted++;
+                    var again = Formatter.Format(output);
+                    if (again.Output != output)
+                        failures.Add($"{name} with {comment.Trim()} at {at}: "
+                            + (again.Output is null ? string.Join("; ", again.Diagnostics.Select(d => d.Message)) : "a second pass changes the output"));
+                }
+            }
+        }
+
+        Assert.True(formatted > 1000, $"only {formatted} variants formatted");
+        Assert.True(failures.Count == 0, $"{failures.Count} variants:\n" + string.Join("\n", failures.Take(20)));
+    }
+
+    [Fact]
+    public void ACommentBeforeAMultilineMatch_TrailsTheMatchHeader()
+    {
+        const string source = "module M\npure F(n: Integer): Integer {\n    return /* C */ match n {\n        1 => 2\n        _ => 3\n    };\n}\n";
+        const string expected = "module M\n\npure F(n: Integer): Integer\n{\n    return match n {  /* C */\n        1 => 2\n        _ => 3\n    };\n}\n";
+
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+        Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\n", "/* C\r\nD */")]
+    [InlineData("\r\n", "/* C\nD */")]
+    public void AMultilineComment_KeepsItsOwnLineBreaks(string newline, string comment)
+    {
+        var source = $"module M{newline}shape S {{{newline}  A: Integer {comment}{newline}}}{newline}";
+
+        var output = Formatter.FormatOrThrow(source);
+
+        Assert.Equal($"module M{newline}{newline}shape S {{{newline}    A: Integer  {comment}{newline}}}{newline}", output);
+    }
+
+    [Fact]
+    public void AMultilineCommentInAVerifyBlock_KeepsItsOwnLineBreaks()
+    {
+        const string source = "module M\npure F(n: Integer): Integer\n    verify \"f\" { (1) == 1 /* C\r\nD */\n    }\n{ return n; }\n";
+        var tree = SyntaxTree.Parse(source);
+        var block = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.VerifyBlock);
+
+        var text = Formatter.FormatVerifyBlock(tree, block);
+
+        Assert.Equal("verify \"f\" {  /* C\r\nD */\n        (1) == 1\n    }", text);
+    }
+
+    [Theory]
+    [InlineData("// Copyright\nmodule M\n", "module M\n\n// Copyright\n")]
+    [InlineData("module M\n// Dependency\nimport P\n", "module M\n\nimport P\n\n// Dependency\n")]
+    [InlineData("module M\n// Dependency\nimport Z\n// Other\nimport A\n\nshape S { A: Integer }\n",
+        "module M\n\nimport A\nimport Z\n\n// Dependency\n// Other\n\nshape S {\n    A: Integer\n}\n")]
+    public void CommentsBeforeTheModuleOrBetweenImports_GoBeforeTheFirstDeclaration(string source, string expected)
+    {
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("module M\ncontextual F(): Integer using [] { return 1; }\n",
+        "module M\n\ncontextual F(): Integer\n{\n    return 1;\n}\n")]
+    [InlineData("module M\nentity E {\n  A: Integer\n  transitions { using [] }\n}\n",
+        "module M\n\nentity E {\n    A: Integer\n    transitions { }\n}\n")]
+    public void AnEmptyUsingList_IsLeftOut(string source, string expected)
+    {
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+    }
+
     private static List<string> Comments(string source) =>
         [.. SyntaxTree.Parse(source).Root.DescendantTokens()
             .SelectMany(token => token.LeadingTrivia.Concat(token.TrailingTrivia))

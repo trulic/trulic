@@ -131,7 +131,7 @@ public static class RowSuggestion
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.Count == 0) return null;
         var unit = (options ?? Compiler.Formatting.FormattingOptions.Default).IndentUnit;
-        var lines = source.Split('\n');
+        var lines = LinesOf(source);
         if (BlocksOf(function) is { Count: > 0 } blocks && blocks[0] is var block)
         {
             if (block.End is not { } end || !StartsItsLine(lines, end.Line, end.Column - 1)) return null;
@@ -143,7 +143,7 @@ public static class RowSuggestion
         if (function is TypeAliasDecl alias)
         {
             if (alias.Checks.Count == 0 || alias.Checks[^1].End is not { } aliasEnd || aliasEnd.Line > lines.Length) return null;
-            var line = lines[aliasEnd.Line - 1].TrimEnd('\r');
+            var line = lines[aliasEnd.Line - 1];
             var remainder = line[(aliasEnd.Column - 1)..].TrimStart();
             if (remainder.Length > 0 && !remainder.StartsWith("//", StringComparison.Ordinal)) return null;
             var indent = LeadingWhitespace(lines, alias.Location.Line);
@@ -180,18 +180,33 @@ public static class RowSuggestion
         return null;
     }
 
-    /// <summary><paramref name="source"/> with the text of <paramref name="block"/> formatted; null when the
-    /// formatter cannot write the block with each of its comments.</summary>
+    /// <summary><paramref name="source"/> with the text of <paramref name="block"/>, from its <c>verify</c>
+    /// keyword on, formatted; null when the formatter cannot write the block with each of its comments.</summary>
     private static string? WithFormattedBlock(string source, VerifyBlock block, Compiler.Formatting.FormattingOptions? options)
     {
         var tree = Compiler.Syntax.Tree.SyntaxTree.Parse(source);
         var node = tree.Root.DescendantNodes().FirstOrDefault(n => n.Kind == Compiler.Syntax.Tree.SyntaxKind.VerifyBlock
-            && n.Location == block.Location);
+            && n.ChildToken(TokenKind.Verify)?.Location == block.Location);
         if (node is null || Compiler.Formatting.Formatter.FormatVerifyBlock(tree, node, options) is not { } text)
             return null;
-        var newline = Compiler.Formatting.Formatter.DetectNewline(source);
-        return source[..node.Span.Start] + (newline == "\n" ? text : text.Replace("\n", newline)) + source[node.Span.End..];
+        var start = node.ChildToken(TokenKind.Verify)!.Span.Start;
+        var newline = NewlineOf(source);
+        return source[..start] + (newline == "\n" ? text : text.Replace("\n", newline)) + source[node.Span.End..];
     }
+
+    /// <summary>The lines of <paramref name="text"/>, split at each line break the lexer reads
+    /// (<c>\r\n</c>, <c>\r</c> or <c>\n</c>).</summary>
+    public static string[] LinesOf(string text) => text.Split(LineBreaks, StringSplitOptions.None);
+
+    /// <summary>The first line break of <paramref name="text"/>, or <c>\n</c> when it has none.</summary>
+    public static string NewlineOf(string text)
+    {
+        var at = text.IndexOfAny(['\r', '\n']);
+        if (at < 0 || text[at] == '\n') return "\n";
+        return at + 1 < text.Length && text[at + 1] == '\n' ? "\r\n" : "\r";
+    }
+
+    private static readonly string[] LineBreaks = ["\r\n", "\r", "\n"];
 
     private static IEnumerable<FunctionDecl> RowOwners(ModuleDecl module) =>
         CheckOwners.Functions(module).Where(function => module.Declarations.Any(declaration =>
@@ -230,12 +245,14 @@ public static class RowSuggestion
         var offset = 0;
         for (var line = 1; line < insertion.At.Line && offset < source.Length; line++)
         {
-            var next = source.IndexOf('\n', offset);
+            var next = source.IndexOfAny(['\r', '\n'], offset);
             if (next < 0) { offset = source.Length; break; }
-            offset = next + 1;
+            offset = next + (source[next] == '\r' && next + 1 < source.Length && source[next + 1] == '\n' ? 2 : 1);
         }
         offset = Math.Min(source.Length, offset + insertion.At.Column - 1);
-        return source[..offset] + insertion.Text + source[offset..];
+        var newline = NewlineOf(source);
+        var text = newline == "\n" ? insertion.Text : insertion.Text.Replace("\n", newline);
+        return source[..offset] + text + source[offset..];
     }
 
     public sealed record RewriteResult(string Output, int Applied);

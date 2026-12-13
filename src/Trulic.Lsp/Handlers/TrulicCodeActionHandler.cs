@@ -694,7 +694,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             return new TextEdit
             {
                 Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
-                NewText = insertion.Text.ReplaceLineEndings(Formatter.DetectNewline(source)),
+                NewText = insertion.Text.ReplaceLineEndings(Trulic.Verification.RowSuggestion.NewlineOf(source)),
             };
         }
 
@@ -713,7 +713,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
         var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
         var updatedBlock = Blocks(Owner(parsed, name))[0];
-        var lines = updated.Split('\n').Skip(updatedBlock.Location.Line - 1)
+        var lines = Trulic.Verification.RowSuggestion.LinesOf(updated).Skip(updatedBlock.Location.Line - 1)
             .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1).ToArray();
         lines[^1] = lines[^1][..(updatedBlock.End.Column - 1)];
         lines[0] = lines[0][(updatedBlock.Location.Column - 1)..];
@@ -726,7 +726,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
             NewText = ((originalBlock is null && originalOwner is TypeAliasDecl ? "\n" : "")
                 + string.Join("\n", lines) + (originalBlock is null ? "\n" : ""))
-                .ReplaceLineEndings(Formatter.DetectNewline(source)),
+                .ReplaceLineEndings(Trulic.Verification.RowSuggestion.NewlineOf(source)),
         };
     }
 

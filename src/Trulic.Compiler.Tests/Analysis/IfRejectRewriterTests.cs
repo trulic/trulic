@@ -77,4 +77,26 @@ public class IfRejectRewriterTests
         Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
         Assert.Equal(new Ast.SourceLocation(10, 19), diagnostic.Location);
     }
+
+    [Fact]
+    public void ANewCheckBeforeAVerifyOnTheSameLine_GetsALineOfItsOwn()
+    {
+        const string source = """
+            module M
+            error E { Bad }
+            pure F(n: Integer): Integer
+                rejects E verify "f" {
+                    (1) == 1
+                    (7) rejects E.Bad
+                }
+            {
+                if (n == 7) { reject E.Bad; } return n;
+            }
+            """;
+
+        var result = IfRejectRewriter.Rewrite(source);
+
+        Assert.Equal(1, result.Applied);
+        Assert.Contains("    rejects E\n    check n != 7 rejects E.Bad\n    verify \"f\" {", result.Output, StringComparison.Ordinal);
+    }
 }

@@ -10,7 +10,7 @@ internal sealed partial class TreeDocBuilder
         var items = block.ChildNodes()
             .Select(s => Member(s, () => BuildStatement(s, semicolon: true)))
             .ToList();
-        return BracedMembers(Doc.Nil, block, LineOf(block), items, Closing(block), spaceBeforeBrace: false);
+        return BracedMembers(Doc.Nil, LineOf(block), items, Closing(block), spaceBeforeBrace: false);
     }
 
     private Doc BuildStatement(SyntaxNode node, bool semicolon)
@@ -284,7 +284,7 @@ internal sealed partial class TreeDocBuilder
     {
         var header = Doc.Concat(T("match "), Expr(mt.ChildNodes().First()));
         var arms = mt.ChildNodes(SyntaxKind.MatchArm).Select(a => Member(a, () => BuildMatchArm(a))).ToList();
-        return BracedMembers(header, mt, LineOf(mt), arms, Closing(mt));
+        return BracedMembers(header, LineOf(mt), arms, Closing(mt));
     }
 
     private Doc BuildMatchArm(SyntaxNode arm)
@@ -306,7 +306,7 @@ internal sealed partial class TreeDocBuilder
         var inputs = string.Join(", ", tb.ChildNode(SyntaxKind.TableInputList)!.ChildNodes().Select(NameText));
         var header = T("table (" + inputs + ")");
         var rows = tb.ChildNodes(SyntaxKind.TableRow).Select(r => Member(r, () => BuildTableRow(r))).ToList();
-        return BracedMembers(header, tb, LineOf(tb), rows, Closing(tb));
+        return BracedMembers(header, LineOf(tb), rows, Closing(tb));
     }
 
     private Doc BuildTableRow(SyntaxNode row)

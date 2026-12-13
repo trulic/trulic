@@ -1,0 +1,51 @@
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>The plan for one suggested row (the editor's quick fix) formats only the verify block when the
+/// block cannot take the row as written. It keeps the text outside the block.</summary>
+public class RowSuggestionPlanTests
+{
+    private const string Row = "(2) == ___";
+
+    [Fact]
+    public void ADocCommentAboveTheBlock_StaysAndTheRowIsPlanned()
+    {
+        const string source = "module M\npure F(n: Integer): Integer\n    /// A test\n    verify \"f\" { (1) == 1 }\n{ return n; }\n";
+
+        var updated = Planned(source);
+
+        Assert.Equal(1, CountOf(updated, "/// A test"));
+        Assert.Contains(Row, updated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACarriageReturnOnlySource_GetsTheRow_WithItsOwnLineBreaks()
+    {
+        const string source = "module M\rpure F(n: Integer): Integer\r    verify \"f\" { (1) == 1 }\r{ return n; }\r";
+
+        var updated = Planned(source);
+
+        Assert.Contains(Row, updated, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n", updated, StringComparison.Ordinal);
+    }
+
+    private static string Planned(string source)
+    {
+        var module = TrulicParser.TryParse(source).Module!;
+        var plan = RowSuggestion.PlanOne(source, module, "F", [Row]);
+        Assert.NotNull(plan);
+        var updated = RowSuggestion.Apply(plan.Value.Source, plan.Value.Insertion);
+        Assert.Empty(TrulicParser.TryParse(updated).Diagnostics);
+        return updated;
+    }
+
+    private static int CountOf(string text, string part)
+    {
+        var count = 0;
+        for (var at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + 1, StringComparison.Ordinal))
+            count++;
+        return count;
+    }
+}
