@@ -359,7 +359,7 @@ internal sealed partial class TreeDocBuilder
                 return false;
             case SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern
                 or SyntaxKind.QualifiedNameExpression or SyntaxKind.CasePattern:
-                return IsQualified(operand) ? false : !Parser.ReadsAsAName(NameText(operand));
+                return IsQualified(operand) ? false : !(operand.FirstToken() is { } first && Parser.ReadsAsAName(first.Kind));
             case SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression or SyntaxKind.RecordPattern:
             case SyntaxKind.ItExpression:
                 return false;
@@ -464,14 +464,18 @@ internal sealed partial class TreeDocBuilder
     private static bool IsQualified(SyntaxNode name) => name.ChildTokens().Count(t => t.Kind != TokenKind.Dot) > 1
         || name.ChildNode(SyntaxKind.TypeArgumentList) is not null;
 
+    // The lexer already read the name's first token, so its kind decides; no name is lexed again.
+    private static bool StartsAQualifiedName(SyntaxNode name) =>
+        name.FirstToken() is { } first && Parser.StartsAQualifiedName(first.Kind);
+
     private static bool AbsorbsAFollowingDot(SyntaxNode node)
     {
         node = Unwrap(node);
         return node.Kind switch
         {
             SyntaxKind.QualifiedNameExpression => true,
-            SyntaxKind.CasePattern => IsQualified(node) || Parser.StartsAQualifiedName(NameText(node)),
-            SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern => Parser.StartsAQualifiedName(NameText(node)),
+            SyntaxKind.CasePattern => IsQualified(node) || StartsAQualifiedName(node),
+            SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern => StartsAQualifiedName(node),
             _ => false,
         };
     }

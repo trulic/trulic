@@ -518,6 +518,12 @@ public sealed partial class Parser
     internal static bool ReadsAsAName(string name) =>
         FirstTokenKind(name) is { } kind && (kind == TokenKind.Identifier || IsTypeNameStart(kind));
 
+    /// <summary><see cref="StartsAQualifiedName(string)"/> for a name the lexer has read as <paramref name="kind"/>.</summary>
+    internal static bool StartsAQualifiedName(TokenKind kind) => IsTypeNameStart(kind);
+
+    /// <summary><see cref="ReadsAsAName(string)"/> for a name the lexer has read as <paramref name="kind"/>.</summary>
+    internal static bool ReadsAsAName(TokenKind kind) => kind == TokenKind.Identifier || IsTypeNameStart(kind);
+
     private static TokenKind? FirstTokenKind(string name)
     {
         var lexed = Lexer.Tokenize(name);
