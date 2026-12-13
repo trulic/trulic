@@ -118,7 +118,7 @@ public static class CSharpEmitter
         var core = CoreIr.CoreLowerer.Lower(hir);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
             module, lookupForNamespaces ?? Analysis.ModuleVisibility.BuildModuleLookup([module]));
-        var memberNames = EmittedMemberNames(module, allModules);
+        var memberNames = EmittedMemberNames(hir, module, allModules);
         var prepared = new PreparedModule
         {
             Module = module,
@@ -178,9 +178,8 @@ public static class CSharpEmitter
         var prepared = Prepare(
             module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
             skipDocCrefs: true);
-        var decl = module.Declarations.OfType<FunctionDecl>()
-            .FirstOrDefault(f => string.Equals(f.Name, functionName, StringComparison.Ordinal));
-        if (decl is null) return null;
+        // The function emitter still reads the written function (#1651).
+        if (prepared.Hir.Declaration<Hir.BoundFunctionDecl>(functionName)?.Written is not { } decl) return null;
 
         var session = new CodeGenSession(isProductionEmit: true, keepAllCheckParameters: keepAllCheckParameters);
         var lookupForNamespaces = prepared.LookupForNamespaces;
@@ -287,8 +286,10 @@ public static class CSharpEmitter
         string Wrap(string body) =>
             CommonEmitter.WrapInNamespace(ns, body);
 
-        // Collect all declarations by type
-        var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
+        // Collect all declarations by kind, in the order the module declares them. A trait, a tag and a function of
+        // another module are still read from its written declaration (#1651).
+        var hir = prepared.Hir;
+        var types = hir.DeclarationsOf<Hir.BoundTypeAliasDecl>().ToList();
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
         var emitContext = EmitContext.Build(traitSource);
@@ -306,15 +307,14 @@ public static class CSharpEmitter
                 : $"global::{declaringNamespace}.{emittedTag}";
         }
         session.Common.SetTagTypeNames(tagTypeNames);
-        var unions = module.Declarations.OfType<UnionDecl>().ToList();
-        var enums = module.Declarations.OfType<EnumDecl>().ToList();
+        var unions = hir.DeclarationsOf<Hir.BoundUnionDecl>().ToList();
+        var enums = hir.DeclarationsOf<Hir.BoundEnumDecl>().ToList();
         var parserModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var parserRegistry = ParserEmitter.Registry.Build(module, parserModules, config, session);
-        var errors = module.Declarations.OfType<ErrorDecl>().ToList();
-        var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
-        var entities = module.Declarations.OfType<EntityDecl>().ToList();
-        var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var tags = module.Declarations.OfType<TagDecl>().ToList();
+        var errors = hir.DeclarationsOf<Hir.BoundErrorDecl>().ToList();
+        var shapes = hir.DeclarationsOf<Hir.BoundShapeDecl>().ToList();
+        var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
+        var functions = hir.DeclarationsOf<Hir.BoundFunctionDecl>().ToList();
 
         var aliasChainLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
@@ -340,14 +340,14 @@ public static class CSharpEmitter
                 parserRegistry,
                 docCrefs,
                 chainTypes,
-                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope),
+                check => check.IdentityIn(module.Name, decl.Name, rejectionScope),
                 boxValue: session.Expressions.TypeAnalysis is { } layout
-                    && SurfaceRulesAnalyzer.HoldsItselfInline(decl, layout),
+                    && SurfaceRulesAnalyzer.HoldsItselfInline(decl.Written, layout),
                 session);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        foreach (var decl in prepared.Hir.DeclarationsOf<Hir.BoundTraitDecl>())
+        foreach (var decl in hir.DeclarationsOf<Hir.BoundTraitDecl>())
         {
             var body = TraitEmitter.Emit(decl, docCrefs, session);
             yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
@@ -373,34 +373,34 @@ public static class CSharpEmitter
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
-            var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
-            var commands = session.Transitions.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
+            var statusColumn = TransitionOwnership.IsStatusColumn(decl.Written, governors.ContainsKey(qualified));
+            // The transition emitter still reads the written block (#1651).
+            var commands = session.Transitions.EmitCommands(decl.TypeParameters, decl.Transitions?.Written, emitContext, decl.Name, parserRegistry);
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
                 isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
                     .Any(visible => visible.Declarations.OfType<TraitDecl>()
-                        .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))),
+                        .Any(trait => string.Equals(trait.Name, type.Head.Split('.')[^1], StringComparison.Ordinal))),
                 statusColumn: statusColumn,
                 nestedMembers: commands.Members,
                 session: session));
             writer.WriteRendered(commands.Classes);
             if (decl.Transitions is not null)
-                WriteTransitionsClass(writer, decl.Visibility, decl.Name, session.Transitions.Emit(decl, emitContext, calleeCapabilities));
+                WriteTransitionsClass(writer, decl.Visibility, decl.Name, session.Transitions.Emit(decl.Written, emitContext, calleeCapabilities));
             yield return ($"{decl.Name}.g.cs", Wrap(writer.ToString()));
         }
 
         // Emit enums (#353): a C# enum plus its Boundary companion.
-        foreach (var decl in prepared.Hir.DeclarationsOf<Hir.BoundEnumDecl>())
+        foreach (var decl in enums)
             yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry, docCrefs, session)));
 
-        var injected = ExternContracts.InjectedErrors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
-        var errorFields = new List<FieldDecl>();
+        var errorFields = new List<Hir.BoundField>();
         foreach (var decl in errors)
         {
-            var effective = BuildEffectiveErrorDecl(injected, module.Name, decl);
-            errorFields.AddRange(effective.Variants.SelectMany(variant => variant.Fields));
-            var body = UnionEmitter.EmitError(effective, docCrefs, parserRegistry, session);
+            var effective = hir.EffectiveVariantsOf(decl);
+            errorFields.AddRange(effective.SelectMany(variant => variant.Fields));
+            var body = UnionEmitter.EmitError(decl, effective, docCrefs, parserRegistry, session);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -408,45 +408,45 @@ public static class CSharpEmitter
             .SelectMany(m => m.Declarations.OfType<TagDecl>())
             .GroupBy(t => t.Name)
             .ToDictionary(g => g.Key, g => g.First());
+        // The transition emitter and the governed union still read the written block and fields (#1651).
         string EmitRecordWithTransitions(
-            string name, Visibility visibility, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields,
-            TransitionsBlock? transitions, IReadOnlyDictionary<string, string> genericParameterNames,
-            Func<string, string> emitBody, Func<UnionDecl?, string> emitTransitions)
+            Hir.BoundRecordDecl decl, Func<string, string> emitBody, Func<UnionDecl?, string> emitTransitions)
         {
-            var commands = session.Transitions.EmitCommands(typeParams, transitions, emitContext, name, parserRegistry);
+            var transitions = decl.Transitions?.Written;
+            var commands = session.Transitions.EmitCommands(decl.TypeParameters, transitions, emitContext, decl.Name, parserRegistry);
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(emitBody(commands.Members));
             writer.WriteRendered(commands.Classes);
             if (transitions is not null)
-                WriteTransitionsClass(writer, visibility, name,
-                    emitTransitions(TransitionSurface.GovernedUnion(fields, transitions, module, moduleLookupForTags)));
+                WriteTransitionsClass(writer, decl.Visibility, decl.Name,
+                    emitTransitions(TransitionSurface.GovernedUnion(
+                        [.. decl.Fields.Select(field => field.Written)], transitions, module, moduleLookupForTags)));
             return writer.ToString();
         }
 
         foreach (var decl in shapes)
         {
             var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
-            var body = EmitRecordWithTransitions(decl.Name, decl.Visibility, decl.TypeParams, decl.Fields, decl.Transitions, gp,
+            var body = EmitRecordWithTransitions(decl,
                 nested => ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
-                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope), session),
-                governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
+                    check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
+                governed => session.Transitions.Emit(decl.Written, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
         foreach (var decl in entities)
         {
             var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
-            var identityFields = EntityIdentityAnalyzer.IdentityFieldsOf(decl);
-            var body = EmitRecordWithTransitions(decl.Name, decl.Visibility, decl.TypeParams, decl.Fields, decl.Transitions, gp,
-                nested => EntityEmitter.Emit(decl, identityFields, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
-                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope), session),
-                governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
+            var body = EmitRecordWithTransitions(decl,
+                nested => EntityEmitter.Emit(decl, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
+                    check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
+                governed => session.Transitions.Emit(decl.Written, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
         var allFunctions = allModules is not null
             ? allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>())
-            : functions;
+            : functions.Select(function => function.Written);
         var rejectingFunctions = new Dictionary<string, string>();
         foreach (var f in allFunctions)
         {
@@ -468,7 +468,8 @@ public static class CSharpEmitter
             writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
             using (writer.Block($"public {classModifiers} class {className}"))
             {
-                foreach (var decl in functions)
+                // The function emitter still reads the written function (#1651).
+                foreach (var decl in functions.Select(function => function.Written))
                 {
                     if (FunctionEmitter.ChannelsOf(session, decl) is { Groups.Count: > 1 } channels)
                     {
@@ -499,69 +500,54 @@ public static class CSharpEmitter
         }
 
         // Emit tags as attribute classes
-        foreach (var decl in prepared.Hir.DeclarationsOf<Hir.BoundTagDecl>())
+        foreach (var decl in hir.DeclarationsOf<Hir.BoundTagDecl>())
         {
             var body = TagEmitter.Emit(decl, session);
             yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
 
         var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0
-            || WireFormWriter.HasFieldConverters(errorFields, parserRegistry, timeOnly: true);
+            || WireFormWriter.HasFieldConverters(errorFields.Select(field => field.Written), parserRegistry, timeOnly: true);
         if (hasParseable)
         {
             var usesDateOrTime =
-                types.Any(t => TypeRefUsesDateOrTime(t.BaseType))
-                || shapes.SelectMany(s => s.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
-                || entities.SelectMany(e => e.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
-                || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
+                types.Any(t => UsesDateOrTime(t.Base))
+                || shapes.SelectMany(s => s.Fields).Any(f => UsesDateOrTime(f.Type))
+                || entities.SelectMany(e => e.Fields).Any(f => UsesDateOrTime(f.Type))
+                || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => UsesDateOrTime(f.Type))
                 // A union's type case is parsed as its type is (#1241, D8).
-                || unions.SelectMany(u => u.TypeCases).Any(TypeRefUsesDateOrTime)
+                || unions.SelectMany(u => u.TypeCases).Any(UsesDateOrTime)
                 // An error's case and a transition's command read their fields (#1374).
-                || errorFields.Any(f => TypeRefUsesDateOrTime(f.Type))
+                || errorFields.Any(f => UsesDateOrTime(f.Type))
                 || shapes.Select(s => s.Transitions).Concat(entities.Select(e => e.Transitions)).Concat(unions.Select(u => u.Transitions))
-                    .SelectMany(block => block?.Entries ?? []).SelectMany(entry => entry.Params).Any(p => TypeRefUsesDateOrTime(p.Type));
+                    .SelectMany(block => block?.Entries ?? []).SelectMany(entry => entry.Parameters).Any(p => UsesDateOrTime(p.Type));
             yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass(usesDateOrTime)));
         }
     }
 
-    private static bool TypeRefUsesDateOrTime(TypeRef type) =>
-        type.Name is "Date" or "Time"
-        || type.TypeArgs.Any(TypeRefUsesDateOrTime);
+    private static bool UsesDateOrTime(Hir.BoundTypeRef type) =>
+        type.WrittenNames.Any(name => name is "Date" or "Time");
 
-    private static HashSet<string> EmittedMemberNames(ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules)
+    private static HashSet<string> EmittedMemberNames(Hir.BoundModule hir, ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules)
     {
         var governors = TransitionOwnership.Governors(allModules ?? [module]);
-        var injected = ExternContracts.InjectedErrors(allModules ?? [module]);
         var names = new HashSet<string>(ReservedMemberNames.ObjectMemberNames, StringComparer.Ordinal);
         names.UnionWith(TransitionEmitSession.EmittedMemberNames(module));
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in hir.Declarations)
             names.UnionWith(declaration switch
             {
-                FunctionDecl function => FunctionEmitter.EmittedMemberNames(function),
-                TypeAliasDecl alias => TypeEmitter.EmittedMemberNames(alias),
-                ShapeDecl shape => ShapeEmitter.EmittedMemberNames(shape),
-                EntityDecl entity => EntityEmitter.EmittedMemberNames(entity),
-                UnionDecl union => UnionEmitter.EmittedMemberNames(
-                    union, TransitionOwnership.IsStatusColumn(union, governors.ContainsKey(module.Name + "." + union.Name))),
-                ErrorDecl error => UnionEmitter.EmittedMemberNames(BuildEffectiveErrorDecl(injected, module.Name, error)),
-                EnumDecl => EnumEmitter.EmittedMemberNames,
+                // The function emitter still reads the written function (#1651).
+                Hir.BoundFunctionDecl function => FunctionEmitter.EmittedMemberNames(function.Written),
+                Hir.BoundTypeAliasDecl alias => TypeEmitter.EmittedMemberNames(alias),
+                Hir.BoundShapeDecl shape => ShapeEmitter.EmittedMemberNames(shape),
+                Hir.BoundEntityDecl entity => EntityEmitter.EmittedMemberNames(entity),
+                Hir.BoundUnionDecl union => UnionEmitter.EmittedMemberNames(
+                    union, TransitionOwnership.IsStatusColumn(union.Written, governors.ContainsKey(module.Name + "." + union.Name))),
+                Hir.BoundErrorDecl error => UnionEmitter.EmittedMemberNames(hir.EffectiveVariantsOf(error)),
+                Hir.BoundEnumDecl => EnumEmitter.EmittedMemberNames,
                 _ => [],
             });
         return names;
-    }
-
-    private static ErrorDecl BuildEffectiveErrorDecl(
-        HashSet<(string Module, string Name)> injected,
-        string declaringModule,
-        ErrorDecl decl)
-    {
-        if (!ExternContracts.HasUnexpectedVariant(declaringModule, decl.Name, injected))
-            return decl;
-
-        return decl with
-        {
-            Variants = ExternContracts.GetEffectiveErrorVariants(declaringModule, decl.Name, decl.Variants, injected),
-        };
     }
 
     internal static (

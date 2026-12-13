@@ -22,6 +22,17 @@ internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode
     public TypeRef Written => (TypeRef)Syntax;
 
     public string Spelling => Written.Format();
+
+    /// <summary>The name the type is written with, without its type arguments.</summary>
+    public string Head => Written.Name;
+
+    /// <summary>The number of type arguments the type is written with.</summary>
+    public int Arity => Written.TypeArgs.Count;
+
+    /// <summary>Every name the written type mentions: its head and, in order, the names of its type arguments.</summary>
+    public IEnumerable<string> WrittenNames => NamesOf(Written);
+
+    private static IEnumerable<string> NamesOf(TypeRef type) => [type.Name, .. type.TypeArgs.SelectMany(NamesOf)];
 }
 
 /// <summary>A tag application such as <c>@Sensitive(reason: "pii")</c>.</summary>

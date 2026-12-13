@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
@@ -7,12 +8,11 @@ namespace Trulic.Compiler.CodeGen;
 /// identity fields.</summary>
 internal static class EntityEmitter
 {
-    internal static IEnumerable<string> EmittedMemberNames(EntityDecl decl) =>
-        ShapeEmitter.RecordMemberNames(ReservedMemberNames.EntityReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
+    internal static IEnumerable<string> EmittedMemberNames(BoundEntityDecl decl) =>
+        ShapeEmitter.RecordMemberNames(ReservedMemberNames.EntityReservedNames, decl);
 
     internal static string Emit(
-        EntityDecl decl,
-        IReadOnlyList<string> identityFields,
+        BoundEntityDecl decl,
         IReadOnlyList<TraitDecl>? traits,
         IReadOnlyDictionary<string, TagDecl>? tagDecls,
         ParserEmitter.Registry? parserRegistry,
@@ -20,11 +20,9 @@ internal static class EntityEmitter
         EmitContext? context,
         IReadOnlyDictionary<string, string>? genericParameterNames,
         string? nestedMembers,
-        Func<AstNode, string?>? rejectionIdentity,
+        Func<BoundCheck, string?>? rejectionIdentity,
         CodeGenSession session) =>
         ShapeEmitter.EmitRecord(
-            decl, decl.Name, decl.Visibility, decl.Doc, decl.TypeParams, decl.Fields, decl.TraitImpls,
-            decl.ImplementBlocks, decl.Checks, decl.Examples,
-            identityFields, traits, tagDecls, parserRegistry, docCrefs, context, genericParameterNames,
+            decl, decl.Identity, traits, tagDecls, parserRegistry, docCrefs, context, genericParameterNames,
             nestedMembers, rejectionIdentity, session);
 }

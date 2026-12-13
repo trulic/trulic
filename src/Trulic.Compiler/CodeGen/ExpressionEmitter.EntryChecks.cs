@@ -33,17 +33,23 @@ internal sealed partial class ExpressionEmitSession
     internal bool DeclarationVerifies(string module, AstNode declaration) =>
         OpenInstance(module, declaration) is { } open && CarriesChecks(open, typeParametersCarry: true);
 
-    private static BoundType? OpenInstance(string module, AstNode declaration)
+    private static BoundType? OpenInstance(string module, AstNode declaration) => declaration switch
     {
-        var (name, typeParameters) = declaration switch
-        {
-            ShapeDecl shape => (shape.Name, shape.TypeParams),
-            EntityDecl entity => (entity.Name, entity.TypeParams),
-            UnionDecl union => (union.Name, union.TypeParams),
-            _ => (null, (IReadOnlyList<string>)Array.Empty<string>()),
-        };
-        if (name is null)
-            return null;
+        ShapeDecl shape => OpenInstance(module, shape.Name, shape.TypeParams),
+        EntityDecl entity => OpenInstance(module, entity.Name, entity.TypeParams),
+        UnionDecl union => OpenInstance(module, union.Name, union.TypeParams),
+        _ => null,
+    };
+
+    private static BoundType? OpenInstance(string module, Hir.BoundDecl declaration) => declaration switch
+    {
+        Hir.BoundRecordDecl record => OpenInstance(module, record.Name, record.TypeParameters),
+        Hir.BoundUnionDecl union => OpenInstance(module, union.Name, union.TypeParameters),
+        _ => null,
+    };
+
+    private static BoundType OpenInstance(string module, string name, IReadOnlyList<string> typeParameters)
+    {
         var arguments = typeParameters
             .Select(parameter => BoundType.Made(
                 parameter, new BoundTypeIdentity.TypeParameter(module, name, parameter), [], new SourceLocation(0, 0)))
@@ -162,7 +168,7 @@ internal sealed partial class ExpressionEmitSession
 
     private string Spell(BoundType type) => Common.SpellBoundType(type, BoundTypeNamespace);
 
-    internal bool DeclarationVerifies(AstNode declaration) =>
+    internal bool DeclarationVerifies(Hir.BoundDecl declaration) =>
         _typeAnalysis is not null
         && EmittingModuleName is { } module
         && OpenInstance(module, declaration) is { } open
@@ -173,7 +179,7 @@ internal sealed partial class ExpressionEmitSession
     internal static string RuntimeEntryWalk(string value, string indent) =>
         $"{indent}{EmittedTypeNames.EntryVerify}.Value({value});\n";
 
-    internal void EmitDeclarationVerify(StringBuilder sb, string module, AstNode declaration, string self, bool ownChecks)
+    internal void EmitDeclarationVerify(StringBuilder sb, string module, Hir.BoundDecl declaration, string self, bool ownChecks)
     {
         if (_typeAnalysis is not { } analysis
             || OpenInstance(module, declaration) is not { } open
@@ -187,7 +193,7 @@ internal sealed partial class ExpressionEmitSession
         var verifierParameters = string.Concat(typeParameters.Select(parameter =>
             $", {EmittedFrameworkTypeNames.Action}<{Spell(BoundType.Made(parameter.Name, parameter, [], new SourceLocation(0, 0)))}>? {VerifierOf(parameter)}"));
 
-        var isStruct = declaration is UnionDecl { TypeCases.Count: > 0 };
+        var isStruct = declaration is Hir.BoundUnionDecl { TypeCases.Length: > 0 };
         sb.AppendLine();
         sb.AppendLine("    /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>");
         sb.AppendLine("    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
@@ -200,16 +206,15 @@ internal sealed partial class ExpressionEmitSession
         var counter = 0;
         switch (declaration)
         {
-            case ShapeDecl or EntityDecl:
+            case Hir.BoundRecordDecl record:
             {
-                var fields = declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)declaration).Fields;
-                foreach (var field in fields)
+                foreach (var field in record.Fields)
                     if (analysis.MemberTypeOf(open, field.Name) is { } fieldType)
                         Walk(sb, fieldType, $"value.{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}",
                             "        ", analysis, VerifierOf, ref counter);
                 break;
             }
-            case UnionDecl when analysis.DeclarationOf(open) is { } union:
+            case Hir.BoundUnionDecl when analysis.DeclarationOf(open) is { } union:
                 foreach (var @case in CheckCarriers.CasesOf(open, union, analysis))
                 {
                     var walked = new StringBuilder();
@@ -239,7 +244,7 @@ internal sealed partial class ExpressionEmitSession
         sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
     }
 
-    internal string EmitAliasRecheck(TypeAliasDecl alias)
+    internal string EmitAliasRecheck(Hir.BoundTypeAliasDecl alias)
     {
         if (_typeAnalysis is not { } analysis
             || analysis.BindType(TypeRef.Simple(alias.Name)) is not { } type
@@ -250,7 +255,7 @@ internal sealed partial class ExpressionEmitSession
         sb.AppendLine($"    internal static void __Verify({alias.Name} alias)");
         sb.AppendLine("    {");
         sb.Append(EntryWalk(resolved.AliasPath[1], "alias.Value", "        "));
-        if (alias.Checks.Count > 0)
+        if (alias.Checks.Length > 0)
             sb.AppendLine("        _ = __Check(alias.Value);");
         sb.AppendLine("    }");
         sb.AppendLine();

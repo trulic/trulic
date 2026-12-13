@@ -2,16 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>A check of a type alias, a shape or an entity: its core IR, the clause it lowers, its position, and the
+/// <summary>A check of a type alias, a shape or an entity: its core IR, the typed check it lowers, its position, and the
 /// parameters of the owner its condition reads.</summary>
-internal sealed record OwnedCheck(int Index, CoreCheck Core, CheckClause Written, ImmutableHashSet<string> Reads);
+internal sealed record OwnedCheck(int Index, CoreCheck Core, BoundCheck Declared, ImmutableHashSet<string> Reads);
 
 /// <summary>The checks a type alias, a shape or an entity owns, from its core IR. A check reads the alias's value or the
 /// record's fields as parameters of a <c>__Check{i}</c> member when a module is emitted; otherwise its condition is written
@@ -43,7 +43,7 @@ internal sealed class CheckOwnerEmitter
     public IReadOnlyList<OwnedCheck> Checks { get; }
 
     /// <summary>The checks of the alias <paramref name="decl"/>, which read its value as <c>value</c>.</summary>
-    public static CheckOwnerEmitter OfAlias(CodeGenSession session, TypeAliasDecl decl, string baseType)
+    public static CheckOwnerEmitter OfAlias(CodeGenSession session, BoundTypeAliasDecl decl, string baseType)
     {
         var core = CoreOf<CoreTypeAlias>(session, decl.Name);
         return new CheckOwnerEmitter(session, decl.Name, [("value", baseType)], Pair(decl.Name, core.Checks, decl.Checks,
@@ -53,7 +53,7 @@ internal sealed class CheckOwnerEmitter
 
     /// <summary>The checks of the shape or entity <paramref name="name"/>, which read its <paramref name="fields"/>.</summary>
     public static CheckOwnerEmitter OfRecord(
-        CodeGenSession session, string name, IReadOnlyList<CheckClause> checks, IReadOnlyList<(string Name, string Type)> fields)
+        CodeGenSession session, string name, ImmutableArray<BoundCheck> checks, IReadOnlyList<(string Name, string Type)> fields)
     {
         var core = CoreOf<CoreRecordDecl>(session, name);
         return new CheckOwnerEmitter(session, name, fields, Pair(name, core.Checks, checks,
@@ -137,11 +137,11 @@ internal sealed class CheckOwnerEmitter
         ?? throw new InvalidOperationException($"'{name}' has no core IR in the module being emitted");
 
     private static List<OwnedCheck> Pair(
-        string owner, ImmutableArray<CoreCheck> core, IReadOnlyList<CheckClause> written,
+        string owner, ImmutableArray<CoreCheck> core, ImmutableArray<BoundCheck> written,
         Func<CoreCheck, ImmutableHashSet<string>> reads)
     {
-        if (core.Length != written.Count)
-            throw new InvalidOperationException($"'{owner}' declares {written.Count} checks and lowers {core.Length}");
+        if (core.Length != written.Length)
+            throw new InvalidOperationException($"'{owner}' declares {written.Length} checks and lowers {core.Length}");
         var checks = new List<OwnedCheck>(core.Length);
         for (var i = 0; i < core.Length; i++)
         {

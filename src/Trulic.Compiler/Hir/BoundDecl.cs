@@ -40,7 +40,10 @@ internal sealed record BoundShapeDecl(
     ImmutableArray<BoundExample> Examples,
     ImmutableArray<BoundTag> Tags,
     ImmutableArray<BoundImplementation> Implementations)
-    : BoundRecordDecl(Syntax, Name, Visibility, Doc, TypeParameters, Traits, Fields, Checks, Transitions, Examples, Tags, Implementations);
+    : BoundRecordDecl(Syntax, Name, Visibility, Doc, TypeParameters, Traits, Fields, Checks, Transitions, Examples, Tags, Implementations)
+{
+    public ShapeDecl Written => (ShapeDecl)Syntax;
+}
 
 /// <summary>An entity. <see cref="IdentityFields"/> are the identity fields as written, when stated; <see cref="Identity"/>
 /// is the fields its identity is made of.</summary>
@@ -59,7 +62,10 @@ internal sealed record BoundEntityDecl(
     ImmutableArray<BoundImplementation> Implementations,
     ImmutableArray<string>? IdentityFields,
     ImmutableArray<string> Identity)
-    : BoundRecordDecl(Syntax, Name, Visibility, Doc, TypeParameters, Traits, Fields, Checks, Transitions, Examples, Tags, Implementations);
+    : BoundRecordDecl(Syntax, Name, Visibility, Doc, TypeParameters, Traits, Fields, Checks, Transitions, Examples, Tags, Implementations)
+{
+    public EntityDecl Written => (EntityDecl)Syntax;
+}
 
 internal sealed record BoundUnionDecl(
     AstNode Syntax,
@@ -69,10 +75,16 @@ internal sealed record BoundUnionDecl(
     ImmutableArray<string> TypeParameters,
     ImmutableArray<BoundVariant> Variants,
     ImmutableArray<BoundTypeRef> TypeCases,
-    BoundTransitions? Transitions) : BoundDecl(Syntax, Name, Visibility, Doc);
+    BoundTransitions? Transitions) : BoundDecl(Syntax, Name, Visibility, Doc)
+{
+    public UnionDecl Written => (UnionDecl)Syntax;
+}
 
 internal sealed record BoundErrorDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundVariant> Variants)
-    : BoundDecl(Syntax, Name, Visibility, Doc);
+    : BoundDecl(Syntax, Name, Visibility, Doc)
+{
+    public ErrorDecl Written => (ErrorDecl)Syntax;
+}
 
 internal sealed record BoundEnumDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundEnumMember> Members)
     : BoundDecl(Syntax, Name, Visibility, Doc)
@@ -87,7 +99,10 @@ internal sealed record BoundTypeAliasDecl(
     string? Doc,
     BoundTypeRef Base,
     ImmutableArray<BoundCheck> Checks,
-    ImmutableArray<BoundVerify> Verify) : BoundDecl(Syntax, Name, Visibility, Doc);
+    ImmutableArray<BoundVerify> Verify) : BoundDecl(Syntax, Name, Visibility, Doc)
+{
+    public TypeAliasDecl Written => (TypeAliasDecl)Syntax;
+}
 
 internal sealed record BoundTraitDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundField> Fields)
     : BoundDecl(Syntax, Name, Visibility, Doc);
@@ -159,7 +174,10 @@ internal sealed record BoundParameter(AstNode Syntax, string Name, BoundTypeRef 
     public ParamDecl Written => (ParamDecl)Syntax;
 }
 
-internal sealed record BoundVariant(AstNode Syntax, string Name, ImmutableArray<BoundField> Fields, string? Doc) : BoundNode(Syntax);
+internal sealed record BoundVariant(AstNode Syntax, string Name, ImmutableArray<BoundField> Fields, string? Doc) : BoundNode(Syntax)
+{
+    public UnionVariant Written => (UnionVariant)Syntax;
+}
 
 internal sealed record BoundEnumMember(AstNode Syntax, string Name, long Value, string? Alias, string? Doc) : BoundNode(Syntax)
 {
@@ -188,6 +206,14 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
 
     /// <summary>The kind the check rejects with: the last name its <c>rejects</c> names.</summary>
     public string Kind => TransitionGraph.ResolveVariantName(Written.RejectsExpr);
+
+    /// <summary>The message the check states: its <c>because</c>, else the text its rejection is built with.</summary>
+    public string? Message => AliasRejectionKinds.MessageOf(Written);
+
+    /// <summary>The identity of the kind the check rejects with, for the owner <paramref name="owner"/> of the module
+    /// <paramref name="module"/>: an inline kind is the owner's own.</summary>
+    public string? IdentityIn(string module, string owner, RejectionScope scope) =>
+        AliasRejectionKinds.CheckIdentity(Written.RejectsExpr, module, owner, scope);
 
     /// <summary>The kind the check declares inline: a bare name that no owner qualifies, or null.</summary>
     public string? InlineVariant => RejectionForm is { Owner: null } form && !RejectsConstruction ? form.Variant : null;

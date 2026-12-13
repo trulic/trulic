@@ -76,8 +76,8 @@ internal static class AliasRejectionKinds
             .ToList();
     }
 
-    public static (IReadOnlyList<(string Key, RejectionForm Form)> Owners, bool Unnamed) CreateRejectionOwners(
-        string ownKey, IReadOnlyList<CheckClause> checks, Func<CheckClause, (RejectionForm Form, string Owner)?> read)
+    public static (IReadOnlyList<(string Key, RejectionForm Form)> Owners, bool Unnamed) CreateRejectionOwners<TCheck>(
+        string ownKey, IEnumerable<TCheck> checks, Func<TCheck, (RejectionForm Form, string Owner)?> read)
     {
         var owners = new List<(string Key, RejectionForm Form)>();
         var unnamed = false;

@@ -83,6 +83,28 @@ internal sealed class BoundModule
 
     public IEnumerable<T> DeclarationsOf<T>() where T : BoundDecl => Declarations.OfType<T>();
 
+    private HashSet<(string Module, string Name)>? _injectedErrors;
+
+    /// <summary>The cases <paramref name="error"/> carries: the ones it declares, then <c>Unexpected</c> when an extern
+    /// answers the error, or it is <c>ExternFault</c>, and it declares no <c>Unexpected</c> of its own.</summary>
+    public ImmutableArray<BoundVariant> EffectiveVariantsOf(BoundErrorDecl error)
+    {
+        _injectedErrors ??= ExternContracts.InjectedErrors(Analysis.BuiltOver);
+        if (!ExternContracts.HasUnexpectedVariant(Name, error.Name, _injectedErrors)
+            || error.Variants.Any(variant => string.Equals(variant.Name, "Unexpected", StringComparison.Ordinal)))
+            return error.Variants;
+        var unexpected = ExternContracts.BuildUnexpectedVariant();
+        return
+        [
+            .. error.Variants,
+            new BoundVariant(
+                unexpected, unexpected.Name,
+                [.. unexpected.Fields.Select(field => new BoundField(
+                    field, field.Name, new BoundTypeRef(field.Type, Analysis.BindType(field.Type)), [], null, null))],
+                null),
+        ];
+    }
+
     /// <summary>The declaration of this module named <paramref name="name"/> of the kind <typeparamref name="T"/>.</summary>
     public T? Declaration<T>(string name) where T : BoundDecl =>
         Declarations.OfType<T>().FirstOrDefault(declaration => string.Equals(declaration.Name, name, StringComparison.Ordinal));

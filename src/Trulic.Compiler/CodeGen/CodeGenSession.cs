@@ -183,6 +183,29 @@ internal sealed class CommonEmitContext
     internal string ResolveType(Hir.BoundTypeRef typeRef) =>
         _typeAnalysis is not null && typeRef.Type is { } bound ? ResolveType(bound) : ResolveType(typeRef.Written);
 
+    /// <summary>The C# spelling of a typed type reference, each user type head qualified by
+    /// <paramref name="qualifyUserHead"/>.</summary>
+    internal string ResolveType(Hir.BoundTypeRef typeRef, EmitContext? context, Func<string, string?>? qualifyUserHead = null) =>
+        _typeAnalysis is not null && typeRef.Type is { } bound
+            ? RenderBoundType(bound, moduleName =>
+                _typeNamespaces is not null
+                && _typeNamespaces.TryGetValue(moduleName, out var resolved)
+                    ? resolved
+                    : null,
+                _qualifyCurrentModuleTypes,
+                qualifyUserHead)
+            : ResolveType(typeRef.Written, context, qualifyUserHead);
+
+    internal string EmitFieldTagAttributes(
+        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
+        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
+        EmitFieldTagAttributes([.. tags.Select(tag => tag.Written)], tagDecls);
+
+    internal string EmitParameterTagAttributes(
+        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
+        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
+        EmitParameterTagAttributes([.. tags.Select(tag => tag.Written)], tagDecls);
+
     internal string ResolveTypeName(string name) => ResolveType(TypeRef.Simple(name));
 
     internal string ResolveType(Analysis.BoundType bound) =>

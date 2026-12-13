@@ -133,7 +133,7 @@ internal static class ExternContracts
         return false;
     }
 
-    private static UnionVariant BuildUnexpectedVariant() =>
+    internal static UnionVariant BuildUnexpectedVariant() =>
         new(
             "Unexpected",
             [

@@ -1,14 +1,15 @@
 using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Writes a union or an error as C# on an <see cref="IndentedCodeWriter"/>. Its cases, in order, come from the
-/// declaration's <see cref="CoreUnion"/> or <see cref="CoreError"/>; field types, docs and attributes from the syntax
-/// each case lowers.</summary>
+/// declaration's <see cref="CoreUnion"/> or <see cref="CoreError"/>; field types, docs and attributes from the typed case
+/// each one lowers from.</summary>
 public static class UnionEmitter
 {
     public static string EmitUnion(
@@ -18,29 +19,33 @@ public static class UnionEmitter
         IReadOnlyDictionary<string, string>? docCrefs = null,
         Func<TypeRef, bool>? isTrait = null,
         bool statusColumn = false,
-        string? nestedMembers = null) =>
-        EmitUnion(decl, isDomainEvent, parserRegistry, docCrefs, isTrait, statusColumn, nestedMembers,
-            CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]));
+        string? nestedMembers = null)
+    {
+        var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
+        return EmitUnion(session.Declared<BoundUnionDecl>(decl.Name), isDomainEvent, parserRegistry, docCrefs,
+            isTrait is null ? null : type => isTrait(type.Written), statusColumn, nestedMembers, session);
+    }
 
     internal static string EmitUnion(
-        UnionDecl decl,
+        BoundUnionDecl decl,
         bool isDomainEvent,
         ParserEmitter.Registry? parserRegistry,
         IReadOnlyDictionary<string, string>? docCrefs,
-        Func<TypeRef, bool>? isTrait,
+        Func<BoundTypeRef, bool>? isTrait,
         bool statusColumn,
         string? nestedMembers,
         CodeGenSession session)
     {
         var core = session.CoreDeclaration<CoreUnion>(decl.Name);
         var variants = Paired(decl.Name, core.Variants, decl.Variants);
-        if (core.TypeCases.Length != decl.TypeCases.Count)
-            throw new InvalidOperationException($"'{decl.Name}' declares {decl.TypeCases.Count} type cases and lowers {core.TypeCases.Length}");
-        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
+        if (core.TypeCases.Length != decl.TypeCases.Length)
+            throw new InvalidOperationException($"'{decl.Name}' declares {decl.TypeCases.Length} type cases and lowers {core.TypeCases.Length}");
+        // The boundary parsers and the wire form still read the written union (#1651).
+        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl.Written, parserRegistry) : null;
         var declared = new List<string> { "Variants" };
         if (parserRegistry is not null)
             declared.AddRange(ReservedMemberNames.ParserMemberNames);
-        if (decl.Transitions is { } block && Analysis.TransitionOwnership.GeneratesCommands(block, decl.TypeParams))
+        if (decl.Transitions is { } block && Analysis.TransitionOwnership.GeneratesCommands(block.Written, decl.TypeParameters))
             declared.AddRange(ReservedMemberNames.CommandReservedNames);
         var members = new List<string>();
         if (parsers is not null)
@@ -48,7 +53,7 @@ public static class UnionEmitter
         // The walk an entry point re-checks a host's value with.
         if (session.Expressions.EmittingModuleName is { } module)
         {
-            var self = decl.TypeParams.Count > 0 ? $"{decl.Name}<{string.Join(", ", decl.TypeParams)}>" : decl.Name;
+            var self = decl.TypeParameters.Length > 0 ? $"{decl.Name}<{string.Join(", ", decl.TypeParameters)}>" : decl.Name;
             var verify = new StringBuilder();
             session.Expressions.EmitDeclarationVerify(verify, module, decl, self, ownChecks: false);
             if (verify.Length > 0)
@@ -61,21 +66,20 @@ public static class UnionEmitter
             members.Add(nestedMembers!.EndsWith("\n", StringComparison.Ordinal) ? nestedMembers : nestedMembers + Environment.NewLine);
         var extraMembers = members.Count == 0 ? null : string.Join("\n", members);
         var converters = WireFormWriter.RecordConverters(
-            [decl.Name], decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry,
-            unionCases: true);
-        var hasTypeCases = decl.TypeCases.Count > 0;
-        var isGeneric = decl.TypeParams.Count > 0;
-        var wireForm = hasTypeCases == isGeneric ? WireFormWriter.UnionConverter(decl, parserRegistry) : null;
+            [decl.Name], decl.Name, decl.TypeParameters, WrittenRecords(variants), parserRegistry, unionCases: true);
+        var hasTypeCases = decl.TypeCases.Length > 0;
+        var isGeneric = decl.TypeParameters.Length > 0;
+        var wireForm = hasTypeCases == isGeneric ? WireFormWriter.UnionConverter(decl.Written, parserRegistry) : null;
         var writer = new IndentedCodeWriter();
         if (hasTypeCases)
         {
-            var write = parserRegistry is not null && !isGeneric ? WireFormWriter.EmitWrite(decl, parserRegistry) : null;
+            var write = parserRegistry is not null && !isGeneric ? WireFormWriter.EmitWrite(decl.Written, parserRegistry) : null;
             WriteTypeUnion(session, writer, decl, variants, isDomainEvent, extraMembers, write, docCrefs, isTrait ?? (_ => false),
                 converters.Attributes, wireForm?.Attribute);
         }
         else
         {
-            WriteAbstractUnion(session, writer, decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, extraMembers, docCrefs,
+            WriteAbstractUnion(session, writer, decl.Name, decl.TypeParameters, variants, decl.Doc, isDomainEvent, extraMembers, docCrefs,
                 declared, rechecked: session.Expressions.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
                 fieldAttributes: converters.Attributes, converterAttribute: wireForm?.Attribute);
         }
@@ -85,10 +89,14 @@ public static class UnionEmitter
         return writer.ToString();
     }
 
-    /// <summary>The written cases of <paramref name="owner"/>, each paired with the case it lowers to; an error may carry
+    /// <summary>The cases each record the wire form writes, with the written fields it still reads (#1651).</summary>
+    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> WrittenRecords(IReadOnlyList<BoundVariant> variants) =>
+        variants.Select(variant => (variant.Name, (IReadOnlyList<FieldDecl>)[.. variant.Fields.Select(field => field.Written)]));
+
+    /// <summary>The typed cases of <paramref name="owner"/>, each paired with the case it lowers to; an error may carry
     /// cases its declaration does not write, which follow the written ones.</summary>
-    private static IReadOnlyList<UnionVariant> Paired(
-        string owner, System.Collections.Immutable.ImmutableArray<CoreVariant> core, IReadOnlyList<UnionVariant> written)
+    private static IReadOnlyList<BoundVariant> Paired(
+        string owner, System.Collections.Immutable.ImmutableArray<CoreVariant> core, IReadOnlyList<BoundVariant> written)
     {
         if (core.Length > written.Count)
             throw new InvalidOperationException($"'{owner}' declares {written.Count} cases and lowers {core.Length}");
@@ -101,7 +109,7 @@ public static class UnionEmitter
         return written;
     }
 
-    private static string StatusColumn(string name, IReadOnlyList<UnionVariant> variants)
+    private static string StatusColumn(string name, IReadOnlyList<BoundVariant> variants)
     {
         var available = string.Join(", ", variants.Select(v => v.Name));
         var writer = new IndentedCodeWriter(level: 1);
@@ -128,26 +136,26 @@ public static class UnionEmitter
     private static void WriteTypeUnion(
         CodeGenSession session,
         IndentedCodeWriter writer,
-        UnionDecl decl,
-        IReadOnlyList<UnionVariant> variants,
+        BoundUnionDecl decl,
+        IReadOnlyList<BoundVariant> variants,
         bool isDomainEvent,
         string? parsers,
         string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
-        Func<TypeRef, bool> isTrait,
+        Func<BoundTypeRef, bool> isTrait,
         Func<string, string, string> fieldAttributes,
         string? converterAttribute)
     {
         var name = decl.Name;
-        var typeParams = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
+        var typeParams = decl.TypeParameters.Length > 0 ? $"<{string.Join(", ", decl.TypeParameters)}>" : "";
         var self = name + typeParams;
-        var cases = new List<(string Tag, string Type, bool Inline, UnionVariant? Variant)>();
+        var cases = new List<(string Tag, string Type, bool Inline, BoundVariant? Variant)>();
         foreach (var typeCase in decl.TypeCases)
-            cases.Add((Analysis.UnionCases.NameOf(typeCase), session.Common.ResolveType(typeCase), false, null));
+            cases.Add((Analysis.UnionCases.NameOf(typeCase.Written), session.Common.ResolveType(typeCase), false, null));
         foreach (var variant in variants)
             cases.Add((variant.Name, $"Variants.{variant.Name}", true, variant));
 
-        writer.WriteRendered(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
+        writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         var baseTypes = new List<string>();
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
         baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{self}>");
@@ -157,7 +165,7 @@ public static class UnionEmitter
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
         if (converterAttribute is not null)
             writer.WriteLine(converterAttribute);
-        else if (decl.TypeParams.Count == 0)
+        else if (decl.TypeParameters.Length == 0)
             writer.WriteLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}WireForm))]");
         writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} readonly struct {self} : {string.Join(", ", baseTypes)}");
         using (writer.Block())
@@ -189,7 +197,7 @@ public static class UnionEmitter
                 writer.WriteLine();
                 if (inline)
                 {
-                    if (variant!.Fields.Count > 0)
+                    if (variant!.Fields.Length > 0)
                     {
                         var paramList = string.Join(", ", variant.Fields.Select(f =>
                             $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))}"));
@@ -233,9 +241,9 @@ public static class UnionEmitter
                 {
                     foreach (var variant in variants)
                     {
-                        writer.WriteRendered(CommonEmitter.EmitDocComment(variant.Doc, writer.CurrentIndent, docCrefs));
-                        string Attributes(FieldDecl field) => fieldAttributes(variant.Name, field.Name);
-                        if (variant.Fields.Count == 0)
+                        writer.WriteRendered(CommonEmitter.EmitDocText(variant.Doc, writer.CurrentIndent, docCrefs));
+                        string Attributes(BoundField field) => fieldAttributes(variant.Name, field.Name);
+                        if (variant.Fields.Length == 0)
                         {
                             using (writer.Block($"public sealed record {variant.Name}() : {EmittedTypeNames.IDeclaredVariant}"))
                                 WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, [], indent));
@@ -252,7 +260,7 @@ public static class UnionEmitter
                                 derived: false, indent: indent));
                             WriteRendered(writer, (sb, indent) =>
                                 CommonEmitter.EmitValueRendering(sb, variant.Fields.Select(f => f.Name).ToList(), derived: false, indent: indent));
-                            WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, variant.Fields, indent));
+                            WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
                         }
                     }
                 }
@@ -296,7 +304,7 @@ public static class UnionEmitter
             }
         }
 
-        if (decl.TypeParams.Count > 0)
+        if (decl.TypeParameters.Length > 0)
             return;
         writer.WriteLine();
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
@@ -339,13 +347,16 @@ public static class UnionEmitter
         }
     }
 
-    internal static IEnumerable<string> EmittedMemberNames(UnionDecl decl, bool statusColumn) =>
-        (decl.TypeCases.Count > 0 ? ReservedMemberNames.TypeUnionReservedNames.Concat(WireFormMemberNames) : ReservedMemberNames.UnionReservedNames)
+    internal static IEnumerable<string> EmittedMemberNames(BoundUnionDecl decl, bool statusColumn) =>
+        (decl.TypeCases.Length > 0 ? ReservedMemberNames.TypeUnionReservedNames.Concat(WireFormMemberNames) : ReservedMemberNames.UnionReservedNames)
             .Concat(statusColumn ? ReservedMemberNames.StatusColumnReservedNames : [])
             .Concat(decl.Variants.Select(variant => variant.Name));
 
-    internal static IEnumerable<string> EmittedMemberNames(ErrorDecl decl) =>
-        ReservedMemberNames.ErrorReservedNames.Concat(decl.Variants.Select(variant => variant.Name));
+    /// <summary>The members the error with the cases <paramref name="variants"/> declares.</summary>
+    internal static IEnumerable<string> EmittedMemberNames(IEnumerable<BoundVariant> variants) =>
+        ReservedMemberNames.ErrorReservedNames.Concat(variants.Select(variant => variant.Name));
+
+    private static List<string> FieldNames(BoundVariant variant) => [.. variant.Fields.Select(field => field.Name)];
 
     private static readonly string[] WireFormMemberNames =
         ["Read", "Write", "CanConvert", "HandleNull", "Type", "ReadAsPropertyName", "WriteAsPropertyName"];
@@ -357,15 +368,22 @@ public static class UnionEmitter
         value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
     public static string EmitError(
-        ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null, ParserEmitter.Registry? parserRegistry = null) =>
-        EmitError(decl, docCrefs, parserRegistry, CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]));
-
-    internal static string EmitError(
-        ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs, ParserEmitter.Registry? parserRegistry, CodeGenSession session)
+        ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null, ParserEmitter.Registry? parserRegistry = null)
     {
-        var variants = Paired(decl.Name, session.CoreDeclaration<CoreError>(decl.Name).Variants, decl.Variants);
+        var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
+        var declared = session.Declared<BoundErrorDecl>(decl.Name);
+        return EmitError(declared, declared.Variants, docCrefs, parserRegistry, session);
+    }
+
+    /// <summary>Writes the error <paramref name="decl"/> with the cases <paramref name="effective"/>: the ones it
+    /// declares and any the module adds, such as <c>Unexpected</c>.</summary>
+    internal static string EmitError(
+        BoundErrorDecl decl, IReadOnlyList<BoundVariant> effective, IReadOnlyDictionary<string, string>? docCrefs,
+        ParserEmitter.Registry? parserRegistry, CodeGenSession session)
+    {
+        var variants = Paired(decl.Name, session.CoreDeclaration<CoreError>(decl.Name).Variants, effective);
         var converters = WireFormWriter.RecordConverters(
-            [decl.Name], decl.Name, [], variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
+            [decl.Name], decl.Name, [], WrittenRecords(variants), parserRegistry);
         var writer = new IndentedCodeWriter();
         WriteAbstractUnion(
             session, writer, decl.Name, [], variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
@@ -379,8 +397,8 @@ public static class UnionEmitter
         IndentedCodeWriter writer,
         string name,
         IReadOnlyList<string> typeParams,
-        IReadOnlyList<UnionVariant> variants,
-        DocComment? doc,
+        IReadOnlyList<BoundVariant> variants,
+        string? doc,
         bool isDomainEvent,
         string? extraMembers,
         IReadOnlyDictionary<string, string>? docCrefs,
@@ -395,7 +413,7 @@ public static class UnionEmitter
             ? $"<{string.Join(", ", typeParams)}>"
             : "";
 
-        writer.WriteRendered(CommonEmitter.EmitDocComment(doc, crefs: docCrefs));
+        writer.WriteRendered(CommonEmitter.EmitDocText(doc, crefs: docCrefs));
         var baseTypes = new List<string>();
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
@@ -420,13 +438,13 @@ public static class UnionEmitter
             {
                 foreach (var variant in variants)
                 {
-                    writer.WriteRendered(CommonEmitter.EmitDocComment(variant.Doc, writer.CurrentIndent, docCrefs));
+                    writer.WriteRendered(CommonEmitter.EmitDocText(variant.Doc, writer.CurrentIndent, docCrefs));
                     var marker = declaredVariants ? $", {EmittedTypeNames.IDeclaredVariant}" : "";
-                    if (variant.Fields.Count > 0)
+                    if (variant.Fields.Length > 0)
                     {
                         bool Hides(string field) =>
                             declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
-                        string Attributes(FieldDecl field) => fieldAttributes?.Invoke(variant.Name, field.Name) ?? "";
+                        string Attributes(BoundField field) => fieldAttributes?.Invoke(variant.Name, field.Name) ?? "";
                         var fields = string.Join(", ", variant.Fields.Select(f =>
                             $"{(Hides(f.Name) ? "" : CommonEmitter.PositionalPropertyAttributes(f, Attributes))}{session.Common.ResolveType(f.Type)} {f.Name}"));
                         using (writer.Block($"public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}"))
@@ -434,7 +452,7 @@ public static class UnionEmitter
                             WriteRendered(writer, (sb, indent) =>
                                 CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent, hides: Hides, attributes: Attributes));
                             foreach (var field in variant.Fields.Where(f => Hides(f.Name)
-                                         && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
+                                         && CommonEmitter.NormalizeInstantExpr(f.Type.Written, f.Name) is null))
                                 writer.WriteLine($"{Attributes(field)}public new {session.Common.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
                             var variantFields = variant.Fields.Select(f => f.Name).ToList();
                             var members = variant.Fields.Select(f => (f.Name, session.Common.ResolveType(f.Type))).ToList();
@@ -443,7 +461,7 @@ public static class UnionEmitter
                             WriteRendered(writer, (sb, indent) =>
                                 CommonEmitter.EmitValueRendering(sb, variantFields, derived: true, indent: indent));
                             if (declaredVariants)
-                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, variant.Fields, indent));
+                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
                         }
                     }
                     else if (declaredVariants)
@@ -465,7 +483,7 @@ public static class UnionEmitter
 
             foreach (var variant in variants)
             {
-                if (variant.Fields.Count > 0)
+                if (variant.Fields.Length > 0)
                 {
                     var paramList = string.Join(", ", variant.Fields.Select(f =>
                         $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))}"));
@@ -497,7 +515,7 @@ public static class UnionEmitter
     }
 
     private static void WriteComparison(
-        CodeGenSession session, IndentedCodeWriter writer, string typeName, IReadOnlyList<UnionVariant> variants)
+        CodeGenSession session, IndentedCodeWriter writer, string typeName, IReadOnlyList<BoundVariant> variants)
     {
         writer.WriteLine();
         using (writer.Block($"int {EmittedFrameworkTypeNames.IComparable}<{typeName}>.CompareTo({typeName}? other)"))
@@ -514,7 +532,7 @@ public static class UnionEmitter
                 }
             }
             writer.WriteLine("if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;");
-            var withFields = variants.Select((v, i) => (Variant: v, Index: i)).Where(x => x.Variant.Fields.Count > 0).ToList();
+            var withFields = variants.Select((v, i) => (Variant: v, Index: i)).Where(x => x.Variant.Fields.Length > 0).ToList();
             if (withFields.Count == 0)
             {
                 writer.WriteLine("return 0;");
@@ -533,7 +551,7 @@ public static class UnionEmitter
                 writer.WriteLine();
                 using (writer.Block($"static int CompareVariant{variantIndex}(Variants.{variant.Name} left, Variants.{variant.Name} right)"))
                 {
-                    for (var i = 0; i < variant.Fields.Count; i++)
+                    for (var i = 0; i < variant.Fields.Length; i++)
                     {
                         var field = variant.Fields[i];
                         var local = $"comparison{i}";

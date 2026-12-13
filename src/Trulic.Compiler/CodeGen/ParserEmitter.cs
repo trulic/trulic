@@ -132,11 +132,12 @@ public static class ParserEmitter
         EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
             onFail: code => $"errors.Add(new {EmittedTypeNames.ParseError}(path, {code})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
 
-        var owner = CheckOwnerEmitter.OfAlias(registry.Session, decl, registry.Session.Common.ResolveType(decl.BaseType));
+        var owner = CheckOwnerEmitter.OfAlias(
+            registry.Session, registry.Session.Declared<Hir.BoundTypeAliasDecl>(decl.Name), registry.Session.Common.ResolveType(decl.BaseType));
         foreach (var check in owner.Checks)
         {
             var condition = owner.Condition(check);
-            var failure = CheckFailureDescriptor.Of(check.Written, name, decl.BaseType, allowInference: true);
+            var failure = CheckFailureDescriptor.Of(check.Declared.Written, name, decl.BaseType, allowInference: true);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
@@ -159,7 +160,9 @@ public static class ParserEmitter
             GenericParameterEmission.Substitute(genericParameterNames, source);
         string Render(TypeRef type) => registry.Render(type, SubstituteTypeParameter);
         var fieldTypes = fields.ToDictionary(f => f.Name, f => f.Type, StringComparer.Ordinal);
-        var owner = CheckOwnerEmitter.OfRecord(registry.Session, name, checks, [.. fields.Select(field => (field.Name, Render(field.Type)))]);
+        var owner = CheckOwnerEmitter.OfRecord(
+            registry.Session, name, registry.Session.Declared<Hir.BoundRecordDecl>(name).Checks,
+            [.. fields.Select(field => (field.Name, Render(field.Type)))]);
         var (singleFieldChecks, crossFieldChecks) = ClassifyChecks(owner.Checks);
 
         var tpDecl = GenericParameterEmission.TypeParameterList(typeParams, genericParameterNames);
@@ -194,7 +197,7 @@ public static class ParserEmitter
                 foreach (var check in fchecks)
                 {
                     var condition = owner.Condition(check);
-                    var failure = CheckFailureDescriptor.Of(check.Written, null, fieldTypes[field.Name], allowInference: true);
+                    var failure = CheckFailureDescriptor.Of(check.Declared.Written, null, fieldTypes[field.Name], allowInference: true);
                     var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
                     sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", field.Name)}, {Quote(failure.Code)}{message}));");
                 }
@@ -204,7 +207,7 @@ public static class ParserEmitter
         {
             var gate = check.Reads.Count == 0 ? "true" : string.Join(" && ", check.Reads.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
             var condition = owner.Condition(check);
-            var failure = CheckFailureDescriptor.Of(check.Written, null, null, allowInference: false);
+            var failure = CheckFailureDescriptor.Of(check.Declared.Written, null, null, allowInference: false);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }

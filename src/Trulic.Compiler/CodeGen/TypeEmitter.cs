@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
@@ -10,7 +11,7 @@ namespace Trulic.Compiler.CodeGen;
 /// alias's <see cref="CoreTypeAlias"/> through a <see cref="CheckOwnerEmitter"/>.</summary>
 public static class TypeEmitter
 {
-    internal static IEnumerable<string> EmittedMemberNames(TypeAliasDecl decl) =>
+    internal static IEnumerable<string> EmittedMemberNames(BoundTypeAliasDecl decl) =>
         ReservedMemberNames.AliasReservedNames.Concat(ReservedMemberNames.RejectionMemberNames(decl.Name, decl.Checks));
 
     public static string Emit(
@@ -22,31 +23,33 @@ public static class TypeEmitter
         bool boxValue = false)
     {
         var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
-        return Emit(decl, parserRegistry, docCrefs, chainConversionTypes, rejectionIdentity, boxValue, session);
+        return Emit(session.Declared<BoundTypeAliasDecl>(decl.Name), parserRegistry, docCrefs, chainConversionTypes,
+            rejectionIdentity is null ? null : check => rejectionIdentity(check.Rejects.Syntax), boxValue, session);
     }
 
     internal static string Emit(
-        TypeAliasDecl decl,
+        BoundTypeAliasDecl decl,
         ParserEmitter.Registry? parserRegistry,
         IReadOnlyDictionary<string, string>? docCrefs,
         IReadOnlyList<string>? chainConversionTypes,
-        Func<AstNode, string?>? rejectionIdentity,
+        Func<BoundCheck, string?>? rejectionIdentity,
         bool boxValue,
         CodeGenSession session)
     {
         var writer = new IndentedCodeWriter();
-        var baseType = session.Common.ResolveType(decl.BaseType);
+        var baseType = session.Common.ResolveType(decl.Base);
         var name = decl.Name;
         var owner = CheckOwnerEmitter.OfAlias(session, decl, baseType);
 
-        writer.WriteRendered(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
+        writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
-        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
-        var converter = parsers is not null ? WireFormWriter.AliasConverter(decl, parserRegistry) : null;
+        // The boundary parsers and the wire form still read the written alias (#1651).
+        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl.Written, parserRegistry) : null;
+        var converter = parsers is not null ? WireFormWriter.AliasConverter(decl.Written, parserRegistry) : null;
         if (converter is { } wireForm)
             writer.WriteLine(wireForm.Attribute);
         var recheck = session.Expressions.EmitAliasRecheck(decl);
-        var stringHops = session.Expressions.StringAliasHops(decl.BaseType);
+        var stringHops = session.Expressions.StringAliasHops(decl.Base.Written);
         writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
             + (recheck.Length > 0 ? $", {ExpressionEmitSession.RecheckedInterface}" : "")
             + (stringHops is not null ? $", {EmittedTypeNames.IStringAlias}" : ""));
@@ -115,11 +118,11 @@ public static class TypeEmitter
         return writer.ToString();
     }
 
-    private static string FactoryOf(TypeAliasDecl decl) =>
-        decl.Checks.Count == 0 ? "Create" : "Checked";
+    private static string FactoryOf(BoundTypeAliasDecl decl) =>
+        decl.Checks.Length == 0 ? "Create" : "Checked";
 
-    internal static RejectionForm? NamedRejectionOf(CodeGenSession session, CheckClause check) =>
-        RejectionForms.Resolve(check.RejectsExpr) is { } form
+    internal static RejectionForm? NamedRejectionOf(CodeGenSession session, BoundCheck check) =>
+        check.RejectionForm is { } form
         && (form.Owner is null
             || session.Expressions.EmittingDomains is not { } index
             || RejectionForms.ErrorDomainFor(form.OwnerType!, index) is not null)
@@ -127,17 +130,17 @@ public static class TypeEmitter
             : null;
 
     internal static string RejectionValueOf(CodeGenSession session, CheckOwnerEmitter owner, OwnedCheck check, string name) =>
-        check.Written.RejectsExpr is not ConstructExpr && RejectionForms.Resolve(check.Written.RejectsExpr) is { Owner: null } form
+        check.Declared.InlineVariant is { } variant
             ? $"{(session.Common.MemberHides(name) ? session.Expressions.QualifiedInEmittingModule(name) : name)}"
-              + $".{CSharpSpelling.EscapeCSharpIdentifier(form.Variant)}"
-            : session.Expressions.OwnedAliasRejectionWithMessage(check.Written.RejectsExpr) ?? owner.Rejection(check);
+              + $".{CSharpSpelling.EscapeCSharpIdentifier(variant)}"
+            : session.Expressions.OwnedAliasRejectionWithMessage(check.Declared.Rejects.Syntax) ?? owner.Rejection(check);
 
     private static string? WriteRejectionTypes(CodeGenSession session, IndentedCodeWriter writer, CheckOwnerEmitter owner)
     {
         if (owner.Checks.Count == 0)
             return null;
 
-        var checks = owner.Checks.Select(check => check.Written).ToList();
+        var checks = owner.Checks.Select(check => check.Declared).ToList();
         WriteInlineRejections(writer, owner.Name, checks);
         return WriteCreateRejection(session, writer, owner.Name, checks);
     }
@@ -147,7 +150,7 @@ public static class TypeEmitter
 
     /// <summary>Writes the union of the rejections <paramref name="checks"/> name when they name more than one owner,
     /// and returns the error type <c>Create</c> returns.</summary>
-    internal static string WriteCreateRejection(CodeGenSession session, IndentedCodeWriter writer, string owner, IReadOnlyList<CheckClause> checks)
+    internal static string WriteCreateRejection(CodeGenSession session, IndentedCodeWriter writer, string owner, IReadOnlyList<BoundCheck> checks)
     {
         var ownKey = session.Expressions.WrittenOwnerTypeName(new RejectionForm(string.Empty, owner, null, null));
         var (named, unnamed) = AliasRejectionKinds.CreateRejectionOwners(ownKey, checks,
@@ -177,16 +180,16 @@ public static class TypeEmitter
     }
 
     /// <summary>Writes the rejection records the checks name inline, such as <c>rejects TooLong</c>.</summary>
-    internal static void WriteInlineRejections(IndentedCodeWriter writer, string owner, IReadOnlyList<CheckClause> checks)
+    internal static void WriteInlineRejections(IndentedCodeWriter writer, string owner, IReadOnlyList<BoundCheck> checks)
     {
-        if (ReservedMemberNames.InlineRejectionsOf(owner, checks) is not { } inline)
+        if (BoundChecks.InlineRejections(owner, [.. checks]) is not { } inline)
             return;
 
         var messages = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var check in checks)
-            if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+            if (check.RejectionForm is { Owner: null } form
                 && !messages.ContainsKey(form.Variant))
-                messages[form.Variant] = AliasRejectionKinds.MessageOf(check);
+                messages[form.Variant] = check.Message;
 
         var rejection = ReservedMemberNames.InlineRejectionType;
         writer.WriteLine($"/// <summary>The rejections {owner}'s checks name.</summary>");
@@ -231,14 +234,13 @@ public static class TypeEmitter
     }
 
     /// <summary>Normalizes the parameter <c>value</c> as the struct stores it, so the checks see that value.</summary>
-    private static void WriteValueNormalization(IndentedCodeWriter writer, TypeAliasDecl decl) =>
-        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(
-            [new ParamDecl("value", decl.BaseType, [], decl.Location)], writer.CurrentIndent));
+    private static void WriteValueNormalization(IndentedCodeWriter writer, BoundTypeAliasDecl decl) =>
+        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization([("value", decl.Base.Written)], writer.CurrentIndent));
 
     private static void WriteCreateMethod(
         CodeGenSession session,
         IndentedCodeWriter writer,
-        TypeAliasDecl decl,
+        BoundTypeAliasDecl decl,
         CheckOwnerEmitter owner,
         string baseType,
         string? createError)
@@ -274,10 +276,10 @@ public static class TypeEmitter
     private static void WriteCheckedMethod(
         CodeGenSession session,
         IndentedCodeWriter writer,
-        TypeAliasDecl decl,
+        BoundTypeAliasDecl decl,
         CheckOwnerEmitter owner,
         string baseType,
-        Func<AstNode, string?>? rejectionIdentity)
+        Func<BoundCheck, string?>? rejectionIdentity)
     {
         if (owner.Checks.Count == 0)
             return;
@@ -289,8 +291,8 @@ public static class TypeEmitter
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
             {
-                var failure = CheckFailureDescriptor.Of(
-                    check.Written, name, decl.BaseType, allowInference: true, rejectionIdentity);
+                var failure = check.Declared.Failure(
+                    name, decl.Base, allowInference: true, rejectionIdentity is null ? null : _ => rejectionIdentity(check.Declared));
                 var message = failure.Message is null
                     ? "null"
                     : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Message)}\"";
@@ -309,7 +311,7 @@ public static class TypeEmitter
                         writer.WriteLine($"new {EmittedTypeNames.ValidationError}(\"value\", \"{CSharpSpelling.EscapeStringLiteral(failure.Code)}\", {message}),");
                         writer.WriteLine($"\"{CSharpSpelling.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
                         writer.WriteLine($"$\"Value '{{value}}' is not a valid {name}{said}\",");
-                        writer.WriteRenderedLine($"rejection: {(RejectionForms.Resolve(check.Written.RejectsExpr) is null ? "null" : RejectionValueOf(session, owner, check, name))});");
+                        writer.WriteRenderedLine($"rejection: {(check.Declared.RejectionForm is null ? "null" : RejectionValueOf(session, owner, check, name))});");
                     }
                 }
             }
@@ -318,10 +320,10 @@ public static class TypeEmitter
         writer.WriteLine();
     }
 
-    private static void WriteValueMember(IndentedCodeWriter writer, TypeAliasDecl decl, string name, string baseType, bool boxValue)
+    private static void WriteValueMember(IndentedCodeWriter writer, BoundTypeAliasDecl decl, string name, string baseType, bool boxValue)
     {
-        var normalized = CommonEmitter.NormalizeInstantExpr(decl.BaseType, "value") ?? "value";
-        var checkedValue = decl.Checks.Count == 0
+        var normalized = CommonEmitter.NormalizeInstantExpr(decl.Base.Written, "value") ?? "value";
+        var checkedValue = decl.Checks.Length == 0
             ? normalized
             : "Checked(value).__value";
 
@@ -363,7 +365,7 @@ public static class TypeEmitter
         writer.WriteLine();
     }
 
-    private static void WriteValidateMethod(IndentedCodeWriter writer, TypeAliasDecl decl, CheckOwnerEmitter owner, string baseType)
+    private static void WriteValidateMethod(IndentedCodeWriter writer, BoundTypeAliasDecl decl, CheckOwnerEmitter owner, string baseType)
     {
         writer.WriteLine($"[{EmittedTypeNames.TrulicAliasValidatorAttribute}]");
         using (writer.Block($"public static bool Validate({baseType} value)"))

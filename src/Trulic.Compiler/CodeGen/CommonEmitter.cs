@@ -76,12 +76,12 @@ public static class CommonEmitter
         sb.AppendLine();
     }
 
-    internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent)
+    internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<string> fields, string indent)
     {
         var pair = $"{EmittedFrameworkTypeNames.KeyValuePair}<string, object?>";
         var payload = fields.Count == 0
             ? $"{EmittedFrameworkTypeNames.Array}.Empty<{pair}>()"
-            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f.Name}\", this.{f.Name})"))} }}";
+            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f}\", this.{f})"))} }}";
         sb.AppendLine($"{indent}{EmittedFrameworkTypeNames.IReadOnlyList}<{pair}> {EmittedTypeNames.IDeclaredVariant}.Payload => {payload};");
     }
 
@@ -142,6 +142,20 @@ public static class CommonEmitter
         }
     }
 
+    /// <summary>Writes the instant normalization of each typed field, as <see cref="EmitInstantNormalization(StringBuilder,
+    /// IReadOnlyList{FieldDecl}, string, Func{string, bool}?, Func{FieldDecl, string}?)"/> writes a written one.</summary>
+    internal static void EmitInstantNormalization(
+        StringBuilder sb, IReadOnlyList<Hir.BoundField> fields, string indent = "    ", Func<string, bool>? hides = null,
+        Func<Hir.BoundField, string>? attributes = null)
+    {
+        var written = fields.Select(field => field.Written).ToList();
+        EmitInstantNormalization(sb, written, indent, hides,
+            attributes is null ? null : field => attributes(fields[written.FindIndex(each => ReferenceEquals(each, field))]));
+    }
+
+    internal static string PositionalPropertyAttributes(Hir.BoundField field, Func<Hir.BoundField, string> attributes) =>
+        NormalizeInstantExpr(field.Type.Written, field.Name) is null ? attributes(field) : "";
+
     public static string PositionalPropertyAttributes(FieldDecl field, Func<FieldDecl, string> attributes)
     {
         if (field is null) throw new ArgumentNullException(nameof(field));
@@ -153,7 +167,14 @@ public static class CommonEmitter
         IReadOnlyList<ParamDecl> parameters, string indent)
     {
         if (parameters is null) throw new ArgumentNullException(nameof(parameters));
+        return EmitInstantParameterNormalization([.. parameters.Select(parameter => (parameter.Name, parameter.Type))], indent);
+    }
 
+    /// <summary>Normalizes each instant among <paramref name="parameters"/>, each a name and the type it is written
+    /// with.</summary>
+    internal static string EmitInstantParameterNormalization(
+        IReadOnlyList<(string Name, TypeRef Type)> parameters, string indent)
+    {
         var sb = new StringBuilder();
         foreach (var parameter in parameters)
         {
