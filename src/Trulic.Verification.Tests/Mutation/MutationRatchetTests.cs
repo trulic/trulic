@@ -304,7 +304,7 @@ public sealed class MutationRatchetTests
     {
         var module = Parse(Source);
         MutationVariant V(string target, string original, string replacement) =>
-            new(module, target, MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(1, 1), null, original, replacement);
+            new(module, target, MutationOp.RelationalSwap, new Trulic.Compiler.Syntax.SourceLocation(1, 1), null, original, replacement);
         var variants = new[]
         {
             V("M.F", ">", ">="),

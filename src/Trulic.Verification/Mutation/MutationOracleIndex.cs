@@ -11,6 +11,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Internal;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 

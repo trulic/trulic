@@ -1,6 +1,7 @@
+using Trulic.Compiler.Ast;
 using Policy = Trulic.Compiler.Analysis.VisibilityPolicy;
 
-namespace Trulic.Compiler.Ast;
+namespace Trulic.Compiler.Syntax;
 
 public enum Visibility
 {

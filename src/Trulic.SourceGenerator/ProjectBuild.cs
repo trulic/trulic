@@ -10,6 +10,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 using ConfigEntry = (Trulic.Compiler.Config.TrulicProjectConfig? Config, System.Collections.Generic.IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics, string Path, Microsoft.CodeAnalysis.Text.SourceText? Text);

@@ -1,5 +1,3 @@
-using Trulic.Compiler.Ast;
-
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal abstract record Conversion

@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CodeGen;
 

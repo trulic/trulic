@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;

@@ -214,7 +214,7 @@ public class SuggestedRowQuickFixTests
         workspace.OpenDocument(Uri, Source);
         var finding = new Trulic.Compiler.Diagnostics.Diagnostic(
             DiagnosticCodes.UntakenOutcome, Suggesting, Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-            new Trulic.Compiler.Ast.SourceLocation(8, 16))
+            new Trulic.Compiler.Syntax.SourceLocation(8, 16))
         {
             SuggestedRow = new Trulic.Compiler.Diagnostics.SuggestedVerifyRow("Sign", "(-1000) == ___")
             {

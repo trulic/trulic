@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
 using Policy = Trulic.Verification.MutationPolicy;
 

@@ -7,6 +7,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Runtime;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification.Mutation;

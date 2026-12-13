@@ -1,6 +1,7 @@
 using System.IO;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Tests.Syntax;
 
@@ -51,7 +52,7 @@ public class FormatterCommentTests
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
         Assert.Contains("'nonneg'", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal(new Ast.SourceLocation(4, 22), diagnostic.Location);
+        Assert.Equal(new SourceLocation(4, 22), diagnostic.Location);
     }
 
     [Fact]

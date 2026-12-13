@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -490,7 +491,7 @@ internal sealed partial class ExpressionEmitSession
         var values = new HashSet<string>(StringComparer.Ordinal);
         foreach (var branch in live)
         {
-            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: Ast.LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null })
+            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null })
                 return false;
             values.Add(value.ToLowerInvariant());
         }

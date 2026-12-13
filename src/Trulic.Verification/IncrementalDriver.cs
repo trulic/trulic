@@ -12,6 +12,7 @@ using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;

@@ -105,7 +105,7 @@ public class GuardCapabilityAnalyzerTests
         Assert.Equal(2, errors.Count);
         Assert.All(errors, error => Assert.Contains("Collation", error.Message));
         Assert.Equal(
-            [new Ast.SourceLocation(5, 12), new Ast.SourceLocation(5, 25)],
+            [new SourceLocation(5, 12), new SourceLocation(5, 25)],
             errors.Select(error => error.Location).ToList());
     }
 

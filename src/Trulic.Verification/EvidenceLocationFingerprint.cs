@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification;
 

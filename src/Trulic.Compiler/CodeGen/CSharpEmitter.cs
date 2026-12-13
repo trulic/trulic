@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CodeGen;
 

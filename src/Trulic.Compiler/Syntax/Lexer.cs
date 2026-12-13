@@ -1,6 +1,5 @@
 using System.Linq;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;

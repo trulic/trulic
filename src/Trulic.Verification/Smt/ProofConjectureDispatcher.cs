@@ -7,6 +7,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.VerificationPolicy;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 using RuntimeClaimKind = Trulic.Runtime.Internal.Verification.ClaimKind;
 
 namespace Trulic.Verification.Smt;

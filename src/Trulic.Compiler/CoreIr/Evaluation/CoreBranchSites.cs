@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CoreIr.Evaluation;
 

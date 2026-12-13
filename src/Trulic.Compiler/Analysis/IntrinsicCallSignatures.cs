@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Policy = Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 namespace Trulic.Compiler.Analysis;

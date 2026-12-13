@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CoreIr.Evaluation;
 

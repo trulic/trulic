@@ -156,7 +156,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var line = Array.FindIndex(lines, l => l.Contains("n >= 0", StringComparison.Ordinal)) + 1;
         var column = lines[line - 1].IndexOf("n >= 0", StringComparison.Ordinal) + 1;
         Assert.Equal((line, column), (finding.Diagnostic.Location.Line, finding.Diagnostic.Location.Column));
-        Assert.Equal(new Compiler.Ast.SourceLocation(line, column + 6), finding.End);
+        Assert.Equal(new Compiler.Syntax.SourceLocation(line, column + 6), finding.End);
         Assert.Equal($"Pick: condition of the `if` on line {line} is always true here: "
             + $"the condition on line {line} leaves no input that makes it false. Make this `if` unconditional.", finding.Diagnostic.Message);
     }
@@ -675,7 +675,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     {
         var module = Compiler.Syntax.TrulicParser.Parse(source);
         var lines = source.Replace("\r\n", "\n").Split('\n');
-        string Text(Compiler.Ast.SourceLocation from, Compiler.Ast.SourceLocation? to)
+        string Text(Compiler.Syntax.SourceLocation from, Compiler.Syntax.SourceLocation? to)
         {
             if (to is null) return "(no end)";
             var covered = new System.Collections.Generic.List<string>();

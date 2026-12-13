@@ -7,6 +7,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Verification.Coverage;
