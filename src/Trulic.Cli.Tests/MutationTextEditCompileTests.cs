@@ -5,8 +5,9 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>A mutation variant is an edit of the module's text (ADR 0051). The build measures it as it measured the
-/// Ast rewrite it replaced: an edit next to a comment keeps the comment a comment, and the variant's text is not held
-/// to the rules the parser applies to code an author wrote.</summary>
+/// Ast rewrite it replaced: an edit next to a comment keeps the comment a comment and itself, an operand moved to a
+/// receiver reads as that operand, and the variant's text is not held to the rules the parser applies to code an
+/// author wrote.</summary>
 [Collection("CliConsole")]
 public sealed class MutationTextEditCompileTests : IDisposable
 {
@@ -40,6 +41,61 @@ public sealed class MutationTextEditCompileTests : IDisposable
 
         var swap = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "* -> /");
         Assert.Equal("DistinguishedByRowFailure", swap["Verdict"]!.GetValue<string>());
+    }
+
+    // A `/` written against a block comment that runs over a line end would start a line comment that ends there:
+    // the build would refuse the variant's text, as it did before the operator was checked to lex as itself.
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void An_operator_swap_before_a_block_comment_over_two_lines_is_measured(string lineEnd)
+    {
+        var variants = Measure(string.Join(lineEnd,
+            "module Probe.CommentedScale",
+            "pure Scale(x: Decimal): Rational",
+            "  verify \"scale\" {",
+            "    (1.0) == 2.0",
+            "    (3.0) == 6.0",
+            "  }",
+            "{",
+            "  return x*/* outer",
+            "/* end */2.0;",
+            "}"));
+
+        var swap = Assert.Single(variants);
+        Assert.Equal("* -> /", swap["Edit"]!.GetValue<string>());
+        Assert.Equal("DistinguishedByRowFailure", swap["Verdict"]!.GetValue<string>());
+    }
+
+    // `Ready.Choose(a)` written bare would call `Choose` of a type named `Ready`, which analysis refuses and records
+    // as distinguished with no row; the variant is `(Ready).Choose(a)`, which the row tells apart.
+    [Fact]
+    public void A_case_name_moved_to_the_receiver_is_measured_as_a_call_on_the_case()
+    {
+        var variants = Measure("""
+            module Probe.Transposed
+
+            enum Status { Ready, Pending }
+
+            pure Choose(a: Status, b: Status): Status
+              verify "choose" {
+                (Ready, Pending) == Ready
+              }
+            {
+              return a;
+            }
+
+            pure WithReady(a: Status): Status
+              verify "with ready" {
+                (Pending) == Pending
+              }
+            {
+              return a.Choose(Ready);
+            }
+            """);
+
+        var transposition = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "a.Choose(Ready) -> Ready.Choose(a)");
+        Assert.Equal("DistinguishedByRowFailure", transposition["Verdict"]!.GetValue<string>());
     }
 
     [Fact]

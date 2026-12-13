@@ -17,17 +17,24 @@ namespace Trulic.Compiler.Analysis.Mutation;
 /// <see cref="SourceModule"/> that the build analyzes as it analyzes any module (#1651).</remarks>
 internal sealed class MutationTextEdit
 {
-    private readonly Lazy<IReadOnlyList<TextChange>> _changes;
+    private readonly MutationSource _source;
+    private readonly IReadOnlyList<TextChange> _written;
+    private readonly Lazy<Resolved> _resolved;
 
+    /// <param name="intended">Each node the changes replace, with the node the operator means in its place: the Ast
+    /// its label spells. The new parse must read so (<see cref="Apply"/>).</param>
     internal MutationTextEdit(
         MutationSource source, ModuleDecl module, AstNode declaration, MutationEditedPart part,
-        IReadOnlyList<TextChange> changes)
+        IReadOnlyList<TextChange> changes, IReadOnlyList<(AstNode Target, AstNode Intended)> intended)
     {
+        _source = source;
+        _written = changes;
         Source = source.Source;
         Module = module;
         Declaration = declaration;
         Part = part;
-        _changes = new Lazy<IReadOnlyList<TextChange>>(() => source.Separated(changes));
+        Intended = intended;
+        _resolved = new Lazy<Resolved>(Resolve, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>The text the changes refer to.</summary>
@@ -41,39 +48,88 @@ internal sealed class MutationTextEdit
 
     public MutationEditedPart Part { get; }
 
-    /// <summary>The changes the operator wrote, with a space where one would join the text beside it
-    /// (<see cref="MutationSource.Separate"/>); worked out on the first read, as the variant's module is.</summary>
-    public IReadOnlyList<TextChange> Changes => _changes.Value;
+    /// <summary>Each node the changes replace, and the node the operator means in its place.</summary>
+    public IReadOnlyList<(AstNode Target, AstNode Intended)> Intended { get; }
+
+    /// <summary>The changes the edit makes: the operator's, with a space where one would join the text beside it
+    /// (<see cref="MutationSource.Separate"/>), and in parentheses where the new parse needs them to read as
+    /// <see cref="Intended"/>. Worked out on the first read, as the variant's module is.</summary>
+    public IReadOnlyList<TextChange> Changes => _resolved.Value.Changes;
 
     /// <summary>The edited text.</summary>
-    public string Text => TextChange.Apply(Source.Text, Changes);
+    public string Text => _resolved.Value.Text;
 
-    /// <summary>The variant module. Throws when the edited text does not parse or holds no declaration where
-    /// <see cref="Declaration"/> starts: the generator writes only edits that keep the module valid.</summary>
+    /// <summary>The variant module. Throws when the edited text does not parse, holds no declaration where
+    /// <see cref="Declaration"/> starts, or reads as another program than <see cref="Intended"/>: a variant is
+    /// measured as the program its label names, or not at all.</summary>
     public ModuleDecl Apply()
     {
-        var grafted = Part.Graft(Declaration, ParseDeclaration(), this);
+        var resolved = _resolved.Value;
+        var grafted = Part.Graft(Declaration, resolved.Declaration, this);
         var declarations = new List<AstNode>(Module.Declarations.Count);
         foreach (var declaration in Module.Declarations)
             declarations.Add(ReferenceEquals(declaration, Declaration) ? grafted : declaration);
         return Module with { Declarations = declarations };
     }
 
+    private sealed record Resolved(IReadOnlyList<TextChange> Changes, string Text, AstNode Declaration);
+
+    // The operator's changes, spaced; failing that, with each change that writes a whole value in parentheses. The
+    // first whose parse reads as intended is the edit.
+    private Resolved Resolve()
+    {
+        var written = DeclarationAt(Source.Module)
+            ?? throw new InvalidOperationException($"The mutated declaration of {Module.Name} is not in the parse of its text.");
+        var parenthesized = _source.Parenthesized(_written);
+        var candidates = parenthesized.SequenceEqual(_written) ? new[] { _written } : new[] { _written, parenthesized };
+        string? first = null;
+        foreach (var candidate in candidates)
+        {
+            var changes = _source.Separated(candidate);
+            var text = TextChange.Apply(Source.Text, changes);
+            var (declaration, failure) = TryParseDeclaration(text);
+            failure ??= Misread(written, declaration!);
+            if (failure is null)
+                return new Resolved(changes, text, declaration!);
+            first ??= failure;
+        }
+        throw new InvalidOperationException(
+            $"The mutation edit of {Module.Name} at {Declaration.Location.Line}:{Declaration.Location.Column} {first}.");
+    }
+
+    // Where the new parse reads otherwise than intended, or null.
+    private string? Misread(AstNode written, AstNode edited)
+    {
+        var counterparts = new Dictionary<AstNode, AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        foreach (var (node, copy) in AstClone.Correspondence(written, edited))
+            counterparts[node] = copy;
+        foreach (var (target, intended) in Intended)
+        {
+            if (!counterparts.TryGetValue(target, out var counterpart))
+                return $"loses the place of the edited {target.GetType().Name}";
+            if (AstShape.Difference(intended, counterpart) is { } difference)
+                return $"reads as another program: {difference}";
+        }
+        return null;
+    }
+
     /// <summary>The declaration where <see cref="Declaration"/> starts, from a new parse of the edited text. Each
     /// call parses again, so two calls give two trees that share no node.</summary>
     internal AstNode ParseDeclaration()
     {
-        var (parsed, diagnostics) = TrulicParser.TryParseByGrammar(Text);
+        var (declaration, failure) = TryParseDeclaration(Text);
+        return declaration ?? throw new InvalidOperationException(
+            $"The mutation edit of {Module.Name} at {Declaration.Location.Line}:{Declaration.Location.Column} {failure}.");
+    }
+
+    private (AstNode? Declaration, string? Failure) TryParseDeclaration(string text)
+    {
+        var (parsed, diagnostics) = TrulicParser.TryParseByGrammar(text);
         if (parsed is null)
-        {
-            var error = diagnostics.FirstOrDefault(d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-            throw new InvalidOperationException(
-                $"The mutation edit of {Module.Name} at {Declaration.Location.Line}:{Declaration.Location.Column} "
-                + $"does not parse: {error?.Message}");
-        }
-        return DeclarationAt(parsed)
-            ?? throw new InvalidOperationException(
-                $"The mutation edit of {Module.Name} lost the declaration at {Declaration.Location.Line}:{Declaration.Location.Column}.");
+            return (null, $"does not parse: {diagnostics.FirstOrDefault(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)?.Message}");
+        return DeclarationAt(parsed) is { } declaration
+            ? (declaration, null)
+            : (null, "loses the declaration");
     }
 
     /// <summary>The declaration of <paramref name="module"/> of the kind of <see cref="Declaration"/> that starts
@@ -182,10 +238,12 @@ internal sealed class MutationSource
 {
     private readonly Lazy<AstSyntaxMap> _map;
     private readonly Lazy<IReadOnlyList<Token>> _tokens;
+    private readonly Lazy<HashSet<SourceSpan>> _values;
 
     public MutationSource(SourceModule source)
     {
         Source = source;
+        _values = new Lazy<HashSet<SourceSpan>>(() => Values(source.Tree));
         _map = new Lazy<AstSyntaxMap>(() => AstSyntaxMap.Build(source.Module, source.Tree));
         _tokens = new Lazy<IReadOnlyList<Token>>(() => Lexer.Tokenize(source.Text).Tokens);
     }
@@ -211,17 +269,52 @@ internal sealed class MutationSource
     public IReadOnlyList<TextChange> Separated(IReadOnlyList<TextChange> changes) =>
         Separate(Source.Text, _tokens.Value, changes);
 
+    /// <summary><paramref name="changes"/> with each change that writes a whole value, in place of a value written
+    /// in the text, in parentheses: the fix for a value that reads otherwise in its new place.</summary>
+    public IReadOnlyList<TextChange> Parenthesized(IReadOnlyList<TextChange> changes) =>
+        [.. changes.Select(change =>
+            _values.Value.Contains(change.Span) && change.NewText.Trim() is { Length: > 0 } written
+                && !(written.StartsWith("(", StringComparison.Ordinal) && written.EndsWith(")", StringComparison.Ordinal) && Encloses(written))
+                ? change with { NewText = $"({written})" }
+                : change)];
+
+    // The spans of the values written in the text.
+    private static HashSet<SourceSpan> Values(SyntaxTree tree)
+    {
+        var values = new HashSet<SourceSpan>();
+        foreach (var node in tree.Root.DescendantNodesAndSelf())
+            if (SyntaxViews.IsValue(node.Kind))
+                values.Add(node.Span);
+        return values;
+    }
+
+    // `(a) + (b)` starts and ends with a parenthesis that do not pair.
+    private static bool Encloses(string written)
+    {
+        var depth = 0;
+        for (var i = 0; i < written.Length; i++)
+        {
+            depth += written[i] == '(' ? 1 : written[i] == ')' ? -1 : 0;
+            if (depth == 0 && i < written.Length - 1)
+                return false;
+        }
+        return true;
+    }
+
     /// <summary><paramref name="changes"/> of <paramref name="text"/>, lexed as <paramref name="tokens"/>, with a
     /// space on each side where the new text would lex into other tokens with the text beside it: <c>/</c> before
     /// <c>/* … */</c> would open a line comment, <c>&lt;</c> before <c>=</c> would read as <c>&lt;=</c>, a digit
     /// before <c>.1</c> as one number, a name before a name as one name. The edited text is lexed whole, since how a
     /// token lexes can depend on the one before it: each of its tokens must lie in the new text of a change or
-    /// outside every change, and the tokens outside must be the original's, in their places. A side that breaks this
+    /// outside every change, the tokens outside must be the original's, in their places, and the tokens in a change
+    /// must be the ones its new text lexes to alone, so a comment cannot take the new text in. A side that breaks this
     /// gets a space; if a change still joins its neighbours, every change gets a space on both sides. A space never
     /// joins two tokens.</summary>
     internal static IReadOnlyList<TextChange> Separate(string text, IReadOnlyList<Token> tokens, IReadOnlyList<TextChange> changes)
     {
-        var attempt = changes.OrderBy(change => change.Span.Start).ToList();
+        // In the order TextChange.Apply writes them: an insertion at an offset before a replacement that starts there,
+        // as the `)` that closes an operand goes before the operator written right after it.
+        var attempt = changes.OrderBy(change => change.Span.Start).ThenBy(change => change.Span.Length == 0 ? 0 : 1).ToList();
         for (var round = 0; round < 3; round++)
         {
             var joined = Joined(text, tokens, attempt);
@@ -274,6 +367,8 @@ internal sealed class MutationSource
                     || change.Span.Length == 0 && token.Start < change.Span.Start && token.End > change.Span.Start))
                 expected[Moved(token.Start)] = token;
 
+        // The tokens each change's new text lexes to in the edited text.
+        var own = spans.Select(_ => new List<Token>()).ToList();
         foreach (var token in Lexer.Tokenize(TextChange.Apply(text, changes)).Tokens.Where(Counts))
         {
             var inside = false;
@@ -282,7 +377,11 @@ internal sealed class MutationSource
                 var (start, end) = spans[k];
                 if (token.Start < start && token.End > start) joined.Add((k, false));
                 if (token.Start < end && token.End > end) joined.Add((k, true));
-                if (token.Start >= start && token.End <= end && end > start) inside = true;
+                if (token.Start >= start && token.End <= end && end > start)
+                {
+                    inside = true;
+                    own[k].Add(token);
+                }
             }
             if (inside)
                 continue;
@@ -294,6 +393,19 @@ internal sealed class MutationSource
         // An original token that is gone: the text before it took it in, as `/` takes a comment's `/*` into `//`.
         foreach (var gone in expected.Keys)
             joined.Add(SideBefore(gone));
+        // A change's new text lexes in place to the tokens it lexes to alone: a `/` before a block comment that runs
+        // over a line end turns into a line comment that ends at that line end, leaving every other token in place
+        // and itself gone. No side was found then, so both get a space; a later round spaces both sides anyway.
+        for (var k = 0; k < changes.Count; k++)
+        {
+            var alone = Lexer.Tokenize(changes[k].NewText).Tokens.Where(Counts).Select(t => (t.Kind, t.Value));
+            if (!own[k].Select(t => (t.Kind, t.Value)).SequenceEqual(alone)
+                && !joined.Contains((k, false)) && !joined.Contains((k, true)))
+            {
+                joined.Add((k, false));
+                joined.Add((k, true));
+            }
+        }
         return joined;
     }
 
@@ -426,13 +538,26 @@ internal sealed class MutationSource
 
     /// <summary>The edit that writes <paramref name="first"/> and <paramref name="second"/>, as written, each in the
     /// other's place. With <paramref name="firstIsReceiver"/>, the second goes to the place of the receiver of a member
-    /// access, in parentheses where it would not bind there.</summary>
-    public IReadOnlyList<TextChange>? Swap(AstNode first, AstNode second, bool firstIsReceiver = false)
+    /// access (<see cref="Receiver"/>); <paramref name="plainName"/> says it is the name of a parameter or local.</summary>
+    public IReadOnlyList<TextChange>? Swap(AstNode first, AstNode second, bool firstIsReceiver = false, bool plainName = false)
     {
         if (Written(first) is not { } a || Written(second) is not { } b || a.Span.End > b.Span.Start)
             return null;
-        return [new TextChange(a.Span, firstIsReceiver ? Postfix(b, member: true) : Text(b)), new TextChange(b.Span, Text(a))];
+        return [new TextChange(a.Span, firstIsReceiver ? Receiver(b, plainName) : Text(b)), new TextChange(b.Span, Text(a))];
     }
+
+    /// <summary>The text of <paramref name="node"/> moved to the place of a receiver, before a <c>.Member</c>: in
+    /// parentheses unless it is a member access, a call, an index or already in parentheses, or, with
+    /// <paramref name="plainName"/>, the name of a parameter or local. Any other name may read as the head of a
+    /// dotted name there: <c>Ready.Choose(a)</c> calls <c>Choose</c> of <c>Ready</c>, where <c>(Ready).Choose(a)</c>
+    /// calls it on the case. A dotted name, a number, a unary or a binary operation would take the member into
+    /// itself.</summary>
+    public string Receiver(SyntaxNode node, bool plainName) =>
+        node.Kind is SyntaxKind.MemberAccessExpression or SyntaxKind.CallExpression or SyntaxKind.IndexExpression
+            or SyntaxKind.ParenthesizedExpression
+        || plainName && node.Kind == SyntaxKind.NameExpression
+            ? Text(node)
+            : $"({Text(node)})";
 
     private static SyntaxToken? LastName(SyntaxNode node) => node.Kind switch
     {
