@@ -6,7 +6,7 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 
 ## 1. Tooling Stack
 
-1. **Frontend (Parsing)**: A hand-written recursive-descent parser with error recovery parses `.trulic` files into a custom AST, reporting every independent syntax error with construct-aware messages and fix-it suggestions.
+1. **Frontend (Parsing)**: A hand-written recursive-descent parser with error recovery parses `.trulic` files into a custom AST, reporting every independent syntax error with construct-aware messages and fix-it suggestions. The same parse records a lossless concrete syntax tree (`src/Trulic.Compiler/Syntax/Tree/`): every token keeps its exact text and owns the comments, whitespace and blank lines around it, so the tree prints back the source byte for byte, also after a parse error. Expressions, statements and patterns are distinct node kinds there, and so are doc comments and rationale blocks. [ADR-0051](adr/0051-lossless-concrete-syntax-tree.md) records the decision.
 2. **Middleend (Analysis & Verification)**:
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
    - **Cyclomatic Complexity**: Strict McCabe over the Trulic AST (`CyclomaticComplexity.Of`). It measures paths; the outcome obligation (TRULIC3005), judged after the rows run, decides which rows a function needs.

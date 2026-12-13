@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax.Parsing;
 
@@ -30,11 +31,17 @@ public sealed partial class Parser
 
     private int _lastErrorPos = -1;
 
-    private Parser(IReadOnlyList<Token> tokens)
+    /// <summary>Records the lossless tree while the parser builds the AST; null when the parser has no
+    /// source text to take trivia from.</summary>
+    private readonly SyntaxTreeBuilder? _cst;
+
+    private Parser(IReadOnlyList<Token> tokens, bool buildTree = false)
     {
         _tokens = tokens.Count > 0
             ? tokens
             : [new Token(TokenKind.Eof, string.Empty, 0, 0, 0, 0)];
+        if (buildTree)
+            _cst = new SyntaxTreeBuilder();
     }
 
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) ParseModule(
@@ -42,16 +49,51 @@ public sealed partial class Parser
     {
         if (tokens == null) throw new ArgumentNullException(nameof(tokens));
         var parser = new Parser(tokens);
-        ModuleDecl? module;
+        return (parser.ParseModuleOrNull(), parser._diagnostics);
+    }
+
+    /// <summary>The module of <paramref name="tokens"/>, lexed from <paramref name="source"/>, with the
+    /// lossless tree of the same parse.</summary>
+    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
+        IReadOnlyList<Token> tokens, string source)
+    {
+        var parser = new Parser(tokens, buildTree: true);
+        var cst = parser._cst!;
+        cst.Open(SyntaxKind.SourceFile);
+        var module = parser.ParseModuleOrNull();
+        cst.CloseTo(1);
+        if (parser._pos < parser._tokens.Count - 1)
+        {
+            cst.Open(SyntaxKind.Error);
+            while (parser._pos < parser._tokens.Count - 1)
+                parser.Advance();
+            cst.Close();
+        }
+        cst.Token(parser._tokens.Count - 1);
+        cst.Close();
+        GreenNode tree;
         try
         {
-            module = parser.ParseModuleRoot();
+            tree = cst.Build(parser._tokens, source);
+        }
+        catch (InvalidOperationException)
+        {
+            // A recording defect must not fail the parse; the flat tree still spells the source.
+            tree = new SyntaxTreeBuilder().Build(parser._tokens, source);
+        }
+        return (module, parser._diagnostics, tree);
+    }
+
+    private ModuleDecl? ParseModuleOrNull()
+    {
+        try
+        {
+            return ParseModuleRoot();
         }
         catch (ParseFailureException)
         {
-            module = null;
+            return null;
         }
-        return (module, parser._diagnostics);
     }
 
     public static AstNode ParseExpression(IReadOnlyList<Token> tokens) =>
@@ -131,8 +173,81 @@ public sealed partial class Parser
     {
         var token = _tokens[_pos];
         if (_pos < _tokens.Count - 1)
+        {
+            _cst?.Token(_pos);
             _pos++;
+        }
         return token;
+    }
+
+    /// <summary>Opens a node of the lossless tree; disposing the scope closes it, and every node opened
+    /// inside it, so a parse failure unwinding through a production still leaves the tree balanced.</summary>
+    private NodeScope Node(SyntaxKind kind)
+    {
+        _cst?.Open(kind);
+        return new NodeScope(_cst);
+    }
+
+    /// <summary><paramref name="expression"/>, or its pattern counterpart inside a match arm, a table row, or
+    /// a transition's source or fact head.</summary>
+    private SyntaxKind ExprOrPattern(SyntaxKind expression) =>
+        _armPatternDepth == 0 ? expression : expression switch
+        {
+            SyntaxKind.LiteralExpression => SyntaxKind.LiteralPattern,
+            SyntaxKind.NameExpression => SyntaxKind.CasePattern,
+            SyntaxKind.QualifiedNameExpression => SyntaxKind.CasePattern,
+            SyntaxKind.CallExpression => SyntaxKind.CasePayloadPattern,
+            SyntaxKind.ConstructExpression => SyntaxKind.RecordPattern,
+            SyntaxKind.BareConstructExpression => SyntaxKind.RecordPattern,
+            SyntaxKind.FieldAssignment => SyntaxKind.FieldPattern,
+            SyntaxKind.SomeExpression => SyntaxKind.SomePattern,
+            SyntaxKind.NoneExpression => SyntaxKind.NonePattern,
+            SyntaxKind.BinaryExpression => SyntaxKind.BinaryPattern,
+            SyntaxKind.UnaryExpression => SyntaxKind.UnaryPattern,
+            SyntaxKind.ParenthesizedExpression => SyntaxKind.ParenthesizedPattern,
+            SyntaxKind.ListExpression => SyntaxKind.ListPattern,
+            SyntaxKind.MemberAccessExpression => SyntaxKind.MemberAccessPattern,
+            _ => expression,
+        };
+
+    private int Checkpoint() => _cst?.Checkpoint() ?? 0;
+
+    private void OpenAt(int checkpoint, SyntaxKind kind) => _cst?.OpenAt(checkpoint, kind);
+
+    private void CloseNode() => _cst?.Close();
+
+    private int TreeDepth => _cst?.Depth ?? 0;
+
+    private (int Pos, SyntaxTreeBuilder.State Tree) Mark() => (_pos, _cst?.Save() ?? default);
+
+    private void Reset((int Pos, SyntaxTreeBuilder.State Tree) mark)
+    {
+        _pos = mark.Pos;
+        _cst?.Restore(mark.Tree);
+    }
+
+    /// <summary>Runs a recovery loop's resynchronization inside an <see cref="SyntaxKind.Error"/> node, after
+    /// closing the nodes the failed production left open.</summary>
+    private void Recover(int depth, int before, Action synchronize)
+    {
+        _cst?.CloseTo(depth);
+        using var error = Node(SyntaxKind.Error);
+        synchronize();
+        if (_pos == before)
+            Advance(); // guarantee progress
+    }
+
+    private readonly ref struct NodeScope(SyntaxTreeBuilder? builder)
+    {
+        private readonly int _depth = builder?.Depth ?? 0;
+
+        public void Retag(SyntaxKind kind)
+        {
+            if (builder is not null && builder.Depth == _depth)
+                builder.Retag(kind);
+        }
+
+        public void Dispose() => builder?.CloseTo(_depth - 1);
     }
 
     private bool Match(TokenKind kind)
@@ -248,7 +363,7 @@ public sealed partial class Parser
 
     private T? Speculate<T>(Func<T> production) where T : class
     {
-        var savedPos = _pos;
+        var mark = Mark();
         _speculationDepth++;
         try
         {
@@ -256,7 +371,7 @@ public sealed partial class Parser
         }
         catch (ParseFailureException)
         {
-            _pos = savedPos;
+            Reset(mark);
             return null;
         }
         finally

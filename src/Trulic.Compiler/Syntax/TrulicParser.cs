@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax;
 
@@ -45,6 +46,26 @@ public static class TrulicParser
         }
 
         return (hasErrors ? null : module, diagnostics, lexResult);
+    }
+
+    /// <summary>The lossless tree of <paramref name="source"/>, which exists for every input. The tokens
+    /// that recovery skips after a parse error go into an <see cref="SyntaxKind.Error"/> node. A recovery
+    /// that skips no token leaves no node. Its parse diagnostic is in <see cref="SyntaxTree.Diagnostics"/>
+    /// only when the source has no lexer error, because lexer errors replace parse diagnostics.</summary>
+    public static SyntaxTree ParseSyntaxTree(string source) => TryParseWithTree(source).Tree;
+
+    /// <summary>The module of <paramref name="source"/>, as <see cref="TryParse"/>, and the lossless tree of
+    /// the same parse.</summary>
+    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) TryParseWithTree(string source)
+    {
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        var lexResult = Lexer.Tokenize(source);
+        var (module, diagnostics, green) = Parsing.Parser.ParseModuleWithTree(lexResult.Tokens, source);
+        if (lexResult.Diagnostics.Count > 0)
+            return (null, lexResult.Diagnostics, new SyntaxTree(source, green, lexResult.Diagnostics));
+
+        var hasErrors = diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
+        return (hasErrors ? null : module, diagnostics, new SyntaxTree(source, green, diagnostics));
     }
 
     public static AstNode ParseExpression(string source) =>

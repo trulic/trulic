@@ -23,6 +23,7 @@ public static class Lexer
         while (pos < source.Length)
         {
             char c = source[pos];
+            int tokenStart = pos;
 
             // Skip spaces and tabs (not newlines)
             if (c == ' ' || c == '\t')
@@ -38,7 +39,7 @@ public static class Lexer
                 if (pos + 1 < source.Length && source[pos + 1] == '\n')
                     pos++;
                 pos++;
-                RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col);
+                RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col, tokenStart, pos);
                 line++;
                 col = 1;
                 continue;
@@ -47,7 +48,7 @@ public static class Lexer
             // Newline
             if (c == '\n')
             {
-                RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col);
+                RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col, tokenStart, tokenStart + 1);
                 pos++;
                 line++;
                 col = 1;
@@ -81,7 +82,7 @@ public static class Lexer
                         col++;
                     }
 
-                    tokens.Add(new Token(TokenKind.DocComment, sb.ToString(), line, startCol, line, col));
+                    tokens.Add(new Token(TokenKind.DocComment, sb.ToString(), line, startCol, line, col) { Start = tokenStart, End = pos });
                     continue;
                 }
 
@@ -160,7 +161,7 @@ public static class Lexer
                 }
 
                 // Plain slash operator
-                tokens.Add(new Token(TokenKind.Slash, "/", line, col, line, col + 1));
+                tokens.Add(new Token(TokenKind.Slash, "/", line, col, line, col + 1) { Start = tokenStart, End = tokenStart + 1 });
                 pos++;
                 col++;
                 continue;
@@ -254,7 +255,7 @@ public static class Lexer
                             + "use `\\n` for a line break",
                     });
                 }
-                tokens.Add(new Token(TokenKind.StringLiteral, TrulicString.Nfc(sb.ToString()), line, startCol, line, col));
+                tokens.Add(new Token(TokenKind.StringLiteral, TrulicString.Nfc(sb.ToString()), line, startCol, line, col) { Start = tokenStart, End = pos });
                 continue;
             }
 
@@ -286,7 +287,7 @@ public static class Lexer
                     {
                         if (!ValidDigitGroup(hexDigits))
                             diagnostics.Add(SeparatorDiagnostic(line, startCol));
-                        tokens.Add(new Token(TokenKind.HexLiteral, "0x" + hexDigits.Replace("_", ""), line, startCol, line, col));
+                        tokens.Add(new Token(TokenKind.HexLiteral, "0x" + hexDigits.Replace("_", ""), line, startCol, line, col) { Start = tokenStart, End = pos });
                     }
                     continue;
                 }
@@ -315,13 +316,13 @@ public static class Lexer
                         diagnostics.Add(SeparatorDiagnostic(line, startCol));
                     tokens.Add(new Token(TokenKind.DecimalLiteral,
                         intDigits.Replace("_", "") + "." + fracDigits.Replace("_", ""),
-                        line, startCol, line, col));
+                        line, startCol, line, col) { Start = tokenStart, End = pos });
                 }
                 else
                 {
                     if (!ValidDigitGroup(intDigits))
                         diagnostics.Add(SeparatorDiagnostic(line, startCol));
-                    tokens.Add(new Token(TokenKind.IntegerLiteral, intDigits.Replace("_", ""), line, startCol, line, col));
+                    tokens.Add(new Token(TokenKind.IntegerLiteral, intDigits.Replace("_", ""), line, startCol, line, col) { Start = tokenStart, End = pos });
                 }
                 continue;
             }
@@ -341,7 +342,7 @@ public static class Lexer
                 string fracDigits = source.Substring(fracStart, pos - fracStart);
                 if (!ValidDigitGroup(fracDigits))
                     diagnostics.Add(SeparatorDiagnostic(line, startCol));
-                tokens.Add(new Token(TokenKind.DecimalLiteral, "0." + fracDigits.Replace("_", ""), line, startCol, line, col));
+                tokens.Add(new Token(TokenKind.DecimalLiteral, "0." + fracDigits.Replace("_", ""), line, startCol, line, col) { Start = tokenStart, End = pos });
                 continue;
             }
 
@@ -370,24 +371,24 @@ public static class Lexer
                         Label = "double underscore is reserved",
                         Help = "use a single leading underscore (`_name`) or rename the binding",
                     });
-                    tokens.Add(new Token(TokenKind.Identifier, word, line, startCol, line, col));
+                    tokens.Add(new Token(TokenKind.Identifier, word, line, startCol, line, col) { Start = tokenStart, End = pos });
                     continue;
                 }
 
                 if (Token.Keywords.TryGetValue(word, out var keyword))
                 {
-                    tokens.Add(new Token(keyword, word, line, startCol, line, col));
+                    tokens.Add(new Token(keyword, word, line, startCol, line, col) { Start = tokenStart, End = pos });
 
                     if (keyword == TokenKind.Rationale)
                         TryLexRationaleBody(source, ref pos, ref line, ref col, tokens);
                 }
                 else if (char.IsUpper(word[0]))
                 {
-                    tokens.Add(new Token(TokenKind.TypeIdentifier, word, line, startCol, line, col));
+                    tokens.Add(new Token(TokenKind.TypeIdentifier, word, line, startCol, line, col) { Start = tokenStart, End = pos });
                 }
                 else
                 {
-                    tokens.Add(new Token(TokenKind.Identifier, word, line, startCol, line, col));
+                    tokens.Add(new Token(TokenKind.Identifier, word, line, startCol, line, col) { Start = tokenStart, End = pos });
                 }
                 continue;
             }
@@ -395,7 +396,7 @@ public static class Lexer
             // Underscore alone
             if (c == '_')
             {
-                tokens.Add(new Token(TokenKind.Underscore, "_", line, col, line, col + 1));
+                tokens.Add(new Token(TokenKind.Underscore, "_", line, col, line, col + 1) { Start = tokenStart, End = tokenStart + 1 });
                 pos++;
                 col++;
                 continue;
@@ -418,7 +419,7 @@ public static class Lexer
                 };
                 if (twoKind.HasValue)
                 {
-                    tokens.Add(new Token(twoKind.Value, two, line, col, line, col + 2));
+                    tokens.Add(new Token(twoKind.Value, two, line, col, line, col + 2) { Start = tokenStart, End = tokenStart + 2 });
                     pos += 2;
                     col += 2;
                     continue;
@@ -452,7 +453,7 @@ public static class Lexer
 
             if (singleKind.HasValue)
             {
-                tokens.Add(new Token(singleKind.Value, c.ToString(), line, col, line, col + 1));
+                tokens.Add(new Token(singleKind.Value, c.ToString(), line, col, line, col + 1) { Start = tokenStart, End = tokenStart + 1 });
                 pos++;
                 col++;
                 continue;
@@ -477,7 +478,7 @@ public static class Lexer
             col += charLength;
         }
 
-        tokens.Add(new Token(TokenKind.Eof, "", line, col, line, col));
+        tokens.Add(new Token(TokenKind.Eof, "", line, col, line, col) { Start = source.Length, End = source.Length });
         return new LexResult(tokens, diagnostics, trivia);
     }
 
@@ -486,10 +487,12 @@ public static class Lexer
         List<TriviaToken> trivia,
         ref int consecutiveNewlines,
         int line,
-        int col)
+        int col,
+        int start,
+        int end)
     {
         if (tokens.Count == 0 || tokens[tokens.Count - 1].Kind != TokenKind.Newline)
-            tokens.Add(new Token(TokenKind.Newline, "\n", line, col, line, col + 1));
+            tokens.Add(new Token(TokenKind.Newline, "\n", line, col, line, col + 1) { Start = start, End = end });
 
         consecutiveNewlines++;
         if (consecutiveNewlines == 2)
@@ -640,6 +643,7 @@ public static class Lexer
 
         int lbraceLine = line;
         int lbraceCol = col;
+        int lbracePos = pos;
         pos++;
         col++;
 
@@ -709,10 +713,13 @@ public static class Lexer
             return;
         }
 
-        tokens.Add(new Token(TokenKind.LBrace, "{", lbraceLine, lbraceCol, lbraceLine, lbraceCol + 1));
+        tokens.Add(new Token(TokenKind.LBrace, "{", lbraceLine, lbraceCol, lbraceLine, lbraceCol + 1)
+        {
+            Start = lbracePos, End = lbracePos + 1,
+        });
         var body = source.Substring(bodyStart, pos - bodyStart);
-        tokens.Add(new Token(TokenKind.RationaleText, body, bodyLine, bodyCol, line, col));
-        tokens.Add(new Token(TokenKind.RBrace, "}", line, col, line, col + 1));
+        tokens.Add(new Token(TokenKind.RationaleText, body, bodyLine, bodyCol, line, col) { Start = bodyStart, End = pos });
+        tokens.Add(new Token(TokenKind.RBrace, "}", line, col, line, col + 1) { Start = pos, End = pos + 1 });
         pos++; // consume `}`
         col++;
     }
