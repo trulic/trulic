@@ -58,7 +58,8 @@ public class FormatterFacadeTests
         var lex = Lexer.Tokenize("module M\n");
         var module = TrulicParser.Parse("module M\n");
 
-        Assert.Throws<ArgumentNullException>(() => Formatter.Format(null!));
+        Assert.Throws<ArgumentNullException>(() => Formatter.Format((string)null!));
+        Assert.Throws<ArgumentNullException>(() => Formatter.Format((Trulic.Compiler.Syntax.Tree.SyntaxTree)null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.FormatOrThrow(null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.FormatExpression(null!));
         Assert.Throws<ArgumentNullException>(() => Formatter.FormatParsed(null!, lex, module));

@@ -1,0 +1,520 @@
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+
+namespace Trulic.Compiler.Formatting;
+
+internal sealed partial class TreeDocBuilder
+{
+    private Doc BuildBlock(SyntaxNode block)
+    {
+        var items = block.ChildNodes()
+            .Select(s => Member(s, () => BuildStatement(s, semicolon: true)))
+            .ToList();
+        return BracedMembers(Doc.Nil, block, LineOf(block), items, Closing(block), spaceBeforeBrace: false);
+    }
+
+    private Doc BuildStatement(SyntaxNode node, bool semicolon)
+    {
+        var semi = semicolon ? ";" : string.Empty;
+        switch (node.Kind)
+        {
+            case SyntaxKind.LetStatement:
+                var typeAnno = node.ChildNode(SyntaxKind.TypeReference) is { } type ? ": " + TypeText(type) : string.Empty;
+                var value = node.ChildNodes().Last();
+                return Doc.Concat(T("let " + node.ChildToken(TokenKind.Identifier)!.Value + typeAnno + " = "), Expr(value), T(semi));
+            case SyntaxKind.ReturnStatement:
+                return Doc.Concat(T("return "), Expr(node.ChildNodes().Single()), T(semi));
+            case SyntaxKind.RejectStatement:
+                return Doc.Concat(T("reject "), Expr(node.ChildNodes().Single()), T(semi));
+            case SyntaxKind.EmitStatement:
+                return Doc.Concat(T("emit "), Expr(node.ChildNodes().Single()), T(semi));
+            case SyntaxKind.IfStatement:
+                return BuildIfStatement(node); // never takes a semicolon
+            case SyntaxKind.ExpressionStatement:
+                return Doc.Concat(Expr(node.ChildNodes().Single()), T(semi));
+            default:
+                return Doc.Concat(Expr(node), T(semi));
+        }
+    }
+
+    private Doc BuildIfStatement(SyntaxNode ifs)
+    {
+        var nodes = ifs.ChildNodes().ToList();
+        var doc = Doc.Concat(T("if ("), Expr(nodes[0]), T(") "), BuildBlock(nodes[1]));
+        if (ifs.ChildNode(SyntaxKind.ElseClause) is { } elseClause)
+        {
+            var branch = elseClause.ChildNodes().Single();
+            doc = Doc.Concat(doc, T(" else "), branch.Kind == SyntaxKind.IfStatement
+                ? BuildIfStatement(branch)
+                : BuildBlock(branch));
+        }
+        return doc;
+    }
+
+    /// <summary>The expression a parenthesized one holds; the formatter writes the parentheses its operators
+    /// need, not the ones the source has.</summary>
+    private static SyntaxNode Unwrap(SyntaxNode node)
+    {
+        while (node.Kind is SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern)
+            node = node.ChildNodes().Single();
+        return node;
+    }
+
+    private Doc Expr(SyntaxNode node)
+    {
+        node = Unwrap(node);
+        switch (node.Kind)
+        {
+            case SyntaxKind.LiteralExpression:
+            case SyntaxKind.LiteralPattern:
+                return T(Literal(node));
+            case SyntaxKind.NameExpression:
+            case SyntaxKind.NamePattern:
+            case SyntaxKind.WildcardPattern:
+            case SyntaxKind.QualifiedNameExpression:
+            case SyntaxKind.CasePattern:
+                return T(NameText(node));
+            case SyntaxKind.ItExpression:
+                return T("it");
+            case SyntaxKind.NoneExpression:
+            case SyntaxKind.NonePattern:
+                return T("None");
+            case SyntaxKind.BinaryExpression:
+            case SyntaxKind.BinaryPattern:
+            case SyntaxKind.ComparisonPattern:
+                return BuildBinary(node);
+            case SyntaxKind.UnaryExpression:
+            case SyntaxKind.UnaryPattern:
+                var operand = node.ChildNodes().Single();
+                return Doc.Concat(T(node.ChildTokens().First().Value), ParenIf(operand, NeedsParenthesesAsPostfixTarget(operand)));
+            case SyntaxKind.RoundedExpression:
+                return BuildRounded(node);
+            case SyntaxKind.CallExpression:
+            case SyntaxKind.CasePayloadPattern:
+                var target = node.ChildNodes().First();
+                return Doc.Concat(ParenIf(target, Prec(target) < PostfixLevel), ArgList(node.ChildNodes().Last()));
+            case SyntaxKind.MemberAccessExpression:
+            case SyntaxKind.MemberAccessPattern:
+                var obj = node.ChildNodes().First();
+                return Doc.Concat(
+                    ParenIf(obj, NeedsParenthesesAsPostfixTarget(obj) || AbsorbsAFollowingDot(obj)),
+                    T("." + node.ChildTokens().Last().Value));
+            case SyntaxKind.IndexExpression:
+                var collection = node.ChildNodes().First();
+                return Doc.Concat(
+                    ParenIf(collection, NeedsParenthesesAsPostfixTarget(collection)),
+                    T("["), Expr(node.ChildNodes().Last()), T("]"));
+            case SyntaxKind.WithExpression:
+                var baseValue = node.ChildNodes().First();
+                var updates = node.ChildNode(SyntaxKind.WithUpdateList)!;
+                return Doc.Concat(
+                    ParenIf(baseValue, Prec(baseValue) < LogicalOrLevel),
+                    T(" with "),
+                    BraceFields(updates.ChildNodes().Select(Expr).ToList(), HasTrailingComma(updates, TokenKind.RBrace)));
+            case SyntaxKind.ConstructExpression:
+            case SyntaxKind.BareConstructExpression:
+            case SyntaxKind.RecordPattern:
+                var type = node.ChildNode(SyntaxKind.TypeReference);
+                return Doc.Concat(T(type is null ? "" : TypeText(type) + " "), ConstructFields(node.ChildNode(SyntaxKind.ConstructFieldList)!));
+            case SyntaxKind.SomeExpression:
+            case SyntaxKind.SomePattern:
+                return node.ChildNodes().FirstOrDefault() is { } payload
+                    ? Doc.Concat(T("Some("), Expr(payload), T(")"))
+                    : T("Some");
+            case SyntaxKind.BoundCasePattern:
+                return BindingPatternDoc(node);
+            case SyntaxKind.TypeCasePattern:
+                return T(TypeText(node.ChildNode(SyntaxKind.TypeReference)!));
+            case SyntaxKind.IfExpression:
+                return BuildIfExpression(node);
+            case SyntaxKind.ListExpression:
+            case SyntaxKind.ListPattern:
+                var elements = node.ChildNodes().Select(Expr).ToList();
+                return elements.Count == 0 ? T("[]") : Doc.Concat(T("["), Doc.Join(T(", "), elements), T("]"));
+            case SyntaxKind.VerifyFactSequence:
+                var events = node.ChildNodes().Select(Expr).ToList();
+                if (HasTrailingComma(node, TokenKind.RBracket))
+                    return DelimitedList("[", "]", events, forceBreak: true, spaceWhenInline: false);
+                return events.Count == 0 ? T("[]") : Doc.Concat(T("["), Doc.Join(T(", "), events), T("]"));
+            case SyntaxKind.LambdaExpression:
+                return Doc.Concat(T(node.ChildTokens().First().Value + " => "), Expr(node.ChildNodes().Single()));
+            case SyntaxKind.MatchExpression:
+                return BuildMatch(node);
+            case SyntaxKind.TableExpression:
+                return BuildTable(node);
+            case SyntaxKind.FieldAssignment:
+            case SyntaxKind.FieldPattern:
+            case SyntaxKind.MapEntry:
+            case SyntaxKind.VerifyLabeledInput:
+                return BuildFieldAssignment(node);
+            case SyntaxKind.IndexedFieldAssignment:
+                return BuildIndexedFieldAssignment(node);
+            default:
+                return T($"/* unsupported expr: {node.Kind} */");
+        }
+    }
+
+    private static string Literal(SyntaxNode literal)
+    {
+        var tokens = literal.ChildTokens().ToList();
+        var value = tokens[tokens.Count - 1];
+        var text = value.Kind == TokenKind.StringLiteral ? Quote(value.Value) : value.Value;
+        return tokens.Count > 1 ? "-" + text : text;
+    }
+
+    private static string NameText(SyntaxNode name)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var child in name.Children)
+        {
+            switch (child)
+            {
+                case SyntaxNode { Kind: SyntaxKind.TypeArgumentList } args:
+                    sb.Append('<')
+                        .Append(string.Join(", ", args.ChildNodes(SyntaxKind.TypeReference).Select(TypeText)))
+                        .Append('>');
+                    break;
+                case SyntaxToken { Kind: TokenKind.Dot }:
+                    sb.Append('.');
+                    break;
+                case SyntaxToken token:
+                    sb.Append(token.Value);
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private Doc BindingPatternDoc(SyntaxNode binding)
+    {
+        var head = Unwrap(binding.ChildNodes().First());
+        var name = binding.ChildToken(TokenKind.Identifier)!.Value;
+        if (binding.ChildNode(SyntaxKind.ArgumentList) is { } args)
+            return Doc.Concat(Expr(head), T(" " + name), ArgList(args));
+        if (binding.ChildNode(SyntaxKind.ConstructFieldList) is { } fields)
+            return Doc.Concat(T(CaseTypeText(head) + " " + name + " "), ConstructFields(fields));
+        if (head.Kind is SyntaxKind.CasePayloadPattern or SyntaxKind.CallExpression)
+            return Doc.Concat(Expr(head.ChildNodes().First()), T(" " + name), ArgList(head.ChildNodes().Last()));
+        if (head.Kind is SyntaxKind.RecordPattern or SyntaxKind.ConstructExpression
+            && head.ChildNode(SyntaxKind.TypeReference) is { } type)
+            return Doc.Concat(T(TypeText(type) + " " + name + " "), ConstructFields(head.ChildNode(SyntaxKind.ConstructFieldList)!));
+        return Doc.Concat(Expr(head), T(" " + name));
+    }
+
+    // The type a case head names when a record payload follows its binder: a type case keeps its type
+    // arguments, a dotted name does not.
+    private static string CaseTypeText(SyntaxNode head) =>
+        head.Kind == SyntaxKind.TypeCasePattern
+            ? TypeText(head.ChildNode(SyntaxKind.TypeReference)!)
+            : string.Join(".", head.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value));
+
+    private Doc ConstructFields(SyntaxNode list) =>
+        BraceFields(list.ChildNodes().Select(BuildFieldAssignment).ToList(), HasTrailingComma(list, TokenKind.RBrace));
+
+    private Doc BuildIfExpression(SyntaxNode ife)
+    {
+        var nodes = ife.ChildNodes().ToList();
+        var elseClause = ife.ChildNode(SyntaxKind.ElseExpressionClause)!;
+        var elseBranch = elseClause.ChildNodes().Single();
+        var elseIf = Unwrap(elseBranch).Kind == SyntaxKind.IfExpression && elseClause.ChildToken(TokenKind.LBrace) is null;
+        return Doc.Concat(
+            T("if ("), Expr(nodes[0]), T(") { "), Expr(nodes[1]),
+            T(elseIf ? " } else " : " } else { "), Expr(elseBranch), T(elseIf ? "" : " }"));
+    }
+
+    private Doc BuildBinary(SyntaxNode b)
+    {
+        // A comparison pattern in a field or payload position, `Width: > 3`.
+        if (_patternDepth > 0 && IsLeadingOperatorPattern(b))
+            return BuildPattern(b);
+        var (left, op, right) = BinaryParts(b);
+        var p = OpPrec(op);
+        var leftDoc = left is null
+            ? T("_")
+            : ParenIf(left, Prec(left) < p || IsBlockBodied(left) || IsAdditiveRoundedOperand(op, left));
+        var rightDoc = ParenIf(right, Prec(right) <= p || IsBlockBodied(right) || IsAdditiveRoundedOperand(op, right));
+        return Doc.Concat(leftDoc, T(" " + op + " "), rightDoc);
+    }
+
+    /// <summary>The operands and operator of a binary node; a comparison pattern, <c>&gt; 3</c>, has no left
+    /// operand.</summary>
+    private static (SyntaxNode? Left, string Op, SyntaxNode Right) BinaryParts(SyntaxNode b)
+    {
+        var nodes = b.ChildNodes().ToList();
+        var op = b.ChildTokens().First(t => t.Kind != TokenKind.Newline).Value;
+        return nodes.Count == 1 ? (null, op, nodes[0]) : (nodes[0], op, nodes[1]);
+    }
+
+    private static bool IsLeadingOperatorPattern(SyntaxNode node)
+    {
+        node = Unwrap(node);
+        if (node.Kind == SyntaxKind.ComparisonPattern)
+            return true;
+        if (node.Kind is not (SyntaxKind.BinaryExpression or SyntaxKind.BinaryPattern))
+            return false;
+        var (left, op, _) = BinaryParts(node);
+        return left is not null && IsRelationalOperator(op) && IsUnderscore(Unwrap(left));
+    }
+
+    private static bool IsUnderscore(SyntaxNode node) =>
+        node.Kind is SyntaxKind.WildcardPattern or SyntaxKind.NameExpression or SyntaxKind.NamePattern
+        && node.ChildTokens().Count() == 1 && node.ChildTokens().First().Kind == TokenKind.Underscore;
+
+    private static bool IsRelationalOperator(string op) => op is "<" or "<=" or ">" or ">=";
+
+    private Doc BuildRounded(SyntaxNode r)
+    {
+        var operand = r.ChildNodes().First();
+        var operandDoc = ParenIf(operand, Prec(operand) < 6 || IsBlockBodied(operand));
+        var mode = r.ChildTokens().ElementAt(1).Value;
+        Doc target;
+        if (r.ChildToken(TokenKind.By) is not null)
+        {
+            target = Doc.Concat(T($" rounded {mode} by "), Expr(r.ChildNodes().Last()));
+        }
+        else
+        {
+            var places = int.Parse(r.ChildToken(TokenKind.IntegerLiteral)!.Value, System.Globalization.CultureInfo.InvariantCulture);
+            target = T($" rounded {mode} to {places.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+        return Doc.Concat(operandDoc, target);
+    }
+
+    private Doc BuildMatch(SyntaxNode mt)
+    {
+        var header = Doc.Concat(T("match "), Expr(mt.ChildNodes().First()));
+        var arms = mt.ChildNodes(SyntaxKind.MatchArm).Select(a => Member(a, () => BuildMatchArm(a))).ToList();
+        return BracedMembers(header, mt, LineOf(mt), arms, Closing(mt));
+    }
+
+    private Doc BuildMatchArm(SyntaxNode arm)
+    {
+        var nodes = arm.ChildNodes().ToList();
+        var head = BuildPattern(nodes[0]);
+        var guard = arm.ChildNode(SyntaxKind.GuardClause) is { } g
+            ? Doc.Concat(T(" when "), Expr(g.ChildNodes().Single()))
+            : Doc.Nil;
+        var body = nodes[nodes.Count - 1];
+        var bodyDoc = body.Kind == SyntaxKind.Block
+            ? Doc.Concat(T(" "), BuildBlock(body))
+            : Doc.Concat(T(" "), BuildStatement(body, semicolon: false));
+        return Doc.Concat(head, guard, T(" =>"), bodyDoc);
+    }
+
+    private Doc BuildTable(SyntaxNode tb)
+    {
+        var inputs = string.Join(", ", tb.ChildNode(SyntaxKind.TableInputList)!.ChildNodes().Select(NameText));
+        var header = T("table (" + inputs + ")");
+        var rows = tb.ChildNodes(SyntaxKind.TableRow).Select(r => Member(r, () => BuildTableRow(r))).ToList();
+        return BracedMembers(header, tb, LineOf(tb), rows, Closing(tb));
+    }
+
+    private Doc BuildTableRow(SyntaxNode row)
+    {
+        var patterns = row.ChildNode(SyntaxKind.TablePatternList)!.ChildNodes().Select(BuildPattern).ToList();
+        var head = Doc.Concat(T("("), Doc.Join(T(", "), patterns), T(")"));
+        return Doc.Concat(head, T(" => "), Expr(row.ChildNodes().Last()));
+    }
+
+    private Doc BuildPattern(SyntaxNode pattern)
+    {
+        pattern = Unwrap(pattern);
+        if (IsLeadingOperatorPattern(pattern))
+        {
+            var (_, op, operand) = BinaryParts(pattern);
+            return Doc.Concat(T(op + " "), ParenIf(operand, NeedsParenthesesAsComparisonOperand(operand)));
+        }
+        _patternDepth++;
+        try
+        {
+            return Expr(pattern);
+        }
+        finally
+        {
+            _patternDepth--;
+        }
+    }
+
+    private int _patternDepth;
+
+    private static bool NeedsParenthesesAsComparisonOperand(SyntaxNode operand)
+    {
+        operand = Unwrap(operand);
+        switch (operand.Kind)
+        {
+            case SyntaxKind.MemberAccessExpression or SyntaxKind.MemberAccessPattern:
+                var obj = operand.ChildNodes().First();
+                return !(NeedsParenthesesAsPostfixTarget(obj) || AbsorbsAFollowingDot(obj))
+                    && NeedsParenthesesAsComparisonOperand(obj);
+            case SyntaxKind.IndexExpression:
+                var collection = operand.ChildNodes().First();
+                return !NeedsParenthesesAsPostfixTarget(collection) && NeedsParenthesesAsComparisonOperand(collection);
+            case SyntaxKind.CallExpression or SyntaxKind.CasePayloadPattern:
+                var target = operand.ChildNodes().First();
+                return !(Prec(target) < PostfixLevel) && NeedsParenthesesAsComparisonOperand(target);
+            case SyntaxKind.LiteralExpression or SyntaxKind.LiteralPattern:
+                return false;
+            case SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern
+                or SyntaxKind.QualifiedNameExpression or SyntaxKind.CasePattern:
+                return IsQualified(operand) ? false : !ReadsAsAPlainOrTypeName(NameText(operand));
+            case SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression or SyntaxKind.RecordPattern:
+            case SyntaxKind.ItExpression:
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    private Doc BuildFieldAssignment(SyntaxNode fa)
+    {
+        if (fa.Kind == SyntaxKind.MapEntry)
+        {
+            var nodes = fa.ChildNodes().ToList();
+            return Doc.Concat(Expr(nodes[0]), T(": "), Expr(nodes[1]));
+        }
+        var path = fa.ChildNode(SyntaxKind.FieldPath) is { } written
+            ? FieldPath(written)
+            : fa.ChildTokens().First(t => t.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier).Value;
+        return Doc.Concat(T(path + ": "), Expr(fa.ChildNodes().Last()));
+    }
+
+    private Doc BuildIndexedFieldAssignment(SyntaxNode fa)
+    {
+        var segments = new List<Doc>();
+        foreach (var s in fa.ChildNodes(SyntaxKind.PathSegment))
+        {
+            var seg = T(s.ChildTokens().First().Value);
+            if (s.ChildNodes().FirstOrDefault() is { } index)
+                seg = Doc.Concat(seg, T("["), Expr(index), T("]"));
+            segments.Add(seg);
+        }
+        return Doc.Concat(Doc.Join(T("."), segments), T(": "), Expr(fa.ChildNodes().Last()));
+    }
+
+    private Doc ArgList(SyntaxNode list)
+    {
+        var args = list.ChildNodes().ToList();
+        if (args.Count == 0)
+            return T("()");
+        return Doc.Concat(T("("), Doc.Join(T(", "), args.Select(Expr).ToList()), T(")"));
+    }
+
+    /// <summary>Whether a comma-separated list ends with a comma before its <paramref name="closing"/>
+    /// token.</summary>
+    private static bool HasTrailingComma(SyntaxNode list, TokenKind closing)
+    {
+        var children = list.Children;
+        var i = children.Count - 1;
+        while (i >= 0 && !(children[i] is SyntaxToken token && token.Kind == closing))
+            i--;
+        for (i--; i >= 0; i--)
+        {
+            if (children[i] is SyntaxToken { Kind: TokenKind.Newline })
+                continue;
+            return children[i] is SyntaxToken { Kind: TokenKind.Comma };
+        }
+        return false;
+    }
+
+    private static Doc BraceFields(IReadOnlyList<Doc> items, bool forceBreak) =>
+        DelimitedList("{", "}", items, forceBreak, spaceWhenInline: true);
+
+    private static Doc DelimitedList(string open, string close, IReadOnlyList<Doc> items, bool forceBreak, bool spaceWhenInline)
+    {
+        if (items.Count == 0)
+            return T(spaceWhenInline ? open + " " + close : open + close);
+
+        if (forceBreak)
+        {
+            var hsep = Doc.Concat(T(","), Doc.Hardline);
+            return Doc.Concat(
+                T(open),
+                Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(hsep, items), T(","))),
+                Doc.Hardline,
+                T(close));
+        }
+
+        var gap = spaceWhenInline ? Doc.Line : Doc.Softline;
+        var inner = Doc.Concat(
+            T(open),
+            Doc.Indent(Doc.Concat(gap, Doc.Join(Doc.Concat(T(","), Doc.Line), items), Doc.IfBreak(T(","), Doc.Nil))),
+            gap,
+            T(close));
+        return Doc.Group(inner);
+    }
+
+    private Doc ParenIf(SyntaxNode node, bool parenthesize) =>
+        parenthesize ? Doc.Concat(T("("), Expr(node), T(")")) : Expr(node);
+
+    private const int AdditiveLevel = 5;
+
+    private const int LogicalOrLevel = 1;
+
+    private const int PostfixLevel = 100;
+
+    private static bool NeedsParenthesesAsPostfixTarget(SyntaxNode node) =>
+        Prec(node) < PostfixLevel || IsBlockBodied(node);
+
+    private static bool IsBlockBodied(SyntaxNode node) =>
+        Unwrap(node).Kind is SyntaxKind.IfExpression or SyntaxKind.MatchExpression or SyntaxKind.TableExpression;
+
+    private static bool IsQualified(SyntaxNode name) => name.ChildTokens().Count(t => t.Kind != TokenKind.Dot) > 1
+        || name.ChildNode(SyntaxKind.TypeArgumentList) is not null;
+
+    private static bool AbsorbsAFollowingDot(SyntaxNode node)
+    {
+        node = Unwrap(node);
+        return node.Kind switch
+        {
+            SyntaxKind.QualifiedNameExpression => true,
+            SyntaxKind.CasePattern => IsQualified(node) || StartsAQualifiedName(NameText(node)),
+            SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern => StartsAQualifiedName(NameText(node)),
+            _ => false,
+        };
+    }
+
+    private static bool StartsAQualifiedName(string name) =>
+        name.Length > 0
+        && !char.IsLower(name[0]) && name[0] != '_'
+        && FirstTokenKind(name) is TokenKind.TypeIdentifier or TokenKind.Option
+            or TokenKind.Result or TokenKind.List or TokenKind.Map;
+
+    private static bool ReadsAsAPlainOrTypeName(string name) =>
+        FirstTokenKind(name) is TokenKind.Identifier or TokenKind.TypeIdentifier
+            or TokenKind.Option or TokenKind.Result or TokenKind.List or TokenKind.Map;
+
+    private static TokenKind FirstTokenKind(string name)
+    {
+        var lexed = Lexer.Tokenize(name);
+        return lexed.Diagnostics.Count == 0 && lexed.Tokens.Count > 0
+            ? lexed.Tokens[0].Kind
+            : TokenKind.Eof;
+    }
+
+    private static int Prec(SyntaxNode node)
+    {
+        node = Unwrap(node);
+        return node.Kind switch
+        {
+            SyntaxKind.BinaryExpression or SyntaxKind.BinaryPattern or SyntaxKind.ComparisonPattern
+                or SyntaxKind.FieldComparisonExpectation => OpPrec(BinaryParts(node).Op),
+            SyntaxKind.UnaryExpression or SyntaxKind.UnaryPattern => 7,
+            SyntaxKind.RoundedExpression => 5,
+            SyntaxKind.WithExpression or SyntaxKind.LambdaExpression => 0,
+            _ => PostfixLevel,
+        };
+    }
+
+    private static bool IsAdditiveRoundedOperand(string op, SyntaxNode operand) =>
+        Unwrap(operand).Kind == SyntaxKind.RoundedExpression && op is "+" or "-";
+
+    private static int OpPrec(string op) => op switch
+    {
+        "||" => 1,
+        "&&" => 2,
+        "==" or "!=" => 3,
+        "<" or "<=" or ">" or ">=" => 4,
+        "+" or "-" => 5,
+        _ => 6, // *, /
+    };
+}

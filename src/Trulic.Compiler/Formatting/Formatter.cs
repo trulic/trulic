@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -22,6 +23,40 @@ public static class Formatter
 
         return Render(source, lex, module, parseDiagnostics, options);
     }
+
+    /// <summary>The canonical text of <paramref name="tree"/>'s module, built from the tree alone; null
+    /// output, with the tree's diagnostics, when the source has an error.</summary>
+    public static FormatResult Format(SyntaxTree tree, FormattingOptions? options = null)
+    {
+        if (tree == null) throw new System.ArgumentNullException(nameof(tree));
+        options ??= FormattingOptions.Default;
+        if (tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+            return new FormatResult(null, tree.Diagnostics);
+
+        var builder = new TreeDocBuilder(tree);
+        var printed = DocPrinter.Print(builder.BuildModule(), options);
+        if (builder.MissingComments().FirstOrDefault() is { } missing)
+        {
+            return new FormatResult(null, new[]
+            {
+                new Diagnostic(
+                    DiagnosticCodes.FormatterWouldDropComment,
+                    $"Formatter would drop a comment ('{CommentBody(missing.Text).Trim()}'); refusing to write lossy output.",
+                    DiagnosticSeverity.Error,
+                    tree.GetLocation(missing.Position)),
+            });
+        }
+
+        var newline = DetectNewline(tree.Text);
+        var body = printed.Replace("\r\n", "\n").TrimEnd('\n');
+        var output = (newline == "\n" ? body : body.Replace("\n", newline)) + newline;
+        return new FormatResult(output, tree.Diagnostics);
+    }
+
+    private static string CommentBody(string comment) =>
+        comment.StartsWith("/*", System.StringComparison.Ordinal)
+            ? comment.Substring(2, System.Math.Max(0, comment.Length - (comment.EndsWith("*/", System.StringComparison.Ordinal) ? 4 : 2)))
+            : comment.Substring(2);
 
     public static FormatResult FormatParsed(string source, LexResult lex, Ast.ModuleDecl module, FormattingOptions? options = null)
     {

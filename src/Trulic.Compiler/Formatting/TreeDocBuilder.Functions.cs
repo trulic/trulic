@@ -1,0 +1,503 @@
+using System.Text;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Parsing;
+using Trulic.Compiler.Syntax.Tree;
+
+namespace Trulic.Compiler.Formatting;
+
+internal sealed partial class TreeDocBuilder
+{
+    private enum FunctionSpecCategory
+    {
+        Because,
+        Rejects,
+        Capabilities,
+        Fulfills,
+        Check,
+        Verify,
+        Forall,
+    }
+
+    private static FunctionSpecCategory? SpecCategory(SyntaxKind kind) => kind switch
+    {
+        SyntaxKind.BecauseClause => FunctionSpecCategory.Because,
+        SyntaxKind.RejectsClause => FunctionSpecCategory.Rejects,
+        SyntaxKind.UsingClause => FunctionSpecCategory.Capabilities,
+        SyntaxKind.FulfillsClause => FunctionSpecCategory.Fulfills,
+        SyntaxKind.CheckClause => FunctionSpecCategory.Check,
+        SyntaxKind.VerifyBlock => FunctionSpecCategory.Verify,
+        SyntaxKind.VerifyForallBlock => FunctionSpecCategory.Forall,
+        _ => null,
+    };
+
+    private Doc BuildFunction(SyntaxNode f)
+    {
+        var kind = f.ChildToken(TokenKind.Pure) is not null ? "pure "
+            : f.ChildToken(TokenKind.Contextual) is not null ? "contextual "
+            : f.ChildToken(TokenKind.Public) is not null ? "public extern "
+            : "extern ";
+        var prefix = PrivatePrefix(f) + kind;
+
+        var children = f.ChildNodes().ToList();
+        var parameters = f.ChildNode(SyntaxKind.ParameterList)!;
+        var returnTags = string.Concat(f.ChildNodes(SyntaxKind.TagApplication)
+            .Select(t => "@" + t.ChildToken(TokenKind.TypeIdentifier)!.Value + " "));
+        var header = Doc.Concat(
+            T(prefix + NameOf(f)),
+            ParamList(parameters),
+            T(": " + returnTags + TypeText(f.ChildNode(SyntaxKind.TypeReference)!)));
+
+        var pending = children
+            .Select((node, index) => (Node: node, Index: index, Category: SpecCategory(node.Kind)))
+            .Where(item => item.Category is not null)
+            .Select(item => (item.Node, Category: item.Category!.Value, item.Index, Line: LineOf(First(item.Node))))
+            .OrderBy(item => item.Line).ThenBy(item => item.Category).ThenBy(item => item.Index)
+            .ToList();
+
+        var captured = new List<(FunctionSpecCategory Category, int Index, List<Doc> Leading, Doc Content)>();
+        foreach (var item in pending)
+        {
+            var leading = TakeLeading(First(item.Node));
+            var content = BuildFunctionSpec(item.Node);
+            if (item.Category != FunctionSpecCategory.Verify
+                && TakeTrailing(f, SelfLine(item.Node)) is { } trailing)
+                content = Doc.Concat(content, T("  "), trailing);
+            captured.Add((item.Category, item.Index, leading, content));
+        }
+
+        var spec = new List<Doc>();
+        foreach (var item in captured.OrderBy(item => item.Category).ThenBy(item => item.Index))
+        {
+            AppendMemberLeading(spec, item.Leading, isFirst: spec.Count == 0);
+            spec.Add(item.Content);
+        }
+
+        var doc = header;
+        if (spec.Count > 0)
+            doc = Doc.Concat(doc, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, spec))));
+        if (f.ChildNode(SyntaxKind.Block) is { } body)
+            doc = Doc.Concat(doc, Doc.Hardline, BuildBlock(body));
+
+        return WithDocAndTags(f, doc);
+    }
+
+    private Doc BuildFunctionSpec(SyntaxNode node) => node.Kind switch
+    {
+        SyntaxKind.BecauseClause => T("because " + Quote(node.ChildToken(TokenKind.StringLiteral)!.Value)),
+        SyntaxKind.RejectsClause => T("rejects " + string.Join(" | ", node.ChildNodes(SyntaxKind.TypeReference).Select(TypeText))),
+        SyntaxKind.UsingClause => T(UsingText(node)),
+        SyntaxKind.FulfillsClause => FulfillsClause(node),
+        SyntaxKind.CheckClause => BuildCheckClause(node),
+        SyntaxKind.VerifyBlock => BuildVerifyBlock(node),
+        _ => BuildForall(node),
+    };
+
+    private static string UsingText(SyntaxNode clause) =>
+        "using [" + string.Join(", ", clause.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)) + "]";
+
+    private static Doc ParamList(SyntaxNode list)
+    {
+        var parameters = list.ChildNodes(SyntaxKind.Parameter).ToList();
+        if (parameters.Count == 0)
+            return T("()");
+        var items = parameters.Select(BuildParam).ToList();
+        var inner = Doc.Concat(
+            T("("),
+            Doc.Indent(Doc.Concat(Doc.Softline, Doc.Join(Doc.Concat(T(","), Doc.Line), items))),
+            Doc.Softline,
+            T(")"));
+        return Doc.Group(inner);
+    }
+
+    private static Doc BuildParam(SyntaxNode p)
+    {
+        var name = p.ChildTokens().First(t => t.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier).Value;
+        var tags = string.Concat(p.ChildNodes(SyntaxKind.TagApplication)
+            .Select(t => "@" + t.ChildToken(TokenKind.TypeIdentifier)!.Value + " "));
+        return T(name + ": " + tags + TypeText(p.ChildNode(SyntaxKind.TypeReference)!));
+    }
+
+    private static Doc FulfillsClause(SyntaxNode clause) =>
+        T("fulfills(" + string.Join(", ", clause.ChildTokens(TokenKind.StringLiteral).Select(r => Quote(r.Value))) + ")");
+
+    private Doc BuildCheckClause(SyntaxNode c)
+    {
+        var expressions = c.ChildNodes().Where(n => n.Kind != SyntaxKind.BecauseClause).ToList();
+        var condition = expressions[0];
+        var error = expressions[1];
+        var label = c.ChildTokens(TokenKind.StringLiteral).FirstOrDefault();
+        var head = label is null ? T("check ") : T("check " + Quote(label.Value) + " ");
+        var conditionDoc = label is not null && ContinuesTheLabel(condition)
+            ? Doc.Concat(T("("), Expr(condition), T(")"))
+            : Expr(condition);
+        var main = Doc.Group(Doc.Concat(
+            head,
+            conditionDoc,
+            Doc.Indent(Doc.Concat(Doc.Line, T("rejects "), Expr(error)))));
+
+        if (c.ChildNode(SyntaxKind.BecauseClause) is not { } because)
+            return main;
+
+        return Doc.Concat(main, Doc.Indent(Doc.Concat(Doc.Hardline,
+            T("because " + Quote(because.ChildToken(TokenKind.StringLiteral)!.Value)))));
+    }
+
+    private TreeDocBuilder? _scratch;
+
+    // Whether the condition, as printed, would read as part of the label before it.
+    private bool ContinuesTheLabel(SyntaxNode condition)
+    {
+        _scratch ??= new TreeDocBuilder(_tree);
+        var printed = DocPrinter.Print(_scratch.Expr(condition), FormattingOptions.Default).Replace("\r\n", "\n").TrimEnd('\n');
+        var lexed = Lexer.Tokenize(printed);
+        return lexed.Diagnostics.Count > 0
+            || lexed.Tokens.Count == 0
+            || Parser.StringContinuesAsCondition(lexed.Tokens[0]);
+    }
+
+    private Doc BuildVerifyBlock(SyntaxNode v)
+    {
+        var header = T("verify " + Quote(v.ChildToken(TokenKind.StringLiteral)!.Value));
+        if (v.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
+            header = Doc.Concat(header, T(" "), FulfillsClause(fulfills));
+        var rows = v.ChildNodes(SyntaxKind.VerifyRow).Select(a => Member(a, () => BuildAssertion(a))).ToList();
+        return WithDocAndTags(v, BracedMembers(header, v, SelfLine(v), rows, Closing(v)));
+    }
+
+    private Doc BuildAssertion(SyntaxNode row)
+    {
+        Doc inputs;
+        if (row.ChildNode(SyntaxKind.VerifyInputList) is { } list)
+        {
+            var items = VerifyInputs(list).Select(Expr).ToList();
+            var head = list.ChildToken(TokenKind.It) is not null ? T("it(") : T("(");
+            inputs = Doc.Concat(head, Doc.Join(T(", "), items), T(")"));
+        }
+        else
+        {
+            var first = row.ChildNodes().First();
+            inputs = Expr(first);
+            if (row.ChildNode(SyntaxKind.VerifyFromClause) is { } from)
+                inputs = Doc.Concat(inputs, T(" from "), Expr(from.ChildNodes().Single()));
+        }
+
+        return Doc.Concat(inputs, T(" "), BuildExpectation(row.ChildNodes().Last()));
+    }
+
+    private static IEnumerable<SyntaxNode> VerifyInputs(SyntaxNode list) => list.ChildNodes();
+
+    private Doc BuildExpectation(SyntaxNode e)
+    {
+        switch (e.Kind)
+        {
+            case SyntaxKind.IsPatternExpectation:
+                var items = e.ChildNodes(SyntaxKind.FieldExpectation).Select(BuildPatternItem).ToList();
+                return Doc.Concat(T("is "), BraceFields(items, HasTrailingComma(e, TokenKind.RBrace)));
+
+            case SyntaxKind.IsExpectation when e.ChildNode(SyntaxKind.TaggedClause) is { } tagged:
+                var not = tagged.ChildToken(TokenKind.Not) is not null ? " not" : string.Empty;
+                var tags = "[" + string.Join(", ", tagged.ChildNodes(SyntaxKind.TagApplication)
+                    .Select(t => "@" + t.ChildToken(TokenKind.TypeIdentifier)!.Value)) + "]";
+                return Doc.Concat(T("is "), Expr(e.ChildNodes().First()), T(not + " tagged " + tags));
+
+            case SyntaxKind.RejectsExpectation:
+                return Doc.Concat(T("rejects "), Expr(e.ChildNodes().Single()));
+
+            case SyntaxKind.EqualsExpectation when e.ChildNode(SyntaxKind.EmitsClause) is { } emits:
+                var events = emits.ChildNodes().Select(Expr).ToList();
+                return Doc.Concat(
+                    T("== "), Expr(e.ChildNodes().First()),
+                    T(" emits "), DelimitedList("[", "]", events, HasTrailingComma(emits, TokenKind.RBracket), spaceWhenInline: false));
+
+            default:
+                var keyword = e.Kind switch
+                {
+                    SyntaxKind.IsExpectation => "is",
+                    SyntaxKind.IsNotExpectation => "is not",
+                    SyntaxKind.ComparisonExpectation => e.ChildTokens().First().Value,
+                    _ => "==",
+                };
+                return Doc.Concat(T(keyword + " "), Expr(e.ChildNodes().First()));
+        }
+    }
+
+    private Doc BuildForall(SyntaxNode block)
+    {
+        var sb = new StringBuilder("verify " + Quote(block.ChildToken(TokenKind.StringLiteral)!.Value) + " ");
+        if (block.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
+            sb.Append("fulfills(").Append(string.Join(", ", fulfills.ChildTokens(TokenKind.StringLiteral).Select(r => Quote(r.Value)))).Append(") ");
+        sb.Append("forall (");
+        var bindings = block.ChildNode(SyntaxKind.ForallBindingList)!.ChildNodes(SyntaxKind.ForallBinding).Select(b =>
+        {
+            var name = b.ChildTokens().First(t => t.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier).Value;
+            return b.ChildNode(SyntaxKind.TypeReference) is { } type ? name + ": " + TypeText(type) : name;
+        });
+        sb.Append(string.Join(", ", bindings));
+        sb.Append(')');
+
+        Doc header = T(sb.ToString());
+        if (block.ChildNode(SyntaxKind.WhereClause) is { } where)
+            header = Doc.Concat(header, T(" where "), Expr(where.ChildNodes().Single()));
+
+        var rows = block.ChildNodes(SyntaxKind.VerifyRow).Select(a => Member(a, () => BuildAssertion(a))).ToList();
+        return BracedMembers(header, block, LineOf(block.ChildToken(TokenKind.LBrace)!), rows, Closing(block));
+    }
+
+    private Doc BuildTransitions(SyntaxNode t)
+    {
+        var field = t.ChildToken(TokenKind.On) is not null ? t.ChildToken(TokenKind.TypeIdentifier) : null;
+        var header = T(field is null ? "transitions" : "transitions on " + field.Value);
+        var keyword = t.ChildToken(TokenKind.Transitions)!;
+
+        var members = new List<(int TopLine, int Group, MemberItem Item)>();
+        var takenHeaders = new HashSet<int>();
+        foreach (var member in t.ChildNodes())
+        {
+            switch (member.Kind)
+            {
+                case SyntaxKind.UsingClause:
+                    members.Add((LineOf(member), 0, Member(member, () => T(UsingText(member)))));
+                    break;
+                case SyntaxKind.InitState:
+                    members.Add((LineOf(member), 1, Member(member,
+                        () => T("init " + member.ChildToken(TokenKind.TypeIdentifier)!.Value))));
+                    break;
+                case SyntaxKind.InitRecord:
+                    members.Add((LineOf(member), 1, Member(member,
+                        () => Doc.Concat(T("init "), BraceFields(member.ChildNodes().Select(BuildFieldAssignment).ToList(), forceBreak: false)))));
+                    break;
+                case SyntaxKind.Transition:
+                    members.Add((LineOf(member), 2, Member(member, () => BuildTransitionEntry(member))));
+                    break;
+                case SyntaxKind.FactGroup:
+                    members.Add((LineOf(member), 3, Member(member, () => BuildHandlesGroup(member))));
+                    break;
+                case SyntaxKind.NeverClaim:
+                    members.Add((LineOf(member), 4, Member(member, () => BuildNeverClaim(member))));
+                    break;
+                case SyntaxKind.NeverBlock:
+                    // A retired `forbidden { … }` block: each claim is a member, and the first takes the comment
+                    // after the block's opening line.
+                    var headerLine = LineOf(First(member));
+                    foreach (var claim in member.ChildNodes(SyntaxKind.NeverClaim))
+                    {
+                        var headerComment = headerLine != LineOf(claim) && takenHeaders.Add(headerLine)
+                            ? TakeTrailing(member, headerLine)
+                            : null;
+                        members.Add((LineOf(claim), 4, Member(claim, () => headerComment is null
+                            ? BuildNeverClaim(claim)
+                            : Doc.Concat(BuildNeverClaim(claim), T("  "), headerComment))));
+                    }
+                    break;
+                case SyntaxKind.VerifyBlock:
+                    members.Add((LineOf(member), 5, Member(member, () => BuildVerifyBlock(member))));
+                    break;
+                case SyntaxKind.VerifyForallBlock:
+                    members.Add((LineOf(member), 6, Member(member, () => BuildForall(member))));
+                    break;
+            }
+        }
+        var items = members.OrderBy(m => m.TopLine).ThenBy(m => m.Group).Select(m => m.Item).ToList();
+        return BracedMembers(header, t, LineOf(keyword), items, Closing(t));
+    }
+
+    private Doc BuildTransitionEntry(SyntaxNode e)
+    {
+        Doc header;
+        if (e.Kind == SyntaxKind.Fact)
+        {
+            header = BuildPattern(e.ChildNodes().First(n => n.Kind != SyntaxKind.DocComment));
+        }
+        else
+        {
+            var parameters = e.ChildNode(SyntaxKind.ParameterList)?.ChildNodes(SyntaxKind.Parameter).Any() == true
+                ? ParamList(e.ChildNode(SyntaxKind.ParameterList)!)
+                : Doc.Nil;
+            header = Doc.Concat(T(NameOf(e)), parameters);
+        }
+        var rationale = e.ChildNode(SyntaxKind.BecauseClause);
+        if (rationale is not null)
+            header = Doc.Concat(header, T(" because " + Quote(rationale.ChildToken(TokenKind.StringLiteral)!.Value)));
+
+        var self = SelfToken(e);
+        var arrows = e.ChildNodes(SyntaxKind.TransitionArrow).ToList();
+        var otherwise = e.ChildNode(SyntaxKind.OtherwiseClause);
+        Doc body;
+        if (e.ChildNode(SyntaxKind.TransitionClauses) is { } clauses)
+        {
+            var extras = ClauseDocs(clauses, withUpdates: true);
+            body = extras.Count == 0
+                ? header
+                : Doc.Concat(header, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
+        }
+        else if (arrows.Count == 1 && otherwise is null && rationale is null
+            && (LineOf(e.LastToken()!) == LineOf(self) || !HasCommentInside(e, self)))
+        {
+            body = Doc.Concat(header, T(": "), BuildTransitionArrow(arrows[0]));
+        }
+        else
+        {
+            var members = arrows.Select(a => Member(a, () => BuildTransitionArrow(a))).ToList();
+            if (otherwise is not null)
+            {
+                var error = otherwise.ChildNodes().Single();
+                members.Add(new MemberItem(First(otherwise), LineOf(error), () => Doc.Concat(T("otherwise rejects "), Expr(error))));
+            }
+            var opening = e.ChildToken(TokenKind.LBrace) ?? self;
+            body = BracedMembers(header, e, LineOf(opening), members, Closing(e));
+        }
+        return WithDocAndTags(e, body);
+    }
+
+    // Whether a comment no member took sits on a line of the entry, from its own line to its last.
+    private bool HasCommentInside(SyntaxNode entry, SyntaxToken self)
+    {
+        var first = LineOf(self);
+        var last = LineOf(entry.LastToken()!);
+        for (var i = IndexOf(self); i < _tokens.Count; i++)
+        {
+            var token = _tokens[i];
+            if (LineOf(token) > last + 1)
+                break;
+            foreach (var piece in token.LeadingTrivia.Concat(token.TrailingTrivia))
+            {
+                if (!piece.IsComment || _emitted.Contains(piece.Position))
+                    continue;
+                var line = LineOf(piece.Position);
+                if (line >= first && line <= last)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private Doc BuildHandlesGroup(SyntaxNode group)
+    {
+        var header = T(TypeText(group.ChildNode(SyntaxKind.TypeReference)!));
+        var facts = group.ChildNodes(SyntaxKind.Fact).Select(f => Member(f, () => BuildTransitionEntry(f))).ToList();
+        return BracedMembers(header, group, LineOf(group), facts, Closing(group));
+    }
+
+    private Doc BuildTransitionArrow(SyntaxNode arrow)
+    {
+        var children = arrow.Children;
+        var arrowIndex = children.ToList().FindIndex(c => c is SyntaxToken { Kind: TokenKind.Arrow });
+        var source = SourceDoc(children.Take(arrowIndex));
+        var afterArrow = children.Skip(arrowIndex + 1).OfType<SyntaxNode>().FirstOrDefault();
+        var targetOmitted = afterArrow is { Kind: SyntaxKind.ArrowWithClause };
+
+        Doc head;
+        if (targetOmitted)
+        {
+            head = Doc.Concat(source, T(" => with "), WithUpdates(afterArrow!));
+        }
+        else
+        {
+            var target = afterArrow is null or { Kind: SyntaxKind.UnchangedTarget } ? T("unchanged") : Expr(afterArrow);
+            head = Doc.Concat(source, T(" => "), target);
+        }
+        if (arrow.ChildNode(SyntaxKind.GuardClause) is { } guard)
+            head = Doc.Concat(head, T(" when "), Expr(guard.ChildNodes().Single()));
+
+        var extras = ClauseDocs(arrow, withUpdates: !targetOmitted);
+        if (arrow.ChildNode(SyntaxKind.BecauseClause) is { } rationale)
+            extras.Insert(0, T("because " + Quote(rationale.ChildToken(TokenKind.StringLiteral)!.Value)));
+        if (extras.Count == 0)
+            return head;
+        return Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
+    }
+
+    private Doc WithUpdates(SyntaxNode with) =>
+        BraceFields(with.ChildNodes().Select(BuildFieldAssignment).ToList(), HasTrailingComma(with, TokenKind.RBrace));
+
+    private List<Doc> ClauseDocs(SyntaxNode node, bool withUpdates)
+    {
+        var extras = new List<Doc>();
+        foreach (var check in node.ChildNodes(SyntaxKind.CheckClause))
+            extras.Add(BuildCheckClause(check));
+        // An arrow without a target wrote its updates where the target goes; a later `with` is its only one.
+        var with = node.ChildNodes(SyntaxKind.ArrowWithClause).LastOrDefault();
+        if (withUpdates && with is not null && with.ChildNodes().Any())
+            extras.Add(Doc.Concat(T("with "), WithUpdates(with)));
+        if (node.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
+            extras.Add(FulfillsClause(fulfills));
+        return extras;
+    }
+
+    private static Doc BuildNeverClaim(SyntaxNode claim)
+    {
+        var ever = claim.ChildTokens(TokenKind.Identifier).Any(t => t.Value == "ever") ? "never ever " : "never ";
+        var arrowIndex = claim.Children.ToList().FindIndex(c => c is SyntaxToken { Kind: TokenKind.Arrow });
+        var sources = SourceNames(claim.Children.Take(arrowIndex));
+        var target = claim.Children.Skip(arrowIndex + 1).OfType<SyntaxToken>().First(t => t.Kind == TokenKind.TypeIdentifier).Value;
+        var doc = T(ever + SourceList(sources) + " => " + target);
+        if (claim.ChildToken(TokenKind.StringLiteral) is { } because)
+            return Doc.Concat(doc, T(" because " + Quote(because.Value)));
+        return doc;
+    }
+
+    // The source states of a `never` claim, `init` first.
+    private static List<string> SourceNames(IEnumerable<SyntaxElement> sources)
+    {
+        var names = new List<string>();
+        var fromInit = false;
+        void Visit(SyntaxElement element)
+        {
+            switch (element)
+            {
+                case SyntaxNode { Kind: SyntaxKind.InitState }:
+                    fromInit = true;
+                    break;
+                case SyntaxNode list:
+                    foreach (var child in list.Children)
+                        Visit(child);
+                    break;
+                case SyntaxToken { Kind: TokenKind.TypeIdentifier } name:
+                    names.Add(name.Value);
+                    break;
+            }
+        }
+        foreach (var source in sources)
+            Visit(source);
+        if (fromInit)
+            names.Insert(0, "init");
+        return names;
+    }
+
+    private static string SourceList(List<string> names) =>
+        names.Count == 1 ? names[0] : "[" + string.Join(", ", names) + "]";
+
+    private Doc SourceDoc(IEnumerable<SyntaxElement> sources)
+    {
+        var parts = new List<Doc>();
+        var fromInit = false;
+        foreach (var source in sources)
+        {
+            switch (source)
+            {
+                case SyntaxToken { Kind: TokenKind.Underscore }:
+                    return T("_");
+                case SyntaxNode { Kind: SyntaxKind.TransitionSourceList } list:
+                    foreach (var item in list.ChildNodes())
+                    {
+                        if (item.Kind == SyntaxKind.InitState)
+                            fromInit = true;
+                        else
+                            parts.Add(BuildPattern(item));
+                    }
+                    break;
+                case SyntaxNode { Kind: SyntaxKind.InitState }:
+                    fromInit = true;
+                    break;
+                case SyntaxNode pattern:
+                    parts.Add(BuildPattern(pattern));
+                    break;
+            }
+        }
+        if (fromInit)
+            parts.Insert(0, T("init"));
+        return parts.Count == 1
+            ? parts[0]
+            : Doc.Concat(T("["), Doc.Join(T(", "), parts), T("]"));
+    }
+}
