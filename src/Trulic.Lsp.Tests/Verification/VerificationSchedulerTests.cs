@@ -478,7 +478,7 @@ public class VerificationSchedulerTests
     [Fact]
     public void Create_RejectsNonPositiveWorkerCount()
     {
-        var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>(), configuredSeverities: null);
+        var driver = IncrementalDriver.Create(Array.Empty<(string, SourceModule)>(), configuredSeverities: null);
         Assert.Throws<ArgumentOutOfRangeException>(
             () => VerificationScheduler.Create(driver, maxParallelSmt: 0));
     }
@@ -486,7 +486,7 @@ public class VerificationSchedulerTests
     [Fact]
     public async Task ApplyEditAsync_OnUnknownFile_AddsModule()
     {
-        var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>(), configuredSeverities: null);
+        var driver = IncrementalDriver.Create(Array.Empty<(string, SourceModule)>(), configuredSeverities: null);
         using var scheduler = VerificationScheduler.Create(driver);
 
         var module = Parse("""
@@ -564,9 +564,9 @@ public class VerificationSchedulerTests
         Assert.All(editRuns, files => Assert.Equal(["app.trulic", "lib.trulic"], files));
     }
 
-    private static ModuleDecl Parse(string source)
+    private static SourceModule Parse(string source)
     {
-        var (module, diagnostics) = TrulicParser.TryParse(source);
+        var (module, diagnostics, _) = SourceModule.TryParse(source);
         Assert.NotNull(module);
         Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         return module;

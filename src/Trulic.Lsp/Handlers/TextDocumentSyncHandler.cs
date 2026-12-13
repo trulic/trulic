@@ -62,7 +62,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         _workspace.OpenDocument(uri, request.TextDocument.Text, request.TextDocument.Version);
         _liveMutation()?.OnWorkspaceChanged(_workspace, uri);
         PublishDiagnostics(uri);
-        var module = _workspace.GetDocumentModule(uri);
+        var module = _workspace.GetDocumentSource(uri);
         var coordinator = _coordinator();
         if (coordinator is not null)
         {
@@ -98,7 +98,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             _workspace.UpdateDocument(uri, text, version);
             _liveMutation()?.OnWorkspaceChanged(_workspace, uri);
             PublishDiagnostics(uri);
-            var module = _workspace.GetDocumentModule(uri);
+            var module = _workspace.GetDocumentSource(uri);
             var coordinator = _coordinator();
             if (coordinator is null)
                 return;

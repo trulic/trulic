@@ -18,7 +18,7 @@ internal sealed class DriverPool : IDisposable
     private readonly Action<IReadOnlyCollection<string>, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
     private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
     private readonly Action<DriverRun> _publishCoverage;
-    private readonly Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver> _driverFactory;
+    private readonly Func<IReadOnlyList<(string FilePath, SourceModule Module)>, IIncrementalDriver> _driverFactory;
 
     private readonly object _poolLock = new();
 
@@ -52,7 +52,7 @@ internal sealed class DriverPool : IDisposable
         Action<VerificationResult> publishResult,
         Action<IReadOnlyCollection<string>, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
         Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
-        Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
+        Func<IReadOnlyList<(string FilePath, SourceModule Module)>, IIncrementalDriver>? driverFactory = null,
         bool collectProofEvidence = false,
         Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null,
         Action<DriverRun>? publishCoverage = null,
@@ -144,9 +144,9 @@ internal sealed class DriverPool : IDisposable
     }
 
     public Task<IReadOnlyList<VerificationResult>> ApplyEditAsync(
-        IReadOnlyList<(string FilePath, ModuleDecl Module)> allModules,
+        IReadOnlyList<(string FilePath, SourceModule Module)> allModules,
         string editedFile,
-        ModuleDecl editedModule,
+        SourceModule editedModule,
         CancellationToken cancellationToken)
     {
         VerificationScheduler scheduler;
@@ -163,9 +163,9 @@ internal sealed class DriverPool : IDisposable
 
     public Task<IReadOnlyList<VerificationResult>> ApplyEditAsync(
         string editedFile,
-        ModuleDecl editedModule,
+        SourceModule editedModule,
         long topologyVersion,
-        IReadOnlyList<(string FilePath, ModuleDecl Module)>? allModules,
+        IReadOnlyList<(string FilePath, SourceModule Module)>? allModules,
         CancellationToken cancellationToken)
     {
         VerificationScheduler scheduler;
@@ -225,7 +225,7 @@ internal sealed class DriverPool : IDisposable
     }
 
     internal Task ReverifyHostFilesAsync(
-        IReadOnlyList<(string FilePath, ModuleDecl Module)> allModules,
+        IReadOnlyList<(string FilePath, SourceModule Module)> allModules,
         IReadOnlyCollection<string> affectedExternUris,
         CancellationToken cancellationToken,
         long? topologyVersion = null)
@@ -272,7 +272,7 @@ internal sealed class DriverPool : IDisposable
     }
 
     public async Task RemoveModuleAsync(
-        IReadOnlyList<(string FilePath, ModuleDecl Module)> remainingModules,
+        IReadOnlyList<(string FilePath, SourceModule Module)> remainingModules,
         string removedFile,
         long? topologyVersion = null)
     {
@@ -304,7 +304,7 @@ internal sealed class DriverPool : IDisposable
     }
 
     private List<VerificationScheduler> Reconcile(
-        IReadOnlyList<(string FilePath, ModuleDecl Module)> allModules)
+        IReadOnlyList<(string FilePath, SourceModule Module)> allModules)
     {
         var superseded = new List<VerificationScheduler>();
         var components = ImportGraphPartitioner.Partition(allModules);

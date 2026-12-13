@@ -22,7 +22,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private DriverPool? _pool;
-    private readonly Dictionary<string, ModuleDecl> _modules = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SourceModule> _modules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _filesByModuleName = new(StringComparer.Ordinal);
     private long _topologyVersion;
     private readonly Dictionary<string, Dictionary<string, LiveDecoration>> _decorationsByFile =
@@ -31,7 +31,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         new(StringComparer.Ordinal);
     private readonly CallerContext _callerContext = new();
     private long _historyGeneration;
-    private readonly Dictionary<string, ModuleDecl> _callerWorkspaceByName = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SourceModule> _callerWorkspaceByName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _deadOutcomeFilesByModule =
@@ -51,11 +51,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
     private readonly Dictionary<string, ClosedRun> _closedRuns = new(StringComparer.Ordinal);
     private readonly HashSet<ClosedRun> _pendingClosedRuns = [];
-    private List<ModuleDecl> _closedClosure = [];
+    private List<SourceModule> _closedClosure = [];
     private IReadOnlyDictionary<string, ulong> _closedHashes = new Dictionary<string, ulong>();
-    internal Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? ClosedDriverFactory { get; set; }
+    internal Func<IReadOnlyList<(string FilePath, SourceModule Module)>, IIncrementalDriver>? ClosedDriverFactory { get; set; }
     internal Action? BeforeCallerContextCommit { get; set; }
-    internal Action<IReadOnlyList<ModuleDecl>>? BeforeOutcomeCoverage { get; set; }
+    internal Action<IReadOnlyList<SourceModule>>? BeforeOutcomeCoverage { get; set; }
     private int _disposed;
 
     internal Task WorkIdle
@@ -101,10 +101,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
     public VerificationStateStore States => _store;
 
     public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(
-        string filePath, Func<IReadOnlyList<ModuleDecl>>? resolutionClosure = null)
+        string filePath, Func<IReadOnlyList<SourceModule>>? resolutionClosure = null)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        ModuleDecl? target;
+        SourceModule? target;
         long generation;
         lock (_gate)
         {
@@ -115,7 +115,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var results = _store.SnapshotForFile(filePath);
         if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();
 
-        IReadOnlyList<ModuleDecl> supplied;
+        IReadOnlyList<SourceModule> supplied;
         if (resolutionClosure is not null)
         {
             supplied = resolutionClosure();
@@ -126,7 +126,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 supplied = _modules.Values.ToList();
         }
 
-        var fullClosure = new List<ModuleDecl>(supplied.Count + 1) { target };
+        var fullClosure = new List<SourceModule>(supplied.Count + 1) { target };
         foreach (var module in supplied)
         {
             if (!ReferenceEquals(module, target)
@@ -145,12 +145,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
         var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
         diagnostics.AddRange(VerifyRunner.LandingRunFailures(
-                results, results, closure, paths)
+                results, results, Ast(closure), paths)
             .Select(found => found.Diagnostic));
         return diagnostics;
     }
 
-    public void Initialize(IReadOnlyList<(string FilePath, ModuleDecl Module)> modules)
+    public void Initialize(IReadOnlyList<(string FilePath, SourceModule Module)> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
         lock (_gate)
@@ -170,13 +170,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     public Task OnDocumentChangedAsync(
-        string filePath, ModuleDecl module, CancellationToken cancellationToken = default)
+        string filePath, SourceModule module, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         ArgumentNullException.ThrowIfNull(module);
 
         DriverPool pool;
-        IReadOnlyList<(string, ModuleDecl)>? snapshot = null;
+        IReadOnlyList<(string, SourceModule)>? snapshot = null;
         long topologyVersion;
         lock (_gate)
         {
@@ -208,7 +208,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(filePath);
         DriverPool? pool;
-        IReadOnlyList<(string, ModuleDecl)> remaining;
+        IReadOnlyList<(string, SourceModule)> remaining;
         long topologyVersion;
         lock (_gate)
         {
@@ -238,7 +238,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(filePath);
         DriverPool? pool;
-        IReadOnlyList<(string, ModuleDecl)> remaining;
+        IReadOnlyList<(string, SourceModule)> remaining;
         bool hadDecorations;
         long topologyVersion;
         lock (_gate)
@@ -285,7 +285,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         IReadOnlyCollection<string> affectedExternUris, CancellationToken cancellationToken)
     {
         DriverPool? pool;
-        List<(string, ModuleDecl)> snapshot;
+        List<(string, SourceModule)> snapshot;
         long topologyVersion;
         lock (_gate)
         {
@@ -308,10 +308,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     private async Task RunAndPublishAsync(
         DriverPool pool,
-        IReadOnlyList<(string, ModuleDecl)>? snapshot,
+        IReadOnlyList<(string, SourceModule)>? snapshot,
         long topologyVersion,
         string filePath,
-        ModuleDecl module,
+        SourceModule module,
         CancellationToken cancellationToken)
     {
         await pool.ApplyEditAsync(filePath, module, topologyVersion, snapshot, cancellationToken).ConfigureAwait(false);
@@ -531,7 +531,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                     currentDeadHashes[(entry.Name, entry.TargetFunction)] = entry.LogicHash;
         }
         var affectedFiles = new HashSet<string>(StringComparer.Ordinal);
-        List<(string FilePath, ModuleDecl Module)>? affectedComponent = null;
+        List<(string FilePath, SourceModule Module)>? affectedComponent = null;
         long generation = 0;
         lock (_gate)
         {
@@ -675,7 +675,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     private (IReadOnlyList<FunctionCoverage> Coverage, Dictionary<string, ulong> Hashes)? CurrentOutcomeCoverage(
-        List<ModuleDecl> closure,
+        List<SourceModule> closure,
         List<string> closurePaths,
         bool allModules,
         bool completePopulation = false,
@@ -731,7 +731,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
         var entries = pool.CurrentEntriesForFiles(openFilesForEntries);
         BeforeOutcomeCoverage?.Invoke(closure);
-        var deadHashes = IncrementalDriver.DeadOutcomeHashes(closure);
+        var modules = Ast(closure);
+        var deadHashes = IncrementalDriver.DeadOutcomeHashes(modules);
         var current = new Dictionary<string, DeadOutcomeReport>(StringComparer.Ordinal);
         foreach (var report in reports)
             if (deadHashes.TryGetValue(report.TargetFunction, out var hash) && hash == report.LogicHash)
@@ -741,7 +742,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (_historyGeneration == generation)
                     RunClosedAgain(closure, [.. reports.Where(r => !current.ContainsKey(r.TargetFunction))], deadHashes);
 
-        var semanticClosure = TransitionDecoration.Expand(closure).ToList();
+        var semanticClosure = TransitionDecoration.Expand(modules).ToList();
         var judged = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimCredit>();
         var targetCount = allModules ? semanticClosure.Count : 1;
@@ -795,7 +796,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         if (judged.Count == 0) return null;
 
-        var callers = CallersOf(closure);
+        var callers = CallersOf(modules);
         foreach (var target in judged.ToList())
             if (callers.GetValueOrDefault(target) is { } of && of.Any(caller => !current.ContainsKey(caller)))
                 judged.Remove(target);
@@ -845,26 +846,27 @@ public sealed class LiveVerificationCoordinator : IDisposable
             if (_disposed != 0 || generation != _historyGeneration
                 || !entries.SequenceEqual(pool.CurrentEntriesForFiles(openFilesForEntries)))
                 return null;
-            _callerContext.Update(closure, coverage, completePopulation, deadHashes, hosts, workspaceModuleNames);
+            _callerContext.Update(modules, coverage, completePopulation, deadHashes, hosts, workspaceModuleNames);
         }
         return (coverage, hashes);
     }
 
-    private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath,
+    private List<CompilerDiagnostic> OutcomeObligation(List<SourceModule> closure, string filePath,
         bool completePopulation, long requestGeneration, HashSet<string>? workspaceModuleNames)
     {
         var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
         if (CurrentOutcomeCoverage(closure, paths, allModules: false, completePopulation, requestGeneration, workspaceModuleNames) is not { } current)
             return [];
-        return [.. OutcomeObligationRule.Check(closure, current.Coverage, suggest: true,
-                rows: asked => SuggestedRows(closure, asked, current.Hashes), config: _configuredSeverities?.Invoke(), callerContext: _callerContext)
+        var modules = Ast(closure);
+        return [.. OutcomeObligationRule.Check(modules, current.Coverage, suggest: true,
+                rows: asked => SuggestedRows(modules, asked, current.Hashes), config: _configuredSeverities?.Invoke(), callerContext: _callerContext)
             .Select(f => f.Diagnostic.SuggestedRow is { } row && current.Hashes.TryGetValue(f.Target, out var hash)
                 ? f.Diagnostic with { SuggestedRow = row with { Hash = hash } }
                 : f.Diagnostic)];
     }
 
     internal IReadOnlyDictionary<string, FunctionObligations> MeasuredObligationsForFile(
-        string filePath, ModuleDecl expected, Func<IReadOnlyList<ModuleDecl>> resolutionClosure)
+        string filePath, SourceModule expected, Func<IReadOnlyList<SourceModule>> resolutionClosure)
     {
         long generation;
         lock (_gate)
@@ -873,18 +875,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
             generation = _historyGeneration;
         }
         if (_store.SnapshotForFile(filePath).Count == 0) return new Dictionary<string, FunctionObligations>();
-        var fullClosure = new List<ModuleDecl> { expected };
+        var fullClosure = new List<SourceModule> { expected };
         fullClosure.AddRange(resolutionClosure().Where(m => m.Name != expected.Name));
         var workspaceModuleNames = fullClosure.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
         var closure = ImportGraphPartitioner.ComponentOf(fullClosure, expected);
         var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
         return CurrentOutcomeCoverage(closure, paths, allModules: false, completePopulation: true, generation, workspaceModuleNames) is { } current
-            ? OutcomeObligationRule.PrivateRejectionObligations(closure, current.Coverage, _configuredSeverities?.Invoke())
+            ? OutcomeObligationRule.PrivateRejectionObligations(Ast(closure), current.Coverage, _configuredSeverities?.Invoke())
             : new Dictionary<string, FunctionObligations>();
     }
 
     private void RunClosedAgain(
-        List<ModuleDecl> closure, List<DeadOutcomeReport> stale, IReadOnlyDictionary<string, ulong> hashes)
+        List<SourceModule> closure, List<DeadOutcomeReport> stale, IReadOnlyDictionary<string, ulong> hashes)
     {
         lock (_gate)
         {
@@ -920,7 +922,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The using declaration disposes the injected or default driver after execution.")]
-    private void ExecuteClosed(List<(string, ModuleDecl)> modules, DeadOutcomeReport requested, ClosedRun active)
+    private void ExecuteClosed(List<(string, SourceModule)> modules, DeadOutcomeReport requested, ClosedRun active)
     {
         try
         {
@@ -1036,7 +1038,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private void RecordDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports, bool open, ClosedRun? owner = null)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
-        List<(string FilePath, ModuleDecl Module)>? affectedComponent = null;
+        List<(string FilePath, SourceModule Module)>? affectedComponent = null;
         long generation = 0;
         lock (_gate)
         {
@@ -1055,7 +1057,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                             foreach (var openFile in openFiles)
                                 if (_modules.TryGetValue(openFile, out var openModule))
                                     currentModules[name] = openModule;
-                    var currentHashes = IncrementalDriver.DeadOutcomeHashes(currentModules.Values.ToList());
+                    var currentHashes = IncrementalDriver.DeadOutcomeHashes(Ast(currentModules.Values));
                     if (!_closedHashes.TryGetValue(report.TargetFunction, out var expected)
                         || expected != report.LogicHash
                         || !currentHashes.TryGetValue(report.TargetFunction, out var hash)
@@ -1120,14 +1122,14 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return [.. reports.Where(r => current.TryGetValue((r.EntryName, r.TargetFunction), out var hash) && hash == r.LogicHash)];
     }
 
-    private void TrackModuleLocked(string filePath, ModuleDecl module)
+    private void TrackModuleLocked(string filePath, SourceModule module)
     {
         if (!_filesByModuleName.TryGetValue(module.Name, out var files))
             _filesByModuleName[module.Name] = files = new HashSet<string>(StringComparer.Ordinal);
         files.Add(filePath);
     }
 
-    private void UntrackModuleLocked(string filePath, ModuleDecl module)
+    private void UntrackModuleLocked(string filePath, SourceModule module)
     {
         if (_filesByModuleName.TryGetValue(module.Name, out var files))
         {
@@ -1137,7 +1139,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
     }
 
-    private static bool SameTopology(ModuleDecl a, ModuleDecl b)
+    private static bool SameTopology(SourceModule a, SourceModule b)
     {
         if (!string.Equals(a.Name, b.Name, StringComparison.Ordinal))
             return false;
@@ -1145,11 +1147,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
             return false;
         for (var i = 0; i < a.Imports.Count; i++)
         {
-            if (!string.Equals(a.Imports[i].ModulePath, b.Imports[i].ModulePath, StringComparison.Ordinal))
+            if (!string.Equals(a.Imports[i], b.Imports[i], StringComparison.Ordinal))
                 return false;
         }
         return true;
     }
+
+    private static List<ModuleDecl> Ast(IEnumerable<SourceModule> modules) => [.. modules.Select(m => m.Module)];
 
     private static string? DeclaringModuleOf(string targetFunction)
     {
@@ -1225,18 +1229,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
             foreach (var file in openFiles)
             {
                 if (_modules.TryGetValue(file, out var module)
-                    && CheckOwners.Functions(module).Any(f => string.Equals(CheckOwners.Target(module, f), target, StringComparison.Ordinal)))
+                    && CheckOwners.Functions(module.Module).Any(f => string.Equals(CheckOwners.Target(module.Module, f), target, StringComparison.Ordinal)))
                     destination.Add(file);
             }
         }
     }
 
-    private List<(string FilePath, ModuleDecl Module)> OpenComponentForFileLocked(string filePath)
+    private List<(string FilePath, SourceModule Module)> OpenComponentForFileLocked(string filePath)
     {
         if (_pool is not null && _pool.ReconciledTopologyVersion == _topologyVersion
             && _pool.TryGetShardFiles(filePath, out var shardFiles))
         {
-            var members = new List<(string FilePath, ModuleDecl Module)>(shardFiles.Length);
+            var members = new List<(string FilePath, SourceModule Module)>(shardFiles.Length);
             foreach (var file in shardFiles)
                 if (_modules.TryGetValue(file, out var module))
                     members.Add((file, module));
@@ -1245,13 +1249,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return ImportGraphPartitioner.ComponentOf(_modules, [filePath]);
     }
 
-    private List<(string FilePath, ModuleDecl Module)> OpenComponentForLocked(HashSet<string> seedFiles)
+    private List<(string FilePath, SourceModule Module)> OpenComponentForLocked(HashSet<string> seedFiles)
     {
         if (seedFiles.Count == 0) return [];
         if (_pool is not null && _pool.ReconciledTopologyVersion == _topologyVersion)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            var members = new List<(string FilePath, ModuleDecl Module)>();
+            var members = new List<(string FilePath, SourceModule Module)>();
             var allFound = true;
             foreach (var seedFile in seedFiles)
             {
@@ -1272,7 +1276,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return ImportGraphPartitioner.ComponentOf(_modules, seedFiles);
     }
 
-    private bool ComponentHasReportsLocked(List<(string FilePath, ModuleDecl Module)> component)
+    private bool ComponentHasReportsLocked(List<(string FilePath, SourceModule Module)> component)
     {
         foreach (var (_, module) in component)
             if (_deadOutcomeFilesByModule.ContainsKey(module.Name))
@@ -1280,16 +1284,16 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return false;
     }
 
-    private void CaptureComponentCoverageLocked(List<(string FilePath, ModuleDecl Module)> component)
+    private void CaptureComponentCoverageLocked(List<(string FilePath, SourceModule Module)> component)
     {
         if (component.Count == 0) return;
         CaptureComponentCoverage(component, requestGeneration: null);
     }
 
-    private void CaptureComponentCoverage(List<(string FilePath, ModuleDecl Module)> component, long? requestGeneration)
+    private void CaptureComponentCoverage(List<(string FilePath, SourceModule Module)> component, long? requestGeneration)
     {
         if (component.Count == 0) return;
-        var closure = new List<ModuleDecl>(component.Count);
+        var closure = new List<SourceModule>(component.Count);
         var paths = new List<string>(component.Count);
         for (var i = 0; i < component.Count; i++)
         {
@@ -1300,7 +1304,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     private bool ClosureMatchesOpenComponentLocked(
-        List<ModuleDecl> closure,
+        List<SourceModule> closure,
         List<string> closurePaths,
         HashSet<string> componentModuleNames)
     {
@@ -1403,14 +1407,14 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
             if (runDiagnostics.Count > 0)
             {
-                var implOwners = new Dictionary<string, List<(string File, ModuleDecl Module)>>(pathComparer);
-                var modulesByFile = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+                var implOwners = new Dictionary<string, List<(string File, SourceModule Module)>>(pathComparer);
+                var modulesByFile = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
                 foreach (var file in shardList)
                 {
                     if (!_modules.TryGetValue(file, out var module)) continue;
                     modulesByFile[file] = module;
                     if (module.ImplPaths.Count == 0) continue;
-                    foreach (var implPath in LiveMutationPlanner.BoundImplFilesOf([module], [file]))
+                    foreach (var implPath in LiveMutationPlanner.BoundImplFilesOf([module.Module], [file]))
                     {
                         if (!implOwners.TryGetValue(implPath, out var owners))
                             implOwners[implPath] = owners = [];

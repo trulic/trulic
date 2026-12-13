@@ -106,9 +106,9 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var source = File.ReadAllText(filePath);
-                var (module, parseDiagnostics) = TrulicParser.TryParse(source);
-                parsedReferences.Add(new Trulic.Verification.ParsedSource(filePath, module, parseDiagnostics));
-                referenceSources.Add((filePath, source, module));
+                var parsed = Trulic.Verification.ParsedSource.Parse(filePath, source);
+                parsedReferences.Add(parsed);
+                referenceSources.Add((filePath, source, parsed.Module));
             }
             var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(projects, parsedReferences, cancellationToken).ToList();
             if (failures.Count > 0)

@@ -36,7 +36,7 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void Create_OnEmptyWorkspace_HasNoEntries()
     {
-        using var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>(), configuredSeverities: null);
+        using var driver = IncrementalDriver.Create(Array.Empty<(string, SourceModule)>(), configuredSeverities: null);
 
         Assert.Empty(driver.ListEntries());
         Assert.Empty(driver.CurrentTargetHashes());
@@ -416,7 +416,7 @@ public class IncrementalDriverTests : IDisposable
         Assert.True(driver.RowsOnEvaluator);
         Assert.Null(driver.EvaluatorRefusal);
         var compiled = Trulic.Verification.Internal.ExecutionStage.Run(
-            [module], ["evaluated.trulic"], config: null, Trulic.Verification.Internal.VerificationPipeline.BuildReferences(), entryFilter: null,
+            [module.Module], ["evaluated.trulic"], config: null, Trulic.Verification.Internal.VerificationPipeline.BuildReferences(), entryFilter: null,
             System.Threading.CancellationToken.None);
         Assert.Equal(3, run.Results.Count);
         Assert.Contains(run.Results, r => r.State == VerificationState.Failed);
@@ -876,7 +876,7 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void ApplyEdit_OnPreviouslyUnknownPath_AddsModule()
     {
-        using var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>(), configuredSeverities: null);
+        using var driver = IncrementalDriver.Create(Array.Empty<(string, SourceModule)>(), configuredSeverities: null);
 
         var module = Parse("""
             module Test.New
@@ -1070,7 +1070,7 @@ public class IncrementalDriverTests : IDisposable
             var module = Parse(text);
             using var driver = IncrementalDriver.Create(new[] { ("named.trulic", module) }, configuredSeverities: null);
             var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.DeadOutcomes && e.TargetFunction == "Test.Named.Door");
-            return (entry.LogicHash, IncrementalDriver.DeadOutcomeHashes([module])["Test.Named.Door"]);
+            return (entry.LogicHash, IncrementalDriver.DeadOutcomeHashes([module.Module])["Test.Named.Door"]);
         }
 
         var before = Hashes(source);
@@ -1605,9 +1605,9 @@ public class IncrementalDriverTests : IDisposable
         driver.Dispose();
     }
 
-    private static ModuleDecl Parse(string source)
+    private static SourceModule Parse(string source)
     {
-        var (module, diagnostics) = TrulicParser.TryParse(source);
+        var (module, diagnostics, _) = SourceModule.TryParse(source);
         Assert.NotNull(module);
         Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         return module;

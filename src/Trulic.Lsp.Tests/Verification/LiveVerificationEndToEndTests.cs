@@ -58,7 +58,7 @@ public class LiveVerificationEndToEndTests
         Assert.Equal(VerificationState.Failed, stored!.State);
 
         // 5. The CodeLens provider renders the short state-word form.
-        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "e2e.trulic", coordinator.States));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module.Module, "e2e.trulic", coordinator.States));
         Assert.Equal("F", lens.FunctionName);
         Assert.Equal("1 failed", lens.Title);
 
@@ -95,7 +95,7 @@ public class LiveVerificationEndToEndTests
         var verified = Assert.Single(notification.Decorations);
         Assert.Equal(LiveDecorationState.Verified, verified.State);
 
-        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "e2e-pass.trulic", coordinator.States));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module.Module, "e2e-pass.trulic", coordinator.States));
         Assert.Equal("verified", lens.Title);
 
         var diag = VerifyDiagnosticsConverter.Convert(
@@ -125,7 +125,7 @@ public class LiveVerificationEndToEndTests
         using var coordinator = new LiveVerificationCoordinator(
             publisher, collectProofEvidence: true, configuredSeverities: null);
 
-        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
             r.EntryName.StartsWith("forall_", StringComparison.Ordinal) && r.ProofEvidence is not null));
 
@@ -174,7 +174,7 @@ public class LiveVerificationEndToEndTests
             using var coordinator = new LiveVerificationCoordinator(
                 publisher, cacheRoot: cacheRoot, collectProofEvidence: true, configuredSeverities: null);
 
-            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
             await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
                 r.EntryName.StartsWith("forall_", StringComparison.Ordinal) && r.ProofEvidence is not null));
             var before = Assert.Single(coordinator.States.SnapshotForFile(uri), r =>
@@ -184,7 +184,7 @@ public class LiveVerificationEndToEndTests
 
             const int shift = 2;
             workspace.UpdateDocument(uri, new string('\n', shift) + source);
-            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
             await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
                 r.EntryName.StartsWith("forall_", StringComparison.Ordinal)
                 && r.ProofEvidence?.Obligations.Single().Line == beforeObligation.Line + shift));
@@ -236,7 +236,7 @@ public class LiveVerificationEndToEndTests
             workspace.OpenDocument(file, source);
             var publisher = new RecordingPublisher();
             using var coordinator = new LiveVerificationCoordinator(publisher, cacheRoot: cacheRoot, configuredSeverities: null);
-            await coordinator.OnDocumentChangedAsync(file, workspace.GetDocumentModule(file)!);
+            await coordinator.OnDocumentChangedAsync(file, workspace.GetDocumentSource(file)!);
             await WaitUntilAsync(() => coordinator.States.SnapshotForFile(file).Any(r =>
                 r.EntryName.StartsWith("forall_", StringComparison.Ordinal)));
 
@@ -282,7 +282,7 @@ public class LiveVerificationEndToEndTests
 
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
-        var module = workspace.GetDocumentModule(uri);
+        var module = workspace.GetDocumentSource(uri);
         Assert.NotNull(module);
         await coordinator.OnDocumentChangedAsync(uri, module!);
 
@@ -316,7 +316,7 @@ public class LiveVerificationEndToEndTests
 
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
 
         var merged = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri);
 
@@ -362,8 +362,8 @@ public class LiveVerificationEndToEndTests
 
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentModule(libUri)!);
-        await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentModule(appUri)!);
+        await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentSource(libUri)!);
+        await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentSource(appUri)!);
 
         // Premise: with both documents open, the shortfall is on the wire,
         // once the dead-outcome entry that runs the rows has answered.
@@ -424,8 +424,8 @@ public class LiveVerificationEndToEndTests
 
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
-        await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentModule(libUri)!);
-        await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentModule(appUri)!);
+        await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentSource(libUri)!);
+        await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentSource(appUri)!);
 
         var appDiagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, appUri);
 
@@ -442,9 +442,9 @@ public class LiveVerificationEndToEndTests
             r => Assert.Equal(VerificationState.Unverified, r.State));
     }
 
-    private static ModuleDecl Parse(string source)
+    private static SourceModule Parse(string source)
     {
-        var (module, _) = TrulicParser.TryParse(source);
+        var (module, _, _) = SourceModule.TryParse(source);
         Assert.NotNull(module);
         return module;
     }

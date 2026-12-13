@@ -253,7 +253,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         // 1. Unsaved edit to Editor.Active (Passes threshold 10 -> 12).
         var activeEdited = ActiveSource.ReplaceLineEndings("\n");
         workspace.UpdateDocument(activeUri, activeEdited, version: 2);
-        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
+        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentSource(activeUri)!);
         mutation.OnWorkspaceChanged(workspace, activeUri);
 
         // Before idle fires, hover shows pending (never clean).
@@ -302,7 +302,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         // 2. Replace caller row with (12) == false without editing Editor.Active.
         var callerEdited = CallerStrongSource.ReplaceLineEndings("\n");
         workspace.UpdateDocument(callerUri, callerEdited, version: 2);
-        await liveVerify.OnDocumentChangedAsync(callerUri, workspace.GetDocumentModule(callerUri)!);
+        await liveVerify.OnDocumentChangedAsync(callerUri, workspace.GetDocumentSource(callerUri)!);
         mutation.OnWorkspaceChanged(workspace, callerUri);
         await AdvanceAndWaitAsync(mutation);
 
@@ -352,11 +352,11 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         // Prime Editor.Unrelated and Editor.Active to Current.
         workspace.UpdateDocument(unrelatedUri, UnrelatedSource.Replace("n + 1", "n + 2", StringComparison.Ordinal).Replace("(1) == 2", "(1) == 3", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 2);
-        await liveVerify.OnDocumentChangedAsync(unrelatedUri, workspace.GetDocumentModule(unrelatedUri)!);
+        await liveVerify.OnDocumentChangedAsync(unrelatedUri, workspace.GetDocumentSource(unrelatedUri)!);
         mutation.OnWorkspaceChanged(workspace, unrelatedUri);
 
         workspace.UpdateDocument(activeUri, ActiveSource.ReplaceLineEndings("\n"), version: 2);
-        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
+        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentSource(activeUri)!);
         mutation.OnWorkspaceChanged(workspace, activeUri);
         await AdvanceAndWaitAsync(mutation);
 
@@ -372,7 +372,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         // (a) Logic edit in Active.
         workspace.UpdateDocument(activeUri, ActiveSource.Replace("n > 12", "n > 13", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 3);
-        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
+        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentSource(activeUri)!);
         mutation.OnWorkspaceChanged(workspace, activeUri);
         Assert.Equal(Policy.LiveEvidenceState.Pending, mutation.GetLiveEvidence(workspace, "Editor.Active", "Passes").State);
         AssertUnrelatedUntouched();
@@ -382,7 +382,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         // (b) Row edit in Caller.
         workspace.UpdateDocument(callerUri, CallerStrongSource.ReplaceLineEndings("\n"), version: 2);
-        await liveVerify.OnDocumentChangedAsync(callerUri, workspace.GetDocumentModule(callerUri)!);
+        await liveVerify.OnDocumentChangedAsync(callerUri, workspace.GetDocumentSource(callerUri)!);
         mutation.OnWorkspaceChanged(workspace, callerUri);
         Assert.Equal(Policy.LiveEvidenceState.Pending, mutation.GetLiveEvidence(workspace, "Editor.Active", "Passes").State);
         AssertUnrelatedUntouched();
@@ -403,7 +403,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             }
             """;
         workspace.UpdateDocument(callerUri, callerNoImport.ReplaceLineEndings("\n"), version: 3);
-        await liveVerify.OnDocumentChangedAsync(callerUri, workspace.GetDocumentModule(callerUri)!);
+        await liveVerify.OnDocumentChangedAsync(callerUri, workspace.GetDocumentSource(callerUri)!);
         mutation.OnWorkspaceChanged(workspace, callerUri);
         Assert.Equal(Policy.LiveEvidenceState.Pending, mutation.GetLiveEvidence(workspace, "Editor.Active", "Passes").State);
         AssertUnrelatedUntouched();
@@ -427,7 +427,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             """.ReplaceLineEndings("\n");
         var extraUri = WriteFile("Extra.trulic", extraSource);
         workspace.LoadDiskDocument(extraUri, extraSource);
-        await liveVerify.OnDocumentChangedAsync(extraUri, workspace.GetDocumentModule(extraUri)!);
+        await liveVerify.OnDocumentChangedAsync(extraUri, workspace.GetDocumentSource(extraUri)!);
         mutation.OnWorkspaceChanged(workspace, extraUri);
         Assert.Equal(Policy.LiveEvidenceState.Pending, mutation.GetLiveEvidence(workspace, "Editor.Active", "Passes").State);
         AssertUnrelatedUntouched();
@@ -448,7 +448,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         // (e) trulic.json change excluding a caller file (disk-only) moves Active out of current while Unrelated stays current.
         var extra2Uri = WriteFile("Extra2.trulic", extraSource.Replace("Editor.Extra", "Editor.Extra2", StringComparison.Ordinal));
         workspace.LoadDiskDocument(extra2Uri, extraSource.Replace("Editor.Extra", "Editor.Extra2", StringComparison.Ordinal));
-        await liveVerify.OnDocumentChangedAsync(extra2Uri, workspace.GetDocumentModule(extra2Uri)!);
+        await liveVerify.OnDocumentChangedAsync(extra2Uri, workspace.GetDocumentSource(extra2Uri)!);
         mutation.OnWorkspaceChanged(workspace, extra2Uri);
         await AdvanceAndWaitAsync(mutation);
         Assert.Equal(Policy.LiveEvidenceState.Current, mutation.GetLiveEvidence(workspace, "Editor.Active", "Passes").State);
@@ -495,7 +495,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using (errMut)
         {
             errWs.UpdateDocument(errUnrelatedUri, UnrelatedSource.Replace("n + 1", "n + 2", StringComparison.Ordinal).Replace("(1) == 2", "(1) == 3", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 2);
-            await errVerify.OnDocumentChangedAsync(errUnrelatedUri, errWs.GetDocumentModule(errUnrelatedUri)!);
+            await errVerify.OnDocumentChangedAsync(errUnrelatedUri, errWs.GetDocumentSource(errUnrelatedUri)!);
             errMut.OnWorkspaceChanged(errWs, errUnrelatedUri);
             await AdvanceAndWaitAsync(errMut);
             Assert.Equal(Policy.LiveEvidenceState.Current, errMut.GetLiveEvidence(errWs, "Editor.Unrelated", "Other").State);
@@ -512,7 +512,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             // 4. Own verify row fails -> unavailable (own verify rows do not pass).
             var failingRowActive = ActiveSource.Replace("(5) == false", "(5) == true", StringComparison.Ordinal).ReplaceLineEndings("\n");
             errWs.UpdateDocument(errActiveUri, failingRowActive, version: 3);
-            await errVerify.OnDocumentChangedAsync(errActiveUri, errWs.GetDocumentModule(errActiveUri)!);
+            await errVerify.OnDocumentChangedAsync(errActiveUri, errWs.GetDocumentSource(errActiveUri)!);
             errMut.OnWorkspaceChanged(errWs, errActiveUri);
             await AdvanceAndWaitAsync(errMut);
 
@@ -566,13 +566,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         // Prime Unrelated to Current.
         workspace.UpdateDocument(unrelatedUri, UnrelatedSource.Replace("n + 1", "n + 2", StringComparison.Ordinal).Replace("(1) == 2", "(1) == 3", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 2);
-        await liveVerify.OnDocumentChangedAsync(unrelatedUri, workspace.GetDocumentModule(unrelatedUri)!);
+        await liveVerify.OnDocumentChangedAsync(unrelatedUri, workspace.GetDocumentSource(unrelatedUri)!);
         mutation.OnWorkspaceChanged(workspace, unrelatedUri);
 
         // Edit Active to threshold 12: Active's own rows (5, 20) do NOT kill `>` -> `>=`,
         // ONLY the C# host row CheckViaHost(12) == false kills it!
         workspace.UpdateDocument(activeUri, ActiveSource.ReplaceLineEndings("\n"), version: 2);
-        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
+        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentSource(activeUri)!);
         mutation.OnWorkspaceChanged(workspace, activeUri);
         await AdvanceAndWaitAsync(mutation);
 
@@ -616,7 +616,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var _m = mutation;
 
         workspace.UpdateDocument(activeUri, ActiveSource.ReplaceLineEndings("\n"), version: 2);
-        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
+        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentSource(activeUri)!);
         mutation.OnWorkspaceChanged(workspace, activeUri);
         await AdvanceAndWaitAsync(mutation);
 
@@ -703,7 +703,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         // A scope that binds host C# compiles its own baseline; the evaluator does not run host code.
         workspace.UpdateDocument(activeUri, ActiveSource.ReplaceLineEndings("\n"), version: 2);
-        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
+        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentSource(activeUri)!);
         mutation.OnWorkspaceChanged(workspace, activeUri);
         await AdvanceAndWaitAsync(mutation);
 
@@ -897,7 +897,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
         liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
         // Live verify sees `n > 10` (where the variant is killed by `(10) == false`).
-        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
+        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentSource(activeUri)!);
 
         var runs = new ConcurrentQueue<LiveMutationRunRecord>();
         using var mutation = new LiveMutationCoordinator(
@@ -986,7 +986,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var failVerify = new LiveVerificationCoordinator(
             new NullDecorationPublisher(), configuredSeverities: () => failWs.ProjectConfig);
         failVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(failWs));
-        await failVerify.OnDocumentChangedAsync(failUri, failWs.GetDocumentModule(failUri)!);
+        await failVerify.OnDocumentChangedAsync(failUri, failWs.GetDocumentSource(failUri)!);
 
         using var failMut = new LiveMutationCoordinator(
             new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
@@ -1778,8 +1778,8 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var mutation = new LiveMutationCoordinator(
             new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
         mutation.Initialize(workspace);
-        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
-        await verification.OnDocumentChangedAsync(unrelatedUri, workspace.GetDocumentModule(unrelatedUri)!);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentSource(hostUri)!);
+        await verification.OnDocumentChangedAsync(unrelatedUri, workspace.GetDocumentSource(unrelatedUri)!);
         await verification.WorkIdle.WaitAsync(HangGuard.Bound);
 
         Assert.Equal(VerificationState.Failed, Assert.Single(verification.States.SnapshotForFile(hostUri)).State);
@@ -1836,7 +1836,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var verification = new LiveVerificationCoordinator(
             new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
         verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
-        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentSource(hostUri)!);
         await verification.WorkIdle.WaitAsync(HangGuard.Bound);
         Assert.Equal(VerificationState.Unverified, Assert.Single(verification.States.SnapshotForFile(hostUri)).State);
         Assert.All(verification.States.SnapshotForFile(callerUri), result => Assert.Equal(VerificationState.Unverified, result.State));
@@ -1886,7 +1886,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var verification = new LiveVerificationCoordinator(
             new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
         verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
-        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentSource(hostUri)!);
         await verification.WorkIdle.WaitAsync(HangGuard.Bound);
 
         var stoppedBefore = Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall);
@@ -1894,7 +1894,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         var shiftedSource = "// comment 1\n// comment 2\n// comment 3\n" + callerSource.ReplaceLineEndings("\n");
         workspace.UpdateDocument(callerUri, shiftedSource, version: 2);
-        await verification.OnDocumentChangedAsync(callerUri, workspace.GetDocumentModule(callerUri)!);
+        await verification.OnDocumentChangedAsync(callerUri, workspace.GetDocumentSource(callerUri)!);
         await verification.WorkIdle.WaitAsync(HangGuard.Bound);
 
         var repositioned = Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall);
@@ -1947,7 +1947,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var verification = new LiveVerificationCoordinator(
             new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
         verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
-        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentSource(hostUri)!);
         await verification.WorkIdle.WaitAsync(HangGuard.Bound);
 
         var proofBefore = Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall);
@@ -2007,7 +2007,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         using var verification = new LiveVerificationCoordinator(
             new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
         verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
-        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentSource(hostUri)!);
         await verification.WorkIdle.WaitAsync(HangGuard.Bound);
         Assert.Contains(
             TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri),
@@ -2016,7 +2016,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         // 1. Repair via .trulic edit (repointing impl to Good.impl.cs) clears shard run diagnostics and recovers proofs.
         var repairedHost = WatchedHostSource.Replace("Host.impl.cs", "Good.impl.cs", StringComparison.Ordinal).ReplaceLineEndings("\n");
         workspace.UpdateDocument(hostUri, repairedHost, version: 2);
-        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentSource(hostUri)!);
         await verification.WorkIdle.WaitAsync(HangGuard.Bound);
 
         Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri));
@@ -2026,7 +2026,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         // 2. Point back to broken Host.impl.cs, then fix Host.impl.cs on disk and run ReverifyAllAsync (config reload path).
         workspace.UpdateDocument(hostUri, WatchedHostSource.ReplaceLineEndings("\n"), version: 3);
-        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentSource(hostUri)!);
         await verification.WorkIdle.WaitAsync(HangGuard.Bound);
         Assert.Contains(
             TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri),

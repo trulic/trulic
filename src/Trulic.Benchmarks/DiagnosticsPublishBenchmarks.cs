@@ -30,6 +30,7 @@ public class DiagnosticsPublishBenchmarks : IDisposable
     [Params(8, 32)]
     public int ModuleCount { get; set; }
 
+    private List<SourceModule> _sources = null!;
     private List<ModuleDecl> _modules = null!;
     private IReadOnlyDictionary<string, ModuleDecl> _lookup = null!;
     private LiveVerificationCoordinator _coordinator = null!;
@@ -59,9 +60,10 @@ public class DiagnosticsPublishBenchmarks : IDisposable
     [GlobalSetup]
     public async Task SetupAsync()
     {
-        _modules = Enumerable.Range(0, ModuleCount)
-            .Select(i => TrulicParser.Parse(ModuleSource(i)))
+        _sources = Enumerable.Range(0, ModuleCount)
+            .Select(i => SourceModule.Parse(ModuleSource(i)))
             .ToList();
+        _modules = _sources.Select(s => s.Module).ToList();
         // First-wins by module name, matching the lookup the emitters hand in.
         var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in _modules)
@@ -72,7 +74,7 @@ public class DiagnosticsPublishBenchmarks : IDisposable
         _publisher = new RecordingPublisher();
         _coordinator = new LiveVerificationCoordinator(_publisher, configuredSeverities: null);
         for (var i = 0; i < ModuleCount; i++)
-            await _coordinator.OnDocumentChangedAsync($"bench-{i}.trulic", _modules[i]);
+            await _coordinator.OnDocumentChangedAsync($"bench-{i}.trulic", _sources[i]);
         _editedFile = $"bench-{ModuleCount - 1}.trulic";
     }
 
@@ -83,7 +85,7 @@ public class DiagnosticsPublishBenchmarks : IDisposable
     /// </summary>
     [Benchmark(Description = "ExtraDiagnosticsForFile (one publish, whole-workspace closure)")]
     public int PublishOneFile() =>
-        _coordinator.ExtraDiagnosticsForFile(_editedFile, () => _modules).Count;
+        _coordinator.ExtraDiagnosticsForFile(_editedFile, () => _sources).Count;
 
     /// <summary>
     /// The publish path for a file the coordinator holds no results for — the
@@ -91,7 +93,7 @@ public class DiagnosticsPublishBenchmarks : IDisposable
     /// </summary>
     [Benchmark(Description = "ExtraDiagnosticsForFile (no results: early return)")]
     public int PublishUntrackedFile() =>
-        _coordinator.ExtraDiagnosticsForFile("bench-absent.trulic", () => _modules).Count;
+        _coordinator.ExtraDiagnosticsForFile("bench-absent.trulic", () => _sources).Count;
 
     /// <summary>
     /// The whole-project emit inference, run once per module the way the

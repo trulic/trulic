@@ -78,8 +78,7 @@ public static class VerifyRunner
         foreach (var path in filePaths)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (module, fileDiagnostics) = TrulicParser.TryParse(File.ReadAllText(path));
-            sources.Add(new ParsedSource(path, module, fileDiagnostics));
+            sources.Add(ParsedSource.Parse(path, File.ReadAllText(path)));
         }
         return RunParsedCore(sources, cacheRoot, config, configDirectory, verifiedProofQuerySink, cancellationToken);
     }
@@ -174,8 +173,9 @@ public static class VerifyRunner
                 SuggestedRows = suggestedRows,
             };
 
-        foreach (var (path, module, fileDiagnostics) in sources)
+        foreach (var (path, source, fileDiagnostics) in sources)
         {
+            var module = source?.Module;
             var attributionKey = module?.Name ?? path;
             if (ReferenceOf(path) is null)
             {
@@ -617,4 +617,14 @@ public static class VerifyRunner
     }
 }
 
-internal sealed record ParsedSource(string Path, ModuleDecl? Module, IReadOnlyList<CompilerDiagnostic> Diagnostics);
+/// <summary>A source file of a run: its module when it parses, and the diagnostics of the parse.</summary>
+internal sealed record ParsedSource(string Path, SourceModule? Source, IReadOnlyList<CompilerDiagnostic> Diagnostics)
+{
+    public ModuleDecl? Module => Source?.Module;
+
+    public static ParsedSource Parse(string path, string text)
+    {
+        var (source, diagnostics, _) = SourceModule.TryParse(text, path);
+        return new ParsedSource(path, source, diagnostics);
+    }
+}

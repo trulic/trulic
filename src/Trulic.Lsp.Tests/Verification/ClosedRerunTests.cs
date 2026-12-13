@@ -1,5 +1,4 @@
 using System.Reflection;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
 using Trulic.Testing;
@@ -9,9 +8,9 @@ namespace Trulic.Lsp.Tests.Verification;
 
 public sealed class ClosedRerunTests
 {
-    private static ModuleDecl Module(int n) => TrulicParser.TryParse($"module M\npure F(): Integer {{ return {n}; }}").Module!;
-    private static DeadOutcomeReport Report(ModuleDecl m) => new("dead", "M.F", "closed", IncrementalDriver.DeadOutcomeHashes([m])["M.F"], 0, []);
-    private static void Ask(LiveVerificationCoordinator c, ModuleDecl m) => typeof(LiveVerificationCoordinator).GetMethod("RunClosedAgain", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c, [new List<ModuleDecl> { m }, new List<DeadOutcomeReport> { Report(m) }, IncrementalDriver.DeadOutcomeHashes([m])]);
+    private static SourceModule Module(int n) => SourceModule.Parse($"module M\npure F(): Integer {{ return {n}; }}");
+    private static DeadOutcomeReport Report(SourceModule m) => new("dead", "M.F", "closed", IncrementalDriver.DeadOutcomeHashes([m.Module])["M.F"], 0, []);
+    private static void Ask(LiveVerificationCoordinator c, SourceModule m) => typeof(LiveVerificationCoordinator).GetMethod("RunClosedAgain", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c, [new List<SourceModule> { m }, new List<DeadOutcomeReport> { Report(m) }, IncrementalDriver.DeadOutcomeHashes([m.Module])]);
     private static DeadOutcomeReport? Stored(LiveVerificationCoordinator c)
     {
         var map = (Dictionary<string, Dictionary<string, DeadOutcomeReport>>)typeof(LiveVerificationCoordinator).GetField("_deadOutcomesByFile", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c)!;
@@ -25,7 +24,7 @@ public sealed class ClosedRerunTests
         public TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ManualResetEventSlim Release { get; } = new();
         public CancellationToken Token;
-        public void ApplyEdit(string p, ModuleDecl m) { }
+        public void ApplyEdit(string p, SourceModule m) { }
         public void RemoveModule(string p) { }
         public IReadOnlyDictionary<string, ulong> CurrentTargetHashes() => new Dictionary<string, ulong>();
         public IReadOnlyList<EntryDescriptor> ListEntries() => [new("dead", "closed", 1, 1, "M.F", EntryKind.DeadOutcomes, VcTier.Fast, report.LogicHash)];
@@ -119,7 +118,7 @@ public sealed class ClosedRerunTests
         var m = Module(1); var fake = new Fake(Report(m));
         using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null) { ClosedDriverFactory = _ => fake };
         typeof(LiveVerificationCoordinator).GetMethod("RunClosedAgain", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(c, [new List<ModuleDecl> { Module(2) }, new List<DeadOutcomeReport> { Report(m) }, IncrementalDriver.DeadOutcomeHashes([m])]);
+            .Invoke(c, [new List<SourceModule> { Module(2) }, new List<DeadOutcomeReport> { Report(m) }, IncrementalDriver.DeadOutcomeHashes([m.Module])]);
         await fake.Entered.Task.WaitAsync(HangGuard.Bound);
         var idle = c.ClosedRunsIdle; fake.Release.Set(); await idle.WaitAsync(HangGuard.Bound);
         Assert.False(fake.Token.IsCancellationRequested);

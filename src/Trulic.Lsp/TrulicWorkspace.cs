@@ -123,7 +123,7 @@ public sealed class TrulicWorkspace
                 if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
                     continue;
 
-                _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
+                _documents[uri] = ParseAndAnalyze(uri, content, isOpen: false, version: null, diskContent: content);
             }
 
             foreach (var uri in _documents.Where(d => !d.Value.IsOpen && !sources.Contains(d.Key)).Select(d => d.Key).ToList())
@@ -301,7 +301,7 @@ public sealed class TrulicWorkspace
             if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
                 return;
 
-            _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
+            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: false, version: null, diskContent: content);
             ReanalyzeAll();
         }
     }
@@ -366,7 +366,7 @@ public sealed class TrulicWorkspace
             _symbolGraph = null;
             var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
 
-            _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
+            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: true, version, diskContent);
             ReanalyzeAll();
         }
     }
@@ -378,7 +378,7 @@ public sealed class TrulicWorkspace
             _symbolGraph = null;
             var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
 
-            _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
+            _documents[uri] = ParseAndAnalyze(uri, content, isOpen: true, version, diskContent);
             ReanalyzeAll();
         }
     }
@@ -419,7 +419,7 @@ public sealed class TrulicWorkspace
             if (_documents.TryGetValue(uri, out var state) && state.DiskContent is not null)
             {
                 _documents[uri] = ParseAndAnalyze(
-                    state.DiskContent, isOpen: false, version: null, diskContent: state.DiskContent);
+                    uri, state.DiskContent, isOpen: false, version: null, diskContent: state.DiskContent);
             }
             else
             {
@@ -444,6 +444,15 @@ public sealed class TrulicWorkspace
         lock (_gate)
         {
             return _documents.TryGetValue(uri, out var state) ? state.Module : null;
+        }
+    }
+
+    /// <summary>The parsed module of the document, or null when it does not parse.</summary>
+    public SourceModule? GetDocumentSource(string uri)
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.Source : null;
         }
     }
 
@@ -511,6 +520,18 @@ public sealed class TrulicWorkspace
             return _documents.Values
                 .Where(s => s.Module is not null)
                 .Select(s => s.Module!)
+                .ToList();
+        }
+    }
+
+    /// <summary>The parsed module of each document that parses.</summary>
+    public IReadOnlyList<SourceModule> GetAllSources()
+    {
+        lock (_gate)
+        {
+            return _documents.Values
+                .Where(s => s.Source is not null)
+                .Select(s => s.Source!)
                 .ToList();
         }
     }
@@ -656,11 +677,11 @@ public sealed class TrulicWorkspace
     }
 
     private static DocumentState ParseAndAnalyze(
-        string content, bool isOpen, int? version, string? diskContent)
+        string uri, string content, bool isOpen, int? version, string? diskContent)
     {
-        var (module, parseDiags, lexResult) = TrulicParser.TryParseWithLex(content);
+        var (source, parseDiags, _, lexResult) = SourceModule.TryParseWithLex(content, UriToPath(uri));
 
-        return new DocumentState(content, module, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent)
+        return new DocumentState(content, source, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent)
         {
             Tree = new LazySyntaxTree(content),
         };
@@ -935,7 +956,7 @@ public sealed class TrulicWorkspace
         // The CLI's check, so a reference whose host implementation file is missing fails here as there.
         var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(
                 boundaries,
-                [.. referenceFiles.Select(f => new Trulic.Verification.ParsedSource(f.Path, f.State.Module, f.State.ParseDiagnostics))],
+                [.. referenceFiles.Select(f => new Trulic.Verification.ParsedSource(f.Path, f.State.Source, f.State.ParseDiagnostics))],
                 CancellationToken.None)
             .Select(f => f.Diagnostic).ToList();
         _referenceFailures[project.Directory] = (referenceFiles, failures);
@@ -944,7 +965,7 @@ public sealed class TrulicWorkspace
 
     private sealed record DocumentState(
         string Content,
-        ModuleDecl? Module,
+        SourceModule? Source,
         IReadOnlyList<Token> Tokens,
         IReadOnlyList<Diagnostic> ParseDiagnostics,
         IReadOnlyList<Diagnostic> Diagnostics,
@@ -953,6 +974,7 @@ public sealed class TrulicWorkspace
         int? Version,
         string? DiskContent)
     {
+        public ModuleDecl? Module => Source?.Module;
         public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
         public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
 

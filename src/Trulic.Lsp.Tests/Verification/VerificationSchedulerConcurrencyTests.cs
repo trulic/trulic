@@ -371,9 +371,7 @@ public class VerificationSchedulerConcurrencyTests
         new(name, file, Line: 1, Column: 1, TargetFunction: target,
             Kind: EntryKind.Verify, Tier: tier, LogicHash: 0);
 
-    private static ModuleDecl Module(string name) =>
-        new(name, Array.Empty<ImportDecl>(), Array.Empty<AstNode>(), null,
-            new SourceLocation(1, 1));
+    private static SourceModule Module(string name) => SourceModule.Parse($"module {name}\n");
 
     /// <summary>
     /// An <see cref="IIncrementalDriver"/> whose Fast/Background
@@ -424,7 +422,7 @@ public class VerificationSchedulerConcurrencyTests
         public Task<bool> WaitForExecuteEnteredAsync(TimeSpan timeout) => _executeEntered.WaitAsync(timeout);
         public void ReleaseGate() => _gate.Release();
 
-        public void ApplyEdit(string filePath, ModuleDecl newModule)
+        public void ApplyEdit(string filePath, SourceModule newModule)
         {
             // Bump the hash of every currently-affected target so the
             // scheduler's DiffAffectedTargets marks them dirty this cycle.

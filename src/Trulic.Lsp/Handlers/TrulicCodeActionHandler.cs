@@ -558,7 +558,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
             return component is null
                 ? static _ => null
-                : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes([.. component.Members.Select(m => m.Module)]);
+                : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes([.. component.Members.Select(m => m.Module.Module)]);
         });
         return target => hashes.Value(target);
     }
@@ -594,7 +594,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (Trulic.Verification.DeadOutcomeRemoval.Plan(tree, current) is not { } removal) continue;
             var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);
             var others = TrulicLanguageServer.CollectWorkspaceModules(_workspace)
-                .Select(m => m.Module)
+                .Select(m => m.Module.Module)
                 .Where(m => !ReferenceEquals(m, module))
                 .ToList();
             if (!Trulic.Verification.DeadOutcomeRemoval.KeepsAnalysis(source, output, others, _workspace.ProjectConfig))

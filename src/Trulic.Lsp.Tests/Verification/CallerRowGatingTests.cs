@@ -48,7 +48,7 @@ public class CallerRowGatingTests
             { return x; }
             """;
         var module = Parse(source);
-        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
@@ -89,9 +89,9 @@ public class CallerRowGatingTests
               verify "zero" { (1, false) == 0 }
             { if (flag) { return x rounded Floor to {{precision}}; } return 0; }
             """);
-        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var function = Assert.Single(module.Module.Declarations.OfType<FunctionDecl>());
         var branch = Assert.Single(function.Body!.Statements.OfType<IfStatement>());
         var location = branch.Location;
         var key = new Trulic.Verification.Coverage.OutcomeKey(location.Line, location.Column,
@@ -102,7 +102,7 @@ public class CallerRowGatingTests
         var method = typeof(LiveVerificationCoordinator).GetMethod("SuggestedRows", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            var result = Assert.IsType<Trulic.Verification.RowSuggestion.RowBatch>(method.Invoke(coordinator, [new System.Collections.Generic.List<ModuleDecl> { module }, asked, hashes]));
+            var result = Assert.IsType<Trulic.Verification.RowSuggestion.RowBatch>(method.Invoke(coordinator, [new System.Collections.Generic.List<ModuleDecl> { module.Module }, asked, hashes]));
             Assert.Equal(precision == 2000 ? 1 : 0, result.OperationalLosses.Count);
             Assert.Equal(precision == 2000 ? 0 : 1, result.Count);
         }
@@ -139,7 +139,7 @@ public class CallerRowGatingTests
             """;
         var stateModule = Parse(state);
         var ownerModule = Parse(owner);
-        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([stateModule, ownerModule]).Diagnostics,
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([stateModule.Module, ownerModule.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([("state.trulic", stateModule), ("owner.trulic", ownerModule)]);
@@ -185,7 +185,7 @@ public class CallerRowGatingTests
             """;
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         var module = Parse(source);
-        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         coordinator.Initialize([("dead.trulic", module)]);
         await coordinator.OnDocumentChangedAsync("dead.trulic", module);
@@ -235,7 +235,7 @@ public class CallerRowGatingTests
             }
             """;
         var module = Parse(source);
-        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([("proof.trulic", module)]);
@@ -278,7 +278,7 @@ public class CallerRowGatingTests
             }
             """;
         var module = Parse(source);
-        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([("transitions.trulic", module)]);
@@ -317,9 +317,9 @@ public class CallerRowGatingTests
             + string.Join("\n", Enumerable.Repeat(declaration.Replace("rejects Bad", "rejects Fault.Bad", System.StringComparison.Ordinal), copies))
             + "\npure F(): Integer verify \"ok\" { () == 1 } { return 1; }\n";
         workspace.OpenDocument(uri, Source(1));
-        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         workspace.UpdateDocument(uri, Source(count));
-        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         var diagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri);
         var duplicates = diagnostics.Where(d => d.Code?.String == DiagnosticCodes.DuplicateDeclaration).ToArray();
         var width = declaration.Count(character => character == '\n') + 1;
@@ -328,7 +328,7 @@ public class CallerRowGatingTests
             duplicates.Select(d => (d.Code!.Value.String!, d.Range.Start.Line, d.Range.Start.Character, d.Message, d.Severity!.Value)));
         Assert.NotEmpty(publisher.Notifications);
         workspace.UpdateDocument(uri, Source(1));
-        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri),
             d => d.Code?.String == DiagnosticCodes.DuplicateDeclaration);
     }
@@ -467,7 +467,7 @@ public class CallerRowGatingTests
         return $"({input}) == ___";
     }
 
-    private static string[] Owed(LiveVerificationCoordinator coordinator, System.Func<System.Collections.Generic.IReadOnlyList<ModuleDecl>>? closure = null) =>
+    private static string[] Owed(LiveVerificationCoordinator coordinator, System.Func<System.Collections.Generic.IReadOnlyList<SourceModule>>? closure = null) =>
     [
         .. coordinator.ExtraDiagnosticsForFile("lib.trulic", closure)
             .Where(d => d.Code == "TRULIC3005")
@@ -510,8 +510,8 @@ public class CallerRowGatingTests
         var app = Parse(App);
         var dep = Parse(dependency);
         var sentinel = Parse(sentinelSource);
-        System.Collections.Generic.IReadOnlyList<ModuleDecl> Workspace() => [lib, app, dep, sentinel];
-        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze(Workspace()).Diagnostics,
+        System.Collections.Generic.IReadOnlyList<SourceModule> Workspace() => [lib, app, dep, sentinel];
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([.. Workspace().Select(m => m.Module)]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app), ("dep.trulic", dep), ("sentinel.trulic", sentinel)]);
@@ -694,14 +694,14 @@ public class CallerRowGatingTests
 
         // Closed, with the workspace still holding the text Price's row ran.
         await coordinator.OnDocumentClosedAsync("app.trulic");
-        System.Collections.Generic.IReadOnlyList<ModuleDecl> Workspace() => [lib, app];
+        System.Collections.Generic.IReadOnlyList<SourceModule> Workspace() => [lib, app];
         await WaitUntilAsync(() => Owed(coordinator, Workspace).Length == 2);
         AssertHighOwed(Owed(coordinator, Workspace));
 
         // The workspace's Price changed on disk since its report ran: its
         // rows run again over that text, and `(500) == 100` takes `n > 100`.
         var edited = Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal));
-        System.Collections.Generic.IReadOnlyList<ModuleDecl> Edited() => [lib, edited];
+        System.Collections.Generic.IReadOnlyList<SourceModule> Edited() => [lib, edited];
         await WaitUntilAsync(() => Owed(coordinator, Edited).Length == 2);
         AssertLowOwed(Owed(coordinator, Edited), "Gate.App.Price: Price \"price\" row at 7:5");
     }
@@ -731,7 +731,7 @@ public class CallerRowGatingTests
         Assert.NotEqual(originalText, editedText);
         var edited = Parse(editedText);
         await coordinator.OnDocumentChangedAsync("lib.trulic", edited);
-        System.Collections.Generic.IReadOnlyList<ModuleDecl> Workspace() => [edited, app];
+        System.Collections.Generic.IReadOnlyList<SourceModule> Workspace() => [edited, app];
 
         await WaitUntilAsync(() => Owed(coordinator, Workspace).Length == 2);
         AssertHighOwed(Owed(coordinator, Workspace));
@@ -907,9 +907,9 @@ public class CallerRowGatingTests
         Assert.Equal(new[] { outcome }, credits["Test.F::forall_F_unanswered"]);
     }
 
-    private static ModuleDecl Parse(string source)
+    private static SourceModule Parse(string source)
     {
-        var (module, _) = TrulicParser.TryParse(source);
+        var (module, _, _) = SourceModule.TryParse(source);
         Assert.NotNull(module);
         return module;
     }

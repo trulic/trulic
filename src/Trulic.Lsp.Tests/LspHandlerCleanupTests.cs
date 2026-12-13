@@ -114,13 +114,13 @@ public class LspHandlerCleanupTests
             });
 
         // ApplyEditAsync triggers an async cycle with 2 Fast-tier entries.
-        var module = new ModuleDecl("M", Array.Empty<ImportDecl>(), Array.Empty<AstNode>(), null, new SourceLocation(1, 1));
+        var module = SourceModule.Parse("module M\n");
         await scheduler.ApplyEditAsync("a.trulic", module);
 
         Assert.True(await publishEntered.WaitAsync(TimeSpan.FromSeconds(5)), "Async batch never entered publish.");
 
         // While publishResults is blocked, another edit on a different file must not stall on _driverLock!
-        var secondModule = new ModuleDecl("N", Array.Empty<ImportDecl>(), Array.Empty<AstNode>(), null, new SourceLocation(1, 1));
+        var secondModule = SourceModule.Parse("module N\n");
         var secondEdit = scheduler.ApplyEditAsync("b.trulic", secondModule);
         var completed = await Task.WhenAny(secondEdit, Task.Delay(TimeSpan.FromSeconds(3)));
         publishRelease.Release();
@@ -140,7 +140,7 @@ public class LspHandlerCleanupTests
             new("E2", "a.trulic", 2, 1, "M.F2", EntryKind.Forall, VcTier.Fast, 2UL),
         ];
 
-        public void ApplyEdit(string filePath, ModuleDecl newModule) { }
+        public void ApplyEdit(string filePath, SourceModule newModule) { }
         public void RemoveModule(string filePath) { }
         public IReadOnlyList<EntryDescriptor> ListEntries() => _entries;
         public IReadOnlyDictionary<string, ulong> CurrentTargetHashes() =>

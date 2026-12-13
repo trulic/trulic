@@ -182,16 +182,11 @@ public class DriverPoolConcurrencyTests
             configuredSeverities: null,
             driverFactory: factory.Create);
 
-    private static (string FilePath, ModuleDecl Module) File(
-        string path, string moduleName, string? importsModule = null)
-    {
-        var imports = importsModule is null
-            ? Array.Empty<ImportDecl>()
-            : new[] { new ImportDecl(importsModule, null, Array.Empty<string>(), new SourceLocation(1, 1)) };
-        var module = new ModuleDecl(
-            moduleName, imports, Array.Empty<AstNode>(), null, new SourceLocation(1, 1));
-        return (path, module);
-    }
+    private static (string FilePath, SourceModule Module) File(
+        string path, string moduleName, string? importsModule = null) =>
+        (path, SourceModule.Parse(importsModule is null
+            ? $"module {moduleName}\n"
+            : $"module {moduleName}\nimport {importsModule}\n"));
 
     private static async Task<bool> SpinUntilAsync(Func<bool> condition)
     {
@@ -214,7 +209,7 @@ public class DriverPoolConcurrencyTests
 
         public RecordingDriverFactory(VcTier tier) => _tier = tier;
 
-        public RecordingFakeDriver Create(IReadOnlyList<(string FilePath, ModuleDecl Module)> modules)
+        public RecordingFakeDriver Create(IReadOnlyList<(string FilePath, SourceModule Module)> modules)
         {
             var driver = new RecordingFakeDriver(modules, _tier);
             All.Add(driver);
@@ -244,7 +239,7 @@ public class DriverPoolConcurrencyTests
         public volatile bool Disposed;
         public volatile bool ExecuteEntered;
 
-        public RecordingFakeDriver(IReadOnlyList<(string FilePath, ModuleDecl Module)> modules, VcTier tier)
+        public RecordingFakeDriver(IReadOnlyList<(string FilePath, SourceModule Module)> modules, VcTier tier)
         {
             _tier = tier;
             _entries = modules.Select(m => (m.FilePath, m.Module.Name)).ToList();
@@ -255,7 +250,7 @@ public class DriverPoolConcurrencyTests
         public Task<bool> WaitForExecuteEnteredAsync() => _executeEntered.WaitAsync(HangGuard.Bound);
         public void ReleaseGate() => _gate.Release();
 
-        public void ApplyEdit(string filePath, ModuleDecl newModule)
+        public void ApplyEdit(string filePath, SourceModule newModule)
         {
             // Track the (possibly new) file -> target mapping and bump its hash
             // so the scheduler marks it affected this cycle.

@@ -17,7 +17,7 @@ public class ObligationCodeLensProviderTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new QuietPublisher(), configuredSeverities: null);
-        var module = workspace.GetDocumentModule(Uri)!;
+        var module = workspace.GetDocumentSource(Uri)!;
         var handler = new TrulicCodeLensHandler(workspace, () => coordinator);
         var request = new OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeLensParams
         {
@@ -34,11 +34,11 @@ public class ObligationCodeLensProviderTests
         Assert.Equal(2, rows.Length);
         Assert.All(rows, r => Assert.Equal(Trulic.Verification.VerificationState.Verified, r.State));
         var wait = System.Diagnostics.Stopwatch.StartNew();
-        var observed = coordinator.MeasuredObligationsForFile(Uri, module, workspace.GetAllModules);
+        var observed = coordinator.MeasuredObligationsForFile(Uri, module, workspace.GetAllSources);
         while (observed.Count == 0 && wait.Elapsed < HangGuard.Bound)
         {
             await Task.Delay(20);
-            observed = coordinator.MeasuredObligationsForFile(Uri, module, workspace.GetAllModules);
+            observed = coordinator.MeasuredObligationsForFile(Uri, module, workspace.GetAllSources);
         }
         Assert.Equal(new[] { "Lens.Private.Helper" }, observed.Keys);
         Assert.Equal("Happy paths 0/0 · Rejections 1/1", observed["Lens.Private.Helper"].Summary);
