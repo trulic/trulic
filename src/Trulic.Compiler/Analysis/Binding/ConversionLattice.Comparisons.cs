@@ -64,10 +64,7 @@ internal static partial class ConversionLattice
                         return null;
                     arguments.Add(joined);
                 }
-                return new BoundType(
-                    new TypeRef(leftName, [.. arguments.Select(argument => argument.Type)], left.Type.Location),
-                    new BoundTypeIdentity.BuiltIn(leftName),
-                    arguments);
+                return BoundType.Made(leftName, new BoundTypeIdentity.BuiltIn(leftName), arguments, left.Type.Location);
             }
             if (left.TypeArguments.Count == 0 && right.TypeArguments.Count == 0)
             {

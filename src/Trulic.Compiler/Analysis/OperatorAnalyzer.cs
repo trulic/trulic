@@ -29,7 +29,7 @@ internal static class Orderability
             return new(false, $"type parameter `{unresolvedParameter.Name}` has no ordering constraint");
         var resolved = analysis.ResolveBaseType(type)?.Base;
         if (resolved is null)
-            return new(false, $"`{type.Type.Format()}` cannot be resolved");
+            return new(false, $"`{type.Name.Format()}` cannot be resolved");
         if (resolved.Identity is BoundTypeIdentity.BuiltIn builtIn)
         {
             return TypeMappingPolicyFunctions.IsOrderable(builtIn.Name)
@@ -43,17 +43,17 @@ internal static class Orderability
             return OrderabilityResult.Orderable;
         var declaration = analysis.DeclarationOf(resolved);
         if (declaration is null)
-            return new(false, $"`{resolved.Type.Format()}` cannot be resolved");
+            return new(false, $"`{resolved.Name.Format()}` cannot be resolved");
         var result = declaration.Declaration switch
         {
             ShapeDecl shape => Fields(shape.Fields, shape.TypeParams, "field", resolved, analysis, injectionScope, visiting, classifyArguments),
             UnionDecl or ErrorDecl => analysis.VariantDomainOf(resolved, injectionScope) is { } domain
                 ? Variants(domain.EffectiveVariants, domain.TypeParameters, resolved, analysis, injectionScope, visiting, classifyArguments)
-                : new(false, $"`{resolved.Type.Format()}` has no variant domain"),
-            EnumDecl => new(false, $"enum `{resolved.Type.Format()}` is not orderable"),
-            EntityDecl => new(false, $"entity `{resolved.Type.Format()}` is not orderable"),
-            TraitDecl => new(false, $"trait `{resolved.Type.Format()}` is not orderable"),
-            _ => new(false, $"`{resolved.Type.Format()}` is not orderable"),
+                : new(false, $"`{resolved.Name.Format()}` has no variant domain"),
+            EnumDecl => new(false, $"enum `{resolved.Name.Format()}` is not orderable"),
+            EntityDecl => new(false, $"entity `{resolved.Name.Format()}` is not orderable"),
+            TraitDecl => new(false, $"trait `{resolved.Name.Format()}` is not orderable"),
+            _ => new(false, $"`{resolved.Name.Format()}` is not orderable"),
         };
         visiting.Remove(visitKey);
         return result;
@@ -98,7 +98,7 @@ internal static class Orderability
             bound = Substitute(bound, substitutions);
             var result = Of(bound, analysis, injectionScope, visiting, classifyArguments);
             if (!result.IsOrderable)
-                return new(false, $"{label} `{field.Name}` has type `{bound.Type.Format()}`, and {result.Reason}");
+                return new(false, $"{label} `{field.Name}` has type `{bound.Name.Format()}`, and {result.Reason}");
         }
         return OrderabilityResult.Orderable;
     }
@@ -110,11 +110,7 @@ internal static class Orderability
             return replacement;
         if (type.TypeArguments.Count == 0) return type;
         var arguments = type.TypeArguments.Select(a => Substitute(a, substitutions)).ToList();
-        return type with
-        {
-            Type = new TypeRef(type.Type.Name, arguments.Select(a => a.Type).ToList(), type.Type.Location),
-            TypeArguments = arguments,
-        };
+        return BoundTypeOrigins.Derived(BoundType.Made(type.Name.Head, type.Identity, arguments, type.Type.Location), type);
     }
 }
 
@@ -527,8 +523,8 @@ internal static class OperatorAnalyzer
                 MapEntry.Describe(key) is { } entry
                     ? $"The {label} is {entry}, and {result.Reason}."
                     : attempt.Member.MemberName == "sort"
-                        ? $"Sort key `{key.Type.Format()}` is not orderable: {result.Reason}."
-                        : $"{label} `{key.Type.Format()}` is not orderable: {result.Reason}.",
+                        ? $"Sort key `{key.Name.Format()}` is not orderable: {result.Reason}."
+                        : $"{label} `{key.Name.Format()}` is not orderable: {result.Reason}.",
                 selector));
         }
     }

@@ -313,7 +313,7 @@ internal sealed partial class CoreInterpreter
     internal AliasInfo AliasOf(BoundType alias, CoreNode at)
     {
         if (alias.Identity is not BoundTypeIdentity.Declared declared || alias.TypeArguments.Count > 0)
-            throw Refuse(at, $"the alias {alias.Type.Name} is no declared alias");
+            throw Refuse(at, $"the alias {alias.Name.Head} is no declared alias");
         var key = $"{declared.ModuleName}.{declared.Name}";
         if (_aliases.TryGetValue(key, out var known))
             return known;
@@ -548,7 +548,7 @@ internal sealed partial class CoreInterpreter
     {
         var resolved = BaseOf(type, analysis) ?? type;
         if (resolved.Identity is not BoundTypeIdentity.Declared declared)
-            throw Refuse(at, $"the record {type.Type.Name} is no declared record");
+            throw Refuse(at, $"the record {type.Name.Head} is no declared record");
         var key = $"{declared.ModuleName}.{declared.Name}";
         if (_records.TryGetValue(key, out var known))
             return known.Core.TypeParameters.Length == resolved.TypeArguments.Count

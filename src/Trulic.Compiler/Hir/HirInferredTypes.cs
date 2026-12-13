@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Hir;
 /// type beside it.</summary>
 internal static class HirInferredTypes
 {
-    public static string Spell(BoundType type) => type.Type.Format();
+    public static string Spell(BoundType type) => type.Name.Format();
 
     /// <summary>True when <paramref name="written"/> names its own type: a literal, a construction with all its type
     /// arguments, a case or example under a non-generic owner, or a list or <c>Some</c> of such values.</summary>
@@ -27,11 +27,11 @@ internal static class HirInferredTypes
                 (value is BoundCall call && NamesItsOwner(HirBinder.Unwrap(call.Callee))) || QualifiedByItsType(written, value),
             ListExpr { Elements.Count: > 0 } list => value is BoundList typedList
                 && typedList.Elements.Length == list.Elements.Count
-                && value.Type is { Type.Name: "List", TypeArguments: [var element] }
+                && value.Type is { Name.Head: "List", TypeArguments: [var element] }
                 && list.Elements.Select((item, i) => (item, HirBinder.Unwrap(typedList.Elements[i])))
                     .All(pair => SpellsItsType(pair.item, pair.Item2) && Holds(pair.Item2, element)),
             SomeExpr some => value is BoundSome typedSome
-                && value.Type is { Type.Name: "Option", TypeArguments: [var payload] }
+                && value.Type is { Name.Head: "Option", TypeArguments: [var payload] }
                 && SpellsItsType(some.Value, typedSome.Value) && Holds(HirBinder.Unwrap(typedSome.Value), payload),
             WithExpr with => value is BoundWith typedWith && SpellsItsType(with.Base, typedWith.Base),
             _ => false,
@@ -51,7 +51,7 @@ internal static class HirInferredTypes
             _ => null,
         };
         return owner is not null && value.Type is { TypeArguments.Count: 0 } type
-            && string.Equals(type.Type.Name, owner, StringComparison.Ordinal);
+            && string.Equals(type.Name.Head, owner, StringComparison.Ordinal);
     }
 
     private static bool NamesItsOwner(BoundExpr name) =>

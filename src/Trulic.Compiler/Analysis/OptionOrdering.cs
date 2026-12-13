@@ -42,7 +42,7 @@ internal static class OptionOrdering
                 return Refuse("an `Option` orders only against an `Option`");
             if (!ConstantFits(constant, typed, typeOf, analysis))
                 return Refuse($"`{Syntax.TrulicExpressionFormatter.Format(constant)}` does not fit "
-                              + $"`{typed.Type.Format()}`");
+                              + $"`{typed.Name.Format()}`");
             leftType ??= typed;
             rightType ??= typed;
         }

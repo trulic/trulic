@@ -182,7 +182,7 @@ public sealed partial class CoreLowererTests
             ["Length:String", "Length:List<Integer>", "Year:Date", "Length:String", "Length:List<String>", "Keys:Map<String, Integer>",
              "Length:List<Integer>", "Length:String"],
             reads.OrderBy(read => read.Origin.Location.Column).ThenByDescending(read => read.Name.Length)
-                .Select(read => $"{read.Name}:{read.Owner?.Type.Format()}"));
+                .Select(read => $"{read.Name}:{read.Owner?.Name.Format()}"));
         Assert.Equal(new BoundConversionKind.ToBase(1), CoreWalk.DescendantsAndSelf(sizes).OfType<CoreConversion>().First().Conversion);
         Assert.True(reads.Single(read => read.Name == "Year").IsTemporal);
 
@@ -198,7 +198,7 @@ public sealed partial class CoreLowererTests
 
         Assert.Equal("check (self.Items.!Length > 0) else Bad.NonPositive", CoreText.Of(check));
         var field = Assert.Single(CoreWalk.DescendantsAndSelf(check).OfType<CoreMember>());
-        Assert.Equal("List<Integer>", field.Type?.Type.Format());
+        Assert.Equal("List<Integer>", field.Type?.Name.Format());
     }
 
     /// <summary>The receiver of a built-in call leaves the alias layers its type adds, and a list of aliased text leaves
@@ -226,11 +226,11 @@ public sealed partial class CoreLowererTests
 
         Assert.Equal(
             ["2:Decimal", "1:Decimal", "2024-01-02:Date"],
-            CoreWalk.DescendantsAndSelf(compared).OfType<CoreLiteral>().Select(literal => $"{literal.Value}:{literal.Type?.Type.Format()}"));
-        Assert.Equal("Decimal", CoreWalk.DescendantsAndSelf(compared).OfType<CoreUnary>().Single().Type?.Type.Format());
+            CoreWalk.DescendantsAndSelf(compared).OfType<CoreLiteral>().Select(literal => $"{literal.Value}:{literal.Type?.Name.Format()}"));
+        Assert.Equal("Decimal", CoreWalk.DescendantsAndSelf(compared).OfType<CoreUnary>().Single().Type?.Name.Format());
 
         var aliasCheck = Assert.IsType<CoreBinary>(Assert.Single(Declaration<CoreTypeAlias>(Lower(Expressions), "Amount").Checks).Condition);
-        Assert.Equal("Decimal", Assert.IsType<CoreLiteral>(aliasCheck.Right).Type?.Type.Format());
+        Assert.Equal("Decimal", Assert.IsType<CoreLiteral>(aliasCheck.Right).Type?.Name.Format());
     }
 
     /// <summary>A temporal call that can reject says so: it rejects through the caller's channel, a <c>match</c> over
@@ -277,7 +277,7 @@ public sealed partial class CoreLowererTests
         var noted = Assert.IsType<CoreCall>(Assert.IsType<CoreLet>(calls.Statements[0]).Value);
         Assert.Equal(new CoreCallee(FunctionKind.Pure, [], [], [], Emits: true), noted.Callee);
         var positive = Assert.IsType<CoreCall>(Assert.IsType<CoreReturn>(calls.Statements[1]).Value);
-        Assert.Equal(["Bad"], positive.Callee!.Rejects.Select(type => type.Type.Format()));
+        Assert.Equal(["Bad"], positive.Callee!.Rejects.Select(type => type.Name.Format()));
         Assert.Equal(["Bad.NonPositive"], positive.Callee.Kinds.ToArray());
         Assert.False(positive.Callee!.Emits);
     }
@@ -291,7 +291,7 @@ public sealed partial class CoreLowererTests
         Assert.Equal("Total(convert(xs#1 -> List<Decimal>))", CoreText.Of(call));
         var held = Assert.IsType<CoreConversion>(Assert.Single(call.Arguments));
         Assert.Equal(new BoundConversionKind.Contents(), held.Conversion);
-        Assert.Equal("List<Integer>", held.Operand.Type?.Type.Format());
+        Assert.Equal("List<Integer>", held.Operand.Type?.Name.Format());
     }
 
     /// <summary>A stored container that lands in a checked alias over a wider container holds its values at the
@@ -306,8 +306,8 @@ public sealed partial class CoreLowererTests
         var returned = Returned(Function(WiderAlias, function));
 
         var contents = Assert.Single(CoreWalk.DescendantsAndSelf(returned).OfType<CoreConversion>(), each => each.Conversion is BoundConversionKind.Contents);
-        Assert.Equal(from, contents.Operand.Type?.Type.Format());
-        Assert.Equal(to, contents.Type?.Type.Format());
+        Assert.Equal(from, contents.Operand.Type?.Name.Format());
+        Assert.Equal(to, contents.Type?.Name.Format());
         Assert.Contains(CoreWalk.DescendantsAndSelf(returned).OfType<CoreLanding>(), landing => landing.Aliases.Any(alias => alias.Alias.EndsWith("Decimals", StringComparison.Ordinal)));
     }
 
@@ -360,7 +360,7 @@ public sealed partial class CoreLowererTests
 
         Assert.Equal("return (o#0.value + 1);", CoreText.Of(Assert.Single(then.Statements)));
         var read = Assert.Single(CoreWalk.DescendantsAndSelf(then).OfType<CoreOptionValue>());
-        Assert.Equal(("Integer", "Option<Integer>"), (read.Type?.Type.Format(), read.Option.Type?.Type.Format()));
+        Assert.Equal(("Integer", "Option<Integer>"), (read.Type?.Name.Format(), read.Option.Type?.Name.Format()));
     }
 
     /// <summary>A row's subject is typed as what the function answers, and the row lists every slot it fills in
@@ -371,7 +371,7 @@ public sealed partial class CoreLowererTests
         var row = Expression("Make").Verify.Single().Rows.Single();
         var subjects = CoreWalk.DescendantsAndSelf(row).OfType<CoreIt>().ToList();
         Assert.NotEmpty(subjects);
-        Assert.All(subjects, subject => Assert.Equal("Order", subject.Type?.Type.Format()));
+        Assert.All(subjects, subject => Assert.Equal("Order", subject.Type?.Name.Format()));
         Assert.DoesNotContain(CoreWalk.DescendantsAndSelf(row).OfType<CoreMember>(), member => member.Type is null);
 
         var sorted = Expression("Sorted").Verify.Single().Rows.Single();

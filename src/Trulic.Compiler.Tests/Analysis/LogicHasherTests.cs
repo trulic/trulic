@@ -998,7 +998,7 @@ public class LogicHasherTests
             .Concat(conversionKinds.Select(kind => Unformed(
                 new Trulic.Compiler.Hir.BoundConversion(module, null, none, Empty<Trulic.Compiler.Hir.BoundConversionKind>(kind)), kind.Name)))
             .Concat(typeKinds.Select(kind => Unformed(
-                new Trulic.Compiler.Hir.BoundNone(module, new BoundType(TypeRef.Simple("T"), Empty<BoundTypeIdentity>(kind), [])),
+                new Trulic.Compiler.Hir.BoundNone(module, BoundType.Of(TypeRef.Simple("T"), Empty<BoundTypeIdentity>(kind), [])),
                 kind.Name)))
             .OfType<string>()
             .ToList();

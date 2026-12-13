@@ -147,11 +147,11 @@ public sealed partial class CoreLowererTests
     {
         var size = Assert.IsType<CoreIf>(Narrowed("Size").Body!.Block.Statements[0]).Then;
         Assert.Equal("return s#0.value.!Length;", CoreText.Of(Assert.Single(size.Statements)));
-        Assert.Equal("String", CoreWalk.DescendantsAndSelf(size).OfType<CoreIntrinsicCall>().Single().Owner?.Type.Format());
+        Assert.Equal("String", CoreWalk.DescendantsAndSelf(size).OfType<CoreIntrinsicCall>().Single().Owner?.Name.Format());
 
         var nested = Assert.IsType<CoreIf>(Narrowed("Nested").Body!.Block.Statements[0]).Then;
         Assert.Equal("return (b#0.N.value.!Length + b#0.Item.value.Count);", CoreText.Of(Assert.Single(nested.Statements)));
-        Assert.Equal("String", CoreWalk.DescendantsAndSelf(nested).OfType<CoreIntrinsicCall>().Single().Owner?.Type.Format());
+        Assert.Equal("String", CoreWalk.DescendantsAndSelf(nested).OfType<CoreIntrinsicCall>().Single().Owner?.Name.Format());
 
         var check = Assert.Single(Declaration<CoreShape>(Lower(Narrowing), "Holder").Checks);
         Assert.Equal("check ((self.N != None) && (self.N.value.!Length > 0)) else Bad.Worse", CoreText.Of(check));
@@ -163,11 +163,11 @@ public sealed partial class CoreLowererTests
     {
         var calls = Narrowed("Calls").Body!.Block;
         var member = Assert.IsType<CoreCall>(Assert.IsType<CoreLet>(calls.Statements[0]).Value).Callee!;
-        Assert.Equal(["Bad"], member.Rejects.Select(type => type.Type.Format()));
+        Assert.Equal(["Bad"], member.Rejects.Select(type => type.Name.Format()));
         Assert.Equal(["Bad.Worse"], member.Kinds.ToArray());
 
         var both = CoreWalk.DescendantsAndSelf(calls).OfType<CoreCall>().Single(call => call.Name == "Both").Callee!;
-        Assert.Equal(["Bad", "Other"], both.Rejects.Select(type => type.Type.Format()));
+        Assert.Equal(["Bad", "Other"], both.Rejects.Select(type => type.Name.Format()));
         Assert.Equal(["Bad.Worse", "Bad.Broken", "Other.Gone"], both.Kinds.ToArray());
     }
 
@@ -203,8 +203,8 @@ public sealed partial class CoreLowererTests
 
         var fetch = Declaration<CoreFunction>(CoreLowerer.Lower(analysis.Hir.Single(module => module.Name == "Core.Remote")), "Fetch");
         var row = fetch.Verify.Single().Rows.Single();
-        Assert.All(CoreWalk.DescendantsAndSelf(row).OfType<CoreIt>(), subject => Assert.Equal("Pair", subject.Type?.Type.Format()));
-        Assert.Equal(["A:Integer", "B:Integer"], CoreWalk.DescendantsAndSelf(row).OfType<CoreMember>().Select(member => $"{member.Member}:{member.Type?.Type.Format()}"));
+        Assert.All(CoreWalk.DescendantsAndSelf(row).OfType<CoreIt>(), subject => Assert.Equal("Pair", subject.Type?.Name.Format()));
+        Assert.Equal(["A:Integer", "B:Integer"], CoreWalk.DescendantsAndSelf(row).OfType<CoreMember>().Select(member => $"{member.Member}:{member.Type?.Name.Format()}"));
     }
 
     /// <summary>A narrowed option of a container that fills a slot of wider element types holds its values at the slot's

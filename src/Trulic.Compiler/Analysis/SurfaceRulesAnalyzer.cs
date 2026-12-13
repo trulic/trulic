@@ -40,7 +40,7 @@ internal static class SurfaceRulesAnalyzer
             if (SymbolTable.IsBuiltInTypeName(alias.Name, includeErrorTypes: true)
                 || analysis.AliasCycleThrough(alias) is not { } cycle)
                 continue;
-            var path = string.Join(" → ", cycle.Select(hop => hop.Type.Name));
+            var path = string.Join(" → ", cycle.Select(hop => hop.Name.Head));
             yield return new Diagnostic(
                 DiagnosticCodes.AliasCycle,
                 $"Type alias '{alias.Name}' is part of an alias cycle: {path}. An alias " +
@@ -379,7 +379,7 @@ internal static class SurfaceRulesAnalyzer
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.ConstructionThroughAlias,
                     $"`{alias.Name}` is an alias of `{alias.BaseType.Format()}`, and a construction names the shape or "
-                    + $"entity it builds. Build the base and convert it: `{alias.Name}({built.Type.Format()} {{ ... }})`.",
+                    + $"entity it builds. Build the base and convert it: `{alias.Name}({built.Name.Format()} {{ ... }})`.",
                     DiagnosticSeverity.Error, aliased.Location));
             }
             foreach (var child in AstWalk.EvaluatedChildren(node))
@@ -431,9 +431,9 @@ internal static class SurfaceRulesAnalyzer
 
         static bool WalkInline(BoundType type, BoundTypeIdentity head, ModuleAnalysis analysis, List<string> path, HashSet<BoundTypeIdentity> open)
         {
-            if (path.Count > 0 && type.Identity == head) { path.Add(type.Type.Format()); return true; }
+            if (path.Count > 0 && type.Identity == head) { path.Add(type.Name.Format()); return true; }
             var start = path.Count;
-            path.Add(type.Type.Format());
+            path.Add(type.Name.Format());
             if (type.Identity is BoundTypeIdentity.Declared && analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl a })
             {
                 if (!open.Add(type.Identity)) { path.RemoveRange(start, path.Count - start); return false; }
@@ -566,8 +566,8 @@ internal static class SurfaceRulesAnalyzer
                 || comp[edge.From] != comp[edge.To]) continue;
             yield return new Diagnostic(
                 DiagnosticCodes.RecursiveGenericGrowth,
-                $"{edge.Site.Label} of '{edge.Site.Owner}' passes '{edge.Argument.Type.Format()}' for '{edge.To.Name}' " +
-                $"in '{edge.Instance.Type.Format()}', and the recursion comes back to it, so the type argument grows " +
+                $"{edge.Site.Label} of '{edge.Site.Owner}' passes '{edge.Argument.Name.Format()}' for '{edge.To.Name}' " +
+                $"in '{edge.Instance.Name.Format()}', and the recursion comes back to it, so the type argument grows " +
                 "at every level and the boundary writer cannot be generated. Pass a type parameter unchanged or a fixed type.",
                 DiagnosticSeverity.Error, edge.Site.Type.Location);
         }
@@ -627,7 +627,7 @@ internal static class SurfaceRulesAnalyzer
             var holders = visible.Domains
                 .Where(c => c.DeclaringModule is { } declaring && !visible.IsForeignPrivate(c) && !c.IsError && holds(c)
                     && c.TypeCaseOf(caseName) is not null
-                    && analysis.CaseTypeOf(new BoundType(TypeRef.Simple(c.Name), new BoundTypeIdentity.Declared(declaring, c.Name), []), caseName, scope) is { } held
+                    && analysis.CaseTypeOf(BoundType.Made(c.Name, new BoundTypeIdentity.Declared(declaring, c.Name), [], new SourceLocation(0, 0)), caseName, scope) is { } held
                     && ModuleAnalysis.SameType(held, type))
                 .Select(c => string.Equals(c.DeclaringModule, module.Name, StringComparison.Ordinal)
                     ? $"`{c.Name}.{caseName}(…)`" : $"`{c.DeclaringModule}.{c.Name}.{caseName}(…)`")
@@ -692,7 +692,7 @@ internal static class SurfaceRulesAnalyzer
                 {
                     var noun = MatchPatternPolicyFunctions.CaseNoun(found.Owner);
                     yield return new Diagnostic(DiagnosticCodes.BinderSpellsCase,
-                        $"`{binder.Name}` binds the value, so it matches every `{slot.Type.Format()}`; the {noun} is `{found.Name}`. Write `{found.Name}` to match the {noun}, or rename `{binder.Name}` to keep the binding.",
+                        $"`{binder.Name}` binds the value, so it matches every `{slot.Name.Format()}`; the {noun} is `{found.Name}`. Write `{found.Name}` to match the {noun}, or rename `{binder.Name}` to keep the binding.",
                         DiagnosticSeverity.Warning, binder.Location);
                 }
             }

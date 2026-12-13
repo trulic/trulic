@@ -86,7 +86,7 @@ internal sealed partial class CoreLowerer
             if (OwnerOf(variant.Symbol) is { } symbolOwner)
                 return symbolOwner;
             if (variant.UnionOwner is { } unionName
-                && handling.Owners.FirstOrDefault(owner => owner.Errors?.Type.Name == unionName) is { Errors: { } matched })
+                && handling.Owners.FirstOrDefault(owner => owner.Errors?.Name.Head == unionName) is { Errors: { } matched })
                 return matched;
             if (handling.Owners.FirstOrDefault(owner => owner.Kinds.Contains(variant.Variant)) is { Errors: { } byKind })
                 return byKind;

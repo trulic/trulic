@@ -228,7 +228,7 @@ public static class ScalarEqualityAnalyzer
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.DeclaredTypeMismatch,
-                        $"`{left.Type.Format()} {node.Operator} {right.Type.Format()}` is not an equality this language defines: "
+                        $"`{left.Name.Format()} {node.Operator} {right.Name.Format()}` is not an equality this language defines: "
                         + "a stored container of a shape and one of its trait have different element types. "
                         + "Compare two values of one type.",
                         DiagnosticSeverity.Error,
@@ -327,7 +327,7 @@ public static class ScalarEqualityAnalyzer
     {
         Func<BoundType, BoundType, ModuleAnalysis, bool> compares =
             built ? ConversionLattice.BuiltLands : ConversionLattice.StoredCompares;
-        var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
+        var (leftText, rightText) = (left.Name.Format(), right.Name.Format());
         if (CaseNotCompared(left, right, analysis) is { } uncompared)
         {
             diagnostics.Add(new Diagnostic(
@@ -359,7 +359,7 @@ public static class ScalarEqualityAnalyzer
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DeclaredTypeMismatch,
                     $"`{leftText} {op} {rightText}` is not an equality this language defines: one holds "
-                    + $"`{leftClash.Value.Type.Format()}` where the other holds `{leftClash.Slot.Type.Format()}`, and "
+                    + $"`{leftClash.Value.Name.Format()}` where the other holds `{leftClash.Slot.Name.Format()}`, and "
                     + TypeProse.ElementReason(rightClash.Union ? rightClash : leftClash, analysis) + ". Compare two values of one type.",
                     DiagnosticSeverity.Error,
                     location));
@@ -400,16 +400,16 @@ public static class ScalarEqualityAnalyzer
         if (ModuleAnalysis.SameType(value, union)
             || ConversionLattice.TypeCaseFit(value, union, analysis) is not { } fit)
             return null;
-        var unionName = (analysis.ResolveBaseType(union)?.Base ?? union).Type.Name;
+        var unionName = (analysis.ResolveBaseType(union)?.Base ?? union).Name.Head;
         if (fit.Fit is ConversionLatticePolicy.CaseFit.Variants.Ambiguous)
         {
             var names = fit.Cases.Select(c => $"`{c.Case}`").ToList();
-            return $"`{value.Type.Format()}` converts to {names.Count} cases of `{unionName}`, "
+            return $"`{value.Name.Format()}` converts to {names.Count} cases of `{unionName}`, "
                 + $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}, and is the type of none of them, "
                 + "so nothing picks one";
         }
         return fit is { Fit: ConversionLatticePolicy.CaseFit.Variants.Converted, Cases: [{ Step: Conversion.ToTrait } traitCase] }
-            ? $"`{value.Type.Format()}` fills the `{traitCase.Case}` case of `{unionName}` only through its trait, "
+            ? $"`{value.Name.Format()}` fills the `{traitCase.Case}` case of `{unionName}` only through its trait, "
                 + "and an equality converts neither operand"
             : null;
     }
@@ -468,7 +468,7 @@ public static class ScalarEqualityAnalyzer
             }
             element = inner;
         }
-        if (analysis.ResolveBaseType(element)?.Base.Type.Name is not { } elementBase)
+        if (analysis.ResolveBaseType(element)?.Base.Name.Head is not { } elementBase)
             return null;
         (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? bounds =
             Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(elementBase) switch
@@ -479,7 +479,7 @@ public static class ScalarEqualityAnalyzer
                 _ => null,
             };
         return bounds is var (lo, hi) && (value < lo || value > hi)
-            ? (payload, depth, compared.Type.Format(), element.Type.Name, elementBase, $"{lo} to {hi}")
+            ? (payload, depth, compared.Name.Format(), element.Name.Head, elementBase, $"{lo} to {hi}")
             : null;
 
         static (AstNode Payload, int Depth)? ArithmeticPayload(AstNode operand) =>
@@ -540,8 +540,8 @@ public static class ScalarEqualityAnalyzer
         }
 
         var found = mismatch.Value;
-        var leftText = left?.Type.Format() ?? DisplayType(node.Left, TypeOf) ?? found.Left;
-        var rightText = right?.Type.Format() ?? DisplayType(node.Right, TypeOf) ?? found.Right;
+        var leftText = left?.Name.Format() ?? DisplayType(node.Left, TypeOf) ?? found.Left;
+        var rightText = right?.Name.Format() ?? DisplayType(node.Right, TypeOf) ?? found.Right;
         var position = found.Position is null ? "contained types" : found.Position + " types";
         var detail = found.Kinds
             ? $"`{found.Left}` and `{found.Right}` are different containers, and neither converts to the other. "
@@ -632,8 +632,8 @@ public static class ScalarEqualityAnalyzer
             SomeExpr some when DisplayType(some.Value, typeOf) is { } payload => $"Option<{payload}>",
             ListExpr { Elements.Count: > 0 } list =>
                 list.Elements.Select(element => DisplayType(element, typeOf)).FirstOrDefault(name => name is not null)
-                    is { } element ? $"List<{element}>" : typeOf(value)?.Type.Format(),
-            _ => typeOf(value)?.Type.Format(),
+                    is { } element ? $"List<{element}>" : typeOf(value)?.Name.Format(),
+            _ => typeOf(value)?.Name.Format(),
         };
     }
 
@@ -652,7 +652,7 @@ public static class ScalarEqualityAnalyzer
         if (value is NoneExpr)
             return resolved.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
                 ? null
-                : resolved.Type.Format();
+                : resolved.Name.Format();
         if (value is SomeExpr some
             && resolved is
             {
@@ -743,7 +743,7 @@ public static class ScalarEqualityAnalyzer
                     ? null
                     : new ContainerTypeMismatch(leftName, rightName, position);
             if (position is not null)
-                return new ContainerTypeMismatch(l.Type.Format(), r.Type.Format(), position);
+                return new ContainerTypeMismatch(l.Name.Format(), r.Name.Format(), position);
             if (kinds)
                 return new ContainerTypeMismatch(leftName, rightName, null, Kinds: true);
         }

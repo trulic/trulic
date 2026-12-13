@@ -280,11 +280,9 @@ internal sealed class CommonEmitContext
                 (qualifyUserHead?.Invoke(parameter.Name) ?? EmittedTypeParameter(parameter)) + arguments,
             Analysis.BoundTypeIdentity.Case @case =>
                 RenderBoundType(
-                    type with
-                    {
-                        Type = new TypeRef(@case.UnionName, type.Type.TypeArgs, type.Type.Location),
-                        Identity = new Analysis.BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName),
-                    },
+                    Analysis.BoundTypeOrigins.Derived(
+                        type.Respelled(@case.UnionName, new Analysis.BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName)),
+                        type),
                     declaringNamespace, qualifyCurrentModule, qualifyUserHead) + ".Variants." + @case.CaseName,
             _ => throw new InvalidOperationException("Unknown bound type identity."),
         };

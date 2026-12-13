@@ -164,7 +164,7 @@ public sealed partial class CoreLowererTests
         var decision = Assert.IsType<CoreDecision>(Returned(Written("Braced")));
         var built = Assert.IsType<CoreCaseConstruct>(decision.Branches[0].Body);
         Assert.Equal("Emit", built.Case);
-        Assert.Equal("Choice", built.Owner?.Type.Format());
+        Assert.Equal("Choice", built.Owner?.Name.Format());
         Assert.Equal(["Code"], built.Payload.Select(field => field.Field));
     }
 
@@ -175,18 +175,18 @@ public sealed partial class CoreLowererTests
     {
         var reject = Assert.IsType<CoreReject>(Assert.IsType<CoreIf>(Written("Positive").Body!.Block.Statements[0]).Then.Statements.Single());
         var kind = Assert.IsType<CoreCaseConstruct>(reject.Error);
-        Assert.Equal(("Code", "Low"), (kind.Owner?.Type.Format(), kind.Case));
+        Assert.Equal(("Code", "Low"), (kind.Owner?.Name.Format(), kind.Case));
 
         var check = Assert.IsType<CoreCaseConstruct>(Assert.Single(Written("Small").Checks).Rejects);
-        Assert.Equal(("Bad", "Worse"), (check.Owner?.Type.Format(), check.Case));
+        Assert.Equal(("Bad", "Worse"), (check.Owner?.Name.Format(), check.Case));
 
         var said = Assert.IsType<CoreCaseConstruct>(Assert.Single(Declaration<CoreShape>(Lower(Writing), "Page").Checks).Rejects);
-        Assert.Equal(("Bad", "Said"), (said.Owner?.Type.Format(), said.Case));
+        Assert.Equal(("Bad", "Said"), (said.Owner?.Name.Format(), said.Case));
 
         var message = Assert.IsType<CoreMember>(Assert.IsType<CoreLet>(Written("LowMessage").Body!.Block.Statements[0]).Value);
         Assert.Equal("Message", message.Member);
         var owner = Assert.IsType<CoreCaseConstruct>(message.Object);
-        Assert.Equal(("Code", "Low"), (owner.Owner?.Type.Format(), owner.Case));
+        Assert.Equal(("Code", "Low"), (owner.Owner?.Name.Format(), owner.Case));
     }
 
     /// <summary>A case written by its bare name with braces, as a transition's target, builds that case.</summary>
@@ -195,7 +195,7 @@ public sealed partial class CoreLowererTests
     {
         var machine = Declaration<CoreUnion>(Lower(Writing), "Room").Transitions!;
         var target = Assert.IsType<CoreCaseConstruct>(Assert.Single(Assert.Single(machine.Operations).Arms).NextState);
-        Assert.Equal(("Room", "Booked"), (target.Owner?.Type.Format(), target.Case));
+        Assert.Equal(("Room", "Booked"), (target.Owner?.Name.Format(), target.Case));
     }
 
     /// <summary>A field of an example, and a built-in member of that field, read from the example.</summary>

@@ -412,7 +412,7 @@ internal sealed partial class HirReader
         receiver is not null
         && TemporalMembers.Of(BuiltInBaseName(receiver, analysis), member) is { Rejects: null } temporal
         && temporal.Arity == arity
-        && analysis.MemberDeclaredTypeName(receiver.Type.Name, member) is null
+        && analysis.MemberDeclaredTypeName(receiver.Name.Head, member) is null
         && !analysis.RebindsBuiltInName(temporal.Result)
             ? analysis.BuiltInType(temporal.Result, location)
             : null;
@@ -507,7 +507,7 @@ internal sealed partial class HirReader
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
         && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
             ? string.Empty
-            : type.Type.Name;
+            : type.Name.Head;
 
     internal static string ScopeName(TypeRef type, ModuleAnalysis analysis) =>
         analysis.BindType(type) is { } bound ? ScopeName(bound) : type.Name;
@@ -1033,7 +1033,7 @@ internal sealed partial class HirReader
 
     private static string? VariantValueUnion(IReadOnlyList<string> parts, ModuleAnalysis analysis)
     {
-        return VariantValueBoundType(parts, analysis, new SourceLocation(0, 0))?.Type.Name;
+        return VariantValueBoundType(parts, analysis, new SourceLocation(0, 0))?.Name.Head;
     }
 
     internal static BoundType? VariantReferenceOf(
@@ -1289,8 +1289,8 @@ internal sealed partial class HirReader
         OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
             is { } payload
         && payload.Literal.Kind != LiteralKind.String
-            ? (payload.Payload, payload.Depth, payload.Compared.Type.Format(),
-               payload.Element.Type.Name, payload.ElementBase)
+            ? (payload.Payload, payload.Depth, payload.Compared.Name.Format(),
+               payload.Element.Name.Head, payload.ElementBase)
             : null;
 
     private OptionPayload? OptionPayloadLiteral(
@@ -1325,7 +1325,7 @@ internal sealed partial class HirReader
                 }
                 element = option.TypeArguments[0];
             }
-            if (analysis.ResolveBaseType(element)?.Base.Type.Name is not { } elementBase)
+            if (analysis.ResolveBaseType(element)?.Base.Name.Head is not { } elementBase)
                 return null;
             return new OptionPayload(
                 some.Literal, some.Payload, some.Depth, bound, element, elementBase,

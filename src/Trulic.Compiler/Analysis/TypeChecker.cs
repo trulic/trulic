@@ -1127,8 +1127,8 @@ public sealed partial class TypeChecker
 
     private static string Described(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: "Entry" } && type.TypeArguments.Count == 2
-            ? $"an entry of a `Map<{type.TypeArguments[0].Type.Format()}, {type.TypeArguments[1].Type.Format()}>`"
-            : $"a `{type.Type.Format()}`";
+            ? $"an entry of a `Map<{type.TypeArguments[0].Name.Format()}, {type.TypeArguments[1].Name.Format()}>`"
+            : $"a `{type.Name.Format()}`";
 
     private static string? CaseToCopy(UnionDecl union) =>
         union.Variants.FirstOrDefault(v => v.Fields.Count > 0)?.Name
@@ -1142,11 +1142,11 @@ public sealed partial class TypeChecker
             && analysis.DeclarationOf(aliased.Base)?.Declaration is (ShapeDecl or EntityDecl) and var record)
         {
             var kind = record is ShapeDecl ? "shape" : "entity";
-            var recordName = aliased.Base.Type.Format();
+            var recordName = aliased.Base.Name.Format();
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.InvalidFieldAccess,
                 $"`with` copies a shape or an entity, and `{TrulicExpressionFormatter.Format(withExpr.Base)}` is a "
-                + $"`{baseType.Type.Format()}`, an alias over the {kind} `{recordName}`: the alias has no fields to set.",
+                + $"`{baseType.Name.Format()}`, an alias over the {kind} `{recordName}`: the alias has no fields to set.",
                 DiagnosticSeverity.Error,
                 withExpr.Location)
             {
@@ -1161,7 +1161,7 @@ public sealed partial class TypeChecker
             && FieldlessKind(typed, resolvedValue.Base) is { } fieldless)
         {
             var aliasClause = resolvedValue.AliasHops > 0
-                ? $", an alias over `{resolvedValue.Base.Type.Format()}`"
+                ? $", an alias over `{resolvedValue.Base.Name.Format()}`"
                 : fieldless.Union is not null ? ", a union" : string.Empty;
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.InvalidFieldAccess,
@@ -1760,7 +1760,7 @@ public sealed partial class TypeChecker
             };
         return new Diagnostic(
             DiagnosticCodes.NonErrorTransitionRejectionType,
-            $"Rejection '{spelled}' in {subject} {reads} of type '{value.Type.Format()}', which is not a declared error; "
+            $"Rejection '{spelled}' in {subject} {reads} of type '{value.Name.Format()}', which is not a declared error; "
                 + "a transition rejects with a declared error.",
             DiagnosticSeverity.Error,
             head.Location)
@@ -1891,7 +1891,7 @@ public sealed partial class TypeChecker
             {
                 { Verdict: HeadVerdict.Resolved, Kind.Group: { IsError: false, IsAliasRejection: false } group } => group.Name,
                 null when analysis.Facts.TypeOf(head) is { } type
-                    && TransitionRejections.ValueError(type, analysis) is null => type.Type.Format(),
+                    && TransitionRejections.ValueError(type, analysis) is null => type.Name.Format(),
                 _ => null,
             };
             if (refusedType is null)

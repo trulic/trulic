@@ -795,7 +795,7 @@ internal static class MutationVariantGenerator
     private static bool Commutes(ModuleAnalysis analysis, BinaryExpr binary) => binary.Operator switch
     {
         "==" or "!=" => CallsNothing(binary),
-        "+" or "*" => analysis.Facts.TypeOf(binary)?.Type.Format() is "Integer" or "Decimal" or "Rational" && CallsNothing(binary),
+        "+" or "*" => analysis.Facts.TypeOf(binary)?.Name.Format() is "Integer" or "Decimal" or "Rational" && CallsNothing(binary),
         _ => false,
     };
 

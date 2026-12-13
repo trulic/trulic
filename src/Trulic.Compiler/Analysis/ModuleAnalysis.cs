@@ -1721,18 +1721,16 @@ internal sealed class ModuleAnalysis
             return DeclaringModuleOf(resolved) is { } owner && BindType(caseType, owner) is { } bound
                 ? BoundTypeOrigins.Through(Instantiated(bound, resolved), resolved)
                 : null;
-        return Remember(BoundTypeOrigins.Derived(new BoundType(
-            new TypeRef($"{resolved.Type.Name}.{caseName}", resolved.Type.TypeArgs, resolved.Type.Location),
-            new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName),
-            resolved.TypeArguments), resolved));
+        return Remember(BoundTypeOrigins.Derived(resolved.Respelled(
+            $"{resolved.Name.Head}.{caseName}",
+            new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName)), resolved));
     }
 
     internal BoundType? UnionOfCase(BoundType type) =>
         type.Identity is BoundTypeIdentity.Case @case
-            ? Remember(BoundTypeOrigins.Derived(new BoundType(
-                new TypeRef(@case.UnionName, type.Type.TypeArgs, type.Type.Location),
-                new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName),
-                type.TypeArguments), type))
+            ? Remember(BoundTypeOrigins.Derived(type.Respelled(
+                @case.UnionName,
+                new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName)), type))
             : null;
 
     public bool DeclaresMember(BoundType type, string memberName) =>
@@ -1798,26 +1796,15 @@ internal sealed class ModuleAnalysis
     };
 
     public BoundType BuiltInType(string name, SourceLocation location) =>
-        Remember(new BoundType(
-            TypeRef.Simple(name, location),
-            new BoundTypeIdentity.BuiltIn(name),
-            Array.Empty<BoundType>()));
+        Remember(BoundType.Made(name, new BoundTypeIdentity.BuiltIn(name), [], location));
 
     public BoundType BuiltInType(
         string name, IReadOnlyList<BoundType> arguments, SourceLocation location) =>
-        Remember(new BoundType(
-            new TypeRef(name, arguments.Select(argument => argument.Type).ToList(), location),
-            new BoundTypeIdentity.BuiltIn(name),
-            arguments));
+        Remember(BoundType.Made(name, new BoundTypeIdentity.BuiltIn(name), arguments, location));
 
     public BoundType Relocate(BoundType type, SourceLocation location) =>
-        Remember(type with
-        {
-            Type = new TypeRef(
-                type.Type.Name,
-                type.TypeArguments.Select(argument => argument.Type).ToList(),
-                location),
-        });
+        Remember(BoundTypeOrigins.Derived(
+            BoundType.Made(type.Name.Head, type.Identity, type.TypeArguments, location), type));
 
     public ResolvedBoundType? ResolveBaseType(BoundType type) =>
         WalkAliases(type) is { Base: { } baseType } walk
@@ -2042,7 +2029,7 @@ internal sealed class ModuleAnalysis
         return prefix is null && subject is not null
                && VariantDomainOf(subject, VariantInjectionScope()) is { } domain
                && (string.Equals(domain.Name, owner, StringComparison.Ordinal)
-                   || string.Equals(subject.Type.Name, owner, StringComparison.Ordinal))
+                   || string.Equals(subject.Name.Head, owner, StringComparison.Ordinal))
             ? domain
             : null;
     }
@@ -2452,7 +2439,7 @@ internal sealed class ModuleAnalysis
 
     public string? InputReadRefusal(BoundType type) =>
         ResolveBaseType(type)?.Base is { } baseType
-            ? ShadowedDeclarationRefusal(baseType, $"`{type.Type.Name}`")
+            ? ShadowedDeclarationRefusal(baseType, $"`{type.Name.Head}`")
             : null;
 
     private string? ShadowedDeclarationRefusal(BoundType baseType, string subject) =>
@@ -2624,7 +2611,7 @@ internal sealed class ModuleAnalysis
     {
         if (_boundTypes.TryGetValue(type, out var existing)) return existing;
         if (_typeParameters.TryGetValue(type, out var typeParameter))
-            return Remember(new BoundType(type, typeParameter, Array.Empty<BoundType>()));
+            return Remember(BoundType.Of(type, typeParameter, Array.Empty<BoundType>()));
 
         var ownership = VariantDomains.ResolveTypeOwnership(scope, type.Name, _moduleLookup, qualifiedFrom);
         var declaring = ownership.Declaring;
@@ -2651,10 +2638,7 @@ internal sealed class ModuleAnalysis
             if (bound is null) return null;
             arguments.Add(bound);
         }
-        return Remember(BoundTypeOrigins.Record(new BoundType(
-            type,
-            identity,
-            arguments), ownership));
+        return Remember(BoundTypeOrigins.Record(BoundType.Of(type, identity, arguments), ownership));
     }
 
     private BoundType Remember(BoundType type)
@@ -2681,10 +2665,8 @@ internal sealed class ModuleAnalysis
             .Select(argument => SubstituteTypeParameters(
                 argument, moduleName, declarationName, substitutions))
             .ToList();
-        return Remember(BoundTypeOrigins.Derived(new BoundType(
-            new TypeRef(type.Type.Name, arguments.Select(argument => argument.Type).ToList(), type.Type.Location),
-            type.Identity,
-            arguments), type));
+        return Remember(BoundTypeOrigins.Derived(
+            BoundType.Made(type.Name.Head, type.Identity, arguments, type.Type.Location), type));
     }
 
     private static bool SameIdentity(BoundType left, BoundType right)

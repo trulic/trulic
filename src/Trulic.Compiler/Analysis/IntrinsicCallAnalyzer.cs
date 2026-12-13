@@ -406,7 +406,7 @@ public static class IntrinsicCallAnalyzer
                 {
                     var resultEnd = resultNode.End;
                     var (resultName, resultSlotName) = TypeProse.Spellings(resultType, resultSlot);
-                    var outerSlotName = ReferenceEquals(resultSlot, outerSlot) ? resultSlotName : outerSlot.Type.Format();
+                    var outerSlotName = ReferenceEquals(resultSlot, outerSlot) ? resultSlotName : outerSlot.Name.Format();
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicArgumentType,
                         $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes "
@@ -439,7 +439,7 @@ public static class IntrinsicCallAnalyzer
                 IntrinsicArgumentKind.Element => MapEntry.Describe(slot) is { } entry
                     ? entry + position
                     : $"an element of type `{slotName}`{position}",
-                _ => $"{TypeProse.Describe(slot.Type.Name)} argument{position}",
+                _ => $"{TypeProse.Describe(slot.Name.Head)} argument{position}",
             };
             var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
                 ? HirReader.DescribeInput(call.Arguments[i])

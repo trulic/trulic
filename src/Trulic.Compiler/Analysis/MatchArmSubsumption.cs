@@ -897,7 +897,7 @@ internal static class MatchArmSubsumption
     {
         var @case = HirReader.CaseOf(pattern);
         var table = typed ?? analysis?.Facts;
-        return table?.ScalarPatternOf(@case) is { Scalar.Type.Name: var recorded }
+        return table?.ScalarPatternOf(@case) is { Scalar.Name.Head: var recorded }
             && (domain?.Scalar is not { } scalar
                 || string.Equals(recorded, scalar, System.StringComparison.Ordinal))
             && ScalarMemberPatterns.MatchesEveryValue(@case, table);

@@ -71,7 +71,7 @@ public static class AliasMixingAnalyzer
         var name = HirReader.NameHere(type, site, analysis)
             ?? (type.Identity is BoundTypeIdentity.Declared declared
                 ? $"{declared.ModuleName}.{declared.Name}"
-                : type.Type.Name);
+                : type.Name.Head);
         if (type.TypeArguments.Count == 0) return name;
 
         var arguments = type.TypeArguments.Select(argument => DisplayName(argument, site, analysis));
@@ -209,8 +209,8 @@ public static class AliasMixingAnalyzer
     {
         onChain = analysis.AliasChainContains(alias, other);
         return onChain
-            || (analysis.ResolveBaseType(alias)?.Base.Type.Name is { } a && ConversionLattice.IsNumeric(a)
-                && analysis.ResolveBaseType(other)?.Base.Type.Name is { } b && ConversionLattice.IsNumeric(b));
+            || (analysis.ResolveBaseType(alias)?.Base.Name.Head is { } a && ConversionLattice.IsNumeric(a)
+                && analysis.ResolveBaseType(other)?.Base.Name.Head is { } b && ConversionLattice.IsNumeric(b));
     }
 
     private static bool JudgeComparison(
@@ -387,7 +387,7 @@ public static class AliasMixingAnalyzer
     {
         if (!IsComparisonContainer(left) || !Equals(left.Identity, right.Identity)
             || left.TypeArguments.Count != right.TypeArguments.Count
-            || !open.Add(left.Type.Format() + " | " + right.Type.Format()))
+            || !open.Add(left.Name.Format() + " | " + right.Name.Format()))
             return false;
         for (var i = 0; i < left.TypeArguments.Count; i++)
         {
@@ -411,11 +411,11 @@ public static class AliasMixingAnalyzer
         var l = Base(left, analysis);
         var r = Base(right, analysis);
         if (IsComparisonContainer(l) && Equals(l.Identity, r.Identity) && l.TypeArguments.Count == r.TypeArguments.Count
-            && open.Add(l.Type.Format() + " | " + r.Type.Format()))
+            && open.Add(l.Name.Format() + " | " + r.Name.Format()))
             for (var i = 0; i < l.TypeArguments.Count; i++)
                 if (!RawCompares(l.TypeArguments[i], r.TypeArguments[i], inside: true, analysis))
                     return RawPair(l.TypeArguments[i], r.TypeArguments[i], analysis, open);
-        return $"{TypeProse.Describe(l.Type.Format())} and {TypeProse.Describe(r.Type.Format())}";
+        return $"{TypeProse.Describe(l.Name.Format())} and {TypeProse.Describe(r.Name.Format())}";
     }
 
     /// <summary><paramref name="type"/> with every alias layer unwrapped,
@@ -427,13 +427,11 @@ public static class AliasMixingAnalyzer
         var resolved = Base(type, analysis);
         if (!IsComparisonContainer(resolved))
             return resolved;
-        if (!open.Add(resolved.Type.Format()))
+        if (!open.Add(resolved.Name.Format()))
             return type;
         var arguments = resolved.TypeArguments.Select(argument => Raw(argument, analysis, open)).ToList();
-        open.Remove(resolved.Type.Format());
-        return new BoundType(
-            new TypeRef(resolved.Type.Name, [.. arguments.Select(argument => argument.Type)], resolved.Type.Location),
-            resolved.Identity, arguments);
+        open.Remove(resolved.Name.Format());
+        return BoundType.Made(resolved.Name.Head, resolved.Identity, arguments, resolved.Type.Location);
     }
 
     /// <summary>The help of a value converted to an alias it is not: the
@@ -447,9 +445,9 @@ public static class AliasMixingAnalyzer
     {
         var raw = Raw(source, analysis, []);
         var converts = ConversionLattice.StoredLands(raw, target, analysis);
-        var elements = !string.Equals(raw.Type.Format(), Base(source, analysis).Type.Format(), System.StringComparison.Ordinal);
+        var elements = raw.Name != Base(source, analysis).Name;
         return HelpPolicy.Text(advise(elements, converts), converts ? ""
-            : $"{TypeProse.Describe(raw.Type.Format())} does not convert to `{DisplayName(target, site, analysis)}`");
+            : $"{TypeProse.Describe(raw.Name.Format())} does not convert to `{DisplayName(target, site, analysis)}`");
     }
 
     private sealed record Side(

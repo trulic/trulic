@@ -100,7 +100,7 @@ public class ScopeSiteSnapshotBenchmarks
                 if (!ReferenceEquals(site.Types[name], type) || !ReferenceEquals(site.BoundTypes[name].Type, type)
                     || site.BoundTypes[name] is not
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" }, TypeArguments.Count: 0,
-                      Type: { Name: "Integer", TypeArgs.Count: 0 } })
+                      Name: { Head: "Integer", Arguments.Count: 0 } })
                     throw new InvalidOperationException("Site type identity changed.");
                 if (name == "input") continue;
                 var value = declarations[int.Parse(name[5..], System.Globalization.CultureInfo.InvariantCulture)].Value;

@@ -166,7 +166,7 @@ internal static class EquivalenceWitness
             return null;
         if (value is ConjectureSampler.VariantValue { Payload: null or { Count: 0 } } variant
             && SourceTypeSpelling(resolved.Base, analysis) is { } variantOwner
-            && analysis.EffectiveVariantsOf(resolved.Base.Type.Name)?.Any(member => member.Name == variant.Variant) == true)
+            && analysis.EffectiveVariantsOf(resolved.Base.Name.Head)?.Any(member => member.Name == variant.Variant) == true)
             return variantOwner + "." + variant.Variant;
         if (value is IEnumerable<object> list && resolved.Base.TypeArguments.Count == 1
             && resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" })
@@ -179,7 +179,7 @@ internal static class EquivalenceWitness
             {
                 BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
                 BoundTypeIdentity.Declared declared => declared.Name,
-                _ => resolved.Base.Type.Name,
+                _ => resolved.Base.Name.Head,
             });
         var fields = new List<string>();
         foreach (var name in record.Fields.Keys)

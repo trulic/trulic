@@ -69,7 +69,7 @@ internal static class PatternPositions
             case ConstructExpr construct:
             {
                 var head = construct.Bare
-                    ? slot is null ? null : analysis?.ResolveBaseType(slot)?.Base.Type.Name
+                    ? slot is null ? null : analysis?.ResolveBaseType(slot)?.Base.Name.Head
                     : AgreeingVariant(construct, null, slot, analysis) ?? AgreeingAggregate(construct, slot, analysis);
                 var fields = head is null ? null : FieldsOf(head, slot, analysis!);
                 var below = new List<PatternPosition>(construct.Assignments.Count);
@@ -127,7 +127,7 @@ internal static class PatternPositions
         if (analysis is null || slot is null || construct.Type.Name.Contains('.')
             || analysis.ResolveBaseType(slot)?.Base is not { } resolved
             || analysis.DeclarationOf(resolved)?.Declaration is not (ShapeDecl or EntityDecl)
-            || !string.Equals(resolved.Type.Name, construct.Type.Name, StringComparison.Ordinal))
+            || !string.Equals(resolved.Name.Head, construct.Type.Name, StringComparison.Ordinal))
             return null;
         return construct.Type.Name;
     }

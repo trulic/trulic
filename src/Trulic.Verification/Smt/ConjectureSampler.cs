@@ -694,9 +694,9 @@ public sealed partial class ConjectureSampler
         if (baseName == "String" && equivalenceLiterals is not null)
             return (new FiniteGen(StringBoundaries(equivalenceLiterals), analysis.AliasChecksOf(type), FillStrings: true), null);
         if (equivalenceLiterals is not null && baseName is null
-            && analysis.EffectiveVariantsOf(resolved.Base.Type.Name) is { Count: > 0 } variants
+            && analysis.EffectiveVariantsOf(resolved.Base.Name.Head) is { Count: > 0 } variants
             && variants.All(variant => variant.IsPayloadFree))
-            return (new FiniteGen(variants.Select(variant => (object)new VariantValue(resolved.Base.Type.Name, variant.Name)).ToArray(), analysis.AliasChecksOf(type)), null);
+            return (new FiniteGen(variants.Select(variant => (object)new VariantValue(resolved.Base.Name.Head, variant.Name)).ToArray(), analysis.AliasChecksOf(type)), null);
         if (baseName == "String")
             return (null, "which is a raw `String`, not in the day-one generator set (#279)");
         if (baseName is not null && Generators.ContainsKey(baseName))
@@ -833,7 +833,7 @@ public sealed partial class ConjectureSampler
         {
             if (analysis.ResolveBaseType(bound)?.Base is not { } resolved) return false;
             if (resolved.Identity is BoundTypeIdentity.BuiltIn { Name: "Rational" or "Decimal" }) return true;
-            if (!seen.Add(resolved.Identity + ":" + resolved.Type.Format())) return false;
+            if (!seen.Add(resolved.Identity + ":" + resolved.Name.Format())) return false;
             if (resolved.TypeArguments.Any(Walk)) return true;
             var fields = analysis.DeclarationOf(resolved)?.Declaration switch
             {
