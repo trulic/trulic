@@ -284,7 +284,7 @@ public static class ExtractEngine
         // Build the new function
         var kind = capabilities.Count > 0 ? "contextual" : "pure";
         var paramList = string.Join(", ", freeVariables.Select(v => $"{v}: {paramTypes[v]}"));
-        var returnType = (selected as BoundExpr)?.Type?.Type.Format();
+        var returnType = (selected as BoundExpr)?.Type?.Name.Format();
         if (returnType is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(

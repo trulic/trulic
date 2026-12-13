@@ -19,13 +19,13 @@ internal static class MapEntry
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: TypeName }, TypeArguments.Count: 2 };
 
     public static string? Describe(BoundType type, char quote = '`') =>
-        Describe(type, Is, t => t.Type.Name, t => t.TypeArguments, t => t.Type.Format(), quote);
+        Describe(type, Is, t => t.Name.Head, t => t.TypeArguments, t => t.Name.Format(), quote);
 
     public const string AggregateHead = "Map." + TypeName;
 
     public static string SpellAggregate(BoundType type)
     {
-        var head = Is(type) ? AggregateHead : type.Type.Name;
+        var head = Is(type) ? AggregateHead : type.Name.Head;
         return type.TypeArguments.Count == 0
             ? head
             : $"{head}<{string.Join(", ", type.TypeArguments.Select(SpellAggregate))}>";
@@ -77,17 +77,17 @@ internal static class MapEntry
     }
 
     public static string Spell(BoundType type, char quote = '`') =>
-        Describe(type, quote) ?? $"{quote}{type.Type.Format()}{quote}";
+        Describe(type, quote) ?? $"{quote}{type.Name.Format()}{quote}";
 
     public static string SpellName(string name, char quote = '`') =>
         DescribeName(name, quote) ?? $"{quote}{name}{quote}";
 
-    public static string TypeClause(BoundType type, char quote = '`') => TypeClause(type, type.Type.Format(), quote);
+    public static string TypeClause(BoundType type, char quote = '`') => TypeClause(type, type.Name.Format(), quote);
 
     public static string TypeClause(BoundType type, string name, char quote = '`') =>
         Describe(type, quote) is { } entry ? $"is {entry}" : $"has type {quote}{name}{quote}";
 
-    public static string SlotClause(BoundType type) => SlotClause(type, type.Type.Format());
+    public static string SlotClause(BoundType type) => SlotClause(type, type.Name.Format());
 
     public static string SlotClause(BoundType type, string name) =>
         Describe(type) is { } entry ? $"that is {entry}" : $"of type `{name}`";

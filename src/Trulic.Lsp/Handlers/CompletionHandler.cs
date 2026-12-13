@@ -430,7 +430,7 @@ public static class CompletionProvider
                 foreach (var name in MapEntry.FieldNames)
                 {
                     if (MapEntry.FieldOf(receiverBase, name) is { } fieldType)
-                        completions.Add(new CompletionItem(name, CompletionItemKind.Field, fieldType.Type.Format()));
+                        completions.Add(new CompletionItem(name, CompletionItemKind.Field, fieldType.Name.Format()));
                 }
             }
 
@@ -438,7 +438,7 @@ public static class CompletionProvider
                 && analysis.ResolveBaseType(receiverBoundType)?.Base is { } builtIn
                 && analysis.DeclarationOf(builtIn) is null)
             {
-                var receiverName = builtIn.Type.Name;
+                var receiverName = builtIn.Name.Head;
                 var offered = completions.Select(c => c.Label).ToHashSet(StringComparer.Ordinal);
                 foreach (var name in IntrinsicReceivers.MembersOf(receiverName)
                              .Concat(IntrinsicMemberCalls.UniversalProjectionNames)

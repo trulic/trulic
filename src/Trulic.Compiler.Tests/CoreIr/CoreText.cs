@@ -93,7 +93,7 @@ internal static class CoreText
     private static string Recheck(CoreRecheck recheck) =>
         recheck.Failure == CoreCheckFailure.None ? "" : $" recheck {recheck.Failure}";
 
-    private static string Name(BoundType? type) => type?.Type.Format() ?? "?";
+    private static string Name(BoundType? type) => type?.Name.Format() ?? "?";
 
     private static string Spell(CoreBinaryOperator op) => op switch
     {

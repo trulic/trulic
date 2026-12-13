@@ -166,10 +166,10 @@ internal static partial class ConversionLattice
     private static bool IsOneStep(Conversion step) => step is not (Conversion.Path or Conversion.ToCase);
 
     private static string CaseNameOf(BoundType value) =>
-        value.Identity is BoundTypeIdentity.Case @case ? @case.CaseName : value.Type.Name;
+        value.Identity is BoundTypeIdentity.Case @case ? @case.CaseName : value.Name.Head;
 
     private static string BaseName(BoundType type, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(type)?.Base.Type.Name ?? type.Type.Name;
+        analysis.ResolveBaseType(type)?.Base.Name.Head ?? type.Name.Head;
 
     private static readonly HashSet<string> Scalars =
         new(HostTypeMapping.HostMappedScalarNames, StringComparer.Ordinal);

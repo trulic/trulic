@@ -80,7 +80,7 @@ internal sealed partial class HirBinder
     {
         var typed = _facts.TypeOf(head);
         var named = head.Name.Split('.')[^1];
-        if (typed is null || string.Equals(typed.Type.Name, named, System.StringComparison.Ordinal))
+        if (typed is null || string.Equals(typed.Name.Head, named, System.StringComparison.Ordinal))
             return Register(new BoundTypeRef(head, typed));
         var scope = _analysis.VariantInjectionScope();
         var caseType = _analysis.CaseTypeOf(typed, named, scope) is { Identity: BoundTypeIdentity.Case } declared

@@ -1299,8 +1299,8 @@ internal sealed partial class CoreInterpreter
 
     private static string HostSpelling(BoundType type) =>
         type.TypeArguments.Count == 0
-            ? HostNumber(type.Type.Name)
-            : $"{type.Type.Name}<{string.Join(",", type.TypeArguments.Select(HostSpelling))}>";
+            ? HostNumber(type.Name.Head)
+            : $"{type.Name.Head}<{string.Join(",", type.TypeArguments.Select(HostSpelling))}>";
 
     private BoundType? TypeUnionAt(BoundType? target, ModuleAnalysis analysis)
     {

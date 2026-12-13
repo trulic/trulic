@@ -153,7 +153,7 @@ public sealed class ContractValidator
             return;
         AddAliasVerifyError(
             $"The {position} of a verify row on type alias '{alias.Name}' has type "
-            + $"'{actual.Type.Format()}', but the alias requires its direct base type '{alias.BaseType.Format()}'.",
+            + $"'{actual.Name.Format()}', but the alias requires its direct base type '{alias.BaseType.Format()}'.",
             value.Location);
     }
 

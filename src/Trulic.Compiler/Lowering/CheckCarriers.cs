@@ -75,7 +75,7 @@ internal static class CheckCarriers
         BoundTypeIdentity.TypeParameter parameter => $"{parameter.DeclarationName}:{parameter.Name}",
         BoundTypeIdentity.BuiltIn builtIn => builtIn.Name
             + (type.TypeArguments.Count == 0 ? "" : $"<{string.Join(",", type.TypeArguments.Select(Key))}>"),
-        _ => type.Type.Name,
+        _ => type.Name.Head,
     };
 
     internal sealed record UnionCaseWalk(
@@ -96,10 +96,8 @@ internal static class CheckCarriers
         }
         foreach (var variant in declaration.Variants)
         {
-            var caseType = new BoundType(
-                new TypeRef($"{declaration.Name}.{variant.Name}", union.Type.TypeArgs, union.Type.Location),
-                new BoundTypeIdentity.Case(module, declaration.Name, variant.Name),
-                union.TypeArguments);
+            var caseType = union.Respelled(
+                $"{declaration.Name}.{variant.Name}", new BoundTypeIdentity.Case(module, declaration.Name, variant.Name));
             var payload = new List<(string?, BoundType)>();
             foreach (var field in variant.Fields)
                 if (analysis.MemberTypeOf(caseType, field.Name) is { } fieldType)

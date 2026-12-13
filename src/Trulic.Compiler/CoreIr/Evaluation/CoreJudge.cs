@@ -140,9 +140,9 @@ internal sealed class CoreJudge
     };
 
     private static BoundType Declared(string module, string name, IReadOnlyList<string> typeParameters) =>
-        new(TypeRef.Simple(name), new BoundTypeIdentity.Declared(module, name),
-            [.. typeParameters.Select(parameter => new BoundType(
-                TypeRef.Simple(parameter), new BoundTypeIdentity.TypeParameter(module, name, parameter), []))]);
+        BoundType.Of(TypeRef.Simple(name), new BoundTypeIdentity.Declared(module, name),
+            [.. typeParameters.Select(parameter => BoundType.Made(
+                parameter, new BoundTypeIdentity.TypeParameter(module, name, parameter), [], new SourceLocation(0, 0)))]);
 
     private CoreFailedCheck? FailedAlias(TypeAliasDecl alias, string? declaring, object? constant, CoreNode at)
     {

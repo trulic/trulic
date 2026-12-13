@@ -278,16 +278,14 @@ internal sealed partial class CoreLowerer
         if (typeParameters.IsEmpty)
             return _analysis.BindType(TypeRef.Simple(declaration.Name, declaration.Location));
         var typeArgs = typeParameters
-            .Select(parameter => new BoundType(
-                TypeRef.Simple(parameter, declaration.Location),
+            .Select(parameter => BoundType.Made(
+                parameter,
                 new BoundTypeIdentity.TypeParameter(_module.Name, declaration.Name, parameter),
-                []))
+                [],
+                declaration.Location))
             .ToArray();
-        var written = new TypeRef(
-            declaration.Name,
-            [.. typeParameters.Select(parameter => TypeRef.Simple(parameter, declaration.Location))],
-            declaration.Location);
-        return new BoundType(written, new BoundTypeIdentity.Declared(_module.Name, declaration.Name), typeArgs);
+        return BoundType.Made(
+            declaration.Name, new BoundTypeIdentity.Declared(_module.Name, declaration.Name), typeArgs, declaration.Location);
     }
 
     private BodyScope.Restore Enter(BodyScope scope)

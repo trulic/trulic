@@ -831,7 +831,7 @@ public class AliasMixingAnalyzerTests
         var analysis = ModuleAnalysis.Build(consumer, [modB, modA, consumer]);
         var function = Assert.Single(consumer.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
         var parameter = analysis.BindType(function.Params[0].Type)!;
-        Assert.Equal("Integer", analysis.ResolveBaseType(parameter)!.Base.Type.Name);
+        Assert.Equal("Integer", analysis.ResolveBaseType(parameter)!.Base.Name.Head);
         var nominal = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.AliasBaseComparison);
         Assert.Equal(DiagnosticSeverity.Error, nominal.Severity);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.DistinctAliasMixing);

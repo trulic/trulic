@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 
 internal static class InferredTypes
 {
-    public static string Spell(BoundType type) => type.Type.Format();
+    public static string Spell(BoundType type) => type.Name.Format();
 
     public static IEnumerable<LetStatement> Lets(ModuleDecl module) =>
         ExpressionRootEnumerator.Enumerate(module)
@@ -50,11 +50,11 @@ internal static class InferredTypes
             (value is CallExpr call && NamesItsOwner(call.Target, typed)) || QualifiedByItsType(written, value, typed),
         ListExpr { Elements.Count: > 0 } list => value is ListExpr typedList
             && typedList.Elements.Count == list.Elements.Count
-            && typed.TypeOf(value) is { Type.Name: "List", TypeArguments: [var element] }
+            && typed.TypeOf(value) is { Name.Head: "List", TypeArguments: [var element] }
             && list.Elements.Select((item, i) => (item, typedList.Elements[i]))
                 .All(pair => SpellsItsType(pair.item, pair.Item2, typed) && Holds(typed, pair.Item2, element)),
         SomeExpr some => value is SomeExpr typedSome
-            && typed.TypeOf(value) is { Type.Name: "Option", TypeArguments: [var payload] }
+            && typed.TypeOf(value) is { Name.Head: "Option", TypeArguments: [var payload] }
             && SpellsItsType(some.Value, typedSome.Value, typed) && Holds(typed, typedSome.Value, payload),
         WithExpr with => value is WithExpr typedWith && SpellsItsType(with.Base, typedWith.Base, typed),
         _ => false,
@@ -77,7 +77,7 @@ internal static class InferredTypes
             _ => null,
         };
         return owner is not null && typed.TypeOf(value) is { TypeArguments.Count: 0 } type
-            && string.Equals(type.Type.Name, owner, StringComparison.Ordinal);
+            && string.Equals(type.Name.Head, owner, StringComparison.Ordinal);
     }
 
     private static bool NamesItsOwner(AstNode name, BoundFacts typed) =>

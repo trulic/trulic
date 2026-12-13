@@ -29,13 +29,11 @@ internal static class WireFormWriter
             || registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { Identity: BoundTypeIdentity.Declared declared } head)
             return null;
         var typeParams = decl.TypeParams;
-        var typeArguments = typeParams.Select(p => new BoundType(
-            new TypeRef(p, [], decl.Location),
-            new BoundTypeIdentity.TypeParameter(declared.ModuleName, declared.Name, p),
-            [])).ToList();
+        var typeArguments = typeParams.Select(p => BoundType.Made(
+            p, new BoundTypeIdentity.TypeParameter(declared.ModuleName, declared.Name, p), [], decl.Location)).ToList();
         var union = typeParams.Count == 0
             ? head
-            : new BoundType(head.Type with { TypeArgs = typeArguments.Select(p => p.Type).ToList() }, declared, typeArguments);
+            : BoundType.Made(head.Name.Head, declared, typeArguments, head.Type.Location);
         var arguments = ConverterTypeParameters(typeParams);
         string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
         var self = registry.Render(union, Substitute);
@@ -316,7 +314,7 @@ internal static class WireFormWriter
         {
             case BoundTypeIdentity.TypeParameter:
                 return new(
-                    NeedsBaseConverter: Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(type.Type.Name, opaque: true),
+                    NeedsBaseConverter: Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(type.Name.Head, opaque: true),
                     HoldsTime: false,
                     ParserReads: true);
             case BoundTypeIdentity.BuiltIn { Name: var name } when type.TypeArguments.Count == 0:

@@ -118,7 +118,7 @@ public static class IntegerRangeAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntegerCheckOutOfRange,
             $"integer literal `{literal}` is outside the runtime range [{lo}, {hi}] "
-            + $"of the `{target.Type.Format()}` slot required here",
+            + $"of the `{target.Name.Format()}` slot required here",
             DiagnosticSeverity.Error,
             location));
     }
@@ -234,7 +234,7 @@ public static class IntegerRangeAnalyzer
 
         operand = new Operand(
             TrulicExpressionFormatter.Format(value),
-            bound.Type.Name,
+            bound.Name.Head,
             baseType.Name,
             value is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr);
         return true;

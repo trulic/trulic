@@ -323,7 +323,7 @@ internal static class FieldNameAnalyzer
             var (ownerName, fields) = i == 0 && owner.Fields is { } tagFields
                 ? (owner.Name!, tagFields)
                 : type is not null && FieldsOf(type, analysis) is { } declared
-                    ? (type.Type.Format(), declared)
+                    ? (type.Name.Format(), declared)
                     : (null, null);
             if (fields is null)
             {
@@ -387,7 +387,7 @@ internal static class FieldNameAnalyzer
     private static Diagnostic NoCaseMember(Written name, int at, BoundType type, IReadOnlyList<UnionVariant> cases)
     {
         var segment = name.Path[at];
-        var owner = type.Type.Format();
+        var owner = type.Name.Format();
         var carriers = cases
             .Where(c => c.Fields.Any(f => string.Equals(f.Name, segment.Name, StringComparison.Ordinal)))
             .Select(c => c.Name)
@@ -423,7 +423,7 @@ internal static class FieldNameAnalyzer
         Written name, int at, BoundType type, BoundType builtIn, bool reads, ModuleAnalysis analysis)
     {
         var segment = name.Path[at];
-        var owner = type.Type.Format();
+        var owner = type.Name.Format();
         var receiver = ((BoundTypeIdentity.BuiltIn)builtIn.Identity).Name;
         var members = IntrinsicReceivers.MembersOf(receiver)
             .Where(member => ScalarMemberPatterns.MemberTypeOf(type, member, name.Node.Location, analysis) is not null)

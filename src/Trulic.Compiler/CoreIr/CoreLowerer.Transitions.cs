@@ -259,7 +259,7 @@ internal sealed partial class CoreLowerer
             {
                 BoundTypeCasePattern typeCase => typeCase.CaseType.Type,
                 BoundVariantPattern variant when group.Union.Type?.Identity is BoundTypeIdentity.Declared declared =>
-                    new BoundType(
+                    BoundType.Of(
                         TypeRef.Simple($"{declared.Name}.{variant.Variant}", origin.Location),
                         new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, variant.Variant),
                         group.Union.Type.TypeArguments),

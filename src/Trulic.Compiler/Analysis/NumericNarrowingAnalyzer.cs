@@ -790,7 +790,7 @@ public static class NumericNarrowingAnalyzer
         {
             return null;
         }
-        return (width, $"`{slot.Name}` is an `{option.Type.Format()}`, and {TypeProse.Describe(width)}");
+        return (width, $"`{slot.Name}` is an `{option.Name.Format()}`, and {TypeProse.Describe(width)}");
     }
 
     private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx)
@@ -983,7 +983,7 @@ public static class NumericNarrowingAnalyzer
                         is { } payload
                     && payload.Count == call.Arguments.Count =>
                     [.. payload.Select(field => ((TypeRef, bool)?)(field.Type,
-                        ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Type.Name, field.Type.Name)))],
+                        ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Name.Head, field.Type.Name)))],
                 QualifiedIdentifierExpr => VariantPayloadSlots(call, ctx),
                 _ => null,
             };
@@ -1139,7 +1139,7 @@ public static class NumericNarrowingAnalyzer
                     && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
                 {
                     declFields = payload;
-                    caseOwner = built.Type.Name;
+                    caseOwner = built.Name.Head;
                     errorCase = builtDeclaration is ErrorDecl;
                     literalsOnly = built.TypeArguments.Count > 0;
                 }
@@ -1423,7 +1423,7 @@ public static class NumericNarrowingAnalyzer
 
     private static Diagnostic Diagnose(BranchDisagreement disagreement, bool booleanCondition)
     {
-        var (earlier, other) = (disagreement.Earlier.Type.Format(), disagreement.Other.Type.Format());
+        var (earlier, other) = (disagreement.Earlier.Name.Format(), disagreement.Other.Name.Format());
         var reason = disagreement.Mismatch switch
         {
             null => disagreement.BuiltInReason ?? "neither converts to the other",
@@ -1431,11 +1431,11 @@ public static class NumericNarrowingAnalyzer
                 "their type arguments differ, and branches join no two instances of one declaration",
             _ when disagreement.Unions.Count > 0 =>
                 "they fit "
-                + string.Join(" and ", disagreement.Traits.Select(trait => $"the trait `{trait.Type.Format()}`")
-                    .Concat(disagreement.Unions.Select(union => $"the union `{union.Type.Format()}`")))
+                + string.Join(" and ", disagreement.Traits.Select(trait => $"the trait `{trait.Name.Format()}`")
+                    .Concat(disagreement.Unions.Select(union => $"the union `{union.Name.Format()}`")))
                 + ", and nothing here picks one",
             _ when disagreement.Traits.Count > 1 =>
-                $"they share the traits {string.Join(" and ", disagreement.Traits.Select(trait => $"`{trait.Type.Format()}`"))}, "
+                $"they share the traits {string.Join(" and ", disagreement.Traits.Select(trait => $"`{trait.Name.Format()}`"))}, "
                 + "and nothing here picks one",
             var mismatch => TypeProse.Reason(mismatch, "their"),
         };
@@ -1516,16 +1516,16 @@ public static class NumericNarrowingAnalyzer
             return;
 
         var names = composition.ElementTypes
-            .Select(type => type.Type.Format())
+            .Select(type => type.Name.Format())
             .Distinct(System.StringComparer.Ordinal)
             .ToList();
         if (names.Count < 2) return;
         var choices = composition.ElementTypes
-            .GroupBy(type => type.Type.Format(), System.StringComparer.Ordinal)
+            .GroupBy(type => type.Name.Format(), System.StringComparer.Ordinal)
             .Select(group => group.First())
             .Where(target => composition.ElementTypes.All(
                 source => analysis.ValueFitsSlot(source, target)))
-            .Select(target => $"`List<{target.Type.Format()}>`")
+            .Select(target => $"`List<{target.Name.Format()}>`")
             .ToList();
         var remedy = choices.Count > 0
             ? $"Add a direct {string.Join(" or ", choices)} type annotation."
@@ -1911,7 +1911,7 @@ public static class NumericNarrowingAnalyzer
             : $"Add `: {trait.Name}` to the declaration of `{declaration.Name}`, or pass a value of a type that declares it.";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TraitConformanceNotDeclared,
-            $"A value of type `{valueType.Type.Format()}` cannot fill the `{requiredType.Format()}` slot required {where}: "
+            $"A value of type `{valueType.Name.Format()}` cannot fill the `{requiredType.Format()}` slot required {where}: "
             + $"`{declaration.Name}` does not declare `{trait.Name}`, and matching members do not make it conform. "
             + remedy,
             DiagnosticSeverity.Error,
@@ -1934,7 +1934,7 @@ public static class NumericNarrowingAnalyzer
         {
             if (!ReferenceEquals(result.Node, Unwrap(value))
                 && result.Type is { } resultType)
-                refused |= ReportIfKindsClash(result.Node, resultType, result.Slot, result.Slot.Type.Format(), source, ctx);
+                refused |= ReportIfKindsClash(result.Node, resultType, result.Slot, result.Slot.Name.Format(), source, ctx);
         }
         return refused;
     }
@@ -1952,11 +1952,11 @@ public static class NumericNarrowingAnalyzer
             || ConversionLattice.ElementClash(valueType, slotType, analysis) is not { } element)
             return false;
         var where = source is null ? "here" : $"here by {source}";
-        var valueName = valueType.Type.Format();
+        var valueName = valueType.Name.Format();
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DeclaredTypeMismatch,
             $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: it holds "
-            + $"`{element.Value.Type.Format()}` where `{element.Slot.Type.Format()}` is required: "
+            + $"`{element.Value.Name.Format()}` where `{element.Slot.Name.Format()}` is required: "
             + $"{TypeProse.ElementReason(element, analysis)}. Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
             DiagnosticSeverity.Error,
             value.Location));
@@ -1967,7 +1967,7 @@ public static class NumericNarrowingAnalyzer
         AstNode value, BoundType valueType, string slotName, ConversionLattice.Clash clash, string? source, Context ctx)
     {
         var where = source is null ? "here" : $"here by {source}";
-        var valueName = valueType.Type.Format();
+        var valueName = valueType.Name.Format();
         var declared = ctx.Analysis!.ResolveBaseType(valueType)?.Base is { } valueBase
             && ConversionLattice.IsDeclaredKind(valueBase, ctx.Analysis);
         var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: ";
@@ -2083,23 +2083,23 @@ public static class NumericNarrowingAnalyzer
             var noun = container.Name.ToLowerInvariant();
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ScalarSlotTypeMismatch,
-                $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
-                + $"`{slotType.Type.Format()}` slot required {where}: {TypeProse.Describe(scalar)} is not a {noun}, "
+                $"{TypeProse.DescribeCapitalised(valueType.Name.Format())} cannot fill the "
+                + $"`{slotType.Name.Format()}` slot required {where}: {TypeProse.Describe(scalar)} is not a {noun}, "
                 + $"and this language defines no conversion between them. Write a {noun}, or declare the slot as "
-                + $"{TypeProse.Describe(valueType.Type.Format())}.",
+                + $"{TypeProse.Describe(valueType.Name.Format())}.",
                 DiagnosticSeverity.Error,
                 value.Location));
             return true;
         }
         if (StoredScalars(valueType, slotType, ctx) is not var (mismatch, code))
             return false;
-        var slotContainer = ctx.Analysis!.ResolveBaseType(slotType)?.Base.Type.Format() ?? slotType.Type.Format();
+        var slotContainer = ctx.Analysis!.ResolveBaseType(slotType)?.Base.Name.Format() ?? slotType.Name.Format();
         ctx.Diagnostics.Add(new Diagnostic(
             code,
-            $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
-            + $"`{slotType.Type.Format()}` slot required {where}: {mismatch} "
+            $"{TypeProse.DescribeCapitalised(valueType.Name.Format())} cannot fill the "
+            + $"`{slotType.Name.Format()}` slot required {where}: {mismatch} "
             + $"Declare the value as a `{slotContainer}` (a `let` takes an annotation), "
-            + $"or declare the slot as a `{valueType.Type.Format()}`.",
+            + $"or declare the slot as a `{valueType.Name.Format()}`.",
             DiagnosticSeverity.Error,
             value.Location));
         return true;
@@ -2166,7 +2166,7 @@ public static class NumericNarrowingAnalyzer
         if (valueContainer != slotContainer)
         {
             var scalar = valueContainer ? slotName : valueName;
-            return ConversionLattice.Governs(scalar, scalar) ? (value.Type.Format(), slot.Type.Format()) : null;
+            return ConversionLattice.Governs(scalar, scalar) ? (value.Name.Format(), slot.Name.Format()) : null;
         }
         if (!valueContainer || valueName != slotName || valueBase.TypeArguments.Count != slotBase.TypeArguments.Count)
             return null;
@@ -2196,7 +2196,7 @@ public static class NumericNarrowingAnalyzer
                 return (valueName, slotName, false);
             return string.Equals(valueName, slotName, System.StringComparison.Ordinal)
                 ? null
-                : (value.Type.Format(), slot.Type.Format(), true);
+                : (value.Name.Format(), slot.Name.Format(), true);
         }
         if (valueName is not ("List" or "Option" or "Map" or "Result")
             || valueName != slotName
@@ -2226,7 +2226,7 @@ public static class NumericNarrowingAnalyzer
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ScalarSlotTypeMismatch,
                 $"`{Syntax.TrulicExpressionFormatter.Format(some)}` cannot fill the "
-                + $"`{slotType.Type.Format()}` slot required {where}: "
+                + $"`{slotType.Name.Format()}` slot required {where}: "
                 + TypeProse.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
                 DiagnosticSeverity.Error,
                 value.Location));
@@ -2240,10 +2240,10 @@ public static class NumericNarrowingAnalyzer
         {
             ctx.Diagnostics.Add(new Diagnostic(
                 kindsCode,
-                $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
-                + $"`{slotType.Type.Format()}` slot required {where}: {kinds} Declare the value as "
-                + $"`{slotType.Type.Format()}` (a `let` takes an annotation), "
-                + $"or declare the slot as `{valueType.Type.Format()}`.",
+                $"{TypeProse.DescribeCapitalised(valueType.Name.Format())} cannot fill the "
+                + $"`{slotType.Name.Format()}` slot required {where}: {kinds} Declare the value as "
+                + $"`{slotType.Name.Format()}` (a `let` takes an annotation), "
+                + $"or declare the slot as `{valueType.Name.Format()}`.",
                 DiagnosticSeverity.Error,
                 value.Location));
             return;
@@ -2266,10 +2266,10 @@ public static class NumericNarrowingAnalyzer
         {
             ctx.Diagnostics.Add(new Diagnostic(
                 storedCode,
-                $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
-                + $"`{slotType.Type.Format()}` slot required {where}: {stored} Declare the value as "
-                + $"`{slotType.Type.Format()}` (a `let` takes an annotation), "
-                + $"or declare the slot as `{valueType.Type.Format()}`.",
+                $"{TypeProse.DescribeCapitalised(valueType.Name.Format())} cannot fill the "
+                + $"`{slotType.Name.Format()}` slot required {where}: {stored} Declare the value as "
+                + $"`{slotType.Name.Format()}` (a `let` takes an annotation), "
+                + $"or declare the slot as `{valueType.Name.Format()}`.",
                 DiagnosticSeverity.Error,
                 value.Location));
             return;
@@ -2278,11 +2278,11 @@ public static class NumericNarrowingAnalyzer
         {
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DeclaredTypeMismatch,
-                $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
-                + $"`{slotType.Type.Format()}` slot required {where}: an option converts its payload, and "
+                $"{TypeProse.DescribeCapitalised(valueType.Name.Format())} cannot fill the "
+                + $"`{slotType.Name.Format()}` slot required {where}: an option converts its payload, and "
                 + AliasElement(valueAlias, slotAlias, "payload") + " Declare the value as "
-                + $"`{slotType.Type.Format()}` (a `let` takes an annotation), "
-                + $"or declare the slot as `{valueType.Type.Format()}`.",
+                + $"`{slotType.Name.Format()}` (a `let` takes an annotation), "
+                + $"or declare the slot as `{valueType.Name.Format()}`.",
                 DiagnosticSeverity.Error,
                 value.Location));
             return;
@@ -2297,8 +2297,8 @@ public static class NumericNarrowingAnalyzer
 
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
-            + $"`{slotType.Type.Format()}` slot required {where}: "
+            $"{TypeProse.DescribeCapitalised(valueType.Name.Format())} cannot fill the "
+            + $"`{slotType.Name.Format()}` slot required {where}: "
             + TypeProse.PayloadRemedy(valueBase, slotBase) + ".",
             DiagnosticSeverity.Error,
             value.Location));

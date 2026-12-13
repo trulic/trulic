@@ -54,7 +54,7 @@ public static class ScalarMemberPatterns
         var access = new MemberAccessExpr(new IdentifierExpr(receiver, location), member, location);
         return HirReader.After.Read(
             access,
-            new Dictionary<string, string>(StringComparer.Ordinal) { [receiver] = scalar.Type.Name },
+            new Dictionary<string, string>(StringComparer.Ordinal) { [receiver] = scalar.Name.Head },
             new Dictionary<string, TypeRef>(StringComparer.Ordinal),
             new Dictionary<string, BoundType>(StringComparer.Ordinal) { [receiver] = scalar },
             analysis);

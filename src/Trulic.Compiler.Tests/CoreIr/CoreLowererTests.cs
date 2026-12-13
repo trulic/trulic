@@ -388,7 +388,7 @@ public sealed partial class CoreLowererTests
             [CoreLocalKind.Parameter, CoreLocalKind.Parameter, CoreLocalKind.Scrutinee, CoreLocalKind.PatternBinder,
              CoreLocalKind.PatternBinder, CoreLocalKind.PatternBinder, CoreLocalKind.Scrutinee, CoreLocalKind.PatternBinder],
             area.Locals.Select(local => local.Kind));
-        Assert.Equal("Integer", area.Locals[3].Type?.Type.Format());
+        Assert.Equal("Integer", area.Locals[3].Type?.Name.Format());
         Assert.Equal([0, 1, 2], ((CoreDecision)Returned(area)).Branches.Select(branch => branch.SourceIndex));
     }
 
@@ -426,8 +426,8 @@ public sealed partial class CoreLowererTests
             + "match#1 is ok let v#3 = match#1.ok => { v#3 } }",
             CoreText.Of(decision));
         var handling = Assert.IsType<CoreHandling>(decision.Handled);
-        Assert.Equal("Integer", handling.Success?.Type.Format());
-        Assert.Equal("MathError", handling.Errors?.Type.Format());
+        Assert.Equal("Integer", handling.Success?.Name.Format());
+        Assert.Equal("MathError", handling.Errors?.Name.Format());
         Assert.Equal(["DivideByZero", "Bad"], handling.Kinds.ToArray());
         Assert.False(handling.SubjectEmits);
     }
@@ -466,7 +466,7 @@ public sealed partial class CoreLowererTests
 
         var prefixed = Assert.IsType<CoreIntrinsicCall>(Returned(Function(Decisions, "Prefixed")));
         Assert.Equal("!startsWith(code#0, INT-)", CoreText.Of(prefixed));
-        Assert.Equal((CoreCallForm.Receiver, "String"), (prefixed.Form, prefixed.Owner?.Type.Format()));
+        Assert.Equal((CoreCallForm.Receiver, "String"), (prefixed.Form, prefixed.Owner?.Name.Format()));
         Assert.False(prefixed.IsTemporal);
     }
 
@@ -476,7 +476,7 @@ public sealed partial class CoreLowererTests
         var update = Assert.IsType<CoreRecordUpdate>(Returned(Function(Decisions, "Grow")));
 
         Assert.Equal("d#0 with { Seen: (d#0.Seen + n#1) } keeps [Status]", CoreText.Of(update));
-        Assert.Equal("Integer", update.Updates.Single().FieldType?.Type.Format());
+        Assert.Equal("Integer", update.Updates.Single().FieldType?.Name.Format());
         Assert.Equal(CoreCheckFailure.None, update.Recheck.Failure);
     }
 
@@ -485,7 +485,7 @@ public sealed partial class CoreLowererTests
     {
         var machine = Declaration<CoreShape>(Lower(Decisions), "Door").Transitions!;
 
-        Assert.Equal(("Status", "Gate", false), (machine.TargetField, machine.StateType?.Type.Format(), machine.Decorating));
+        Assert.Equal(("Status", "Gate", false), (machine.TargetField, machine.StateType?.Name.Format(), machine.Decorating));
         Assert.Equal("Door { Status: Gate.Shut, Seen: 0 }", CoreText.Of(machine.Init!.Record!));
         Assert.Equal(
             [
@@ -541,7 +541,7 @@ public sealed partial class CoreLowererTests
         var tally = Declaration<CoreShape>(Lower(Machines), "Tally").Transitions!;
 
         var dispatch = Assert.Single(tally.Facts);
-        Assert.Equal("Event", dispatch.Union?.Type.Format());
+        Assert.Equal("Event", dispatch.Union?.Name.Format());
         Assert.Equal(
             [
                 "fact#1 is Event.Added let evt#2 = (fact#1 as Event.Added) | Added(self#0): _ => self#0 with { Total: (self#0.Total + evt#2.Amount), Count: (self#0.Count + 1) } keeps []",
@@ -935,7 +935,7 @@ public sealed partial class CoreLowererTests
         Assert.False(moveBackup.Body!.NeedsLandingCatch);
         var backupOuter = Assert.IsType<CoreRecordUpdate>(Returned(moveBackup));
         var backupLanding = Assert.IsType<CoreLanding>(backupOuter.Updates.Single().Value);
-        Assert.Equal("PrimaryAddress", backupLanding.Type?.Type.Format());
+        Assert.Equal("PrimaryAddress", backupLanding.Type?.Name.Format());
         Assert.Equal(["VerifiedAddress", "PrimaryAddress"], backupLanding.Aliases.Select(a => a.Alias).ToArray());
         Assert.Equal(CoreCheckFailure.Throws, backupLanding.Failure);
         var backupToAlias = Assert.IsType<CoreConversion>(backupLanding.Operand);
@@ -1039,26 +1039,26 @@ public sealed partial class CoreLowererTests
         var namedOuter = Assert.IsType<CoreRecordUpdate>(Returned(Declaration<CoreFunction>(module, "BumpNamed")));
         var namedBlock = Assert.IsType<CoreBlock>(namedOuter.Updates.Single().Value);
         var mapUpdate = Assert.IsType<CoreMapUpdate>(namedBlock.Result);
-        Assert.Equal("Map<String, Bucket>", mapUpdate.Type?.Type.Format());
+        Assert.Equal("Map<String, Bucket>", mapUpdate.Type?.Name.Format());
         var mapInner = Assert.IsType<CoreRecordUpdate>(mapUpdate.Value);
-        Assert.Equal("Bucket", mapInner.Type?.Type.Format());
+        Assert.Equal("Bucket", mapInner.Type?.Name.Format());
         Assert.Equal(["Tag"], mapInner.Copied.ToArray());
         Assert.Equal(CoreCheckFailure.Throws, mapInner.Recheck.Failure);
 
         var orderedOuter = Assert.IsType<CoreRecordUpdate>(Returned(Declaration<CoreFunction>(module, "BumpOrdered")));
         var orderedBlock = Assert.IsType<CoreBlock>(orderedOuter.Updates.Single().Value);
         var landing = Assert.IsType<CoreLanding>(orderedBlock.Result);
-        Assert.Equal("Buckets", landing.Type?.Type.Format());
+        Assert.Equal("Buckets", landing.Type?.Name.Format());
         Assert.Equal(CoreCheckFailure.Throws, landing.Failure);
         var toAlias = Assert.IsType<CoreConversion>(landing.Operand);
         Assert.Equal(new BoundConversionKind.ToAlias(1), toAlias.Conversion);
         var listUpdate = Assert.IsType<CoreListUpdate>(toAlias.Operand);
-        Assert.Equal("List<Bucket>", listUpdate.Type?.Type.Format());
+        Assert.Equal("List<Bucket>", listUpdate.Type?.Name.Format());
         var colLet = Assert.IsType<CoreLet>(Assert.Single(orderedBlock.Statements));
         var unwrapped = Assert.IsType<CoreConversion>(colLet.Value);
         Assert.IsType<BoundConversionKind.ToBase>(unwrapped.Conversion);
         var listInner = Assert.IsType<CoreRecordUpdate>(listUpdate.Value);
-        Assert.Equal("Bucket", listInner.Type?.Type.Format());
+        Assert.Equal("Bucket", listInner.Type?.Name.Format());
         Assert.Equal(["Tag"], listInner.Copied.ToArray());
         Assert.Equal(CoreCheckFailure.Throws, listInner.Recheck.Failure);
     }
@@ -1098,19 +1098,19 @@ public sealed partial class CoreLowererTests
         var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Clamp")));
         Assert.NotNull(decision.Handled);
         Assert.Equal(2, decision.Handled!.Owners.Length);
-        Assert.Equal<string?>(["LowError", "HighError"], decision.Handled.Owners.Select(o => o.Errors?.Type.Name));
+        Assert.Equal<string?>(["LowError", "HighError"], decision.Handled.Owners.Select(o => o.Errors?.Name.Head));
 
         var lowAll = Assert.IsType<CoreAll>(decision.Branches[0].Test);
         var lowCase = Assert.IsType<CoreCaseTest>(lowAll.Tests[1]);
         var lowKind = Assert.IsType<CoreRejectionKind>(lowCase.Value);
         Assert.IsType<CoreResultError>(lowKind.Rejection);
-        Assert.Equal(("LowError", "TooLow"), (lowCase.Owner?.Type.Name, lowCase.Case));
+        Assert.Equal(("LowError", "TooLow"), (lowCase.Owner?.Name.Head, lowCase.Case));
 
         var highAll = Assert.IsType<CoreAll>(decision.Branches[1].Test);
         var highCase = Assert.IsType<CoreCaseTest>(highAll.Tests[1]);
         var highKind = Assert.IsType<CoreRejectionKind>(highCase.Value);
         Assert.IsType<CoreResultError>(highKind.Rejection);
-        Assert.Equal(("HighError", "TooHigh"), (highCase.Owner?.Type.Name, highCase.Case));
+        Assert.Equal(("HighError", "TooHigh"), (highCase.Owner?.Name.Head, highCase.Case));
     }
 
     [Fact]
@@ -1139,14 +1139,14 @@ public sealed partial class CoreLowererTests
             """;
         var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Label")));
         var cardBinding = Assert.Single(decision.Branches[0].Bindings);
-        Assert.Equal("Card", cardBinding.Local.Type?.Type.Format());
+        Assert.Equal("Card", cardBinding.Local.Type?.Name.Format());
         var narrowedCard = Assert.IsType<CoreNarrowed>(cardBinding.Value);
-        Assert.Equal("Card", narrowedCard.Type?.Type.Format());
+        Assert.Equal("Card", narrowedCard.Type?.Name.Format());
 
         var intBinding = Assert.Single(decision.Branches[1].Bindings);
-        Assert.Equal("Integer", intBinding.Local.Type?.Type.Format());
+        Assert.Equal("Integer", intBinding.Local.Type?.Name.Format());
         var narrowedInt = Assert.IsType<CoreNarrowed>(intBinding.Value);
-        Assert.Equal("Integer", narrowedInt.Type?.Type.Format());
+        Assert.Equal("Integer", narrowedInt.Type?.Name.Format());
     }
 
     [Fact]
@@ -1300,7 +1300,7 @@ public sealed partial class CoreLowererTests
             }
             """;
         var container = Declaration<CoreShape>(Lower(source), "Container");
-        Assert.Equal("Gate", container.Transitions!.StateType?.Type.Format());
+        Assert.Equal("Gate", container.Transitions!.StateType?.Name.Format());
     }
 
     [Fact]

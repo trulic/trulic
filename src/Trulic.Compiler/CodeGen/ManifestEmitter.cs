@@ -718,7 +718,7 @@ internal sealed class ManifestEmitSession
         {
             LiteralKind.Decimal or LiteralKind.Integer or LiteralKind.HexByte => Common.MapType("Rational"),
             LiteralKind.Boolean => "bool",
-            LiteralKind.String => Common.StringLiteralHostType(target?.Type.Name)
+            LiteralKind.String => Common.StringLiteralHostType(target?.Name.Head)
                 ?? Common.StringLiteralHostType(AliasBaseName(target))
                 ?? "string",
             _ => null,
@@ -739,7 +739,7 @@ internal sealed class ManifestEmitSession
         && _analysis.VariantDomainOf(resolved, _analysis.VariantInjectionScope()) is { HasTypeCases: true };
 
     private string? AliasBaseName(BoundType? type) =>
-        type is not null && _analysis.ResolveBaseType(type) is { AliasHops: > 0, Base: var resolved } ? resolved.Type.Name : null;
+        type is not null && _analysis.ResolveBaseType(type) is { AliasHops: > 0, Base: var resolved } ? resolved.Name.Head : null;
 
     // ---------------------------------------------------------------- is { … }
 

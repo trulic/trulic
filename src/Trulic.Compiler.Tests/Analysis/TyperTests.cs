@@ -46,8 +46,8 @@ public class TyperTests
 
     private static string Name(BoundType? type) =>
         type is null ? "Error"
-        : type.TypeArguments.Count == 0 ? type.Type.Name
-        : type.Type.Name + "<" + string.Join(", ", type.TypeArguments.Select(Name)) + ">";
+        : type.TypeArguments.Count == 0 ? type.Name.Head
+        : type.Name.Head + "<" + string.Join(", ", type.TypeArguments.Select(Name)) + ">";
 
     [Fact]
     public void AFactsBinding_ReadsTheHandledVariantsPayload()
@@ -617,7 +617,7 @@ public class TyperTests
         var bump = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Bump");
         var call = ((LetStatement)bump.Body!.Statements[0]).Value;
 
-        Assert.Equal("Integer", typed.TypeOf(call)?.Type.Name);
+        Assert.Equal("Integer", typed.TypeOf(call)?.Name.Head);
     }
 
     /// <summary>An alias beside its base joins at the base (§3.7.5), so an
@@ -642,7 +642,7 @@ public class TyperTests
         var body = module.Declarations.OfType<FunctionDecl>().Single().Body!;
         var equality = (BinaryExpr)((ReturnStatement)body.Statements[0]).Value!;
 
-        Assert.Equal(join, typed.TypeOf(equality.Left)?.Type.Name);
+        Assert.Equal(join, typed.TypeOf(equality.Left)?.Name.Head);
         Assert.Equal(refused, SemanticAnalyzer.Analyze([module]).Diagnostics
             .Any(d => d.Code == DiagnosticCodes.AliasBaseComparison));
     }
@@ -676,8 +676,8 @@ public class TyperTests
         var fact = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Handles.Single().Facts.Single();
         var value = fact.Arrows.Single().WithUpdates.Single().Value;
 
-        Assert.Equal(type, typed.TypeOf(value)?.Type.Name);
-        Assert.Equal(element, Assert.Single(typed.TypeOf(value)!.TypeArguments).Type.Name);
+        Assert.Equal(type, typed.TypeOf(value)?.Name.Head);
+        Assert.Equal(element, Assert.Single(typed.TypeOf(value)!.TypeArguments).Name.Head);
     }
 
     [Theory]
@@ -717,8 +717,8 @@ public class TyperTests
         var row = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.VerifyBlocks[0].Assertions[0];
         var type = typed.TypeOf(row.Inputs[0]);
 
-        Assert.Equal("Door", type?.Type.Name);
-        Assert.Equal(["Integer"], type!.TypeArguments.Select(a => a.Type.Name));
+        Assert.Equal("Door", type?.Name.Head);
+        Assert.Equal(["Integer"], type!.TypeArguments.Select(a => a.Name.Head));
     }
 
     /// <summary>A transition row's head names an entry of its block: the
@@ -764,7 +764,7 @@ public class TyperTests
         {
             Assert.Empty(Errors(source));
             var transition = Assert.IsType<Symbol.Transition>(typed.SymbolOf(target));
-            Assert.Equal(("Door", "Close"), (transition.Owner?.Type.Name, transition.Name));
+            Assert.Equal(("Door", "Close"), (transition.Owner?.Name.Head, transition.Name));
         }
         else
         {

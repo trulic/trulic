@@ -729,7 +729,7 @@ internal sealed partial class CoreInterpreter
         if (caseType is { Identity: not BoundTypeIdentity.Case })
             return ValueIs(value, caseType, analysis, at);
         if (union.Identity is BoundTypeIdentity.BuiltIn)
-            throw Refuse(at, $"a case of the built-in {union.Type.Name}");
+            throw Refuse(at, $"a case of the built-in {union.Name.Head}");
         var unionKey = union.Identity is BoundTypeIdentity.Declared declared ? $"{declared.ModuleName}.{declared.Name}" : null;
         return value switch
         {
@@ -782,7 +782,7 @@ internal sealed partial class CoreInterpreter
                 return value is EvaluatedCase evaluated
                     && evaluated.Owner == $"{@case.ModuleName}.{@case.UnionName}" && evaluated.CaseName == @case.CaseName;
             default:
-                throw Refuse(at, $"a type test of {type.Type.Name}");
+                throw Refuse(at, $"a type test of {type.Name.Head}");
         }
     }
 
@@ -845,7 +845,7 @@ internal sealed partial class CoreInterpreter
 
     private string? PatternNumericType(BoundType? target, ModuleAnalysis analysis)
     {
-        var name = target is null ? null : Resolve(target, analysis)?.Base.Type.Name ?? target.Type.Name;
+        var name = target is null ? null : Resolve(target, analysis)?.Base.Name.Head ?? target.Name.Head;
         return name is not null && Analysis.Binding.ConversionLattice.IsNumeric(name) ? name : null;
     }
 

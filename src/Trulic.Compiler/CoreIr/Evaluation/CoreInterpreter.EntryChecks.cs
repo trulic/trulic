@@ -58,14 +58,14 @@ internal sealed partial class CoreInterpreter
         switch (type.Identity)
         {
             case BoundTypeIdentity.TypeParameter:
-                throw Refuse(at, $"a check walk over the type parameter {type.Type.Name}");
+                throw Refuse(at, $"a check walk over the type parameter {type.Name.Head}");
             case BoundTypeIdentity.BuiltIn { Name: "Option" } when type.TypeArguments.Count == 1:
                 if (value is Option<object?> { IsSome: true } some)
                     WalkChecks(type.TypeArguments[0], some.Value, analysis, at);
                 return;
             case BoundTypeIdentity.BuiltIn { Name: "Result" } when type.TypeArguments.Count == 2:
                 if (value is not Result<object?, object?> result)
-                    throw Refuse(at, $"a check walk over a {type.Type.Name} that holds no result");
+                    throw Refuse(at, $"a check walk over a {type.Name.Head} that holds no result");
                 if (result.IsOk)
                     WalkChecks(type.TypeArguments[0], result.Value, analysis, at);
                 else
@@ -73,7 +73,7 @@ internal sealed partial class CoreInterpreter
                 return;
             case BoundTypeIdentity.BuiltIn { Name: "Map" } when type.TypeArguments.Count == 2:
                 if (value is not TrulicMap<object, object?> map)
-                    throw Refuse(at, $"a check walk over a {type.Type.Name} that holds no map");
+                    throw Refuse(at, $"a check walk over a {type.Name.Head} that holds no map");
                 foreach (var entry in map)
                 {
                     WalkChecks(type.TypeArguments[0], entry.Key, analysis, at);
@@ -82,7 +82,7 @@ internal sealed partial class CoreInterpreter
                 return;
             case BoundTypeIdentity.BuiltIn when type.TypeArguments.Count == 1:
                 if (value is not System.Collections.IEnumerable items)
-                    throw Refuse(at, $"a check walk over a {type.Type.Name} that holds no items");
+                    throw Refuse(at, $"a check walk over a {type.Name.Head} that holds no items");
                 foreach (var item in items)
                     WalkChecks(type.TypeArguments[0], item, analysis, at);
                 return;
@@ -108,7 +108,7 @@ internal sealed partial class CoreInterpreter
                 WalkUnion(type, union, value, analysis, at);
                 return;
             default:
-                throw Refuse(at, $"a check walk over {type.Type.Name}");
+                throw Refuse(at, $"a check walk over {type.Name.Head}");
         }
     }
 

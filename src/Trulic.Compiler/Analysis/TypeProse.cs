@@ -61,7 +61,7 @@ public static class TypeProse
 
     internal static (string Value, string Slot) Spellings(BoundType value, BoundType slot)
     {
-        var (valueName, slotName) = (value.Type.Format(), slot.Type.Format());
+        var (valueName, slotName) = (value.Name.Format(), slot.Name.Format());
         return string.Equals(valueName, slotName, StringComparison.Ordinal) && !ModuleAnalysis.SameType(value, slot)
             ? (Qualified(value), Qualified(slot))
             : (valueName, slotName);
@@ -71,7 +71,7 @@ public static class TypeProse
     {
         var name = type.Identity is BoundTypeIdentity.Declared declared
             ? $"{declared.ModuleName}.{declared.Name}"
-            : type.Type.Name;
+            : type.Name.Head;
         return type.TypeArguments.Count == 0
             ? name
             : $"{name}<{string.Join(", ", System.Linq.Enumerable.Select(type.TypeArguments, Qualified))}>";
@@ -79,11 +79,11 @@ public static class TypeProse
 
     internal static string ElementReason((BoundType Value, BoundType Slot, bool Union) clash, ModuleAnalysis analysis)
     {
-        var (value, slot) = (clash.Value.Type.Format(), clash.Slot.Type.Format());
+        var (value, slot) = (clash.Value.Name.Format(), clash.Slot.Name.Format());
         if (analysis.ResolveBaseType(clash.Slot) is { AliasHops: > 0, Base: var aliased }
             && ConversionLattice.TypeCaseFit(clash.Value, aliased, analysis) is { Fit: not ConversionLatticePolicy.CaseFit.Variants.NoCase })
         {
-            var union = aliased.Type.Format();
+            var union = aliased.Name.Format();
             return $"`{slot}` is an alias over the union `{union}`, and takes a `{union}`, not one of its cases";
         }
         if (!clash.Union)
@@ -106,8 +106,8 @@ public static class TypeProse
     {
         if (ConversionLattice.ArgumentMisfit(value, slot, analysis) is not { } misfit)
             return Reason(mismatch, "its");
-        var lead = $"the type argument `{misfit.Argument.Type.Format()}` of `{misfit.Instance.Type.Format()}` "
-            + $"does not convert to `{misfit.SlotArgument.Type.Format()}`";
+        var lead = $"the type argument `{misfit.Argument.Name.Format()}` of `{misfit.Instance.Name.Format()}` "
+            + $"does not convert to `{misfit.SlotArgument.Name.Format()}`";
         return analysis.DeclarationOf(misfit.Argument)?.Declaration is TypeAliasDecl
             && analysis.DeclarationOf(misfit.SlotArgument)?.Declaration is TypeAliasDecl
             ? lead + ": an alias converts to its base, never to another alias"

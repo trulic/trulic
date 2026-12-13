@@ -405,11 +405,11 @@ internal sealed partial class HirTyping
                 : left.TypeArguments.Count - 1;
             (left, right) = (left.TypeArguments[at], right.TypeArguments[at]);
         }
-        var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
-        var numbers = ConversionLattice.IsNumeric(left.Type.Name) && ConversionLattice.IsNumeric(right.Type.Name);
+        var (leftText, rightText) = (left.Name.Format(), right.Name.Format());
+        var numbers = ConversionLattice.IsNumeric(left.Name.Head) && ConversionLattice.IsNumeric(right.Name.Head);
         if (numbers && (Aliased(earlier, analysis) ?? Aliased(other, analysis)) is { } alias)
-            return $"`{alias.Type.Format()}` lands only at its base `{ConversionLattice.UnaliasedType(alias, analysis)!.Type.Format()}` where no slot widens it";
-        if ((left.Type.Name, right.Type.Name) is ("LocalDateTime", "Instant") or ("Instant", "LocalDateTime"))
+            return $"`{alias.Name.Format()}` lands only at its base `{ConversionLattice.UnaliasedType(alias, analysis)!.Name.Format()}` where no slot widens it";
+        if ((left.Name.Head, right.Name.Head) is ("LocalDateTime", "Instant") or ("Instant", "LocalDateTime"))
             return "the conversion lattice has no step between a `LocalDateTime` and an `Instant` (§3.15.1): "
                 + TypeProse.Remedy("LocalDateTime", "Instant");
         return $"`{leftText}` and `{rightText}` are different types, and neither converts to the other";

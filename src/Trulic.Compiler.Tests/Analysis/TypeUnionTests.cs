@@ -711,7 +711,7 @@ public class TypeUnionTests
         Assert.True(errors.Count == 0, Render(errors));
         var let = Table(result).Module.Declarations.OfType<FunctionDecl>()
             .SelectMany(f => Nodes(f.Body!)).OfType<LetStatement>().Single();
-        Assert.Equal("Pay", Table(result).TypeOf(let.Value)!.Type.Name);
+        Assert.Equal("Pay", Table(result).TypeOf(let.Value)!.Name.Head);
     }
 
     [Fact]

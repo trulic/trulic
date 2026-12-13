@@ -156,7 +156,7 @@ internal sealed partial class HirTyping
             }
             _typed.ReportHole(TypeNotInferred(binding,
                 $"`{binding.Name}` is used as " + string.Join(" and as ", distinct.Take(2).Select(use =>
-                    $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
+                    $"`{use.Type.Name.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
                 + $", which are not one type. State it: `forall ({binding.Name}: …)`"), binding, [binding]);
         }
         if (_bindingTypes.Count == 0) return false;
@@ -466,10 +466,8 @@ internal sealed partial class HirTyping
             ? owner is not null && typeParams is { Count: > 0 } && owner.TypeArguments.Count == 0
                 ? owner with
                 {
-                    TypeArguments = [.. typeParams.Select(parameter => new BoundType(
-                        TypeRef.Simple(parameter),
-                        new BoundTypeIdentity.TypeParameter(_module.Name, name, parameter),
-                        []))],
+                    TypeArguments = [.. typeParams.Select(parameter => BoundType.Made(
+                        parameter, new BoundTypeIdentity.TypeParameter(_module.Name, name, parameter), [], new SourceLocation(0, 0)))],
                 }
                 : owner
             : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
@@ -592,7 +590,7 @@ internal sealed partial class HirTyping
                 foreach (var slot in rowSlots)
                     slots[slot.Input] = generic is null ? slot.Type
                         : slot.Kind == RowSlotKind.Receiver ? generic
-                        : generic.TypeArguments.FirstOrDefault(a => a.Type.Name == slot.Declared!.Name && slot.Declared.TypeArgs.Count == 0)
+                        : generic.TypeArguments.FirstOrDefault(a => a.Name.Head == slot.Declared!.Name && slot.Declared.TypeArgs.Count == 0)
                           ?? slot.Type;
                 _transitionHeads[head] = new TransitionHead(
                     owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)])
@@ -795,7 +793,7 @@ internal sealed partial class HirTyping
                     if (mine is null || theirs is null || ModuleAnalysis.SameType(mine, theirs))
                         continue;
                     message = $"the sources of this arrow bind `{binder.Name}` at two types: `{binder.Name}` is "
-                        + $"`{theirs.Type.Format()}` in `{Spelled(first)}` and `{mine.Type.Format()}` in `{Spelled(other)}`; "
+                        + $"`{theirs.Name.Format()}` in `{Spelled(first)}` and `{mine.Name.Format()}` in `{Spelled(other)}`; "
                         + "each pattern of a source list binds its names with the same types";
                     break;
                 }
@@ -842,7 +840,7 @@ internal sealed partial class HirTyping
     }
 
     private static string FieldSource(BoundType owner, IReadOnlyList<string> path) =>
-        $"field '{string.Join(".", path)}' of '{owner.Type.Name}'";
+        $"field '{string.Join(".", path)}' of '{owner.Name.Head}'";
 
     private void TargetCall(AstNode target)
     {
@@ -1803,7 +1801,7 @@ internal sealed partial class HirTyping
                 }
                 Hole(origin.Value, $"`{TrulicExpressionFormatter.Format(origin.Value)}` is used as "
                     + string.Join(" and as ", distinct.Take(2).Select(use =>
-                        $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
+                        $"`{use.Type.Name.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
                     + $", which are not one type. State it: `let {origin.Name}: … = …`");
             }
             if (found) return true;
@@ -1927,7 +1925,7 @@ internal sealed partial class HirTyping
         {
             if (_analysis.FoldSlotOf(fold) is { } slot) return slot;
             if (expected is not null && SlotBuiltSeed(seed)
-                && _analysis.ResolveBaseType(expected)?.Base.Type.Name is not ("Integer" or "Decimal" or "Rational"))
+                && _analysis.ResolveBaseType(expected)?.Base.Name.Head is not ("Integer" or "Decimal" or "Rational"))
                 return _analysis.ResolveBaseType(expected) is { AliasHops: > 0, Base: var unaliased } ? unaliased : expected;
             if (!LiteralShapes.IsIntegerLiteralSeed(seed)) return _typed.TypeOf(seed);
             var integer = _analysis.BuiltInType("Integer", seed.Location);
@@ -2055,8 +2053,8 @@ internal sealed partial class HirTyping
                 return;
             var message = $"{char.ToUpperInvariant(clause[0])}{clause[1..]} must be a `Boolean`, but "
                 + (clause == "an `if` condition" && ResultFlow.Branches(node)
-                    ? $"this expression has the type `{type.Type.Format()}`"
-                    : $"`{TrulicExpressionFormatter.Format(node)}` has the type `{type.Type.Format()}`");
+                    ? $"this expression has the type `{type.Name.Format()}`"
+                    : $"`{TrulicExpressionFormatter.Format(node)}` has the type `{type.Name.Format()}`");
             var misfit = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node)
                 && hole.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
             if (misfit >= 0)
@@ -2625,7 +2623,7 @@ internal sealed partial class HirTyping
                             && typer.SubjectMemberReading(spelled, symbol, expected) is { Variant: { } both, Fits: true })
                             Hole(node,
                                 $"`{spelled}` has two readings here: the member `{spelled}` of the result, and the case "
-                                + $"`{both.Owner.Type.Name}.{spelled}`; write `{both.Owner.Type.Name}.{spelled}` for the case",
+                                + $"`{both.Owner.Name.Head}.{spelled}`; write `{both.Owner.Name.Head}.{spelled}` for the case",
                                 DiagnosticCodes.SubjectMemberOrVariant);
                         if (node is QualifiedIdentifierExpr path && symbol is Symbol.Member)
                         {
@@ -3077,7 +3075,7 @@ internal sealed partial class HirTyping
             _unpinnedVariants[construct] =
                 (expected is null
                     ? "nothing here states the type that `{ … }` builds"
-                    : $"`{{ … }}` builds a shape or an entity, and this slot is `{expected.Type.Format()}`")
+                    : $"`{{ … }}` builds a shape or an entity, and this slot is `{expected.Name.Format()}`")
                 + ": write "
                 + (shapes.Count == 1 ? $"`{shapes[0]} {{ … }}`" : "the type before the brace, `Name { … }`");
             return null;
@@ -3208,7 +3206,7 @@ internal sealed partial class HirTyping
                     if (partOf(part) is { } partType && !distinct.Any(seen => ModuleAnalysis.SameType(seen, partType)))
                         distinct.Add(partType);
                 _unpinnedVariants[map] =
-                    $"the {what} of this map are {string.Join(" and ", distinct.Take(2).Select(type => $"`{type.Type.Format()}`"))}, "
+                    $"the {what} of this map are {string.Join(" and ", distinct.Take(2).Select(type => $"`{type.Name.Format()}`"))}, "
                     + "which have no common type. Write `Map<…, …> { … }`, " + Remedy;
                 _mapJoins.Add(map);
                 if (typeOf is null) return null;
@@ -3336,7 +3334,7 @@ internal sealed partial class HirTyping
             Func<FieldAssignment, bool>? only = null)
         {
             if (only is null) _typed.RecordType(construct.Type, instance);
-            var variantName = $"{(instance ?? variant.Owner).Type.Name}.{variant.Name}";
+            var variantName = $"{(instance ?? variant.Owner).Name.Head}.{variant.Name}";
             foreach (var assignment in construct.Assignments.Where(only ?? (_ => true)))
             {
                 var field = assignment.Path.Count == 1
@@ -3369,7 +3367,7 @@ internal sealed partial class HirTyping
                     && ConversionLattice.Between(given, slot, _analysis) is not null)
                     continue;
                 _payloadSlots[argument] = $"payload field '{payload[i].Name}' of variant "
-                    + $"'{instance.Type.Name}.{variant.Name}' at `{instance.Type.Format()}`, the instance its arguments pin";
+                    + $"'{instance.Name.Head}.{variant.Name}' at `{instance.Name.Format()}`, the instance its arguments pin";
                 var declaredMisfit = DeclaredSlotMisfit(given, slot, argument);
                 if ((declaredMisfit ?? PayloadSlotMisfit(given, slot, argument)) is { } refusal)
                 {
@@ -3813,7 +3811,7 @@ internal sealed partial class HirTyping
                     && typer._factExpectedGroups.TryGetValue(form, out var group)
                     && TransitionRejections.FactError(group, _analysis, _typed) is { } factError
                     ? RejectionForms.ResolveTarget(form, RejectionHeads.SingleChannel(factError), _analysis.RejectionScope)
-                    : RejectionForms.ResolveTarget(form, channel?.Type.Name, _analysis.RejectionScope);
+                    : RejectionForms.ResolveTarget(form, channel?.Name.Head, _analysis.RejectionScope);
             if (target.Kind is RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner
                 && target.Domain is { IsAliasRejection: true })
             {
@@ -4223,7 +4221,7 @@ internal sealed partial class HirTyping
                     bindings.TryGetValue(parameter, out var evidence) && !MentionsAParameter(evidence[0])
                     && ConversionLattice.SiblingsAmong(evidence, _analysis) is null
                         ? evidence[0]
-                        : new BoundType(TypeRef.Simple(parameter), new BoundTypeIdentity.TypeParameter(module, declaration, parameter), []))],
+                        : BoundType.Made(parameter, new BoundTypeIdentity.TypeParameter(module, declaration, parameter), [], new SourceLocation(0, 0)))],
             };
 
         private static BoundType FirstEvidenceInstance(BoundType agreeing, IReadOnlyList<string> parameters,
@@ -4337,7 +4335,7 @@ internal sealed partial class HirTyping
                         TypeArguments = [.. parameters.Select(parameter => bound!.Where((_, peer) => peer != self)
                             .Select(peer => peer?.TryGetValue(parameter, out var types) == true && types.Count == 1 && !MentionsAParameter(types[0]) ? types[0] : null)
                             .FirstOrDefault(type => type is not null)
-                            ?? new BoundType(TypeRef.Simple(parameter), new BoundTypeIdentity.TypeParameter(module, declaration, parameter), []))],
+                            ?? BoundType.Made(parameter, new BoundTypeIdentity.TypeParameter(module, declaration, parameter), [], new SourceLocation(0, 0)))],
                     };
                     var fieldSlot = at is null ? null : shape ? _analysis.MemberTypeOf(at, name) : _analysis.Instantiated(pattern, at);
                     _peerSlot[value] = fieldSlot is null || MentionsTypeParameter(fieldSlot) ? null : fieldSlot;
@@ -4472,7 +4470,7 @@ internal sealed partial class HirTyping
                             _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
                         else
                             Hole(entry, $"`{transition.Entry}` names no transition of "
-                                + $"`{transition.Owner?.Type.Format() ?? "its block"}`; the block declares "
+                                + $"`{transition.Owner?.Name.Format() ?? "its block"}`; the block declares "
                                 + (transition.Entries.Count == 0
                                     ? "none"
                                     : string.Join(", ", transition.Entries.Select(name => $"`{name}`"))));
@@ -5003,7 +5001,7 @@ internal sealed partial class HirTyping
                 if (owner.TypeArguments.Count > 0)
                     for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
                         if (slots[i] is not null)
-                            _payloadSlots[call.Arguments[i]] = $"payload field '{payload[i].Name}' of variant '{owner.Type.Name}.{variant}'";
+                            _payloadSlots[call.Arguments[i]] = $"payload field '{payload[i].Name}' of variant '{owner.Name.Head}.{variant}'";
                 Sources(call, i => $"payload {i + 1} of {CalleeSpelled(call.Target, "variant")}");
                 return slots;
             }
@@ -5055,7 +5053,7 @@ internal sealed partial class HirTyping
                         slot = Argument(slot, "List", 0, 1) ?? Argument(slot, "Map", 1, 2);
                     }
                     if (owner is not null)
-                        typer.Source(indexed.Value, $"field '{string.Join(".", indexed.Segments.Select(s => s.Index is null ? s.FieldName : s.FieldName + "[…]"))}' of '{owner.Type.Name}'");
+                        typer.Source(indexed.Value, $"field '{string.Join(".", indexed.Segments.Select(s => s.Index is null ? s.FieldName : s.FieldName + "[…]"))}' of '{owner.Name.Head}'");
                     Value(indexed.Value, env, slot);
                     return;
                 }
@@ -5106,7 +5104,7 @@ internal sealed partial class HirTyping
                     typer.Source(assignment.Value, FieldSource(holder, assignment.Path));
                 }
                 else if (name is not null && type is not null)
-                    typer.Source(assignment.Value, $"field '{name}' of '{type.Type.Name}'");
+                    typer.Source(assignment.Value, $"field '{name}' of '{type.Name.Head}'");
                 Value(assignment.Value, env, slot);
             }
         }
@@ -5446,7 +5444,7 @@ internal sealed partial class HirTyping
                 subject);
 
             bool NamesUnion(BoundType step, string[] qualifier) =>
-                qualifier.Length == 1 && string.Equals(step.Type.Name, qualifier[0], StringComparison.Ordinal)
+                qualifier.Length == 1 && string.Equals(step.Name.Head, qualifier[0], StringComparison.Ordinal)
                 || _analysis.BindPatternQualifier(new ConstructExpr(written, [], written.Location)) is { } named
                    && (ModuleAnalysis.SameType(named, step)
                        || _analysis.ResolveBaseType(named)?.Base is { } namedBase && ModuleAnalysis.SameType(namedBase, step));
@@ -5496,7 +5494,7 @@ internal sealed partial class HirTyping
                         var guardOperator = HirReader.Orders(subject!, _analysis)
                             ? comparison.Operator
                             : "==";
-                        Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject!.Type.Format()}`: "
+                        Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject!.Name.Format()}`: "
                             + $"use a guard (`_ when … {guardOperator} …`) or a wildcard (`_`)",
                             DiagnosticCodes.LiteralPatternTypeMismatch);
                     }
@@ -5560,12 +5558,12 @@ internal sealed partial class HirTyping
                     if (literalType is null)
                         Hole(literal, $"the type of `{TrulicExpressionFormatter.Format(literal)}` cannot be inferred here");
                     else if (!_deadArm && ScalarMisfit(literalType, subject, literal))
-                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
-                            + $"and the position it matches is `{subject!.Type.Format()}`, so it can never match",
+                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Name.Format()}`, "
+                            + $"and the position it matches is `{subject!.Name.Format()}`, so it can never match",
                             DiagnosticCodes.LiteralPatternTypeMismatch);
                     else if (!_deadArm && NoLiteralSpells(subject) is { } remedy)
-                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
-                            + $"and the position it matches is `{subject!.Type.Format()}`, "
+                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Name.Format()}`, "
+                            + $"and the position it matches is `{subject!.Name.Format()}`, "
                             + (IsAUnionOfTypes(subject)
                                 ? "a union of types: a pattern matches one of its cases, not a value inside a case"
                                 : "which no literal spells")
@@ -5767,7 +5765,7 @@ internal sealed partial class HirTyping
                                         : DiagnosticCodes.UndeclaredMember);
                             else
                                 Hole(assignment, CasesFieldRefusal(owner!, name!)
-                                    ?? $"`{owner!.Type.Name}` declares no field `{name}` to match",
+                                    ?? $"`{owner!.Name.Head}` declares no field `{name}` to match",
                                     DiagnosticCodes.UndeclaredMember);
                         }
                     }
@@ -5783,7 +5781,7 @@ internal sealed partial class HirTyping
                     {
                         if (!_deadArm)
                             Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
-                                + $"`{subject.Type.Format()}`, so it can never match",
+                                + $"`{subject.Name.Format()}`, so it can never match",
                                 DiagnosticCodes.DeclaredTypeMismatch);
                     }
                     else if (scalar is not null && scalarResolution is not null)
@@ -5808,7 +5806,7 @@ internal sealed partial class HirTyping
                     }
                     else
                         Hole(typeCasePattern, subject is null ? null
-                            : $"`{UnionCases.NameOf(typeCasePattern.Type)}` is no case of `{subject.Type.Format()}`, so the arm can never match",
+                            : $"`{UnionCases.NameOf(typeCasePattern.Type)}` is no case of `{subject.Name.Format()}`, so the arm can never match",
                             DiagnosticCodes.UnknownVariantPattern);
                     return;
                 }
@@ -5829,7 +5827,7 @@ internal sealed partial class HirTyping
             if (!aliasConstructor && !_functionArguments.Contains(node)
                 && _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } sourceBase
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: 0 } targetBase
-                && ConversionLattice.IsNumeric(sourceBase.Type.Name) && ConversionLattice.IsNumeric(targetBase.Type.Name)
+                && ConversionLattice.IsNumeric(sourceBase.Name.Head) && ConversionLattice.IsNumeric(targetBase.Name.Head)
                 && ConversionLattice.Between(sourceBase, targetBase, _analysis) is not null)
                 return null;
             var (_, targetName) = TypeProse.Spellings(type, slot);
@@ -5849,9 +5847,9 @@ internal sealed partial class HirTyping
                 || ConversionLattice.ContainerKindClash(type, slot, _analysis) is not { } clash)
                 return null;
             var where = typer.SourceOf(node) is { } source ? $"here by {source}" : "here";
-            return $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required {where}: "
-                + $"`{clash.Value.Type.Format()}` and `{clash.Slot.Type.Format()}` have incompatible kinds. "
-                + $"Pass a value of type `{slot.Type.Format()}`.";
+            return $"A value of type `{type.Name.Format()}` cannot fill the `{slot.Name.Format()}` slot required {where}: "
+                + $"`{clash.Value.Name.Format()}` and `{clash.Slot.Name.Format()}` have incompatible kinds. "
+                + $"Pass a value of type `{slot.Name.Format()}`.";
         }
 
         private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
@@ -5880,16 +5878,16 @@ internal sealed partial class HirTyping
                     && _analysis.DeclarationOf(slot) is { Declaration: TypeAliasDecl }
                     && ConversionLattice.Between(type, slot, _analysis) is null
                     ? (DiagnosticCodes.DeclaredTypeMismatch,
-                        $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`: "
+                        $"`{spelled}` is `{type.Name.Format()}`, and this slot is `{slot.Name.Format()}`: "
                         + "an alias converts to its base, never to another alias")
                     : null;
             }
             return value.Name == "Decimal" && held.Name == "Integer"
                 ? (DiagnosticCodes.DivisionResultRequiresExactConversion,
-                    $"`{spelled}` is `Decimal`, and this slot is `{slot.Type.Format()}`, a whole number; "
+                    $"`{spelled}` is `Decimal`, and this slot is `{slot.Name.Format()}`, a whole number; "
                     + "use `.toIntegerExact()` after selecting any required rounding grid")
                 : (DiagnosticCodes.ScalarSlotTypeMismatch,
-                    $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to"
+                    $"`{spelled}` is `{type.Name.Format()}`, and this slot is `{slot.Name.Format()}`, which it does not convert to"
                     + (numeric && numericSlot
                         ? ": " + TypeProse.Remedy(value.Name, held.Name) : ""));
         }
@@ -5900,23 +5898,23 @@ internal sealed partial class HirTyping
                 || ConversionLattice.Between(type, slot, _analysis) is not null
                 || ConversionLattice.StoredLandsThroughAliases(type, slot, _analysis, resultArms: false))
                 return null;
-            var lead = $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required here by {source}: ";
+            var lead = $"A value of type `{type.Name.Format()}` cannot fill the `{slot.Name.Format()}` slot required here by {source}: ";
             if (ConversionLattice.KindClash(type, slot, _analysis) is { } clash)
                 return clash == ConversionLattice.Clash.NotAnOption
                     ? (_analysis.ResolveBaseType(type)?.Base is { } valueBase && ConversionLattice.IsDeclaredKind(valueBase, _analysis)
                             ? DiagnosticCodes.DeclaredTypeMismatch
                             : DiagnosticCodes.ScalarSlotTypeMismatch,
-                        lead + $"`{type.Type.Format()}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.")
+                        lead + $"`{type.Name.Format()}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.")
                     : (DiagnosticCodes.DeclaredTypeMismatch,
                         lead + "one is a declared type and the other is built in, and neither converts to the other. "
-                        + $"Pass a value of type `{slot.Type.Format()}`.");
+                        + $"Pass a value of type `{slot.Name.Format()}`.");
             if (_analysis.ResolveBaseType(type)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" }, TypeArguments.Count: > 0 } valueContainer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
                 && valueContainer.Identity == slotContainer.Identity)
                 return (DiagnosticCodes.GenericTypeArgumentMismatch,
                     lead + "its type arguments do not permit this stored container landing. "
-                    + $"Pass a value of type `{slot.Type.Format()}`.");
+                    + $"Pass a value of type `{slot.Name.Format()}`.");
             return null;
         }
 
@@ -5948,9 +5946,9 @@ internal sealed partial class HirTyping
                 || ConversionLattice.TypeCaseFit(type, slot, _analysis) is not
                     { Fit: Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous, Cases: var cases })
                 return null;
-            var union = (_analysis.ResolveBaseType(slot)?.Base ?? slot).Type.Name;
+            var union = (_analysis.ResolveBaseType(slot)?.Base ?? slot).Name.Head;
             var names = cases.Select(c => $"`{c.Case}`").ToList();
-            return $"a `{type.Type.Format()}` converts to {names.Count} cases of `{union}`, "
+            return $"a `{type.Name.Format()}` converts to {names.Count} cases of `{union}`, "
                 + $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}, and is the type of none of them, "
                 + $"so nothing picks one: write the case, `{union}.{cases[0].Case}(…)`";
         }
@@ -5973,7 +5971,7 @@ internal sealed partial class HirTyping
             var cases = position.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
                 || _analysis.DeclarationOf(position)?.Declaration is UnionDecl or EnumDecl or ErrorDecl;
             if (cases)
-                return $"match a case of `{subject.Type.Format()}`, or {Wildcard}";
+                return $"match a case of `{subject.Name.Format()}`, or {Wildcard}";
             return position.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } ? Wildcard : null;
         }
 
@@ -5997,7 +5995,7 @@ internal sealed partial class HirTyping
             };
             if (kind is null)
                 return null;
-            var spelled = owner.Type.Name;
+            var spelled = owner.Name.Head;
             var domain = _analysis.VariantDomainOf(resolved, typer.InjectionScope);
             var held = domain is not null && domain.EffectiveVariants.Any(variant =>
                 variant.Fields.Any(field => string.Equals(field.Name, name, StringComparison.Ordinal))
@@ -6013,7 +6011,7 @@ internal sealed partial class HirTyping
         private string HeadMisfitMessage(TypeRef written, BoundType head, BoundType position)
         {
             var spelled = written.Format();
-            var at = position.Type.Format();
+            var at = position.Name.Format();
             if (string.Equals(spelled, at, StringComparison.Ordinal))
                 (spelled, at) = TypeProse.Spellings(head, position);
             if (_analysis.ResolveBaseType(head)?.Base is not { } headBase
@@ -6037,7 +6035,7 @@ internal sealed partial class HirTyping
             var record = _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) is { } caseType
                 && _analysis.DeclarationOf(_analysis.ResolveBaseType(caseType)?.Base ?? caseType)
                     is { Declaration: ShapeDecl or EntityDecl };
-            return $"`{head}` is a type case of `{variant.Owner.Type.Format()}`, and a type case has no positional pattern; "
+            return $"`{head}` is a type case of `{variant.Owner.Name.Format()}`, and a type case has no positional pattern; "
                 + $"write `{head} {name}` to bind its value, "
                 + (record ? $"`{head} {{ … }}` to match its fields, " : "")
                 + $"or `{head} {name} when …` to test it";
@@ -6149,7 +6147,7 @@ internal sealed partial class HirTyping
         private BoundType? LiteralType(LiteralExpr literal, BoundType? subject)
         {
             if (subject is not null
-                && _analysis.ResolveBaseType(subject)?.Base.Type.Name is { } baseName
+                && _analysis.ResolveBaseType(subject)?.Base.Name.Head is { } baseName
                 && HirReader.LiteralSpellsBase(literal, baseName))
                 return subject;
             return typer.Reader.Synthesize(
@@ -6296,7 +6294,7 @@ internal sealed partial class HirTyping
         var here = parts.Count == 2 ? _analysis.BindType(TypeRef.Simple(parts[0])) : null;
         if (parts.Count != 2 || slot is null
             || _analysis.ResolveBaseType(slot) is not { } resolved
-            || !resolved.AliasPath.Append(resolved.Base).Any(step => string.Equals(step.Type.Name, parts[0], StringComparison.Ordinal)
+            || !resolved.AliasPath.Append(resolved.Base).Any(step => string.Equals(step.Name.Head, parts[0], StringComparison.Ordinal)
                 && (here is null || here.Identity == step.Identity))
             || _analysis.VariantDomainOf(slot, InjectionScope) is not { } domain
             || !domain.Declares(parts[1]))

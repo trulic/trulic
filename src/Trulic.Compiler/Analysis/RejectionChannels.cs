@@ -499,7 +499,7 @@ internal static class RejectionHeads
             var kinds = ErrorKinds(type, analysis, out var error);
             var carriesEveryMember = kinds.All(channels.Carries);
             return ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember)
-                ? null : type.Identity is BoundTypeIdentity.Case ? type.Type.Format() : error?.Name ?? type.Type.Format();
+                ? null : type.Identity is BoundTypeIdentity.Case ? type.Name.Format() : error?.Name ?? type.Name.Format();
         }
     }
 

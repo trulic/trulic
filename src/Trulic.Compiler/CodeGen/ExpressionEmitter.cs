@@ -838,21 +838,21 @@ internal sealed partial class ExpressionEmitSession
     {
         var name = target is null
             ? null
-            : _typeAnalysis?.ResolveBaseType(target)?.Base.Type.Name ?? target.Type.Name;
+            : _typeAnalysis?.ResolveBaseType(target)?.Base.Name.Head ?? target.Name.Head;
         return name is not null && Analysis.Binding.ConversionLattice.IsNumeric(name) ? name : null;
     }
 
     private int _scalarPatternCounter;
 
     private string EmitScalarMember(string receiver, Analysis.BoundType scalar, string member) =>
-        Analysis.TemporalMembers.Of(scalar.Type.Name, member) is { Arity: 0 } temporal
+        Analysis.TemporalMembers.Of(scalar.Name.Head, member) is { Arity: 0 } temporal
             ? FormatTemporal(temporal.Shape, receiver)
             : member switch
             {
                 "Length" => EmitLength(receiver, scalar),
                 "Text" => EmitTextProjection(receiver, scalar),
                 _ => throw new InvalidOperationException(
-                    $"a pattern reads no member `{member}` of a `{scalar.Type.Name}`"),
+                    $"a pattern reads no member `{member}` of a `{scalar.Name.Head}`"),
             };
 }
 

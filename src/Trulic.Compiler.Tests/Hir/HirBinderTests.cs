@@ -168,15 +168,15 @@ public sealed class HirBinderTests
     {
         var (_, module) = Bind();
         var twice = Declaration<BoundFunctionDecl>(module, "Twice");
-        Assert.Equal("Integer", twice.Parameters.Single().Type.Type?.Type.Format());
+        Assert.Equal("Integer", twice.Parameters.Single().Type.Type?.Name.Format());
         var product = Assert.IsType<BoundBinary>(HirBinder.Unwrap(Returned(twice)));
         var k = Assert.IsType<BoundParameterReference>(product.Left);
-        Assert.Equal(("k", "Integer"), (k.Name, k.Type?.Type.Format()));
+        Assert.Equal(("k", "Integer"), (k.Name, k.Type?.Name.Format()));
         Assert.Equal(new BoundParameterSymbol("k"), k.Symbol);
 
         var area = Declaration<BoundFunctionDecl>(module, "Area");
         var let = Assert.IsType<BoundLet>(area.Body!.Statements[0]);
-        Assert.Equal(("side", null, "Integer"), (let.Name, let.Annotation, let.Type?.Type.Format()));
+        Assert.Equal(("side", null, "Integer"), (let.Name, let.Annotation, let.Type?.Name.Format()));
         var match = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(area)));
         var body = HirWalk.DescendantsAndSelf(match.Arms[0].Body).OfType<BoundReference>().ToList();
         Assert.Equal(
@@ -191,12 +191,12 @@ public sealed class HirBinderTests
         var (_, module) = Bind();
         var call = Assert.IsType<BoundCall>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Grow"))));
         Assert.True(call.IsReceiverCall);
-        Assert.Equal("Integer", call.ReceiverType?.Type.Format());
+        Assert.Equal("Integer", call.ReceiverType?.Name.Format());
         Assert.Equal(new BoundDeclarationSymbol("Hir.Core", "Twice"), call.Target);
         var receiver = Assert.IsType<BoundParameterReference>(Assert.Single(call.AllArguments));
         Assert.Equal("n", receiver.Name);
         Assert.Empty(call.Arguments);
-        Assert.Equal("Integer", call.Type?.Type.Format());
+        Assert.Equal("Integer", call.Type?.Name.Format());
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public sealed class HirBinderTests
         Assert.Equal(["Seen"], update.Path.ToArray());
         var sum = Assert.IsType<BoundBinary>(HirBinder.Unwrap(update.Value));
         var read = Assert.IsType<BoundFieldReference>(sum.Left);
-        Assert.Equal(("Seen", true, "Integer"), (read.Name, read.WrittenWithSelf, read.Type?.Type.Format()));
+        Assert.Equal(("Seen", true, "Integer"), (read.Name, read.WrittenWithSelf, read.Type?.Name.Format()));
         Assert.IsType<BoundParameterReference>(sum.Right);
     }
 
@@ -219,9 +219,9 @@ public sealed class HirBinderTests
         var returned = Returned(Declaration<BoundFunctionDecl>(module, "Widen"));
         var conversion = Assert.IsType<BoundConversion>(returned);
         Assert.Equal(new BoundConversionKind.Widen("Integer", "Decimal"), conversion.Conversion);
-        Assert.Equal("Decimal", conversion.Type?.Type.Format());
+        Assert.Equal("Decimal", conversion.Type?.Name.Format());
         var operand = Assert.IsType<BoundParameterReference>(conversion.Operand);
-        Assert.Equal("Integer", operand.Type?.Type.Format());
+        Assert.Equal("Integer", operand.Type?.Name.Format());
         Assert.Same(operand, module.Expression(operand.Syntax));
     }
 
@@ -231,7 +231,7 @@ public sealed class HirBinderTests
         var (_, module) = Bind();
         var landing = Assert.IsType<BoundLanding>(Returned(Declaration<BoundFunctionDecl>(module, "Radius")));
         Assert.Equal([new BoundLandingAlias("Hir.Core", "RadiusKm")], landing.Aliases.ToArray());
-        Assert.Equal("Integer", HirBinder.Unwrap(landing).Type?.Type.Format());
+        Assert.Equal("Integer", HirBinder.Unwrap(landing).Type?.Name.Format());
 
         // A value that already has its slot's type converts nothing and lands nowhere.
         Assert.IsType<BoundBinary>(Returned(Declaration<BoundFunctionDecl>(module, "Twice")));
@@ -242,14 +242,14 @@ public sealed class HirBinderTests
     {
         var (_, module) = Bind();
         var match = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Area"))));
-        Assert.Equal("Shape", HirBinder.Unwrap(match.Subject).Type?.Type.Format());
+        Assert.Equal("Shape", HirBinder.Unwrap(match.Subject).Type?.Name.Format());
         Assert.Equal(2, match.Arms.Length);
         var circle = Assert.IsType<BoundVariantPattern>(match.Arms[0].Pattern);
-        Assert.Equal(("Circle", "Shape"), (circle.Variant, circle.Slot?.Type.Format()));
+        Assert.Equal(("Circle", "Shape"), (circle.Variant, circle.Slot?.Name.Format()));
         Assert.Equal(["r"], circle.Binders.Select(binder => binder.Name));
         Assert.Equal([new BoundBindingPosition("r", 0, null)], circle.BindingPositions.ToArray());
         var payload = Assert.IsType<BoundBinderPattern>(Assert.Single(circle.Payload));
-        Assert.Equal(("r", "Integer"), (payload.Name, payload.Type?.Type.Format()));
+        Assert.Equal(("r", "Integer"), (payload.Name, payload.Type?.Name.Format()));
         Assert.Equal("Radius", Assert.Single(circle.Positions).Field?.Name);
         Assert.Equal(["edge"], match.Arms[1].Pattern.Binders.Select(binder => binder.Name));
         Assert.Null(match.Handled);
@@ -260,10 +260,10 @@ public sealed class HirBinderTests
     {
         var (_, module) = Bind();
         var table = Assert.IsType<BoundTable>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Band"))));
-        Assert.Equal("Integer", HirBinder.Unwrap(Assert.Single(table.Inputs)).Type?.Type.Format());
+        Assert.Equal("Integer", HirBinder.Unwrap(Assert.Single(table.Inputs)).Type?.Name.Format());
         Assert.Equal(2, table.Rows.Length);
         var below = Assert.IsType<BoundComparisonPattern>(Assert.Single(table.Rows[0].Patterns));
-        Assert.Equal(("<", "10", "Integer"), (below.Operator, ((BoundLiteral)HirBinder.Unwrap(below.Operand)).Value, below.Slot?.Type.Format()));
+        Assert.Equal(("<", "10", "Integer"), (below.Operator, ((BoundLiteral)HirBinder.Unwrap(below.Operand)).Value, below.Slot?.Name.Format()));
         Assert.True(Assert.Single(table.Rows[1].Patterns).IsWildcard);
         Assert.Equal(["low", "high"], table.Rows.Select(row => ((BoundLiteral)HirBinder.Unwrap(row.Result)).Value));
     }
@@ -280,7 +280,7 @@ public sealed class HirBinderTests
             [("Open", "Shut", "Ajar"), ("Bump", "Ajar", null), ("Close", "Ajar", "Shut")],
             transitions.Entries.Select(entry => entry.Arrows.Single()).Select((arrow, i) =>
                 (transitions.Entries[i].Name, arrow.Sources.Single(), arrow.Target is null ? null : ((IdentifierExpr)arrow.Target.Syntax).Name)));
-        Assert.Equal("Integer", transitions.Entries[0].Parameters.Single().Type.Type?.Type.Format());
+        Assert.Equal("Integer", transitions.Entries[0].Parameters.Single().Type.Type?.Name.Format());
         var row = transitions.Verify.Single().Rows.Single();
         Assert.Equal(
             [("Door", BoundRowSlotKind.Receiver), ("n", BoundRowSlotKind.Parameter)],
@@ -294,10 +294,10 @@ public sealed class HirBinderTests
         var (_, module) = Bind();
         var alias = Declaration<BoundTypeAliasDecl>(module, "RadiusKm");
         Assert.Equal("A radius in kilometres.", alias.Doc);
-        Assert.Equal("Integer", alias.Base.Type?.Type.Format());
+        Assert.Equal("Integer", alias.Base.Type?.Name.Format());
         var check = alias.Checks.Single();
         Assert.Equal(("positive-radius", "a radius must be positive"), (check.Label, check.Because));
-        Assert.Equal("Boolean", HirBinder.Unwrap(check.Condition).Type?.Type.Format());
+        Assert.Equal("Boolean", HirBinder.Unwrap(check.Condition).Type?.Name.Format());
         Assert.Equal(["(0) rejects", "(1) =="], alias.Verify.Single().Rows.Select(row =>
             $"({((BoundLiteral)HirBinder.Unwrap(row.Inputs.Single().Value)).Value}) {(row.Expectation.Rejects is null ? row.Expectation.Comparison : "rejects")}"));
 
@@ -307,14 +307,14 @@ public sealed class HirBinderTests
             (tag.Name, tag.Arguments.Single().Path.Single(), ((BoundLiteral)HirBinder.Unwrap(tag.Arguments.Single().Value)).Value));
         var example = door.Examples.Single();
         Assert.Equal(("Closed", 2), (example.Name, example.Fields.Length));
-        Assert.Equal(["Gate", "Integer"], door.Fields.Select(field => field.Type.Type?.Type.Format()));
+        Assert.Equal(["Gate", "Integer"], door.Fields.Select(field => field.Type.Type?.Name.Format()));
 
         var grow = Declaration<BoundFunctionDecl>(module, "Grow");
         Assert.Equal(["REQ-1"], grow.Verify.Single().Fulfills.ToArray());
         Assert.Equal("Doubles a number.", Declaration<BoundFunctionDecl>(module, "Twice").Doc);
         var radius = Declaration<BoundFunctionDecl>(module, "Radius");
         Assert.Equal(["RadiusError"], radius.Rejects.Select(rejects => rejects.Spelling));
-        Assert.Equal("RadiusKm", radius.ReturnType.Type?.Type.Format());
+        Assert.Equal("RadiusKm", radius.ReturnType.Type?.Name.Format());
     }
 
     [Fact]
@@ -326,7 +326,7 @@ public sealed class HirBinderTests
         Assert.Equal(("m", "Integer"), (binding.Name, binding.Declared?.Format()));
         Assert.Equal(">=", Assert.IsType<BoundBinary>(HirBinder.Unwrap(forall.Where!)).Operator);
         var input = forall.Rows.Single().Inputs.Single();
-        Assert.Equal(("m", "Integer"), (Assert.IsAssignableFrom<BoundReference>(HirBinder.Unwrap(input.Value)).Name, input.Slot?.Type?.Type.Format()));
+        Assert.Equal(("m", "Integer"), (Assert.IsAssignableFrom<BoundReference>(HirBinder.Unwrap(input.Value)).Name, input.Slot?.Type?.Name.Format()));
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public sealed class HirBinderTests
         var row = Declaration<BoundFunctionDecl>(module, "Area").Verify.Single().Rows[0];
         var input = row.Inputs.Single();
         Assert.Equal(new BoundRowSlot("s", BoundRowSlotKind.Parameter, input.Slot!.Declared, input.Slot.Type), input.Slot);
-        Assert.Equal("Shape", input.Slot.Type?.Type.Format());
+        Assert.Equal("Shape", input.Slot.Type?.Name.Format());
         Assert.Same(input.Slot, row.SlotOf(input.Syntax));
     }
 
@@ -590,7 +590,7 @@ public sealed class HirBinderTests
             .SelectMany(root => Nodes(root.Node))
             .Single(candidate => TrulicExpressionFormatter.Format(candidate) == read);
 
-        Assert.Equal(type, bound.TypeOf(node)?.Type.Format());
+        Assert.Equal(type, bound.TypeOf(node)?.Name.Format());
         Assert.Empty(analysis.Facts.DiagnosticsBeside([], analysis));
 
         static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
@@ -634,7 +634,7 @@ public sealed class HirBinderTests
 
         Assert.NotNull(scope);
         Assert.Equal("Integer", scope.Types["value"].Format());
-        Assert.Equal("Integer", scope.BoundTypes["value"].Type.Format());
+        Assert.Equal("Integer", scope.BoundTypes["value"].Name.Format());
 
         static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
     }
@@ -647,14 +647,14 @@ public sealed class HirBinderTests
 
         var check = clauses.Checks.Single();
         var active = Assert.IsType<BoundFieldReference>(HirBinder.Unwrap(check.Condition));
-        Assert.Equal(("Active", "Boolean"), (active.Name, active.Type?.Type.Format()));
-        Assert.Equal("Fault", HirBinder.Unwrap(check.Rejects).Type?.Type.Format());
+        Assert.Equal(("Active", "Boolean"), (active.Name, active.Type?.Name.Format()));
+        Assert.Equal("Fault", HirBinder.Unwrap(check.Rejects).Type?.Name.Format());
 
         var seen = Assert.IsType<BoundBinary>(HirBinder.Unwrap(clauses.Updates[0].Value));
-        Assert.Equal("Integer", seen.Type?.Type.Format());
+        Assert.Equal("Integer", seen.Type?.Name.Format());
         var options = Assert.IsType<BoundRecord>(HirBinder.Unwrap(clauses.Updates[1].Value));
-        Assert.Equal(("Preferences", "Preferences"), (options.Type?.Type.Format(), options.Written.Type?.Type.Format()));
-        Assert.Equal("Integer", HirBinder.Unwrap(options.Fields.Single().Value).Type?.Type.Format());
+        Assert.Equal(("Preferences", "Preferences"), (options.Type?.Name.Format(), options.Written.Type?.Name.Format()));
+        Assert.Equal("Integer", HirBinder.Unwrap(options.Fields.Single().Value).Type?.Name.Format());
     }
 
     [Fact]
@@ -664,7 +664,7 @@ public sealed class HirBinderTests
         var binding = forall.Bindings.Single();
         Assert.Null(binding.Written.Type);
         Assert.Equal(("t", "String", "String", false),
-            (binding.Name, binding.Declared?.Format(), binding.Type?.Type.Format(), binding.UsedAtTwoTypes));
+            (binding.Name, binding.Declared?.Format(), binding.Type?.Name.Format(), binding.UsedAtTwoTypes));
     }
 
     [Fact]
@@ -674,8 +674,8 @@ public sealed class HirBinderTests
         var match = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(size)));
         Assert.Equal("ParseError", match.Handled?.Errors.Name);
         Assert.Equal(["Empty"], match.Handled!.Kinds);
-        Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(match.Subject).Type?.Type.Format());
-        Assert.Equal("ParseError", match.Arms[0].Pattern.Type?.Type.Format());
+        Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(match.Subject).Type?.Name.Format());
+        Assert.Equal("ParseError", match.Arms[0].Pattern.Type?.Name.Format());
     }
 
     [Fact]
@@ -744,20 +744,20 @@ public sealed class HirBinderTests
         var receiverMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromReceiver"))));
         Assert.Equal("ParseError", receiverMatch.Handled?.Errors.Name);
         Assert.Equal(["Empty"], receiverMatch.Handled!.Kinds);
-        Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(receiverMatch.Subject).Type?.Type.Format());
-        Assert.Equal("ParseError", receiverMatch.Arms[0].Pattern.Type?.Type.Format());
+        Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(receiverMatch.Subject).Type?.Name.Format());
+        Assert.Equal("ParseError", receiverMatch.Arms[0].Pattern.Type?.Name.Format());
 
         var aliasMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromAlias"))));
         Assert.Equal("NumError", aliasMatch.Handled?.Errors.Name);
         Assert.Equal(["NotPositive"], aliasMatch.Handled!.Kinds);
-        Assert.Equal("Result<PositiveInt, NumError>", HirBinder.Unwrap(aliasMatch.Subject).Type?.Type.Format());
-        Assert.Equal("NumError", aliasMatch.Arms[0].Pattern.Type?.Type.Format());
+        Assert.Equal("Result<PositiveInt, NumError>", HirBinder.Unwrap(aliasMatch.Subject).Type?.Name.Format());
+        Assert.Equal("NumError", aliasMatch.Arms[0].Pattern.Type?.Name.Format());
 
         var temporalMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromTemporal"))));
         Assert.Equal("DaylightSavingFault", temporalMatch.Handled?.Errors.Name);
         Assert.Contains("AmbiguousByDaylightSaving", temporalMatch.Handled!.Kinds);
         Assert.Contains("SkippedByDaylightSaving", temporalMatch.Handled!.Kinds);
-        Assert.Equal("DaylightSavingFault", temporalMatch.Arms[0].Pattern.Type?.Type.Format());
+        Assert.Equal("DaylightSavingFault", temporalMatch.Arms[0].Pattern.Type?.Name.Format());
     }
 
     [Fact]
@@ -790,7 +790,7 @@ public sealed class HirBinderTests
 
         Assert.Equal(new BoundDeclarationSymbol("Hir.DottedReceiver", "Len"), call.Target);
         var receiver = Assert.IsAssignableFrom<BoundReference>(call.Receiver);
-        Assert.Equal(("Text", "String"), (receiver.Name, receiver.Type?.Type.Format()));
+        Assert.Equal(("Text", "String"), (receiver.Name, receiver.Type?.Name.Format()));
         Assert.Equal((18, 9, 18, 13), (receiver.Location.Line, receiver.Location.Column, receiver.End!.Line, receiver.End.Column));
         Assert.Same(receiver, Assert.IsType<BoundMemberAccess>(call.Callee).Object);
         Assert.Contains(receiver, module.AllNodes());
@@ -828,7 +828,7 @@ public sealed class HirBinderTests
         var refused = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.ForallBindingUnresolved);
         Assert.Equal((18, 30), (refused.Location.Line, refused.Location.Column));
         var binders = Declaration<BoundFunctionDecl>(result.Hir.Single(), "Same").Forall.SelectMany(block => block.Bindings);
-        Assert.Equal(["m: Integer", "k: Integer", "z: "], binders.Select(binding => $"{binding.Name}: {binding.Type?.Type.Format()}"));
+        Assert.Equal(["m: Integer", "k: Integer", "z: "], binders.Select(binding => $"{binding.Name}: {binding.Type?.Name.Format()}"));
     }
 
     [Fact]
@@ -942,7 +942,7 @@ public sealed class HirBinderTests
         var call = Assert.IsType<BoundCall>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, function))));
         Assert.Equal(new BoundIntrinsicSymbol(method), call.Target);
         Assert.Equal(new BoundIntrinsicSymbol(method), Assert.IsType<BoundMemberAccess>(call.Callee).Symbol);
-        Assert.Equal(receiver, call.ReceiverType?.Type.Format());
+        Assert.Equal(receiver, call.ReceiverType?.Name.Format());
         Assert.IsType<BoundParameterReference>(call.Receiver);
     }
 
@@ -952,7 +952,7 @@ public sealed class HirBinderTests
         var (_, module) = Bind(ReadsAndRejections);
         var comparison = Assert.IsType<BoundBinary>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Late"))));
         var moment = Assert.IsType<BoundCapabilityReference>(comparison.Left);
-        Assert.Equal((new BoundCapabilitySymbol("Moment"), "Instant"), (moment.Symbol, moment.Type?.Type.Format()));
+        Assert.Equal((new BoundCapabilitySymbol("Moment"), "Instant"), (moment.Symbol, moment.Type?.Name.Format()));
         Assert.IsType<BoundParameterReference>(comparison.Right);
     }
 
@@ -965,10 +965,10 @@ public sealed class HirBinderTests
         var check = module.DeclarationsOf<BoundRecordDecl>().Single(declaration => declaration.Name == record).Checks.Single();
         var read = Assert.IsType<BoundFieldReference>(Assert.IsType<BoundBinary>(HirBinder.Unwrap(check.Condition)).Left);
         Assert.Equal((field, false, new BoundFieldSymbol(field), "Integer"),
-            (read.Name, read.WrittenWithSelf, read.Symbol, read.Type?.Type.Format()));
+            (read.Name, read.WrittenWithSelf, read.Symbol, read.Type?.Name.Format()));
 
         var rejects = Assert.IsType<BoundPath>(HirBinder.Unwrap(check.Rejects));
-        Assert.Equal("RadiusError", rejects.Type?.Type.Format());
+        Assert.Equal("RadiusError", rejects.Type?.Name.Format());
         var symbol = Assert.IsType<BoundVariantSymbol>(rejects.Symbol);
         Assert.Equal(("NotPositive", new BoundTypeIdentity.Declared("Hir.Reads", "RadiusError")),
             (symbol.Name, symbol.Owner.Identity));
@@ -992,5 +992,5 @@ public sealed class HirBinderTests
 
     private static string Dump(BoundModule module) =>
         string.Join("\n", module.AllNodes().Select(node =>
-            $"{node.GetType().Name} {node.Location.Line}:{node.Location.Column} {BoundModule.TypeOf(node)?.Type.Format()} {BoundModule.SymbolOf(node)}"));
+            $"{node.GetType().Name} {node.Location.Line}:{node.Location.Column} {BoundModule.TypeOf(node)?.Name.Format()} {BoundModule.SymbolOf(node)}"));
 }

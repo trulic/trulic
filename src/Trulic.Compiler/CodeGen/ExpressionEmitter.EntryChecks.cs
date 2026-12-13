@@ -45,15 +45,10 @@ internal sealed partial class ExpressionEmitSession
         if (name is null)
             return null;
         var arguments = typeParameters
-            .Select(parameter => new BoundType(
-                TypeRef.Simple(parameter),
-                new BoundTypeIdentity.TypeParameter(module, name, parameter),
-                []))
+            .Select(parameter => BoundType.Made(
+                parameter, new BoundTypeIdentity.TypeParameter(module, name, parameter), [], new SourceLocation(0, 0)))
             .ToList();
-        return new BoundType(
-            new TypeRef(name, arguments.Select(argument => argument.Type).ToList(), new SourceLocation(0, 0)),
-            new BoundTypeIdentity.Declared(module, name),
-            arguments);
+        return BoundType.Made(name, new BoundTypeIdentity.Declared(module, name), arguments, new SourceLocation(0, 0));
     }
 
     internal string EntryWalk(
@@ -190,7 +185,7 @@ internal sealed partial class ExpressionEmitSession
             .ToList();
         string VerifierOf(BoundTypeIdentity.TypeParameter parameter) => $"__verify{parameter.Name}";
         var verifierParameters = string.Concat(typeParameters.Select(parameter =>
-            $", {EmittedFrameworkTypeNames.Action}<{Spell(new BoundType(TypeRef.Simple(parameter.Name), parameter, []))}>? {VerifierOf(parameter)}"));
+            $", {EmittedFrameworkTypeNames.Action}<{Spell(BoundType.Made(parameter.Name, parameter, [], new SourceLocation(0, 0)))}>? {VerifierOf(parameter)}"));
 
         var isStruct = declaration is UnionDecl { TypeCases.Count: > 0 };
         sb.AppendLine();
@@ -239,7 +234,7 @@ internal sealed partial class ExpressionEmitSession
         }
         sb.AppendLine("    }");
         var runtimeVerifiers = string.Concat(typeParameters.Select(parameter =>
-            $", {EmittedTypeNames.EntryVerify}.For<{Spell(new BoundType(TypeRef.Simple(parameter.Name), parameter, []))}>()"));
+            $", {EmittedTypeNames.EntryVerify}.For<{Spell(BoundType.Made(parameter.Name, parameter, [], new SourceLocation(0, 0)))}>()"));
         sb.AppendLine();
         sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
     }

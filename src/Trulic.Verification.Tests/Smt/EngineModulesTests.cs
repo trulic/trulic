@@ -204,7 +204,7 @@ public class EngineModulesTests
         Assert.Same(modules[1], declaring.Syntax);
         Assert.Same(declaring, hir.Declaring(modules[1]));
         var product = Descendants(modules[1].Declarations.OfType<FunctionDecl>().Single().Body!).OfType<BinaryExpr>().Single();
-        Assert.Equal("Integer", declaring.TypeOf(product)?.Type.Name);
+        Assert.Equal("Integer", declaring.TypeOf(product)?.Name.Head);
     }
 
     [Fact]

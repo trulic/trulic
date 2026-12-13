@@ -958,7 +958,7 @@ public static class ForeignVariantPatternAnalyzer
                 || SymbolTable.IsBuiltInTypeName(name.Name)))
             return;
         var binding = char.ToLowerInvariant(name.Name[0]) + name.Name[1..];
-        if (string.Equals(name.Name, subjectType.Type.Name, StringComparison.Ordinal)
+        if (string.Equals(name.Name, subjectType.Name.Head, StringComparison.Ordinal)
             || string.Equals(name.Name, baseName, StringComparison.Ordinal))
         {
             diagnostics.Add(new Diagnostic(
