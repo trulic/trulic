@@ -118,6 +118,7 @@ public static class VerifyRunner
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var parsedModules = new List<ModuleDecl>();
+        var parsedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
         var modulePaths = new List<string>();
         var absolutePaths = new List<string>();
 
@@ -163,6 +164,7 @@ public static class VerifyRunner
                 ModuleDiagnostics = moduleDiagnostics,
                 ModuleFiles = moduleFiles,
                 Modules = parsedModules,
+                Sources = parsedSources,
                 ModulePaths = modulePaths,
                 BranchTables = branchTables,
                 SkippedClaims = referenceModules.Count == 0 ? skippedClaims : [.. skippedClaims.Where(c => IsOwnResult(c.SourceFile))],
@@ -185,6 +187,7 @@ public static class VerifyRunner
             if (module is not null)
             {
                 parsedModules.Add(module);
+                parsedSources.TryAdd(module.Name, source!);
                 modulePaths.Add(path);
                 absolutePaths.Add(Path.GetFullPath(path));
             }

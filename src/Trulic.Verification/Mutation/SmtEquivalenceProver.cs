@@ -241,9 +241,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         {
             Declarations = originalModule.Declarations.Concat(new AstNode[] { Project(candidate) }).ToArray(),
         };
-        var assessment = CheckCore(projected, Substitute(allModules, originalModule, projected), variant with
+        var assessment = CheckCore(projected, Substitute(allModules, originalModule, projected), variant.WithModule(changed) with
         {
-            Module = changed,
             TargetFqn = originalModule.Name + "." + EquivalenceChecker.AliasProjectionName,
             SubjectKind = MutationSubjectKind.Function,
         });

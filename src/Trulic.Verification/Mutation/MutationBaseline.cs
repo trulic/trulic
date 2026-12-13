@@ -63,6 +63,12 @@ internal sealed class MutationBaseline
 
     public IReadOnlyList<ModuleDecl> Modules { get; }
 
+    /// <summary>The parsed text of each module, by module name, when the run kept it.</summary>
+    public IReadOnlyDictionary<string, SourceModule> Sources { get; private init; } = new Dictionary<string, SourceModule>();
+
+    /// <summary>The parsed text of <paramref name="module"/>, or null.</summary>
+    public SourceModule? SourceOf(ModuleDecl module) => Sources.TryGetValue(module.Name, out var source) ? source : null;
+
     public IReadOnlyList<string> ModulePaths { get; }
 
     public IReadOnlyList<string> AbsolutePaths { get; }
@@ -156,6 +162,7 @@ internal sealed class MutationBaseline
         {
             UntakenOutcomes = NamesUntakenOutcomes(config) ? run.UntakenOutcomes : NoOutcomes,
             ReferenceModules = run.ReferenceModules,
+            Sources = run.Sources,
         });
     }
 

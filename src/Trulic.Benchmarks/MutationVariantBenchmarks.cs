@@ -113,7 +113,7 @@ public class MutationVariantBenchmarks
         foreach (var module in _baselineModules)
         {
             var variants = (System.Collections.IEnumerable)VariantsOfMethod.Invoke(
-                _variantSource, [module, _baselineModules])!;
+                _variantSource, [module, _baselineModules, null])!;
             total += variants.Cast<object>().Count();
         }
         return total;

@@ -1,0 +1,307 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+
+namespace Trulic.Compiler.Analysis.Mutation;
+
+/// <summary>A mutation variant written as an edit of the module's text (ADR 0051): the changes to the text, and the
+/// part of a declaration they edit. <see cref="Apply"/> parses the edited text and gives the original module with
+/// that part taken from the new parse.</summary>
+/// <remarks>The variant keeps every declaration but the edited one, and every field of that declaration but the
+/// edited part, so the analysis of a variant still finds the unchanged declarations and verify blocks of the
+/// original, as it does for a variant that rewrites the Ast. This graft goes when the variant is a
+/// <see cref="SourceModule"/> that the build analyzes as it analyzes any module (#1651).</remarks>
+internal sealed class MutationTextEdit
+{
+    internal MutationTextEdit(
+        SourceModule source, ModuleDecl module, AstNode declaration, MutationEditedPart part,
+        IReadOnlyList<TextChange> changes)
+    {
+        Source = source;
+        Module = module;
+        Declaration = declaration;
+        Part = part;
+        Changes = changes;
+    }
+
+    /// <summary>The text the changes refer to.</summary>
+    public SourceModule Source { get; }
+
+    /// <summary>The module the variant changes, as the generator read it.</summary>
+    public ModuleDecl Module { get; }
+
+    /// <summary>The declaration of <see cref="Module"/> that holds the edit.</summary>
+    public AstNode Declaration { get; }
+
+    public MutationEditedPart Part { get; }
+
+    public IReadOnlyList<TextChange> Changes { get; }
+
+    /// <summary>The edited text.</summary>
+    public string Text => TextChange.Apply(Source.Text, Changes);
+
+    /// <summary>The variant module. Throws when the edited text does not parse or holds no declaration where
+    /// <see cref="Declaration"/> starts: the generator writes only edits that keep the module valid.</summary>
+    public ModuleDecl Apply()
+    {
+        var (parsed, diagnostics) = TrulicParser.TryParse(Text);
+        if (parsed is null)
+        {
+            var error = diagnostics.FirstOrDefault(d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+            throw new InvalidOperationException(
+                $"The mutation edit of {Module.Name} at {Declaration.Location.Line}:{Declaration.Location.Column} "
+                + $"does not parse: {error?.Message}");
+        }
+        var edited = parsed.Declarations.FirstOrDefault(d =>
+                d.GetType() == Declaration.GetType() && Equals(d.Location, Declaration.Location))
+            ?? throw new InvalidOperationException(
+                $"The mutation edit of {Module.Name} lost the declaration at {Declaration.Location.Line}:{Declaration.Location.Column}.");
+        var grafted = Part.Graft(Declaration, edited);
+        var declarations = new List<AstNode>(Module.Declarations.Count);
+        foreach (var declaration in Module.Declarations)
+            declarations.Add(ReferenceEquals(declaration, Declaration) ? grafted : declaration);
+        return Module with { Declarations = declarations };
+    }
+}
+
+/// <summary>The part of a declaration that a text edit changes: a function's body, or one of the declaration's own
+/// <c>check</c> clauses.</summary>
+internal abstract record MutationEditedPart
+{
+    private MutationEditedPart()
+    {
+    }
+
+    /// <summary>The part of <paramref name="declaration"/> that holds <paramref name="root"/>, or null when it is
+    /// not a part a text edit changes yet, such as a clause of a transition.</summary>
+    public static MutationEditedPart? Of(AstNode declaration, AstNode root)
+    {
+        if (declaration is FunctionDecl { Body: var body } && ReferenceEquals(body, root))
+            return new Body();
+        var checks = declaration switch
+        {
+            FunctionDecl function => function.Checks,
+            TypeAliasDecl alias => alias.Checks,
+            ShapeDecl shape => shape.Checks,
+            EntityDecl entity => entity.Checks,
+            _ => null,
+        };
+        if (checks is null)
+            return null;
+        for (var i = 0; i < checks.Count; i++)
+            if (ReferenceEquals(checks[i].Condition, root) || ReferenceEquals(checks[i].RejectsExpr, root))
+                return new Check(i);
+        return null;
+    }
+
+    /// <summary><paramref name="original"/> with this part, and its end, taken from <paramref name="edited"/>.</summary>
+    public abstract AstNode Graft(AstNode original, AstNode edited);
+
+    public sealed record Body : MutationEditedPart
+    {
+        public override AstNode Graft(AstNode original, AstNode edited) =>
+            ((FunctionDecl)original) with { Body = ((FunctionDecl)edited).Body, End = edited.End };
+    }
+
+    public sealed record Check(int Index) : MutationEditedPart
+    {
+        public override AstNode Graft(AstNode original, AstNode edited) => original switch
+        {
+            FunctionDecl function => function with { Checks = With(function.Checks, ((FunctionDecl)edited).Checks), End = edited.End },
+            TypeAliasDecl alias => alias with { Checks = With(alias.Checks, ((TypeAliasDecl)edited).Checks), End = edited.End },
+            ShapeDecl shape => shape with { Checks = With(shape.Checks, ((ShapeDecl)edited).Checks), End = edited.End },
+            EntityDecl entity => entity with { Checks = With(entity.Checks, ((EntityDecl)edited).Checks), End = edited.End },
+            _ => throw new InvalidOperationException($"A {original.GetType().Name} has no check clauses."),
+        };
+
+        private List<CheckClause> With(IReadOnlyList<CheckClause> original, IReadOnlyList<CheckClause> edited)
+        {
+            if (edited.Count != original.Count)
+                throw new InvalidOperationException("The mutation edit changed the number of check clauses.");
+            var checks = original.ToList();
+            checks[Index] = edited[Index];
+            return checks;
+        }
+    }
+}
+
+/// <summary>The text of the module the generator mutates, and the edits of it that the operators write. A site is
+/// found through the map between the Ast and the tree (<see cref="AstSyntaxMap"/>): an Ast node that the parser made
+/// up has no text of its own, so an edit of it is null and the generator rewrites the Ast.</summary>
+internal sealed class MutationSource
+{
+    private readonly Lazy<AstSyntaxMap> _map;
+
+    public MutationSource(SourceModule source)
+    {
+        Source = source;
+        _map = new Lazy<AstSyntaxMap>(() => AstSyntaxMap.Build(source.Module, source.Tree));
+    }
+
+    public SourceModule Source { get; }
+
+    /// <summary>The node <paramref name="node"/> was written as, or null when the parser made it up or it is not a
+    /// node of <see cref="Source"/>'s parse.</summary>
+    public SyntaxNode? Node(AstNode node) =>
+        _map.Value.IsDesugared(node) ? null : _map.Value.NodeOf(node);
+
+    /// <summary>The node <paramref name="node"/> was written as, with the parentheses around it.</summary>
+    public SyntaxNode? Written(AstNode node)
+    {
+        var written = Node(node);
+        while (written?.Parent is { Kind: SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern } parent
+               && parent.ChildNodes().Count() == 1)
+            written = parent;
+        return written;
+    }
+
+    public string Text(SyntaxElement element) => Source.Text.Substring(element.Span.Start, element.Span.Length);
+
+    /// <summary>Writes <paramref name="text"/> in place of <paramref name="node"/>.</summary>
+    public IReadOnlyList<TextChange>? Replace(AstNode node, string text) =>
+        Node(node) is { } written ? [new TextChange(written.Span, text)] : null;
+
+    /// <summary>Writes <paramref name="kept"/>, as written, in place of <paramref name="node"/>. The kept node binds
+    /// at least as tightly as the node it replaces, so it needs no new parentheses.</summary>
+    public IReadOnlyList<TextChange>? ReplaceWith(AstNode node, AstNode kept) =>
+        Written(kept) is { } written ? Replace(node, Text(written)) : null;
+
+    /// <summary>Writes <paramref name="name"/> for the last name of <paramref name="node"/>: the member of a member
+    /// access, the last part of a dotted name, the name a call calls, or the last part of a construction's type.</summary>
+    public IReadOnlyList<TextChange>? Rename(AstNode node, string name) =>
+        Node(node) is { } written && LastName(written) is { } token ? [SyntaxEdits.Replace(token, name)] : null;
+
+    /// <summary>Writes <c>!</c> before <paramref name="condition"/>.</summary>
+    public IReadOnlyList<TextChange>? Negate(AstNode condition) =>
+        Node(condition) is { } written ? [new TextChange(written.Span, "!" + Postfix(written))] : null;
+
+    /// <summary>The text of <paramref name="node"/> where a prefix operator, or with <paramref name="member"/> a
+    /// <c>.Member</c>, binds to it: in parentheses unless it binds as tightly as a call. A dotted name or a number takes
+    /// a <c>.Member</c> into itself, so it needs them there too.</summary>
+    public string Postfix(SyntaxNode node, bool member = false) =>
+        node.Kind is SyntaxKind.NameExpression or SyntaxKind.MemberAccessExpression or SyntaxKind.CallExpression
+            or SyntaxKind.IndexExpression or SyntaxKind.ParenthesizedExpression or SyntaxKind.ItExpression
+            or SyntaxKind.ListExpression or SyntaxKind.SomeExpression
+        || !member && node.Kind is SyntaxKind.QualifiedNameExpression or SyntaxKind.LiteralExpression
+            ? Text(node)
+            : $"({Text(node)})";
+
+    /// <summary>The text of <paramref name="node"/> as an operand of an operator of <paramref name="precedence"/>: in
+    /// parentheses when it is a bare operation that binds no more tightly.</summary>
+    public string Operand(SyntaxNode node, int precedence) =>
+        node.Kind == SyntaxKind.BinaryExpression && new BinaryExpressionSyntax(node).Operator is { } op
+            && Precedence(op) <= precedence
+            ? $"({Text(node)})"
+            : Text(node);
+
+    /// <summary>The edit that writes <paramref name="replacement"/> for the operator of <paramref name="binary"/>,
+    /// or null when the operator is not a token of the text, as in a pattern the parser lowers to a comparison. When
+    /// the new operator binds more or less tightly than the old one, the edit adds the parentheses that keep the
+    /// operands and the operation where they were.</summary>
+    public IReadOnlyList<TextChange>? BinaryOperator(BinaryExpr binary, string replacement)
+    {
+        if (Node(binary) is not { Kind: SyntaxKind.BinaryExpression } node
+            || new BinaryExpressionSyntax(node).OperatorToken is not { } token
+            || token.Text != binary.Operator)
+            return null;
+        var changes = new List<TextChange> { SyntaxEdits.Replace(token, replacement) };
+        var before = Precedence(binary.Operator);
+        var after = Precedence(replacement);
+        if (before == after)
+            return changes;
+
+        var operands = node.ChildNodes().Where(child => SyntaxViews.IsValue(child.Kind)).ToList();
+        if (operands.Count != 2)
+            return null;
+        if (Regroups(operands[0], after, right: false))
+            Parenthesize(operands[0]);
+        if (Regroups(operands[1], after, right: true))
+            Parenthesize(operands[1]);
+        if (node.Parent?.Kind is SyntaxKind.BinaryExpression or SyntaxKind.RoundedExpression)
+            Parenthesize(node);
+        return changes;
+
+        void Parenthesize(SyntaxNode wrapped)
+        {
+            changes.Add(TextChange.Insert(wrapped.Span.Start, "("));
+            changes.Add(TextChange.Insert(wrapped.Span.End, ")"));
+        }
+    }
+
+    /// <summary>The edit that writes <paramref name="mode"/> for the rounding mode of <paramref name="rounded"/>.</summary>
+    public IReadOnlyList<TextChange>? RoundingMode(RoundedExpr rounded, string mode) =>
+        Node(rounded) is { Kind: SyntaxKind.RoundedExpression } node
+        && new RoundedExpressionSyntax(node).RoundingModeToken is { } token
+        && token.Text == rounded.RoundingMode
+            ? [SyntaxEdits.Replace(token, mode)]
+            : null;
+
+    /// <summary>The edit that writes <paramref name="places"/> for the places after <c>to</c> of
+    /// <paramref name="rounded"/>.</summary>
+    public IReadOnlyList<TextChange>? RoundingPlaces(RoundedExpr rounded, long places) =>
+        Node(rounded) is { Kind: SyntaxKind.RoundedExpression } node
+        && node.ChildToken(TokenKind.To) is { } to && to.NextToken() is { Kind: TokenKind.IntegerLiteral } token
+            ? [SyntaxEdits.Replace(token, places.ToString(System.Globalization.CultureInfo.InvariantCulture))]
+            : null;
+
+    /// <summary>The edit that removes the statement <paramref name="statement"/> from <paramref name="block"/>. The
+    /// block of an <c>else if</c> is the inner <c>if</c> alone, so removing that leaves <c>else { }</c>.</summary>
+    public IReadOnlyList<TextChange>? Remove(AstNode block, AstNode statement) =>
+        Node(statement) is { } written
+            ? [new TextChange(written.Span, _map.Value.IsDesugared(block) ? "{ }" : "")]
+            : null;
+
+    /// <summary>The edit that removes the guard clause of <paramref name="arm"/> with the space before it.</summary>
+    public IReadOnlyList<TextChange>? RemoveGuard(AstNode arm) =>
+        Node(arm)?.ChildNode(SyntaxKind.GuardClause) is { } guard
+        && guard.FirstToken()?.PreviousToken() is { } before
+            ? [new TextChange(new SourceSpan(before.Span.End, guard.Span.End - before.Span.End), "")]
+            : null;
+
+    /// <summary>The edit that writes <paramref name="first"/> and <paramref name="second"/>, as written, each in the
+    /// other's place. With <paramref name="firstIsReceiver"/>, the second goes to the place of the receiver of a member
+    /// access, in parentheses where it would not bind there.</summary>
+    public IReadOnlyList<TextChange>? Swap(AstNode first, AstNode second, bool firstIsReceiver = false)
+    {
+        if (Written(first) is not { } a || Written(second) is not { } b || a.Span.End > b.Span.Start)
+            return null;
+        return [new TextChange(a.Span, firstIsReceiver ? Postfix(b, member: true) : Text(b)), new TextChange(b.Span, Text(a))];
+    }
+
+    private static SyntaxToken? LastName(SyntaxNode node) => node.Kind switch
+    {
+        SyntaxKind.NameExpression => new NameExpressionSyntax(node).NameToken,
+        SyntaxKind.QualifiedNameExpression => new QualifiedNameExpressionSyntax(node).PartTokens is { Count: > 0 } parts ? parts[parts.Count - 1] : null,
+        SyntaxKind.MemberAccessExpression => new MemberAccessExpressionSyntax(node).MemberToken,
+        SyntaxKind.CallExpression => new CallExpressionSyntax(node).Target is { } target ? LastName(target.Node) : null,
+        SyntaxKind.ConstructExpression => node.ChildNode(SyntaxKind.TypeReference) is { } type
+            ? type.Children.TakeWhile(c => c is not SyntaxNode { Kind: SyntaxKind.TypeArgumentList })
+                .SelectMany(c => c is SyntaxNode n ? n.DescendantTokens() : [(SyntaxToken)c])
+                .LastOrDefault(t => t.Kind != TokenKind.Dot)
+            : null,
+        _ => null,
+    };
+
+    // An operand regroups under the new operator when it is a bare operation that binds no more tightly: on the
+    // left the parser groups equal operators to the left, so only a looser one regroups there.
+    private static bool Regroups(SyntaxNode operand, int precedence, bool right) =>
+        operand.Kind == SyntaxKind.BinaryExpression
+        && new BinaryExpressionSyntax(operand).Operator is { } op
+        && (right ? Precedence(op) <= precedence : Precedence(op) < precedence);
+
+    /// <summary>How tightly the parser binds a binary operator: a higher number binds more tightly.</summary>
+    internal static int Precedence(string op) => op switch
+    {
+        "||" => 1,
+        "&&" => 2,
+        "==" or "!=" => 3,
+        "<" or "<=" or ">" or ">=" => 4,
+        "+" or "-" => 5,
+        "*" or "/" => 6,
+        _ => throw new ArgumentOutOfRangeException(nameof(op), op, "not a binary operator"),
+    };
+}

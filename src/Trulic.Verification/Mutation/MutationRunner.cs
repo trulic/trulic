@@ -670,7 +670,7 @@ internal sealed class MutationRunner : IMutationRunner
         var all = new List<(int ModuleIndex, MutationVariant Variant)>();
         for (var m = 0; m < baseline.Modules.Count; m++)
         {
-            var variants = MutationRatchet.InRunOrder(_variantSource.VariantsOf(baseline.Modules[m], baseline.Modules));
+            var variants = MutationRatchet.InRunOrder(_variantSource.VariantsOf(baseline.Modules[m], baseline.Modules, baseline.SourceOf(baseline.Modules[m])));
             for (var i = 0; i < variants.Count; i++)
             {
                 if (options.TargetFqn is not null

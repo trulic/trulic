@@ -838,7 +838,7 @@ public sealed class MutationRunnerTests : IDisposable
         public FixedVariantSource(params MutationVariant[] variants) => _variants = variants;
 
         public IReadOnlyList<MutationVariant> VariantsOf(
-            ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) => _variants;
+            ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, SourceModule? source) => _variants;
     }
 
     [Fact]

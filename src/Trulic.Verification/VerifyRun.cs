@@ -20,6 +20,11 @@ public sealed record VerifyRun(
 
     public AnalysisResult? Analysis { get; init; }
 
+    /// <summary>The parsed text of each module of <see cref="Modules"/>, by module name. The mutation step writes its
+    /// variants as edits of this text (ADR 0051).</summary>
+    public IReadOnlyDictionary<string, Trulic.Compiler.Syntax.SourceModule> Sources { get; init; } =
+        new Dictionary<string, Trulic.Compiler.Syntax.SourceModule>();
+
     public IReadOnlyList<string> ModulePaths { get; init; } = System.Array.Empty<string>();
 
     public IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> BranchTables { get; init; } =
