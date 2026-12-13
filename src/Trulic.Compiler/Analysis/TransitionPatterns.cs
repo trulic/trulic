@@ -20,6 +20,34 @@ internal static class TransitionPatterns
         _ => null,
     };
 
+    /// <summary>The state <see cref="StateName(AstNode)"/> gives for the written pattern <paramref name="pattern"/>.</summary>
+    public static string? StateName(Syntax.Views.SyntaxView? pattern) => pattern switch
+    {
+        Syntax.Views.BoundCasePatternSyntax bound => bound.Case is Syntax.Views.WildcardPatternSyntax ? null : StateName(bound.Case),
+        Syntax.Views.NamePatternSyntax { Name: { } name } => UppercaseName(name),
+        Syntax.Views.NameExpressionSyntax { Name: { } name } => UppercaseName(name),
+        Syntax.Views.CasePatternSyntax { Parts: { Count: > 0 } parts } => parts.Count == 1 ? UppercaseName(parts[0]) : parts[parts.Count - 1],
+        Syntax.Views.QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => parts[parts.Count - 1],
+        Syntax.Views.TypeCasePatternSyntax { Type: { } type } => UnionCases.NameOf(TypeName.Of(type)),
+        Syntax.Views.CasePayloadPatternSyntax
+        {
+            Target: Syntax.Views.NameExpressionSyntax or Syntax.Views.QualifiedNameExpressionSyntax
+                or Syntax.Views.CasePatternSyntax or Syntax.Views.TypeCasePatternSyntax,
+        } payload => StateName(payload.Target),
+        Syntax.Views.CallExpressionSyntax { Target: Syntax.Views.NameExpressionSyntax or Syntax.Views.QualifiedNameExpressionSyntax } call
+            => StateName(call.Target),
+        Syntax.Views.RecordPatternSyntax { Type: { } type } => UnionCases.NameOf(TypeName.Of(type)),
+        Syntax.Views.ConstructExpressionSyntax { Type: { } type } => UnionCases.NameOf(TypeName.Of(type)),
+        Syntax.Views.ParenthesizedPatternSyntax parenthesized => StateName(parenthesized.Pattern),
+        _ => null,
+    };
+
+    /// <summary>The states that <see cref="TransitionArrow.SourceVariants"/> holds for the written arrow.</summary>
+    public static IReadOnlyList<string> SourceStates(Syntax.Views.TransitionArrowSyntax arrow) =>
+        [.. arrow.Sources.Select(StateName).OfType<string>()];
+
+    private static string? UppercaseName(string name) => name.Length > 0 && char.IsUpper(name[0]) ? name : null;
+
     public static AstNode? FirstTest(AstNode pattern)
     {
         static AstNode? Leaf(AstNode leaf) =>
@@ -61,6 +89,72 @@ internal static class TransitionPatterns
 
     public static IReadOnlyList<IdentifierExpr> BindersAt(TransitionEntry entry, TransitionArrow arrow) =>
         [.. Binders(entry.HeadPattern), .. SourceBinders(arrow)];
+
+    /// <summary>The names <see cref="BindersAt(TransitionEntry, TransitionArrow)"/> gives for the entry and the arrow
+    /// as written: the binders of a fact's head, then those of the first source that binds.</summary>
+    public static IReadOnlyList<string> BindersAt(Syntax.Views.SyntaxView entry, Syntax.Views.TransitionArrowSyntax arrow) =>
+        [
+            .. entry is Syntax.Views.FactSyntax fact ? BoundNames(fact.HeadPattern) : [],
+            .. arrow.Sources.Select(BoundNames).FirstOrDefault(names => names.Count > 0) ?? [],
+        ];
+
+    /// <summary>The names a written pattern binds, nested binders first, as <see cref="HirReader.ArmBindingIdentifiers(AstNode)"/>
+    /// gives them for the Ast record.</summary>
+    public static IReadOnlyList<string> BoundNames(Syntax.Views.SyntaxView? pattern)
+    {
+        var names = new List<string>();
+        void Walk(Syntax.Views.SyntaxView? node)
+        {
+            switch (node)
+            {
+                case Syntax.Views.NamePatternSyntax { Name: { } name } when name != "_" && HirReader.IsValueName(name):
+                    names.Add(name);
+                    break;
+                case Syntax.Views.NameExpressionSyntax { Name: { } name } when name != "_" && HirReader.IsValueName(name):
+                    names.Add(name);
+                    break;
+                case Syntax.Views.ParenthesizedPatternSyntax parenthesized:
+                    Walk(parenthesized.Pattern);
+                    break;
+                case Syntax.Views.ParenthesizedExpressionSyntax parenthesized:
+                    Walk(parenthesized.Expression);
+                    break;
+                case Syntax.Views.BoundCasePatternSyntax bound:
+                    Walk(bound.Case);
+                    foreach (var argument in bound.Arguments ?? [])
+                        Walk(argument);
+                    foreach (var field in bound.Fields ?? [])
+                        Walk(field.Value);
+                    if (bound.Name is { } binder)
+                        names.Add(binder);
+                    break;
+                case Syntax.Views.SomePatternSyntax some:
+                    Walk(some.Value);
+                    break;
+                case Syntax.Views.SomeExpressionSyntax some:
+                    Walk(some.Value);
+                    break;
+                case Syntax.Views.CasePayloadPatternSyntax payload:
+                    foreach (var argument in payload.Arguments)
+                        Walk(argument);
+                    break;
+                case Syntax.Views.CallExpressionSyntax call:
+                    foreach (var argument in call.Arguments)
+                        Walk(argument);
+                    break;
+                case Syntax.Views.RecordPatternSyntax record:
+                    foreach (var field in record.Fields)
+                        Walk(field.Value);
+                    break;
+                case Syntax.Views.ConstructExpressionSyntax construct:
+                    foreach (var field in construct.Assignments)
+                        Walk(field.Value);
+                    break;
+            }
+        }
+        Walk(pattern);
+        return names;
+    }
 
     public static IEnumerable<IdentifierExpr> AllSourceBinders(TransitionArrow arrow) =>
         arrow.SourcePatterns?.SelectMany(Binders) ?? [];

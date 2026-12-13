@@ -116,6 +116,18 @@ internal static class RejectionForms
 
     public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
 
+    /// <summary>The kind and the owner that <see cref="Resolve"/> reads from the written rejection
+    /// <paramref name="node"/>; null when it reads none.</summary>
+    public static (string Variant, string? Owner)? ResolveWritten(Syntax.Views.SyntaxView? node) => node switch
+    {
+        Syntax.Views.NameExpressionSyntax { Name: { } name } => (name, null),
+        Syntax.Views.QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => (parts[parts.Count - 1], OwnerOf(parts)),
+        Syntax.Views.CallExpressionSyntax { Target: Syntax.Views.NameExpressionSyntax or Syntax.Views.QualifiedNameExpressionSyntax } call
+            => ResolveWritten(call.Target),
+        Syntax.Views.ConstructExpressionSyntax { Type.Name: { } type } => (type.Split('.')[^1], OwnerOf(type.Split('.'))),
+        _ => null,
+    };
+
     public static IReadOnlyList<AstNode>? PayloadOf(RejectionForm form, RejectionKind kind)
     {
         if (kind.Variant.Fields.Count == 0) return [];

@@ -19,7 +19,7 @@ internal sealed partial class BoundModule
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, BoundModule> _foreign =
         new(ModuleIdentity.Instance);
     private readonly IReadOnlyDictionary<SourceLocation, BoundExpr> _rootValues;
-    private readonly Lazy<IReadOnlyList<LetStatement>> _redundantAnnotations;
+    private readonly Lazy<IReadOnlyList<RedundantLetAnnotation>> _redundantAnnotations;
     private readonly Lazy<BoundScopes> _scopes;
     private readonly Lazy<ImmutableArray<Diagnostic>> _diagnostics;
     private readonly Lazy<IReadOnlyDictionary<SourceLocation, BareVariantValue>> _bareVariants;
@@ -45,7 +45,8 @@ internal sealed partial class BoundModule
         _bySyntax = bySyntax;
         _slotted = slotted;
         _rootValues = rootValues;
-        _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)]);
+        _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)
+            .Select(let => new RedundantLetAnnotation(let.Location, let.TypeAnnotation!.Format()))]);
         _scopes = new(() => BoundScopes.Of(Facts, analysis));
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
     }
@@ -394,11 +395,30 @@ internal sealed partial class BoundModule
             .OrderBy(let => let.Location.Line).ThenBy(let => let.Location.Column);
 
     /// <summary>Each <c>let</c> whose written type is the type the value has without it.</summary>
-    public IReadOnlyList<LetStatement> RedundantAnnotations() => _redundantAnnotations.Value;
+    public IReadOnlyList<RedundantLetAnnotation> RedundantAnnotations() => _redundantAnnotations.Value;
 
     /// <summary>The names in scope at <paramref name="syntax"/>, with their written and bound types, or null when the
     /// node is in no code root.</summary>
     public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(SelfFieldNormalizer.Written(syntax));
+
+    /// <summary>The temporal member call named <paramref name="name"/> whose name ends at <paramref name="end"/>, with
+    /// what its rejection rule says about it; null when there is none.</summary>
+    public (TemporalMembers.Member Member, string Explanation)? TemporalCallEndingAt(string name, SourceLocation end)
+    {
+        foreach (var pair in TemporalRejectionSites.Collect(Syntax, Analysis).Decisions)
+        {
+            var member = pair.Value.Member;
+            if (member.Name == name && pair.Key.Target.End is { } at && at.Line == end.Line && at.Column == end.Column)
+                return (member, TemporalRejectionSites.Explain(pair.Key, member, Analysis));
+        }
+        return null;
+    }
+
+    /// <summary>The type <see cref="ModuleAnalysis.BindType(TypeRef)"/> binds the written type <paramref name="type"/> to.</summary>
+    public BoundType? BindWritten(BoundTypeRef type) => Analysis.BindType(type.Written);
+
+    /// <summary>The scope at <paramref name="node"/>, as the typing walk last saw it.</summary>
+    public BoundScope? ScopeAt(BoundNode node) => ScopeAt(node.Syntax);
 
     /// <summary>Every node of the module's declarations, outermost first.</summary>
     public IEnumerable<BoundNode> AllNodes() => Declarations.SelectMany(HirWalk.DescendantsAndSelf);
@@ -418,4 +438,13 @@ internal sealed partial class BoundModule
 internal sealed record BoundScope(
     IReadOnlyDictionary<string, TypeRef> Types,
     IReadOnlyDictionary<string, BoundType> BoundTypes,
-    ISet<string> Binders);
+    ISet<string> Binders)
+{
+    /// <summary>Each name of <see cref="Types"/> with its type as the formatter spells it, in the same order.</summary>
+    public IEnumerable<KeyValuePair<string, string>> TypeSpellings =>
+        Types.Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value.Format()));
+}
+
+/// <summary>A <c>let</c> at <paramref name="Location"/> whose written type <paramref name="Annotation"/> is the type
+/// its value has without it.</summary>
+public sealed record RedundantLetAnnotation(SourceLocation Location, string Annotation);

@@ -2,6 +2,8 @@ using System.IO;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Lsp.Refactoring;
+// The workspace gives Ast modules to SymbolGraph, completion and the verification coordinators (phase 3 of #1651).
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp;
 
@@ -157,14 +159,31 @@ public sealed class TrulicWorkspace
         public bool Owns(TrulicRoot project) => Owned.Any(p => ProjectFolders.SamePath(p.Directory, project.Directory));
     }
 
+    /// <summary>Test seam: runs after a read of the document <c>uri</c> returns, outside the lock, so a test can change
+    /// the document between two reads of one request.</summary>
+    internal Action<string>? AfterRead { get; set; }
+
+    /// <summary>Runs <paramref name="read"/> under the lock, then <see cref="AfterRead"/> for <paramref name="uri"/>.
+    /// </summary>
+    private T Read<T>(string uri, Func<T> read)
+    {
+        T value;
+        lock (_gate)
+        {
+            value = read();
+        }
+        AfterRead?.Invoke(uri);
+        return value;
+    }
+
     /// <summary>True when <paramref name="uri"/> is a module of a referenced project: the server reads it to resolve
     /// names and reports, verifies and measures none of it.</summary>
     public bool IsReadOnly(string uri)
     {
+        // It reads the projects, not the document, so it is no read of the test seam.
         lock (_gate)
         {
-            return _projects is { } set && UriToPath(uri) is { } path
-                && set.ProjectAt(path) is { } project && !set.Owns(project);
+            return IsReadOnlyLocked(uri);
         }
     }
 
@@ -332,13 +351,8 @@ public sealed class TrulicWorkspace
         }
     }
 
-    public int? GetDocumentVersion(string uri)
-    {
-        lock (_gate)
-        {
-            return _documents.TryGetValue(uri, out var state) ? state.Version : null;
-        }
-    }
+    public int? GetDocumentVersion(string uri) =>
+        Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.Version : null);
 
     public IReadOnlyList<string> GetAllDocumentUris()
     {
@@ -439,48 +453,23 @@ public sealed class TrulicWorkspace
         }
     }
 
-    public ModuleDecl? GetDocumentModule(string uri)
-    {
-        lock (_gate)
-        {
-            return _documents.TryGetValue(uri, out var state) ? state.Module : null;
-        }
-    }
+    public ModuleDecl? GetDocumentModule(string uri) =>
+        Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.Module : null);
 
     /// <summary>The parsed module of the document, or null when it does not parse.</summary>
-    public SourceModule? GetDocumentSource(string uri)
-    {
-        lock (_gate)
-        {
-            return _documents.TryGetValue(uri, out var state) ? state.Source : null;
-        }
-    }
+    public SourceModule? GetDocumentSource(string uri) =>
+        Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.Source : null);
 
-    internal (string Source, ModuleDecl Module, IReadOnlyList<PreconditionRewrite> Rewrites)? PreconditionsOf(string uri)
-    {
-        lock (_gate)
-        {
-            return _documents.TryGetValue(uri, out var state) && state.Module is { } module
-                ? (state.Content, module, state.PreconditionRewrites)
-                : null;
-        }
-    }
+    internal (string Source, ModuleDecl Module, IReadOnlyList<PreconditionRewrite> Rewrites)? PreconditionsOf(string uri) =>
+        Read<(string, ModuleDecl, IReadOnlyList<PreconditionRewrite>)?>(uri, () => _documents.TryGetValue(uri, out var state) && state.Module is { } module
+            ? (state.Content, module, state.PreconditionRewrites)
+            : null);
 
-    public SymbolTable? GetSymbolTable(string uri)
-    {
-        lock (_gate)
-        {
-            return _documents.TryGetValue(uri, out var state) ? state.SymbolTable : null;
-        }
-    }
+    public SymbolTable? GetSymbolTable(string uri) =>
+        Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.SymbolTable : null);
 
-    public IReadOnlyList<Token> GetTokens(string uri)
-    {
-        lock (_gate)
-        {
-            return _documents.TryGetValue(uri, out var state) ? state.Tokens : [];
-        }
-    }
+    public IReadOnlyList<Token> GetTokens(string uri) =>
+        Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.Tokens : []);
 
     /// <summary>True when the tree of the document's current version is built.</summary>
     internal bool HasSyntaxTree(string uri)
@@ -495,59 +484,31 @@ public sealed class TrulicWorkspace
     /// and the same instance after it. The tree keeps no module: a planner finds a node from an <c>Ast/</c>
     /// location (<see cref="SyntaxTree.FindNode"/>, <see cref="SyntaxTree.FindToken(SourceLocation)"/>), not
     /// through the module's identity.</summary>
-    internal SyntaxTree? GetSyntaxTree(string uri)
-    {
-        DocumentState? state;
-        lock (_gate)
-        {
-            state = _documents.GetValueOrDefault(uri);
-        }
-        return state?.SyntaxTree;
-    }
+    internal SyntaxTree? GetSyntaxTree(string uri) => Read(uri, () => _documents.GetValueOrDefault(uri))?.SyntaxTree;
 
     /// <summary>The tree of the document's current version when that version's text is
     /// <paramref name="content"/>, else null. The text is compared before the tree is built, so a request
     /// that read an older version builds no tree for the newer one.</summary>
-    internal SyntaxTree? GetSyntaxTree(string uri, string content)
-    {
-        DocumentState? state;
-        lock (_gate)
-        {
-            state = _documents.GetValueOrDefault(uri);
-        }
-        return state is not null && string.Equals(state.Content, content, StringComparison.Ordinal) ? state.SyntaxTree : null;
-    }
+    internal SyntaxTree? GetSyntaxTree(string uri, string content) =>
+        Read(uri, () => _documents.GetValueOrDefault(uri)) is { } state && string.Equals(state.Content, content, StringComparison.Ordinal)
+            ? state.SyntaxTree
+            : null;
 
-    public string? GetDocumentContent(string uri)
-    {
-        lock (_gate)
-        {
-            return _documents.TryGetValue(uri, out var state) ? state.Content : null;
-        }
-    }
+    public string? GetDocumentContent(string uri) =>
+        Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.Content : null);
 
-    public IReadOnlyList<ModuleDecl> GetAllModules()
-    {
-        lock (_gate)
-        {
-            return _documents.Values
-                .Where(s => s.Module is not null)
-                .Select(s => s.Module!)
-                .ToList();
-        }
-    }
+    public IReadOnlyList<ModuleDecl> GetAllModules() =>
+        Read("", () => _documents.Values
+            .Where(s => s.Module is not null)
+            .Select(s => s.Module!)
+            .ToList());
 
     /// <summary>The parsed module of each document that parses.</summary>
-    public IReadOnlyList<SourceModule> GetAllSources()
-    {
-        lock (_gate)
-        {
-            return _documents.Values
-                .Where(s => s.Source is not null)
-                .Select(s => s.Source!)
-                .ToList();
-        }
-    }
+    public IReadOnlyList<SourceModule> GetAllSources() =>
+        Read("", () => _documents.Values
+            .Where(s => s.Source is not null)
+            .Select(s => s.Source!)
+            .ToList());
 
     public SymbolGraph GetSymbolGraph()
     {
@@ -669,17 +630,53 @@ public sealed class TrulicWorkspace
         }
     }
 
+    /// <summary>The current version of the document with the analysis of that version, read under one lock, or null
+    /// when the workspace does not hold the document. A request reads every fact from the one snapshot it captures.
+    /// </summary>
+    internal DocumentSnapshot? Snapshot(string uri) => Read(uri, () => SnapshotLocked(uri));
+
+    private DocumentSnapshot? SnapshotLocked(string uri)
+    {
+        if (!_documents.TryGetValue(uri, out var state))
+            return null;
+        var scope = new List<ScopeModule>(state.Run.Count);
+        for (var i = 0; i < state.Run.Count; i++)
+        {
+            var bound = state.Hir is { } hir && i < hir.Modules.Count ? hir.Modules[i] : null;
+            scope.Add(new ScopeModule(state.Run[i].Uri, state.Run[i].Source, bound)
+            {
+                Version = _documents.GetValueOrDefault(state.Run[i].Uri)?.Version,
+            });
+        }
+        var documents = _documents
+            .Where(d => d.Value.Source is not null)
+            .Select(d => new ScopeModule(d.Key, d.Value.Source!, d.Value.Hir is { } hir ? hir.Modules[hir.Index] : null)
+            {
+                Version = d.Value.Version,
+            })
+            .ToList();
+        return new DocumentSnapshot(
+            uri,
+            state.Content,
+            state.Version,
+            state.Source,
+            () => state.SyntaxTree,
+            state.Tokens,
+            state.SymbolTable,
+            state.Hir is { } own ? own.Modules[own.Index] : null,
+            state.PreconditionRewrites,
+            state.Diagnostics,
+            IsReadOnlyLocked(uri),
+            scope,
+            documents);
+    }
+
     /// <summary>Reads the typed IR of the document's module from the last analysis, or returns null when the
     /// document has no module.</summary>
-    internal T? ReadHir<T>(string uri, Func<BoundModule, T?> read) where T : class
-    {
-        lock (_gate)
-        {
-            return _documents.TryGetValue(uri, out var state) && state.Hir is { } hir
-                ? read(hir.Modules[hir.Index])
-                : null;
-        }
-    }
+    internal T? ReadHir<T>(string uri, Func<BoundModule, T?> read) where T : class =>
+        Read(uri, () => _documents.TryGetValue(uri, out var state) && state.Hir is { } hir
+            ? read(hir.Modules[hir.Index])
+            : null);
 
     public string? GetUriForModule(string moduleName)
     {
@@ -762,6 +759,7 @@ public sealed class TrulicWorkspace
         var hirByUri = new Dictionary<string, (IReadOnlyList<BoundModule>, int)>(StringComparer.Ordinal);
         for (var i = 0; i < moduleUris.Count && i < hir.Count; i++)
             hirByUri[moduleUris[i]] = (hir, i);
+        IReadOnlyList<(string Uri, SourceModule Source)> wholeRun = [.. moduleUris.Select(u => (u, _documents[u].Source!))];
 
         var rewritesByUri = new Dictionary<string, IReadOnlyList<PreconditionRewrite>>(StringComparer.Ordinal);
         if (analysisResult.PreconditionRewrites is { } rewrites)
@@ -815,6 +813,7 @@ public sealed class TrulicWorkspace
                 Diagnostics = combinedDiags,
                 SymbolTable = symbolTable,
                 Hir = hirByUri.TryGetValue(uri, out var bound) ? bound : null,
+                Run = wholeRun,
                 PreconditionRewrites = rewritesByUri.GetValueOrDefault(uri) ?? [],
             };
         }
@@ -869,7 +868,7 @@ public sealed class TrulicWorkspace
                 // A module in no project: the server reads it alone.
                 updated[uri] = state with
                 {
-                    Diagnostics = state.ParseDiagnostics, SymbolTable = null, Hir = null, PreconditionRewrites = [],
+                    Diagnostics = state.ParseDiagnostics, SymbolTable = null, Hir = null, Run = [], PreconditionRewrites = [],
                 };
             }
         }
@@ -901,6 +900,7 @@ public sealed class TrulicWorkspace
             var analysis = SemanticAnalyzer.Analyze(modules, project.Config, paths, project.Directory, boundaries);
             var tables = BuildSymbolTables(modules);
             var hir = analysis.Hir;
+            IReadOnlyList<(string Uri, SourceModule Source)> analyzedRun = [.. run.Select(f => (f.Uri, f.State.Source!))];
             var ownNames = Enumerable.Range(0, ownCount).Select(i => NameAt(analysis, modules, i)).ToHashSet(StringComparer.Ordinal);
             var scope = new AnalysisScope(
                 project.Directory,
@@ -948,6 +948,7 @@ public sealed class TrulicWorkspace
                         : [],
                     SymbolTable = tables.GetValueOrDefault(state.Module!.Name),
                     Hir = i < hir.Count ? (hir, i) : null,
+                    Run = analyzedRun,
                     PreconditionRewrites = analysis.PreconditionRewrites is { } rewrites && i < rewrites.Count ? rewrites[i] : [],
                 };
                 var analyzed = i < analysis.Modules.Count ? analysis.Modules[i] : state.Module!;
@@ -961,7 +962,7 @@ public sealed class TrulicWorkspace
                 _documents[uri] = next;
             else if (state.Module is not null && IsReadOnlyLocked(uri))
                 // A module of a referenced project that no owned project's analysis read.
-                _documents[uri] = state with { Diagnostics = [], SymbolTable = null, Hir = null, PreconditionRewrites = [] };
+                _documents[uri] = state with { Diagnostics = [], SymbolTable = null, Hir = null, Run = [], PreconditionRewrites = [] };
         }
         _analyzedModules = [.. ownModules.Select(m => m.Module), .. readModules.Select(m => m.Module)];
         _analyzedUris = [.. ownModules.Select(m => m.Uri), .. readModules.Select(m => m.Uri)];
@@ -1014,6 +1015,11 @@ public sealed class TrulicWorkspace
     {
         public ModuleDecl? Module => Source?.Module;
         public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
+
+        /// <summary>The URI and parse of each module of the analysis run that bound <see cref="Hir"/>, in the order of
+        /// its typed modules.</summary>
+        public IReadOnlyList<(string Uri, SourceModule Source)> Run { get; init; } = [];
+
         public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
 
         /// <summary>The tree of a version that does not parse, which has no <see cref="Source"/> to hold it.

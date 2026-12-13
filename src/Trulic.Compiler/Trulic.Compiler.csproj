@@ -24,6 +24,8 @@
     <InternalsVisibleTo Include="Trulic.Verification" />
     <InternalsVisibleTo Include="Trulic.Verification.Tests" />
     <InternalsVisibleTo Include="Trulic.Lsp" />
+    <!-- The LSP tests build the typed syntax views the refactorings take. -->
+    <InternalsVisibleTo Include="Trulic.Lsp.Tests" />
     <!-- `compile mutate` renders MutationVariant edits (operator, span,
          before/after) from the internal generation layer. -->
     <InternalsVisibleTo Include="trulic" />

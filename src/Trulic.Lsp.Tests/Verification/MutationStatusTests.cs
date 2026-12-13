@@ -339,7 +339,7 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Equal("Add verify row `(20) == 5` to ParcelFee", action.Title);
         Assert.Equal(CodeActionKind.QuickFix, action.Kind);
         Assert.Equal(Describe(Survivor()), Describe(Assert.Single(action.Diagnostics!)));
-        var (uri, edits) = Assert.Single(action.Edit!.Changes!);
+        var (uri, edits) = Assert.Single(action.Edit!.DocumentEdits());
         Assert.Equal(_uri, uri.ToString());
         var edit = Assert.Single(edits);
         Assert.Equal(
@@ -431,7 +431,7 @@ public sealed class MutationStatusTests : IDisposable
             }));
 
         Assert.Equal("Add verify row `(1.1) rejects InvalidPercentage` to Percentage", action.Title);
-        var (_, edits) = Assert.Single(action.Edit!.Changes!);
+        var (_, edits) = Assert.Single(action.Edit!.DocumentEdits());
         Assert.Equal(
             """
             module Probe.AliasQuickFix
@@ -475,8 +475,9 @@ public sealed class MutationStatusTests : IDisposable
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///insert.trulic", source);
-        var function = workspace.GetDocumentModule("file:///insert.trulic")!.Declarations.OfType<FunctionDecl>().Single();
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var function = Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!.Declarations
+            .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single();
         var edit = VerifyRowInsertion.For(tree, function, row)!.Value;
         return Apply(source, LspTextEdits.From(tree.Lines, edit));
     }

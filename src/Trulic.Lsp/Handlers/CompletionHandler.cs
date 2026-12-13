@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Handlers;
 
@@ -47,10 +48,13 @@ public static class CompletionProvider
     public static IReadOnlyList<CompletionItem> GetCompletions(
         TrulicWorkspace workspace, string uri, int line, int column)
     {
+        ArgumentNullException.ThrowIfNull(workspace);
         var completions = new List<CompletionItem>();
-        var tokens = workspace.GetTokens(uri);
-        var symbolTable = workspace.GetSymbolTable(uri);
-        var module = workspace.GetDocumentModule(uri);
+        // Every step reads this one snapshot, so the tokens, the names and the typed module come from one version.
+        var snapshot = workspace.Snapshot(uri);
+        var tokens = snapshot?.Tokens ?? [];
+        var symbolTable = snapshot?.SymbolTable;
+        var module = snapshot?.Module;
         var context = DetermineContext(tokens, line, column, module);
 
         switch (context)
@@ -60,7 +64,7 @@ public static class CompletionProvider
                 break;
 
             case CompletionContext.MemberAccess:
-                AddMemberCompletions(completions, workspace, uri, tokens, line, column);
+                AddMemberCompletions(completions, snapshot, tokens, line, column);
                 break;
 
             case CompletionContext.TransitionsBody:
@@ -71,7 +75,7 @@ public static class CompletionProvider
                 break;
 
             case CompletionContext.FunctionBody:
-                if (ArmCases(workspace, uri, tokens, line, column) is { Count: > 0 } cases)
+                if (snapshot?.Hir is { } typed && ArmCases(typed, tokens, line, column) is { Count: > 0 } cases)
                 {
                     completions.AddRange(cases);
                     break;
@@ -92,38 +96,36 @@ public static class CompletionProvider
     }
 
     private static List<CompletionItem>? ArmCases(
-        TrulicWorkspace workspace, string uri, IReadOnlyList<Token> tokens, int line, int column) =>
-        workspace.ReadHir(uri, module =>
+        BoundModule module, IReadOnlyList<Token> tokens, int line, int column)
+    {
+        var match = module.AllNodes().OfType<BoundMatch>()
+            .Where(candidate => Within(candidate, line, column))
+            .LastOrDefault();
+        if (match?.Subject.End is not { } subjectEnd
+            || line < subjectEnd.Line || (line == subjectEnd.Line && column <= subjectEnd.Column)
+            || match.Arms.Any(arm => Within(arm.Body, line, column) || arm.Guard is not null && Within(arm.Guard, line, column)))
+            return null;
+        Token? previous = null;
+        foreach (var token in tokens)
         {
-            var bound = module.AllNodes().OfType<BoundMatch>()
-                .Where(candidate => Within(candidate.Syntax, line, column))
-                .LastOrDefault();
-            var match = bound?.Syntax as MatchExpr;
-            if (match?.Subject.End is not { } subjectEnd
-                || line < subjectEnd.Line || (line == subjectEnd.Line && column <= subjectEnd.Column)
-                || match.Arms.Any(arm => Within(arm.Body, line, column) || arm.Guard is not null && Within(arm.Guard, line, column)))
-                return null;
-            Token? previous = null;
-            foreach (var token in tokens)
-            {
-                if (token.Kind is TokenKind.Newline or TokenKind.Eof) continue;
-                if (token.Line > line || (token.Line == line && token.Column >= column)) break;
-                previous = token;
-            }
-            var atHead = previous is null || previous.Kind == TokenKind.LBrace || previous.Line < line;
-            var analysis = module.Analysis;
-            if (!atHead
-                || HirBinder.Unwrap(bound!.Subject).Type is not { } subject
-                || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain)
-                return null;
-            return domain.EffectiveVariants
-                .Select(variant => domain.TypeCaseOf(variant.Name) is not null
-                    ? new CompletionItem(variant.Name, CompletionItemKind.Type, $"type case of {domain.Name}")
-                    : new CompletionItem(variant.Name, CompletionItemKind.EnumMember, $"case of {domain.Name}"))
-                .ToList();
-        });
+            if (token.Kind is TokenKind.Newline or TokenKind.Eof) continue;
+            if (token.Line > line || (token.Line == line && token.Column >= column)) break;
+            previous = token;
+        }
+        var atHead = previous is null || previous.Kind == TokenKind.LBrace || previous.Line < line;
+        var analysis = module.Analysis;
+        if (!atHead
+            || HirBinder.Unwrap(match.Subject).Type is not { } subject
+            || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain)
+            return null;
+        return domain.EffectiveVariants
+            .Select(variant => domain.TypeCaseOf(variant.Name) is not null
+                ? new CompletionItem(variant.Name, CompletionItemKind.Type, $"type case of {domain.Name}")
+                : new CompletionItem(variant.Name, CompletionItemKind.EnumMember, $"case of {domain.Name}"))
+            .ToList();
+    }
 
-    private static bool Within(AstNode node, int line, int column)
+    private static bool Within(BoundNode node, int line, int column)
     {
         if (node.End is not { } end) return false;
         var start = node.Location;
@@ -132,7 +134,7 @@ public static class CompletionProvider
     }
 
     private static CompletionContext DetermineContext(
-        IReadOnlyList<Token> tokens, int line, int column, ModuleDecl? module)
+        IReadOnlyList<Token> tokens, int line, int column, ModuleSyntax? module)
     {
         // Find the token immediately before the cursor
         Token? prevToken = null;
@@ -165,14 +167,14 @@ public static class CompletionProvider
         if (module is not null)
         {
             var enclosing = DeclarationFinder.FindEnclosingDeclaration(module, line, column);
-            if (enclosing is FunctionDecl { Body: { Location: var bodyLocation } }
+            if (enclosing is FunctionDeclarationSyntax { Body: { Location: var bodyLocation } }
                 && (line > bodyLocation.Line
                     || (line == bodyLocation.Line && column >= bodyLocation.Column)))
                 return CompletionContext.FunctionBody;
-            if (enclosing is EnumDecl en && en.Location.Line < line
-                && (en.End is not { } end || line < end.Line || (line == end.Line && column <= end.Column)))
+            if (enclosing is EnumDeclarationSyntax en && en.Location.Line < line
+                && (line < en.End.Line || (line == en.End.Line && column <= en.End.Column)))
                 return CompletionContext.EnumBody;
-            if (enclosing is ShapeDecl or UnionDecl or TraitDecl)
+            if (enclosing is ShapeDeclarationSyntax or UnionDeclarationSyntax or TraitDeclarationSyntax)
                 return CompletionContext.TypePosition;
         }
 
@@ -187,23 +189,27 @@ public static class CompletionProvider
         };
     }
 
-    private static (TransitionsBlock Block, UnionDecl? States)? TransitionsAt(
-        ModuleDecl module, SymbolTable? symbols, int line, int column)
+    /// <summary>The transitions block at the position, with the name and the cases of the union whose states it
+    /// moves between, when that union is known.</summary>
+    private static (TransitionsBlockSyntax Block, (string Name, IReadOnlyList<string> Cases)? States)? TransitionsAt(
+        ModuleSyntax module, SymbolTable? symbols, int line, int column)
     {
         foreach (var declaration in module.Declarations)
         {
             var (block, fields) = declaration switch
             {
-                UnionDecl u => (u.Transitions, (IReadOnlyList<FieldDecl>)[]),
-                ShapeDecl sh => (sh.Transitions, sh.Fields),
-                EntityDecl en => (en.Transitions, en.Fields),
+                UnionDeclarationSyntax u => (u.Transitions, (IReadOnlyList<FieldDeclarationSyntax>)[]),
+                RecordDeclarationSyntax record => (record.Transitions, record.Fields),
                 _ => (null, []),
             };
-            if (block is not { End: { } end } || !Contains(block.Location, end, line, column))
+            if (block is null || !Contains(block.Location, block.End, line, column))
                 continue;
-            var states = declaration as UnionDecl;
-            if (states is null && fields.FirstOrDefault(f => f.Name == block.TargetField) is { } field)
-                states = symbols?.ResolveType(field.Type.Name)?.Declaration as UnionDecl;
+            (string Name, IReadOnlyList<string> Cases)? states = null;
+            if (declaration is UnionDeclarationSyntax union)
+                states = (union.Name ?? "", UnionCases.NamesOf(union));
+            else if (fields.FirstOrDefault(f => f.Name == block.TargetField) is { } field
+                     && symbols?.ResolveType(field.Type?.Name ?? "") is { UnionCaseNames: { } cases } entry)
+                states = (entry.Name, cases);
             return (block, states);
         }
         return null;
@@ -214,26 +220,25 @@ public static class CompletionProvider
         && (line < end.Line || (line == end.Line && column < end.Column));
 
     private static void AddTransitionsCompletions(
-        List<CompletionItem> completions, ModuleDecl? module, SymbolTable? symbols, int line, int column)
+        List<CompletionItem> completions, ModuleSyntax? module, SymbolTable? symbols, int line, int column)
     {
         foreach (var kw in TransitionsKeywords)
             completions.Add(new CompletionItem(kw, CompletionItemKind.Keyword));
         if (module is null || TransitionsAt(module, symbols, line, column) is not { } at)
             return;
-        var group = at.Block.Handles.FirstOrDefault(g =>
-            g.End is { } groupEnd && Contains(g.Location, groupEnd, line, column));
-        if (group is not null && symbols?.ResolveType(group.Union.Name)?.Declaration is UnionDecl facts)
-            foreach (var member in TransitionFacts.MembersOf(facts))
+        var group = at.Block.Handles.FirstOrDefault(g => Contains(g.Location, g.End, line, column));
+        if (group is not null && symbols?.ResolveType(group.Union?.Name ?? "") is { UnionCaseNames: { } members } facts)
+            foreach (var member in members)
                 completions.Add(new CompletionItem(member, CompletionItemKind.EnumMember, facts.Name));
-        var entries = at.Block.Entries.Concat(at.Block.Handles.SelectMany(g => g.Facts));
-        foreach (var entry in entries)
-            foreach (var arrow in entry.Arrows.Where(arrow =>
-                         line >= arrow.Location.Line && line <= (arrow.End?.Line ?? arrow.Location.Line)))
-                foreach (var name in TransitionPatterns.BindersAt(entry, arrow).Select(binder => binder.Name).Distinct(StringComparer.Ordinal))
+        var entries = at.Block.Entries.Select(entry => ((SyntaxView)entry, entry.Arrows))
+            .Concat(at.Block.Handles.SelectMany(g => g.Facts).Select(fact => ((SyntaxView)fact, fact.Arrows)));
+        foreach (var (entry, arrows) in entries)
+            foreach (var arrow in arrows.Where(arrow => line >= arrow.Location.Line && line <= arrow.End.Line))
+                foreach (var name in TransitionPatterns.BindersAt(entry, arrow).Distinct(StringComparer.Ordinal))
                     completions.Add(new CompletionItem(name, CompletionItemKind.Variable, "pattern binding"));
         if (at.States is not { } states)
             return;
-        foreach (var state in TransitionFacts.StatesOf(states))
+        foreach (var state in states.Cases)
             completions.Add(new CompletionItem(state, CompletionItemKind.EnumMember, states.Name));
     }
 
@@ -261,7 +266,7 @@ public static class CompletionProvider
         // User-defined types
         foreach (var entry in symbolTable.AllTypes)
         {
-            if (entry.Declaration is not BuiltInMarker)
+            if (!entry.IsBuiltIn)
                 completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Type, entry.ModuleName));
         }
     }
@@ -277,8 +282,7 @@ public static class CompletionProvider
 
     private static void AddMemberCompletions(
         List<CompletionItem> completions,
-        TrulicWorkspace workspace,
-        string uri,
+        DocumentSnapshot? snapshot,
         IReadOnlyList<Token> tokens,
         int line,
         int column)
@@ -309,23 +313,17 @@ public static class CompletionProvider
         if (identBeforeDot is null)
             return;
 
-        var symbolTable = workspace.GetSymbolTable(uri);
-        if (symbolTable is null)
+        if (snapshot?.SymbolTable is not { } symbolTable || snapshot.Hir is not { } hir)
             return;
-
-        var hir = workspace.ReadHir(uri, static bound => bound);
-        if (hir is null)
-            return;
-        var module = hir.Syntax;
         var analysis = hir.Analysis;
 
-        TypeRef? receiverType = null;
+        BoundTypeRef? receiverType = null;
 
-        var enclosingFunc = DeclarationFinder.FindEnclosingFunction(module, line, column);
+        var enclosingFunc = EnclosingFunction(hir, line, column);
         if (enclosingFunc is not null)
         {
             // Check parameters of the enclosing function only
-            foreach (var param in enclosingFunc.Params)
+            foreach (var param in enclosingFunc.Parameters)
             {
                 if (param.Name == identBeforeDot.Value)
                 {
@@ -339,13 +337,13 @@ public static class CompletionProvider
             {
                 foreach (var stmt in enclosingFunc.Body.Statements)
                 {
-                    if (stmt is LetStatement let
+                    if (stmt is BoundLet let
                         && let.Name == identBeforeDot.Value
-                        && let.TypeAnnotation is not null
+                        && let.Annotation is not null
                         && (let.Location.Line < line
                             || (let.Location.Line == line && let.Location.Column < column)))
                     {
-                        receiverType = let.TypeAnnotation;
+                        receiverType = let.Annotation;
                         break;
                     }
                 }
@@ -355,13 +353,13 @@ public static class CompletionProvider
         var typedReceiver = TypedReceiverAt(hir, prev!);
         var receiverBoundType = typedReceiver
             ?? ReceiverTypeAt(hir, identBeforeDot, line, column)
-            ?? (receiverType is null ? null : analysis.BindType(receiverType));
-        var receiverHead = receiverBoundType?.Name.Head ?? receiverType?.Name;
+            ?? (receiverType is null ? null : hir.BindWritten(receiverType));
+        var receiverHead = receiverBoundType?.Name.Head ?? receiverType?.Head;
 
         // A binding typed as the owner itself (`Zone: Zone`) still reaches the constructors, as in BuiltInConstructorAnalyzer.
         if (beforeIdent?.Kind != TokenKind.Dot
             && BuiltInConstructors.Of(identBeforeDot.Value) is { } owner
-            && symbolTable.ResolveType(owner.Name)?.Declaration is null or BuiltInMarker
+            && symbolTable.ResolveType(owner.Name) is null or { IsBuiltIn: true }
             && (receiverHead is null || receiverHead == owner.Name))
         {
             foreach (var constructor in owner.Constructors)
@@ -372,35 +370,22 @@ public static class CompletionProvider
 
         // Also check if it's a union (for variant access like Status.Draft)
         var typeEntry = typedReceiver is null ? symbolTable.ResolveType(identBeforeDot.Value) : null;
-        if (typeEntry?.Declaration is UnionDecl union)
+        if (typeEntry is { IsUnion: true } or { IsEnum: true })
         {
-            foreach (var variant in union.Variants)
-                completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember));
+            foreach (var name in typeEntry.CaseNames)
+                completions.Add(new CompletionItem(name, CompletionItemKind.EnumMember));
             return;
         }
-        if (typeEntry?.Declaration is EnumDecl en)
-        {
-            foreach (var member in en.Members)
-                completions.Add(new CompletionItem(member.Name, CompletionItemKind.EnumMember));
-            return;
-        }
-        var checkedType = typeEntry?.Declaration switch
-        {
-            TypeAliasDecl a => a.Checks,
-            ShapeDecl s => s.Checks,
-            EntityDecl e => e.Checks,
-            _ => null,
-        };
-        if (checkedType is not null)
+        if (typeEntry?.OwnRejections is { } rejections)
         {
             var offered = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var check in checkedType)
-                if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form && offered.Add(form.Variant))
-                    completions.Add(new CompletionItem(form.Variant, CompletionItemKind.EnumMember)
+            foreach (var (variant, message) in rejections)
+                if (offered.Add(variant))
+                    completions.Add(new CompletionItem(variant, CompletionItemKind.EnumMember)
                     {
-                        Detail = AliasRejectionKinds.MessageOf(check),
+                        Detail = message,
                     });
-            if (offered.Count > 0 && typeEntry!.Declaration is TypeAliasDecl)
+            if (offered.Count > 0 && typeEntry.IsTypeAlias)
                 return;
         }
 
@@ -420,8 +405,8 @@ public static class CompletionProvider
 
             if (receiverBoundType is not null)
             {
-                foreach (var field in MemberFields(receiverBoundType, analysis))
-                    completions.Add(new CompletionItem(field.Name, CompletionItemKind.Field));
+                foreach (var name in MemberFieldNames(receiverBoundType, analysis))
+                    completions.Add(new CompletionItem(name, CompletionItemKind.Field));
             }
 
             if (receiverBoundType is not null
@@ -458,12 +443,9 @@ public static class CompletionProvider
 
             foreach (var entry in symbolTable.AllFunctions)
             {
-                if (entry.Declaration is FunctionDecl function &&
-                    function.Kind == FunctionKind.Pure &&
-                    function.Params.Count > 0 &&
-                    !IntrinsicMemberCalls.IsReserved(entry.Name) &&
+                if (!IntrinsicMemberCalls.IsReserved(entry.Name) &&
                     receiverBoundType is not null &&
-                    analysis.BindType(function.Params[0].Type) is { } parameterType &&
+                    analysis.PureReceiverTypeOf(entry) is { } parameterType &&
                     ModuleAnalysis.SameType(parameterType, receiverBoundType))
                 {
                     completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Function, entry.ModuleName));
@@ -472,17 +454,23 @@ public static class CompletionProvider
         }
     }
 
-    private static IReadOnlyList<FieldDecl> MemberFields(BoundType type, ModuleAnalysis analysis)
+    private static IReadOnlyList<string> MemberFieldNames(BoundType type, ModuleAnalysis analysis)
     {
         if (type.Identity is BoundTypeIdentity.Case @case && analysis.UnionOfCase(type) is { } union)
-            return analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.PayloadOf(@case.CaseName) ?? [];
-        return analysis.ResolvedDeclarationOf(type)?.Declaration switch
-        {
-            ShapeDecl shape => shape.Fields,
-            EntityDecl entity => entity.Fields,
-            TraitDecl trait => trait.Fields,
-            _ => [],
-        };
+            return analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.PayloadFieldNames(@case.CaseName) ?? [];
+        return analysis.FieldNamesOf(type);
+    }
+
+    /// <summary>The function whose body holds the position, when it is the last declaration that starts before the
+    /// position. The typed module has one declaration for each written one, in written order.</summary>
+    private static BoundFunctionDecl? EnclosingFunction(BoundModule module, int line, int column)
+    {
+        static bool AtOrBefore(SourceLocation at, int line, int column) =>
+            at.Line < line || (at.Line == line && at.Column <= column);
+        return module.Declarations.TakeWhile(declaration => AtOrBefore(declaration.Location, line, column)).LastOrDefault()
+            is BoundFunctionDecl { Body: { } body } function && AtOrBefore(body.Location, line, column)
+            ? function
+            : null;
     }
 
     private static BoundType? TypedReceiverAt(BoundModule module, Token dot)
@@ -490,7 +478,7 @@ public static class CompletionProvider
         BoundNode? receiver = null;
         foreach (var node in module.AllNodes())
             if (node.End is { } end && end.Line == dot.Line && end.Column == dot.Column
-                && node.Syntax is IdentifierExpr or MemberAccessExpr or CallExpr or IndexExpr
+                && node.IsWrittenReceiver
                 && node is BoundExpr and not (BoundConversion or BoundLanding)
                 && (receiver is null || Before(node.Location, receiver.Location)))
                 receiver = node;
@@ -505,14 +493,9 @@ public static class CompletionProvider
         foreach (var node in module.AllNodes())
         {
             if (node.Location.Line != receiver.Line || node.Location.Column != receiver.Column
-                || node.Syntax switch
-                {
-                    IdentifierExpr id => id.Name != receiver.Value,
-                    QualifiedIdentifierExpr { Parts.Count: > 0 } path => path.Parts[0] != receiver.Value,
-                    _ => true,
-                })
+                || node.WrittenHead != receiver.Value)
                 continue;
-            if (module.ScopeAt(node.Syntax) is { } scope
+            if (module.ScopeAt(node) is { } scope
                 && scope.BoundTypes.TryGetValue(receiver.Value, out var type)
                 && node.Location.Line <= line
                 && node.Location.Column < column)

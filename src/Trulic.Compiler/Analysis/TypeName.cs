@@ -12,6 +12,10 @@ internal sealed record TypeName(string Head, IReadOnlyList<TypeName> Arguments)
     public static TypeName Of(TypeRef written) =>
         new(written.Name, written.TypeArgs.Count == 0 ? [] : [.. written.TypeArgs.Select(Of)]);
 
+    /// <summary>The spelling of a written type, as <see cref="Of(TypeRef)"/> gives it for the Ast record.</summary>
+    public static TypeName Of(Syntax.Views.TypeReferenceSyntax written) =>
+        new(written.Name ?? "", written.TypeArgs.Count == 0 ? [] : [.. written.TypeArgs.Select(Of)]);
+
     /// <summary>Temporary (#1651): a type node spelled as this name, placed at <paramref name="location"/>, for the
     /// readers that still take a <see cref="TypeRef"/> and read only its spelling. Binding the node resolves the
     /// spelling where it is read, not where the type was bound, so a reader that binds it should take the bound type

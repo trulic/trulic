@@ -5,7 +5,78 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
-public record SymbolEntry(string Name, AstNode Declaration, string ModuleName);
+public record SymbolEntry(string Name, AstNode Declaration, string ModuleName)
+{
+    /// <summary>Whether the name is a built-in type, which no module declares.</summary>
+    public bool IsBuiltIn => Declaration is BuiltInMarker;
+
+    /// <summary>Where the declaration starts.</summary>
+    public SourceLocation Location => Declaration.Location;
+
+    /// <summary>Whether the declaration is an enum.</summary>
+    public bool IsEnum => Declaration is EnumDecl;
+
+    /// <summary>The members of an enum, or the variants of a union or an error; empty for any other declaration.</summary>
+    public IEnumerable<string> CaseNames => Declaration switch
+    {
+        EnumDecl en => en.Members.Select(member => member.Name),
+        UnionDecl union => union.Variants.Select(variant => variant.Name),
+        ErrorDecl error => error.Variants.Select(variant => variant.Name),
+        _ => [],
+    };
+
+    /// <summary>Whether <c>Type.member</c> names a case of this declaration: any member of an enum or an error,
+    /// a variant of a union, or a rejection that a check of an alias, a shape or an entity names without an owner.</summary>
+    public bool ReadsAsCase(string member) => Declaration switch
+    {
+        EnumDecl or ErrorDecl => true,
+        UnionDecl union => union.Variants.Any(v => v.Name == member),
+        TypeAliasDecl alias => NamesRejection(alias.Checks, member),
+        ShapeDecl shape => NamesRejection(shape.Checks, member),
+        EntityDecl entity => NamesRejection(entity.Checks, member),
+        _ => false,
+    };
+
+    /// <summary>Whether <paramref name="source"/> holds the declaration.</summary>
+    public bool IsDeclaredIn(SourceModule source) =>
+        source.Module.Declarations.Any(declaration => ReferenceEquals(declaration, Declaration));
+
+    /// <summary>The name that mutation results and logic hashes key the declaration by; null for a declaration that has
+    /// none, such as a tag or a built-in type.</summary>
+    public string? MeasuredName => LogicHasher.DeclName(Declaration);
+
+    /// <summary>Whether the declaration is a union.</summary>
+    public bool IsUnion => Declaration is UnionDecl;
+
+    /// <summary>Whether the declaration is a type alias.</summary>
+    public bool IsTypeAlias => Declaration is TypeAliasDecl;
+
+    /// <summary>The cases of a union, its type cases first and then its variants; null for any other declaration.</summary>
+    public IReadOnlyList<string>? UnionCaseNames => Declaration is UnionDecl union ? TransitionFacts.StatesOf(union) : null;
+
+    /// <summary>Each rejection that a check of an alias, a shape or an entity names without an owner, in written order,
+    /// with the message of its check; null for any other declaration.</summary>
+    public IReadOnlyList<(string Variant, string? Message)>? OwnRejections => Declaration switch
+    {
+        TypeAliasDecl alias => OwnRejectionsOf(alias.Checks),
+        ShapeDecl shape => OwnRejectionsOf(shape.Checks),
+        EntityDecl entity => OwnRejectionsOf(entity.Checks),
+        _ => null,
+    };
+
+    private static List<(string Variant, string? Message)> OwnRejectionsOf(IReadOnlyList<CheckClause> checks)
+    {
+        var rejections = new List<(string Variant, string? Message)>();
+        foreach (var check in checks)
+            if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form)
+                rejections.Add((form.Variant, AliasRejectionKinds.MessageOf(check)));
+        return rejections;
+    }
+
+    private static bool NamesRejection(IReadOnlyList<CheckClause> checks, string name) =>
+        checks.Any(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+            && string.Equals(form.Variant, name, StringComparison.Ordinal));
+}
 
 public sealed class SymbolTable
 {

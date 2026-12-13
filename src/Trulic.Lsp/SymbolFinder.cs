@@ -1,3 +1,5 @@
+using Trulic.Compiler.Syntax.Views;
+
 namespace Trulic.Lsp;
 
 public record SymbolFinderResult(SymbolEntry Symbol, Token Token);
@@ -30,7 +32,14 @@ public static class SymbolFinder
     public static SymbolFinderResult? FindSymbolAtPosition(
         TrulicWorkspace workspace, string uri, int line, int column)
     {
-        var tokens = workspace.GetTokens(uri);
+        ArgumentNullException.ThrowIfNull(workspace);
+        return workspace.Snapshot(uri) is { } snapshot ? FindSymbolAtPosition(snapshot, line, column) : null;
+    }
+
+    /// <summary>The symbol at the position, read from the tokens and the names of <paramref name="snapshot"/>.</summary>
+    internal static SymbolFinderResult? FindSymbolAtPosition(DocumentSnapshot snapshot, int line, int column)
+    {
+        var tokens = snapshot.Tokens;
         if (tokens.Count == 0)
             return null;
 
@@ -39,13 +48,13 @@ public static class SymbolFinder
             return null;
 
         if (token.Kind == TokenKind.It)
-            return ResolveSubject(workspace, uri, token);
+            return ResolveSubject(snapshot, token);
 
         // Only resolve type identifiers and regular identifiers
         if (token.Kind is not (TokenKind.TypeIdentifier or TokenKind.Identifier))
             return null;
 
-        var symbolTable = workspace.GetSymbolTable(uri);
+        var symbolTable = snapshot.SymbolTable;
         if (symbolTable is null)
             return null;
 
@@ -59,26 +68,26 @@ public static class SymbolFinder
         return new SymbolFinderResult(entry, token);
     }
 
-    private static SymbolFinderResult? ResolveSubject(TrulicWorkspace workspace, string uri, Token token)
+    private static SymbolFinderResult? ResolveSubject(DocumentSnapshot snapshot, Token token)
     {
-        var module = workspace.GetDocumentModule(uri);
-        var symbolTable = workspace.GetSymbolTable(uri);
+        var module = snapshot.Module;
+        var symbolTable = snapshot.SymbolTable;
         if (module is null || symbolTable is null)
             return null;
 
         var subject = FindEnclosingSubjectFunction(module, token.Line, token.Column);
-        if (subject is null)
+        if (subject?.Name is not { } name)
             return null;
 
-        var entry = symbolTable.ResolveFunction(subject.Name);
+        var entry = symbolTable.ResolveFunction(name);
         return entry is null ? null : new SymbolFinderResult(entry, token);
     }
 
-    private static FunctionDecl? FindEnclosingSubjectFunction(ModuleDecl module, int line, int column)
+    private static FunctionDeclarationSyntax? FindEnclosingSubjectFunction(ModuleSyntax module, int line, int column)
     {
-        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        foreach (var fn in module.Declarations.OfType<FunctionDeclarationSyntax>())
         {
-            var blocks = fn.VerifyBlocks.Cast<AstNode>()
+            var blocks = fn.VerifyBlocks.Cast<SyntaxView>()
                 .Concat(fn.ForallBlocks);
             foreach (var block in blocks)
                 if (Contains(block, line, column))
@@ -87,12 +96,10 @@ public static class SymbolFinder
         return null;
     }
 
-    private static bool Contains(AstNode node, int line, int column)
+    private static bool Contains(SyntaxView node, int line, int column)
     {
         var start = node.Location;
         var end = node.End;
-        if (end is null)
-            return false;
         var afterStart = line > start.Line || (line == start.Line && column >= start.Column);
         var beforeEnd = line < end.Line || (line == end.Line && column <= end.Column);
         return afterStart && beforeEnd;

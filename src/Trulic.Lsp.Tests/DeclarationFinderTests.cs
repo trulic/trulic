@@ -20,11 +20,11 @@ public class DeclarationFinderTests
         }
         """;
 
-    private static ModuleDecl GetModule(string source)
+    private static Trulic.Compiler.Syntax.Views.ModuleSyntax GetModule(string source)
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///test.trulic", source);
-        return workspace.GetDocumentModule("file:///test.trulic")!;
+        return Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(workspace.GetDocumentSource("file:///test.trulic")!.Tree)!;
     }
 
     [Fact]
@@ -45,8 +45,8 @@ public class DeclarationFinderTests
         // Line 4 is inside the shape body (Id: String)
         var result = DeclarationFinder.FindEnclosingDeclaration(module, 4, 5);
 
-        Assert.IsType<ShapeDecl>(result);
-        Assert.Equal("Order", ((ShapeDecl)result).Name);
+        Assert.IsType<Trulic.Compiler.Syntax.Views.ShapeDeclarationSyntax>(result);
+        Assert.Equal("Order", ((Trulic.Compiler.Syntax.Views.ShapeDeclarationSyntax)result).Name);
     }
 
     [Fact]
@@ -57,8 +57,8 @@ public class DeclarationFinderTests
         // Line 9 is inside the union body (Draft)
         var result = DeclarationFinder.FindEnclosingDeclaration(module, 9, 5);
 
-        Assert.IsType<UnionDecl>(result);
-        Assert.Equal("Status", ((UnionDecl)result).Name);
+        Assert.IsType<Trulic.Compiler.Syntax.Views.UnionDeclarationSyntax>(result);
+        Assert.Equal("Status", ((Trulic.Compiler.Syntax.Views.UnionDeclarationSyntax)result).Name);
     }
 
     [Fact]
@@ -69,8 +69,8 @@ public class DeclarationFinderTests
         // Line 14 is inside the function body (return order.Total)
         var result = DeclarationFinder.FindEnclosingDeclaration(module, 14, 5);
 
-        Assert.IsType<FunctionDecl>(result);
-        Assert.Equal("CalculateTotal", ((FunctionDecl)result).Name);
+        Assert.IsType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>(result);
+        Assert.Equal("CalculateTotal", ((Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax)result).Name);
     }
 
     [Fact]

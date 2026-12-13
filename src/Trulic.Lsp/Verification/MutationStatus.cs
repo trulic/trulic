@@ -5,6 +5,8 @@ using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Verification.Mutation;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
+// MutationRatchet, MutationVariantGenerator and LogicHasher take Ast modules (phase 3 of #1651).
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Verification;
 

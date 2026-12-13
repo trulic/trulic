@@ -2,13 +2,14 @@ using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Lsp.Refactoring;
 
-/// <summary>The changes of one refactoring across documents, each made on the workspace's tree of the document
-/// (<see cref="Tree"/>), read once per refactoring so every change refers to one version. A helper that returns
-/// no change stops the plan: <see cref="DroppedComment"/> when it refused to drop a comment,
+/// <summary>The changes of one refactoring across documents, each made on the tree of the document that
+/// <paramref name="snapshot"/> holds (<see cref="Tree"/>), so every change refers to one version, which its edit names.
+/// A helper that returns no change stops the plan: <see cref="DroppedComment"/> when it refused to drop a comment,
 /// <see cref="Unlocated"/> when the tree has no node for the <c>Ast/</c> record.</summary>
-internal sealed class EditPlan(TrulicWorkspace workspace)
+internal sealed class EditPlan(DocumentSnapshot snapshot)
 {
-    private readonly Dictionary<string, SyntaxTree?> _trees = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ScopeModule> _documents =
+        snapshot.Documents.ToDictionary(document => document.Uri, StringComparer.Ordinal);
     private readonly List<(string Uri, TextChange Change)> _changes = [];
     private readonly List<(string Uri, SyntaxNode Anchor, List<string> Lines)> _linesAfter = [];
 
@@ -16,13 +17,9 @@ internal sealed class EditPlan(TrulicWorkspace workspace)
 
     public (string Uri, int Line)? DroppedComment { get; private set; }
 
-    /// <summary>The workspace's tree of <paramref name="uri"/>, the same one for each call of this plan.</summary>
-    public SyntaxTree? Tree(string uri)
-    {
-        if (!_trees.TryGetValue(uri, out var tree))
-            _trees[uri] = tree = workspace.GetSyntaxTree(uri);
-        return tree;
-    }
+    /// <summary>The tree of <paramref name="uri"/> in the snapshot, or null when the snapshot holds no version of it
+    /// that parses.</summary>
+    public SyntaxTree? Tree(string uri) => _documents.GetValueOrDefault(uri)?.Source.Tree;
 
     public void Add(string uri, TextChange change) => _changes.Add((uri, change));
 
@@ -56,7 +53,7 @@ internal sealed class EditPlan(TrulicWorkspace workspace)
     public IEnumerable<RangeEdit> ToRangeEdits() =>
         _changes
             .Concat(_linesAfter.Select(l => (l.Uri, Change: LinesAfter(l.Anchor, string.Join(l.Anchor.Tree.Lines.LineBreak, l.Lines)))))
-            .Select(c => RangeEdit.From(c.Uri, Tree(c.Uri)!.Lines, c.Change));
+            .Select(c => RangeEdit.From(c.Uri, Tree(c.Uri)!.Lines, c.Change, _documents[c.Uri].Version));
 
     /// <summary>Adds <paramref name="text"/> as lines after <paramref name="anchor"/> and the comments after it.
     /// When code follows on the anchor's line, the lines go between the anchor and that code.</summary>

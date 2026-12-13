@@ -128,12 +128,12 @@ internal sealed class TrulicDocumentSymbolHandler : DocumentSymbolHandlerBase
         DocumentSymbolParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-        var module = _workspace.GetDocumentModule(uri);
+        var source = _workspace.GetDocumentSource(uri);
 
-        if (module is null)
+        if (source is null)
             return Task.FromResult<SymbolInformationOrDocumentSymbolContainer?>(new SymbolInformationOrDocumentSymbolContainer());
 
-        var symbols = DocumentSymbolExtractor.Extract(module);
+        var symbols = DocumentSymbolExtractor.Extract(source.Tree);
 
         return Task.FromResult<SymbolInformationOrDocumentSymbolContainer?>(new SymbolInformationOrDocumentSymbolContainer(
             symbols.Select(s => new SymbolInformationOrDocumentSymbol(s))));
@@ -209,10 +209,10 @@ internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
         CancellationToken cancellationToken)
     {
         var uri = identifier.TextDocument.Uri.ToString();
-        var tokens = _workspace.GetTokens(uri);
-        var symbolTable = _workspace.GetSymbolTable(uri);
-        var module = _workspace.GetDocumentModule(uri);
-        var encoded = SemanticTokensEncoder.Encode(tokens, symbolTable, module);
+        // The tokens, the names and the tree come from one snapshot, so they describe one version.
+        var snapshot = _workspace.Snapshot(uri);
+        var encoded = SemanticTokensEncoder.Encode(
+            snapshot?.Tokens ?? [], snapshot?.SymbolTable, snapshot is { Source: not null } ? snapshot.Tree : null);
 
         for (var i = 0; i + 4 < encoded.Count; i += 5)
         {
@@ -269,9 +269,9 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
     {
         cancellationToken.ThrowIfCancellationRequested();
         var uri = request.TextDocument.Uri.ToString();
-        var parsed = _workspace.GetDocumentSource(uri);
+        // The lenses read one snapshot: the document's parse and the other modules as the workspace held them with it.
         // A referenced project's module is not verified here, so it shows no verdict (ADR-0050).
-        if (parsed is null || _workspace.IsReadOnly(uri))
+        if (_workspace.Snapshot(uri) is not { Source: { } parsed, IsReadOnly: false } snapshot)
             return Task.FromResult<CodeLensContainer?>(new CodeLensContainer());
         var module = parsed.Module;
 
@@ -299,21 +299,19 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
             }));
         }
 
-        if (_workspace.GetDocumentContent(uri) is { } source)
+        IReadOnlyList<SourceModule> sources = [.. snapshot.Documents.Select(d => d.Source)];
+        lspLenses.AddRange(ObligationCodeLensProvider.GetCodeLenses(
+            parsed, sources,
+            coordinator?.MeasuredObligationsForFile(uri, parsed, () => sources)).Select(l => new CodeLens
         {
-            lspLenses.AddRange(ObligationCodeLensProvider.GetCodeLenses(
-                module, _workspace.GetAllModules(), source,
-                coordinator?.MeasuredObligationsForFile(uri, parsed, _workspace.GetAllSources)).Select(l => new CodeLens
+            Range = At(l.Line, l.Column),
+            Command = new Command
             {
-                Range = At(l.Line, l.Column),
-                Command = new Command
-                {
-                    Title = l.Title,
-                    Name = ObligationCodeLensProvider.GoToCommand,
-                    Arguments = new Newtonsoft.Json.Linq.JArray { uri, l.TargetLine, l.TargetCharacter },
-                },
-            }));
-        }
+                Title = l.Title,
+                Name = ObligationCodeLensProvider.GoToCommand,
+                Arguments = new Newtonsoft.Json.Linq.JArray { uri, l.TargetLine, l.TargetCharacter },
+            },
+        }));
 
         return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lspLenses));
     }

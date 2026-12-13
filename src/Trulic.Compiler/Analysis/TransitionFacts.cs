@@ -19,6 +19,13 @@ internal static class TransitionFacts
 
     internal static IReadOnlyList<string> MembersOf(UnionDecl union) => StatesOf(union);
 
+    /// <summary>Whether <paramref name="state"/> is a type case, not a variant, of the union
+    /// <paramref name="union"/> resolves to.</summary>
+    internal static bool IsTypeCase(SymbolEntry? union, string state) =>
+        union?.Declaration is UnionDecl declared
+        && !declared.Variants.Any(variant => variant.Name == state)
+        && MembersOf(declared).Contains(state);
+
     internal static IReadOnlyList<string> VariantsNamed(HandlesGroup group) =>
         [.. group.Facts.Select(fact => fact.Name).Distinct(StringComparer.Ordinal)];
 

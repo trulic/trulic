@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -68,7 +69,7 @@ internal static class LandingQuickFixes
         return null;
     }
 
-    public static Fix? DeclareRejection(SyntaxTree tree, FunctionDecl function, Reading reading)
+    public static Fix? DeclareRejection(SyntaxTree tree, FunctionDeclarationSyntax function, Reading reading)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(function);
@@ -78,7 +79,7 @@ internal static class LandingQuickFixes
         var arguments = new List<string>(function.Params.Count);
         foreach (var parameter in function.Params)
         {
-            if (!reading.Inputs.TryGetValue(parameter.Name, out var value))
+            if (parameter.Name is not { } name || !reading.Inputs.TryGetValue(name, out var value))
                 return null;
             arguments.Add(value);
         }
@@ -93,14 +94,16 @@ internal static class LandingQuickFixes
     }
 
     public static Fix? WrapInMatch(
-        SyntaxTree tree, ModuleDecl module, int line, int column, Reading reading)
+        SyntaxTree tree, SourceModule module, int line, int column, Reading reading)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(reading);
         if (reading.Rejection is not { } rejection
-            || module.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(a => a.Name == reading.Alias) is not { } alias
-            || SureLandingAnalyzer.AcceptedConstant(alias, ModuleAnalysis.Build(module)) is not { } fallback)
+            || ModuleSyntax.Of(tree)?.Declarations.OfType<TypeAliasDeclarationSyntax>().FirstOrDefault(a => a.Name == reading.Alias) is not { } alias
+            // SureLandingAnalyzer still reads the Ast (phase 3 of #1651).
+            || AstBridge.Declaration<Trulic.Compiler.Ast.TypeAliasDecl>(module.Module, alias) is not { } declared
+            || SureLandingAnalyzer.AcceptedConstant(declared, ModuleAnalysis.Build(module.Module)) is not { } fallback)
             return null;
         // The expression the message names, as written at the diagnostic.
         if (tree.FindToken(new SourceLocation(line, column)) is not { } first)
@@ -126,11 +129,11 @@ internal static class LandingQuickFixes
     /// <summary>The kind added to the function's <c>rejects</c> clause when that clause starts its line, or a
     /// new clause line before the function's first clause after its header, or before a body that starts
     /// its line.</summary>
-    private static TextChange? Clause(SyntaxTree tree, FunctionDecl function, string rejection)
+    private static TextChange? Clause(SyntaxTree tree, FunctionDeclarationSyntax function, string rejection)
     {
-        if (function.RejectsClauseLocation is { } existing)
+        if (function.Node.ChildNode(SyntaxKind.RejectsClause) is { } clause)
         {
-            return tree.FindNode(existing, kind: SyntaxKind.RejectsClause) is { } clause && SyntaxEdits.StartsLine(clause)
+            return SyntaxEdits.StartsLine(clause)
                 ? TextChange.Insert(clause.Span.End, $" | {rejection}")
                 : null;
         }
@@ -144,8 +147,7 @@ internal static class LandingQuickFixes
             .FirstOrDefault();
         if (next is null)
         {
-            if (function.Body is null
-                || tree.FindNode(function.Body.Location, kind: SyntaxKind.Block)?.FirstToken() is not { Kind: TokenKind.LBrace } open
+            if (function.Body?.Node.FirstToken() is not { Kind: TokenKind.LBrace } open
                 || open.Location.Line <= header || !SyntaxEdits.StartsLine(open))
                 return null;
             next = open;

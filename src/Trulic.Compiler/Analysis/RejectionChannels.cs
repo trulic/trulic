@@ -130,6 +130,13 @@ internal static class AliasRejectionKinds
             };
     }
 
+    /// <summary>As <see cref="MessageOf(CheckClause)"/>, for the written check.</summary>
+    public static string? MessageOf(Syntax.Views.CheckClauseSyntax check) =>
+        check.Because
+        ?? (check.RejectsExpr is Syntax.Views.CallExpressionSyntax { Arguments: [Syntax.Views.LiteralExpressionSyntax { LiteralKind: LiteralKind.String } literal, ..] }
+            ? literal.RawValue
+            : null);
+
     public static string? MessageOf(CheckClause check) =>
         check.Because
         ?? (check.RejectsExpr is CallExpr { Arguments: [LiteralExpr { Kind: LiteralKind.String } literal, ..] }

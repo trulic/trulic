@@ -5,7 +5,7 @@ namespace Trulic.Lsp.Tests;
 
 public class DocumentSymbolHandlerTests
 {
-    private static ModuleDecl Parse(string source) => TrulicParser.Parse(source);
+    private static Trulic.Compiler.Syntax.Tree.SyntaxTree Parse(string source) => Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
 
     [Fact]
     public void Handle_EmptyModule_ReturnsModuleSymbolOnly()

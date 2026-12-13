@@ -118,7 +118,7 @@ public class SemanticTokensHandlerTests
             var encodedRich = SemanticTokensEncoder.Encode(
                 workspace.GetTokens("file:///inv.trulic"),
                 workspace.GetSymbolTable("file:///inv.trulic"),
-                workspace.GetDocumentModule("file:///inv.trulic"));
+                workspace.GetDocumentSource("file:///inv.trulic")?.Tree);
             Assert.Equal(0, encodedRich.Count % 5);
         }
     }
@@ -140,7 +140,7 @@ public class SemanticTokensHandlerTests
         var encoded = SemanticTokensEncoder.Encode(
             workspace.GetTokens("file:///lex.trulic"),
             workspace.GetSymbolTable("file:///lex.trulic"),
-            workspace.GetDocumentModule("file:///lex.trulic"));
+            workspace.GetDocumentSource("file:///lex.trulic")?.Tree);
 
         var types = ExtractTokenTypes(encoded);
         Assert.DoesNotContain(TrulicSemanticTokenTypes.Keyword, types);
@@ -162,7 +162,7 @@ public class SemanticTokensHandlerTests
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///test.trulic", source);
-        var module = workspace.GetDocumentModule("file:///test.trulic");
+        var module = workspace.GetDocumentSource("file:///test.trulic")?.Tree;
         var symbolTable = workspace.GetSymbolTable("file:///test.trulic");
 
         Assert.NotNull(module);
@@ -187,7 +187,7 @@ public class SemanticTokensHandlerTests
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///test.trulic", source);
-        var module = workspace.GetDocumentModule("file:///test.trulic");
+        var module = workspace.GetDocumentSource("file:///test.trulic")?.Tree;
         var symbolTable = workspace.GetSymbolTable("file:///test.trulic");
 
         Assert.NotNull(module);
@@ -221,7 +221,7 @@ public class SemanticTokensHandlerTests
         var encoded = SemanticTokensEncoder.Encode(
             tokens,
             workspace.GetSymbolTable("file:///enums.trulic"),
-            workspace.GetDocumentModule("file:///enums.trulic"));
+            workspace.GetDocumentSource("file:///enums.trulic")?.Tree);
         var rows = Decode(encoded);
 
         var channelTokens = tokens.Where(t => t.Value == "Channel").ToList();
@@ -261,7 +261,7 @@ public class SemanticTokensHandlerTests
         var encoded = SemanticTokensEncoder.Encode(
             tokens,
             workspace.GetSymbolTable("file:///members.trulic"),
-            workspace.GetDocumentModule("file:///members.trulic"));
+            workspace.GetDocumentSource("file:///members.trulic")?.Tree);
         var rows = Decode(encoded);
 
         var memberAccessToken = tokens.Last(t => t.Value == "Date");

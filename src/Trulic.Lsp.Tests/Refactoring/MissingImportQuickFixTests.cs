@@ -53,7 +53,7 @@ public class MissingImportQuickFixTests
             && item.CodeAction!.Title.Contains("import", StringComparison.Ordinal)).CodeAction!;
         Assert.Equal("Add `import R.C { Line }`", action.Title);
         Assert.Equal(2, action.Diagnostics!.Count());
-        var edit = Assert.Single(Assert.Single(action.Edit!.Changes!).Value);
+        var edit = Assert.Single(Assert.Single(action.Edit!.DocumentEdits()).Value);
         Assert.Equal((0, 10), ((int)edit.Range.Start.Line, (int)edit.Range.Start.Character));
         Assert.Equal(edit.Range.Start, edit.Range.End);
         Assert.Equal("\n\nimport R.C { Line }", edit.NewText);
@@ -69,7 +69,7 @@ public class MissingImportQuickFixTests
         var action = Assert.Single(actions!, item => item.IsCodeAction
             && item.CodeAction!.Title.Contains("import", StringComparison.Ordinal)).CodeAction!;
         Assert.Equal("Add `Line` to the import of `R.C`", action.Title);
-        var edit = Assert.Single(Assert.Single(action.Edit!.Changes!).Value);
+        var edit = Assert.Single(Assert.Single(action.Edit!.DocumentEdits()).Value);
         Assert.Equal((2, 18, ", Line"), ((int)edit.Range.Start.Line, (int)edit.Range.Start.Character, edit.NewText));
     }
 

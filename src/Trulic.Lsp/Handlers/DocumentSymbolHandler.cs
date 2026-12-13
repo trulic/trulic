@@ -1,4 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Lsp.LspPolicy;
 
 namespace Trulic.Lsp.Handlers;
@@ -19,8 +21,10 @@ public static class DocumentSymbolExtractor
         LspSymbolKind.Variants.EnumMember => SymbolKind.EnumMember,
         _ => throw new ArgumentOutOfRangeException(nameof(decl), decl, "unmapped symbol kind"),
     };
-    public static IReadOnlyList<DocumentSymbol> Extract(ModuleDecl module)
+    public static IReadOnlyList<DocumentSymbol> Extract(SyntaxTree tree)
     {
+        if (ModuleSyntax.Of(tree) is not { } module)
+            return [];
         var children = new List<DocumentSymbol>();
 
         foreach (var decl in module.Declarations)
@@ -32,7 +36,7 @@ public static class DocumentSymbolExtractor
 
         var moduleSymbol = new DocumentSymbol
         {
-            Name = module.Name,
+            Name = module.Name ?? "",
             Kind = KindFor(OutlineDecl.Module),
             Range = ToRange(module.Location),
             SelectionRange = ToRange(module.Location),
@@ -42,99 +46,35 @@ public static class DocumentSymbolExtractor
         return [moduleSymbol];
     }
 
-    private static DocumentSymbol? ExtractDeclaration(AstNode decl) => decl switch
+    private static DocumentSymbol? ExtractDeclaration(DeclarationSyntax decl) => decl switch
     {
-        ShapeDecl s => new DocumentSymbol
-        {
-            Name = s.Name,
-            Kind = KindFor(OutlineDecl.Shape),
-            Range = ToRange(s.Location),
-            SelectionRange = ToRange(s.Location),
-            Children = new Container<DocumentSymbol>(
-                s.Fields.Select(f => FieldSymbol(f)).ToList()),
-        },
-        UnionDecl u => new DocumentSymbol
-        {
-            Name = u.Name,
-            Kind = KindFor(OutlineDecl.Union),
-            Range = ToRange(u.Location),
-            SelectionRange = ToRange(u.Location),
-            Children = new Container<DocumentSymbol>(
-                u.Variants.Select(v => VariantSymbol(v)).ToList()),
-        },
-        EnumDecl en => new DocumentSymbol
-        {
-            Name = en.Name,
-            Kind = KindFor(OutlineDecl.Enum),
-            Range = ToRange(en.Location),
-            SelectionRange = ToRange(en.Location),
-            Children = new Container<DocumentSymbol>(
-                en.Members.Select(m => MemberSymbol(m)).ToList()),
-        },
-        ErrorDecl e => new DocumentSymbol
-        {
-            Name = e.Name,
-            Kind = KindFor(OutlineDecl.Error),
-            Range = ToRange(e.Location),
-            SelectionRange = ToRange(e.Location),
-            Children = new Container<DocumentSymbol>(
-                e.Variants.Select(v => VariantSymbol(v)).ToList()),
-        },
-        TraitDecl t => new DocumentSymbol
-        {
-            Name = t.Name,
-            Kind = KindFor(OutlineDecl.Trait),
-            Range = ToRange(t.Location),
-            SelectionRange = ToRange(t.Location),
-            Children = new Container<DocumentSymbol>(
-                t.Fields.Select(f => FieldSymbol(f)).ToList()),
-        },
-        FunctionDecl f => new DocumentSymbol
-        {
-            Name = f.Name,
-            Kind = KindFor(OutlineDecl.Function),
-            Range = ToRange(f.Location),
-            SelectionRange = ToRange(f.Location),
-        },
-        TypeAliasDecl a => new DocumentSymbol
-        {
-            Name = a.Name,
-            Kind = KindFor(OutlineDecl.TypeAlias),
-            Range = ToRange(a.Location),
-            SelectionRange = ToRange(a.Location),
-        },
-        TagDecl tag => new DocumentSymbol
-        {
-            Name = tag.Name,
-            Kind = KindFor(OutlineDecl.Tag),
-            Range = ToRange(tag.Location),
-            SelectionRange = ToRange(tag.Location),
-        },
+        ShapeDeclarationSyntax s => Symbol(s, OutlineDecl.Shape, s.Fields.Select(f => Symbol(f, OutlineDecl.Field))),
+        UnionDeclarationSyntax u => Symbol(u, OutlineDecl.Union, u.Variants.Select(v => Symbol(v, OutlineDecl.Variant))),
+        EnumDeclarationSyntax en => Symbol(en, OutlineDecl.Enum, en.Members.Select(m => Symbol(m, OutlineDecl.Member))),
+        ErrorDeclarationSyntax e => Symbol(e, OutlineDecl.Error, e.Variants.Select(v => Symbol(v, OutlineDecl.Variant))),
+        TraitDeclarationSyntax t => Symbol(t, OutlineDecl.Trait, t.Fields.Select(f => Symbol(f, OutlineDecl.Field))),
+        FunctionDeclarationSyntax f => Symbol(f, OutlineDecl.Function),
+        TypeAliasDeclarationSyntax a => Symbol(a, OutlineDecl.TypeAlias),
+        TagDeclarationSyntax tag => Symbol(tag, OutlineDecl.Tag),
         _ => null,
     };
 
-    private static DocumentSymbol FieldSymbol(FieldDecl f) => new()
+    private static DocumentSymbol Symbol(SyntaxView view, OutlineDecl kind, IEnumerable<DocumentSymbol>? children = null) => new()
     {
-        Name = f.Name,
-        Kind = KindFor(OutlineDecl.Field),
-        Range = ToRange(f.Location),
-        SelectionRange = ToRange(f.Location),
+        Name = NameOf(view) ?? "",
+        Kind = KindFor(kind),
+        Range = ToRange(view.Location),
+        SelectionRange = ToRange(view.Location),
+        Children = children is null ? null : new Container<DocumentSymbol>(children.ToList()),
     };
 
-    private static DocumentSymbol MemberSymbol(EnumMember m) => new()
+    private static string? NameOf(SyntaxView view) => view switch
     {
-        Name = m.Name,
-        Kind = KindFor(OutlineDecl.Member),
-        Range = ToRange(m.Location),
-        SelectionRange = ToRange(m.Location),
-    };
-
-    private static DocumentSymbol VariantSymbol(UnionVariant v) => new()
-    {
-        Name = v.Name,
-        Kind = KindFor(OutlineDecl.Variant),
-        Range = ToRange(v.Location),
-        SelectionRange = ToRange(v.Location),
+        DeclarationSyntax declaration => declaration.Name,
+        FieldDeclarationSyntax field => field.Name,
+        EnumMemberSyntax member => member.Name,
+        UnionVariantSyntax variant => variant.Name,
+        _ => null,
     };
 
     private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range ToRange(SourceLocation loc)

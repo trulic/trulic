@@ -36,6 +36,15 @@ internal static class VerifyRowLabelFixPlan
         return edits;
     }
 
+    /// <summary>The label edits of <paramref name="row"/> from its unlabelled input that starts at
+    /// <paramref name="first"/> on; none when no unlabelled input starts there.</summary>
+    internal static IReadOnlyList<Edit> Suffix(BoundVerifyRow row, SourceLocation first)
+    {
+        var written = row.Written;
+        var input = written.Inputs.FirstOrDefault(candidate => candidate is not FieldAssignment && candidate.Location == first);
+        return input is null ? [] : Suffix(written, input, candidate => row.SlotOf(candidate)?.Name);
+    }
+
     internal static string Render(VerifyAssertion row, AstNode first, Func<AstNode, string?> slotName)
     {
         var labels = Suffix(row, first, slotName);
