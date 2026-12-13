@@ -55,6 +55,15 @@ internal sealed record BoundCheckOwner(
         _ => null,
     };
 
+    /// <summary>The typed form of <paramref name="owner"/> as <paramref name="hir"/> binds it: its function as
+    /// <see cref="BoundModule.BindFunction"/> reads it, or the checked type its declaring module binds.</summary>
+    public static BoundCheckOwner Of(BoundModule hir, CheckOwner owner) =>
+        owner.Declaration is FunctionDecl function
+            ? OfFunction(owner.Module, hir.BindFunction(function))
+            : OfType(owner.Module, hir.Owning(owner.Declaration).NodeExactly(owner.Declaration) as BoundDecl
+                ?? throw new System.InvalidOperationException($"no binding reached the checked type `{owner.Name}`"))
+              ?? throw new System.InvalidOperationException($"`{owner.Name}` has no checks");
+
     /// <summary>Each function of <paramref name="hir"/>, and each type alias, shape and entity with checks, in
     /// declaration order.</summary>
     public static IEnumerable<BoundCheckOwner> Of(BoundModule hir)
@@ -85,6 +94,12 @@ internal sealed record BoundTransitionOwner(
     /// <see cref="TransitionOwners.Owner.Arrows"/> stands.</summary>
     public (SourceLocation Location, SourceLocation? End) SiteOf(BoundTransitionArrow arrow) =>
         Command is { } command ? Block.ArrowSite(command, arrow) : (arrow.Location, arrow.End);
+
+    /// <summary>As <see cref="TransitionOwners.IsPlain"/>: <paramref name="arrow"/>, one of <see cref="Arrows"/>, only
+    /// moves the state. An arrow a decorating block takes over is plain when it states no check or update.</summary>
+    public static bool IsPlain(BoundTransitionArrow arrow, TransitionTargets.EnteredCases cases) => arrow.Inherited
+        ? arrow.Checks.Length == 0 && arrow.Updates.Length == 0
+        : arrow.IsPlain(cases);
 
     /// <summary>The owners of each <c>transitions</c> block of <paramref name="hir"/>, in declaration order.</summary>
     public static IEnumerable<BoundTransitionOwner> Of(BoundModule hir)

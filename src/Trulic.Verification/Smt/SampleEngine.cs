@@ -166,11 +166,11 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 
     /// <summary>The outcomes of <paramref name="function"/>'s decision sites the kept rows took in its body, or null
     /// when no kept row entered its body.</summary>
-    public IReadOnlyList<Coverage.OutcomeKey>? Taken(FunctionDecl function)
+    public IReadOnlyList<Coverage.OutcomeKey>? Taken(BoundFunctionDecl function)
     {
         if (!_bodyEntered)
             return null;
-        var sites = Coverage.DecisionSites.Of(function);
+        var sites = Coverage.BoundDecisionSites.Of(function);
         var table = Evaluator.BranchTables.TryGetValue(Enclosing, out var found) ? found : [];
         var byId = new Dictionary<int, Compiler.Lowering.EmittedBranchSite>();
         foreach (var site in table)

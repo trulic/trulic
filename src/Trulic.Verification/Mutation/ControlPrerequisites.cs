@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -19,7 +19,7 @@ internal static class ControlPrerequisites
     {
         var all = new Dictionary<string, List<Prerequisite>>(StringComparer.Ordinal);
         foreach (var module in modules)
-            foreach (var owner in CheckOwners.Of(module))
+            foreach (var owner in BoundCheckOwner.Of(Smt.EngineModules.Bind(module, modules)))
             {
                 if (!owner.Evaluates) continue;
                 var found = new List<Prerequisite>();
@@ -30,44 +30,47 @@ internal static class ControlPrerequisites
         return all;
     }
 
-    private static void Visit(AstNode node, List<Prerequisite> found, IReadOnlyList<EmittedBranchSite>? sites)
+    private static void Visit(BoundNode node, List<Prerequisite> found, IReadOnlyList<EmittedBranchSite>? sites)
     {
-        if (node is Block block) FallThrough(block, found, sites);
-        var condition = node switch { IfStatement s => s.Condition, IfExpr e => e.Condition, _ => null };
-        if (condition is BinaryExpr { Operator: "&&" or "||" }) Guard(condition, found, BranchSiteKind.Condition);
-        if (node is MatchExpr match)
+        if (node is BoundExpr value)
+            node = HirBinder.Unwrap(value);
+        if (node is BoundBlock { Form: BoundBlockForm.Block } block) FallThrough(block, found, sites);
+        var condition = node switch { BoundIf s => s.Condition, BoundConditional e => e.Condition, _ => null };
+        if (condition is not null && HirBinder.Unwrap(condition) is BoundBinary { Operator: "&&" or "||" })
+            Guard(condition, found, BranchSiteKind.Condition);
+        if (node is BoundMatch match)
             foreach (var arm in match.Arms)
                 if (arm.Guard is { } guard) Guard(guard, found);
-        foreach (var child in AstWalk.Children(node)) Visit(child, found, sites);
+        foreach (var child in HirWalk.Children(node)) Visit(child, found, sites);
     }
 
-    private static void FallThrough(Block block, List<Prerequisite> found, IReadOnlyList<EmittedBranchSite>? sites)
+    private static void FallThrough(BoundBlock block, List<Prerequisite> found, IReadOnlyList<EmittedBranchSite>? sites)
     {
         if (block.End is not { } end) return;
-        for (var i = 0; i < block.Statements.Count; i++)
+        for (var i = 0; i < block.Statements.Length; i++)
         {
-            if (block.Statements[i] is not IfStatement { ElseBlock: null } ifs
-                || !EmittedArms.Exits(ifs.ThenBlock, match => EmittedArms.SiteOf(match, sites)))
+            if (block.Statements[i] is not BoundIf { Else: null } ifs
+                || !EmittedArms.Exits(ifs.Then, match => EmittedArms.SiteOf(match, sites)))
                 continue;
-            AstNode? next = i + 1 < block.Statements.Count ? block.Statements[i + 1] : block.TrailingExpr;
+            BoundNode? next = i + 1 < block.Statements.Length ? block.Statements[i + 1] : block.Result;
             if (next is null) continue;
             // Outcome 0 is an if's false side (BranchSiteKind.If).
             found.Add(new Prerequisite(BranchSiteKind.If, ifs.Location, next.Location, end, [0]));
         }
     }
 
-    private static void Guard(AstNode guard, List<Prerequisite> found, BranchSiteKind kind = BranchSiteKind.Guard)
+    private static void Guard(BoundExpr guard, List<Prerequisite> found, BranchSiteKind kind = BranchSiteKind.Guard)
     {
         var leaves = GuardLeaves.Of(guard);
-        var index = new Dictionary<AstNode, int>(ReferenceEqualityComparer.Instance);
+        var index = new Dictionary<BoundExpr, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < leaves.Count; i++) index[leaves[i]] = i;
         Spine(guard, [], guard.Location, index, found, kind);
     }
 
     private static void Spine(
-        AstNode node, List<int> needed, SourceLocation site, Dictionary<AstNode, int> index, List<Prerequisite> found, BranchSiteKind kind)
+        BoundExpr node, List<int> needed, SourceLocation site, Dictionary<BoundExpr, int> index, List<Prerequisite> found, BranchSiteKind kind)
     {
-        if (node is BinaryExpr { Operator: "&&" or "||" } bin)
+        if (HirBinder.Unwrap(node) is BoundBinary { Operator: "&&" or "||" } bin)
         {
             Spine(bin.Left, needed, site, index, found, kind);
             // Leaf i reports 2i when false and 2i + 1 when true.
@@ -80,9 +83,9 @@ internal static class ControlPrerequisites
             found.Add(new Prerequisite(kind, site, node.Location, end, needed));
     }
 
-    private static List<int>? Evaluates(AstNode node, bool value, Dictionary<AstNode, int> index)
+    private static List<int>? Evaluates(BoundExpr node, bool value, Dictionary<BoundExpr, int> index)
     {
-        if (node is BinaryExpr { Operator: "&&" or "||" } bin)
+        if (HirBinder.Unwrap(node) is BoundBinary { Operator: "&&" or "||" } bin)
         {
             // `x && y` is true only when both are; `x || y` false only when both are.
             if ((bin.Operator == "&&") != value) return null;

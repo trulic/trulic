@@ -605,10 +605,11 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("FallOff.trulic", source);
         var module = Assert.Single(run.Modules);
         var fn = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single();
-        var analysis = Compiler.Analysis.ModuleAnalysis.Build(module, run.Modules);
+        var hir = Trulic.Verification.Smt.EngineModules.Bind(module, run.Modules);
+        var body = hir.BindFunction(fn).Body;
 
-        Assert.Empty(FallOffOutcomes.Of(fn.Body, analysis, run.BranchTables["Test.FallOff.Pick"]));
-        Assert.Empty(FallOffOutcomes.Of(fn.Body, analysis, []));
+        Assert.Empty(FallOffOutcomes.Of(body, hir, run.BranchTables["Test.FallOff.Pick"]));
+        Assert.Empty(FallOffOutcomes.Of(body, hir, []));
     }
 
     /// <summary>

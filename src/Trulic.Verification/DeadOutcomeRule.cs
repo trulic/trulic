@@ -128,13 +128,14 @@ public static class DeadOutcomeRule
             var (module, written, normalized, hir, transition) = work[w];
             var keys = answers[w].Select(d => d.Key).ToHashSet();
             dead[written.Target] = keys;
-            var sites = DecisionSites.Of(written);
-            var emitted = DecisionSites.Of(normalized);
+            var bound = BoundCheckOwner.Of(hir, written);
+            var sites = BoundDecisionSites.Of(bound);
+            var emitted = BoundDecisionSites.Of(BoundCheckOwner.Of(hir, normalized));
             foreach (var outcome in answers[w])
             {
                 if (outcome.Parent is { } parent && keys.Contains(parent)) continue;
-                if ((transition is null ? Describe(written, sites, emitted, keys, outcome, hir)
-                    : DescribeTransition(transition, written, sites, emitted, keys, outcome, hir)) is (var diagnostic, var end))
+                if ((transition is null ? Describe(written, bound.Body, sites, emitted, keys, outcome, hir)
+                    : DescribeTransition(transition, written, bound.Body, sites, emitted, keys, outcome, hir)) is (var diagnostic, var end))
                     findings.Add(new Finding(module, written, outcome.Key, diagnostic) { End = end, IsTransitionOwner = transition is not null });
             }
         }
@@ -146,7 +147,7 @@ public static class DeadOutcomeRule
     }
 
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? DescribeTransition(
-        TransitionOutcomeFunctions.Projection projection, CheckOwner written, DecisionSites sites, DecisionSites emitted, HashSet<OutcomeKey> dead,
+        TransitionOutcomeFunctions.Projection projection, CheckOwner written, BoundBlock? body, BoundDecisionSites sites, BoundDecisionSites emitted, HashSet<OutcomeKey> dead,
         OutcomeReachability.DeadOutcome outcome, BoundModule hir)
     {
         var key = outcome.Key;
@@ -167,10 +168,10 @@ public static class DeadOutcomeRule
             return (Report(projection.Function.Name, at,
                 $"{projection.Function.Name}: {key.Kind.ToString().ToLowerInvariant()} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."), null);
         }
-        return Describe(written, sites, emitted, dead, outcome, hir);
+        return Describe(written, body, sites, emitted, dead, outcome, hir);
     }
 
-    private static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, BoundModule hir) =>
+    private static IReadOnlyList<(BoundMatchArm Arm, int Index)> LiveArms(BoundMatch match, BoundModule hir) =>
         hir.Owning(match).LiveArms(match);
 
     /// <summary>The logic and evidence locations of what the engine encodes for <paramref name="owner"/>
@@ -183,16 +184,17 @@ public static class DeadOutcomeRule
         return LogicHasher.Combine(LogicHasher.NodeHash(encoded), EvidenceLocationFingerprint.Of(encoded));
     }
 
-    private static bool Exits(Block block, DecisionSites emitted, BoundModule hir) =>
-        BodyFlow.FallOff(block, analysis: null, match => emitted.Matches.TryGetValue(match.Location, out var normalized)
-            ? [.. LiveArms(normalized, hir).Where(live => live.Index < match.Arms.Count)
+    private static bool Exits(BoundExpr block, BoundDecisionSites emitted, BoundModule hir) =>
+        BodyFlow.FallOff(block, hir: null, match => emitted.Matches.TryGetValue(match.Location, out var normalized)
+            ? [.. LiveArms(normalized, hir).Where(live => live.Index < match.Arms.Length)
                 .Select(live => (match.Arms[live.Index], live.Index))]
             : null) is null;
 
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? Describe(
         CheckOwner fn,
-        DecisionSites sites,
-        DecisionSites emitted,
+        BoundBlock? body,
+        BoundDecisionSites sites,
+        BoundDecisionSites emitted,
         HashSet<OutcomeKey> dead,
         OutcomeReachability.DeadOutcome outcome,
         BoundModule hir)
@@ -203,10 +205,10 @@ public static class DeadOutcomeRule
         {
             case BranchSiteKind.If when sites.Ifs.TryGetValue(site, out var ifNode):
             {
-                if (ifNode is IfStatement { ElseBlock: null } statement && key.OutcomeId == 0)
+                if (ifNode is BoundIf { Else: null } statement && key.OutcomeId == 0)
                 {
                     var (owner, following) = sites.After(statement, block => Exits(block, emitted, hir));
-                    var canDrop = DeadOutcomeRemoval.CannotFail(statement.Condition);
+                    var canDrop = DeadOutcomeRemoval.CannotFail(statement.Condition.Syntax);
                     if (following is null)
                     {
                         var action = canDrop ? "Make this `if` unconditional."
@@ -222,21 +224,21 @@ public static class DeadOutcomeRule
                         $"{fn.Name}: code after the `if` on line {owner.Location.Line} (line {following.Location.Line}) "
                         + $"is unreachable: {Reason(outcome, "for it")}. {guidance}");
                     return (diagnostic with { Help = diagnostic.Help + " " + guidance },
-                        EndOfBlockHolding(fn.Body, owner) ?? following.End);
+                        EndOfBlockHolding(body, owner) ?? following.End);
                 }
                 var (what, at, end) = (ifNode, key.OutcomeId) switch
                 {
-                    (IfStatement s, 1) => ("then branch", s.ThenBlock.Location, s.ThenBlock.End),
-                    (IfStatement { ElseBlock: { } e }, _) => ("else branch", e.Location, e.End),
-                    (IfExpr e, 1) => ("then branch", e.ThenBranch.Location, e.ThenBranch.End),
-                    (IfExpr e, _) => ("else branch", e.ElseBranch.Location, e.ElseBranch.End),
+                    (BoundIf s, 1) => ("then branch", s.Then.Location, s.Then.End),
+                    (BoundIf { Else: { } e }, _) => ("else branch", e.Location, e.End),
+                    (BoundConditional e, 1) => ("then branch", e.Then.Location, e.Then.End),
+                    (BoundConditional e, _) => ("else branch", e.Else.Location, e.Else.End),
                     _ => ("branch", site, (SourceLocation?)null),
                 };
                 return (Report(fn.Name, at, $"{fn.Name}: {what} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."), end);
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(site, out var match):
             {
-                if (key.OutcomeId >= match.Arms.Count
+                if (key.OutcomeId >= match.Arms.Length
                     || !emitted.Matches.TryGetValue(site, out var normalizedMatch)
                     || !LiveArms(normalizedMatch, hir).Any(a => a.Index == key.OutcomeId))
                     return null;
@@ -280,12 +282,13 @@ public static class DeadOutcomeRule
         }
     }
 
-    private static SourceLocation? EndOfBlockHolding(AstNode? node, IfStatement ifs)
+    private static SourceLocation? EndOfBlockHolding(BoundNode? node, BoundIf ifs)
     {
         if (node is null) return null;
-        if (node is Block { End: { Column: > 1 } closing } block && block.Statements.Any(s => ReferenceEquals(s, ifs)))
+        if (node is BoundBlock { Form: BoundBlockForm.Block, End: { Column: > 1 } closing } block
+            && block.Statements.Any(s => ReferenceEquals(s, ifs)))
             return new SourceLocation(closing.Line, closing.Column - 1);
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in HirWalk.Children(node))
             if (EndOfBlockHolding(child, ifs) is { } end)
                 return end;
         return null;

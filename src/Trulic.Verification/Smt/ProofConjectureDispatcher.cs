@@ -229,6 +229,7 @@ public static class ProofConjectureDispatcher
                             entryName, sourceFile, targetFunction);
                     work.Add(new ClaimWork(
                         capturedFn,
+                        hir,
                         capturedModule.Name,
                         claimKey,
                         capturedSource.Name,
@@ -257,7 +258,7 @@ public static class ProofConjectureDispatcher
                     hit.BlockName,
                     VerifiedProofQuery: null,
                     WasMiss: false,
-                    Reached: FromCache(hit.ReachedOutcomes, work[i].Function));
+                    Reached: FromCache(hit.ReachedOutcomes, work[i].Function, work[i].Hir));
             }
             else
             {
@@ -285,7 +286,7 @@ public static class ProofConjectureDispatcher
                     claim.ModuleName,
                     claim.ClaimKey,
                     ToCache(slot.Result, slot.BlockName, evidenceLocationFingerprint)
-                        with { ReachedOutcomes = ToCache(slot.Reached, claim.Function) });
+                        with { ReachedOutcomes = ToCache(slot.Reached, claim.Function, claim.Hir) });
             }
             if (slot.Reached is { } reached)
                 claimOutcomes[VerifyRun.ClaimKey(claim.TargetFunction, claim.EntryName)] = reached;
@@ -312,19 +313,19 @@ public static class ProofConjectureDispatcher
         return new Output(results, diagnostics) { Skipped = skipped, ClaimOutcomes = claimOutcomes, ModuleDiagnostics = moduleDiagnostics };
     }
 
-    private static IReadOnlyList<CachedOutcome>? ToCache(IReadOnlyList<OutcomeKey>? reached, FunctionDecl? fn)
+    private static IReadOnlyList<CachedOutcome>? ToCache(IReadOnlyList<OutcomeKey>? reached, FunctionDecl? fn, BoundModule hir)
     {
         if (reached is null || fn is null) return null;
-        var sites = DecisionSites.Of(fn);
+        var sites = BoundDecisionSites.Of(hir.BindFunction(fn));
         return [.. reached.Select(k => (Index: sites.IndexOf(k), k))
             .Where(p => p.Index is not null)
             .Select(p => new CachedOutcome(p.Index!.Value, p.k.Kind, p.k.OutcomeId))];
     }
 
-    private static IReadOnlyList<OutcomeKey>? FromCache(IReadOnlyList<CachedOutcome>? reached, FunctionDecl? fn)
+    private static IReadOnlyList<OutcomeKey>? FromCache(IReadOnlyList<CachedOutcome>? reached, FunctionDecl? fn, BoundModule hir)
     {
         if (reached is null || fn is null) return null;
-        var sites = DecisionSites.Of(fn);
+        var sites = BoundDecisionSites.Of(hir.BindFunction(fn));
         return [.. reached
             .Select(c => (Cached: c, Key: sites.KeyAt(c.Decision, c.OutcomeId)))
             .Where(p => p.Key is { } key && key.Kind == p.Cached.Kind)
@@ -333,6 +334,7 @@ public static class ProofConjectureDispatcher
 
     private readonly record struct ClaimWork(
         FunctionDecl? Function,
+        BoundModule Hir,
         string ModuleName,
         ulong ClaimKey,
         string LiveBlockName,

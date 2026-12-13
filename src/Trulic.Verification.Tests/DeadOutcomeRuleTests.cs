@@ -91,10 +91,13 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var lines = source.Split('\n');
         var outer = Array.FindIndex(lines, l => l.Contains("if (n < 0)", StringComparison.Ordinal)) + 1;
         var inner = Array.FindIndex(lines, l => l.Contains("if (n >= 0)", StringComparison.Ordinal)) + 1;
-        var function = Assert.Single(Assert.Single(run.Modules).Declarations.OfType<Compiler.Ast.FunctionDecl>());
-        var sites = Trulic.Verification.Coverage.DecisionSites.Of(function);
-        var innerNode = Assert.Single(sites.Ifs.Values.OfType<Compiler.Ast.IfStatement>(), n => n.Location.Line == inner);
-        Assert.Same(innerNode, sites.After(innerNode, block => Trulic.Verification.Coverage.EmittedArms.Exits(block, _ => null)).Owner);
+        var module = Assert.Single(run.Modules);
+        var function = Assert.Single(module.Declarations.OfType<Compiler.Ast.FunctionDecl>());
+        var hir = Trulic.Verification.Smt.EngineModules.Bind(module, run.Modules);
+        var sites = Trulic.Verification.Coverage.BoundDecisionSites.Of(hir.BindFunction(function));
+        var innerNode = Assert.Single(sites.Ifs.Values.OfType<Compiler.Hir.BoundIf>(), n => n.Location.Line == inner);
+        Assert.Same(innerNode, sites.After(innerNode,
+            block => Trulic.Verification.Coverage.EmittedArms.Exits((Compiler.Hir.BoundBlock)block, _ => null)).Owner);
         if (liveOuterThen)
         {
             var diagnostic = Assert.Single(run.Diagnostics);
