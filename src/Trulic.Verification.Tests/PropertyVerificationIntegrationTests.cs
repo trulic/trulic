@@ -1131,6 +1131,23 @@ public class PropertyVerificationIntegrationTests : IDisposable
             diag.Message);
     }
 
+    /// <summary>
+    /// The direct proof API types <c>it(…)</c> as the function even where a member shadows its name, so a match over a
+    /// call that rejects in the domain (<c>it(n - 1)</c> at <c>n = 0</c>) stays unverified instead of proven. Only
+    /// the property tiers' claim readers keep the shadowed reading.
+    /// </summary>
+    [Fact]
+    public void TheDirectProofApi_TypesAShadowedSubjectAsTheFunction_AndDoesNotProveARejectingCall()
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(ShadowedSubjectSource("Pick").Replace(
+            "(n) is { match it(n) { _ => true } }", "(n) is { match it(n - 1) { _ => n > 0 } }", StringComparison.Ordinal));
+        var fn = Assert.Single(module.Declarations.OfType<FunctionDecl>(), f => f.Name == "Pick");
+
+        var result = ProofDischargeEngine.Discharge(Assert.Single(fn.ForallBlocks), fn, module);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, result.Outcome);
+    }
+
     [Fact]
     public void AnUnverifiedForallClaim_EmitsTRULIC3007_AlongsideItsResult()
     {

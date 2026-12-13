@@ -121,8 +121,9 @@ internal sealed class ModuleAnalysis
     /// <summary>
     /// Whether the typing reads a row's <c>it(…)</c> the way the proof tier read it before it walked rows as written: as
     /// a call spelled with the function's name, which a member, binder or parameter in scope shadows. Only the
-    /// verification engine's own typing sets it, to keep the verdicts of claims that read <c>it(…)</c> where a name in
-    /// scope shadows the function; every other reader types <c>it(…)</c> as the function.
+    /// property tiers' claim readers set it (<c>ProofClaimKeys.Bind</c>), to keep the verdicts of claims that read
+    /// <c>it(…)</c> where a name in scope shadows the function; every other reader, the direct proof API included,
+    /// types <c>it(…)</c> as the function.
     /// </summary>
     internal bool ReadsShadowedSubjectsByName { get; private set; }
 

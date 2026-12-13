@@ -41,7 +41,8 @@ public static class ProofClaimKeys
     private static ulong ContextHash(string targetFunction, IReadOnlyDictionary<string, ulong>? targetHashes) =>
         targetHashes is not null && targetHashes.TryGetValue(targetFunction, out var h) ? h : 0UL;
 
-    /// <summary>The typed IR of <c>modules[index]</c>, analyzed against <paramref name="modules"/>.</summary>
+    /// <summary>The typed IR of <c>modules[index]</c> as the property tiers read it, analyzed against
+    /// <paramref name="modules"/>.</summary>
     internal static BoundModule Bind(IReadOnlyList<ModuleDecl> modules, int index) =>
-        EngineModules.Bind(modules[index], modules);
+        EngineModules.BindForPropertyClaims(modules[index], modules);
 }
