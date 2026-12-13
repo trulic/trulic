@@ -1,18 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class MissingImportRewriter
 {
     public sealed record RewriteResult(string Output, int Applied);
-
-    public sealed record Insertion(int Line, int Column, string Text);
 
     public static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
@@ -26,17 +24,17 @@ public static class MissingImportRewriter
         return [.. current.Select((output, i) => new RewriteResult(output, applied[i]))];
     }
 
-    public static IReadOnlyList<Insertion> Plan(string source, IEnumerable<MissingImport> missing)
+    /// <summary>The insertions that import <paramref name="missing"/>: each name joins the first import of
+    /// its module that lists names, else a new import line goes after the last import or the module
+    /// header.</summary>
+    public static IReadOnlyList<TextChange> Plan(string source, IEnumerable<MissingImport> missing)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
-        var lex = Lexer.Tokenize(source);
-        if (lex.Diagnostics.Count > 0)
-            return [];
-        var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
+        var (module, parseDiagnostics, tree) = TrulicParser.TryParseWithTree(source);
         if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return [];
 
-        var insertions = new List<Insertion>();
+        var insertions = new List<TextChange>();
         var lines = new List<string>();
         foreach (var target in missing.GroupBy(m => m.Module, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
@@ -49,22 +47,26 @@ public static class MissingImportRewriter
             if (names.Count == 0)
                 continue;
             if (imports.FirstOrDefault(import => import.TypeList.Count > 0) is { } listed
-                && LastListed(lex.Tokens, listed) is { } last)
-                insertions.Add(new Insertion(last.EndLine, last.EndColumn, ", " + string.Join(", ", names)));
+                && ImportNode(tree, listed)?.ChildNode(SyntaxKind.ImportList)?.DescendantTokens()
+                    .LastOrDefault(t => t.Kind is TokenKind.TypeIdentifier or TokenKind.Identifier) is { } last)
+                insertions.Add(TextChange.Insert(last.Span.End, ", " + string.Join(", ", names)));
             else
                 lines.Add($"import {target.Key} {{ {string.Join(", ", names)} }}");
         }
-        if (lines.Count > 0)
+        var after = module.Imports.Count > 0
+            ? ImportNode(tree, module.Imports[^1])
+            : tree.Root.DescendantNodes().FirstOrDefault(n => n.Kind == SyntaxKind.ModuleHeader);
+        if (lines.Count > 0 && after is not null)
         {
-            var after = module.Imports.Count > 0
-                ? ImportEnd(lex.Tokens, module.Imports[^1])
-                : HeaderEnd(lex.Tokens);
-            if (after is { } end)
-                insertions.Add(new Insertion(end.Line, end.Column,
-                    (module.Imports.Count > 0 ? "\n" : "\n\n") + string.Join("\n", lines)));
+            var newline = tree.Lines.LineBreak;
+            insertions.Add(TextChange.Insert(after.Span.End,
+                (module.Imports.Count > 0 ? newline : newline + newline) + string.Join(newline, lines)));
         }
         return insertions;
     }
+
+    private static SyntaxNode? ImportNode(SyntaxTree tree, ImportDecl import) =>
+        tree.FindNode(import.Location, kind: SyntaxKind.Import);
 
     private static List<(string Output, int Applied)> Pass(
         IReadOnlyList<string> sources,
@@ -140,66 +142,6 @@ public static class MissingImportRewriter
         return false;
     }
 
-    private static (string Output, int Applied) Apply(string source, IReadOnlyList<Insertion> insertions)
-    {
-        if (insertions.Count == 0)
-            return (source, 0);
-        var lineStarts = SourceRewriteSupport.LineStarts(source);
-        var builder = new StringBuilder(source);
-        foreach (var insertion in insertions
-            .Select(insertion => (At: Math.Min(source.Length, lineStarts[insertion.Line - 1] + insertion.Column - 1), insertion.Text))
-            .OrderByDescending(insertion => insertion.At))
-            builder.Insert(insertion.At, insertion.Text);
-        return (builder.ToString(), insertions.Count);
-    }
-
-    private static Token? LastListed(IReadOnlyList<Token> tokens, ImportDecl import)
-    {
-        var at = IndexAt(tokens, import.Location);
-        if (at < 0) return null;
-        Token? last = null;
-        for (var i = at + 1; i < tokens.Count && tokens[i].Kind != TokenKind.Import; i++)
-        {
-            if (tokens[i].Kind == TokenKind.RBrace)
-                return last;
-            if (tokens[i].Kind is TokenKind.TypeIdentifier or TokenKind.Identifier)
-                last = tokens[i];
-        }
-        return null;
-    }
-
-    private static (int Line, int Column)? ImportEnd(IReadOnlyList<Token> tokens, ImportDecl import)
-    {
-        var at = IndexAt(tokens, import.Location);
-        if (at < 0) return null;
-        if (import.TypeList.Count > 0)
-            for (var i = at + 1; i < tokens.Count && tokens[i].Kind != TokenKind.Import; i++)
-                if (tokens[i].Kind == TokenKind.RBrace)
-                    return (tokens[i].EndLine, tokens[i].EndColumn);
-        var last = tokens[at];
-        for (var i = at + 1; i < tokens.Count
-            && tokens[i].Kind is TokenKind.Identifier or TokenKind.TypeIdentifier or TokenKind.Dot or TokenKind.As; i++)
-            last = tokens[i];
-        return (last.EndLine, last.EndColumn);
-    }
-
-    private static (int Line, int Column)? HeaderEnd(IReadOnlyList<Token> tokens)
-    {
-        var at = -1;
-        for (var i = 0; i < tokens.Count; i++)
-            if (tokens[i].Kind == TokenKind.Module) { at = i; break; }
-        if (at < 0) return null;
-        var last = tokens[at];
-        for (var i = at + 1; i < tokens.Count && tokens[i].Line == tokens[at].Line && tokens[i].Kind != TokenKind.Newline; i++)
-            last = tokens[i];
-        return (last.EndLine, last.EndColumn);
-    }
-
-    private static int IndexAt(IReadOnlyList<Token> tokens, SourceLocation location)
-    {
-        for (var i = 0; i < tokens.Count; i++)
-            if (tokens[i].Line == location.Line && tokens[i].Column == location.Column)
-                return i;
-        return -1;
-    }
+    private static (string Output, int Applied) Apply(string source, IReadOnlyList<TextChange> insertions) =>
+        insertions.Count == 0 ? (source, 0) : (TextChange.Apply(source, insertions), insertions.Count);
 }

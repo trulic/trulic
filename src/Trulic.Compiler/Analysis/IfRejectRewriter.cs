@@ -16,10 +16,8 @@ public static class IfRejectRewriter
         public bool Changed => Output is not null && Applied > 0;
     }
 
-    public sealed record SourceEdit(int StartLine, int StartColumn, int EndLine, int EndColumn, string NewText);
-
     public sealed record EditResult(
-        IReadOnlyList<SourceEdit>? Edits,
+        IReadOnlyList<TextChange>? Edits,
         int Applied,
         IReadOnlyList<Diagnostic> Diagnostics,
         bool WholeDocument)
@@ -44,7 +42,7 @@ public static class IfRejectRewriter
         if (plan.Applied == 0)
             return new RewriteResult(source, 0, Array.Empty<Diagnostic>());
 
-        return new RewriteResult(ApplyEdits(source, plan.Edits), plan.Applied, plan.Diagnostics);
+        return new RewriteResult(TextChange.Apply(source, plan.Edits), plan.Applied, plan.Diagnostics);
     }
 
     public static EditResult PlanEdits(string source, FormattingOptions? options = null, int? onlyGuardLine = null, IReadOnlyList<ModuleDecl>? scopeModules = null)
@@ -69,11 +67,11 @@ public static class IfRejectRewriter
         string source, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options, SyntaxTree? tree = null)
     {
         if (rewrites.Count == 0)
-            return new EditResult(Array.Empty<SourceEdit>(), 0, Array.Empty<Diagnostic>(), false);
+            return new EditResult(Array.Empty<TextChange>(), 0, Array.Empty<Diagnostic>(), false);
         tree ??= SyntaxTree.Parse(source);
 
         // Preferred path: surgical, comment-safe minimal edits.
-        if (TryPlanMinimal(source, tree, rewrites, options, out var edits))
+        if (TryPlanMinimal(tree, rewrites, options, out var edits))
             return new EditResult(edits, rewrites.Count, Array.Empty<Diagnostic>(), false);
 
         return PlanReformat(source, tree, rewrites, options);
@@ -87,15 +85,14 @@ public static class IfRejectRewriter
     private static EditResult PlanReformat(
         string source, SyntaxTree tree, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options)
     {
-        var statements = tree.Root.DescendantNodes().Where(n => n.Parent?.Kind == SyntaxKind.Block).ToList();
-        var newline = DetectNewline(source);
-        var textEdits = new List<(int Start, int End, string Text)>();
+        var newline = tree.Lines.LineBreak;
+        var textEdits = new List<TextChange>();
         foreach (var group in GroupByFunction(rewrites))
         {
             SyntaxNode? function = null;
             foreach (var removed in group.Rewrites.SelectMany(r => r.StatementsToRemove).Distinct())
             {
-                if (statements.FirstOrDefault(s => s.Location == removed.Location) is not { } statement)
+                if (StatementNode(tree, removed) is not { } statement)
                     return new EditResult(null, 0, Array.Empty<Diagnostic>(), false);
                 if (CommentInside(statement) is { } comment)
                     return new EditResult(null, 0, new[]
@@ -106,32 +103,29 @@ public static class IfRejectRewriter
                             DiagnosticSeverity.Error,
                             tree.GetLocation(comment.Position)),
                     }, false);
-                textEdits.Add((statement.Span.Start, statement.Span.End, string.Empty));
-                function ??= Ancestor(statement, SyntaxKind.FunctionDeclaration);
+                textEdits.Add(new TextChange(statement.Span, string.Empty));
+                function ??= statement.FirstAncestor(SyntaxKind.FunctionDeclaration);
             }
             if (function is null || CheckAnchor(function) is not { } anchor)
                 return new EditResult(null, 0, Array.Empty<Diagnostic>(), false);
             var checks = string.Concat(group.Rewrites.Select(r => newline + RenderCheckLine(r.NewCheck, options)));
             // A clause after the anchor on the same line goes to the next line.
-            var next = tree.Root.DescendantTokens().First(t => t.Span.Start >= anchor.Span.End);
-            if (next.Kind is not (TokenKind.Newline or TokenKind.Eof))
+            if (!SyntaxEdits.EndsLine(anchor))
                 checks += newline;
-            textEdits.Add((anchor.FullSpan.End, anchor.FullSpan.End, checks));
+            textEdits.Add(TextChange.Insert(anchor.FullSpan.End, checks));
         }
 
-        var edited = new System.Text.StringBuilder(source);
-        foreach (var (start, end, text) in textEdits.OrderByDescending(e => e.Start).ThenByDescending(e => e.End))
-        {
-            edited.Remove(start, end - start);
-            edited.Insert(start, text);
-        }
-        var formatted = Formatter.Format(edited.ToString(), options);
+        var formatted = Formatter.Format(TextChange.Apply(source, textEdits), options);
         if (formatted.Output is null)
             return new EditResult(null, 0, formatted.Diagnostics, false); // comment-drop guard
 
-        var whole = new SourceEdit(1, 1, LineCount(source) + 1, 1, formatted.Output);
+        var whole = new TextChange(new SourceSpan(0, source.Length), formatted.Output);
         return new EditResult(new[] { whole }, rewrites.Count, formatted.Diagnostics, true);
     }
+
+    /// <summary>The statement node of a block that <paramref name="removed"/> was parsed from.</summary>
+    private static SyntaxNode? StatementNode(SyntaxTree tree, AstNode removed) =>
+        tree.FindNode(removed.Location) is { Parent.Kind: SyntaxKind.Block } statement ? statement : null;
 
     /// <summary>A comment between the first and the last token of <paramref name="node"/>, or null.</summary>
     private static SyntaxTrivia? CommentInside(SyntaxNode node)
@@ -144,14 +138,6 @@ public static class IfRejectRewriter
             if (trivia.FirstOrDefault(t => t.IsComment) is { } comment)
                 return comment;
         }
-        return null;
-    }
-
-    private static SyntaxNode? Ancestor(SyntaxNode node, SyntaxKind kind)
-    {
-        for (var current = node.Parent; current is not null; current = current.Parent)
-            if (current.Kind == kind)
-                return current;
         return null;
     }
 
@@ -170,119 +156,58 @@ public static class IfRejectRewriter
             .LastOrDefault(t => t.Kind != TokenKind.Newline);
     }
 
+    /// <summary>Removes the guard statements with their lines and adds each check on its own line after the
+    /// function's last check, or before its first verify block, forall block or body. False when a removed
+    /// line holds other code or a comment, or when no such line can take the checks.</summary>
     private static bool TryPlanMinimal(
-        string source, SyntaxTree tree, IReadOnlyList<PreconditionRewrite> rewrites,
-        FormattingOptions options, out IReadOnlyList<SourceEdit> edits)
+        SyntaxTree tree, IReadOnlyList<PreconditionRewrite> rewrites,
+        FormattingOptions options, out IReadOnlyList<TextChange> edits)
     {
-        edits = Array.Empty<SourceEdit>();
-        var lines = SplitLines(source);
-
-        var commentLines = new HashSet<int>();
-        foreach (var token in tree.Root.DescendantTokens())
-        {
-            foreach (var t in token.LeadingTrivia.Concat(token.TrailingTrivia))
-            {
-                if (!t.IsComment)
-                    continue;
-                var lastLine = tree.GetLocation(t.Span.End - 1).Line;
-                for (var line = tree.GetLocation(t.Position).Line; line <= lastLine; line++)
-                    commentLines.Add(line);
-            }
-        }
-
-        var planned = new List<SourceEdit>();
-
-        // Group by the function each rewrite targets (reference identity).
+        edits = Array.Empty<TextChange>();
+        var planned = new List<TextChange>();
         foreach (var group in GroupByFunction(rewrites))
         {
-            var func = group.Function;
-            var removed = group.Rewrites.SelectMany(r => r.StatementsToRemove).ToList();
-
-            if (removed.Count == 0)
+            var statements = new List<SyntaxNode>();
+            foreach (var removed in group.Rewrites.SelectMany(r => r.StatementsToRemove))
+            {
+                if (StatementNode(tree, removed) is not { } statement)
+                    return false;
+                statements.Add(statement);
+            }
+            if (statements.Count == 0
+                || SyntaxEdits.RemoveLines(statements) is not { } removal
+                || statements[0].FirstAncestor(SyntaxKind.FunctionDeclaration) is not { } function)
                 return false;
 
-            var spanStart = removed.Min(n => n.Location.Line);
-            var spanEnd = removed.Max(EndLine);
-
-            if (!IsCleanRemovalBlock(lines, commentLines, removed, spanStart, spanEnd))
-                return false;
-
-            if (!TryAnchorLine(func, lines, out var anchorLine))
-                return false;
-
-            var checkIndent = LeadingWhitespace(lines[spanStart - 1]);
-            var newline = DetectNewline(source);
             var rendered = group.Rewrites.Select(r => RenderCheckLine(r.NewCheck, options)).ToList();
-
             if (rendered.Any(c => c.Contains('\n')))
                 return false;
+            var indent = SyntaxEdits.Indentation(statements.OrderBy(s => s.Span.Start).First());
+            var newline = tree.Lines.LineBreak;
+            var text = string.Concat(rendered.Select((c, i) => (i == 0 ? "" : newline + indent) + c));
+            if (CheckInsertion(function, text, indent) is not { } insertion)
+                return false;
 
-            var insertText = string.Concat(rendered.Select(c => checkIndent + c + newline));
-
-            planned.Add(new SourceEdit(anchorLine, 1, anchorLine, 1, insertText));
-            // Delete the whole guard span, including the line break after it.
-            planned.Add(new SourceEdit(spanStart, 1, spanEnd + 1, 1, string.Empty));
+            planned.Add(insertion);
+            planned.Add(removal);
         }
 
         edits = planned;
         return true;
     }
 
-    private static bool IsCleanRemovalBlock(
-        string[] lines, HashSet<int> commentLines,
-        IReadOnlyList<AstNode> removed, int spanStart, int spanEnd)
+    /// <summary>The checks as new lines after the function's last check, or before its first verify block,
+    /// forall block or body when that starts a line after the return type.</summary>
+    private static TextChange? CheckInsertion(SyntaxNode function, string text, string indent)
     {
-        if (spanStart < 1 || spanEnd > lines.Length)
-            return false;
-
-        for (var line = spanStart; line <= spanEnd; line++)
-            if (commentLines.Contains(line))
-                return false;
-
-        // Every line in the span must be covered by a removed statement or be blank.
-        var covered = new bool[spanEnd - spanStart + 1];
-        foreach (var node in removed)
-            for (var line = node.Location.Line; line <= EndLine(node); line++)
-                if (line - spanStart >= 0 && line - spanStart < covered.Length)
-                    covered[line - spanStart] = true;
-
-        for (var line = spanStart; line <= spanEnd; line++)
-            if (!covered[line - spanStart] && lines[line - 1].Trim().Length != 0)
-                return false;
-
-        var first = removed.Where(n => n.Location.Line == spanStart).OrderBy(n => n.Location.Column).First();
-        var prefix = SafeSubstring(lines[spanStart - 1], 0, first.Location.Column - 1);
-        if (prefix.Trim().Length != 0)
-            return false;
-
-        var last = removed.OrderByDescending(EndLine).First();
-        var suffix = SafeSubstring(lines[EndLine(last) - 1], EndColumn(last) - 1, int.MaxValue).Trim();
-        return suffix.Length == 0 || suffix == ";";
-    }
-
-    private static bool TryAnchorLine(FunctionDecl func, string[] lines, out int anchorLine)
-    {
-        anchorLine = 0;
-
-        var candidates = new List<int>();
-        foreach (var v in func.VerifyBlocks) candidates.Add(v.Location.Line);
-        foreach (var p in func.ForallBlocks) candidates.Add(p.Location.Line);
-        if (func.Body is { } body) candidates.Add(body.Location.Line);
-        if (candidates.Count == 0)
-            return false;
-        var blockStart = candidates.Min();
-
-        if (func.Checks.Count > 0)
-        {
-            var lastCheck = func.Checks[func.Checks.Count - 1];
-            anchorLine = EndLine(lastCheck) + 1;
-            return anchorLine >= 1 && anchorLine <= blockStart;
-        }
-
-        anchorLine = blockStart;
-
-        var returnTypeEnd = EndLine(func.ReturnType);
-        return anchorLine > returnTypeEnd;
+        if (function.ChildNodes(SyntaxKind.CheckClause).LastOrDefault() is { } lastCheck)
+            return SyntaxEdits.InsertLineAfter(lastCheck, text, indent);
+        var first = function.ChildNodes().FirstOrDefault(n =>
+            n.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock or SyntaxKind.Block);
+        var returnType = function.ChildNodes(SyntaxKind.TypeReference).LastOrDefault();
+        return first is not null && (returnType is null || first.Location.Line > returnType.EndLocation.Line)
+            ? SyntaxEdits.InsertLineBefore(first, text, indent)
+            : null;
     }
 
     private static string RenderCheckLine(CheckClause check, FormattingOptions options) =>
@@ -306,71 +231,5 @@ public static class IfRejectRewriter
             }
         }
         return groups;
-    }
-
-    private static int EndLine(AstNode node) => node.End?.Line ?? node.Location.Line;
-    private static int EndColumn(AstNode node) => node.End?.Column ?? node.Location.Column;
-
-    private static string LeadingWhitespace(string line)
-    {
-        var i = 0;
-        while (i < line.Length && (line[i] == ' ' || line[i] == '\t'))
-            i++;
-        return line.Substring(0, i);
-    }
-
-    private static string SafeSubstring(string s, int start, int length)
-    {
-        if (start < 0) start = 0;
-        if (length <= 0 || start >= s.Length) return string.Empty;
-        var available = s.Length - start;
-        return s.Substring(start, Math.Min(length, available));
-    }
-
-    private static string[] SplitLines(string source) =>
-        source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-
-    private static int LineCount(string source) => SplitLines(source).Length;
-
-    private static string DetectNewline(string source) =>
-        source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-
-    private static string ApplyEdits(string source, IReadOnlyList<SourceEdit> edits)
-    {
-        var lineStarts = LineStartOffsets(source);
-        var ordered = edits
-            .Select(e => (
-                Start: Offset(lineStarts, source.Length, e.StartLine, e.StartColumn),
-                End: Offset(lineStarts, source.Length, e.EndLine, e.EndColumn),
-                e.NewText))
-            .OrderByDescending(e => e.Start)
-            .ThenByDescending(e => e.End)
-            .ToList();
-
-        var sb = new System.Text.StringBuilder(source);
-        foreach (var (start, end, newText) in ordered)
-        {
-            var clampedEnd = Math.Min(end, sb.Length);
-            sb.Remove(start, clampedEnd - start);
-            sb.Insert(start, newText);
-        }
-        return sb.ToString();
-    }
-
-    private static int[] LineStartOffsets(string source)
-    {
-        var starts = new List<int> { 0 };
-        for (var i = 0; i < source.Length; i++)
-            if (source[i] == '\n')
-                starts.Add(i + 1);
-        return starts.ToArray();
-    }
-
-    private static int Offset(int[] lineStarts, int sourceLength, int line, int column)
-    {
-        if (line > lineStarts.Length)
-            return sourceLength;
-        var offset = lineStarts[line - 1] + (column - 1);
-        return Math.Min(Math.Max(offset, 0), sourceLength);
     }
 }

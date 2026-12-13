@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
@@ -127,22 +127,17 @@ public static class ValueNameCaseRewriter
 
     private static RewriteResult Apply(string source, IEnumerable<(SourceLocation At, string From, string To)> edits)
     {
-        var lineStarts = SourceRewriteSupport.LineStarts(source);
-        var starts = new SortedDictionary<int, (string From, string To)>();
+        var tree = SyntaxTree.Parse(source);
+        var changes = new SortedDictionary<int, TextChange>();
         foreach (var (at, from, to) in edits)
         {
-            if (at.Line < 1 || at.Line > lineStarts.Count || at.Column < 1)
-                continue;
-            var start = lineStarts[at.Line - 1] + at.Column - 1;
-            if (SourceRewriteSupport.WordAt(source, start) is { } word && Syntax.TrulicIdentifier.Canonicalize(word) == from)
-                starts[start] = (word, to);
+            var offset = tree.GetOffset(at);
+            if (offset >= 0 && tree.FindToken(offset) is { } token && token.Span.Start == offset
+                && Syntax.TrulicIdentifier.Canonicalize(token.Text) == from)
+                changes[offset] = SyntaxEdits.Replace(token, to);
         }
-        if (starts.Count == 0)
-            return new RewriteResult(source, 0);
-
-        var builder = new StringBuilder(source);
-        foreach (var edit in starts.Reverse())
-            builder.Remove(edit.Key, edit.Value.From.Length).Insert(edit.Key, edit.Value.To);
-        return new RewriteResult(builder.ToString(), starts.Count);
+        return changes.Count == 0
+            ? new RewriteResult(source, 0)
+            : new RewriteResult(TextChange.Apply(source, changes.Values), changes.Count);
     }
 }

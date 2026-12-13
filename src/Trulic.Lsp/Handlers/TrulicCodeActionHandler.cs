@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
@@ -316,24 +317,17 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (wanted.Count == 0) yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
+        LineMap? lines = null;
         foreach (var group in wanted)
         {
             var import = group.Key;
             var insertions = MissingImportRewriter.Plan(source, [import]);
             if (insertions.Count == 0) continue;
-            var joinsAList = !insertions[0].Text.Contains("import ", StringComparison.Ordinal);
+            var joinsAList = !insertions[0].NewText.Contains("import ", StringComparison.Ordinal);
             yield return QuickFix(uri,
                 joinsAList ? $"Add `{import.Name}` to the import of `{import.Module}`" : $"Add `import {import.Module} {{ {import.Name} }}`",
                 group.Select(d => d.Diagnostic),
-                insertions.Select(insertion =>
-                {
-                    var (line, character) = LspPositionConverter.ToLsp(insertion.Line, insertion.Column);
-                    return new TextEdit
-                    {
-                        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
-                        NewText = insertion.Text,
-                    };
-                }).ToList(),
+                insertions.Select(insertion => LspTextEdits.From(lines ??= new LineMap(source), insertion)).ToList(),
                 isPreferred: true);
         }
     }
@@ -346,6 +340,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         var plans = ForallBindingRewriter.Plans(source, _workspace.GetAllModules()).Plans;
+        LineMap? lines = null;
         foreach (var plan in plans)
         {
             var matching = diagnostics.Where(d =>
@@ -356,11 +351,10 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 return plan.ReadLocations.Contains(new SourceLocation(at.Line, at.Column));
             }).ToList();
             if (matching.Count == 0) continue;
-            var (line, character) = LspPositionConverter.ToLsp(plan.InsertAt.Line, plan.InsertAt.Column);
             yield return QuickFix(uri,
                 plan.Names.Count == 1 ? $"Add '{plan.Names[0]}' to the forall bindings" : "Add missing parameters to the forall bindings",
                 matching,
-                [new TextEdit { Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character), NewText = plan.Text }],
+                [LspTextEdits.From(lines ??= new LineMap(source), plan.Change)],
                 isPreferred: true);
         }
     }

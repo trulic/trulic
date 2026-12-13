@@ -85,18 +85,10 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         if (!plan.Changed)
             return;
 
-        var docLines = source.ReplaceLineEndings("\n").Split('\n');
-        var lineCount = docLines.Length;
-
-        var textEdits = plan.Edits.Select(e =>
-        {
-            var range = plan.WholeDocument
-                ? WholeDocumentRange(source)
-                : new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                    ClampToDocument(e.StartLine, e.StartColumn, docLines, lineCount),
-                    ClampToDocument(e.EndLine, e.EndColumn, docLines, lineCount));
-            return new TextEdit { Range = range, NewText = e.NewText };
-        }).ToArray();
+        var lines = new Trulic.Compiler.Syntax.Tree.LineMap(source);
+        var textEdits = plan.Edits.Select(e => plan.WholeDocument
+            ? new TextEdit { Range = WholeDocumentRange(source), NewText = e.NewText }
+            : LspTextEdits.From(lines, e)).ToArray();
 
         await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
         {
@@ -116,28 +108,8 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private static Position ToLspPosition(int line, int column)
-    {
-        var (lspLine, lspChar) = LspPositionConverter.ToLsp(line, column);
-        return new Position(lspLine, lspChar);
-    }
-
-    private static Position ClampToDocument(int line, int column, string[] docLines, int lineCount)
-    {
-        if (line > lineCount)
-            return new Position(lineCount - 1, docLines[lineCount - 1].Length);
-        return ToLspPosition(line, column);
-    }
-
-    internal static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range WholeDocumentRange(string source)
-    {
-        var normalized = source.Replace("\r\n", "\n").Replace('\r', '\n');
-        var lines = normalized.Split('\n');
-        var lastLine = lines.Length - 1;
-        return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-            new Position(0, 0),
-            new Position(lastLine, lines[lastLine].Length));
-    }
+    internal static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range WholeDocumentRange(string source) =>
+        LspTextEdits.RangeOf(new Trulic.Compiler.Syntax.Tree.LineMap(source), new Trulic.Compiler.Syntax.Tree.SourceSpan(0, source.Length));
 
     private async Task HandleExtractTypeAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
     {

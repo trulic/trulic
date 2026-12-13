@@ -36,39 +36,6 @@ internal static class SourceRewriteSupport
         return (indexOf, shared);
     }
 
-    internal static List<int> LineStarts(string source)
-    {
-        var lineStarts = new List<int> { 0 };
-        for (var i = 0; i < source.Length; i++)
-            if (source[i] == '\n')
-                lineStarts.Add(i + 1);
-        return lineStarts;
-    }
-
-    internal static int OffsetOf(string source, SourceLocation location)
-    {
-        if (location.Line < 1 || location.Column < 1) return -1;
-        var line = 1;
-        var offset = 0;
-        while (line < location.Line && offset < source.Length)
-        {
-            if (source[offset++] == '\n') line++;
-        }
-        var result = offset + location.Column - 1;
-        return line == location.Line && result <= source.Length ? result : -1;
-    }
-
-    internal static string? WordAt(string source, int start)
-    {
-        if (start < 0 || start >= source.Length || !TrulicIdentifier.IsContinue(source[start])
-            || (start > 0 && TrulicIdentifier.IsContinue(source[start - 1])))
-            return null;
-        var end = start;
-        while (end < source.Length && TrulicIdentifier.IsContinue(source[end]))
-            end++;
-        return source.Substring(start, end - start);
-    }
-
     internal static (List<string> Current, int[] Applied) IterateToFixpoint(
         IReadOnlyList<string> sources,
         Func<IReadOnlyList<string>, IReadOnlyList<(string Output, int Applied)>> pass)
