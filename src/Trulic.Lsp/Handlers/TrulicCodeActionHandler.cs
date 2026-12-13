@@ -570,6 +570,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         var currentHash = CurrentDeadOutcomeHashes(uri);
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UnreachableOutcome) continue;
@@ -587,7 +588,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (currentHash(report.TargetFunction) != report.LogicHash)
                 continue;
             var current = finding with { Function = function };
-            if (Trulic.Verification.DeadOutcomeRemoval.Plan(source, current) is not { } removal) continue;
+            tree ??= SyntaxTree.Parse(source);
+            if (Trulic.Verification.DeadOutcomeRemoval.Plan(tree, current) is not { } removal) continue;
             var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);
             var others = TrulicLanguageServer.CollectWorkspaceModules(_workspace)
                 .Select(m => m.Module)
@@ -651,6 +653,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (source is null) yield break;
         var version = _workspace.GetDocumentVersion(uri);
         var currentHash = CurrentDeadOutcomeHashes(uri);
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UntakenOutcome) continue;
@@ -660,7 +663,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     ? Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, name[6..])
                     : $"{module.Name}.{name}") != hash)
                 continue;
-            if (PlanSuggestedRowEdit(source, module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
+            tree ??= SyntaxTree.Parse(source);
+            if (PlanSuggestedRowEdit(tree, module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
             yield return VersionedQuickFix(uri, version,
                 $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
@@ -669,15 +673,18 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
-    internal static TextEdit? PlanSuggestedRowEdit(string source, ModuleDecl module, string name, string row,
+    /// <summary>The edit that adds <paramref name="row"/> to <paramref name="name"/>, planned on
+    /// <paramref name="tree"/>, the parsed text of the document that <paramref name="module"/> comes
+    /// from.</summary>
+    internal static TextEdit? PlanSuggestedRowEdit(SyntaxTree tree, ModuleDecl module, string name, string row,
         Trulic.Compiler.Formatting.FormattingOptions? formatting)
     {
-        if (Trulic.Verification.RowSuggestion.PlanOne(source, module, name, [row], formatting)
+        if (Trulic.Verification.RowSuggestion.PlanOne(tree, module, name, [row], formatting)
             is not var (planned, insertion, formatted))
             return null;
         if (!formatted)
             // Plan writes the source's own line break.
-            return LspTextEdits.From(new LineMap(source), insertion);
+            return LspTextEdits.From(tree.Lines, insertion);
 
         static AstNode Owner(ModuleDecl m, string n) => m.Declarations.Single(declaration => declaration switch {
             FunctionDecl function => function.Name == n,
@@ -702,7 +709,6 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (parsed is null || BlockSpan(updatedTree, Blocks(Owner(parsed, name))[0]) is not { } written)
             return null;
         var blockText = updated.Substring(written.Start, written.Length);
-        var tree = SyntaxTree.Parse(source);
         var newline = tree.Lines.LineBreak;
         SourceSpan? replaced = originalBlock is not null
             ? BlockSpan(tree, originalBlock)
@@ -725,6 +731,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         var placed = MutationStatus.Survivors(_workspace, uri);
+        SyntaxTree? tree = null;
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.IndistinguishableMutationVariant) continue;
@@ -746,9 +753,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (function is null && alias is null) continue;
             TextEdit textEdit;
             string ownerName;
+            tree ??= SyntaxTree.Parse(source);
             if (function is not null)
             {
-                var tree = SyntaxTree.Parse(source);
                 if (VerifyRowInsertion.For(tree, function, row) is not { } edit) continue;
                 textEdit = LspTextEdits.From(tree.Lines, edit);
                 ownerName = function.Name;
@@ -756,7 +763,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             else
             {
                 ownerName = alias!.Name;
-                if (PlanSuggestedRowEdit(source, module, "check:" + ownerName, row,
+                if (PlanSuggestedRowEdit(tree, module, "check:" + ownerName, row,
                     _workspace.ProjectConfig?.Formatting) is not { } aliasEdit) continue;
                 textEdit = aliasEdit;
             }

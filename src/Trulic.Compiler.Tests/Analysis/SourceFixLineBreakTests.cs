@@ -65,6 +65,21 @@ public class SourceFixLineBreakTests
     }
 
     [Theory]
+    [InlineData("module R.E // the uses\n", "module R.E // the uses\n\nimport R.C { Line }\n")]
+    [InlineData("module R.E\nimport R.D // the old one\n", "module R.E\nimport R.D // the old one\nimport R.C { Line }\n")]
+    public void A_new_import_line_leaves_the_comment_on_the_line_above(string head, string expected)
+    {
+        const string declaring = "module R.C\n\nshape Line {\n  Price: Decimal\n}\n";
+        const string other = "module R.D\n\nshape Unused {\n  Count: Integer\n}\n";
+        const string body = "\npure Uses(l: Line): Decimal\n{\n  return l.Price;\n}\n";
+
+        var result = MissingImportRewriter.Rewrite([declaring, other, head + body]);
+
+        Assert.Equal(1, result[2].Applied);
+        Assert.Equal(expected + body, result[2].Output);
+    }
+
+    [Theory]
     [MemberData(nameof(LineBreaks))]
     public void A_pascal_case_value_is_renamed_where_it_is_written(string lineBreak)
     {

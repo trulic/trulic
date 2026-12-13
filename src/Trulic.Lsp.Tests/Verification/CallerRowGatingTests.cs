@@ -195,7 +195,7 @@ public class CallerRowGatingTests
         Assert.Equal("TRULIC3022", dead.Code);
         Assert.Equal(name + ": check leaf (line 10) is never false: the condition on line 10 leaves no input that makes it false. Remove it.", dead.Message);
         Assert.Empty(coordinator.ExtraDiagnosticsForFile("dead.trulic"));
-        Assert.Null(Trulic.Verification.DeadOutcomeRemoval.Plan(source,
+        Assert.Null(Trulic.Verification.DeadOutcomeRemoval.Plan(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source),
             Assert.Single(coordinator.DeadOutcomeFindingsForFile("dead.trulic"))));
 
         await coordinator.OnDocumentChangedAsync("dead.trulic", Parse("\n" + source));

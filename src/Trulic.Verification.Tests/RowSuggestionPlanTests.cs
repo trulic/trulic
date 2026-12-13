@@ -43,10 +43,27 @@ public class RowSuggestionPlanTests
         Assert.Contains(Row, updated, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void EachFunctionOfAModule_IsPlannedOnOneTree()
+    {
+        // The planner takes the parsed source, so a batch parses the module once, not once for each function.
+        var source = "module M\n" + string.Concat(Enumerable.Range(0, 50).Select(i =>
+            $"pure F{i}(n: Integer): Integer\n  verify \"f{i}\" {{\n    (1) == 1\n  }}\n{{ return n; }}\n"));
+        var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+
+        var insertions = module!.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>()
+            .Select(function => RowSuggestion.Plan(tree, function, [Row])!.Value)
+            .ToList();
+
+        var updated = Trulic.Compiler.Syntax.Tree.TextChange.Apply(source, insertions);
+        Assert.Empty(TrulicParser.TryParse(updated).Diagnostics);
+        Assert.Equal(50, CountOf(updated, "    " + Row + "\n  }"));
+    }
+
     private static string Planned(string source)
     {
         var module = TrulicParser.TryParse(source).Module!;
-        var plan = RowSuggestion.PlanOne(source, module, "F", [Row]);
+        var plan = RowSuggestion.PlanOne(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, "F", [Row]);
         Assert.NotNull(plan);
         var updated = RowSuggestion.Apply(plan.Value.Source, plan.Value.Insertion);
         Assert.Empty(TrulicParser.TryParse(updated).Diagnostics);

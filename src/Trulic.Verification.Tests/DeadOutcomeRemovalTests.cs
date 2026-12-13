@@ -231,7 +231,7 @@ public sealed class DeadOutcomeRemovalTests
             """.ReplaceLineEndings("\n");
         var finding = Assert.Single(DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings);
 
-        var removal = DeadOutcomeRemoval.Plan(source, finding);
+        var removal = DeadOutcomeRemoval.Plan(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), finding);
 
         Assert.NotNull(removal);
         Assert.Equal((12, 9, 17, 10, "let m = n * 2;\n        return m - n;"),
@@ -272,7 +272,7 @@ public sealed class DeadOutcomeRemovalTests
             """.ReplaceLineEndings(lineBreak);
         var finding = Assert.Single(DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings);
 
-        var output = DeadOutcomeRemoval.Apply(source, DeadOutcomeRemoval.Plan(source, finding)!);
+        var output = DeadOutcomeRemoval.Apply(source, DeadOutcomeRemoval.Plan(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), finding)!);
 
         Assert.Equal("""
             module Test.Dead

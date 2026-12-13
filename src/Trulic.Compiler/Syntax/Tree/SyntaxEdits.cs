@@ -1,8 +1,9 @@
 namespace Trulic.Compiler.Syntax.Tree;
 
 /// <summary>The <see cref="TextChange"/> shapes that a code fix makes from the tree. A fix locates the text it
-/// changes through the tree, not through a line split or a token scan. A comment is trivia: a helper that
-/// removes text keeps each comment in it, or refuses and returns null.</summary>
+/// changes through the tree, not through a line split or a token scan. A helper that removes text keeps
+/// each comment in it, or refuses and returns null. A doc comment is a comment here too, also when it is
+/// part of the declaration that the helper removes.</summary>
 public static class SyntaxEdits
 {
     public static TextChange Replace(SyntaxElement element, string text) => new(element.Span, text);
@@ -37,12 +38,12 @@ public static class SyntaxEdits
 
     /// <summary>Removes <paramref name="node"/>. When the node is alone on its lines, the change removes
     /// those lines (<see cref="RemoveLines"/>); otherwise it removes only the node's text. Refuses with null
-    /// when a comment is on a line the node spans, so the change never drops a comment or leaves one on
-    /// another construct's line.</summary>
+    /// when a comment or a doc comment is on a line the node spans, so the change never drops a comment or
+    /// leaves one on another construct's line.</summary>
     public static TextChange? Remove(SyntaxNode node)
     {
         var lines = node.Tree.Lines;
-        if (CommentIn(node.Tree, LineStart(node), lines.LineEnd(node.EndLocation.Line)) is not null)
+        if (HoldsComment(node.Tree, LineStart(node), lines.LineEnd(node.EndLocation.Line)))
             return null;
         return StartsLine(node) && EndsLine(node)
             ? RemoveLines([node])
@@ -51,7 +52,8 @@ public static class SyntaxEdits
 
     /// <summary>Removes the lines that hold <paramref name="nodes"/>: from the start of the first node's
     /// line through the line break after the last node. Blank lines between the nodes go too. Refuses with
-    /// null when these lines hold a token outside the nodes, other than a line break, or hold a comment.</summary>
+    /// null when these lines hold a token outside the nodes, other than a line break, or hold a comment or
+    /// a doc comment.</summary>
     public static TextChange? RemoveLines(IReadOnlyList<SyntaxNode> nodes)
     {
         if (nodes is null) throw new ArgumentNullException(nameof(nodes));
@@ -72,7 +74,7 @@ public static class SyntaxEdits
                 && !sorted.Any(n => n.Span.Start <= token.Span.Start && token.Span.End <= n.Span.End))
                 return null;
         }
-        if (CommentIn(tree, start, end) is not null)
+        if (HoldsComment(tree, start, end))
             return null;
         return new TextChange(new SourceSpan(start, end - start), "");
     }
@@ -86,8 +88,9 @@ public static class SyntaxEdits
             : null;
 
     /// <summary>Inserts <paramref name="text"/> as a new line after the line where <paramref name="anchor"/>
-    /// ends, after <paramref name="indentation"/> (by default the anchor's). A comment after the anchor stays
-    /// on the anchor's line. Null when a token comes after the anchor on its line.</summary>
+    /// ends, after <paramref name="indentation"/> (by default the anchor's). Each comment after the anchor
+    /// stays on the anchor's line, also at the end of the file. Null when a token comes after the anchor on
+    /// its line.</summary>
     public static TextChange? InsertLineAfter(SyntaxElement anchor, string text, string? indentation = null)
     {
         if (!EndsLine(anchor) || LastToken(anchor) is not { } last)
@@ -96,7 +99,20 @@ public static class SyntaxEdits
         var lineBreak = anchor.Tree.Lines.LineBreak;
         return last.NextToken() is { Kind: TokenKind.Newline } newline
             ? TextChange.Insert(newline.Span.End, indent + text + lineBreak)
-            : TextChange.Insert(last.FullSpan.End, lineBreak + indent + text);
+            : TextChange.Insert(LineEnd(anchor), lineBreak + indent + text);
+    }
+
+    /// <summary>The offset where the line that <paramref name="anchor"/> ends on stops: after the anchor
+    /// and each comment after it on this line, before the line break. Text inserted here with a leading
+    /// line break leaves each of these comments on the anchor's line.</summary>
+    public static int LineEnd(SyntaxElement anchor)
+    {
+        var last = LastToken(anchor) ?? throw new ArgumentException("The anchor has no token.", nameof(anchor));
+        // The line break, or with no line break the end-of-file token, can own comments after the anchor's
+        // own trailing trivia.
+        return last.NextToken() is { Kind: TokenKind.Newline or TokenKind.Eof } next
+            ? next.Span.Start
+            : last.FullSpan.End;
     }
 
     /// <summary>The first comment that overlaps <c>[start, end)</c>, or null.</summary>
@@ -110,6 +126,17 @@ public static class SyntaxEdits
                     return trivia;
         }
         return null;
+    }
+
+    /// <summary>True when a comment or a doc comment overlaps <c>[start, end)</c>.</summary>
+    private static bool HoldsComment(SyntaxTree tree, int start, int end)
+    {
+        if (CommentIn(tree, start, end) is not null)
+            return true;
+        for (SyntaxToken? token = tree.FindToken(start); token is not null && token.Position < end; token = token.NextToken())
+            if (token.Kind == TokenKind.DocComment && token.Span.Start < end && token.Span.End > start)
+                return true;
+        return false;
     }
 
     private static SyntaxToken? LastToken(SyntaxElement element) =>

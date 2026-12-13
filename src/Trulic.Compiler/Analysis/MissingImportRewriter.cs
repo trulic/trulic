@@ -58,9 +58,10 @@ public static class MissingImportRewriter
             : tree.Root.DescendantNodes().FirstOrDefault(n => n.Kind == SyntaxKind.ModuleHeader);
         if (lines.Count > 0 && after is not null)
         {
+            // The new lines go after a comment on the line of the header or the last import.
             var newline = tree.Lines.LineBreak;
-            insertions.Add(TextChange.Insert(after.Span.End,
-                (module.Imports.Count > 0 ? newline : newline + newline) + string.Join(newline, lines)));
+            var text = (module.Imports.Count > 0 ? "" : newline) + string.Join(newline, lines);
+            insertions.Add(TextChange.Insert(SyntaxEdits.LineEnd(after), newline + text));
         }
         return insertions;
     }

@@ -55,6 +55,7 @@ public static class DeadOutcomeRemoval
                 var index = group.Key;
                 if (index >= current.Count) continue;
                 ModuleDecl? module = null;
+                SyntaxTree? tree = null;
                 foreach (var finding in group
                     .OrderByDescending(f => f.Key.Line)
                     .ThenByDescending(f => f.Key.Column)
@@ -65,7 +66,8 @@ public static class DeadOutcomeRemoval
                         : CheckOwners.Functions(module)
                             .FirstOrDefault(f => string.Equals(CheckOwners.Target(module, f), CheckOwners.Target(baseline.Analysis.Modules[index], finding.Function), StringComparison.Ordinal));
                     if (function is null) continue;
-                    if (Plan(current[index], finding with { Function = function }) is not { } edit)
+                    tree ??= SyntaxTree.Parse(current[index]);
+                    if (Plan(tree, finding with { Function = function }) is not { } edit)
                         continue;
                     var output = Apply(current[index], edit);
                     if (output.Length >= current[index].Length || !refused.Add((index, output))) continue;
@@ -75,6 +77,7 @@ public static class DeadOutcomeRemoval
                         || after.Errors > 0)
                         continue;
                     current[index] = output;
+                    tree = null;
                     module = after.Analysis.Modules[index];
                     applied[index]++;
                     changed = true;
@@ -141,16 +144,18 @@ public static class DeadOutcomeRemoval
 
     public sealed record Removal(SourceLocation Start, SourceLocation End, string Text);
 
-    public static Removal? Plan(string source, DeadOutcomeRule.Finding finding)
+    /// <summary>The removal of the dead outcome of <paramref name="finding"/>, planned on
+    /// <paramref name="tree"/>, the parsed source of the finding's function. A caller parses each source
+    /// version once and plans each of its findings on the same tree.</summary>
+    public static Removal? Plan(SyntaxTree tree, DeadOutcomeRule.Finding finding)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(finding);
         if (finding.IsTransitionOwner) return null;
         var fn = finding.Function;
         var key = finding.Key;
         var sites = DecisionSites.Of(fn);
         var at = new SourceLocation(key.Line, key.Column);
-        var tree = SyntaxTree.Parse(source);
         switch (key.Kind)
         {
             case BranchSiteKind.Check when sites.Checks.TryGetValue(at, out var check):

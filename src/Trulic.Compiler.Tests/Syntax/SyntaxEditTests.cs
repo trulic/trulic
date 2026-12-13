@@ -129,8 +129,17 @@ public class SyntaxEditTests
 
         var node = tree.FindCoveringNode(new SourceSpan(start, tree.GetOffset(condition.End!) - start));
 
-        Assert.Equal("(a) && b", node.ToString());
-        Assert.Equal(SyntaxKind.Module, tree.FindCoveringNode(new SourceSpan(0, source.Length)).Kind);
+        Assert.Equal("(a) && b", node!.ToString());
+        Assert.Equal(SyntaxKind.Module, tree.FindCoveringNode(new SourceSpan(0, source.Length))!.Kind);
+    }
+
+    [Fact]
+    public void No_covering_node_when_the_request_is_outside_every_node()
+    {
+        var tree = SyntaxTree.Parse("  module M");
+
+        Assert.Null(tree.FindCoveringNode(new SourceSpan(0, 1)));
+        Assert.Equal(SyntaxKind.ModuleHeader, tree.FindCoveringNode(new SourceSpan(2, 3))!.Kind);
     }
 
     [Theory]
@@ -164,6 +173,17 @@ public class SyntaxEditTests
 
         Assert.Null(SyntaxEdits.Remove(Statement(tree, "b")));
         Assert.Null(SyntaxEdits.RemoveLines([Statement(tree, "a"), Statement(tree, "b")]));
+    }
+
+    [Theory]
+    [MemberData(nameof(LineBreaks))]
+    public void A_removal_refuses_the_doc_comment_of_a_declaration(string lineBreak)
+    {
+        var tree = Parse("module M\n/// keep this\npure F(): Integer { return 1; }\n", lineBreak);
+        var declaration = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.FunctionDeclaration);
+
+        Assert.Null(SyntaxEdits.Remove(declaration));
+        Assert.Null(SyntaxEdits.RemoveLines([declaration]));
     }
 
     [Fact]
@@ -206,5 +226,17 @@ public class SyntaxEditTests
             edited);
         Assert.Null(SyntaxEdits.InsertLineBefore(check.FirstToken()!.NextToken()!, "x"));
         Assert.Null(SyntaxEdits.InsertLineAfter(check.FirstToken()!, "x"));
+    }
+
+    [Theory]
+    [InlineData("module M /* block\n*/ // keep", "module M /* block\n*/ // keep\nimport N")]
+    [InlineData("module M // keep", "module M // keep\nimport N")]
+    [InlineData("module M /* a */ /* b\n*/", "module M /* a */ /* b\n*/\nimport N")]
+    public void A_new_last_line_goes_after_each_comment_on_the_anchor_line(string source, string expected)
+    {
+        var tree = SyntaxTree.Parse(source);
+        var header = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.ModuleHeader);
+
+        Assert.Equal(expected, Edit(tree, SyntaxEdits.InsertLineAfter(header, "import N")));
     }
 }

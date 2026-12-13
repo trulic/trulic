@@ -123,17 +123,18 @@ public static class RowSuggestion
 
     /// <summary>The insertion that adds <paramref name="rows"/> to the first verify block of
     /// <paramref name="function"/>, or a new verify block with them; null when the block's <c>}</c>, or the
-    /// body's <c>{</c>, shares its line with code.</summary>
+    /// body's <c>{</c>, shares its line with code. <paramref name="tree"/> is the parsed source that
+    /// <paramref name="function"/> comes from: a caller parses each source version once and plans each of its
+    /// functions on the same tree.</summary>
     public static TextChange? Plan(
-        string source, AstNode function, IReadOnlyList<string> rows,
+        SyntaxTree tree, AstNode function, IReadOnlyList<string> rows,
         Compiler.Formatting.FormattingOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.Count == 0) return null;
         var unit = (options ?? Compiler.Formatting.FormattingOptions.Default).IndentUnit;
-        var tree = SyntaxTree.Parse(source);
         var nl = tree.Lines.LineBreak;
         if (BlocksOf(function) is { Count: > 0 } blocks && blocks[0] is var block)
         {
@@ -170,29 +171,33 @@ public static class RowSuggestion
                 + $"{outer}{unit}}}{nl}");
     }
 
+    /// <summary>The insertion for <paramref name="rows"/> in <paramref name="function"/>, planned on
+    /// <paramref name="tree"/>, the parsed source of <paramref name="module"/>. When the source cannot take
+    /// the rows as written, the plan is on a formatted copy: <c>Source</c> is the text the insertion applies
+    /// to.</summary>
     public static (string Source, TextChange Insertion, bool Formatted)? PlanOne(
-        string source, ModuleDecl module, string function, IReadOnlyList<string> rows,
+        SyntaxTree tree, ModuleDecl module, string function, IReadOnlyList<string> rows,
         Compiler.Formatting.FormattingOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(module);
         if (Only(module, function) is not { } fn) return null;
-        if (Plan(source, fn, rows, options) is { } insertion) return (source, insertion, false);
+        if (Plan(tree, fn, rows, options) is { } insertion) return (tree.Text, insertion, false);
         // The caller keeps the text outside the verify block: with a block, format only the block.
-        if ((BlocksOf(fn) is { Count: > 0 } blocks ? WithFormattedBlock(source, blocks[0], options)
-                : Compiler.Formatting.Formatter.Format(source, options).Output) is { } formatted
-            && TrulicParser.TryParse(formatted).Module is { } reformatted
+        if ((BlocksOf(fn) is { Count: > 0 } blocks ? WithFormattedBlock(tree, blocks[0], options)
+                : Compiler.Formatting.Formatter.Format(tree, options).Output) is { } formatted
+            && TrulicParser.TryParseWithTree(formatted) is ({ } reformatted, _, var formattedTree)
             && Only(reformatted, function) is { } again
-            && Plan(formatted, again, rows, options) is { } planned)
+            && Plan(formattedTree, again, rows, options) is { } planned)
             return (formatted, planned, true);
         return null;
     }
 
-    /// <summary><paramref name="source"/> with the text of <paramref name="block"/>, from its <c>verify</c>
+    /// <summary>The text of <paramref name="tree"/> with the text of <paramref name="block"/>, from its <c>verify</c>
     /// keyword on, formatted; null when the formatter cannot write the block with each of its comments.</summary>
-    private static string? WithFormattedBlock(string source, VerifyBlock block, Compiler.Formatting.FormattingOptions? options)
+    private static string? WithFormattedBlock(SyntaxTree tree, VerifyBlock block, Compiler.Formatting.FormattingOptions? options)
     {
-        var tree = SyntaxTree.Parse(source);
+        var source = tree.Text;
         var node = tree.FindNode(block.Location, kind: SyntaxKind.VerifyBlock);
         if (node is null || Compiler.Formatting.Formatter.FormatVerifyBlock(tree, node, options, tree.Lines.LineBreak) is not { } text)
             return null;
@@ -241,12 +246,14 @@ public static class RowSuggestion
         var unchanged = sources.Select(source => new RewriteResult(source, 0)).ToList();
         if (!Inserts(config)) return unchanged;
         var parsed = new List<ParsedSource>();
+        var trees = new List<SyntaxTree>();
         for (var i = 0; i < sources.Count; i++)
         {
-            var (module, diagnostics) = TrulicParser.TryParse(sources[i]);
+            var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(sources[i]);
             if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 return unchanged;
             parsed.Add(new ParsedSource(paths?[i] ?? $"source{i}.trulic", module, diagnostics));
+            trees.Add(tree);
         }
         var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken, projects: projects);
         if (run.Diagnostics.Any(d => d.Code != DiagnosticCodes.UntakenOutcome
@@ -269,12 +276,12 @@ public static class RowSuggestion
                 .ToList();
             if (byFunction.Count == 0) continue;
             var output = sources[i];
-            var insertions = Plans(output, parsed[i].Module!, byFunction, options);
+            var insertions = Plans(trees[i], parsed[i].Module!, byFunction, options);
             if (insertions.Count < byFunction.Count
-                && Compiler.Formatting.Formatter.Format(output, options).Output is { } formatted
-                && TrulicParser.TryParse(formatted).Module is { } reformatted)
+                && Compiler.Formatting.Formatter.Format(trees[i], options).Output is { } formatted
+                && TrulicParser.TryParseWithTree(formatted) is ({ } reformatted, _, var formattedTree))
             {
-                var again = Plans(formatted, reformatted, byFunction, options);
+                var again = Plans(formattedTree, reformatted, byFunction, options);
                 if (again.Count > insertions.Count)
                     (output, insertions) = (formatted, again);
             }
@@ -285,14 +292,14 @@ public static class RowSuggestion
     }
 
     private static List<TextChange> Plans(
-        string source, ModuleDecl module,
+        SyntaxTree tree, ModuleDecl module,
         IReadOnlyList<(string Function, IReadOnlyList<string> Rows)> byFunction,
         Compiler.Formatting.FormattingOptions options)
     {
         var insertions = new List<TextChange>();
         foreach (var (function, rows) in byFunction)
         {
-            if (Only(module, function) is { } owner && Plan(source, owner, rows, options) is { } insertion)
+            if (Only(module, function) is { } owner && Plan(tree, owner, rows, options) is { } insertion)
                 insertions.Add(insertion);
         }
         return insertions;

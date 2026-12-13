@@ -123,13 +123,15 @@ public sealed class SyntaxTree
         return found;
     }
 
-    /// <summary>The innermost node whose <see cref="SyntaxElement.Span"/> holds <paramref name="span"/>.</summary>
-    public SyntaxNode FindCoveringNode(SourceSpan span)
+    /// <summary>The innermost node whose <see cref="SyntaxElement.Span"/> holds <paramref name="span"/>.
+    /// A node's span excludes its trivia. Null when no node's span holds <paramref name="span"/>, for example
+    /// when the span starts in the whitespace before the first token.</summary>
+    public SyntaxNode? FindCoveringNode(SourceSpan span)
     {
-        var node = FindToken(span.Start).Parent ?? Root;
-        while (node.Parent is not null && (node.Span.Start > span.Start || node.Span.End < span.End))
-            node = node.Parent;
-        return node;
+        for (SyntaxNode? node = FindToken(span.Start).Parent ?? Root; node is not null; node = node.Parent)
+            if (node.Span.Start <= span.Start && span.End <= node.Span.End)
+                return node;
+        return null;
     }
 
     internal SyntaxToken[] Tokens =>_tokens ??= Root.DescendantTokens().ToArray();

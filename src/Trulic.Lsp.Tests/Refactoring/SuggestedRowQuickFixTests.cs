@@ -547,7 +547,7 @@ public class SuggestedRowQuickFixTests
         const string source = "module M\r\npure F(n: Integer): Integer\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n{ return n; }\r\n";
         var module = Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Module!;
 
-        var edit = TrulicCodeActionHandler.PlanSuggestedRowEdit(source, module, "F", "(2) == ___", null);
+        var edit = TrulicCodeActionHandler.PlanSuggestedRowEdit(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, "F", "(2) == ___", null);
 
         Assert.NotNull(edit);
         var updated = Apply(source, edit);
