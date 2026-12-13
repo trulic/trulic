@@ -52,11 +52,15 @@ public static class TrulicParser
     /// that recovery skips after a parse error go into an <see cref="SyntaxKind.Error"/> node. A recovery
     /// that skips no token leaves no node. Its parse diagnostic is in <see cref="SyntaxTree.Diagnostics"/>
     /// only when the source has no lexer error, because lexer errors replace parse diagnostics.</summary>
-    public static SyntaxTree ParseSyntaxTree(string source) => TryParseWithTree(source).Tree;
+    public static SyntaxTree ParseSyntaxTree(string source) => ParseWithTree(source, keepModule: false).Tree;
 
     /// <summary>The module of <paramref name="source"/>, as <see cref="TryParse"/>, and the lossless tree of
-    /// the same parse.</summary>
-    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) TryParseWithTree(string source)
+    /// the same parse. The tree keeps the module for <see cref="SyntaxTree.AstMap"/>.</summary>
+    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) TryParseWithTree(string source) =>
+        ParseWithTree(source, keepModule: true);
+
+    private static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) ParseWithTree(
+        string source, bool keepModule)
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
         var lexResult = Lexer.Tokenize(source);
@@ -64,8 +68,8 @@ public static class TrulicParser
         if (lexResult.Diagnostics.Count > 0)
             return (null, lexResult.Diagnostics, new SyntaxTree(source, green, lexResult.Diagnostics));
 
-        var hasErrors = diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
-        return (hasErrors ? null : module, diagnostics, new SyntaxTree(source, green, diagnostics));
+        var parsed = diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ? null : module;
+        return (parsed, diagnostics, new SyntaxTree(source, green, diagnostics) { Module = keepModule ? parsed : null });
     }
 
     public static AstNode ParseExpression(string source) =>

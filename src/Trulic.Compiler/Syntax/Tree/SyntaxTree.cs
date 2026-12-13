@@ -10,6 +10,7 @@ public sealed class SyntaxTree
 {
     private readonly int[] _lineStarts;
     private SyntaxNode? _root;
+    private AstSyntaxMap? _astMap;
 
     internal SyntaxTree(string text, GreenNode green, IReadOnlyList<Diagnostic> diagnostics)
     {
@@ -22,12 +23,40 @@ public sealed class SyntaxTree
     public string Text { get; }
 
     /// <summary>The <see cref="SyntaxKind.SourceFile"/> node.</summary>
-    public SyntaxNode Root => _root ??= new SyntaxNode(this, Green, parent: null, position: 0);
+    public SyntaxNode Root
+    {
+        get
+        {
+            if (Volatile.Read(ref _root) is { } root)
+                return root;
+            var created = new SyntaxNode(this, Green, parent: null, position: 0);
+            return Interlocked.CompareExchange(ref _root, created, null) ?? created;
+        }
+    }
 
     /// <summary>The lexer's and the parser's diagnostics for <see cref="Text"/>.</summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
 
     internal GreenNode Green { get; }
+
+    /// <summary>The module the same parse built, when it found no error and the caller asked for it
+    /// (<see cref="TrulicParser.TryParseWithTree"/>). The tree keeps the module alive.</summary>
+    internal ModuleDecl? Module { get; init; }
+
+    /// <summary>The link between <see cref="Module"/> and this tree, built on first use and published once;
+    /// null without a module.</summary>
+    internal AstSyntaxMap? AstMap
+    {
+        get
+        {
+            if (Module is not { } module)
+                return null;
+            if (Volatile.Read(ref _astMap) is { } map)
+                return map;
+            var built = AstSyntaxMap.Build(module, this);
+            return Interlocked.CompareExchange(ref _astMap, built, null) ?? built;
+        }
+    }
 
     public static SyntaxTree Parse(string text) => TrulicParser.ParseSyntaxTree(text);
 
