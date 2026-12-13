@@ -173,11 +173,14 @@ public static class DeadOutcomeRule
     private static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, BoundModule hir) =>
         hir.Owning(match).LiveArms(match);
 
-    /// <summary>The written logic and evidence locations of <paramref name="owner"/>'s declaration.</summary>
+    /// <summary>The logic and evidence locations of what the engine encodes for <paramref name="owner"/>
+    /// (<see cref="Smt.EncodedOwner"/>): a function as written, or a checked type's checks, inputs and verify
+    /// blocks. A doc comment or a <c>transitions</c> block of a checked type does not change it.</summary>
     public static ulong Fingerprint(CheckOwner owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        return LogicHasher.Combine(LogicHasher.NodeHash(owner.Declaration), EvidenceLocationFingerprint.Of(owner.Declaration));
+        var encoded = Smt.EncodedOwner.Of(owner);
+        return LogicHasher.Combine(LogicHasher.NodeHash(encoded), EvidenceLocationFingerprint.Of(encoded));
     }
 
     private static bool Exits(Block block, DecisionSites emitted, BoundModule hir) =>
