@@ -1,6 +1,8 @@
+using System.IO;
 using System.Threading;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
@@ -12,8 +14,16 @@ namespace Trulic.Lsp.Tests;
 /// every step of the request (find, plan, convert ranges) reads the version it started with. These tests change the
 /// document after the first read of a request, so a request that reads the workspace twice reads two versions.
 /// </summary>
-public sealed class RequestSnapshotTests
+public sealed class RequestSnapshotTests : IDisposable
 {
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-lsp-snapshot-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>Changes the document to <paramref name="next"/> once, after the first read of the workspace, as an
     /// edit that arrives while a request runs.</summary>
     private static void ChangeAfterFirstRead(TrulicWorkspace workspace, string uri, string next) =>
@@ -198,4 +208,68 @@ public sealed class RequestSnapshotTests
     private static string Describe(CodeAction action) =>
         action.Title + ": " + string.Join(" | ", Assert.Single(action.Edit!.Changes!).Value
             .Select(e => $"{e.Range.Start.Line}:{e.Range.Start.Character}-{e.Range.End.Line}:{e.Range.End.Character} {e.NewText}"));
+
+    private string Write(string relativePath, string content)
+    {
+        var full = Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, content);
+        return full;
+    }
+
+    [Fact]
+    public void Hover_OnAModuleTwoProjectsDeclare_ReadsTheModuleOfTheProjectTheRequestReferences()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, ".git"));
+        Write("trulic.json", """{ "projects": ["Alpha", "Beta", "Client"] }""");
+        Write("Alpha/trulic.json", "{}");
+        Write("Alpha/Shared.trulic", """
+            module Shared
+
+            union Status {
+              Open
+            }
+            """);
+        Write("Beta/trulic.json", "{}");
+        Write("Beta/Shared.trulic", """
+            module Shared
+
+            error RetryError {
+              GaveUp
+            }
+
+            union Status {
+              Open
+              Closed
+
+              transitions {
+                init Open
+                Close(attempts: Integer) {
+                  Open => Closed when attempts > 0
+                  otherwise rejects RetryError.GaveUp
+                }
+              }
+            }
+            """);
+        Write("Client/trulic.json", """{ "references": ["../Beta"] }""");
+        var client = Write("Client/Use.trulic", """
+            module Client.Use
+
+            import Shared
+
+            pure Keep(s: Status): Status
+            {
+              return s;
+            }
+            """);
+        var workspace = new TrulicWorkspace();
+        TrulicLanguageServer.OpenFolder(workspace, _root);
+        var uri = TrulicWorkspace.PathToUri(client);
+
+        // `Status` in `Keep`'s parameter, 1-based.
+        var hover = HoverProvider.GetHover(workspace, uri, 5, 15);
+
+        Assert.NotNull(hover);
+        Assert.Contains("- `Close(attempts: Integer): otherwise rejects RetryError.GaveUp`\n", hover.Markdown, StringComparison.Ordinal);
+    }
 }

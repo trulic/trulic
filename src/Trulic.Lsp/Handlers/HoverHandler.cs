@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Trulic.Compiler.Docs;
 using Trulic.Lsp.Refactoring;
@@ -25,26 +26,31 @@ public static class HoverProvider
         VerificationStateStore? states,
         LiveMutationCoordinator? liveMutation)
     {
-        var source = workspace.GetDocumentSource(uri);
-        var module = source is null ? null : ModuleSyntax.Of(source.Tree);
-        if (module is not null && IsOnModuleName(workspace, uri, module, line, column))
+        ArgumentNullException.ThrowIfNull(workspace);
+        // Every step reads this one snapshot: the symbol, its declaring module and its typed module come from one
+        // analysis of one version.
+        if (workspace.Snapshot(uri) is not { } snapshot)
+            return null;
+        var source = snapshot.Source;
+        var module = snapshot.Module;
+        if (module is not null && IsOnModuleName(snapshot, module, line, column))
             return new HoverResult(FormatModule(source!.Name, module).ReplaceLineEndings("\n"));
-        if (TemporalCallHover(workspace, uri, line, column) is { } timeCall)
+        if (TemporalCallHover(snapshot, line, column) is { } timeCall)
             return timeCall;
 
-        var result = SymbolFinder.FindSymbolAtPosition(workspace, uri, line, column);
+        var result = SymbolFinder.FindSymbolAtPosition(snapshot, line, column);
         if (result is null)
-            return AliasRejectionHover(workspace, uri, line, column)
-                ?? InferredTypeProvider.HoverAt(workspace, uri, line, column);
+            return AliasRejectionHover(workspace, snapshot, line, column)
+                ?? InferredTypeProvider.HoverAt(snapshot, line, column);
 
-        var sourceUri = source is not null && string.Equals(source.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
-            ? uri
-            : workspace.GetUriForModule(result.Symbol.ModuleName);
-        var bound = sourceUri is null ? null : workspace.ReadHir(sourceUri, static bound => bound);
-        var declaration = DeclaringView(workspace, result.Symbol);
-        var markdown = FormatSymbol(result.Symbol, declaration, bound);
+        // The module that declares the symbol, found by the identity of the declaration in the scope of the analysis
+        // that resolved it, so a module name that two projects declare names the one this document reads.
+        var declaring = snapshot.Declaring(result.Symbol);
+        var sourceUri = declaring?.Uri;
+        var declaration = DeclaringView(declaring, result.Symbol);
+        var markdown = FormatSymbol(result.Symbol, declaration, declaring?.Bound);
         if (markdown is null)
-            return InferredTypeProvider.HoverAt(workspace, uri, line, column);
+            return InferredTypeProvider.HoverAt(snapshot, line, column);
 
         if (result.Symbol.IsUnion && module is not null && IsOnFactGroupHead(module, line, column))
             markdown = AppendStatus(markdown,
@@ -82,16 +88,15 @@ public static class HoverProvider
         return new HoverResult(markdown.ReplaceLineEndings("\n"));
     }
 
-    private static HoverResult? TemporalCallHover(TrulicWorkspace workspace, string uri, int line, int column)
+    private static HoverResult? TemporalCallHover(DocumentSnapshot snapshot, int line, int column)
     {
-        var token = workspace.GetTokens(uri).FirstOrDefault(t => t.Line == line
+        var token = snapshot.Tokens.FirstOrDefault(t => t.Line == line
             && t.Column <= column && t.EndLine == line && column < t.EndColumn);
-        if (token is null || !TemporalMembers.CallNames.Contains(token.Value)) return null;
+        if (token is null || !TemporalMembers.CallNames.Contains(token.Value) || snapshot.Hir is not { } module) return null;
 
-        return workspace.ReadHir(uri, module =>
-            module.TemporalCallEndingAt(token.Value, new SourceLocation(token.EndLine, token.EndColumn)) is var (member, description)
-                ? new HoverResult($"```trulic\n{member.Receiver}{TemporalMembers.Spelling(member)}: {member.Result}\n```\n\n{description}")
-                : null);
+        return module.TemporalCallEndingAt(token.Value, new SourceLocation(token.EndLine, token.EndColumn)) is var (member, description)
+            ? new HoverResult($"```trulic\n{member.Receiver}{TemporalMembers.Spelling(member)}: {member.Result}\n```\n\n{description}")
+            : null;
     }
 
     private static bool IsOnFactGroupHead(ModuleSyntax module, int line, int column) =>
@@ -108,14 +113,14 @@ public static class HoverProvider
                 && column >= head.Location.Column
                 && column <= (head.End.Line == line ? head.End.Column : head.Location.Column + (head.Name?.Length ?? 0)));
 
-    private static HoverResult? AliasRejectionHover(TrulicWorkspace workspace, string uri, int line, int column)
+    private static HoverResult? AliasRejectionHover(TrulicWorkspace workspace, DocumentSnapshot snapshot, int line, int column)
     {
-        if (workspace.GetSymbolGraph().FindSymbolAt(uri, line, column) is not { Kind: SymbolKind.Variant } key)
+        if (workspace.GetSymbolGraph().FindSymbolAt(snapshot.Uri, line, column) is not { Kind: SymbolKind.Variant } key)
             return null;
-        // An alias's, a shape's or an entity's own rejection.
-        var owner = workspace.GetAllSources()
-            .Where(m => string.Equals(m.Name, key.Module, StringComparison.Ordinal))
-            .SelectMany(m => ModuleSyntax.Of(m.Tree)?.Declarations ?? [])
+        // An alias's, a shape's or an entity's own rejection, in the modules the document's analysis read.
+        var owner = (snapshot.Scope.Count > 0 ? snapshot.Scope : snapshot.Documents)
+            .Where(m => string.Equals(m.Source.Name, key.Module, StringComparison.Ordinal))
+            .SelectMany(m => ModuleSyntax.Of(m.Source.Tree)?.Declarations ?? [])
             .Select(d => d switch
             {
                 TypeAliasDeclarationSyntax a => (Name: a.Name, Checks: a.Checks),
@@ -142,11 +147,11 @@ public static class HoverProvider
         return new HoverResult(sb.ToString().ReplaceLineEndings("\n"));
     }
 
-    private static bool IsOnModuleName(TrulicWorkspace workspace, string uri, ModuleSyntax module, int line, int column)
+    private static bool IsOnModuleName(DocumentSnapshot snapshot, ModuleSyntax module, int line, int column)
     {
         if (line != module.Location.Line)
             return false;
-        var token = SymbolFinder.FindTokenAtPosition(workspace.GetTokens(uri), line, column);
+        var token = SymbolFinder.FindTokenAtPosition(snapshot.Tokens, line, column);
         return token is { Kind: TokenKind.Identifier or TokenKind.TypeIdentifier }
             && token.Column > module.Location.Column;
     }
@@ -166,16 +171,17 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    /// <summary>The written declaration of <paramref name="symbol"/>, in the document that holds it; null for a built-in
-    /// type. A declaration of that document that the view does not place where the symbol table does is a defect, so
-    /// it throws.</summary>
-    private static DeclarationSyntax? DeclaringView(TrulicWorkspace workspace, SymbolEntry symbol)
+    /// <summary>The written declaration of <paramref name="symbol"/> in <paramref name="declaring"/>, the module that
+    /// holds it; null for a built-in type. The view and the symbol come from one parse, so a miss is a defect: it
+    /// asserts in a debug build and gives no hover in a release build.</summary>
+    private static DeclarationSyntax? DeclaringView(ScopeModule? declaring, SymbolEntry symbol)
     {
-        if (symbol.IsBuiltIn || workspace.GetAllSources().FirstOrDefault(symbol.IsDeclaredIn) is not { } source)
+        if (declaring is null)
             return null;
-        return ModuleSyntax.Of(source.Tree)?.Declarations.FirstOrDefault(d => d.Location == symbol.Location)
-            ?? throw new InvalidOperationException(
-                $"No declaration of the tree of {source.Name} starts at {symbol.Location.Line}:{symbol.Location.Column}, where `{symbol.Name}` is declared.");
+        var view = ModuleSyntax.Of(declaring.Source.Tree)?.Declarations.FirstOrDefault(d => d.Location == symbol.Location);
+        Debug.Assert(view is not null,
+            $"No declaration of the tree of {declaring.Source.Name} starts at {symbol.Location.Line}:{symbol.Location.Column}, where `{symbol.Name}` is declared.");
+        return view;
     }
 
     private static string? FormatSymbol(SymbolEntry symbol, DeclarationSyntax? declaration, BoundModule? declaring)
@@ -325,8 +331,9 @@ public static class HoverProvider
     }
 
     /// <summary>Lists the arrows of the union's own block as written. The error an <c>otherwise</c> rejects with comes
-    /// from <paramref name="declaring"/>, the typed module that declares the union, when there is one; an
-    /// <c>otherwise</c> it does not hold at the written location is a defect, so it throws.</summary>
+    /// from <paramref name="declaring"/>, the typed module that declares the union, when there is one. The view and the
+    /// typed module come from one analysis, so an <c>otherwise</c> it does not hold is a defect: it asserts in a debug
+    /// build and leaves the error out in a release build.</summary>
     private static void AppendTransitions(
         StringBuilder sb, SymbolEntry union, TransitionsBlockSyntax transitions, BoundModule? declaring)
     {
@@ -358,11 +365,10 @@ public static class HoverProvider
             }
             if (entry.OtherwiseRejects is { } rejects)
             {
-                var error = otherwise is null
-                    ? null
-                    : declaring!.ValueErrorSpelling(otherwise.GetValueOrDefault(rejects.Location)
-                        ?? throw new InvalidOperationException(
-                            $"The typed module holds no `otherwise` at {rejects.Location.Line}:{rejects.Location.Column}."));
+                var payload = otherwise?.GetValueOrDefault(rejects.Location);
+                Debug.Assert(otherwise is null || payload is not null,
+                    $"The typed module holds no `otherwise` at {rejects.Location.Line}:{rejects.Location.Column}.");
+                var error = payload is null ? null : declaring!.ValueErrorSpelling(payload);
                 sb.Append("- ").AppendLine(CodeSpan(
                     $"{head}: otherwise rejects {SyntaxSpelling.Spell(rejects)}" + (error is null ? "" : $": {error}")));
             }
@@ -377,7 +383,11 @@ public static class HoverProvider
 
         var cases = declaring is null ? null : TransitionTargets.EnteredCasesOf(declaring.Analysis);
         // TransitionGraph still reads the Ast (phase 3 of #1651).
-        var graph = TransitionGraph.OfOwnTransitions(union, cases)!;
+        // The view and the symbol come from one parse, so the symbol declares a union with this block.
+        var graph = TransitionGraph.OfOwnTransitions(union, cases);
+        Debug.Assert(graph is not null, $"`{union.Name}` declares no union with a transitions block.");
+        if (graph is null)
+            return;
         var parts = new List<string>();
         if (graph.StartStates.Count > 0)
             parts.Add("Starts as " + string.Join(", ", graph.StartStates.Select(state => $"`{state}`")));

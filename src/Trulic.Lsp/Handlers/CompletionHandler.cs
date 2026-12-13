@@ -48,10 +48,13 @@ public static class CompletionProvider
     public static IReadOnlyList<CompletionItem> GetCompletions(
         TrulicWorkspace workspace, string uri, int line, int column)
     {
+        ArgumentNullException.ThrowIfNull(workspace);
         var completions = new List<CompletionItem>();
-        var tokens = workspace.GetTokens(uri);
-        var symbolTable = workspace.GetSymbolTable(uri);
-        var module = workspace.GetDocumentSource(uri) is { } source ? ModuleSyntax.Of(source.Tree) : null;
+        // Every step reads this one snapshot, so the tokens, the names and the typed module come from one version.
+        var snapshot = workspace.Snapshot(uri);
+        var tokens = snapshot?.Tokens ?? [];
+        var symbolTable = snapshot?.SymbolTable;
+        var module = snapshot?.Module;
         var context = DetermineContext(tokens, line, column, module);
 
         switch (context)
@@ -61,7 +64,7 @@ public static class CompletionProvider
                 break;
 
             case CompletionContext.MemberAccess:
-                AddMemberCompletions(completions, workspace, uri, tokens, line, column);
+                AddMemberCompletions(completions, snapshot, tokens, line, column);
                 break;
 
             case CompletionContext.TransitionsBody:
@@ -72,7 +75,7 @@ public static class CompletionProvider
                 break;
 
             case CompletionContext.FunctionBody:
-                if (ArmCases(workspace, uri, tokens, line, column) is { Count: > 0 } cases)
+                if (snapshot?.Hir is { } typed && ArmCases(typed, tokens, line, column) is { Count: > 0 } cases)
                 {
                     completions.AddRange(cases);
                     break;
@@ -93,35 +96,34 @@ public static class CompletionProvider
     }
 
     private static List<CompletionItem>? ArmCases(
-        TrulicWorkspace workspace, string uri, IReadOnlyList<Token> tokens, int line, int column) =>
-        workspace.ReadHir(uri, module =>
+        BoundModule module, IReadOnlyList<Token> tokens, int line, int column)
+    {
+        var match = module.AllNodes().OfType<BoundMatch>()
+            .Where(candidate => Within(candidate, line, column))
+            .LastOrDefault();
+        if (match?.Subject.End is not { } subjectEnd
+            || line < subjectEnd.Line || (line == subjectEnd.Line && column <= subjectEnd.Column)
+            || match.Arms.Any(arm => Within(arm.Body, line, column) || arm.Guard is not null && Within(arm.Guard, line, column)))
+            return null;
+        Token? previous = null;
+        foreach (var token in tokens)
         {
-            var match = module.AllNodes().OfType<BoundMatch>()
-                .Where(candidate => Within(candidate, line, column))
-                .LastOrDefault();
-            if (match?.Subject.End is not { } subjectEnd
-                || line < subjectEnd.Line || (line == subjectEnd.Line && column <= subjectEnd.Column)
-                || match.Arms.Any(arm => Within(arm.Body, line, column) || arm.Guard is not null && Within(arm.Guard, line, column)))
-                return null;
-            Token? previous = null;
-            foreach (var token in tokens)
-            {
-                if (token.Kind is TokenKind.Newline or TokenKind.Eof) continue;
-                if (token.Line > line || (token.Line == line && token.Column >= column)) break;
-                previous = token;
-            }
-            var atHead = previous is null || previous.Kind == TokenKind.LBrace || previous.Line < line;
-            var analysis = module.Analysis;
-            if (!atHead
-                || HirBinder.Unwrap(match.Subject).Type is not { } subject
-                || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain)
-                return null;
-            return domain.EffectiveVariants
-                .Select(variant => domain.TypeCaseOf(variant.Name) is not null
-                    ? new CompletionItem(variant.Name, CompletionItemKind.Type, $"type case of {domain.Name}")
-                    : new CompletionItem(variant.Name, CompletionItemKind.EnumMember, $"case of {domain.Name}"))
-                .ToList();
-        });
+            if (token.Kind is TokenKind.Newline or TokenKind.Eof) continue;
+            if (token.Line > line || (token.Line == line && token.Column >= column)) break;
+            previous = token;
+        }
+        var atHead = previous is null || previous.Kind == TokenKind.LBrace || previous.Line < line;
+        var analysis = module.Analysis;
+        if (!atHead
+            || HirBinder.Unwrap(match.Subject).Type is not { } subject
+            || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain)
+            return null;
+        return domain.EffectiveVariants
+            .Select(variant => domain.TypeCaseOf(variant.Name) is not null
+                ? new CompletionItem(variant.Name, CompletionItemKind.Type, $"type case of {domain.Name}")
+                : new CompletionItem(variant.Name, CompletionItemKind.EnumMember, $"case of {domain.Name}"))
+            .ToList();
+    }
 
     private static bool Within(BoundNode node, int line, int column)
     {
@@ -280,8 +282,7 @@ public static class CompletionProvider
 
     private static void AddMemberCompletions(
         List<CompletionItem> completions,
-        TrulicWorkspace workspace,
-        string uri,
+        DocumentSnapshot? snapshot,
         IReadOnlyList<Token> tokens,
         int line,
         int column)
@@ -312,12 +313,7 @@ public static class CompletionProvider
         if (identBeforeDot is null)
             return;
 
-        var symbolTable = workspace.GetSymbolTable(uri);
-        if (symbolTable is null)
-            return;
-
-        var hir = workspace.ReadHir(uri, static bound => bound);
-        if (hir is null)
+        if (snapshot?.SymbolTable is not { } symbolTable || snapshot.Hir is not { } hir)
             return;
         var analysis = hir.Analysis;
 

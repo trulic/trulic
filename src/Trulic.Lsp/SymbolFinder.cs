@@ -32,7 +32,14 @@ public static class SymbolFinder
     public static SymbolFinderResult? FindSymbolAtPosition(
         TrulicWorkspace workspace, string uri, int line, int column)
     {
-        var tokens = workspace.GetTokens(uri);
+        ArgumentNullException.ThrowIfNull(workspace);
+        return workspace.Snapshot(uri) is { } snapshot ? FindSymbolAtPosition(snapshot, line, column) : null;
+    }
+
+    /// <summary>The symbol at the position, read from the tokens and the names of <paramref name="snapshot"/>.</summary>
+    internal static SymbolFinderResult? FindSymbolAtPosition(DocumentSnapshot snapshot, int line, int column)
+    {
+        var tokens = snapshot.Tokens;
         if (tokens.Count == 0)
             return null;
 
@@ -41,13 +48,13 @@ public static class SymbolFinder
             return null;
 
         if (token.Kind == TokenKind.It)
-            return ResolveSubject(workspace, uri, token);
+            return ResolveSubject(snapshot, token);
 
         // Only resolve type identifiers and regular identifiers
         if (token.Kind is not (TokenKind.TypeIdentifier or TokenKind.Identifier))
             return null;
 
-        var symbolTable = workspace.GetSymbolTable(uri);
+        var symbolTable = snapshot.SymbolTable;
         if (symbolTable is null)
             return null;
 
@@ -61,10 +68,10 @@ public static class SymbolFinder
         return new SymbolFinderResult(entry, token);
     }
 
-    private static SymbolFinderResult? ResolveSubject(TrulicWorkspace workspace, string uri, Token token)
+    private static SymbolFinderResult? ResolveSubject(DocumentSnapshot snapshot, Token token)
     {
-        var module = workspace.GetDocumentSource(uri) is { } source ? ModuleSyntax.Of(source.Tree) : null;
-        var symbolTable = workspace.GetSymbolTable(uri);
+        var module = snapshot.Module;
+        var symbolTable = snapshot.SymbolTable;
         if (module is null || symbolTable is null)
             return null;
 

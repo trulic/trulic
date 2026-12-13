@@ -8,51 +8,62 @@ public sealed record RedundantAnnotation(int Line, int Column, int EndLine, int 
 public static class InferredTypeProvider
 {
     public static HoverResult? HoverAt(TrulicWorkspace workspace, string uri, int line, int column) =>
-        workspace.ReadHir<HoverResult>(uri, module =>
+        Snapshot(workspace, uri) is { } snapshot ? HoverAt(snapshot, line, column) : null;
+
+    /// <summary>The inferred type at the position, read from the typed module and the tokens of
+    /// <paramref name="snapshot"/>.</summary>
+    internal static HoverResult? HoverAt(DocumentSnapshot snapshot, int line, int column)
+    {
+        if (snapshot.Hir is not { } module) return null;
+        var found = Innermost(module, line, column);
+        if (found is null || BoundModule.TypeOf(found) is not { } type) return null;
+        var text = HirInferredTypes.Spell(type);
+        return new HoverResult(found switch
         {
-            var found = Innermost(module, line, column);
-            if (found is null || BoundModule.TypeOf(found) is not { } type) return null;
-            var text = HirInferredTypes.Spell(type);
-            return new HoverResult(found switch
-            {
-                BoundLet let => $"```trulic\nlet {NameToken(workspace.GetTokens(uri), let.Location)?.Value ?? let.Name}: {text}\n```",
-                BoundLambda lambda when type.TypeArguments.Count == 2 =>
-                    $"```trulic\n({TokenAt(workspace.GetTokens(uri), lambda.Location)?.Value ?? lambda.Parameter}: "
-                    + $"{HirInferredTypes.Spell(type.TypeArguments[0])}) => {HirInferredTypes.Spell(type.TypeArguments[1])}\n```",
-                _ => $"```trulic\n{text}\n```",
-            });
+            BoundLet let => $"```trulic\nlet {NameToken(snapshot.Tokens, let.Location)?.Value ?? let.Name}: {text}\n```",
+            BoundLambda lambda when type.TypeArguments.Count == 2 =>
+                $"```trulic\n({TokenAt(snapshot.Tokens, lambda.Location)?.Value ?? lambda.Parameter}: "
+                + $"{HirInferredTypes.Spell(type.TypeArguments[0])}) => {HirInferredTypes.Spell(type.TypeArguments[1])}\n```",
+            _ => $"```trulic\n{text}\n```",
         });
+    }
 
-    public static IReadOnlyList<LetTypeHint> LetHints(TrulicWorkspace workspace, string uri) =>
-        workspace.ReadHir(uri, module =>
-        {
-            var tokens = workspace.GetTokens(uri);
-            var hints = new List<LetTypeHint>();
-            foreach (var let in module.UnannotatedLets())
-                if (NameToken(tokens, let.Location) is { } name)
-                    hints.Add(new LetTypeHint(name.Line, name.EndColumn, ": " + HirInferredTypes.Spell(let.Type!)));
-            return hints;
-        }) ?? [];
+    public static IReadOnlyList<LetTypeHint> LetHints(TrulicWorkspace workspace, string uri)
+    {
+        if (Snapshot(workspace, uri) is not { Hir: { } module } snapshot) return [];
+        var tokens = snapshot.Tokens;
+        var hints = new List<LetTypeHint>();
+        foreach (var let in module.UnannotatedLets())
+            if (NameToken(tokens, let.Location) is { } name)
+                hints.Add(new LetTypeHint(name.Line, name.EndColumn, ": " + HirInferredTypes.Spell(let.Type!)));
+        return hints;
+    }
 
-    public static IReadOnlyList<RedundantAnnotation> RedundantAnnotations(TrulicWorkspace workspace, string uri) =>
-        workspace.ReadHir(uri, module =>
+    public static IReadOnlyList<RedundantAnnotation> RedundantAnnotations(TrulicWorkspace workspace, string uri)
+    {
+        if (Snapshot(workspace, uri) is not { Hir: { } module } snapshot) return [];
+        var tokens = snapshot.Tokens;
+        var spans = new List<RedundantAnnotation>();
+        foreach (var let in module.RedundantAnnotations())
         {
-            var tokens = workspace.GetTokens(uri);
-            var spans = new List<RedundantAnnotation>();
-            foreach (var let in module.RedundantAnnotations())
-            {
-                if (NameToken(tokens, let.Location) is not { } name) continue;
-                var index = IndexOf(tokens, name) + 1;
-                if (index >= tokens.Count || tokens[index].Kind != TokenKind.Colon) continue;
-                var last = index;
-                while (last + 1 < tokens.Count && tokens[last + 1].Kind is not (TokenKind.Equals or TokenKind.Newline or TokenKind.Eof))
-                    last++;
-                spans.Add(new RedundantAnnotation(
-                    tokens[index].Line, tokens[index].Column, tokens[last].EndLine, tokens[last].EndColumn,
-                    let.Annotation));
-            }
-            return spans;
-        }) ?? [];
+            if (NameToken(tokens, let.Location) is not { } name) continue;
+            var index = IndexOf(tokens, name) + 1;
+            if (index >= tokens.Count || tokens[index].Kind != TokenKind.Colon) continue;
+            var last = index;
+            while (last + 1 < tokens.Count && tokens[last + 1].Kind is not (TokenKind.Equals or TokenKind.Newline or TokenKind.Eof))
+                last++;
+            spans.Add(new RedundantAnnotation(
+                tokens[index].Line, tokens[index].Column, tokens[last].EndLine, tokens[last].EndColumn,
+                let.Annotation));
+        }
+        return spans;
+    }
+
+    private static DocumentSnapshot? Snapshot(TrulicWorkspace workspace, string uri)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        return workspace.Snapshot(uri);
+    }
 
     /// <summary>The innermost typed value, pattern or <c>let</c> whose span holds the position. A name counts even
     /// untyped, so a call head with no type does not show the call's type.</summary>
