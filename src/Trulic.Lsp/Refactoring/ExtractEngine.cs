@@ -19,11 +19,11 @@ public static class ExtractEngine
     public static ExtractOutcome ExtractType(
         TrulicWorkspace workspace, string uri, int line, int column, string newTypeName)
     {
-        var source = workspace.GetDocumentSource(uri);
-        var tree = workspace.GetSyntaxTree(uri);
-        var table = workspace.GetSymbolTable(uri);
-        if (source is null || tree is null || table is null || ModuleSyntax.Of(tree) is not { } module)
+        ArgumentNullException.ThrowIfNull(workspace);
+        // Every step reads this one snapshot, so the plan and its ranges come from one version.
+        if (workspace.Snapshot(uri) is not { Source: { } source, SymbolTable: { } table, Module: { } module } snapshot)
             return ExtractOutcome.NotApplicable();
+        var tree = snapshot.Tree;
 
         // The check clause under the cursor
         var subject = FindCheckAt(module, tree, line, column);
@@ -184,9 +184,11 @@ public static class ExtractEngine
 
     private static ParameterSyntax? SingleConstrainedParameter(SourceModule source, FunctionDeclarationSyntax function, CheckClauseSyntax check)
     {
-        var referenced = new HashSet<string>();
         // FreeIdentifiers still walks the Ast (phase 3 of #1651).
-        CollectIdentifiers(AstBridge.Condition(source.Module, check), referenced);
+        if (AstBridge.Condition(source.Module, check) is not { } condition)
+            return null;
+        var referenced = new HashSet<string>();
+        CollectIdentifiers(condition, referenced);
 
         var constrained = function.Params.Where(p => p.Name is { } name && referenced.Contains(name)).ToList();
         return constrained.Count == 1 ? constrained[0] : null;
@@ -197,10 +199,11 @@ public static class ExtractEngine
         int startLine, int startColumn, int endLine, int endColumn,
         string newFunctionName)
     {
-        var tree = workspace.GetSyntaxTree(uri);
-        var table = workspace.GetSymbolTable(uri);
-        if (workspace.GetDocumentSource(uri) is null || tree is null || table is null || ModuleSyntax.Of(tree) is not { } module)
+        ArgumentNullException.ThrowIfNull(workspace);
+        // Every step reads this one snapshot, so the plan and its ranges come from one version.
+        if (workspace.Snapshot(uri) is not { Source: not null, SymbolTable: { } table, Module: { } module } snapshot)
             return ExtractOutcome.NotApplicable();
+        var tree = snapshot.Tree;
         var selectionStart = RefactorPositions.Offset(tree, startLine, startColumn);
         var selectionEnd = RefactorPositions.Offset(tree, endLine, endColumn);
 
@@ -238,7 +241,7 @@ public static class ExtractEngine
         // The selected text must parse as an expression
         (int Start, int End) selection = selectionStart >= 0 && selectionEnd >= selectionStart ? Trimmed(tree.Text, selectionStart, selectionEnd) : (-1, -1);
         var selectedText = selection.Start >= 0 ? tree.Text[selectionStart..selectionEnd] : "";
-        var hir = workspace.ReadHir(uri, static bound => bound);
+        var hir = snapshot.Hir;
         var body = hir?.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f => f.Location == enclosing.Location)?.Body;
         var selected = body is null || selection.Start < 0 ? null : HirWalk.DescendantsAndSelf(body)
             .Where(candidate => candidate is not (BoundConversion or BoundLanding) && candidate.End is { } end

@@ -53,7 +53,7 @@ public static class MoveEngine
         string? newModuleUri)
     {
         var plan = new EditPlan(workspace);
-        if (workspace.GetDocumentSource(sourceUri) is null || plan.Tree(sourceUri) is not { } sourceTree
+        if (plan.Tree(sourceUri) is not { } sourceTree
             || ModuleSyntax.Of(sourceTree) is not { Name: { } sourceName } sourceModule)
             return MoveOutcome.NotADeclaration();
 
@@ -73,7 +73,7 @@ public static class MoveEngine
         if (!creatingNew)
         {
             targetUri = workspace.GetUriForModule(targetModuleName);
-            targetModule = targetUri is null || workspace.GetDocumentSource(targetUri) is null || plan.Tree(targetUri) is not { } tree
+            targetModule = targetUri is null || plan.Tree(targetUri) is not { } tree
                 ? null
                 : ModuleSyntax.Of(tree);
 
@@ -208,7 +208,7 @@ public static class MoveEngine
         // 5e. Referencing modules: re-point their imports at the new home
         foreach (var referencingUri in referencingUris)
         {
-            if (workspace.GetDocumentSource(referencingUri) is null || plan.Tree(referencingUri) is not { } referencingTree
+            if (plan.Tree(referencingUri) is not { } referencingTree
                 || ModuleSyntax.Of(referencingTree) is not { } referencingModule)
                 continue;
 

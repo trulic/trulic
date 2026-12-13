@@ -16,11 +16,13 @@ internal sealed class EditPlan(TrulicWorkspace workspace)
 
     public (string Uri, int Line)? DroppedComment { get; private set; }
 
-    /// <summary>The workspace's tree of <paramref name="uri"/>, the same one for each call of this plan.</summary>
+    /// <summary>The workspace's tree of <paramref name="uri"/>, the same one for each call of this plan, or null when
+    /// that version does not parse. It comes from one snapshot of the document, so the parse check and the tree
+    /// read one version.</summary>
     public SyntaxTree? Tree(string uri)
     {
         if (!_trees.TryGetValue(uri, out var tree))
-            _trees[uri] = tree = workspace.GetSyntaxTree(uri);
+            _trees[uri] = tree = workspace.Snapshot(uri) is { Source: not null } snapshot ? snapshot.Tree : null;
         return tree;
     }
 

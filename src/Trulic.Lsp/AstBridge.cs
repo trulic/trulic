@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Views;
 
@@ -9,19 +10,23 @@ namespace Trulic.Lsp;
 /// <c>Ast/</c>. A view's location follows the Ast rule, so it names the record.</summary>
 internal static class AstBridge
 {
-    /// <summary>The Ast record of <paramref name="declaration"/>. A miss means that the view and the Ast disagree on a
-    /// location, which is a defect, so it throws.</summary>
-    public static T Declaration<T>(ModuleDecl module, DeclarationSyntax declaration) where T : AstNode =>
+    /// <summary>The Ast record of <paramref name="declaration"/>, or null when no record starts where the view does.
+    /// The module and the view come from one version, so a miss is a defect: it asserts in a debug build and fails
+    /// closed in a release build.</summary>
+    public static T? Declaration<T>(ModuleDecl module, DeclarationSyntax declaration) where T : AstNode =>
         module.Declarations.OfType<T>().FirstOrDefault(candidate => candidate.Location == declaration.Location)
-            ?? throw Drift(typeof(T).Name, declaration.Location);
+            ?? Drift<T>(typeof(T).Name, declaration.Location);
 
-    /// <summary>The condition of the function check <paramref name="check"/>. A miss throws, as for
+    /// <summary>The condition of the function check <paramref name="check"/>, or null on a miss, as for
     /// <see cref="Declaration{T}"/>.</summary>
-    public static AstNode Condition(ModuleDecl module, CheckClauseSyntax check) =>
+    public static AstNode? Condition(ModuleDecl module, CheckClauseSyntax check) =>
         module.Declarations.OfType<FunctionDecl>().SelectMany(function => function.Checks)
             .FirstOrDefault(candidate => candidate.Location == check.Location)?.Condition
-            ?? throw Drift(nameof(CheckClause), check.Location);
+            ?? Drift<AstNode>(nameof(CheckClause), check.Location);
 
-    private static InvalidOperationException Drift(string kind, SourceLocation at) =>
-        new($"No {kind} of the Ast starts at {at.Line}:{at.Column}, where the view puts it.");
+    private static T? Drift<T>(string kind, SourceLocation at) where T : class
+    {
+        Debug.Assert(false, $"No {kind} of the Ast starts at {at.Line}:{at.Column}, where the view puts it.");
+        return null;
+    }
 }
