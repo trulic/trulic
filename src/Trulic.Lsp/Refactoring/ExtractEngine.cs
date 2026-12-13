@@ -19,12 +19,10 @@ public static class ExtractEngine
         TrulicWorkspace workspace, string uri, int line, int column, string newTypeName)
     {
         var module = workspace.GetDocumentModule(uri);
-        var content = workspace.GetDocumentContent(uri);
+        var tree = workspace.GetSyntaxTree(uri);
         var table = workspace.GetSymbolTable(uri);
-        if (module is null || content is null || table is null)
+        if (module is null || tree is null || table is null)
             return ExtractOutcome.NotApplicable();
-
-        var tree = SyntaxTree.Parse(content);
 
         // The check clause under the cursor
         var subject = FindCheckAt(module, tree, line, column);
@@ -66,17 +64,8 @@ public static class ExtractEngine
         var baseTypeName = subjectParam.Type.Name;
 
         var canonical = string.Join("\n", CheckLines(checkNode, subjectParam.Name, comments: false));
-        var selectedSpan = RefactorSpan.OfClause(checkNode);
-        var selectedRemoval = selectedSpan.StartsLine && selectedSpan.EndsLine
-            ? selectedSpan.Removal(blankLineAfter: false)
-            : SyntaxEdits.Remove(checkNode);
-        if (selectedRemoval is null)
-        {
-            return ExtractOutcome.Refused(new RenameRefusal(
-                DiagnosticCodes.RefactorWouldDropComment,
-                $"Cannot extract type '{newTypeName}': removing the check clause would drop the comment on line {checkNode.Location.Line}.",
-                uri, line, column));
-        }
+        // The selected clause's comments go to the alias, so its removal drops none of them.
+        var selectedRemoval = RefactorSpan.OfClause(checkNode).Removal(blankLineAfter: false);
 
         // A matching clause elsewhere that holds a comment stays as written.
         var matches = new List<(FunctionDecl Function, ParamDecl Param, TextChange Removal)>();
@@ -86,7 +75,7 @@ public static class ExtractEngine
             {
                 if (ReferenceEquals(candidate, check))
                 {
-                    matches.Add((declaration, subjectParam, selectedRemoval.Value));
+                    matches.Add((declaration, subjectParam, selectedRemoval));
                     continue;
                 }
 
@@ -95,9 +84,10 @@ public static class ExtractEngine
                     || RefactorSpan.Node(tree, candidate.Location, SyntaxKind.CheckClause) is not { } candidateNode)
                     continue;
 
+                var candidateSpan = RefactorSpan.OfClause(candidateNode);
                 if (string.Join("\n", CheckLines(candidateNode, candidateParam.Name, comments: false)) == canonical
-                    && SyntaxEdits.Remove(candidateNode) is { } removal)
-                    matches.Add((declaration, candidateParam, removal));
+                    && SyntaxEdits.CommentIn(tree, candidateSpan.Start, candidateSpan.End) is null)
+                    matches.Add((declaration, candidateParam, candidateSpan.Removal(blankLineAfter: false)));
             }
         }
 
@@ -171,8 +161,8 @@ public static class ExtractEngine
         return lines;
     }
 
-    /// <summary>The check clause whose span holds the cursor; else the first one that starts on the cursor's
-    /// line.</summary>
+    /// <summary>The check clause at the cursor (<see cref="RefactorPositions.IndexAt"/>); else the first one that
+    /// starts on the cursor's line.</summary>
     private static (FunctionDecl Function, CheckClause Check, SyntaxNode Node)? FindCheckAt(
         ModuleDecl module, SyntaxTree tree, int line, int column)
     {
@@ -182,13 +172,10 @@ public static class ExtractEngine
             .Where(c => c.Node is not null)
             .Select(c => (c.Function, c.Check, Node: c.Node!))
             .ToList();
-        var offset = RefactorPositions.Offset(tree, line, column);
-        foreach (var candidate in checks)
-        {
-            var span = RefactorSpan.OfClause(candidate.Node);
-            if (offset >= span.Start && offset <= span.End)
-                return candidate;
-        }
+        var at = RefactorPositions.IndexAt(
+            checks.Select(c => RefactorSpan.OfClause(c.Node)).ToList(), RefactorPositions.Offset(tree, line, column));
+        if (at >= 0)
+            return checks[at];
         foreach (var candidate in checks)
         {
             if (candidate.Node.Location.Line == line)
@@ -212,12 +199,10 @@ public static class ExtractEngine
         string newFunctionName)
     {
         var module = workspace.GetDocumentModule(uri);
-        var content = workspace.GetDocumentContent(uri);
+        var tree = workspace.GetSyntaxTree(uri);
         var table = workspace.GetSymbolTable(uri);
-        if (module is null || content is null || table is null)
+        if (module is null || tree is null || table is null)
             return ExtractOutcome.NotApplicable();
-
-        var tree = SyntaxTree.Parse(content);
         var selectionStart = RefactorPositions.Offset(tree, startLine, startColumn);
         var selectionEnd = RefactorPositions.Offset(tree, endLine, endColumn);
 
@@ -351,7 +336,7 @@ public static class ExtractEngine
             return null;
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
-            if (RefactorSpan.OfDeclaration(tree, function) is { } span && offset >= span.Start && offset <= span.End)
+            if (RefactorSpan.OfDeclaration(tree, function) is { } span && offset >= span.Start && offset < span.End)
                 return function;
         }
         return null;

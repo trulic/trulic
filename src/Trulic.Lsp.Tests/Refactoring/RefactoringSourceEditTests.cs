@@ -155,16 +155,25 @@ public class RefactoringSourceEditTests
     }
 
     [Fact]
-    public void ExtractType_ClauseThatSharesItsLineAndHoldsAComment_Refuses()
+    public void ExtractType_ClauseThatSharesItsLineAndHoldsAComment_CarriesTheComment()
     {
-        var workspace = new TrulicWorkspace();
-        workspace.OpenDocument("file:///checks.trulic",
-            "module Ex.Checks\n\npure Withdraw(amount: Decimal): Decimal check amount >= 0.0 rejects InvalidAmount(\"negative\") // why\n{\n  return amount;\n}\n");
+        var source = "module Ex.Checks\n\npure Withdraw(amount: Decimal): Decimal check amount >= 0.0 rejects InvalidAmount(\"negative\") // why\n{\n  return amount;\n}\n";
 
-        var outcome = ExtractEngine.ExtractType(workspace, "file:///checks.trulic", 3, 45, "NonNegativeAmount");
+        Assert.Equal(
+            "module Ex.Checks\n\ntype NonNegativeAmount: Decimal\n  check value >= 0.0 rejects InvalidAmount(\"negative\") // why\n\n"
+            + "pure Withdraw(amount: NonNegativeAmount): Decimal \n{\n  return amount;\n}\n",
+            ExtractType(source, line: 3, column: 45));
+    }
 
-        Assert.Null(outcome.Edits);
-        Assert.Equal(DiagnosticCodes.RefactorWouldDropComment, outcome.Refusal?.Code);
+    [Fact]
+    public void ExtractType_CommentOnTheHeaderBeforeTheClause_StaysOnTheHeader()
+    {
+        var source = "module Ex.Checks\n\npure F(x: Integer): Integer /* why\n*/ check x >= 0 rejects Bad.Invalid\n{\n  return x;\n}\n";
+
+        Assert.Equal(
+            "module Ex.Checks\n\ntype NonNegativeAmount: Integer\n  check value >= 0 rejects Bad.Invalid\n\n"
+            + "pure F(x: NonNegativeAmount): Integer /* why\n*/ \n{\n  return x;\n}\n",
+            ExtractType(source, line: 4, column: 4));
     }
 
     [Fact]
@@ -243,6 +252,7 @@ public class RefactoringSourceEditTests
 
         Assert.Null(outcome.Edits);
         Assert.Equal(DiagnosticCodes.RefactorWouldDropComment, outcome.Refusal?.Code);
+        Assert.Contains("the comment on line 4.", outcome.Refusal!.Message);
     }
 
     [Fact]
@@ -308,6 +318,72 @@ public class RefactoringSourceEditTests
             "module Ex.Body\n\npure Price(quantity: Integer, unitPrice: Decimal): Decimal\n{\n  return Subtotal(quantity, unitPrice);\n} /* one\n*/ /* two\n*/\n"
             + "\npure Subtotal(quantity: Integer, unitPrice: Decimal): Rational\n{\n  return quantity * unitPrice;\n}\n",
             ExtractFunction(source, 5, 10, 5, 30, "Subtotal"));
+    }
+
+    [Fact]
+    public void Move_TwoNewImportsBeforeCodeOnTheImportLine_GoOnTheirOwnLines()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///dep.trulic", "module Mv.Dep\n\nshape Common {\n  Id: String\n}\n");
+        workspace.OpenDocument("file:///dep2.trulic", "module Mv.Dep2\n\nshape Other {\n  Id: String\n}\n");
+        workspace.OpenDocument("file:///extra.trulic", "module Mv.Extra\n\nshape Local {\n  Id: String\n}\n");
+        workspace.OpenDocument("file:///source.trulic",
+            "module Mv.Source\n\nimport Mv.Dep { Common }\nimport Mv.Dep2 { Other }\n\nshape Holder {\n  A: Common\n  B: Other\n}\n");
+        const string target = "module Mv.Target\n\nimport Mv.Extra { Local } type Keep: Local\n";
+        workspace.OpenDocument("file:///target.trulic", target);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 6, 7, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(
+            "module Mv.Target\n\nimport Mv.Extra { Local }\nimport Mv.Dep { Common }\nimport Mv.Dep2 { Other }\ntype Keep: Local\n\n"
+            + "shape Holder {\n  A: Common\n  B: Other\n}\n",
+            ApplyAsEditor(target, outcome.Edits!.Where(e => e.Uri == "file:///target.trulic")));
+    }
+
+    [Fact]
+    public void Move_CursorAtTheStartOfADeclarationRightAfterAnother_MovesThatDeclaration()
+    {
+        var (moved, into) = Move("module Mv.Source\n\nshape First {}shape Second {}\n", Target, line: 3, column: 15);
+
+        Assert.Equal("module Mv.Source\n\nshape First {}\n", moved);
+        Assert.Equal("module Mv.Target\n\ntype Unrelated: Integer\n\nshape Second {}\n", into);
+    }
+
+    [Fact]
+    public void ExtractType_CursorAtTheStartOfACheckRightAfterAnother_ExtractsThatCheck()
+    {
+        var source = "module Ex.Checks\n\npure F(x: Integer): Integer\n  check x >= 0 rejects Bad.Invalid()check x < 50 rejects Bad.Invalid()\n{\n  return x;\n}\n";
+
+        var result = ExtractType(source, line: 4, column: 37);
+
+        Assert.StartsWith("module Ex.Checks\n\ntype NonNegativeAmount: Integer\n  check value < 50 rejects Bad.Invalid()\n\n", result);
+        Assert.Contains("  check x >= 0 rejects Bad.Invalid()\n", result);
+    }
+
+    [Fact]
+    public void Move_DeclarationAfterTrailingCommentsOnItsLine_LeavesThemWithThePreviousDeclaration()
+    {
+        var source = "module Mv.Source\n\ntype Keep: Integer /* keep one\n*/ /* keep two */ type Moved: String\n";
+
+        var (moved, into) = Move(source, Target, line: 4, column: 24);
+
+        Assert.Equal("module Mv.Source\n\ntype Keep: Integer /* keep one\n*/ /* keep two */ \n", moved);
+        Assert.Equal("module Mv.Target\n\ntype Unrelated: Integer\n\ntype Moved: String\n", into);
+    }
+
+    [Fact]
+    public void Workspace_KeepsOneSyntaxTreePerDocumentVersion()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", "module A\n", version: 1);
+
+        var first = workspace.GetSyntaxTree("file:///a.trulic");
+        Assert.Same(first, workspace.GetSyntaxTree("file:///a.trulic"));
+
+        workspace.UpdateDocument("file:///a.trulic", "module A\n\ntype B: String\n", version: 2);
+
+        Assert.Equal("module A\n\ntype B: String\n", workspace.GetSyntaxTree("file:///a.trulic")!.Text);
     }
 
     private static string Withdraw(string check) =>

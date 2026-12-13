@@ -52,8 +52,8 @@ public static class MoveEngine
         string? newModuleUri)
     {
         var sourceModule = workspace.GetDocumentModule(sourceUri);
-        var trees = new SourceTrees(workspace);
-        if (sourceModule is null || trees.Get(sourceUri) is not { } sourceTree)
+        var plan = new EditPlan(workspace);
+        if (sourceModule is null || plan.Tree(sourceUri) is not { } sourceTree)
             return MoveOutcome.NotADeclaration();
 
         // 1. The declaration under the cursor
@@ -144,7 +144,6 @@ public static class MoveEngine
             return MoveOutcome.Refused(refusal);
 
         // 5. Build the edits
-        var plan = new EditPlan();
         plan.Add(sourceUri, span.Removal());
 
         if (sourceStillUses)
@@ -188,7 +187,7 @@ public static class MoveEngine
                 newModuleUri!,
                 $"module {targetModuleName}{lineBreak}{lineBreak}{importBlock}{span.TextWith(lineBreak)}{lineBreak}");
         }
-        else if (trees.Get(targetUri!) is { } targetTree)
+        else if (plan.Tree(targetUri!) is { } targetTree)
         {
             var invalidImport = targetModule!.Imports.FirstOrDefault(
                 i => i.ModulePath == sourceModule.Name && i.TypeList.Contains(declName));
@@ -209,7 +208,7 @@ public static class MoveEngine
         foreach (var referencingUri in referencingUris)
         {
             var referencingModule = workspace.GetDocumentModule(referencingUri);
-            if (referencingModule is null || trees.Get(referencingUri) is not { } referencingTree)
+            if (referencingModule is null || plan.Tree(referencingUri) is not { } referencingTree)
                 continue;
 
             var sourceImport = referencingModule.Imports
@@ -234,7 +233,7 @@ public static class MoveEngine
                 else if (remaining.Count > 0)
                 {
                     plan.Add(referencingUri, RewriteImport(node, FormatSelectiveImport(sourceModule.Name, sourceImport.Alias, remaining)), node);
-                    plan.Add(referencingUri, InsertLineAfter(node, newImportText));
+                    plan.AddLineAfter(referencingUri, node, newImportText);
                 }
                 else
                 {
@@ -258,7 +257,7 @@ public static class MoveEngine
         }
 
         return new MoveOutcome(
-            plan.ToRangeEdits(trees).OrderBy(e => e.Uri).ThenBy(e => e.StartLine).ToList(), null, newFile);
+            plan.ToRangeEdits().OrderBy(e => e.Uri).ThenBy(e => e.StartLine).ToList(), null, newFile);
     }
 
     private static RenameRefusal? CheckForCycle(
@@ -338,12 +337,9 @@ public static class MoveEngine
             .Where(d => d.Span is not null)
             .Select(d => (d.Declaration, Span: d.Span!))
             .ToList();
-        var offset = RefactorPositions.Offset(tree, line, column);
-        foreach (var candidate in spans)
-        {
-            if (offset >= candidate.Span.Start && offset <= candidate.Span.End)
-                return candidate;
-        }
+        var at = RefactorPositions.IndexAt(spans.Select(c => c.Span).ToList(), RefactorPositions.Offset(tree, line, column));
+        if (at >= 0)
+            return spans[at];
         foreach (var candidate in spans)
         {
             if (line >= candidate.Span.StartLine && line <= candidate.Span.EndLine)
@@ -388,19 +384,7 @@ public static class MoveEngine
         if (anchor is null)
             plan.Add(uri, null, null);
         else
-            plan.Add(uri, InsertLineAfter(anchor, text));
-    }
-
-    /// <summary>Adds <paramref name="text"/> as a line after <paramref name="anchor"/> and the comments after
-    /// it. When code follows on the anchor's line, the new line goes between the anchor and that code.</summary>
-    private static TextChange InsertLineAfter(SyntaxNode anchor, string text)
-    {
-        if (SyntaxEdits.InsertLineAfter(anchor, text, indentation: "") is { } change)
-            return change;
-        var lineBreak = anchor.Tree.Lines.LineBreak;
-        var end = SyntaxEdits.CommentRunEnd(anchor);
-        var code = anchor.LastToken()!.NextToken()!;
-        return new TextChange(new SourceSpan(end, code.Span.Start - end), lineBreak + text + lineBreak);
+            plan.AddLineAfter(uri, anchor, text);
     }
 
     /// <summary>Replaces the import <paramref name="node"/> with <paramref name="text"/>, or null when a comment

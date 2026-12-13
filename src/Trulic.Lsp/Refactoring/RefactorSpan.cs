@@ -9,7 +9,8 @@ namespace Trulic.Lsp.Refactoring;
 /// line separates from the declaration stays where it is. A clause (<see cref="OfClause"/>) takes the comments
 /// before it on its own line, but none from the lines above it. The comments after a span on its last line are
 /// the whole run (<see cref="SyntaxEdits.CommentRunEnd"/>), also when a block comment in it holds a line
-/// break.</summary>
+/// break. The run after code that comes before a span on its line belongs to that code, so each comment is in
+/// one span.</summary>
 internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
 {
     public string Text => Tree.Text[Start..End];
@@ -148,10 +149,14 @@ internal sealed record RefactorSpan(SyntaxTree Tree, int Start, int End)
     {
         var first = node.FirstToken()!;
         var start = first.Span.Start;
+        // Code before the node on its line keeps its own comment run, so each comment is in one span.
+        var claimed = first.PreviousToken() is { Kind: not (TokenKind.Newline or TokenKind.Eof) } before
+            ? SyntaxEdits.CommentRunEnd(before)
+            : -1;
         var trivia = first.LeadingTrivia;
         var i = trivia.Count - 1;
         for (; i >= 0 && trivia[i].Kind != SyntaxTriviaKind.EndOfLine; i--)
-            if (trivia[i].IsComment)
+            if (trivia[i].IsComment && trivia[i].Span.Start >= claimed)
                 start = trivia[i].Span.Start;
         if (commentsAbove)
         {

@@ -1,5 +1,6 @@
 using System.IO;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Lsp.Refactoring;
 
 namespace Trulic.Lsp;
@@ -472,6 +473,15 @@ public sealed class TrulicWorkspace
         }
     }
 
+    /// <summary>The lossless tree of the document's current version, from the same parse as its module.</summary>
+    internal SyntaxTree? GetSyntaxTree(string uri)
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.Tree : null;
+        }
+    }
+
     public string? GetDocumentContent(string uri)
     {
         lock (_gate)
@@ -634,9 +644,12 @@ public sealed class TrulicWorkspace
     private static DocumentState ParseAndAnalyze(
         string content, bool isOpen, int? version, string? diskContent)
     {
-        var (module, parseDiags, lexResult) = TrulicParser.TryParseWithLex(content);
+        var (module, parseDiags, lexResult, tree) = TrulicParser.TryParseWithLexAndTree(content);
 
-        return new DocumentState(content, module, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent);
+        return new DocumentState(content, module, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent)
+        {
+            Tree = tree,
+        };
     }
 
     private void ReanalyzeAll()
@@ -928,5 +941,7 @@ public sealed class TrulicWorkspace
     {
         public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
         public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
+
+        public required SyntaxTree Tree { get; init; }
     }
 }

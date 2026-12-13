@@ -1085,7 +1085,7 @@ Comments travel by one rule. The declaration takes its doc comment, the comments
 
 ### Extract
 
-- **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias (rewritten over `value`), the parameter is retyped, and every structurally identical check in the module is replaced the same way. The comments in the selected clause, before it on its first line and after it on its last line go to the alias. An identical clause that holds a comment stays as written. When the selected clause shares its line with other code and holds a comment, the extract refuses with `TRULIC5011`.
+- **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias (rewritten over `value`), the parameter is retyped, and every structurally identical check in the module is replaced the same way. The comments in the selected clause, before it on its first line and after it on its last line go to the alias. An identical clause that holds a comment stays as written.
 - **Extract function** — on a selected expression: free variables become typed parameters and the new function's kind follows the selection's capability footprint (`contextual` carrying the capability when the selection touches one, `pure` otherwise).
 
 ### Convert `if`-reject to a precondition `check`
