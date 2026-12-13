@@ -27,6 +27,18 @@ public static class TrulicParser
         return (module, diagnostics);
     }
 
+    /// <summary>The module of <paramref name="source"/>, as <see cref="TryParse"/>, without the rules the parser
+    /// applies to how code is written (such as a rounded division by 1): only a lexer or grammar error fails it. The
+    /// text of a mutation variant parses this way, since no author wrote it.</summary>
+    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) TryParseByGrammar(string source)
+    {
+        var lexResult = Lexer.Tokenize(source);
+        if (lexResult.Diagnostics.Count > 0)
+            return (null, lexResult.Diagnostics);
+        var (module, diagnostics) = Parsing.Parser.ParseModuleByGrammar(lexResult.Tokens);
+        return (diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ? null : module, diagnostics);
+    }
+
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, LexResult Lex) TryParseWithLex(string source)
     {
         var lexResult = Lexer.Tokenize(source);

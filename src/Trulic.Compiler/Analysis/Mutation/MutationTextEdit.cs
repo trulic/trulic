@@ -17,15 +17,17 @@ namespace Trulic.Compiler.Analysis.Mutation;
 /// <see cref="SourceModule"/> that the build analyzes as it analyzes any module (#1651).</remarks>
 internal sealed class MutationTextEdit
 {
+    private readonly Lazy<IReadOnlyList<TextChange>> _changes;
+
     internal MutationTextEdit(
-        SourceModule source, ModuleDecl module, AstNode declaration, MutationEditedPart part,
+        MutationSource source, ModuleDecl module, AstNode declaration, MutationEditedPart part,
         IReadOnlyList<TextChange> changes)
     {
-        Source = source;
+        Source = source.Source;
         Module = module;
         Declaration = declaration;
         Part = part;
-        Changes = changes;
+        _changes = new Lazy<IReadOnlyList<TextChange>>(() => source.Separated(changes));
     }
 
     /// <summary>The text the changes refer to.</summary>
@@ -39,7 +41,9 @@ internal sealed class MutationTextEdit
 
     public MutationEditedPart Part { get; }
 
-    public IReadOnlyList<TextChange> Changes { get; }
+    /// <summary>The changes the operator wrote, with a space where one would join the text beside it
+    /// (<see cref="MutationSource.Separate"/>); worked out on the first read, as the variant's module is.</summary>
+    public IReadOnlyList<TextChange> Changes => _changes.Value;
 
     /// <summary>The edited text.</summary>
     public string Text => TextChange.Apply(Source.Text, Changes);
@@ -59,7 +63,7 @@ internal sealed class MutationTextEdit
     /// call parses again, so two calls give two trees that share no node.</summary>
     internal AstNode ParseDeclaration()
     {
-        var (parsed, diagnostics) = TrulicParser.TryParse(Text);
+        var (parsed, diagnostics) = TrulicParser.TryParseByGrammar(Text);
         if (parsed is null)
         {
             var error = diagnostics.FirstOrDefault(d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
@@ -177,14 +181,124 @@ internal abstract record MutationEditedPart
 internal sealed class MutationSource
 {
     private readonly Lazy<AstSyntaxMap> _map;
+    private readonly Lazy<IReadOnlyList<Token>> _tokens;
 
     public MutationSource(SourceModule source)
     {
         Source = source;
         _map = new Lazy<AstSyntaxMap>(() => AstSyntaxMap.Build(source.Module, source.Tree));
+        _tokens = new Lazy<IReadOnlyList<Token>>(() => Lexer.Tokenize(source.Text).Tokens);
     }
 
     public SourceModule Source { get; }
+
+    /// <summary>True when a node of <paramref name="module"/> is a node of <see cref="Source"/>'s parse: the module
+    /// is that parse, or the analysis of it. A module parsed apart from the text shares no node with it, and no site
+    /// of it would find its text.</summary>
+    public bool Holds(ModuleDecl module)
+    {
+        if (module.Declarations.Count == 0)
+            return true;
+        foreach (var declaration in module.Declarations)
+            foreach (var (node, _) in Analysis.AstClone.Correspondence(declaration, declaration))
+                if (_map.Value.NodeOf(node) is not null || _map.Value.IsDesugared(node))
+                    return true;
+        return false;
+    }
+
+    /// <summary><paramref name="changes"/> of <see cref="Source"/>, with a space where a change would join the text
+    /// beside it (<see cref="Separate"/>).</summary>
+    public IReadOnlyList<TextChange> Separated(IReadOnlyList<TextChange> changes) =>
+        Separate(Source.Text, _tokens.Value, changes);
+
+    /// <summary><paramref name="changes"/> of <paramref name="text"/>, lexed as <paramref name="tokens"/>, with a
+    /// space on each side where the new text would lex into other tokens with the text beside it: <c>/</c> before
+    /// <c>/* … */</c> would open a line comment, <c>&lt;</c> before <c>=</c> would read as <c>&lt;=</c>, a digit
+    /// before <c>.1</c> as one number, a name before a name as one name. The edited text is lexed whole, since how a
+    /// token lexes can depend on the one before it: each of its tokens must lie in the new text of a change or
+    /// outside every change, and the tokens outside must be the original's, in their places. A side that breaks this
+    /// gets a space; if a change still joins its neighbours, every change gets a space on both sides. A space never
+    /// joins two tokens.</summary>
+    internal static IReadOnlyList<TextChange> Separate(string text, IReadOnlyList<Token> tokens, IReadOnlyList<TextChange> changes)
+    {
+        var attempt = changes.OrderBy(change => change.Span.Start).ToList();
+        for (var round = 0; round < 3; round++)
+        {
+            var joined = Joined(text, tokens, attempt);
+            if (joined.Count == 0)
+                return attempt;
+            for (var k = 0; k < attempt.Count; k++)
+            {
+                var (left, right) = round == 0 ? (joined.Contains((k, false)), joined.Contains((k, true))) : (true, true);
+                if (attempt[k].NewText.Length == 0)
+                    attempt[k] = left || right ? attempt[k] with { NewText = " " } : attempt[k];
+                else
+                    attempt[k] = attempt[k] with { NewText = (left ? " " : "") + attempt[k].NewText + (right ? " " : "") };
+            }
+        }
+        throw new InvalidOperationException(
+            $"The mutation edit at offset {attempt[0].Span.Start} joins the tokens beside it.");
+    }
+
+    // The sides of `changes` (index, right side) where the edited text lexes into other tokens than its parts.
+    private static HashSet<(int Change, bool Right)> Joined(string text, IReadOnlyList<Token> tokens, List<TextChange> changes)
+    {
+        var joined = new HashSet<(int, bool)>();
+        // Each change's new text in the edited text, and the shift it gives the text after it.
+        var spans = new List<(int Start, int End)>(changes.Count);
+        var shift = 0;
+        foreach (var change in changes)
+        {
+            spans.Add((change.Span.Start + shift, change.Span.Start + shift + change.NewText.Length));
+            shift += change.NewText.Length - change.Span.Length;
+        }
+        int Moved(int offset)
+        {
+            var moved = offset;
+            for (var k = 0; k < changes.Count && changes[k].Span.End <= offset; k++)
+                moved += changes[k].NewText.Length - changes[k].Span.Length;
+            return moved;
+        }
+        // The side a stray or missing token at `offset` of the edited text is put down to: the nearest change before it.
+        (int, bool) SideBefore(int offset)
+        {
+            for (var k = spans.Count - 1; k >= 0; k--)
+                if (spans[k].End <= offset)
+                    return (k, true);
+            return (0, false);
+        }
+
+        var expected = new Dictionary<int, Token>();
+        foreach (var token in tokens)
+            if (Counts(token) && !changes.Any(change => token.Start < change.Span.End && token.End > change.Span.Start
+                    || change.Span.Length == 0 && token.Start < change.Span.Start && token.End > change.Span.Start))
+                expected[Moved(token.Start)] = token;
+
+        foreach (var token in Lexer.Tokenize(TextChange.Apply(text, changes)).Tokens.Where(Counts))
+        {
+            var inside = false;
+            for (var k = 0; k < spans.Count; k++)
+            {
+                var (start, end) = spans[k];
+                if (token.Start < start && token.End > start) joined.Add((k, false));
+                if (token.Start < end && token.End > end) joined.Add((k, true));
+                if (token.Start >= start && token.End <= end && end > start) inside = true;
+            }
+            if (inside)
+                continue;
+            if (expected.TryGetValue(token.Start, out var original) && original.Kind == token.Kind && original.Value == token.Value)
+                expected.Remove(token.Start);
+            else
+                joined.Add(SideBefore(token.Start));
+        }
+        // An original token that is gone: the text before it took it in, as `/` takes a comment's `/*` into `//`.
+        foreach (var gone in expected.Keys)
+            joined.Add(SideBefore(gone));
+        return joined;
+    }
+
+    // A run of line ends lexes as one token, so a removed statement can merge two; a line end is not compared.
+    private static bool Counts(Token token) => token.Kind is not (TokenKind.Eof or TokenKind.Newline);
 
     /// <summary>The node <paramref name="node"/> was written as, or null when the parser made it up or it is not a
     /// node of <see cref="Source"/>'s parse.</summary>

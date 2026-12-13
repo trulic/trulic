@@ -36,7 +36,7 @@ internal static class MutationVariantGenerator
             BoundNames.OfModule(module, allModules),
             VisibleFunctionNames(module, allModules))
         {
-            Source = source is null ? null : new MutationSource(source),
+            Source = source is null ? null : Written(module, source),
         };
 
         foreach (var declaration in module.Declarations)
@@ -86,6 +86,17 @@ internal static class MutationVariantGenerator
         }
 
         return ctx.Results;
+    }
+
+    // The text of `module`. A text parsed apart from the module shares no node with it, so no site would find its
+    // text and every variant would be lost; that is the caller's mistake, and it fails here.
+    private static MutationSource Written(ModuleDecl module, SourceModule source)
+    {
+        var written = new MutationSource(source);
+        return written.Holds(module)
+            ? written
+            : throw new ArgumentException(
+                $"The text given for module '{module.Name}' is not the parse the module came from.", nameof(source));
     }
 
     private static HashSet<AstNode> InheritedRoots(AstNode declaration)
@@ -814,7 +825,7 @@ internal static class MutationVariantGenerator
             if (ctx.Part is null || renamed.Any(changes => changes is null))
                 continue;
             ctx.Results.Add(MutationVariant.Edited(
-                new MutationTextEdit(source.Source, ctx.Module, ctx.Declaration!, ctx.Part, [.. renamed.SelectMany(changes => changes!)]),
+                new MutationTextEdit(source, ctx.Module, ctx.Declaration!, ctx.Part, [.. renamed.SelectMany(changes => changes!)]),
                 target, MutationOp.ParameterTransposition, from, to, original, swapped, ctx.SubjectKind));
         }
     }
@@ -1289,7 +1300,7 @@ internal static class MutationVariantGenerator
         if (edit(source) is not { } changes || PartOf(ctx, source, target, changes) is not { } part)
             return;
         ctx.Results.Add(MutationVariant.Edited(
-            new MutationTextEdit(source.Source, ctx.Module, ctx.Declaration!, part, changes),
+            new MutationTextEdit(source, ctx.Module, ctx.Declaration!, part, changes),
             targetFqn, op, location, end, original, replacementText, ctx.SubjectKind, removedOperand, removedConnective));
     }
 

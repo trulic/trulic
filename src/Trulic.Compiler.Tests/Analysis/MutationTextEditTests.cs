@@ -108,6 +108,96 @@ public class MutationTextEditTests
         Assert.Same(module.Declarations.Single(d => d is UnionDecl), variant.Module.Declarations.Single(d => d is UnionDecl));
     }
 
+    // A change that would join the text beside it into other tokens gets a space on that side; one that would not is
+    // written as it is.
+    [Theory]
+    [InlineData("x*/* scale */2.0", "*", "/", "x / /* scale */2.0")]
+    [InlineData("a*// note\nb", "*", "/", "a / // note\nb")]
+    [InlineData("a+*b", "+", "/", "a / *b")]
+    [InlineData("a+=b", "+", "<", "a < =b")]
+    [InlineData("a+=b", "+", ">", "a > =b")]
+    [InlineData("a+>b", "+", "=", "a = >b")]
+    [InlineData("x.1", "x", "2", "2 .1")]
+    [InlineData("a+b", "+", "or", "a or b")]
+    [InlineData("!x", "!", "not", "not x")]
+    [InlineData("a+b", "+", "", "a b")]
+    [InlineData("a+-b", "+", "-", "a--b")]
+    [InlineData("a + b", "+", "-", "a - b")]
+    [InlineData("a<b", "<", "<=", "a<=b")]
+    public void A_change_that_would_join_its_neighbours_gets_a_space(string text, string old, string replacement, string expected)
+    {
+        var at = text.IndexOf(old, StringComparison.Ordinal);
+        var change = new Trulic.Compiler.Syntax.Tree.TextChange(new Trulic.Compiler.Syntax.Tree.SourceSpan(at, old.Length), replacement);
+
+        var separated = MutationSource.Separate(text, Lexer.Tokenize(text).Tokens, [change]);
+
+        var edited = Trulic.Compiler.Syntax.Tree.TextChange.Apply(text, separated);
+        Assert.Equal(expected.Replace(" ", ""), edited.Replace(" ", ""));
+        Assert.Equal(Spelled(expected), Spelled(edited));
+        // A space goes in only where the text would otherwise lex as other tokens.
+        Assert.Equal(Spelled(text.Remove(at, old.Length).Insert(at, replacement)) == Spelled(edited), edited == text.Remove(at, old.Length).Insert(at, replacement));
+    }
+
+    private static string Spelled(string text) =>
+        string.Join(" ", Lexer.Tokenize(text).Tokens.Where(t => t.Kind != TokenKind.Eof).Select(t => $"{t.Kind}:{t.Value}"));
+
+    [Fact]
+    public void An_operator_swap_beside_a_block_comment_keeps_the_comment()
+    {
+        var source = SourceModule.Parse("""
+            module Probe.Commented
+
+            pure Scale(x: Decimal): Rational {
+              return x*/* scale */2.0;
+            }
+            """);
+
+        var swap = Assert.Single(MutationVariantGenerator.Generate(source), v => v.Original == "*" && v.Replacement == "/");
+
+        Assert.Contains("return x/ /* scale */2.0;", swap.Edit!.Text, StringComparison.Ordinal);
+        var function = Assert.IsType<FunctionDecl>(Assert.Single(swap.Module.Declarations));
+        Assert.Equal("/", Assert.IsType<BinaryExpr>(Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements)).Value).Operator);
+    }
+
+    // The parser's authoring rules hold an author to how code is written; a variant's text is held to the grammar
+    // alone. RoundedDivisionByOne is the one rule a mutation can reach: a swap of `*` to `/` before `1 rounded`.
+    [Fact]
+    public void A_variant_that_divides_by_one_before_rounded_parses_while_the_written_division_is_refused()
+    {
+        var source = SourceModule.Parse("""
+            module Probe.RoundedOne
+
+            pure Round(x: Decimal): Decimal {
+              return x * 1.0 rounded HalfUp to 1;
+            }
+            """);
+
+        var swap = Assert.Single(MutationVariantGenerator.Generate(source), v => v.Original == "*" && v.Replacement == "/");
+
+        Assert.Contains("return x / 1.0 rounded HalfUp to 1;", swap.Edit!.Text, StringComparison.Ordinal);
+        var function = Assert.IsType<FunctionDecl>(Assert.Single(swap.Module.Declarations));
+        var rounded = Assert.IsType<RoundedExpr>(Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements)).Value);
+        Assert.Equal("/", Assert.IsType<BinaryExpr>(rounded.Operand).Operator);
+        var (written, diagnostics) = TrulicParser.TryParse(swap.Edit.Text);
+        Assert.Null(written);
+        Assert.Contains(diagnostics, d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.RoundedDivisionByOne);
+    }
+
+    [Fact]
+    public void A_text_parsed_apart_from_the_module_is_refused()
+    {
+        const string text = """
+            module Probe.Apart
+
+            pure Pick(a: Boolean, b: Boolean): Boolean {
+              return a && b;
+            }
+            """;
+        var module = SourceModule.Parse(text).Module;
+
+        Assert.Throws<ArgumentException>(() => MutationVariantGenerator.Generate(module, [module], SourceModule.Parse(text)));
+    }
+
     /// <summary>Each variant over the corpus is a text edit that parses, and its module differs from the original in
     /// the edited declaration alone. The variants the generator lists without the text name the same mutations, so
     /// a reader of the identities alone, such as the editor placing a survivor, sees the variants the build runs. The
