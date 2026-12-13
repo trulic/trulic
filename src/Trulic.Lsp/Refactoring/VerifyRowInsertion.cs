@@ -52,11 +52,8 @@ internal static class VerifyRowInsertion
         return new TextChange(new SourceSpan(start, brace.Span.Start - start), text);
     }
 
-    private static string IndentationAt(SyntaxTree tree, SourceLocation location)
-    {
-        var offset = tree.GetOffset(location);
-        return offset < 0 ? "" : SyntaxEdits.Indentation(tree.FindToken(offset));
-    }
+    private static string IndentationAt(SyntaxTree tree, SourceLocation location) =>
+        tree.FindToken(location) is { } token ? SyntaxEdits.Indentation(token) : "";
 
     private static string Unit(string inner, string outer) =>
         inner.Length > outer.Length && inner.StartsWith(outer, StringComparison.Ordinal)

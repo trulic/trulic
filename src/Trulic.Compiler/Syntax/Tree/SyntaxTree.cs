@@ -86,6 +86,14 @@ public sealed class SyntaxTree
         return tokens[low];
     }
 
+    /// <summary>The token whose text starts at <paramref name="start"/>, or null. With
+    /// <see cref="FindNode"/>, the bridge from an <c>Ast/</c> location to the tree.</summary>
+    public SyntaxToken? FindToken(SourceLocation start)
+    {
+        var offset = GetOffset(start);
+        return offset >= 0 && FindToken(offset) is { } token && token.Span.Start == offset ? token : null;
+    }
+
     /// <summary>The node that an <c>Ast/</c> record at <paramref name="start"/> was parsed from: the
     /// outermost node whose first token starts at <paramref name="start"/>, of <paramref name="kind"/> when
     /// given, and ending at <paramref name="end"/> when given. A declaration or a verify block starts at its

@@ -103,6 +103,36 @@ public class SyntaxEditTests
         Assert.Null(tree.FindNode(new SourceLocation(3, 4)));
     }
 
+    [Fact]
+    public void A_documented_declaration_is_found_from_its_keyword()
+    {
+        const string source = "module M\n/// About F.\npure F(x: Integer): Integer\n  /// About the rows.\n  verify \"v\" { (1) == 1 }\n{ return x; }\n";
+        var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+        var function = (FunctionDecl)module!.Declarations[0];
+
+        var declaration = tree.FindNode(function.Location, kind: SyntaxKind.FunctionDeclaration)!;
+        var block = tree.FindNode(function.VerifyBlocks[0].Location, kind: SyntaxKind.VerifyBlock)!;
+
+        Assert.Equal(SyntaxKind.DocComment, declaration.ChildNodes().First().Kind);
+        Assert.Equal(TokenKind.Pure, tree.FindToken(function.Location)!.Kind);
+        Assert.Equal("/// About the rows.\n  verify \"v\" { (1) == 1 }", block.ToString());
+        Assert.Null(tree.FindToken(new SourceLocation(3, 2)));
+    }
+
+    [Fact]
+    public void The_covering_node_keeps_the_parentheses_an_ast_span_cuts()
+    {
+        const string source = "module M\npure F(a: Boolean, b: Boolean): Boolean\n  check (a) && b rejects E\n{ return a; }\n";
+        var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+        var condition = (BinaryExpr)((FunctionDecl)module!.Declarations[0]).Checks[0].Condition;
+        var start = tree.GetOffset(condition.Left.Location);
+
+        var node = tree.FindCoveringNode(new SourceSpan(start, tree.GetOffset(condition.End!) - start));
+
+        Assert.Equal("(a) && b", node.ToString());
+        Assert.Equal(SyntaxKind.Module, tree.FindCoveringNode(new SourceSpan(0, source.Length)).Kind);
+    }
+
     [Theory]
     [MemberData(nameof(LineBreaks))]
     public void A_statement_alone_on_its_line_goes_with_its_line(string lineBreak)

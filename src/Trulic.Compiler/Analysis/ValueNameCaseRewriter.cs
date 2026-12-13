@@ -131,10 +131,8 @@ public static class ValueNameCaseRewriter
         var changes = new SortedDictionary<int, TextChange>();
         foreach (var (at, from, to) in edits)
         {
-            var offset = tree.GetOffset(at);
-            if (offset >= 0 && tree.FindToken(offset) is { } token && token.Span.Start == offset
-                && Syntax.TrulicIdentifier.Canonicalize(token.Text) == from)
-                changes[offset] = SyntaxEdits.Replace(token, to);
+            if (tree.FindToken(at) is { } token && Syntax.TrulicIdentifier.Canonicalize(token.Text) == from)
+                changes[token.Span.Start] = SyntaxEdits.Replace(token, to);
         }
         return changes.Count == 0
             ? new RewriteResult(source, 0)

@@ -217,10 +217,7 @@ public static class LetMatchRejectionRewriter
             || let.ChildNodes().FirstOrDefault(n => n.Span.Start >= equals.Span.End) is not { } value)
             return false;
 
-        var subjectOffset = tree.GetOffset(subjectId.Location);
-        if (subjectOffset < 0
-            || tree.FindToken(subjectOffset) is not { Kind: TokenKind.Identifier } subject
-            || subject.Span.Start != subjectOffset
+        if (tree.FindToken(subjectId.Location) is not { Kind: TokenKind.Identifier } subject
             || TrulicIdentifier.Canonicalize(subject.Text) != subjectId.Name)
             return false;
 

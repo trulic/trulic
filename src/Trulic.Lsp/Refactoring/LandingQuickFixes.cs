@@ -103,9 +103,9 @@ internal static class LandingQuickFixes
             || SureLandingAnalyzer.AcceptedConstant(alias, ModuleAnalysis.Build(module)) is not { } fallback)
             return null;
         // The expression the message names, as written at the diagnostic.
-        var start = tree.GetOffset(new SourceLocation(line, column));
-        if (start < 0 || tree.FindToken(start) is not { } first || first.Span.Start != start)
+        if (tree.FindToken(new SourceLocation(line, column)) is not { } first)
             return null;
+        var start = first.Span.Start;
         SyntaxNode? expression = null;
         for (var node = first.Parent; node is not null && node.Span.Start == start && expression is null; node = node.Parent)
             if (node.ToString() == reading.Expression)
@@ -140,7 +140,7 @@ internal static class LandingQuickFixes
             .Concat(function.ForallBlocks.Select(b => b.Location))
             .Where(l => l.Line > header)
             .OrderBy(l => l.Line)
-            .Select(l => tree.GetOffset(l) is var offset and >= 0 ? tree.FindToken(offset) : null)
+            .Select(tree.FindToken)
             .FirstOrDefault();
         if (next is null)
         {
@@ -157,11 +157,8 @@ internal static class LandingQuickFixes
         return TextChange.Insert(SyntaxEdits.LineStart(next), $"{clauseIndent}rejects {rejection}{tree.Lines.LineBreak}");
     }
 
-    private static string IndentationAt(SyntaxTree tree, SourceLocation location)
-    {
-        var offset = tree.GetOffset(location);
-        return offset < 0 ? "" : SyntaxEdits.Indentation(tree.FindToken(offset));
-    }
+    private static string IndentationAt(SyntaxTree tree, SourceLocation location) =>
+        tree.FindToken(location) is { } token ? SyntaxEdits.Indentation(token) : "";
 
     private static bool IsName(string text) =>
         text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') && text.All(c => char.IsLetterOrDigit(c) || c == '_');

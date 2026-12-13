@@ -61,7 +61,7 @@ public static class VerifyRowLabelRewriter
             if (diagnostic.Code == DiagnosticCodes.CapabilityLabelCaseMismatch
                 && diagnostic.Expected is [var spelling])
             {
-                if (TokenAt(tree, diagnostic.Location) is { } label)
+                if (tree.FindToken(diagnostic.Location) is { } label)
                     edits[label.Span.Start] = SyntaxEdits.Replace(label, spelling);
                 continue;
             }
@@ -80,7 +80,7 @@ public static class VerifyRowLabelRewriter
                         continue;
                     foreach (var edit in VerifyRowLabelFixPlan.Suffix(row, first, typed))
                     {
-                        if (TokenAt(tree, edit.Location) is { } input && !edits.ContainsKey(input.Span.Start))
+                        if (tree.FindToken(edit.Location) is { } input && !edits.ContainsKey(input.Span.Start))
                             edits[input.Span.Start] = TextChange.Insert(input.Span.Start, edit.Label + ": ");
                     }
                 }
@@ -90,11 +90,5 @@ public static class VerifyRowLabelRewriter
         return edits.Count == 0
             ? new RewriteResult(source, 0)
             : new RewriteResult(TextChange.Apply(source, edits.Values), edits.Count);
-    }
-
-    private static SyntaxToken? TokenAt(SyntaxTree tree, SourceLocation location)
-    {
-        var offset = tree.GetOffset(location);
-        return offset >= 0 && tree.FindToken(offset) is { } token && token.Span.Start == offset ? token : null;
     }
 }

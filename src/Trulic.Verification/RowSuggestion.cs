@@ -140,7 +140,7 @@ public static class RowSuggestion
             if (tree.FindNode(block.Location, kind: SyntaxKind.VerifyBlock) is not { } node
                 || node.LastToken() is not { Kind: TokenKind.RBrace } close
                 || !SyntaxEdits.StartsLine(close)) return null;
-            var indent = block.Assertions.Count > 0 && TokenAt(tree, block.Assertions[^1].Location) is { } lastRow
+            var indent = block.Assertions.Count > 0 && tree.FindToken(block.Assertions[^1].Location) is { } lastRow
                 ? SyntaxEdits.Indentation(lastRow)
                 : SyntaxEdits.Indentation(node.ChildToken(TokenKind.Verify)!) + unit;
             return TextChange.Insert(SyntaxEdits.LineStart(close), string.Concat(rows.Select(r => $"{indent}{r}{nl}")));
@@ -151,7 +151,7 @@ public static class RowSuggestion
                 || tree.FindNode(alias.Checks[^1].Location, kind: SyntaxKind.CheckClause)?.LastToken() is not { } last
                 || !SyntaxEdits.EndsLine(last)
                 || last.TrailingTrivia.Any(t => t.Kind is SyntaxTriviaKind.BlockComment or SyntaxTriviaKind.SkippedText)
-                || TokenAt(tree, alias.Location) is not { } aliasToken) return null;
+                || tree.FindToken(alias.Location) is not { } aliasToken) return null;
             var indent = SyntaxEdits.Indentation(aliasToken);
             return TextChange.Insert(last.FullSpan.End,
                 $"{nl}{indent}{unit}verify \"{alias.Name}\" {{{nl}"
@@ -161,19 +161,13 @@ public static class RowSuggestion
         if (function is not FunctionDecl { Body: { } body } fn
             || tree.FindNode(body.Location, kind: SyntaxKind.Block) is not { } bodyNode
             || !SyntaxEdits.StartsLine(bodyNode)
-            || TokenAt(tree, function.Location) is not { } functionToken) return null;
+            || tree.FindToken(function.Location) is not { } functionToken) return null;
         var outer = SyntaxEdits.Indentation(functionToken);
         return TextChange.Insert(
             SyntaxEdits.LineStart(bodyNode),
             $"{outer}{unit}verify \"{fn.Name}\" {{{nl}"
                 + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}{nl}"))
                 + $"{outer}{unit}}}{nl}");
-    }
-
-    private static SyntaxToken? TokenAt(SyntaxTree tree, SourceLocation location)
-    {
-        var offset = tree.GetOffset(location);
-        return offset >= 0 && tree.FindToken(offset) is { } token && token.Span.Start == offset ? token : null;
     }
 
     public static (string Source, TextChange Insertion, bool Formatted)? PlanOne(
