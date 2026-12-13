@@ -24,7 +24,10 @@ public static class Formatter
             return new FormatResult(null, tree.Diagnostics);
 
         var builder = new TreeDocBuilder(tree);
-        var printed = DocPrinter.Print(builder.BuildModule(), options);
+        // The printer writes the file's line break for each line break of the layout, and each comment as it
+        // is in the source: no text of the output is changed after it is printed.
+        var newline = DetectNewline(tree.Text);
+        var printed = DocPrinter.Print(builder.BuildModule(), options, newline);
         if (builder.MissingComments().FirstOrDefault() is { } missing)
         {
             return new FormatResult(null, new[]
@@ -37,25 +40,24 @@ public static class Formatter
             });
         }
 
-        var newline = DetectNewline(tree.Text);
-        var body = printed.Replace("\r\n", "\n").TrimEnd('\n');
-        var output = builder.RestoreComments((newline == "\n" ? body : body.Replace("\n", newline)) + newline);
+        var output = printed.TrimEnd('\r', '\n') + newline;
         return new FormatResult(output, tree.Diagnostics);
     }
 
     /// <summary>The canonical text of the verify block <paramref name="block"/> of <paramref name="tree"/>, from
     /// its <c>verify</c> keyword on, as it stands one level in; its first line has no indent. A doc comment
     /// above the block is not part of the text. Null when the tree has an error or when the text would not
-    /// hold each comment between the keyword and the last token of the block.</summary>
-    internal static string? FormatVerifyBlock(SyntaxTree tree, SyntaxNode block, FormattingOptions? options = null)
+    /// hold each comment between the keyword and the last token of the block. Each line break of the layout
+    /// is <paramref name="newline"/>.</summary>
+    internal static string? FormatVerifyBlock(SyntaxTree tree, SyntaxNode block, FormattingOptions? options = null, string newline = "\n")
     {
         if (tree == null) throw new System.ArgumentNullException(nameof(tree));
         if (block == null) throw new System.ArgumentNullException(nameof(block));
         if (block.Kind != SyntaxKind.VerifyBlock || tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return null;
         var builder = new TreeDocBuilder(tree);
-        var printed = DocPrinter.Print(builder.BuildVerifyBlockAlone(block), options ?? FormattingOptions.Default);
-        return builder.MissingComments(TreeDocBuilder.VerifyBlockSpan(block)).Any() ? null : builder.RestoreComments(printed.Replace("\r\n", "\n").TrimEnd('\n'));
+        var printed = DocPrinter.Print(builder.BuildVerifyBlockAlone(block), options ?? FormattingOptions.Default, newline);
+        return builder.MissingComments(TreeDocBuilder.VerifyBlockSpan(block)).Any() ? null : printed.TrimEnd('\r', '\n');
     }
 
     private static string CommentBody(string comment) =>
@@ -80,7 +82,7 @@ public static class Formatter
         if (expr == null) throw new System.ArgumentNullException(nameof(expr));
         options ??= FormattingOptions.Default;
         var doc = new AstFragmentDocBuilder().BuildExpr(expr);
-        return DocPrinter.Print(doc, options).Replace("\r\n", "\n").TrimEnd('\n');
+        return DocPrinter.Print(doc, options).TrimEnd('\n');
     }
 
     internal static string FormatPattern(Ast.AstNode pattern) => FormatDefault(builder => builder.BuildPatternDoc(pattern));
@@ -90,7 +92,7 @@ public static class Formatter
     internal static string FormatArmBody(Ast.AstNode body) => FormatDefault(builder => builder.BuildArmBodyDoc(body));
 
     private static string FormatDefault(System.Func<AstFragmentDocBuilder, Doc> build) =>
-        DocPrinter.Print(build(new AstFragmentDocBuilder()), FormattingOptions.Default).Replace("\r\n", "\n").TrimEnd('\n');
+        DocPrinter.Print(build(new AstFragmentDocBuilder()), FormattingOptions.Default).TrimEnd('\n');
 
     public static string FormatMatchArm(Ast.MatchArm arm) => FormatLine(builder => builder.BuildArmLine(arm));
 
@@ -103,7 +105,7 @@ public static class Formatter
     {
         var doc = build(new AstFragmentDocBuilder());
         var options = FormattingOptions.Default with { LineWidth = int.MaxValue / 2 };
-        return DocPrinter.Print(doc, options).Replace("\r\n", "\n").TrimEnd('\n');
+        return DocPrinter.Print(doc, options).TrimEnd('\n');
     }
 
     internal static string DetectNewline(string source)

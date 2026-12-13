@@ -154,7 +154,7 @@ internal sealed partial class TreeDocBuilder
     private bool ContinuesTheLabel(SyntaxNode condition)
     {
         _scratch ??= new TreeDocBuilder(_tree);
-        var printed = DocPrinter.Print(_scratch.Expr(condition), FormattingOptions.Default).Replace("\r\n", "\n").TrimEnd('\n');
+        var printed = DocPrinter.Print(_scratch.Expr(condition), FormattingOptions.Default).TrimEnd('\n');
         var lexed = Lexer.Tokenize(printed);
         return lexed.Diagnostics.Count > 0
             || lexed.Tokens.Count == 0

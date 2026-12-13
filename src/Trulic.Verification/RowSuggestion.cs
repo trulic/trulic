@@ -132,13 +132,14 @@ public static class RowSuggestion
         if (rows.Count == 0) return null;
         var unit = (options ?? Compiler.Formatting.FormattingOptions.Default).IndentUnit;
         var lines = LinesOf(source);
+        var nl = NewlineOf(source);
         if (BlocksOf(function) is { Count: > 0 } blocks && blocks[0] is var block)
         {
             if (block.End is not { } end || !StartsItsLine(lines, end.Line, end.Column - 1)) return null;
             var indent = block.Assertions.Count > 0
                 ? LeadingWhitespace(lines, block.Assertions[^1].Location.Line)
                 : LeadingWhitespace(lines, block.Location.Line) + unit;
-            return new Insertion(new SourceLocation(end.Line, 1), string.Concat(rows.Select(r => $"{indent}{r}\n")));
+            return new Insertion(new SourceLocation(end.Line, 1), string.Concat(rows.Select(r => $"{indent}{r}{nl}")));
         }
         if (function is TypeAliasDecl alias)
         {
@@ -148,8 +149,8 @@ public static class RowSuggestion
             if (remainder.Length > 0 && !remainder.StartsWith("//", StringComparison.Ordinal)) return null;
             var indent = LeadingWhitespace(lines, alias.Location.Line);
             return new Insertion(new SourceLocation(aliasEnd.Line, line.Length + 1),
-                $"\n{indent}{unit}verify \"{alias.Name}\" {{\n"
-                    + string.Concat(rows.Select(row => $"{indent}{unit}{unit}{row}\n"))
+                $"{nl}{indent}{unit}verify \"{alias.Name}\" {{{nl}"
+                    + string.Concat(rows.Select(row => $"{indent}{unit}{unit}{row}{nl}"))
                     + $"{indent}{unit}}}");
         }
         if (function is not FunctionDecl { Body: { } body } fn
@@ -157,9 +158,9 @@ public static class RowSuggestion
         var outer = LeadingWhitespace(lines, function.Location.Line);
         return new Insertion(
             new SourceLocation(body.Location.Line, 1),
-            $"{outer}{unit}verify \"{fn.Name}\" {{\n"
-                + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}\n"))
-                + $"{outer}{unit}}}\n");
+            $"{outer}{unit}verify \"{fn.Name}\" {{{nl}"
+                + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}{nl}"))
+                + $"{outer}{unit}}}{nl}");
     }
 
     public static (string Source, Insertion Insertion, bool Formatted)? PlanOne(
@@ -187,11 +188,10 @@ public static class RowSuggestion
         var tree = Compiler.Syntax.Tree.SyntaxTree.Parse(source);
         var node = tree.Root.DescendantNodes().FirstOrDefault(n => n.Kind == Compiler.Syntax.Tree.SyntaxKind.VerifyBlock
             && n.ChildToken(TokenKind.Verify)?.Location == block.Location);
-        if (node is null || Compiler.Formatting.Formatter.FormatVerifyBlock(tree, node, options) is not { } text)
+        if (node is null || Compiler.Formatting.Formatter.FormatVerifyBlock(tree, node, options, NewlineOf(source)) is not { } text)
             return null;
         var start = node.ChildToken(TokenKind.Verify)!.Span.Start;
-        var newline = NewlineOf(source);
-        return source[..start] + (newline == "\n" ? text : text.Replace("\n", newline)) + source[node.Span.End..];
+        return source[..start] + text + source[node.Span.End..];
     }
 
     /// <summary>The lines of <paramref name="text"/>, split at each line break the lexer reads
@@ -242,17 +242,24 @@ public static class RowSuggestion
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(insertion);
+        var offset = OffsetOf(source, insertion.At);
+        return source[..offset] + insertion.Text + source[offset..];
+    }
+
+    /// <summary>The offset in <paramref name="text"/> of <paramref name="at"/>, with lines split at each line
+    /// break the lexer reads (<c>\r\n</c>, <c>\r</c> or <c>\n</c>).</summary>
+    public static int OffsetOf(string text, SourceLocation at)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(at);
         var offset = 0;
-        for (var line = 1; line < insertion.At.Line && offset < source.Length; line++)
+        for (var line = 1; line < at.Line && offset < text.Length; line++)
         {
-            var next = source.IndexOfAny(['\r', '\n'], offset);
-            if (next < 0) { offset = source.Length; break; }
-            offset = next + (source[next] == '\r' && next + 1 < source.Length && source[next + 1] == '\n' ? 2 : 1);
+            var next = text.IndexOfAny(['\r', '\n'], offset);
+            if (next < 0) { offset = text.Length; break; }
+            offset = next + (text[next] == '\r' && next + 1 < text.Length && text[next + 1] == '\n' ? 2 : 1);
         }
-        offset = Math.Min(source.Length, offset + insertion.At.Column - 1);
-        var newline = NewlineOf(source);
-        var text = newline == "\n" ? insertion.Text : insertion.Text.Replace("\n", newline);
-        return source[..offset] + text + source[offset..];
+        return Math.Min(text.Length, offset + at.Column - 1);
     }
 
     public sealed record RewriteResult(string Output, int Applied);

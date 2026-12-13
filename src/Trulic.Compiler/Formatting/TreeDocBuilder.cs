@@ -142,15 +142,19 @@ internal sealed partial class TreeDocBuilder
         var body = new List<Doc>(lines.Length);
         foreach (var line in lines)
             body.Add(line.Length == 0 ? Doc.Nil : T(line));
-        // A comment after the keyword trails the opening line.
-        var header = TakeTrailing(LineOf(rationale.ChildToken(TokenKind.Rationale)!)) is { } trailing
-            ? Doc.Concat(T("rationale {  "), trailing)
-            : T("rationale {");
-        return Doc.Concat(
-            header,
+        // The lexer reads the body as text up to the first `}`, so a comment never goes inside it: a comment
+        // between the keyword and the body goes on a line of its own before the keyword.
+        var parts = rationale.ChildToken(TokenKind.Rationale)!.TrailingTrivia
+            .Concat(rationale.ChildToken(TokenKind.LBrace)?.LeadingTrivia ?? Array.Empty<SyntaxTrivia>())
+            .Where(piece => piece.IsComment && !_emitted.Contains(piece.Position))
+            .Select(Comment)
+            .ToList();
+        parts.Add(Doc.Concat(
+            T("rationale {"),
             Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, body))),
             Doc.Hardline,
-            T("}"));
+            T("}")));
+        return Doc.Join(Doc.Hardline, parts);
     }
 
     // The rationale text without its common indent and outer blank space, as the parser keeps it.
@@ -212,7 +216,8 @@ internal sealed partial class TreeDocBuilder
                 if (piece.IsComment)
                 {
                     lineHasComment = true;
-                    lines.Add(Comment(piece));
+                    if (!_emitted.Contains(piece.Position))
+                        lines.Add(Comment(piece));
                 }
                 else if (piece.Kind == SyntaxTriviaKind.EndOfLine)
                 {
@@ -244,32 +249,8 @@ internal sealed partial class TreeDocBuilder
     private Doc Comment(SyntaxTrivia piece)
     {
         _emitted.Add(piece.Position);
-        if (piece.Text.IndexOfAny(LineBreaks) < 0)
-            return T(piece.Text);
-        // The printer's text has its line breaks changed to the file's. A placeholder of the same width
-        // stands in for a comment with line breaks, so that the comment keeps its own bytes.
-        var placeholder = new StringBuilder().Append(PlaceholderStart);
-        for (var index = _multiline.Count; index > 0 || placeholder.Length == 1; index /= 64)
-            placeholder.Append((char)(PlaceholderDigit + index % 64));
-        placeholder.Append(PlaceholderFill, piece.Text.Length - placeholder.Length);
-        _multiline.Add((placeholder.ToString(), piece.Text));
-        return T(placeholder.ToString());
+        return T(piece.Text);
     }
-
-    /// <summary><paramref name="printed"/> with each comment that has line breaks written back as it is in
-    /// the source.</summary>
-    public string RestoreComments(string printed)
-    {
-        foreach (var (placeholder, text) in _multiline)
-            printed = printed.Replace(placeholder, text);
-        return printed;
-    }
-
-    private static readonly char[] LineBreaks = { '\r', '\n' };
-    private const char PlaceholderStart = '\uE000';
-    private const char PlaceholderFill = '\uE001';
-    private const char PlaceholderDigit = '\uE100';
-    private readonly List<(string Placeholder, string Text)> _multiline = new();
 
     private Doc BracedMembers(
         Doc header,

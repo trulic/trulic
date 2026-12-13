@@ -31,6 +31,18 @@ public class RowSuggestionPlanTests
         Assert.DoesNotContain("\n", updated, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ACommentInAnInlineBlock_KeepsItsLineBreak()
+    {
+        const string source = "module M\r\npure F(n: Integer): Integer\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n{ return n; }\r\n";
+
+        var updated = Planned(source);
+
+        Assert.Contains("/* C\r\nD */", updated, StringComparison.Ordinal);
+        Assert.DoesNotContain("\r\r", updated, StringComparison.Ordinal);
+        Assert.Contains(Row, updated, StringComparison.Ordinal);
+    }
+
     private static string Planned(string source)
     {
         var module = TrulicParser.TryParse(source).Module!;

@@ -694,7 +694,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             return new TextEdit
             {
                 Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
-                NewText = insertion.Text.ReplaceLineEndings(Trulic.Verification.RowSuggestion.NewlineOf(source)),
+                // Plan writes the source's own line break.
+                NewText = insertion.Text,
             };
         }
 
@@ -713,10 +714,10 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
         var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
         var updatedBlock = Blocks(Owner(parsed, name))[0];
-        var lines = Trulic.Verification.RowSuggestion.LinesOf(updated).Skip(updatedBlock.Location.Line - 1)
-            .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1).ToArray();
-        lines[^1] = lines[^1][..(updatedBlock.End.Column - 1)];
-        lines[0] = lines[0][(updatedBlock.Location.Column - 1)..];
+        // The block's text as the plan wrote it: its line breaks, also those in a comment, stay as they are.
+        var blockText = updated[Trulic.Verification.RowSuggestion.OffsetOf(updated, updatedBlock.Location)
+            ..Trulic.Verification.RowSuggestion.OffsetOf(updated, updatedBlock.End!)];
+        var newline = Trulic.Verification.RowSuggestion.NewlineOf(source);
         var start = originalBlock?.Location
             ?? (originalOwner is FunctionDecl function ? function.Body!.Location : ((TypeAliasDecl)originalOwner).Checks[^1].End!);
         var end = originalBlock?.End ?? start;
@@ -724,9 +725,11 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         {
             Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
                 start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
-            NewText = ((originalBlock is null && originalOwner is TypeAliasDecl ? "\n" : "")
-                + string.Join("\n", lines) + (originalBlock is null ? "\n" : ""))
-                .ReplaceLineEndings(Trulic.Verification.RowSuggestion.NewlineOf(source)),
+            // A new block holds only the rows: its text, from a formatted copy of the file, takes the file's
+            // line break.
+            NewText = originalBlock is not null
+                ? blockText
+                : (originalOwner is TypeAliasDecl ? newline : "") + blockText.ReplaceLineEndings(newline) + newline,
         };
     }
 

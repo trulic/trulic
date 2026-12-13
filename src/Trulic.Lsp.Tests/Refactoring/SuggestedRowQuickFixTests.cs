@@ -541,6 +541,22 @@ public class SuggestedRowQuickFixTests
         return Assert.Single(change.Edits);
     }
 
+    [Fact]
+    public void ExpandingAnInlineBlock_KeepsTheLineBreaksInItsComment()
+    {
+        const string source = "module M\r\npure F(n: Integer): Integer\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n{ return n; }\r\n";
+        var module = Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Module!;
+
+        var edit = TrulicCodeActionHandler.PlanSuggestedRowEdit(source, module, "F", "(2) == ___", null);
+
+        Assert.NotNull(edit);
+        var updated = Apply(source, edit);
+        Assert.Contains("/* C\r\nD */", updated, StringComparison.Ordinal);
+        Assert.DoesNotContain("\r\r", updated, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n\r\n", updated, StringComparison.Ordinal);
+        Assert.Contains("(2) == ___", updated, StringComparison.Ordinal);
+    }
+
     private static string Apply(string source, TextEdit edit)
     {
         int Offset(Position at)

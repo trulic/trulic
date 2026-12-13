@@ -152,6 +152,29 @@ public class FormatterCommentTests
         Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
     }
 
+    [Theory]
+    [InlineData("module M\n\nrationale /* } */ { Keep positive values. }\n", "module M\n\n/* } */\nrationale {\n    Keep positive values.\n}\n")]
+    [InlineData("module M\n\nrationale // why\n{\n  Keep positive values.\n}\n", "module M\n\n// why\nrationale {\n    Keep positive values.\n}\n")]
+    public void ACommentBetweenRationaleAndItsBody_GoesBeforeTheRationale(string source, string expected)
+    {
+        var output = Formatter.FormatOrThrow(source);
+
+        Assert.Equal(expected, output, StringComparer.Ordinal);
+        Assert.Empty(SyntaxTree.Parse(output).Diagnostics);
+        Assert.Equal(output, Formatter.FormatOrThrow(output), StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void AStringLiteral_KeepsItsText_NextToAMultilineComment()
+    {
+        var literal = "\"\uE000\uE100" + new string('\uE001', 7) + "\"";
+        var source = "module M\n\nshape S {\n    A: Integer  /* C\nD */\n}\n\npure F(): String\n{\n    return " + literal + ";\n}\n";
+
+        var output = Formatter.FormatOrThrow(source);
+
+        Assert.Equal(source, output, StringComparer.Ordinal);
+    }
+
     private static List<string> Comments(string source) =>
         [.. SyntaxTree.Parse(source).Root.DescendantTokens()
             .SelectMany(token => token.LeadingTrivia.Concat(token.TrailingTrivia))
