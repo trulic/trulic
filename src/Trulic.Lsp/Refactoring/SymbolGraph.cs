@@ -1,4 +1,6 @@
 using Trulic.Compiler.Analysis.Binding;
+// SymbolGraph walks the Ast and calls Analysis APIs that take Ast records (phase 3 of #1651).
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Refactoring;
 

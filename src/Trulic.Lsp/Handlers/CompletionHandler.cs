@@ -1,4 +1,6 @@
 using Trulic.Compiler.Analysis.Binding;
+// Completion reads SymbolTable and ModuleAnalysis declarations, which are Ast records (phase 3 of #1651).
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Handlers;
 

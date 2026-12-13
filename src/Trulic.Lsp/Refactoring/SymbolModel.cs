@@ -1,3 +1,5 @@
+// A definition keeps the Ast declaration that SymbolGraph found (phase 3 of #1651).
+using Trulic.Compiler.Ast;
 namespace Trulic.Lsp.Refactoring;
 
 public enum SymbolKind

@@ -6,6 +6,8 @@ using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax.Views;
+// Hover formats SymbolTable declarations, which are Ast records, and calls Analysis APIs that take them (phase 3 of #1651).
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Handlers;
 

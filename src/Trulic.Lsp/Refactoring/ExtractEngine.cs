@@ -342,7 +342,7 @@ public static class ExtractEngine
         return null;
     }
 
-    private static void CollectIdentifiers(AstNode? node, ICollection<string> into)
+    private static void CollectIdentifiers(Trulic.Compiler.Ast.AstNode? node, ICollection<string> into)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         FreeIdentifiers.CollectEvaluatedHeads(node, names);

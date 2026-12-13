@@ -1,4 +1,6 @@
 using Trulic.Compiler.Syntax.Views;
+// The Ast overloads serve completion until it reads the views.
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp;
 

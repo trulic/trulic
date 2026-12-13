@@ -2,6 +2,8 @@ using System.IO;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Lsp.Refactoring;
+// The workspace gives Ast modules to SymbolGraph, completion and the verification coordinators (phase 3 of #1651).
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp;
 

@@ -1,4 +1,6 @@
 using Trulic.Compiler.Syntax.Views;
+// Rename reads the Ast declarations that SymbolGraph definitions keep (phase 3 of #1651).
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Refactoring;
 
