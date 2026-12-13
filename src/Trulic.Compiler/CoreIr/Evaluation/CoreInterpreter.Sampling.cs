@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -33,7 +32,7 @@ internal interface ICoreRunObserver
 /// where the value enters the type, the function whose body runs there (null outside every body), and the exception
 /// the run throws.</summary>
 internal sealed record CoreValueCheckFailure(
-    CheckedType Type, CheckClause Check, object? Value, CoreNode? Site, CoreProgramFunction? Function, Exception Thrown);
+    CheckedType Type, BoundCheck Check, object? Value, CoreNode? Site, CoreProgramFunction? Function, Exception Thrown);
 
 /// <summary>A function a <c>forall</c> block calls rejected: the binding says nothing about the block.</summary>
 internal sealed class CoreForallRejectionException : Exception
@@ -50,21 +49,21 @@ internal sealed class CoreForallRejectionException : Exception
     public object? Rejection { get; }
 }
 
-/// <summary>A <c>forall</c> block of a function: the function, the block's core IR, and its syntax.</summary>
+/// <summary>A <c>forall</c> block of a function: the function, the block's core IR, and its typed IR.</summary>
 internal sealed class CoreForallScope
 {
-    internal CoreForallScope(CoreProgramFunction function, CoreForallBlock block, ForallBlock syntax)
+    internal CoreForallScope(CoreProgramFunction function, CoreForallBlock block, BoundForall declared)
     {
         Function = function;
         Block = block;
-        Syntax = syntax;
+        Declared = declared;
     }
 
     public CoreProgramFunction Function { get; }
 
     public CoreForallBlock Block { get; }
 
-    public ForallBlock Syntax { get; }
+    public BoundForall Declared { get; }
 }
 
 /// <summary>How one row of a <c>forall</c> block ran for one binding.</summary>
@@ -103,11 +102,10 @@ internal sealed partial class CoreInterpreter
         if (_program.Function(module, function) is not { } target)
             return null;
         var block = target.Core.Forall.FirstOrDefault(each => each.Origin.Location == at);
-        // A forall row still reads its written expectation (#1651).
-        var syntax = target.Declared.Written.ForallBlocks.FirstOrDefault(each => each.Location == at);
-        return block is null || syntax is null || block.Rows.Length != syntax.Assertions.Count
+        var declared = target.Declared.Forall.FirstOrDefault(each => each.Location == at);
+        return block is null || declared is null || block.Rows.Length != declared.Rows.Length
             ? null
-            : new CoreForallScope(target, block, syntax);
+            : new CoreForallScope(target, block, declared);
     }
 
     /// <summary>The frame the block's <c>where</c> and rows run in, each binder holding the value at its index.</summary>
@@ -130,7 +128,7 @@ internal sealed partial class CoreInterpreter
     internal CoreForallRowOutcome ForallRow(CoreForallScope scope, int index, Frame frame)
     {
         var row = scope.Block.Rows[index];
-        var written = scope.Syntax.Assertions[index].Expected;
+        var written = scope.Declared.Rows[index].Expectation;
         var expectation = row.Expectation;
         if (expectation.Rejects is not null || expectation.Emits is not null || expectation.TaggedWith is not null
             || expectation.NotTagged)
@@ -179,14 +177,12 @@ internal sealed partial class CoreInterpreter
                 result = OutcomeOf(result).Result;
 
             var verdict = new RowVerdict();
-            var subjectType = returnsResult
-                ? function.Module.Analysis.BindType(ExternContracts.GetSuccessType(function.Declared.Written))
-                : function.Declared.ReturnType.Type;
+            var subjectType = function.Module.Core.Source.SuccessTypeOf(function.Declared);
             // The emitted body returns its value converted to the declared type, as C# widens a Decimal it returns
             // as a Rational.
             result = SettleTo(result, subjectType, function.Module);
             if (expectation.Value is { } expected)
-                Comparison(verdict, expected, written.EqualityValue, subjectType, expectation.Comparison, result, frame);
+                Comparison(verdict, expected, written.Equality is not null, subjectType, expectation.Comparison, result, frame);
             else if (expectation.Items is { } items)
                 PatternItems(verdict, items, written.PatternItems ?? [], result, frame);
             else

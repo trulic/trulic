@@ -25,7 +25,11 @@ internal abstract record BoundRecordDecl(
     BoundTransitions? Transitions,
     ImmutableArray<BoundExample> Examples,
     ImmutableArray<BoundTag> Tags,
-    ImmutableArray<BoundImplementation> Implementations) : BoundDecl(Syntax, Name, Visibility, Doc);
+    ImmutableArray<BoundImplementation> Implementations) : BoundDecl(Syntax, Name, Visibility, Doc)
+{
+    /// <summary>The record as a checked type, or null when it declares no check.</summary>
+    public CheckedType? Checked => CheckedType.OfRecord(Syntax);
+}
 
 internal sealed record BoundShapeDecl(
     AstNode Syntax,
@@ -102,6 +106,9 @@ internal sealed record BoundTypeAliasDecl(
     ImmutableArray<BoundVerify> Verify) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
     public TypeAliasDecl Written => (TypeAliasDecl)Syntax;
+
+    /// <summary>The alias as a checked type.</summary>
+    public CheckedType Checked => CheckedType.Of(Written);
 
     /// <summary>The identity of the kind <paramref name="expected"/>, a row of the alias's <c>verify</c> block, names in
     /// its <c>rejects</c>, read along the alias's chain; null when it names none of the chain's kinds.</summary>
@@ -471,12 +478,19 @@ internal sealed record BoundTransitions(
 
     /// <summary>The slot the positional argument <paramref name="position"/> of the transition call <paramref name="row"/>
     /// makes fills, under the owner <paramref name="host"/>: the transition the call names, else one of that name.</summary>
-    public (string Name, RowSlotKind Kind)? PositionalCallSlot(string host, BoundVerifyRow row, int position)
-    {
-        var call = (CallExpr)row.Written.Inputs[0];
-        var entry = Written.EntryCalledBy(call) ?? Written.Entries.FirstOrDefault(candidate => candidate.Name == row.CalledTransition);
-        return HirTyping.PositionalRowSlot(host, entry, Written, position) is { } slot ? (slot.Name, slot.Kind) : null;
-    }
+    public (string Name, RowSlotKind Kind)? PositionalCallSlot(string host, BoundVerifyRow row, int position) =>
+        HirTyping.PositionalRowSlot(host, WrittenEntryCalledBy(row), Written, position) is { } slot ? (slot.Name, slot.Kind) : null;
+
+    /// <summary>The transition of this block the call <paramref name="row"/> makes names: the transition the call names,
+    /// else one of that name; null when the row calls none.</summary>
+    public BoundTransitionEntry? EntryCalledBy(BoundVerifyRow row) =>
+        row.CalledTransition is not null && WrittenEntryCalledBy(row) is { } written
+            ? Entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, written))
+            : null;
+
+    private TransitionEntry? WrittenEntryCalledBy(BoundVerifyRow row) =>
+        Written.EntryCalledBy((CallExpr)row.Written.Inputs[0])
+        ?? Written.Entries.FirstOrDefault(candidate => candidate.Name == row.CalledTransition);
 
     /// <summary>The <c>handles</c> group whose facts the fact-sequence row <paramref name="row"/> folds, with unions read
     /// from <paramref name="module"/> and <paramref name="modules"/>.</summary>

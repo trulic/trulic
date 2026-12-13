@@ -872,5 +872,5 @@ internal sealed class LandingThrewException : Exception
 
     /// <summary>The landing <paramref name="landing"/> failed in a body that does not carry it.</summary>
     internal static LandingThrewException Of(SampleLanding landing) =>
-        new(landing.Failure.Type, landing.Failure.Check, SampleValues.FromEvaluator(landing.Failure.Value) ?? "");
+        new(landing.Failure.Type, landing.Failure.Check.Written, SampleValues.FromEvaluator(landing.Failure.Value) ?? "");
 }

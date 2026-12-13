@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Runtime;
 
 namespace Trulic.Compiler.CoreIr.Evaluation;
 
 /// <summary>A check a judged value fails: the declaration that owns it, by name, and the clause.</summary>
-internal sealed record CoreFailedCheck(string Owner, CheckClause Check);
+internal sealed record CoreFailedCheck(string Owner, BoundCheck Check);
 
 /// <summary>The judgements the build makes before any row runs (<see cref="CoreJudge"/>): a closed value, and the
 /// first check of a declared type such a value fails.</summary>
@@ -83,7 +83,7 @@ internal sealed partial class CoreInterpreter
                     : throw Refuse(at, $"a check of {info.Key} reads {name}, which the build does not know"),
             };
             if (!RunCheck(info.CheckTarget, i, info.Core.Checks[i], frame))
-                return new CoreFailedCheck(info.Core.Name, info.Checks[i]);
+                return new CoreFailedCheck(info.Core.Name, info.Declared.Checks[i]);
         }
         return null;
     }

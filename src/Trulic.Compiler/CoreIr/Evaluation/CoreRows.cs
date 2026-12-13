@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
@@ -69,83 +68,83 @@ internal sealed partial class CoreInterpreter
 
     private void AddRowEntries(CoreProgramModule module, IReadOnlyDictionary<string, ulong>? targetHashes, List<CoreRowEntry> entries)
     {
-        var syntax = module.Syntax;
-        if (!ManifestSurface.EmitsManifest(syntax, () => module.Analysis))
+        var bound = module.Core.Source;
+        if (!ManifestSurface.EmitsManifest(bound))
             return;
         var rows = CoreWalk.DescendantsAndSelf(module.Core).OfType<CoreVerifyRow>()
             .GroupBy(row => (row.Origin.Location, row.Origin.End))
             .ToDictionary(group => group.Key, group => group.First());
-        CoreVerifyRow? RowOf(VerifyAssertion assertion) =>
-            rows.TryGetValue((assertion.Location, assertion.End), out var row) ? row : null;
+        CoreVerifyRow? RowOf(BoundVerifyRow written) =>
+            rows.TryGetValue((written.Location, written.End), out var row) ? row : null;
         ulong HashOf(string target) => targetHashes is not null && targetHashes.TryGetValue(target, out var hash) ? hash : 0UL;
 
-        foreach (var func in syntax.Declarations.OfType<FunctionDecl>().Where(f => f.VerifyBlocks.Count > 0))
+        foreach (var func in bound.DeclarationsOf<BoundFunctionDecl>().Where(f => f.Verify.Length > 0))
         {
-            var target = $"{syntax.Name}.{func.Name}";
-            foreach (var block in func.VerifyBlocks)
+            var target = $"{bound.Name}.{func.Name}";
+            foreach (var block in func.Verify)
             {
-                for (var i = 0; i < block.Assertions.Count; i++)
+                for (var i = 0; i < block.Rows.Length; i++)
                 {
-                    var assertion = block.Assertions[i];
-                    var row = RowOf(assertion);
+                    var written = block.Rows[i];
+                    var row = RowOf(written);
                     entries.Add(new CoreRowEntry(
-                        syntax.Name, row, VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Assertions.Count), block.Name,
-                        module.SourceFile, assertion.Location, target, HashOf(target),
-                        ctx => RunRow(ctx, row, assertion, frame => FunctionRow(ctx, module, func, assertion, row!, frame))));
+                        bound.Name, row, VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Rows.Length), block.Name,
+                        module.SourceFile, written.Location, target, HashOf(target),
+                        ctx => RunRow(ctx, row, written, frame => FunctionRow(ctx, module, func, written, row!, frame))));
                 }
             }
         }
-        foreach (var alias in syntax.Declarations.OfType<TypeAliasDecl>().Where(a => a.VerifyBlocks.Count > 0))
+        foreach (var alias in bound.DeclarationsOf<BoundTypeAliasDecl>().Where(a => a.Verify.Length > 0))
         {
-            var target = CheckOwners.CheckTarget(syntax.Name, alias.Name);
+            var target = CheckOwners.CheckTarget(bound.Name, alias.Name);
             var hash = HashOf(CheckOwners.DeclarationTarget(target));
-            foreach (var block in alias.VerifyBlocks)
+            foreach (var block in alias.Verify)
             {
-                for (var i = 0; i < block.Assertions.Count; i++)
+                for (var i = 0; i < block.Rows.Length; i++)
                 {
-                    var assertion = block.Assertions[i];
-                    var row = RowOf(assertion);
+                    var written = block.Rows[i];
+                    var row = RowOf(written);
                     entries.Add(new CoreRowEntry(
-                        syntax.Name, row, VerifyEntryNaming.AliasEntryName(alias.Name, block.Name, i, block.Assertions.Count), block.Name,
-                        module.SourceFile, assertion.Location, target, hash,
-                        ctx => RunRow(ctx, row, assertion, frame => AliasRow(ctx, module, alias, assertion, row!, frame))));
+                        bound.Name, row, VerifyEntryNaming.AliasEntryName(alias.Name, block.Name, i, block.Rows.Length), block.Name,
+                        module.SourceFile, written.Location, target, hash,
+                        ctx => RunRow(ctx, row, written, frame => AliasRow(ctx, module, alias, written, row!, frame))));
                 }
             }
         }
-        foreach (var (declName, transitions) in ManifestSurface.TransitionDeclsWithVerify(syntax))
+        foreach (var (host, transitions) in ManifestSurface.TransitionDeclsWithVerify(bound))
         {
-            var target = $"{syntax.Name}.{declName}";
-            foreach (var block in transitions.VerifyBlocks)
+            var target = $"{bound.Name}.{host.Name}";
+            foreach (var block in transitions.Verify)
             {
-                for (var i = 0; i < block.Assertions.Count; i++)
+                for (var i = 0; i < block.Rows.Length; i++)
                 {
-                    var assertion = block.Assertions[i];
-                    var row = RowOf(assertion);
+                    var written = block.Rows[i];
+                    var row = RowOf(written);
                     entries.Add(new CoreRowEntry(
-                        syntax.Name, row, VerifyEntryNaming.EntryName(declName, block.Name, i, block.Assertions.Count), block.Name,
-                        module.SourceFile, assertion.Location, target, HashOf(target),
-                        ctx => RunRow(ctx, row, assertion, frame => TransitionRow(ctx, module, declName, assertion, row!, frame))));
+                        bound.Name, row, VerifyEntryNaming.EntryName(host.Name, block.Name, i, block.Rows.Length), block.Name,
+                        module.SourceFile, written.Location, target, HashOf(target),
+                        ctx => RunRow(ctx, row, written, frame => TransitionRow(ctx, module, host.Name, written, row!, frame))));
                 }
             }
         }
-        foreach (var judged in ManifestSurface.ValueJudgements(syntax, () => module.Analysis))
+        foreach (var judged in ManifestSurface.ValueJudgements(bound))
         {
-            var target = $"{syntax.Name}.{judged.OwnerName}";
-            var name = judged.Example is { } example
-                ? VerifyEntryNaming.ExampleEntryName(judged.OwnerName, example.Name)
+            var target = $"{bound.Name}.{judged.OwnerName}";
+            var name = judged.ExampleName is { } example
+                ? VerifyEntryNaming.ExampleEntryName(judged.OwnerName, example)
                 : VerifyEntryNaming.SeedEntryName(judged.OwnerName);
             entries.Add(new CoreRowEntry(
-                syntax.Name, null, name, judged.Example is null ? "init" : "example", module.SourceFile, judged.At, target, HashOf(target),
+                bound.Name, null, name, judged.ExampleName is null ? "init" : "example", module.SourceFile, judged.At, target, HashOf(target),
                 ctx => JudgeValue(ctx, module, judged)));
         }
     }
 
     /// <summary>Runs one row as the emitted entry's <c>Run</c> does: under the run, a thrown exception reported as the
     /// row unverified.</summary>
-    private void RunRow(IVerificationRunContext ctx, CoreVerifyRow? row, VerifyAssertion assertion, Action<Frame> run)
+    private void RunRow(IVerificationRunContext ctx, CoreVerifyRow? row, BoundVerifyRow written, Action<Frame> run)
     {
         if (row is null)
-            throw Refuse($"the verify row at {assertion.Location} has no core IR");
+            throw Refuse($"the verify row at {written.Location} has no core IR");
         _budget.Reset();
         _budget.CancellationToken = ctx.CancellationToken;
         var module = _program.Module(ModuleOf(row)) ?? throw Refuse(row, "the row's module has no core IR");
@@ -190,22 +189,22 @@ internal sealed partial class CoreInterpreter
     {
         _budget.Reset();
         _budget.CancellationToken = ctx.CancellationToken;
-        if (judged.Example is not { } example)
+        if (judged.ExampleName is not { } example)
             throw Refuse("the initial state of transitions");
-        var owner = module.Analysis.BindType(TypeRef.Simple(judged.OwnerName))
-            ?? throw Refuse($"the example {judged.OwnerName}.{example.Name} has no owner type");
+        var owner = module.Analysis.BindTypeNamed(judged.OwnerName)
+            ?? throw Refuse($"the example {judged.OwnerName}.{example} has no owner type");
         VerificationContext.SetCurrent(ctx);
         try
         {
             try
             {
                 var at = _program.Declaration(module.Name, judged.OwnerName)?.Decl ?? throw Refuse($"the example owner {judged.OwnerName} has no core IR");
-                _ = ExampleValue(owner, example.Name, at, new Frame(module, 1));
+                _ = ExampleValue(owner, example, at, new Frame(module, 1));
             }
             catch (Exception thrown) when (thrown is not CoreEvaluationRefusal && !VerificationContext.IsOperationalFailure(thrown))
             {
                 // The emitted example is a static field: what it throws reaches the run as its type initializer's failure.
-                throw Refuse($"the example {judged.OwnerName}.{example.Name} throws when its type is first used");
+                throw Refuse($"the example {judged.OwnerName}.{example} throws when its type is first used");
             }
             ctx.Pass();
         }
@@ -218,13 +217,13 @@ internal sealed partial class CoreInterpreter
     // ── Functions ───────────────────────────────────────────────────────────────────────────────────────────────
 
     private void FunctionRow(
-        IVerificationRunContext ctx, CoreProgramModule module, FunctionDecl func, VerifyAssertion assertion, CoreVerifyRow row, Frame frame)
+        IVerificationRunContext ctx, CoreProgramModule module, BoundFunctionDecl func, BoundVerifyRow written, CoreVerifyRow row, Frame frame)
     {
-        var expected = assertion.Expected;
+        var expected = written.Expectation;
         var core = row.Expectation;
         var function = _program.Function(module.Name, func.Name) ?? throw Refuse(row, $"the function {func.Name} has no core IR");
-        var declaredRejects = ExternContracts.GetEffectiveRejects(func);
-        if (expected.RejectsValue is not null && core.Rejects is not null && func.Checks.Count > 0 && declaredRejects is null)
+        var declaredRejects = func.EffectiveRejectsType;
+        if (expected.Rejects is not null && core.Rejects is not null && func.Checks.Length > 0 && declaredRejects is null)
             throw Refuse(row, "a row that expects a rejection the function's checks throw");
 
         object? Call()
@@ -262,18 +261,17 @@ internal sealed partial class CoreInterpreter
             }
         }
 
-        var returnsResult = ExternContracts.ReturnsResult(func);
-        var successType = returnsResult ? ExternContracts.GetSuccessType(func) : func.ReturnType;
-        var subjectType = module.Analysis.BindType(successType);
+        var returnsResult = func.ReturnsResult;
+        var subjectType = module.Core.Source.SuccessTypeOf(func);
         var names = NamesOf(module);
 
-        if (expected.RejectsValue is { } rejects && core.Rejects is { } rejectsCore)
+        if (expected.Rejects is not null && core.Rejects is { } rejectsCore)
         {
             var channels = function.Channels;
             if (channels is { ListsChannels: true })
-                ChannelRejectsCheck(ctx, Call, rejects, rejectsCore, channels, names, frame);
+                ChannelRejectsCheck(ctx, Call, expected, rejectsCore, channels, names, frame);
             else
-                RejectsCheck(ctx, Call, rejects, rejectsCore, declaredRejects?.Format(), channels, names, module, frame);
+                RejectsCheck(ctx, Call, expected, rejectsCore, declaredRejects?.Spelling, channels, names, module, frame);
         }
         else if (core.Emits is { } events)
         {
@@ -283,13 +281,13 @@ internal sealed partial class CoreInterpreter
         {
             if (UnwrapSuccess(ctx, Call(), returnsResult, function.Emits) is not { } actual)
                 return;
-            Comparison(ctx, value, expected.EqualityValue, subjectType, core.Comparison, actual.Value, frame);
+            Comparison(ctx, value, expected.Equality is not null, subjectType, core.Comparison, actual.Value, frame);
         }
         else if (core.Items is { } items)
         {
             if (UnwrapSuccess(ctx, Call(), returnsResult, function.Emits) is not { } actual)
                 return;
-            PatternItems(ctx, items, expected.PatternItems!, actual.Value, frame);
+            PatternItems(ctx, items, expected.PatternItems!.Value, actual.Value, frame);
         }
         else
         {
@@ -349,14 +347,16 @@ internal sealed partial class CoreInterpreter
     /// numeric join both sides are compared at.</summary>
     private readonly record struct Expectation(object? Value, object? Raw, bool Refused, BoundType? ComparisonType);
 
-    private Expectation ExpectationOf(CoreExpr value, AstNode? written, BoundType? target, Frame frame)
+    /// <summary>The expectation <paramref name="value"/> gives. A <paramref name="written"/> value, one the row states,
+    /// refuses where its construction throws on refusal.</summary>
+    private Expectation ExpectationOf(CoreExpr value, bool written, BoundType? target, Frame frame)
     {
         var analysis = frame.Analysis;
         if (value is CoreLanding { ContainerElements: false, Failure: not CoreCheckFailure.RejectsToCaller, Operand: CoreConversion conversion } landing
             && landing.Type is { } alias && Resolve(alias, analysis) is { } resolved
             && conversion.Conversion is BoundConversionKind.ToAlias or BoundConversionKind.Path or BoundConversionKind.Contents)
         {
-            if (written is not null && BuildRefuses(conversion.Operand))
+            if (written && BuildRefuses(conversion.Operand))
                 throw Refuse(value, "an expected value whose construction throws on refusal");
             if (BelowAliasEntry(conversion.Operand, conversion.Operand.Type, conversion.Conversion, alias, frame) is { } entry)
             {
@@ -374,7 +374,7 @@ internal sealed partial class CoreInterpreter
                 }
             }
         }
-        if (written is not null && BuildRefuses(value))
+        if (written && BuildRefuses(value))
             throw Refuse(value, "an expected value whose construction throws on refusal");
         var own = value;
         while (own is CoreConversion { Operand.Type: { } inner, Type: { } outer } narrowing
@@ -469,7 +469,7 @@ internal sealed partial class CoreInterpreter
         cast == CastKind.Rational ? ToRational(value, null) : value;
 
     private void Comparison(
-        IVerificationRunContext ctx, CoreExpr value, AstNode? written, BoundType? actualType, string op, object? actual, Frame frame)
+        IVerificationRunContext ctx, CoreExpr value, bool written, BoundType? actualType, string op, object? actual, Frame frame)
     {
         var expectation = ExpectationOf(value, written, actualType, frame);
         var compared = actual;
@@ -523,7 +523,7 @@ internal sealed partial class CoreInterpreter
     // ── is { … } ────────────────────────────────────────────────────────────────────────────────────────────────
 
     private void PatternItems(
-        IVerificationRunContext ctx, ImmutableArray<CoreExpectationItem> items, IReadOnlyList<VerifyPatternItem> written, object? subject,
+        IVerificationRunContext ctx, ImmutableArray<CoreExpectationItem> items, ImmutableArray<BoundExpectationItem> written, object? subject,
         Frame frame)
     {
         var (outerIt, outerHas) = (frame.It, frame.HasIt);
@@ -535,12 +535,12 @@ internal sealed partial class CoreInterpreter
             for (var index = 0; index < items.Length; index++)
             {
                 var item = items[index];
-                var writtenItem = index < written.Count ? written[index] : null;
+                var writtenItem = index < written.Length ? written[index] : null;
                 if (item.Read is { } read && item.Value is { } value)
                 {
                     var label = string.Join(".", item.Path);
                     var fieldType = read.Type;
-                    var expectation = ExpectationOf(value, writtenItem?.Field?.Value, fieldType, frame);
+                    var expectation = ExpectationOf(value, writtenItem?.Field is not null, fieldType, frame);
                     object? actual;
                     if (expectation.ComparisonType is { } comparison && fieldType is not null)
                     {
@@ -563,7 +563,7 @@ internal sealed partial class CoreInterpreter
                 {
                     if (mismatch is not null)
                         continue;
-                    var label = writtenItem?.Predicate is { } authored ? TrulicExpressionFormatter.Format(authored) : string.Join(".", item.Path);
+                    var label = writtenItem?.PredicateSpelling ?? string.Join(".", item.Path);
                     if (!AsBool(Eval(predicate, frame), predicate))
                         mismatch = label;
                 }
@@ -583,7 +583,7 @@ internal sealed partial class CoreInterpreter
     // ── emits ───────────────────────────────────────────────────────────────────────────────────────────────────
 
     private void EmitsCheck(
-        IVerificationRunContext ctx, Func<object?> call, VerifyExpectation written, CoreExpectation core, ImmutableArray<CoreExpr> events,
+        IVerificationRunContext ctx, Func<object?> call, BoundExpectation written, CoreExpectation core, ImmutableArray<CoreExpr> events,
         BoundType? subjectType, bool returnsResult, CoreProgramModule module, Frame frame)
     {
         // Each expectation is judged before the call, so a refusal leaves no half-run row.
@@ -606,7 +606,7 @@ internal sealed partial class CoreInterpreter
 
         if (core.Value is { } value)
         {
-            var expectation = ExpectationOf(value, written.EqualityValue, subjectType, frame);
+            var expectation = ExpectationOf(value, written.Equality is not null, subjectType, frame);
             var compared = actual;
             if (expectation.ComparisonType is { } comparison && subjectType is not null)
                 compared = ComparisonValue(actual, subjectType, comparison, frame, value);
@@ -736,7 +736,7 @@ internal sealed partial class CoreInterpreter
     /// <summary>A <c>rejects</c> row. <paramref name="errorOf"/> reads the author's error out of the rejection, as a
     /// transition's row reads <c>RejectedError</c>; the rejection itself renders when it holds none.</summary>
     private void RejectsCheck(
-        IVerificationRunContext ctx, Func<object?> call, AstNode written, CoreExpr rejects, string? declaredErrorType, ChannelSet? channels,
+        IVerificationRunContext ctx, Func<object?> call, BoundExpectation written, CoreExpr rejects, string? declaredErrorType, ChannelSet? channels,
         RejectionScope names, CoreProgramModule module, Frame frame, Func<object?, object?>? errorOf = null)
     {
         if (ErrorGuard(ctx, call, rejects) is not { } guarded)
@@ -746,8 +746,8 @@ internal sealed partial class CoreInterpreter
             ? ActualRejection(error)
             : HostTypeNames.NameOf(error) ?? guarded.Error?.ToString() ?? string.Empty;
         var target = channels is not null
-            ? RejectionForms.ResolveTarget(written, channels, names)
-            : RejectionForms.ResolveTarget(written, declaredErrorType, names);
+            ? written.RejectsTarget(channels, names)
+            : written.RejectsTarget(declaredErrorType, names);
         if (target.Kind is RejectionTargetKind.NoForm or RejectionTargetKind.UnknownChannel)
         {
             ctx.Unverified(target.Kind == RejectionTargetKind.NoForm
@@ -778,11 +778,11 @@ internal sealed partial class CoreInterpreter
     }
 
     private void ChannelRejectsCheck(
-        IVerificationRunContext ctx, Func<object?> call, AstNode written, CoreExpr rejects, ChannelSet channels, RejectionScope names, Frame frame)
+        IVerificationRunContext ctx, Func<object?> call, BoundExpectation written, CoreExpr rejects, ChannelSet channels, RejectionScope names, Frame frame)
     {
         if (ErrorGuard(ctx, call, rejects) is not { } result)
             return;
-        if (RejectionForms.Resolve(written) is not { } form)
+        if (written.RejectsForm is not { } form)
         {
             ctx.Unverified("the `rejects` expectation names no error member");
             return;
@@ -813,13 +813,13 @@ internal sealed partial class CoreInterpreter
     {
         if (!form.HasPayload)
             return true;
-        var fields = domain.PayloadOf(form.Variant) ?? [];
+        var fields = domain.PayloadFieldNames(form.Variant) ?? [];
         var stated = rejects is CoreCaseConstruct construct ? construct.Payload : [];
-        var items = new List<(FieldDecl Field, CoreExpr Value)>();
+        var items = new List<(string Field, CoreExpr Value)>();
         for (var i = 0; i < stated.Length; i++)
         {
             var field = stated[i].Field is { } name
-                ? fields.FirstOrDefault(declared => string.Equals(declared.Name, name, StringComparison.Ordinal))
+                ? fields.FirstOrDefault(declared => string.Equals(declared, name, StringComparison.Ordinal))
                 : i < fields.Count ? fields[i] : null;
             if (field is not null)
                 items.Add((field, stated[i].Value));
@@ -830,7 +830,8 @@ internal sealed partial class CoreInterpreter
             throw Refuse(rejects, "a rejection payload of a value that is no case");
         foreach (var (field, value) in items)
         {
-            if (!PayloadFieldHolds(ctx, @case.Field(field.Name), value, frame.Analysis.BindTypeIn(field.Type, module), $"{form.Variant}.{field.Name}", frame))
+            var fieldType = frame.Analysis.PayloadFieldTypeIn(domain, form.Variant, field, module);
+            if (!PayloadFieldHolds(ctx, @case.Field(field), value, fieldType, $"{form.Variant}.{field}", frame))
                 return false;
         }
         return true;
@@ -839,10 +840,10 @@ internal sealed partial class CoreInterpreter
     // ── Aliases ─────────────────────────────────────────────────────────────────────────────────────────────────
 
     private void AliasRow(
-        IVerificationRunContext ctx, CoreProgramModule module, TypeAliasDecl alias, VerifyAssertion assertion, CoreVerifyRow row, Frame frame)
+        IVerificationRunContext ctx, CoreProgramModule module, BoundTypeAliasDecl alias, BoundVerifyRow written, CoreVerifyRow row, Frame frame)
     {
-        var aliasType = module.Analysis.BindType(TypeRef.Simple(alias.Name)) ?? throw Refuse(row, $"the alias {alias.Name} has no type");
-        var baseBound = module.Analysis.BindType(alias.BaseType);
+        var aliasType = module.Analysis.BindTypeNamed(alias.Name) ?? throw Refuse(row, $"the alias {alias.Name} has no type");
+        var baseBound = alias.Base.Type;
         object? Input()
         {
             var input = Eval(row.Inputs[0].Value, frame);
@@ -852,11 +853,9 @@ internal sealed partial class CoreInterpreter
         }
         object? Cast(object? input) => VerificationContext.EndSubject(true, CastToAlias(aliasType, input, frame, row));
 
-        if (assertion.Expected.RejectsValue is { } rejection)
+        if (written.Expectation.RejectsKind is { } kind)
         {
-            var kind = TransitionGraph.ResolveVariantName(rejection);
-            var identity = AliasRejectionKinds.RowIdentity(
-                rejection, AliasRejectionKinds.ChainOf(alias, module.Syntax, module.Analysis), NamesOf(module)) ?? kind;
+            var identity = alias.RowRejectionIdentity(written.Expectation, module.Analysis, NamesOf(module)) ?? kind;
             try
             {
                 _ = Cast(Input());

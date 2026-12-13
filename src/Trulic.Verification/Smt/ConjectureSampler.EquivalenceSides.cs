@@ -130,12 +130,12 @@ public sealed partial class ConjectureSampler
                 catch (SampleLandingRejectedException landing)
                 {
                     return Rejection(landing.Failure.Function is { } carrier ? SyntaxOf(carrier) : _function,
-                        landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown));
+                        landing.Failure.Check.Written, () => RejectionOf(landing.Failure.Thrown));
                 }
                 catch (Exception threw) when (run.LandingOf(threw) is { } landing)
                 {
                     return landing.OutsideBodies
-                        ? Rejection(_function, landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown))
+                        ? Rejection(_function, landing.Failure.Check.Written, () => RejectionOf(landing.Failure.Thrown))
                         : FailedObservation(LandingThrewException.Of(landing));
                 }
                 catch (Exception exception)
