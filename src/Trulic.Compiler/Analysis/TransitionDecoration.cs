@@ -339,7 +339,11 @@ public static class TransitionDecoration
                 var governor = decoration.Governor;
                 var block = decoration.Block;
                 var written = new HashSet<AstNode>(ByReference.Instance);
-                var instance = InstanceArguments(union, governor.Host, block);
+                // The substitution is read only for a transition the block takes over, as a union's own block may
+                // repeat a type parameter that a later pass reports.
+                var instance = decoration.Refused || decoration.Transitions.IsEmpty
+                    ? null
+                    : InstanceArguments(union, governor.Host, block);
                 var kept = decoration.Refused ? null : block with
                 {
                     Decorating = true,
@@ -350,7 +354,7 @@ public static class TransitionDecoration
                     Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
                     WrittenCapabilities = block.Capabilities,
                     Entries = [.. decoration.Transitions.Select(taken => Inherit(
-                        taken.Declared, taken.At, taken.Decoration, instance, written, shareWrittenClauses))],
+                        taken.Declared, taken.At, taken.Decoration, instance!, written, shareWrittenClauses))],
                 };
                 replacements[governor.Host] = governor.Host switch
                 {

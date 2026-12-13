@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
@@ -8,11 +9,11 @@ public sealed class TransitionFold
 {
     /// <summary>A union whose block one or more shapes or entities decorate, with each decorating block in the order
     /// the modules declare them.</summary>
-    public sealed record Union(UnionDecl Decl, IReadOnlyList<Decoration> Decorations);
+    public sealed record Union(UnionDecl Decl, ImmutableArray<Decoration> Decorations);
 
     /// <summary>A decorating block. A refused block takes over no transition, and the fold drops it.</summary>
     public sealed record Decoration(
-        TransitionOwnership.Governor Governor, TransitionsBlock Block, bool Refused, IReadOnlyList<LentTransition> Transitions)
+        TransitionOwnership.Governor Governor, TransitionsBlock Block, bool Refused, ImmutableArray<LentTransition> Transitions)
     {
         /// <summary>The name of <paramref name="lent"/> among the transitions the block takes over, as
         /// <see cref="TransitionChains.OverloadName"/> spells the name of an overload.</summary>
@@ -28,7 +29,7 @@ public sealed class TransitionFold
 
     private readonly Dictionary<AstNode, Decoration> _byHost;
 
-    internal TransitionFold(IReadOnlyList<Union> unions)
+    internal TransitionFold(ImmutableArray<Union> unions)
     {
         Unions = unions;
         _byHost = new Dictionary<AstNode, Decoration>(ReferenceComparer.Instance);
@@ -36,14 +37,14 @@ public sealed class TransitionFold
             _byHost[decoration.Governor.Host] = decoration;
     }
 
-    public IReadOnlyList<Union> Unions { get; }
+    public ImmutableArray<Union> Unions { get; }
 
     /// <summary>The decorating block of <paramref name="host"/>, a shape or an entity of the modules, if it folds.</summary>
     public Decoration? Of(AstNode host) => _byHost.TryGetValue(host, out var decoration) ? decoration : null;
 
-    internal static IReadOnlyList<LentTransition> LentTransitions(TransitionsBlock graph, TransitionsBlock block)
+    internal static ImmutableArray<LentTransition> LentTransitions(TransitionsBlock graph, TransitionsBlock block)
     {
-        var lent = new List<LentTransition>();
+        var lent = ImmutableArray.CreateBuilder<LentTransition>();
         for (var at = 0; at < graph.Entries.Count; at++)
         {
             var declared = graph.Entries[at];
@@ -51,7 +52,7 @@ public sealed class TransitionFold
                 lent.Add(new LentTransition(at, lent.Count, declared,
                     block.Entries.FirstOrDefault(e => e.Name == declared.Name && e.Clauses is not null)));
         }
-        return lent;
+        return lent.ToImmutable();
     }
 
     private sealed class ReferenceComparer : IEqualityComparer<AstNode>

@@ -1037,31 +1037,54 @@ public sealed class HirBinderTests
         Assert.Empty(Declaration<BoundUnionDecl>(HirBinder.Bind([parsed]).Single(), "Gate").Transitions!.Lent);
     }
 
+    private const string RefusedBench = """
+        module Hir.Refused
+        import Hir.Lending { Gate, Fault }
+
+        shape Bench {
+          Gate: Gate
+          Active: Boolean
+
+          transitions on Gate {
+            Shut
+              check Active rejects Fault.Blocked
+          }
+        }
+        """;
+
     [Fact]
-    public void TransitionOwners_ReadFromTheFold_MatchTheOwnersOfTheFoldedModules()
+    public void TransitionOwners_ReadFromTheFold_NameEachOverloadTheBlockTakesOver()
     {
-        const string refused = """
-            module Hir.Refused
-            import Hir.Lending { Gate, Fault }
-
-            shape Bench {
-              Gate: Gate
-              Active: Boolean
-
-              transitions on Gate {
-                Shut
-                  check Active rejects Fault.Blocked
-              }
-            }
-            """;
-        IReadOnlyList<ModuleDecl> modules = [TrulicParser.Parse(Lending), TrulicParser.Parse(refused)];
+        IReadOnlyList<ModuleDecl> modules = [TrulicParser.Parse(Lending), TrulicParser.Parse(RefusedBench)];
+        (string Target, string Host)[] expected =
+        [
+            ("Hir.Lending.Gate.Make", "Hir.Lending.Gate"),
+            ("Hir.Lending.Gate.Go_1", "Hir.Lending.Gate"),
+            ("Hir.Lending.Gate.Go_2", "Hir.Lending.Gate"),
+            ("Hir.Lending.Gate.Shut", "Hir.Lending.Gate"),
+            ("Hir.Lending.Desk.Go_0", "Hir.Lending.Desk"),
+            ("Hir.Lending.Desk.Go_1", "Hir.Lending.Desk"),
+            ("Hir.Lending.Desk.Shut", "Hir.Lending.Desk"),
+        ];
         var folded = TransitionDecoration.Expand(modules);
-        var expected = folded.SelectMany(TransitionOwners.Of).Select(owner => (owner.Target, owner.Host)).ToList();
 
-        Assert.Contains(("Hir.Lending.Desk.Go_0", "Hir.Lending.Desk"), expected);
-        Assert.DoesNotContain(expected, owner => owner.Host == "Hir.Refused.Bench");
         Assert.Equal(expected, TransitionOwners.Targets(modules));
         Assert.Equal(expected, TransitionOwners.Targets(folded));
+        Assert.Equal(expected, folded.SelectMany(TransitionOwners.Of).Select(owner => (owner.Target, owner.Host)));
+    }
+
+    [Fact]
+    public void TheFold_CannotBeChangedAfterItIsRead()
+    {
+        var fold = TransitionDecoration.Fold([TrulicParser.Parse(Lending)]);
+        var desk = Assert.Single(Assert.Single(fold.Unions).Decorations);
+        var go = desk.Transitions[0];
+
+        Assert.Throws<NotSupportedException>(() => ((IList<TransitionFold.LentTransition>)desk.Transitions).RemoveAt(1));
+        Assert.Throws<NotSupportedException>(() => ((IList<TransitionFold.Decoration>)fold.Unions[0].Decorations).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<TransitionFold.Union>)fold.Unions).Clear());
+        Assert.Equal(3, desk.Transitions.Count());
+        Assert.Equal("Go_0", desk.NameOf(go));
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode node) =>

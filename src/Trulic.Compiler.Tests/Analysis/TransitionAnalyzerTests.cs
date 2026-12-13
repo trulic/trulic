@@ -4563,4 +4563,47 @@ public class TransitionAnalyzerTests
     {
         Assert.Empty(RowErrors(row, second, usingLine));
     }
+
+    [Theory]
+    [InlineData("""
+        module Review.Duplicate
+        union Box<T, T> {
+          Empty
+          Full
+          transitions {
+            Fill: Empty => Full
+          }
+        }
+        shape Holder {
+          Box: Box<Integer, String>
+          transitions on Box {
+            Fill: Empty => Full
+          }
+        }
+        """,
+        "TRULIC2003 Error 12:5 transition 'Fill' in the `transitions on Box` block of shape 'Holder' declares an arrow, "
+            + "but union 'Box' declares its graph in its own `transitions` block; this block adds clauses only")]
+    [InlineData("""
+        module Review.Creation
+        union Box<T, T> {
+          Empty
+          Full
+          transitions {
+            Make: init => Empty
+          }
+        }
+        shape Holder {
+          Box: Box<Integer, String>
+          transitions on Box {
+          }
+        }
+        """,
+        "TRULIC2021 Warning 5:3 State 'Full' in union 'Box' is unreachable: no route from `init` enters it")]
+    public void ADecoratingBlockThatTakesOverNoTransition_IsAnalysed_WhenItsUnionRepeatsATypeParameter(
+        string source, string expected)
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+
+        Assert.Equal([expected], result.Diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
 }
