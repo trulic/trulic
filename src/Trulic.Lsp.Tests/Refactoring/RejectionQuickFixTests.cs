@@ -40,6 +40,40 @@ public class RejectionQuickFixTests
         Assert.DoesNotContain(current.GetDiagnostics(Uri), diagnostic => diagnostic.Severity == CompilerSeverity.Error);
     }
 
+    [Fact]
+    public async Task TwoRequestsOnOneVersion_ShareTheVersionsTree()
+    {
+        var source = """
+            module Test.Temporal
+            pure NextDay(day: Date): Date
+              verify "crosses a month end" { (Date("2024-01-31")) == Date("2024-02-01") }
+            {
+              return match day.plus(CalendarDuration.Days(1)) { NoSuchDayInMonth => day, value => value };
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 7);
+        var published = DiagnosticsPublisher.ConvertDiagnostics(
+            [.. workspace.GetDiagnostics(Uri).Where(d => d.Code == DiagnosticCodes.UnknownVariantPattern)]);
+        var request = new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = OmniSharp.Extensions.LanguageServer.Protocol.DocumentUri.From(Uri) },
+            Range = Assert.Single(published).Range,
+            Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(published) },
+        };
+        var handler = new TrulicCodeActionHandler(workspace);
+        Assert.False(workspace.HasSyntaxTree(Uri));
+
+        var first = await handler.Handle(request, CancellationToken.None);
+        Assert.True(workspace.HasSyntaxTree(Uri));
+        var tree = workspace.GetSyntaxTree(Uri);
+        var second = await handler.Handle(request, CancellationToken.None);
+
+        Assert.Same(tree, workspace.GetSyntaxTree(Uri));
+        Assert.Contains(first!, action => action.CodeAction?.Kind == CodeActionKind.QuickFix);
+        Assert.Equal(first!.Count(), second!.Count());
+    }
+
     public static IEnumerable<object[]> ClauseEdits()
     {
         (string Clause, string Replacement)[] layouts =
