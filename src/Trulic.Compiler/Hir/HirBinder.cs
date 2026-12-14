@@ -33,20 +33,20 @@ internal sealed partial class HirBinder
         new BoundModuleList(modules, diagnostics);
 
     /// <summary>The typed IR of <paramref name="modules"/>, as <see cref="Bind(IReadOnlyList{ModuleDecl}, Func{IReadOnlyList{ModuleDiagnostic}})"/>,
-    /// read from <paramref name="analyses"/>, an analysis of <paramref name="view"/>: the modules with each decorating
-    /// block folded in sharing its written clauses, one per module of <paramref name="modules"/> and in its order.</summary>
+    /// read from <paramref name="analyses"/>, one per module of <paramref name="modules"/> and in its order.</summary>
     internal static IReadOnlyList<BoundModule> Bind(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<ModuleDecl> view, ModuleAnalysisSet analyses,
+        IReadOnlyList<ModuleDecl> modules, ModuleAnalysisSet analyses,
         Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
-        new BoundModuleList(modules, diagnostics, (view, analyses));
+        new BoundModuleList(modules, diagnostics, analyses);
 
     /// <summary>The typed IR of <paramref name="module"/> bound over <paramref name="modules"/>, which need not
     /// contain it.</summary>
     public static BoundModule Bind(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
-        var view = TransitionDecoration.Expand(
-            [module, .. modules.Where(other => !ReferenceEquals(other, module))], shareWrittenClauses: true);
-        var analysis = ModuleAnalysis.Build(view[0], view);
+        var scope = modules.Any(other => ReferenceEquals(other, module))
+            ? modules
+            : [module, .. modules];
+        var analysis = ModuleAnalysis.Build(module, scope);
         return new HirBinder(module, analysis).BindModule(static () => []);
     }
 
@@ -68,22 +68,18 @@ internal sealed partial class HirBinder
     {
         private readonly ModuleDecl[] _modules;
         private readonly Func<IReadOnlyList<ModuleDiagnostic>> _diagnostics;
-        private readonly Lazy<(IReadOnlyList<ModuleDecl> View, ModuleAnalysisSet Analyses)> _facts;
+        private readonly Lazy<ModuleAnalysisSet> _analyses;
         private readonly Lazy<BoundModule>[] _bound;
 
         public BoundModuleList(
             IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics,
-            (IReadOnlyList<ModuleDecl> View, ModuleAnalysisSet Analyses)? typed = null)
+            ModuleAnalysisSet? analyses = null)
         {
             _modules = [.. modules];
             _diagnostics = diagnostics;
-            _facts = typed is { } known
-                ? new(() => known)
-                : new(() =>
-                {
-                    var view = TransitionDecoration.Expand(_modules, shareWrittenClauses: true);
-                    return (view, ModuleAnalysisSet.Build(view));
-                });
+            _analyses = analyses is not null
+                ? new(() => analyses)
+                : new(() => ModuleAnalysisSet.Build(_modules));
             _bound = new Lazy<BoundModule>[_modules.Length];
             for (var i = 0; i < _bound.Length; i++)
             {
@@ -95,8 +91,7 @@ internal sealed partial class HirBinder
         private BoundModule BindAt(int index)
         {
             var module = _modules[index];
-            var (view, analyses) = _facts.Value;
-            return new HirBinder(module, analyses.For(view[index])).BindModule(() => [.. _diagnostics()
+            return new HirBinder(module, _analyses.Value.For(module)).BindModule(() => [.. _diagnostics()
                 .Where(report => string.Equals(report.ModuleName, module.Name, StringComparison.Ordinal))
                 .Select(report => report.Diagnostic)]);
         }
@@ -164,19 +159,19 @@ internal sealed partial class HirBinder
         ShapeDecl shape => new BoundShapeDecl(
             shape, shape.Name, shape.Visibility, DocOf(shape.Doc), [.. shape.TypeParams],
             BindTypes(shape.TraitImpls), BindFields(shape.Fields), BindRecordChecks(shape.Fields, shape.Checks),
-            shape.Transitions is null ? null : BindTransitions(shape.Transitions),
+            shape.Transitions is null ? null : BindTransitions(shape, shape.Transitions),
             BindExamples(shape.Examples), BindTags(shape.Tags), BindImplementations(shape.ImplementBlocks)),
         EntityDecl entity => new BoundEntityDecl(
             entity, entity.Name, entity.Visibility, DocOf(entity.Doc), [.. entity.TypeParams],
             BindTypes(entity.TraitImpls), BindFields(entity.Fields), BindRecordChecks(entity.Fields, entity.Checks),
-            entity.Transitions is null ? null : BindTransitions(entity.Transitions),
+            entity.Transitions is null ? null : BindTransitions(entity, entity.Transitions),
             BindExamples(entity.Examples), BindTags(entity.Tags), BindImplementations(entity.ImplementBlocks),
             entity.ExplicitIdentityFields is null ? null : [.. entity.ExplicitIdentityFields],
             [.. EntityIdentityAnalyzer.IdentityFieldsOf(entity)]),
         UnionDecl union => new BoundUnionDecl(
             union, union.Name, union.Visibility, DocOf(union.Doc), [.. union.TypeParams],
             BindVariants(union.Variants), BindTypes(union.TypeCases),
-            union.Transitions is null ? null : BindTransitions(union.Transitions)),
+            union.Transitions is null ? null : BindTransitions(union, union.Transitions)),
         ErrorDecl error => new BoundErrorDecl(error, error.Name, error.Visibility, DocOf(error.Doc), BindVariants(error.Variants)),
         EnumDecl @enum => new BoundEnumDecl(
             @enum, @enum.Name, @enum.Visibility, DocOf(@enum.Doc),
@@ -322,59 +317,56 @@ internal sealed partial class HirBinder
         slot.Declared,
         slot.Type);
 
-    private BoundTransitions BindTransitions(TransitionsBlock block)
+    private BoundTransitions BindTransitions(AstNode host, TransitionsBlock block)
     {
-        var typed = TypedBlock(block);
-        using var capabilities = Using(typed.Capabilities);
-        return BindTransitions(block, typed);
-    }
-
-    private BoundTransitions BindTransitions(TransitionsBlock block, TransitionsBlock typed)
-    {
+        var decoration = _analysis.TransitionFold.Of(host);
+        var isDecorating = decoration is { Refused: false };
+        var isRefusedDecoration = decoration is { Refused: true };
+        var isDecorated = host is UnionDecl union && _analysis.TransitionFold.IsDecorated(union);
+        ImmutableArray<string> capabilitiesInForce = isDecorating
+            ? decoration!.CapabilitiesInForce
+            : [.. block.Capabilities];
+        using var capabilities = Using(capabilitiesInForce);
         ImmutableArray<BoundFieldInit>? initRecord = block.InitRecord is null ? null : BindFieldInits(block.InitRecord);
         ImmutableArray<BoundTransitionEntry> entries = [.. block.Entries.Select(BindTransitionEntry)];
-        return BindTransitions(block, typed, initRecord, entries);
+        return Register(new BoundTransitions(
+            block, block.TargetField, [.. block.Capabilities], block.InitState,
+            initRecord,
+            entries,
+            [.. block.Never.Select(never => Register(new BoundNeverTransition(
+                never, [.. never.SourceVariants], never.TargetVariant, never.Because, never.Ever, never.FromInit)))],
+            [.. block.Handles.Select(group => Register(new BoundHandlesGroup(
+                group, BindDeclaredType(group.Union), [.. group.Facts.Select(BindTransitionEntry)],
+                TransitionRejections.FactChannelType(group, _analysis))))],
+            BindVerifyBlocks(block.VerifyBlocks), BindForallBlocks(block.ForallBlocks),
+            block.WholeRecord, isDecorated, isDecorating)
+        {
+            RefusedDecoration = isRefusedDecoration,
+            CapabilitiesInForce = capabilitiesInForce,
+            Lent = isDecorating ? [.. decoration!.Transitions.Select(lent => BindLentTransition(block, lent, decoration, entries))] : [],
+            StartState = block.InitState ?? (isDecorating ? decoration!.InitState : null),
+            HasLentError = isDecorating && decoration!.HasLentError,
+            LentErrorUnion = isDecorating ? decoration!.LentErrorUnion : null,
+            LentErrorModule = isDecorating ? decoration!.LentErrorModule : null,
+        });
     }
 
-    private BoundTransitions BindTransitions(
-        TransitionsBlock block, TransitionsBlock typed, ImmutableArray<BoundFieldInit>? initRecord,
-        ImmutableArray<BoundTransitionEntry> entries) => Register(new BoundTransitions(
-        block, block.TargetField, [.. block.Capabilities], block.InitState,
-        initRecord,
-        entries,
-        [.. block.Never.Select(never => Register(new BoundNeverTransition(
-            never, [.. never.SourceVariants], never.TargetVariant, never.Because, never.Ever, never.FromInit)))],
-        [.. block.Handles.Select(group => Register(new BoundHandlesGroup(
-            group, BindDeclaredType(group.Union), [.. group.Facts.Select(BindTransitionEntry)],
-            TransitionRejections.FactChannelType(group, _analysis))))],
-        BindVerifyBlocks(block.VerifyBlocks), BindForallBlocks(block.ForallBlocks),
-        block.WholeRecord, typed.Decorated, typed.Decorating)
+    private BoundLentTransition BindLentTransition(
+        TransitionsBlock block,
+        TransitionFold.LentTransition lent,
+        TransitionFold.Decoration decoration,
+        ImmutableArray<BoundTransitionEntry> entries)
     {
-        Folded = typed,
-        CapabilitiesInForce = [.. typed.Capabilities],
-        Lent = typed.Decorating ? [.. typed.Entries.Select(folded => LentTransition(folded, typed, entries))] : [],
-        StartState = block.InitState ?? (typed.Decorating ? typed.InitState : null),
-    });
-
-    /// <summary>A transition of the folded block, read with the clauses of the entry the decorating block writes for
-    /// it or, in a module bound after its decorations were folded in, of the entry that holds them.</summary>
-    private BoundLentTransition LentTransition(
-        TransitionEntry folded, TransitionsBlock typed, ImmutableArray<BoundTransitionEntry> entries)
-    {
-        var decoration = entries.FirstOrDefault(entry => entry.Name == folded.Name && entry.Clauses is not null);
-        var expanded = decoration is null
-            ? entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, folded))
-              ?? entries.FirstOrDefault(entry => entry.Name == folded.Name && entry.Arrows.Any(arrow => arrow.Inherited))
-            : null;
-        var at = decoration?.Syntax ?? folded;
-        var parameters = ImmutableArray.CreateBuilder<BoundLentParameter>(folded.Params.Count);
-        var boundParams = ImmutableArray.CreateBuilder<BoundParameter>(folded.Params.Count);
-        for (var i = 0; i < folded.Params.Count; i++)
+        var boundDecoration = lent.Decoration is null
+            ? null
+            : entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, lent.Decoration));
+        var parameters = ImmutableArray.CreateBuilder<BoundLentParameter>(lent.Parameters.Length);
+        var boundParams = ImmutableArray.CreateBuilder<BoundParameter>(lent.Parameters.Length);
+        for (var i = 0; i < lent.Parameters.Length; i++)
         {
-            var written = folded.Params[i];
-            var own = i < folded.LentParameters ? null
-                : decoration?.Parameters.FirstOrDefault(parameter => parameter.Name == written.Name)
-                  ?? (expanded is not null && i < expanded.Parameters.Length ? expanded.Parameters[i] : null);
+            var written = lent.Parameters[i];
+            var own = i < lent.LentParameters ? null
+                : boundDecoration?.Parameters.FirstOrDefault(parameter => parameter.Name == written.Name);
             if (own is not null)
             {
                 parameters.Add(new BoundLentParameter(own.Name, own.Type.Type, own));
@@ -387,34 +379,28 @@ internal sealed partial class HirBinder
                 boundParams.Add(new BoundParameter(written, written.Name, new BoundTypeRef(written.Type, boundType), BindTags(written.Tags)));
             }
         }
-        var moves = folded.Arrows.Any(arrow => arrow.Inherited);
-        var site = moves && folded.Arrows.Count > 0
-            ? TransitionOwners.ProjectedArrow(typed, folded, folded.Arrows[0])
-            : null;
+        var clauses = boundDecoration?.Clauses;
+        var hasClausesOrLinks = clauses is not null
+            && (clauses.Checks.Length > 0 || clauses.Updates.Length > 0 || clauses.Fulfills.Length > 0);
+        var isPlain = clauses is null || (clauses.Checks.Length == 0 && clauses.Updates.Length == 0);
+        var arrowSiteLocation = !lent.Moves ? lent.Location
+            : hasClausesOrLinks ? lent.Location
+            : block.Location;
+        var arrowSiteEnd = !lent.Moves ? lent.End
+            : isPlain ? null
+            : lent.End;
         return new BoundLentTransition(
-            folded.Name, at.Location, at.End, folded.LentParameters, parameters.MoveToImmutable(),
-            decoration?.Clauses ?? expanded?.Arrows.FirstOrDefault(arrow => arrow.Inherited),
-            moves)
+            lent.Declared.Name, lent.Location, lent.End, lent.LentParameters, parameters.MoveToImmutable(),
+            clauses, lent.Moves)
         {
-            LentFrom = folded.LentFrom ?? -1,
-            OverloadName = TransitionChains.OverloadName(typed, folded),
-            ArrowSiteLocation = site?.Location ?? at.Location,
-            ArrowSiteEnd = site is not null ? site.End : at.End,
-            Doc = DocOf(folded.Doc),
-            Rationale = folded.StatedRationale,
+            LentFrom = lent.At,
+            OverloadName = decoration.NameOf(lent),
+            ArrowSiteLocation = arrowSiteLocation,
+            ArrowSiteEnd = arrowSiteEnd,
+            Doc = DocOf(lent.Doc),
+            Rationale = lent.Rationale,
             BoundParameters = boundParams.MoveToImmutable(),
         };
-    }
-
-    /// <summary>The block as the binder typed it: a decorating block folded into the block it decorates.</summary>
-    private TransitionsBlock TypedBlock(TransitionsBlock block)
-    {
-        var declarations = _module.Declarations;
-        var typed = _analysis.Module.Declarations;
-        for (var i = 0; i < declarations.Count && i < typed.Count; i++)
-            if (ReferenceEquals(TransitionOwnership.BlockOf(declarations[i]), block))
-                return TransitionOwnership.BlockOf(typed[i]) ?? block;
-        return block;
     }
 
     private BoundTransitionEntry BindTransitionEntry(TransitionEntry entry)

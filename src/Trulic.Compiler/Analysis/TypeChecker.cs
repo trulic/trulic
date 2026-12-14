@@ -1105,7 +1105,7 @@ public sealed partial class TypeChecker
             return;
 
         CheckCapabilityList(
-            transitions.Written.WrittenCapabilities ?? (IReadOnlyList<string>)transitions.Capabilities,
+            transitions.Capabilities,
             $"in transitions on '{host}'",
             cap => $"Transitions on '{host}' name capability '{cap}' more than once in their `using` clause.",
             transitions.Location);

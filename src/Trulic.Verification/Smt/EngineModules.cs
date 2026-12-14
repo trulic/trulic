@@ -29,8 +29,9 @@ internal static class EngineModules
     {
         if (modules is null)
             return ModuleAnalysis.Build(module);
-        var view = TransitionDecoration.Expand(
-            [module, .. modules.Where(other => !ReferenceEquals(other, module))], shareWrittenClauses: true);
-        return ModuleAnalysis.Build(view[0], view);
+        var scope = modules.Any(other => ReferenceEquals(other, module))
+            ? modules
+            : [module, .. modules];
+        return ModuleAnalysis.Build(module, scope);
     }
 }

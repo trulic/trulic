@@ -520,13 +520,13 @@ public sealed partial class CoreLowererTests
         Assert.Equal("Go(self#0): self#0 is Gate.Open => Gate.Closed", Operation(Assert.Single(gate.Operations)));
     }
 
-    /// <summary>A module whose decorations were folded before it is bound, as the code generator binds it, lowers each
+    /// <summary>A module bound via <see cref="HirBinder"/> lowers each
     /// decorating transition with the clauses the written block gives it.</summary>
     [Fact]
-    public void DecoratingTransitions_OfAnExpandedModule_KeepTheirClauses()
+    public void DecoratingTransitions_OfABoundModule_KeepTheirClauses()
     {
-        var expanded = TransitionDecoration.Expand([TrulicParser.Parse(Machines)])[0];
-        var module = CoreLowerer.Lower(HirBinder.Bind(expanded, [expanded]));
+        var parsed = TrulicParser.Parse(Machines);
+        var module = CoreLowerer.Lower(HirBinder.Bind(parsed, [parsed]));
         var go = Assert.Single(Declaration<CoreShape>(module, "Desk").Transitions!.Operations);
 
         Assert.Equal(Operation(Assert.Single(Declaration<CoreShape>(Lower(Machines), "Desk").Transitions!.Operations)), Operation(go));

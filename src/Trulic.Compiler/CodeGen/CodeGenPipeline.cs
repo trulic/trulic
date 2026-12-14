@@ -162,8 +162,7 @@ public static class CodeGenPipeline
         bool Emits(int k) => emitOnly is null || emitOnly.Contains(orderedModules[k].Name);
 
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
-        var expanded = Analysis.TransitionDecoration.Expand(orderedModules, shareWrittenClauses: true);
-        var analyses = Analysis.ModuleAnalysisSet.Build(expanded).AnsweringFor(orderedModules);
+        var analyses = Analysis.ModuleAnalysisSet.Build(orderedModules);
         var eventUnionNames = Analysis.IntentInferrer.InferEventUnionNames(orderedModules, analyses.For, out _);
         var calleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(orderedModules);
         var emitManifests = mode != EmitMode.Production;
@@ -328,8 +327,7 @@ public static class CodeGenPipeline
 
             _canIncremental = true;
             _baselineLookup = CSharpEmitter.BuildModuleLookup(_orderedModules);
-            var baselineExpanded = Analysis.TransitionDecoration.Expand(_orderedModules, shareWrittenClauses: true);
-            var baselineAnalyses = Analysis.ModuleAnalysisSet.Build(baselineExpanded).AnsweringFor(_orderedModules);
+            var baselineAnalyses = Analysis.ModuleAnalysisSet.Build(_orderedModules);
             _baselineEventUnionNames = Analysis.IntentInferrer.InferEventUnionNames(_orderedModules, baselineAnalyses.For, out _);
             _baselineCalleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(_orderedModules);
 

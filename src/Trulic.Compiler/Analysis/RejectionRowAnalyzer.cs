@@ -506,7 +506,7 @@ public static class RejectionRowAnalyzer
             // A row of facts (#744) rejects into its group's channel.
             if (TransitionFacts.SequenceOf(verifyRow.Written) is { } sequence)
             {
-                if (TransitionFacts.GroupOf(block.Folded, sequence, analysis, unionNamed) is { } group)
+                if (TransitionFacts.GroupOf(block.Written, sequence, analysis, unionNamed) is { } group)
                 {
                     var factError = TransitionRejections.FactError(group, analysis);
                     yield return new Row(
@@ -528,7 +528,7 @@ public static class RejectionRowAnalyzer
                 value,
                 verifyRow.Expectation,
                 error is null
-                    ? TransitionRejections.Rejects(block.Folded) ? UnresolvedChannel : null
+                    ? TransitionRejections.Rejects(block) ? UnresolvedChannel : null
                     : TransitionRejections.Spelling(error, analysis),
                 $"'{ownerName}' transitions",
                 Channels: error is null ? null : RejectionHeads.SingleChannel(error),

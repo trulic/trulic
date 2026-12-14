@@ -223,13 +223,13 @@ internal static class VisibilityAnalyzer
                 BoundUnionDecl union => union.Transitions,
                 _ => null,
             };
-            if (block is null) continue;
-            foreach (var payload in TransitionRejections.RejectionPayloads(block.Folded))
+            if (block is null || block.RefusedDecoration) continue;
+            foreach (var payload in TransitionRejections.RejectionPayloads(block))
                 yield return new(declaration, payload.Location, "transition rejection", TransitionRejections.ErrorOf(payload, analysis));
             if (block.LentErrorIn(analysis) is { } lent)
                 yield return new(declaration, block.Location, "transition rejection", lent);
-            foreach (var group in block.Folded.Handles)
-                if (TransitionRejections.FactChannelPayload(group, analysis.Facts) is { } decides)
+            foreach (var group in block.Handles)
+                if (TransitionRejections.FactChannelPayload(group) is { } decides)
                     yield return new(declaration, decides.Location, "fact rejection", TransitionRejections.FactError(group, analysis));
         }
     }

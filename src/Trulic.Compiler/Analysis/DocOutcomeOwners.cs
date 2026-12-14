@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -7,14 +8,18 @@ public sealed record DocOutcomeOwner(string Target, string Declaration, string K
 
 public static class DocOutcomeOwners
 {
-    internal static IEnumerable<DocOutcomeOwner> Of(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IEnumerable<DocOutcomeOwner> Of(BoundModule hir)
     {
-        foreach (var owner in CheckOwners.Of(module).Where(owner => owner.Evaluates || owner.Checks.Count > 0))
+        foreach (var owner in BoundCheckOwner.Of(hir).Where(owner => owner.Evaluates || owner.Checks.Length > 0))
             yield return new(owner.Target, CheckOwners.DeclarationTarget(owner.Target), owner.IsCheckedType ? "check" : "function",
-                CyclomaticComplexity.Of(owner, analysis), owner.Location);
-        foreach (var owner in TransitionOwners.Of(module))
-            yield return new(owner.Target, owner.Host, owner.Command is null ? "facts" : "transition", owner.Complexity(analysis), owner.Command?.Location ?? owner.Facts!.Location);
+                CyclomaticComplexity.Of(owner, hir.Analysis), owner.Location);
+        foreach (var owner in BoundTransitionOwner.Of(hir))
+            yield return new(owner.Target, owner.Host, owner.Facts is not null ? "facts" : "transition",
+                owner.Complexity(hir.Analysis), owner.Lent?.Location ?? owner.Command?.Location ?? owner.Facts!.Location);
     }
+
+    internal static IEnumerable<DocOutcomeOwner> Of(ModuleDecl module, ModuleAnalysis analysis) =>
+        Of(HirBinder.BindOver(module, analysis));
 
     internal static IReadOnlyDictionary<string, int> Complexities(AnalysisResult analysis)
     {

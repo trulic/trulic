@@ -21,8 +21,7 @@ public record AnalysisResult(
     /// function body reuses.</summary>
     internal ProgramFacts? Program { get; init; }
 
-    /// <summary>The modules the analysis typed: <see cref="Modules"/> with each decorating block folded into the block
-    /// it decorates (<see cref="TransitionDecoration.Expand(IReadOnlyList{ModuleDecl})"/>).</summary>
+    /// <summary>The modules the analysis typed, in the order they were passed.</summary>
     internal IReadOnlyList<ModuleDecl>? Expanded { get; init; }
 
     /// <summary>The modules as the caller passed them to the analysis, before any rewrite.</summary>
@@ -200,11 +199,6 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, SelfBinderAnalyzer.Analyze(module));
         if (change is null)
             moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
-        if (change is null)
-        {
-            modules = TransitionDecoration.Expand(modules, shareWrittenClauses: true);
-            TransitionDecoration.Remember(inputs, modules);
-        }
 
         var writtenAnalyses = change is null
             ? ModuleAnalysisSet.Build(modules)
@@ -323,8 +317,8 @@ public sealed class SemanticAnalyzer
                 modules, (m, _) => writtenAnalyses.For(m)));
         }
 
-        // The typed IR reads the analysis' typing: every module is analysed as written, before the expansion.
-        var hir = Hir.HirBinder.Bind(inputs, modules, writtenAnalyses, Reported);
+        // The typed IR reads the analysis' typing: every module is analysed as written, without cloning.
+        var hir = Hir.HirBinder.Bind(inputs, writtenAnalyses, Reported);
 
         var slotOwnerArray = new (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping)[modules.Count];
         if (TargetIndices().Count >= 4)
@@ -600,7 +594,7 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
 
         var copied = change is null
-            ? TransitionDecoration.CopiedClauseSpans(modules)
+            ? TransitionDecoration.OverloadedClauseSpans(writtenAnalyses.TransitionFold)
             : new Dictionary<string, IReadOnlyList<(SourceLocation Start, SourceLocation End)>>();
         if (copied.Count > 0)
         {

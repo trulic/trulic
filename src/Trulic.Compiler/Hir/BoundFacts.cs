@@ -660,7 +660,17 @@ internal sealed class BoundFacts
     internal IReadOnlyList<BoundSite> ScopesOf(AstNode root) =>
         _scopes.TryGetValue(root, out var sites) ? sites : [];
 
+    private List<BoundFacts>? _secondaryFacts;
+
+    internal IReadOnlyList<BoundFacts> SecondaryFacts => (IReadOnlyList<BoundFacts>?)_secondaryFacts ?? [];
+
     internal void RetractHoles(AstNode root) => _holes.RemoveAll(hole => ReferenceEquals(hole.Root, root));
+
+    internal void AddSecondaryOverload(BoundFacts other)
+    {
+        _holes.AddRange(other._holes);
+        (_secondaryFacts ??= []).Add(other);
+    }
 
     private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End, int Segments)
     {

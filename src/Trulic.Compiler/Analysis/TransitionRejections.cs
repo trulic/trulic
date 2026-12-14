@@ -39,15 +39,23 @@ internal static class TransitionRejections
         return errors;
     }
 
-    internal static VariantDomain? LentError(TransitionsBlock block, ModuleAnalysis analysis) =>
-        block.LentErrorUnion is not { Length: > 0 } name
-            ? null
-            : block.LentErrorModule is { } module && analysis.DomainsOfModule(module)?.DomainOf(name) is { } declared
-                ? declared
-                : RejectionForms.ErrorDomainFor(name, analysis.RejectionDomains);
+    internal static VariantDomain? LentError(TransitionsBlock block, ModuleAnalysis analysis)
+    {
+        var decoration = analysis.TransitionFold.OfBlock(block);
+        var name = decoration is { Refused: false } ? decoration.LentErrorUnion : block.LentErrorUnion;
+        var module = decoration is { Refused: false } ? decoration.LentErrorModule : block.LentErrorModule;
+        return ResolveLentError(name, module, analysis);
+    }
 
     internal static VariantDomain? LentError(BoundTransitions block, ModuleAnalysis analysis) =>
-        LentError(block.Folded, analysis);
+        ResolveLentError(block.LentErrorUnion, block.LentErrorModule, analysis);
+
+    private static VariantDomain? ResolveLentError(string? name, string? module, ModuleAnalysis analysis) =>
+        name is not { Length: > 0 }
+            ? null
+            : module is not null && analysis.DomainsOfModule(module)?.DomainOf(name) is { } declared
+                ? declared
+                : RejectionForms.ErrorDomainFor(name, analysis.RejectionDomains);
 
     internal static VariantDomain? BlockError(TransitionsBlock block, ModuleAnalysis analysis) =>
         BlockErrors(block, analysis) is { Count: > 0 } errors ? errors[0] : null;
@@ -120,7 +128,7 @@ internal static class TransitionRejections
         block.LentErrorUnion is not null || RejectionPayloads(block).Any();
 
     internal static bool Rejects(BoundTransitions block) =>
-        block.Folded.LentErrorUnion is not null || RejectionPayloads(block).Any();
+        block.HasLentError || RejectionPayloads(block).Any();
 
     internal static bool Rejects(Syntax.Views.TransitionsBlockSyntax block) =>
         RejectionPayloads(block).Any();
@@ -262,7 +270,7 @@ internal static class TransitionRejections
 
     internal static IReadOnlyList<string> WrittenOwnerNames(BoundTransitions block, ModuleAnalysis analysis)
     {
-        var names = block.Folded.LentErrorUnion is { Length: > 0 } lent && block.Folded.LentErrorModule is null
+        var names = block.LentErrorUnion is { Length: > 0 } lent && block.LentErrorModule is null
             ? new List<string> { lent }
             : new List<string>();
         foreach (var payload in RejectionPayloads(block))
@@ -278,6 +286,9 @@ internal static class TransitionRejections
             foreach (var arrow in entry.Arrows)
                 foreach (var check in arrow.Checks)
                     yield return check.RejectsExpr;
+            if (entry.Clauses is { } clauses)
+                foreach (var check in clauses.Checks)
+                    yield return check.RejectsExpr;
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return otherwise;
         }
@@ -290,6 +301,9 @@ internal static class TransitionRejections
             foreach (var arrow in entry.Arrows)
                 foreach (var check in arrow.Checks)
                     yield return check.Rejects;
+            if (entry.Clauses is { } clauses)
+                foreach (var check in clauses.Checks)
+                    yield return check.Rejects;
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return otherwise;
         }
@@ -301,6 +315,10 @@ internal static class TransitionRejections
         {
             foreach (var arrow in entry.Arrows)
                 foreach (var check in arrow.Checks)
+                    if (check.RejectsExpr is { } rejects)
+                        yield return rejects;
+            if (entry.Clauses is { } clauses)
+                foreach (var check in clauses.Checks)
                     if (check.RejectsExpr is { } rejects)
                         yield return rejects;
             if (entry.OtherwiseRejects is { } otherwise)

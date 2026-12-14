@@ -18,20 +18,41 @@ internal sealed partial class HirTyping
     }
 
     internal static (TypeRef? Type, string Name, RowSlotKind Kind)? PositionalRowSlot(
-        string declName, TransitionEntry? entry, TransitionsBlock transitions, int position)
+        string declName, TransitionEntry? entry, TransitionsBlock transitions, int position) =>
+        PositionalRowSlot(declName, entry is { IsCreation: true }, entry?.Params, transitions.Capabilities, position);
+
+    internal static (TypeRef? Type, string Name, RowSlotKind Kind)? PositionalRowSlot(
+        string declName, bool isCreation, IReadOnlyList<ParamDecl>? parameters, IReadOnlyList<string> capabilities, int position)
     {
-        var receivers = entry is { IsCreation: true } ? 0 : 1;
+        var receivers = isCreation ? 0 : 1;
         if (position == 0 && receivers == 1)
             return (TypeRef.Simple(declName), declName, RowSlotKind.Receiver);
-        if (entry is null)
+        if (parameters is null)
             return null;
         var offset = position - receivers;
-        if (offset < entry.Params.Count)
+        if (offset < parameters.Count)
         {
-            var param = entry.Params[offset];
+            var param = parameters[offset];
             return (param.Type, param.Name, RowSlotKind.Parameter);
         }
-        return CapabilityRowSlot(transitions.Capabilities, offset - entry.Params.Count);
+        return CapabilityRowSlot(capabilities, offset - parameters.Count);
+    }
+
+    internal static (string Name, RowSlotKind Kind)? PositionalRowSlot(
+        string declName, bool isCreation, IReadOnlyList<string>? parameterNames, IReadOnlyList<string> capabilities, int position)
+    {
+        var receivers = isCreation ? 0 : 1;
+        if (position == 0 && receivers == 1)
+            return (declName, RowSlotKind.Receiver);
+        if (parameterNames is null)
+            return null;
+        var offset = position - receivers;
+        if (offset < parameterNames.Count)
+            return (parameterNames[offset], RowSlotKind.Parameter);
+        var capOffset = offset - parameterNames.Count;
+        if (capOffset < 0 || capOffset >= capabilities.Count)
+            return null;
+        return (capabilities[capOffset], RowSlotKind.Capability);
     }
 
     private static (TypeRef? Type, string Name, RowSlotKind Kind)? CapabilityRowSlot(
@@ -104,9 +125,25 @@ internal sealed partial class HirTyping
     }
 
     private IEnumerable<(AstNode Argument, RowSlot Slot)> TransitionRowSlots(
-        CallExpr head, string declName, TransitionsBlock transitions)
+        CallExpr head, string declName, TransitionsBlock transitions, TransitionFold.Decoration? decoration = null)
     {
-        var entry = transitions.EntryCalledBy(head);
+        bool isCreation;
+        IReadOnlyList<ParamDecl>? parameters;
+        IReadOnlyList<string> capabilities;
+        if (decoration is { Refused: false })
+        {
+            var lent = decoration.EntryCalledBy(head);
+            isCreation = false;
+            parameters = lent?.Parameters;
+            capabilities = decoration.CapabilitiesInForce;
+        }
+        else
+        {
+            var entry = transitions.EntryCalledBy(head);
+            isCreation = entry is { IsCreation: true };
+            parameters = entry?.Params;
+            capabilities = transitions.Capabilities;
+        }
         var position = 0;
         foreach (var argument in head.Arguments)
         {
@@ -117,7 +154,7 @@ internal sealed partial class HirTyping
             }
             if (argument is FieldAssignment)
                 continue;
-            if (PositionalRowSlot(declName, entry, transitions, position++) is var (type, name, kind))
+            if (PositionalRowSlot(declName, isCreation, parameters, capabilities, position++) is var (type, name, kind))
                 yield return (argument, Bound(argument, type, name, kind));
         }
     }

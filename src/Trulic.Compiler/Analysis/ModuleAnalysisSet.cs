@@ -19,15 +19,18 @@ internal sealed class ModuleAnalysisSet
 
     internal IReadOnlyList<ModuleDecl> Modules { get; }
 
+    internal TransitionFold TransitionFold { get; private init; } = TransitionFold.Empty;
+
     public static ModuleAnalysisSet Build(IReadOnlyList<ModuleDecl> modules)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
         var snapshot = Array.AsReadOnly(modules.ToArray());
+        var fold = TransitionDecoration.Fold(snapshot);
         var byModule = new Dictionary<ModuleDecl, ModuleAnalysis>(ModuleIdentityComparer.Instance);
         foreach (var module in snapshot)
-            byModule.Add(module, ModuleAnalysis.Build(module, snapshot));
-        return new ModuleAnalysisSet(snapshot, byModule);
+            byModule.Add(module, ModuleAnalysis.Build(module, snapshot, fold));
+        return new ModuleAnalysisSet(snapshot, byModule) { TransitionFold = fold };
     }
 
     internal static ModuleAnalysisSet BuildSingle(
@@ -61,7 +64,7 @@ internal sealed class ModuleAnalysisSet
         for (var i = 0; i < written.Count && i < Modules.Count; i++)
             if (_byModule.TryGetValue(Modules[i], out var analysis) && !byModule.ContainsKey(written[i]))
                 byModule[written[i]] = analysis;
-        return new ModuleAnalysisSet(Modules, byModule);
+        return new ModuleAnalysisSet(Modules, byModule) { TransitionFold = TransitionFold };
     }
 
     public ModuleAnalysis For(ModuleDecl module)

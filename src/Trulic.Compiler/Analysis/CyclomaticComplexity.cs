@@ -11,6 +11,13 @@ public static class CyclomaticComplexity
             + owner.Checks.Sum(check => OfCheck(check, analysis));
     }
 
+    internal static int Of(Hir.BoundCheckOwner owner, ModuleAnalysis analysis)
+    {
+        if (!owner.Evaluates) return 1;
+        return 1 + (owner.Body is null ? 0 : ComputeNodeComplexity(owner.Body.Syntax, analysis))
+            + owner.Checks.Sum(check => OfCheck((CheckClause)check.Syntax, analysis));
+    }
+
     internal static int OfCheck(CheckClause check, ModuleAnalysis analysis) =>
         OfCondition(check.Condition, analysis) + ComputeNodeComplexity(check.RejectsExpr, analysis);
 

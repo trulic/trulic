@@ -32,6 +32,8 @@ internal readonly record struct CodeRoot(
     string? EntryScope = null)
 {
     public HashSet<string>? HostFields { get; init; }
+
+    public bool SecondaryOverload { get; init; }
 }
 
 internal static class CodeRootEnumerator
@@ -47,39 +49,48 @@ internal static class CodeRootEnumerator
 
     private static readonly ConditionalWeakTable<ModuleDecl, List<RootCacheEntry>> EnumerateCache = new();
 
-    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false)
+    public static IEnumerable<CodeRoot> Enumerate(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
     {
-        var entries = EnumerateCache.GetOrCreateValue(module);
-        lock (entries)
+        var skipCache = ReferenceEquals(fold, TransitionFold.WithoutFold);
+        var entries = skipCache ? null : EnumerateCache.GetOrCreateValue(module);
+        if (entries is not null)
         {
-            for (var i = 0; i < entries.Count; i++)
+            lock (entries)
             {
-                var entry = entries[i];
-                if (entry.BoundaryParser == boundaryParser && SameModules(entry.Modules, modules))
+                for (var i = 0; i < entries.Count; i++)
                 {
-                    if (i > 0)
+                    var entry = entries[i];
+                    if (entry.BoundaryParser == boundaryParser && SameModules(entry.Modules, modules))
                     {
-                        entries.RemoveAt(i);
-                        entries.Insert(0, entry);
+                        if (i > 0)
+                        {
+                            entries.RemoveAt(i);
+                            entries.Insert(0, entry);
+                        }
+                        return entry.Roots;
                     }
-                    return entry.Roots;
                 }
             }
         }
 
+        var resolvedFold = fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module]);
         var list = new List<CodeRoot>();
         foreach (var decl in module.Declarations)
-            list.AddRange(Enumerate(module, decl, modules, boundaryParser));
+            list.AddRange(Enumerate(module, decl, modules, boundaryParser, resolvedFold));
         var roots = list.ToArray();
-        var key = modules is null || modules.Count == 0 ? Array.Empty<ModuleDecl>() : modules.ToArray();
-        lock (entries)
+        if (entries is not null)
         {
-            for (var i = 0; i < entries.Count; i++)
-                if (entries[i].BoundaryParser == boundaryParser && SameModules(entries[i].Modules, modules))
-                    return entries[i].Roots;
-            entries.Insert(0, new RootCacheEntry(key, boundaryParser, roots));
-            if (entries.Count > PerModule)
-                entries.RemoveRange(PerModule, entries.Count - PerModule);
+            var key = modules is null || modules.Count == 0 ? Array.Empty<ModuleDecl>() : modules.ToArray();
+            lock (entries)
+            {
+                for (var i = 0; i < entries.Count; i++)
+                    if (entries[i].BoundaryParser == boundaryParser && SameModules(entries[i].Modules, modules))
+                        return entries[i].Roots;
+                entries.Insert(0, new RootCacheEntry(key, boundaryParser, roots));
+                if (entries.Count > PerModule)
+                    entries.RemoveRange(PerModule, entries.Count - PerModule);
+            }
         }
         return roots;
     }
@@ -94,7 +105,8 @@ internal static class CodeRootEnumerator
         return true;
     }
 
-    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false)
+    public static IEnumerable<CodeRoot> Enumerate(
+        ModuleDecl module, AstNode decl, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
     {
         switch (decl)
         {
@@ -112,13 +124,21 @@ internal static class CodeRootEnumerator
                 break;
             }
             case ShapeDecl shape:
-                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions, modules))
+            {
+                var decoration = shape.Transitions is null ? null
+                    : (fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module])).Of(shape);
+                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions, modules, decoration))
                     yield return root;
                 break;
+            }
             case EntityDecl entity:
-                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions, modules))
+            {
+                var decoration = entity.Transitions is null ? null
+                    : (fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module])).Of(entity);
+                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions, modules, decoration))
                     yield return root;
                 break;
+            }
             case UnionDecl { Transitions: { } unionTransitions } union:
                 // A union block's arrows bind no fields: the state is the value.
                 foreach (var root in TransitionRoots(module, union.Name, [], unionTransitions, modules))
@@ -144,7 +164,8 @@ internal static class CodeRootEnumerator
 
     private static IEnumerable<CodeRoot> ShapeRoots(
         ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions, IReadOnlyList<ModuleDecl>? modules)
+        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions, IReadOnlyList<ModuleDecl>? modules,
+        TransitionFold.Decoration? decoration = null)
     {
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
@@ -153,15 +174,18 @@ internal static class CodeRootEnumerator
                      hostFields: new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal)))
             yield return root;
 
-        if (transitions is not null)
-            foreach (var root in TransitionRoots(module, name, fields, transitions, modules))
+        if (transitions is not null && decoration is not { Refused: true })
+            foreach (var root in TransitionRoots(module, name, fields, transitions, modules, decoration))
                 yield return root;
     }
 
     public static IEnumerable<CodeRoot> TransitionRoots(
         ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
-        IReadOnlyList<ModuleDecl>? modules = null)
+        IReadOnlyList<ModuleDecl>? modules = null, TransitionFold.Decoration? decoration = null)
     {
+        if (decoration is { Refused: true })
+            yield break;
+
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
         var fieldTypes = FieldTypes(fields);
@@ -174,6 +198,77 @@ internal static class CodeRootEnumerator
                     CodeRootKind.TransitionInit);
 
         var writtenScopes = new Dictionary<string, Dictionary<string, TypeRef>>(System.StringComparer.Ordinal);
+        if (decoration is not null)
+        {
+            var seenDecorations = new HashSet<TransitionEntry>(ReferenceComparer.Instance);
+            foreach (var lent in decoration.Transitions)
+            {
+                if (lent.Decoration?.Clauses is not { } clauses)
+                    continue;
+                var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
+                var types = new Dictionary<string, TypeRef>(fieldTypes, System.StringComparer.Ordinal);
+                foreach (var p in lent.Parameters)
+                {
+                    scope[p.Name] = p.Type.Name;
+                    types[p.Name] = p.Type;
+                }
+                AddCapabilities(decoration.CapabilitiesInForce, scope, types);
+                HashSet<string>? hostFields = null;
+                if (fieldScope.Count > 0)
+                {
+                    hostFields = new HashSet<string>(fieldScope.Keys, System.StringComparer.Ordinal);
+                    foreach (var p in lent.Parameters) hostFields.Remove(p.Name);
+                    foreach (var capability in decoration.CapabilitiesInForce) hostFields.Remove(capability);
+                }
+
+                var isFirst = seenDecorations.Add(lent.Decoration);
+                string? entryScope = null;
+                var secondaryOverload = false;
+                if (isFirst)
+                {
+                    writtenScopes[lent.Declared.Name] = types;
+                }
+                else
+                {
+                    var sameScope = writtenScopes.TryGetValue(lent.Declared.Name, out var written)
+                        && written.All(pair => types.TryGetValue(pair.Key, out var type)
+                            && type.Format() == pair.Value.Format());
+                    if (sameScope)
+                        continue;
+                    entryScope = $"{name}.{decoration.NameOf(lent)}";
+                    secondaryOverload = true;
+                }
+
+                var arrowPassed = new List<PathGuard>();
+                foreach (var check in clauses.Checks)
+                {
+                    yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
+                        check.Label, Copy: false, EntryScope: entryScope)
+                    {
+                        HostFields = hostFields,
+                        SecondaryOverload = secondaryOverload,
+                    };
+                    var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
+                    yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: false, EntryScope: entryScope)
+                    {
+                        HostFields = hostFields,
+                        SecondaryOverload = secondaryOverload,
+                    };
+                    arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
+                }
+                foreach (var update in clauses.WithUpdates)
+                    yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types,
+                        Copy: false, EntryScope: entryScope)
+                    {
+                        HostFields = hostFields,
+                        SecondaryOverload = secondaryOverload,
+                    };
+            }
+        }
+
         var stateUnion = transitions.TargetField is { } governed
             ? fields.FirstOrDefault(field => field.Name == governed)?.Type
             : transitions.WholeRecord ? null : TypeRef.Simple(name, transitions.Location);
@@ -181,7 +276,8 @@ internal static class CodeRootEnumerator
         var fieldsOf = TransitionFacts.RecordFieldsIn(module, modules ?? []);
         var instantiatedFieldsOf = TransitionFacts.RecordFieldsByTypeIn(module, modules ?? []);
         var paths = new BinderPathContext(unionNamed, fieldsOf, stateUnion);
-        var inputs = transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null))
+        var inputs = (decoration is not null ? Enumerable.Empty<(TransitionEntry Entry, HandlesGroup? Group)>()
+                : transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null)))
             .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (Entry: fact, Group: (HandlesGroup?)group))));
         foreach (var (entry, group) in inputs)
         {
@@ -454,5 +550,12 @@ internal static class CodeRootEnumerator
         foreach (var f in fields)
             types[f.Name] = f.Type;
         return types;
+    }
+
+    private sealed class ReferenceComparer : IEqualityComparer<TransitionEntry>
+    {
+        public static readonly ReferenceComparer Instance = new();
+        public bool Equals(TransitionEntry? x, TransitionEntry? y) => ReferenceEquals(x, y);
+        public int GetHashCode(TransitionEntry obj) => RuntimeHelpers.GetHashCode(obj);
     }
 }
