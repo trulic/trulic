@@ -60,7 +60,8 @@ public class OutcomeObligationBenchmarks
         if (other.Count > 0)
             throw new InvalidOperationException(
                 $"Obligation benchmark corpus '{fileName}' has {other.Count} other error(s); first: {other[0].Code} {other[0].Message}");
-        var functions = run.Modules.Sum(m => m.Declarations.Count(d => d is Trulic.Compiler.Ast.FunctionDecl));
+        var functions = run.Modules.Sum(m => Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(m.SyntaxTree!)!
+            .Declarations.Count(d => d is Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax));
         if (errors.Count != 3 * functions)
             throw new InvalidOperationException(
                 $"Obligation benchmark corpus '{fileName}' names {errors.Count} untaken outcome(s), not 3 per function; "

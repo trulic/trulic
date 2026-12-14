@@ -5,33 +5,10 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Lowering;
 
-/// <summary>The control-flow shape a body lowers to: which nodes lower as values, and where a body
-/// can fall off its end without a <c>return</c> or a <c>reject</c>.</summary>
+/// <summary>The control-flow shape a body lowers to: where a body can fall off its end without a
+/// <c>return</c> or a <c>reject</c>.</summary>
 internal static class BodyFlow
 {
-    public static bool CanEmit(AstNode node) => node switch
-    {
-        LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or BinaryExpr
-            or UnaryExpr or CallExpr or MemberAccessExpr or IndexExpr or WithExpr
-            or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
-            or IfExpr or ListExpr or RoundedExpr or FieldAssignment
-            or LambdaExpr => true,
-        ExprStatement es => CanEmit(es.Expression),
-        _ => false,
-    };
-
-    public static bool CanEmit(BoundNode node) => node switch
-    {
-        BoundConversion conversion => CanEmit(conversion.Operand),
-        BoundLanding landing => CanEmit(landing.Operand),
-        BoundPresentRead read => CanEmit(read.Operand),
-        BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } value } => CanEmit(value),
-        BoundBlock or BoundErrorExpr or BoundIndexedFieldUpdate or BoundIt => false,
-        BoundExpr => true,
-        BoundExpressionStatement statement => CanEmit(statement.Expression),
-        _ => false,
-    };
-
     internal static AstNode? FallOff(
         AstNode body, Analysis.ModuleAnalysis? analysis,
         Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null,

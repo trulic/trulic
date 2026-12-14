@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
@@ -48,16 +47,16 @@ internal static class RestatedGuards
         return holding;
     }
 
-    public static Dictionary<string, List<AstNode>> HoldingNodes(IEnumerable<PathGuard> guards)
+    public static Dictionary<string, List<BoundExpr>> HoldingNodes(IEnumerable<PathGuard> guards)
     {
         var unbound = new UnboundHir(null);
-        var holding = new Dictionary<string, List<AstNode>>(StringComparer.Ordinal);
+        var holding = new Dictionary<string, List<BoundExpr>>(StringComparer.Ordinal);
         void Add(BoundExpr conjunct)
         {
             var text = AstShape.Format(conjunct);
             if (!holding.TryGetValue(text, out var nodes))
                 holding[text] = nodes = [];
-            nodes.Add(conjunct.Syntax);
+            nodes.Add(conjunct);
         }
         foreach (var guard in guards)
         {
@@ -76,8 +75,8 @@ internal static class RestatedGuards
 
     public static bool Restates(
         BoundExpr check, IReadOnlyDictionary<string, BoundExpr> bindings,
-        IReadOnlyDictionary<string, List<AstNode>> holding, IReadOnlyCollection<string>? unbound,
-        Func<AstNode, AstNode, bool> sameName)
+        IReadOnlyDictionary<string, List<BoundExpr>> holding, IReadOnlyCollection<string>? unbound,
+        Func<BoundExpr, BoundExpr, bool> sameName)
     {
         if (holding.Count == 0)
             return false;
@@ -86,9 +85,8 @@ internal static class RestatedGuards
         if (bound is null || !holding.TryGetValue(AstShape.Format(bound), out var guards))
             return false;
         var written = new HashSet<BoundNode>(HirWalk.DescendantsAndSelf(root), ByBoundIdentity.Instance);
-        var unboundHir = new UnboundHir(null);
         return guards.Any(guard => Agrees(
-            bound, HirBinder.Unwrap(unboundHir.Expression(guard)), written,
+            bound, guard, written,
             new HashSet<string>(StringComparer.Ordinal), sameName));
     }
 
@@ -100,7 +98,7 @@ internal static class RestatedGuards
 
     private static bool Agrees(
         BoundExpr bound, BoundExpr guard, HashSet<BoundNode> written, HashSet<string> lambdas,
-        Func<AstNode, AstNode, bool> sameName)
+        Func<BoundExpr, BoundExpr, bool> sameName)
     {
         bound = HirBinder.Unwrap(bound);
         guard = HirBinder.Unwrap(guard);
@@ -109,14 +107,14 @@ internal static class RestatedGuards
         if (AsDottedParts(bound) is { } boundParts)
         {
             return AsDottedParts(guard) is not null
-                && (!written.Contains(bound) || lambdas.Contains(boundParts[0]) || sameName(bound.Syntax, guard.Syntax));
+                && (!written.Contains(bound) || lambdas.Contains(boundParts[0]) || sameName(bound, guard));
         }
 
         switch (bound)
         {
             case BoundReference reference:
                 return guard is BoundReference && AsDottedParts(guard) is null
-                    && (!written.Contains(bound) || lambdas.Contains(reference.Name) || sameName(bound.Syntax, guard.Syntax));
+                    && (!written.Contains(bound) || lambdas.Contains(reference.Name) || sameName(bound, guard));
             case BoundLiteral:
                 return guard is BoundLiteral;
             case BoundBinary binary:

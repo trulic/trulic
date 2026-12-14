@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -9,12 +8,6 @@ namespace Trulic.Compiler.CodeGen;
 /// propagates come from the tag's <see cref="CoreTag"/>; field types and the blocks it names from the typed declaration.</summary>
 public static class TagEmitter
 {
-    public static string Emit(TagDecl decl)
-    {
-        var session = CodeGenSession.ForDeclarations(null, [decl]);
-        return Emit(session.Declared<BoundTagDecl>(decl.Name), session);
-    }
-
     internal static string Emit(BoundTagDecl decl, CodeGenSession session)
     {
         var core = session.CoreDeclaration<CoreTag>(decl.Name);

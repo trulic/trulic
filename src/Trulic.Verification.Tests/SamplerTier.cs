@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Naming;
@@ -30,17 +31,16 @@ internal static class SamplerTier
         for (var i = 0; i < modules.Count; i++)
         {
             var hir = ProofClaimKeys.Bind(modules, i);
-            var module = hir.Syntax;
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
             {
-                foreach (var block in fn.ForallBlocks)
+                foreach (var block in fn.Forall)
                 {
                     if (VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, block.Name) != entryName)
                         continue;
 
                     var sample = ConjectureSampler.Sample(
                         block, fn, hir,
-                        ProofClaimKeys.For(module.Name, fn, block, targetHashes));
+                        ProofClaimKeys.For(hir.Name, fn, block, targetHashes));
                     return new VerificationResult(
                         EntryName: entryName,
                         SourceFile: i < modulePaths.Count ? modulePaths[i] : "",
@@ -48,7 +48,7 @@ internal static class SamplerTier
                         Column: block.Location.Column,
                         State: ProofConjectureDispatcher.MapConjectureOutcome(sample.Outcome),
                         Message: sample.Detail,
-                        TargetFunction: $"{module.Name}.{fn.Name}",
+                        TargetFunction: $"{hir.Name}.{fn.Name}",
                         Reason: ProofConjectureDispatcher.ConjectureReason(sample.Outcome, sample.Declined),
                         SampledCases: sample.CasesRun);
                 }

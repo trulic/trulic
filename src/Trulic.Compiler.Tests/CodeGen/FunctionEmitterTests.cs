@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CodeGen;
@@ -11,9 +12,30 @@ public class FunctionEmitterTests
     private static string EmitFunction(string source)
     {
         var module = TrulicParser.Parse(source);
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
         var inferredEmits = IntentInferrer.InferEmits(module);
-        return FunctionEmitter.Emit(decl, inferredEmits: inferredEmits, module: module);
+        return EmitFunction(module, inferredEmits: inferredEmits);
+    }
+
+    private static string EmitFunction(
+        ModuleDecl module,
+        IReadOnlyDictionary<string, string>? inferredEmits = null,
+        EmitContext? context = null)
+    {
+        var session = CodeGenSession.ForModule(module);
+        var hir = session.Core!.Source;
+        session.Expressions.SetTypes(hir.Analysis);
+        session.Common.SetTypeAnalysis(hir.Analysis);
+        var decl = hir.DeclarationsOf<BoundFunctionDecl>().Single();
+        return FunctionEmitter.Emit(
+            decl,
+            rejectingFunctions: null,
+            inferredEmits: inferredEmits,
+            context: context,
+            moduleName: null,
+            sourceFile: null,
+            calleeCapabilities: null,
+            docCrefs: null,
+            session);
     }
 
     [Fact]
@@ -239,8 +261,7 @@ public class FunctionEmitterTests
               return item.Total;
             }
             """);
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        var code = FunctionEmitter.Emit(decl, context: EmitContext.Build([module]), module: module);
+        var code = EmitFunction(module, context: EmitContext.Build([module]));
 
         // First (and only) parameter is trait-typed, so it is also the `this`
         // extension receiver — but the type must be the interface, not `Billable`.

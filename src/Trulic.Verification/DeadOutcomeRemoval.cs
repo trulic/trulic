@@ -316,8 +316,6 @@ public static class DeadOutcomeRemoval
         _ => false,
     };
 
-    internal static bool CannotFail(AstNode condition) => CannotFail(new UnboundHir(null).Expression(condition));
-
     /// <summary><paramref name="text"/> with each line after the first moved left by the columns between the
     /// <c>if</c> and the first statement of <paramref name="live"/>, when that statement starts a line.</summary>
     private static string Dedent(string text, SyntaxTree tree, SyntaxNode ifNode, BlockSyntax live)

@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -10,12 +9,6 @@ namespace Trulic.Compiler.CodeGen;
 /// trait's <see cref="CoreTrait"/>; field types and docs from the typed declaration.</summary>
 public static class TraitEmitter
 {
-    public static string Emit(TraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)
-    {
-        var session = CodeGenSession.ForDeclarations(null, [decl]);
-        return Emit(session.Declared<BoundTraitDecl>(decl.Name), docCrefs, session);
-    }
-
     internal static string Emit(BoundTraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs, CodeGenSession session)
     {
         var core = session.CoreDeclaration<CoreTrait>(decl.Name);

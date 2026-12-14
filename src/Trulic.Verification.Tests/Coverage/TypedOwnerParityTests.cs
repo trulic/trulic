@@ -68,24 +68,14 @@ public class TypedOwnerParityTests
             Assert.Equal(owner.VerifyBlocks.Cast<AstNode>(), bound.VerifyBlocks.Select(block => block.Syntax));
             Assert.Same(owner.Body, bound.Body?.Syntax);
 
-            var sites = DecisionSites.Of(owner);
             var boundSites = BoundDecisionSites.Of(bound);
-            Assert.Equal(sites.Ordered, boundSites.Ordered);
-            compared += sites.Ordered.Count;
-            Assert.Equal(Keyed(sites.Checks), Keyed(boundSites.Checks));
-            Assert.Equal(Keyed(sites.Conditions), Keyed(boundSites.Conditions));
-            Assert.Equal(Keyed(sites.Ifs), Keyed(boundSites.Ifs));
-            Assert.Equal(Keyed(sites.Matches), Keyed(boundSites.Matches));
-            Assert.Equal(sites.Guards.Select(guard => (guard.Key, (AstNode)guard.Value.Match, guard.Value.Arm)).OrderBy(At),
-                boundSites.Guards.Select(guard => (guard.Key, guard.Value.Match.Syntax, guard.Value.Arm)).OrderBy(At));
-            Assert.Equal(sites.Following.Select(pair => ((AstNode)pair.Key, pair.Value)).OrderBy(pair => (pair.Item1.Location.Line, pair.Item1.Location.Column)),
-                boundSites.Following.Select(pair => (pair.Key.Syntax, pair.Value?.Syntax)).OrderBy(pair => (pair.Item1.Location.Line, pair.Item1.Location.Column)));
+            compared += boundSites.Ordered.Count;
 
-            foreach (var (location, condition) in sites.Checks.Concat(sites.Conditions))
-                LeavesAgree(condition, location, boundSites.Checks.Concat(boundSites.Conditions));
-            foreach (var (location, guarded) in sites.Guards)
-                Assert.Equal(GuardLeaves.Of(guarded.Match.Arms[guarded.Arm].Guard!),
-                    GuardLeaves.Of(boundSites.Guards[location].Match.Arms[guarded.Arm].Guard!).Select(leaf => leaf.Syntax));
+            foreach (var (_, condition) in boundSites.Checks.Concat(boundSites.Conditions))
+                Assert.Equal(GuardLeaves.Of(condition.Syntax), GuardLeaves.Of(condition).Select(leaf => leaf.Syntax));
+            foreach (var (_, guarded) in boundSites.Guards)
+                Assert.Equal(GuardLeaves.Of(guarded.Match.Arms[guarded.Arm].Guard!.Syntax),
+                    GuardLeaves.Of(guarded.Match.Arms[guarded.Arm].Guard!).Select(leaf => leaf.Syntax));
 
             if (owner.Body is { } body)
             {
@@ -95,13 +85,6 @@ public class TypedOwnerParityTests
             }
         }
         return (written.Count, compared);
-    }
-
-    private static void LeavesAgree(
-        AstNode condition, SourceLocation location, IEnumerable<KeyValuePair<SourceLocation, BoundExpr>> typed)
-    {
-        var bound = typed.First(pair => pair.Key == location).Value;
-        Assert.Equal(GuardLeaves.Of(condition), GuardLeaves.Of(bound).Select(leaf => leaf.Syntax));
     }
 
     private static void FallOffAgrees(AstNode written, BoundNode typed, BoundModule hir)
@@ -138,13 +121,4 @@ public class TypedOwnerParityTests
         }
         return written.Count;
     }
-
-    private static (int, int) At((SourceLocation Key, AstNode, int) guard) => (guard.Key.Line, guard.Key.Column);
-
-    private static IEnumerable<(SourceLocation, AstNode)> Keyed<T>(Dictionary<SourceLocation, T> sites) where T : AstNode =>
-        sites.Select(pair => (pair.Key, (AstNode)pair.Value)).OrderBy(pair => pair.Key.Line).ThenBy(pair => pair.Key.Column);
-
-    private static IEnumerable<(SourceLocation, AstNode)> Keyed<T>(Dictionary<SourceLocation, T> sites, bool typed = true)
-        where T : BoundNode =>
-        sites.Select(pair => (pair.Key, pair.Value.Syntax)).OrderBy(pair => pair.Key.Line).ThenBy(pair => pair.Key.Column);
 }

@@ -1,5 +1,4 @@
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -12,20 +11,6 @@ namespace Trulic.Compiler.CodeGen;
 /// each one lowers from.</summary>
 public static class UnionEmitter
 {
-    public static string EmitUnion(
-        UnionDecl decl,
-        bool isDomainEvent = false,
-        ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null,
-        Func<string, bool>? isTrait = null,
-        bool statusColumn = false,
-        string? nestedMembers = null)
-    {
-        var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
-        return EmitUnion(session.Declared<BoundUnionDecl>(decl.Name), isDomainEvent, parserRegistry, docCrefs,
-            isTrait, statusColumn, nestedMembers, session);
-    }
-
     internal static string EmitUnion(
         BoundUnionDecl decl,
         bool isDomainEvent,
@@ -365,14 +350,6 @@ public static class UnionEmitter
 
     private static string XmlEscape(string value) =>
         value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
-
-    public static string EmitError(
-        ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null, ParserEmitter.Registry? parserRegistry = null)
-    {
-        var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
-        var declared = session.Declared<BoundErrorDecl>(decl.Name);
-        return EmitError(declared, declared.Variants, docCrefs, parserRegistry, session);
-    }
 
     /// <summary>Writes the error <paramref name="decl"/> with the cases <paramref name="effective"/>: the ones it
     /// declares and any the module adds, such as <c>Unexpected</c>.</summary>

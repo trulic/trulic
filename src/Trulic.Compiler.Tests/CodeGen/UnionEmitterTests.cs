@@ -1,4 +1,4 @@
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CodeGen;
@@ -10,15 +10,19 @@ public class UnionEmitterTests
     private static string EmitUnion(string source)
     {
         var module = TrulicParser.Parse(source);
-        var decl = module.Declarations.OfType<UnionDecl>().Single();
-        return UnionEmitter.EmitUnion(decl);
+        var session = CodeGenSession.ForModule(module);
+        var decl = session.Core!.Source.DeclarationsOf<BoundUnionDecl>().Single();
+        return UnionEmitter.EmitUnion(
+            decl, isDomainEvent: false, parserRegistry: null, docCrefs: null, isTrait: null, statusColumn: false,
+            nestedMembers: null, session);
     }
 
     private static string EmitError(string source)
     {
         var module = TrulicParser.Parse(source);
-        var decl = module.Declarations.OfType<ErrorDecl>().Single();
-        return UnionEmitter.EmitError(decl);
+        var session = CodeGenSession.ForModule(module);
+        var decl = session.Core!.Source.DeclarationsOf<BoundErrorDecl>().Single();
+        return UnionEmitter.EmitError(decl, decl.Variants, docCrefs: null, parserRegistry: null, session);
     }
 
     [Fact]
@@ -164,10 +168,13 @@ public class UnionEmitterTests
     [InlineData(true)]
     public void AUnionWithTypeCases_WithoutAParserRegistry_WritesTheHostForm(bool isDomainEvent)
     {
-        var decl = TrulicParser.Parse("module M\n\nshape Card {\n  Number: Integer\n}\n\nunion Pay(Card) {\n  Cash(Amount: Integer)\n}\n")
-            .Declarations.OfType<UnionDecl>().Single();
+        var module = TrulicParser.Parse("module M\n\nshape Card {\n  Number: Integer\n}\n\nunion Pay(Card) {\n  Cash(Amount: Integer)\n}\n");
+        var session = CodeGenSession.ForModule(module);
+        var decl = session.Declared<BoundUnionDecl>("Pay");
 
-        var code = UnionEmitter.EmitUnion(decl, isDomainEvent);
+        var code = UnionEmitter.EmitUnion(
+            decl, isDomainEvent, parserRegistry: null, docCrefs: null, isTrait: null, statusColumn: false,
+            nestedMembers: null, session);
 
         Assert.Contains("JsonException(\"Pay reads through its Parse members\")", code, StringComparison.Ordinal);
         Assert.Contains("writer.WriteString(\"case\", value.Case);", code, StringComparison.Ordinal);

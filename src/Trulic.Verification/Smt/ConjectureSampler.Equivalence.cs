@@ -97,15 +97,6 @@ public sealed partial class ConjectureSampler
     }
 
     internal static EquivalenceAssessment SampleEquivalence(
-        FunctionDecl original, FunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
-        IReadOnlyList<LiteralExpr> literals, ulong seed, int count, CancellationToken cancellationToken,
-        Action? sampleStarted = null, string? aliasOwner = null) =>
-        SampleEquivalence(
-            originalHir.BindFunction(original), candidateHir.BindFunction(candidate), originalHir, candidateHir,
-            [.. literals.Select(literal => new BoundLiteral(literal, null, literal.Kind, literal.RawValue))],
-            seed, count, cancellationToken, sampleStarted, aliasOwner);
-
-    internal static EquivalenceAssessment SampleEquivalence(
         BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
         IReadOnlyList<BoundLiteral> literals, ulong seed, int count, CancellationToken cancellationToken,
         Action? sampleStarted = null, string? aliasOwner = null)

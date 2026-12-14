@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -13,19 +12,6 @@ public static class TypeEmitter
 {
     internal static IEnumerable<string> EmittedMemberNames(BoundTypeAliasDecl decl) =>
         ReservedMemberNames.AliasReservedNames.Concat(ReservedMemberNames.RejectionMemberNames(decl.Name, decl.Checks));
-
-    public static string Emit(
-        TypeAliasDecl decl,
-        ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null,
-        IReadOnlyList<string>? chainConversionTypes = null,
-        Func<AstNode, string?>? rejectionIdentity = null,
-        bool boxValue = false)
-    {
-        var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
-        return Emit(session.Declared<BoundTypeAliasDecl>(decl.Name), parserRegistry, docCrefs, chainConversionTypes,
-            rejectionIdentity is null ? null : check => rejectionIdentity(check.Rejects.Syntax), boxValue, session);
-    }
 
     internal static string Emit(
         BoundTypeAliasDecl decl,

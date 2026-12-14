@@ -125,24 +125,10 @@ public static class RowSuggestion
     }
 
     /// <summary>The insertion that adds <paramref name="rows"/> to the first verify block of
-    /// <paramref name="function"/>, or a new verify block with them; null when the block's <c>}</c>, or the
+    /// <paramref name="declaration"/>, or a new verify block with them; null when the block's <c>}</c>, or the
     /// body's <c>{</c>, shares its line with code. <paramref name="tree"/> is the parsed source that
-    /// <paramref name="function"/> comes from: a caller parses each source version once and plans each of its
+    /// <paramref name="declaration"/> comes from: a caller parses each source version once and plans each of its
     /// functions on the same tree.</summary>
-    public static TextChange? Plan(
-        SyntaxTree tree, AstNode function, IReadOnlyList<string> rows,
-        Compiler.Formatting.FormattingOptions? options = null)
-    {
-        ArgumentNullException.ThrowIfNull(tree);
-        ArgumentNullException.ThrowIfNull(function);
-        ArgumentNullException.ThrowIfNull(rows);
-        var node = tree.FindNode(function.Location, kind: SyntaxKind.FunctionDeclaration)
-            ?? tree.FindNode(function.Location, kind: SyntaxKind.TypeAliasDeclaration);
-        return node is not null && SyntaxView.Of(node) is DeclarationSyntax declaration
-            ? Plan(tree, declaration, rows, options)
-            : null;
-    }
-
     internal static TextChange? Plan(
         SyntaxTree tree, DeclarationSyntax declaration, IReadOnlyList<string> rows,
         Compiler.Formatting.FormattingOptions? options = null)

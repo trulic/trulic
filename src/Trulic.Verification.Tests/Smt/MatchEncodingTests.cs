@@ -690,8 +690,9 @@ public class MatchEncodingTests
             + "  };\n"
             + "}\n";
         var parsed = TrulicParser.Parse(source);
-        var openMatch = Assert.IsType<MatchExpr>(Assert.IsType<ReturnStatement>(
-            Assert.Single(parsed.Declarations.OfType<FunctionDecl>().Single().Body!.Statements)).Value);
+        var hir = EngineModules.Bind(parsed, [parsed]);
+        var openMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Assert.IsType<BoundReturn>(
+            Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>().Single().Body!.Statements)).Value));
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(ctx);
@@ -719,8 +720,8 @@ public class MatchEncodingTests
             + "}\n";
         var parsed = TrulicParser.Parse(source);
         var hir = EngineModules.Bind(parsed, [parsed]);
-        var totalMatch = Assert.IsType<MatchExpr>(Assert.IsType<ReturnStatement>(
-            Assert.Single(parsed.Declarations.OfType<FunctionDecl>().Single().Body!.Statements)).Value);
+        var totalMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Assert.IsType<BoundReturn>(
+            Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>().Single().Body!.Statements)).Value));
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(ctx) { Hir = hir };
@@ -751,8 +752,9 @@ public class MatchEncodingTests
             + "  };\n"
             + "}\n";
         var parsed = TrulicParser.Parse(source);
-        var unionMatch = Assert.IsType<MatchExpr>(Assert.IsType<ReturnStatement>(
-            Assert.Single(parsed.Declarations.OfType<FunctionDecl>().Single().Body!.Statements)).Value);
+        var hir = HirBinder.Bind(parsed, [parsed]);
+        var unionMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Assert.IsType<BoundReturn>(
+            Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>().Single().Body!.Statements)).Value));
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(ctx);
@@ -809,9 +811,9 @@ public class MatchEncodingTests
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis)) { Hir = hir };
+            (owner, member) => hir.Checks(analysis.MemberAliasChecks(owner, member)), new MatchVariantModel(analysis)) { Hir = hir };
 
-        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
+        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.Base.Spelling));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
         var check = encoder.EncodeBool(Assert.Single(alias.Checks).Condition, env);
 
@@ -859,9 +861,9 @@ public class MatchEncodingTests
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis)) { Hir = hir };
+            (owner, member) => hir.Checks(analysis.MemberAliasChecks(owner, member)), new MatchVariantModel(analysis)) { Hir = hir };
 
-        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
+        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.Base.Spelling));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
         encoder.EncodeBool(Assert.Single(alias.Checks).Condition, env);
 
@@ -911,9 +913,9 @@ public class MatchEncodingTests
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis)) { Hir = hir };
+            (owner, member) => hir.Checks(analysis.MemberAliasChecks(owner, member)), new MatchVariantModel(analysis)) { Hir = hir };
 
-        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
+        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.Base.Spelling));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
         encoder.EncodeBool(Assert.Single(alias.Checks).Condition, env);
 
@@ -1103,12 +1105,12 @@ public class MatchEncodingTests
             + "  } rejects \"a deep shade is not light\"\n";
 
         var (hir, analysis, alias) = AliasUnderTest(source, "Light");
-        var match = Assert.IsType<MatchExpr>(Assert.Single(alias.Checks).Condition);
+        var match = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Assert.Single(alias.Checks).Condition));
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis)) { Hir = hir };
+            (owner, member) => hir.Checks(analysis.MemberAliasChecks(owner, member)), new MatchVariantModel(analysis)) { Hir = hir };
 
         var subject = ctx.MkConst("value", SmtTypeMapping.SortFor(ctx, "Colour"));
         var env = new Dictionary<string, Expr> { ["value"] = subject };
@@ -1130,13 +1132,13 @@ public class MatchEncodingTests
     /// test works over, bound the way <c>ModuleVcGenerator</c> binds a module
     /// so the encoder reads what each case pattern names from the typed IR.
     /// </summary>
-    private static (BoundModule Hir, ModuleAnalysis Analysis, TypeAliasDecl Alias) AliasUnderTest(
+    private static (BoundModule Hir, ModuleAnalysis Analysis, BoundTypeAliasDecl Alias) AliasUnderTest(
         string source, string aliasName)
     {
         var parsed = TrulicParser.Parse(source.ReplaceLineEndings("\n"));
         var modules = new[] { parsed };
         var hir = EngineModules.Bind(parsed, modules);
-        var alias = hir.Syntax.Declarations.OfType<TypeAliasDecl>()
+        var alias = hir.DeclarationsOf<BoundTypeAliasDecl>()
             .Single(a => a.Name == aliasName);
         return (hir, hir.Analysis, alias);
     }

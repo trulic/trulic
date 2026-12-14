@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
@@ -66,26 +67,21 @@ public class SemanticScalingBenchmarks
         var sources = Enumerable.Range(0, count).Select(SourceOf).ToArray();
         AssertSourcePopulation(sources, count);
         var modules = sources.Select(ParseStrict).ToArray();
-        AssertAstPopulation(modules, count);
+        var bound = HirBinder.Bind(modules);
+        AssertAstPopulation(bound, count);
         var analyzed = SemanticAnalyzer.Analyze(modules);
         AssertAnalysisPopulation(analyzed, count);
         ValidateExecution(analyzed.Modules, count, references);
 
         RequireRejection(() => AssertSourcePopulation(sources[..^1], count), SourcePopulationFailure);
-        RequireRejection(() => AssertAstPopulation(modules[..^1], count), AstPopulationFailure);
+        RequireRejection(() => AssertAstPopulation(bound.Take(count - 1).ToArray(), count), AstPopulationFailure);
         var missingDeclaration = modules.ToArray();
-        missingDeclaration[^1] = modules[^1] with { Declarations = modules[^1].Declarations.Take(1).ToArray() };
-        RequireRejection(() => AssertAstPopulation(missingDeclaration, count), AstPopulationFailure);
+        var computeAt = sources[^1].IndexOf("\npure Compute", StringComparison.Ordinal);
+        missingDeclaration[^1] = ParseStrict(sources[^1][..computeAt]);
+        RequireRejection(() => AssertAstPopulation(HirBinder.Bind(missingDeclaration), count), AstPopulationFailure);
         var missingRow = modules.ToArray();
-        var function = (FunctionDecl)modules[^1].Declarations[0];
-        missingRow[^1] = modules[^1] with
-        {
-            Declarations = [function with
-            {
-                VerifyBlocks = [function.VerifyBlocks[0] with { Assertions = function.VerifyBlocks[0].Assertions.Take(1).ToArray() }]
-            }, modules[^1].Declarations[1]]
-        };
-        RequireRejection(() => AssertAstPopulation(missingRow, count), AstPopulationFailure);
+        missingRow[^1] = ParseStrict(sources[^1].Replace("(5) == 6\n", "", StringComparison.Ordinal));
+        RequireRejection(() => AssertAstPopulation(HirBinder.Bind(missingRow), count), AstPopulationFailure);
         RequireRejection(() => ParseStrict(sources[^1] + "\npure MalformedTail("), ParseFailure);
         AssertInvalidSemanticTail(modules, sources[^1]);
         return modules;
@@ -96,7 +92,7 @@ public class SemanticScalingBenchmarks
         if (result.Diagnostics.Count != 0 || result.ModuleDiagnostics.Count != 0)
             throw new InvalidOperationException("Semantic scaling corpus must have no diagnostics: "
                 + string.Join("\n", result.Diagnostics));
-        AssertAstPopulation(result.Modules, count);
+        AssertAstPopulation(result.Hir, count);
     }
 
     private static ModuleDecl ParseStrict(string source)
@@ -132,26 +128,26 @@ public class SemanticScalingBenchmarks
         }
     }
 
-    private static void AssertAstPopulation(IReadOnlyList<ModuleDecl> modules, int count)
+    private static void AssertAstPopulation(IReadOnlyList<BoundModule> modules, int count)
     {
         if (modules.Count != count) throw new InvalidOperationException(AstPopulationFailure);
         for (var index = 0; index < count; index++)
         {
             var module = modules[index];
-            if (module.Name != ModuleOf(index) || module.IsExtern || module.Imports.Count != 0
-                || module.Declarations.Count != 2 || module.Declarations.Any(declaration => declaration is not FunctionDecl))
+            if (module.Name != ModuleOf(index) || module.IsExtern || module.Imports.Length != 0
+                || module.Declarations.Length != 2 || module.Declarations.Any(declaration => declaration is not BoundFunctionDecl))
                 throw new InvalidOperationException(AstPopulationFailure);
             for (var ordinal = 0; ordinal < 2; ordinal++)
             {
-                var function = (FunctionDecl)module.Declarations[ordinal];
+                var function = (BoundFunctionDecl)module.Declarations[ordinal];
                 string[] names = ordinal == 0 ? ["amount"] : ["a", "b"];
                 if (function.Name != (ordinal == 0 ? $"Add{index}" : $"Compute{index}")
-                    || function.Kind != FunctionKind.Pure || function.ReturnType.Name != "Integer"
-                    || function.ReturnType.TypeArgs.Count != 0 || function.Body is null
-                    || !function.Params.Select(parameter => parameter.Name).SequenceEqual(names, StringComparer.Ordinal)
-                    || function.Params.Any(parameter => parameter.Type.Name != "Integer" || parameter.Type.TypeArgs.Count != 0)
-                    || function.VerifyBlocks.Count != 1 || function.VerifyBlocks[0].Assertions.Count != 2
-                    || function.VerifyBlocks[0].Name != (ordinal == 0 ? "add" : "both branches"))
+                    || function.Kind != FunctionKind.Pure || function.ReturnType.Head != "Integer"
+                    || function.ReturnType.Arity != 0 || function.Body is null
+                    || !function.Parameters.Select(parameter => parameter.Name).SequenceEqual(names, StringComparer.Ordinal)
+                    || function.Parameters.Any(parameter => parameter.Type.Head != "Integer" || parameter.Type.Arity != 0)
+                    || function.Verify.Length != 1 || function.Verify[0].Rows.Length != 2
+                    || function.Verify[0].Name != (ordinal == 0 ? "add" : "both branches"))
                     throw new InvalidOperationException(AstPopulationFailure);
             }
         }

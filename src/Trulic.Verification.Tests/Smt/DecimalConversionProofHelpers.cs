@@ -14,11 +14,12 @@ namespace Trulic.Verification.Tests.Smt;
 
 internal static class DecimalConversionProofTests
 {
-    private static (FunctionDecl Function, BoundModule Hir, Diagnostic[] Errors) Fixture(string source)
+    private static (BoundFunctionDecl Function, BoundModule Hir, Diagnostic[] Errors) Fixture(string source)
     {
         var module = TrulicParser.Parse(source);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
-        return (module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0), HirBinder.Bind(module, [module]), errors);
+        var hir = HirBinder.Bind(module, [module]);
+        return (hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0), hir, errors);
     }
 
     internal static void AssertResult(ProofDischargeEngine.Result result, string source,
@@ -30,7 +31,7 @@ internal static class DecimalConversionProofTests
         Func<IReadOnlyDictionary<string, object>, IReadOnlyDictionary<string, object>>? observeInput = null)
     {
         var (function, hir, errors) = Fixture(source);
-        var block = function.ForallBlocks[0];
+        var block = function.Forall[0];
         var names = block.Bindings.Select(b => b.Name).ToArray();
         var slots = block.Bindings.Select(b => (b.Name, hir.RangeOf(b)!));
         var (values, complete) = EquivalenceWitness.Values(slots, hir.Analysis, result.Witness);

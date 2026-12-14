@@ -284,7 +284,7 @@ internal sealed class CoreProgram
         function.Rejects = declared.Synthesized ? declared.Rejects.Length > 0 : declared.EffectiveRejects is not null;
         if (function.Rejects)
         {
-            var channels = CoreLowerer.ChannelsOf(declared, RejectionScope.For(module.Syntax, Syntax.Where(m => !ReferenceEquals(m, module.Syntax)).ToList()).Domains);
+            var channels = declared.ChannelsIn(RejectionScope.For(module.Syntax, Syntax.Where(m => !ReferenceEquals(m, module.Syntax)).ToList()).Domains);
             if (channels is { HasProblem: false, Groups.Count: > 0 })
             {
                 function.Channels = channels;

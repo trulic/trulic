@@ -1,5 +1,5 @@
 using System.Linq;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -20,9 +20,9 @@ public class SmtEncoderTests
 {
     private static ProofDischargeEngine.Result Discharge(string source)
     {
-        var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
+        var hir = EngineModules.Bind(TrulicParser.Parse(source));
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        return ProofDischargeEngine.Discharge(fn.Forall[0], fn, hir);
     }
 
     // ----------------------------------------------------------------------
@@ -1133,10 +1133,11 @@ pure Id(n: Integer): Integer
   return n;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        using var encoder = new SmtEncoder(fn, module);
+        var hir = EngineModules.Bind(module);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
+        using var encoder = new SmtEncoder(fn, hir);
         Assert.NotNull(encoder.Context);
-        var result = encoder.Discharge(fn.ForallBlocks[0]);
+        var result = encoder.Discharge(fn.Forall[0]);
         Assert.Equal(SmtEncoder.DischargeStatus.Verified, result.Status);
     }
 
@@ -1393,12 +1394,13 @@ pure Id(n: Integer): Integer
   return n;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var hir = EngineModules.Bind(module);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
         // Clone the proof with no assertions, exercising the goals.Count==0
         // branch of DischargeInternal.
-        var emptyProof = fn.ForallBlocks[0] with { Assertions = System.Array.Empty<VerifyAssertion>() };
+        var emptyProof = fn.Forall[0] with { Rows = System.Collections.Immutable.ImmutableArray<BoundVerifyRow>.Empty };
 
-        using var encoder = new SmtEncoder(fn, module);
+        using var encoder = new SmtEncoder(fn, hir);
         var result = encoder.Discharge(emptyProof);
         Assert.Equal(SmtEncoder.DischargeStatus.Verified, result.Status);
     }

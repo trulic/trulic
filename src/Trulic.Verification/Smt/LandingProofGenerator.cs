@@ -31,8 +31,6 @@ internal static partial class LandingProofGenerator
         bool Restated = false,
         bool Rebuilt = false)
     {
-        public AstNode Node => BoundNode.Syntax;
-
         public bool KeepsThrow => InLambda || Rebuilt;
     }
 
@@ -221,8 +219,8 @@ internal static partial class LandingProofGenerator
     }
 
     internal static bool Restates(
-        CheckedType type, BoundExpr value, BoundCheck check, IReadOnlyDictionary<string, List<AstNode>> holding,
-        Func<AstNode, AstNode, bool> sameName)
+        CheckedType type, BoundExpr value, BoundCheck check, IReadOnlyDictionary<string, List<BoundExpr>> holding,
+        Func<BoundExpr, BoundExpr, bool> sameName)
     {
         var bindings = CheckBindings(type, value);
         return RestatedGuards.Restates(check.Condition, bindings, holding, UnboundFields(type, bindings), sameName);
@@ -237,10 +235,10 @@ internal static partial class LandingProofGenerator
         _ => null,
     };
 
-    private static Func<AstNode, AstNode, bool> SameName(BoundModule hir, ModuleDecl declaring) =>
+    private static Func<BoundExpr, BoundExpr, bool> SameName(BoundModule hir, ModuleDecl declaring) =>
         (_, guard) =>
         {
-            var bound = hir.Node(guard);
+            var bound = hir.Node(guard.Syntax);
             var symbol = BoundModule.SymbolOf(bound) ?? PathHeadOf(bound);
             var local = symbol is BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
                 or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol or BoundMemberSymbol;
@@ -499,7 +497,7 @@ internal static partial class LandingProofGenerator
         {
             var sites = new RootSites(root, hir);
             sites._arrowRebuilt = sites.ArrowRebuilt();
-            var collected = hir.SitesIn(root, sites.Select);
+            var collected = hir.SitesIn(root, raw => sites.Select(hir.Bind(raw), ReferenceEquals(raw, root.Node)));
             for (var order = 0; order < collected.Count; order++)
             {
                 var site = collected[order];
@@ -533,9 +531,8 @@ internal static partial class LandingProofGenerator
             return sites;
         }
 
-        private bool Select(AstNode raw)
+        private bool Select(BoundExpr bound, bool isRoot)
         {
-            var bound = _hir.Bind(raw);
             var node = HirBinder.Unwrap(bound);
             if (node is BoundMatch { Subject: var subject }
                 && HirBinder.Unwrap(subject) is BoundCall subjectCall
@@ -550,7 +547,7 @@ internal static partial class LandingProofGenerator
             var known = Known(bound);
             var landings = LandingSites.TypesAt(known.Syntax, _hir.Analysis);
             if (landings.Count == 0)
-                return (ReferenceEquals(raw, Root.Node) && _arrowRebuilt.Count > 0)
+                return (isRoot && _arrowRebuilt.Count > 0)
                     || (known is BoundExpr ke && HirBinder.Unwrap(ke) is BoundWith && LandingSites.RebuiltAt(known.Syntax, _hir.Analysis).Count > 0);
             foreach (var (type, _) in landings)
                 foreach (var leaf in ResultFlowLeaves(ValueOf(bound, type, known, _hir)))

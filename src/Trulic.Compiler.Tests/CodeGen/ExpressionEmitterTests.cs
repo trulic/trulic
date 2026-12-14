@@ -1,6 +1,4 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Lowering;
 using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -829,45 +827,6 @@ public class ExpressionEmitterTests
         Assert.Contains("Result.Ok<long, TestError>(", code);
     }
 
-    // -- #340: CanEmit classifier + fail-closed Emit ------------------------
-
-    private static readonly SourceLocation Loc = new(1, 1);
-
-    public static TheoryData<AstNode> ExpressionEmittableNodes() => new()
-    {
-        new LiteralExpr(LiteralKind.Integer, "1", Loc),
-        new IdentifierExpr("x", Loc),
-        new QualifiedIdentifierExpr(new[] { "A", "B" }, Loc),
-        new BinaryExpr(new IdentifierExpr("x", Loc), "+", new IdentifierExpr("y", Loc), Loc),
-        new UnaryExpr("-", new IdentifierExpr("x", Loc), Loc),
-        new CallExpr(new IdentifierExpr("f", Loc), Array.Empty<AstNode>(), Loc),
-        new MemberAccessExpr(new IdentifierExpr("x", Loc), "M", Loc),
-        new IndexExpr(new IdentifierExpr("x", Loc), new LiteralExpr(LiteralKind.Integer, "0", Loc), Loc),
-        new WithExpr(new IdentifierExpr("x", Loc), Array.Empty<AstNode>(), Loc),
-        new MatchExpr(new IdentifierExpr("x", Loc), Array.Empty<MatchArm>(), Loc),
-        new TableExpr(Array.Empty<AstNode>(), new[] { new TableRow(Array.Empty<AstNode>(), new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc) }, Loc),
-        new ConstructExpr(TypeRef.Simple("Foo"), Array.Empty<FieldAssignment>(), Loc),
-        new SomeExpr(new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
-        new NoneExpr(Loc),
-        new IfExpr(new IdentifierExpr("c", Loc), new LiteralExpr(LiteralKind.Integer, "1", Loc), new LiteralExpr(LiteralKind.Integer, "2", Loc), Loc),
-        new ListExpr(Array.Empty<AstNode>(), Loc),
-        new RoundedExpr(new IdentifierExpr("x", Loc), "HalfUp", 2, Loc),
-        new FieldAssignment(new[] { "F" }, new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
-        new LambdaExpr("p", new IdentifierExpr("p", Loc), Loc),
-        // ExprStatement wrapping an expression is transparently emittable.
-        new ExprStatement(new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
-    };
-
-    public static TheoryData<AstNode> NonExpressionEmittableNodes() => new()
-    {
-        new Block(Array.Empty<AstNode>(), null, Loc),
-        new ReturnStatement(new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
-        new RejectStatement(new IdentifierExpr("e", Loc), Loc),
-        new LetStatement("y", null, new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
-        new EmitStatement(new IdentifierExpr("e", Loc), Loc),
-        new IfStatement(new IdentifierExpr("c", Loc), new Block(Array.Empty<AstNode>(), null, Loc), null, Loc),
-    };
-
     /// <summary>
     /// An all-integer list literal pins Trulic's Integer width (`TrulicList.Of&lt;long&gt;(…)`): `TrulicList.Of(1, 2)`
     /// infers int, and a chained row value then mismatches every long element position (CS1503).
@@ -945,29 +904,5 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains(expected, code);
-    }
-
-    [Fact]
-    public void CanEmit_False_ForExprStatementWrappingNonExpression()
-    {
-        // ExprStatement is transparent: emittable only when its inner node is.
-        var wrapped = new ExprStatement(new Block(Array.Empty<AstNode>(), null, Loc), Loc);
-        Assert.False(BodyFlow.CanEmit(wrapped));
-    }
-
-    [Theory]
-    [MemberData(nameof(ExpressionEmittableNodes))]
-    public void CanEmit_True_ForExpressionEmittableNodes(AstNode node)
-    {
-        Assert.True(BodyFlow.CanEmit(node),
-            $"CanEmit should be true for {node.GetType().Name}");
-    }
-
-    [Theory]
-    [MemberData(nameof(NonExpressionEmittableNodes))]
-    public void CanEmit_False_ForNonExpressionNodes(AstNode node)
-    {
-        Assert.False(BodyFlow.CanEmit(node),
-            $"CanEmit should be false for {node.GetType().Name}");
     }
 }

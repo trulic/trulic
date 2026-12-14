@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace Trulic.Compiler.Naming;
 
 public static class EmittedTypeNames
@@ -95,21 +93,4 @@ public static class EmittedTypeNames
         Ast.TagDecl g => ForTag(g.Name),
         _ => null,
     };
-
-    internal static IEnumerable<string> DeclaredIn(Ast.ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            switch (decl)
-            {
-                case Ast.TypeAliasDecl t: yield return t.Name; break;
-                case Ast.TraitDecl tr: yield return tr.Name; break;
-                case Ast.UnionDecl u: yield return u.Name; break;
-                case Ast.EnumDecl en: yield return en.Name; break;
-                case Ast.ErrorDecl e: yield return e.Name; break;
-                case Ast.ShapeDecl s: yield return s.Name; break;
-                case Ast.EntityDecl en: yield return en.Name; break;
-            }
-        }
-    }
 }

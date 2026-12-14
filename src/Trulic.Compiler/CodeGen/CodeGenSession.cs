@@ -43,21 +43,6 @@ internal sealed class CodeGenSession
         return session;
     }
 
-    /// <summary>The session an emitter called on its own writes <paramref name="declarations"/> with:
-    /// <paramref name="session"/> when given, else a new one, lowered with <paramref name="declarations"/> in a module
-    /// of their own when it has no core IR yet.</summary>
-    internal static CodeGenSession ForDeclarations(
-        CodeGenSession? session, IReadOnlyList<AstNode> declarations, string? moduleName = null)
-    {
-        session ??= new CodeGenSession();
-        if (session.Core is null)
-        {
-            session.Lower(new ModuleDecl(
-                moduleName ?? string.Empty, [], declarations, null, declarations.Count > 0 ? declarations[0].Location : new SourceLocation(1, 1)));
-        }
-        return session;
-    }
-
     /// <summary>The core IR of the declaration <paramref name="name"/> of the module being emitted.</summary>
     internal T CoreDeclaration<T>(string name) where T : CoreIr.CoreDecl =>
         Core?.DeclarationsOf<T>().FirstOrDefault(declaration => string.Equals(declaration.Name, name, StringComparison.Ordinal))

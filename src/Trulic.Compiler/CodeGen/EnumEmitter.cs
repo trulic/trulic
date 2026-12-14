@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -18,16 +17,6 @@ public static class EnumEmitter
         EmittedMemberNames.Contains(name)
             ? (session?.Expressions.QualifiedInEmittingModule(name) ?? name)
             : name;
-
-    public static string Emit(
-        EnumDecl decl,
-        ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null)
-    {
-        if (decl is null) throw new System.ArgumentNullException(nameof(decl));
-        var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
-        return Emit(session.Declared<BoundEnumDecl>(decl.Name), parserRegistry, docCrefs, session);
-    }
 
     internal static string Emit(
         BoundEnumDecl decl,

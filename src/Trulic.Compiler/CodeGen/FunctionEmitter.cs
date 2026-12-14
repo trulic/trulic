@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -12,27 +11,6 @@ namespace Trulic.Compiler.CodeGen;
 
 public static class FunctionEmitter
 {
-    public static string Emit(FunctionDecl decl,
-        IReadOnlyDictionary<string, string>? rejectingFunctions = null,
-        IReadOnlyDictionary<string, string>? inferredEmits = null,
-        EmitContext? context = null,
-        string? moduleName = null,
-        string? sourceFile = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null,
-        ModuleDecl? module = null)
-    {
-        // The function lowers in the module that declares it, so a call, an error or an event it names resolves.
-        var session = module is null ? CodeGenSession.ForDeclarations(null, [decl], moduleName) : CodeGenSession.ForModule(module);
-        if (module is not null && session.Core?.Source is { } hir)
-        {
-            session.Expressions.SetTypes(hir.Analysis);
-            session.Common.SetTypeAnalysis(hir.Analysis);
-        }
-        return Emit(session.Declared<BoundFunctionDecl>(decl.Name), rejectingFunctions, inferredEmits, context, moduleName,
-            sourceFile, calleeCapabilities, docCrefs, session);
-    }
-
     internal static string Emit(BoundFunctionDecl decl,
         IReadOnlyDictionary<string, string>? rejectingFunctions,
         IReadOnlyDictionary<string, string>? inferredEmits,

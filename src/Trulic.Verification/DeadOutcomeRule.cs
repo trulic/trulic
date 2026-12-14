@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
@@ -170,48 +169,12 @@ public static class DeadOutcomeRule
     private static IReadOnlyList<(BoundMatchArm Arm, int Index)> LiveArms(BoundMatch match, BoundModule hir) =>
         hir.Owning(match).LiveArms(match);
 
-    /// <summary>The logic and evidence locations of what the engine encodes for <paramref name="owner"/>
+    /// <summary>The logic and evidence locations of what the engine encodes for <paramref name="function"/>
     /// (<see cref="BoundCheckOwner.AsBoundFunction"/>): a function as written, or a checked type's checks, inputs and
     /// verify blocks. A doc comment or a <c>transitions</c> block of a checked type does not change it.</summary>
-    public static ulong Fingerprint(CheckOwner owner)
-    {
-        ArgumentNullException.ThrowIfNull(owner);
-        var unbound = new UnboundHir(null);
-        if (owner.Function is { } function)
-        {
-            var bound = UnboundFunction(unbound, function);
-            return LogicHasher.Combine(LogicHasher.HirStructureHash(bound), EvidenceLocationFingerprint.Of(bound));
-        }
-        var hash = LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(owner.Name));
-        hash = LogicHasher.Combine(hash, (ulong)owner.Visibility);
-        hash = LogicHasher.Combine(hash, (ulong)owner.Location.Line);
-        hash = LogicHasher.Combine(hash, (ulong)owner.Location.Column);
-        foreach (var input in owner.Inputs)
-        {
-            var type = unbound.TypeRef(input.Type);
-            hash = LogicHasher.Combine(hash, LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(input.Name)));
-            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(type));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(type));
-            hash = LogicHasher.Combine(hash, (ulong)input.Location.Line);
-            hash = LogicHasher.Combine(hash, (ulong)input.Location.Column);
-        }
-        foreach (var check in owner.Checks)
-        {
-            var boundCheck = unbound.Check(check);
-            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(boundCheck));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(boundCheck));
-        }
-        foreach (var verify in owner.VerifyBlocks)
-        {
-            var boundVerify = UnboundVerify(unbound, verify);
-            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(boundVerify));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(boundVerify));
-        }
-        return hash;
-    }
-
     internal static ulong Fingerprint(BoundFunctionDecl function)
     {
+        ArgumentNullException.ThrowIfNull(function);
         if (!function.Synthesized)
             return LogicHasher.Combine(LogicHasher.HirStructureHash(function), EvidenceLocationFingerprint.Of(function));
         var hash = LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(function.Name));
@@ -237,59 +200,6 @@ public static class DeadOutcomeRule
             hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(verify));
         }
         return hash;
-    }
-
-    private static ImmutableArray<BoundTag> UnboundTags(UnboundHir unbound, IReadOnlyList<TagApplication> tags) =>
-        tags.Count == 0
-            ? ImmutableArray<BoundTag>.Empty
-            : [.. tags.Select(tag => new BoundTag(tag, tag.Name,
-                [.. tag.Args.Select(arg => (BoundFieldInit)HirBinder.Unwrap(unbound.Expression(arg)))]))];
-
-    private static ImmutableArray<BoundVerifyRow> WithRowTags(
-        UnboundHir unbound, ImmutableArray<BoundVerifyRow> rows, IReadOnlyList<VerifyAssertion> assertions) =>
-        [.. rows.Select((row, index) =>
-        {
-            var tagged = assertions[index].Expected.TaggedWith;
-            return tagged is null
-                ? row
-                : row with { Expectation = row.Expectation with { TaggedWith = UnboundTags(unbound, tagged) } };
-        })];
-
-    private static BoundVerify UnboundVerify(UnboundHir unbound, VerifyBlock block)
-    {
-        var bound = unbound.Verify(block);
-        return block.Assertions.Any(row => row.Expected.TaggedWith is not null)
-            ? bound with { Rows = WithRowTags(unbound, bound.Rows, block.Assertions) }
-            : bound;
-    }
-
-    private static BoundForall UnboundForall(UnboundHir unbound, ForallBlock block)
-    {
-        var bound = unbound.Forall(block);
-        return block.Assertions.Any(row => row.Expected.TaggedWith is not null)
-            ? bound with { Rows = WithRowTags(unbound, bound.Rows, block.Assertions) }
-            : bound;
-    }
-
-    private static BoundFunctionDecl UnboundFunction(UnboundHir unbound, FunctionDecl function)
-    {
-        var bound = unbound.Function(function);
-        var hasParamTags = function.Params.Any(p => p.Tags.Count > 0);
-        var hasReturnTags = function.ReturnTags.Count > 0;
-        var hasTaggedVerify = function.VerifyBlocks.Any(b => b.Assertions.Any(r => r.Expected.TaggedWith is not null));
-        var hasTaggedForall = function.ForallBlocks.Any(b => b.Assertions.Any(r => r.Expected.TaggedWith is not null));
-        if (!hasParamTags && !hasReturnTags && !hasTaggedVerify && !hasTaggedForall)
-            return bound;
-        return bound with
-        {
-            Parameters = hasParamTags
-                ? [.. bound.Parameters.Select((p, i) =>
-                    function.Params[i].Tags.Count == 0 ? p : p with { Tags = UnboundTags(unbound, function.Params[i].Tags) })]
-                : bound.Parameters,
-            ReturnTags = hasReturnTags ? UnboundTags(unbound, function.ReturnTags) : bound.ReturnTags,
-            Verify = hasTaggedVerify ? [.. function.VerifyBlocks.Select(b => UnboundVerify(unbound, b))] : bound.Verify,
-            Forall = hasTaggedForall ? [.. function.ForallBlocks.Select(b => UnboundForall(unbound, b))] : bound.Forall,
-        };
     }
 
     private static bool Exits(BoundExpr block, BoundDecisionSites emitted, BoundModule hir) =>
