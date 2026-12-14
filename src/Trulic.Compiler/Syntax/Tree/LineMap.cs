@@ -9,8 +9,7 @@ public sealed class LineMap
     public LineMap(string text)
     {
         Text = text ?? throw new ArgumentNullException(nameof(text));
-        _lineStarts = LineStarts(text);
-        LineBreak = FirstLineBreak(text);
+        (_lineStarts, LineBreak) = ScanLines(text);
     }
 
     public string Text { get; }
@@ -52,30 +51,32 @@ public sealed class LineMap
         return next >= 2 && Text[next - 2] == '\r' && Text[next - 1] == '\n' ? next - 2 : next - 1;
     }
 
-    private static int[] LineStarts(string text)
+    private static (int[] Starts, string LineBreak) ScanLines(string text)
     {
-        var starts = new List<int> { 0 };
+        var starts = new List<int>(Math.Max(16, text.Length / 32)) { 0 };
+        string? firstBreak = null;
         for (var i = 0; i < text.Length; i++)
         {
-            if (text[i] == '\r')
+            var c = text[i];
+            if (c == '\r')
             {
                 if (i + 1 < text.Length && text[i + 1] == '\n')
+                {
+                    firstBreak ??= "\r\n";
                     i++;
+                }
+                else
+                {
+                    firstBreak ??= "\r";
+                }
                 starts.Add(i + 1);
             }
-            else if (text[i] == '\n')
+            else if (c == '\n')
             {
+                firstBreak ??= "\n";
                 starts.Add(i + 1);
             }
         }
-        return starts.ToArray();
-    }
-
-    private static string FirstLineBreak(string text)
-    {
-        var at = text.IndexOfAny(['\r', '\n']);
-        if (at < 0 || text[at] == '\n')
-            return "\n";
-        return at + 1 < text.Length && text[at + 1] == '\n' ? "\r\n" : "\r";
+        return (starts.ToArray(), firstBreak ?? "\n");
     }
 }

@@ -39,6 +39,45 @@ internal sealed record BoundCheckOwner(
 
     public SourceLocation Location => Declaration.Location;
 
+    /// <summary>The bound function the SMT encoder reads for this owner: its own function, or a synthesized
+    /// predicate over its inputs and checks with an empty body.</summary>
+    public BoundFunctionDecl AsBoundFunction() => Function
+        ?? new BoundFunctionDecl(
+            Declaration.Syntax,
+            Name,
+            Visibility,
+            null,
+            FunctionKind.Pure,
+            [.. Inputs.Select(input => new BoundParameter(Synthesis.NoSyntax, input.Name, input.Type, [])
+            {
+                Synthesized = true,
+                SynthesizedAt = input.Location,
+            })],
+            new BoundTypeRef(
+                Synthesis.NoSyntax,
+                BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], Location))
+            {
+                Synthesized = true,
+                SynthesizedAt = Location,
+            },
+            [],
+            [],
+            [],
+            Checks,
+            VerifyBlocks,
+            [],
+            new BoundBlock(Synthesis.NoSyntax, null, [], null)
+            {
+                Synthesized = true,
+                SynthesizedAt = Location,
+            },
+            [],
+            null)
+        {
+            Synthesized = true,
+            SynthesizedAt = Location,
+        };
+
     /// <summary>The owner of <paramref name="function"/>, declared in the module named <paramref name="module"/>.</summary>
     public static BoundCheckOwner OfFunction(string module, BoundFunctionDecl function) =>
         new(module, function, function.Name, function.Visibility, function.Checks, function.Verify,

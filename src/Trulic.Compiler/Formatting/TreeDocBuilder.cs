@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 
@@ -11,6 +12,7 @@ namespace Trulic.Compiler.Formatting;
 internal sealed partial class TreeDocBuilder
 {
     private readonly SyntaxTree _tree;
+    private readonly ISet<SyntaxNode>? _redacted;
     private readonly List<SyntaxToken> _tokens;
     private readonly Dictionary<int, int> _tokenIndex = new();
     private readonly Dictionary<int, List<SyntaxTrivia>> _trailingByLine = new();
@@ -22,10 +24,13 @@ internal sealed partial class TreeDocBuilder
     // When set, the span outside of which no trailing comment is taken.
     private SourceSpan? _within;
 
-    public TreeDocBuilder(SyntaxTree tree)
+    public TreeDocBuilder(SyntaxTree tree) : this(tree, tree.Root, redacted: null) { }
+
+    public TreeDocBuilder(SyntaxTree tree, SyntaxNode scope, ISet<SyntaxNode>? redacted = null)
     {
         _tree = tree;
-        _tokens = tree.Root.DescendantTokens().ToList();
+        _redacted = redacted;
+        _tokens = scope.DescendantTokens().ToList();
         for (var i = 0; i < _tokens.Count; i++)
         {
             _tokenIndex[_tokens[i].Span.Start] = i;
@@ -40,6 +45,8 @@ internal sealed partial class TreeDocBuilder
             }
         }
     }
+
+    private bool IsRedacted(SyntaxNode node) => _redacted is not null && _redacted.Contains(node);
 
     /// <summary>The comments of the tree (or of <paramref name="within"/>) that the built doc does not
     /// hold, in source order.</summary>

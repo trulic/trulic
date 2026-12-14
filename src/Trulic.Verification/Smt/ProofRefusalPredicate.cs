@@ -39,11 +39,30 @@ public static class ProofRefusalPredicate
         ArgumentNullException.ThrowIfNull(proofAssertions);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(hir);
+        return Check(
+            proofWhere is null ? null : hir.Bind(proofWhere),
+            [.. proofAssertions.Select(hir.BindRow)],
+            hir.BindFunction(enclosingFunction),
+            hir,
+            externTaint);
+    }
+
+    internal static Refusal? Check(
+        BoundExpr? proofWhere,
+        IReadOnlyList<BoundVerifyRow> proofAssertions,
+        BoundFunctionDecl enclosingFunction,
+        BoundModule hir,
+        ExternTaintAnalyzer? externTaint = null)
+    {
+        ArgumentNullException.ThrowIfNull(proofAssertions);
+        ArgumentNullException.ThrowIfNull(enclosingFunction);
+        ArgumentNullException.ThrowIfNull(hir);
         var module = hir.Syntax;
 
         var buildsCase = BuildsPayloadCase(hir);
+        var byName = FunctionsByName(hir);
         var taintWalker = new Walker(
-            hir, externTaint, module.Name, buildsCase, taintOnly: true);
+            hir, byName, externTaint, module.Name, buildsCase, taintOnly: true);
         var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
         if (taintRefusal is not null) return taintRefusal;
 
@@ -61,27 +80,36 @@ public static class ProofRefusalPredicate
 
         // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
         var walker = new Walker(
-            hir, externTaint, module.Name, buildsCase);
+            hir, byName, externTaint, module.Name, buildsCase);
         return Walk(walker, proofWhere, proofAssertions, enclosingFunction);
     }
 
-    private static Func<CallExpr, bool> BuildsPayloadCase(BoundModule hir)
+    private static Dictionary<string, BoundFunctionDecl> FunctionsByName(BoundModule hir)
+    {
+        var byName = new Dictionary<string, BoundFunctionDecl>(StringComparer.Ordinal);
+        foreach (var decl in hir.Declarations)
+            if (decl is BoundFunctionDecl fn && !byName.ContainsKey(fn.Name))
+                byName[fn.Name] = fn;
+        return byName;
+    }
+
+    private static Func<BoundCall, bool> BuildsPayloadCase(BoundModule hir)
     {
         var analysis = hir.Analysis;
-        var bareUnion = PayloadCaseConstruction.SyntaxTableUnionOf(hir);
-        var calls = PayloadCaseConstruction.SyntaxCallsOf(analysis);
+        var bareUnion = PayloadCaseConstruction.TableUnionOf(hir);
+        var calls = PayloadCaseConstruction.CallsOf(analysis);
         return call => PayloadCaseConstruction.Of(call, analysis.EffectiveVariantsOf, bareUnion, calls) is not null;
     }
 
     private static Refusal? Walk(
         Walker walker,
-        AstNode? proofWhere,
-        IReadOnlyList<VerifyAssertion> proofAssertions,
-        FunctionDecl enclosingFunction)
+        BoundExpr? proofWhere,
+        IReadOnlyList<BoundVerifyRow> proofAssertions,
+        BoundFunctionDecl enclosingFunction)
     {
         if (proofWhere is not null)
         {
-            var r = walker.WalkExpression(proofWhere);
+            var r = walker.WalkNode(proofWhere);
             if (r is not null) return r;
         }
 
@@ -89,33 +117,33 @@ public static class ProofRefusalPredicate
         {
             foreach (var input in assertion.Inputs)
             {
-                var r = walker.WalkExpression(input);
+                var r = walker.WalkNode(input.Value);
                 if (r is not null) return r;
             }
 
-            var expectation = assertion.Expected;
-            if (expectation.EqualityValue is { } eq)
+            var expectation = assertion.Expectation;
+            if (expectation.Equality is { } eq)
             {
-                var r = walker.WalkExpression(eq);
+                var r = walker.WalkNode(eq);
                 if (r is not null) return r;
             }
-            if (expectation.RejectsValue is { } rej)
+            if (expectation.Rejects is { } rej)
             {
-                var r = walker.WalkExpression(rej);
+                var r = walker.WalkNode(rej);
                 if (r is not null) return r;
             }
         }
 
         foreach (var check in enclosingFunction.Checks)
         {
-            var r = walker.WalkExpression(check.Condition);
+            var r = walker.WalkNode(check.Condition);
             if (r is not null) return r;
         }
 
         // The function body is invoked implicitly by every (args) tuple.
         if (enclosingFunction.Body is { } body)
         {
-            var r = walker.WalkBlock(body);
+            var r = walker.WalkNode(body);
             if (r is not null) return r;
         }
 
@@ -125,107 +153,158 @@ public static class ProofRefusalPredicate
     private sealed class Walker
     {
         private readonly BoundModule _hir;
-        private readonly ModuleAnalysis _analysis;
-        private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;
+        private readonly IReadOnlyDictionary<string, BoundFunctionDecl> _byName;
         private readonly ExternTaintAnalyzer? _externTaint;
         private readonly string _module;
         private readonly bool _taintOnly;
-        private readonly Func<CallExpr, bool> _buildsPayloadCase;
+        private readonly Func<BoundCall, bool> _buildsPayloadCase;
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
         private int _patternDepth;
 
         public Walker(
             BoundModule hir,
+            IReadOnlyDictionary<string, BoundFunctionDecl> byName,
             ExternTaintAnalyzer? externTaint,
             string module,
-            Func<CallExpr, bool> buildsPayloadCase,
+            Func<BoundCall, bool> buildsPayloadCase,
             bool taintOnly = false)
         {
             _buildsPayloadCase = buildsPayloadCase;
             _hir = hir;
-            _analysis = hir.Analysis;
-            _byName = _analysis.FunctionsByName;
+            _byName = byName;
             _externTaint = externTaint;
             _module = module;
             _taintOnly = taintOnly;
         }
 
-        public Refusal? WalkExpression(AstNode? node)
+        public Refusal? WalkNode(BoundNode? node)
         {
             if (node is null) return null;
+            if (node is BoundConversion conv)
+                return WalkNode(conv.Operand);
 
             switch (node)
             {
-                case BinaryExpr { Operator: "<" or "<=" or ">" or ">=" } ordering
+                case BoundBinary { Operator: "<" or "<=" or ">" or ">=" } ordering
                     when !_taintOnly
-                         && (ordering.Left is SomeExpr or NoneExpr || ordering.Right is SomeExpr or NoneExpr):
+                         && (HirBinder.Unwrap(ordering.Left) is BoundSome or BoundNone
+                             || HirBinder.Unwrap(ordering.Right) is BoundSome or BoundNone):
                     return new Refusal(
                         $"this tier cannot state `{ordering.Operator}` over an `Option`: the sort it encodes "
                         + "carries no ordering",
                         ordering.Location);
 
-                case CallExpr call:
+                case BoundComparisonPattern { Operator: "<" or "<=" or ">" or ">=" } cmp
+                    when !_taintOnly
+                         && HirBinder.Unwrap(cmp.Operand) is BoundSome or BoundNone:
+                    return new Refusal(
+                        $"this tier cannot state `{cmp.Operator}` over an `Option`: the sort it encodes "
+                        + "carries no ordering",
+                        cmp.Location);
+
+                case BoundCall call:
                     foreach (var arg in call.Arguments)
-                        if (WalkExpression(arg) is { } argRefusal) return argRefusal;
+                        if (WalkNode(arg) is { } argRefusal) return argRefusal;
                     return WalkCallTarget(call);
 
-                case ItExpr subject when SubjectApplied(subject) is { } applied:
+                case BoundIt subject when SubjectApplied(subject) is { } applied:
                     return WalkCallee(null, applied, subject.Location, call: null);
 
-                case FieldAssignment fa:
-                    return WalkExpression(fa.Value);
+                case BoundFieldInit fa:
+                    return WalkNode(fa.Value);
 
-                case MatchExpr or TableExpr:
-                    AstNode kept = _taintOnly ? node : node switch
+                case BoundMatch match:
+                    if (WalkNode(match.Subject) is { } subjRefusal) return subjRefusal;
+                    var arms = _taintOnly
+                        ? match.Arms.AsEnumerable()
+                        : _hir.Owning(match).LiveArms(match).Select(live => live.Arm);
+                    var armList = arms.ToList();
+                    foreach (var arm in armList)
                     {
-                        MatchExpr match => match with { Arms = [.. _hir.Owning(match).LiveArms(match).Select(live => live.Arm)] },
-                        TableExpr table => table with { Rows = [.. MatchArmSubsumption.LiveRows(table, _analysis).Select(live => live.Row)] },
-                        _ => node,
-                    };
-                    foreach (var child in AstWalk.EvaluatedChildren(kept))
-                        if (WalkExpression(child) is { } r) return r;
+                        if (arm.Guard is not null && WalkNode(arm.Guard) is { } guardRefusal) return guardRefusal;
+                        if (WalkNode(arm.Body) is { } bodyRefusal) return bodyRefusal;
+                    }
                     _patternDepth++;
                     try
                     {
-                        foreach (var pattern in AstWalk.PatternChildren(kept))
-                            if (WalkExpression(pattern) is { } r) return r;
+                        foreach (var arm in armList)
+                            if (WalkNode(arm.Pattern) is { } patRefusal) return patRefusal;
                     }
                     finally { _patternDepth--; }
                     return null;
 
+                case BoundTable table:
+                    foreach (var input in table.Inputs)
+                        if (WalkNode(input) is { } inputRefusal) return inputRefusal;
+                    var rows = _taintOnly
+                        ? table.Rows.AsEnumerable()
+                        : _hir.Owning(table).LiveRows(table).Select(live => live.Row);
+                    var rowList = rows.ToList();
+                    foreach (var row in rowList)
+                        if (WalkNode(row.Result) is { } resRefusal) return resRefusal;
+                    _patternDepth++;
+                    try
+                    {
+                        foreach (var row in rowList)
+                            foreach (var pat in row.Patterns)
+                                if (WalkNode(pat) is { } patRefusal) return patRefusal;
+                    }
+                    finally { _patternDepth--; }
+                    return null;
+
+                case BoundRecord record:
+                    foreach (var field in record.Fields)
+                        if (WalkNode(field) is { } fieldRefusal) return fieldRefusal;
+                    return null;
+
+                case BoundMap map:
+                    foreach (var entry in map.Entries)
+                    {
+                        if (entry.Key is not null && WalkNode(entry.Key) is { } keyRefusal) return keyRefusal;
+                        if (WalkNode(entry.Value) is { } valRefusal) return valRefusal;
+                    }
+                    return null;
+
+                case BoundLet letStmt:
+                    return WalkNode(letStmt.Value);
+
                 default:
-                    foreach (var child in AstWalk.EvaluatedChildren(node))
-                        if (WalkExpression(child) is { } r) return r;
+                    foreach (var child in HirWalk.Children(node))
+                    {
+                        if (child is BoundTypeRef or BoundTag) continue;
+                        if (WalkNode(child) is { } r) return r;
+                    }
                     return null;
             }
         }
 
-        public Refusal? WalkBlock(Block block) => WalkExpression(block);
-
-        private Refusal? WalkCallTarget(CallExpr call)
+        private Refusal? WalkCallTarget(BoundCall call)
         {
-            if (call.Target is QualifiedIdentifierExpr { Parts.Count: 2 } spelling
+            var callee = HirBinder.Unwrap(call.Callee);
+            if (callee is BoundPath { Parts.Length: 2 } spelling
                 && BuiltInConstructors.Named(spelling.Parts[0], spelling.Parts[1])
                     is { IsValue: false })
             {
                 return null;
             }
 
-            var (qualifier, name) = call.Target is ItExpr subject ? (null, SubjectApplied(subject)) : ResolveCalleeRef(call.Target);
+            var (qualifier, name) = callee is BoundIt subject
+                ? (null, SubjectApplied(subject))
+                : ResolveCalleeRef(call, callee);
             if (name is null) return null;
             return WalkCallee(qualifier, name, call.Location, call);
         }
 
         /// <summary>The name of the function the subject <c>it</c> of a row applies, or null when it applies none.</summary>
-        private string? SubjectApplied(ItExpr subject) =>
-            _hir.SymbolOf(subject) is BoundDeclarationSymbol { Name: var name } ? name
-                : _hir.SubjectReadByName(subject);
+        private string? SubjectApplied(BoundIt subject) =>
+            subject.Applied is BoundDeclarationSymbol { Name: var name } ? name
+                : subject.Syntax is ItExpr written ? _hir.SubjectReadByName(written) : null;
 
         /// <summary>The first refusal a call of the function <paramref name="name"/> at <paramref name="at"/> meets:
         /// <paramref name="call"/> is the call, or null for a bare <c>it</c> that applies a function taking no
         /// arguments.</summary>
-        private Refusal? WalkCallee(string? qualifier, string name, SourceLocation at, CallExpr? call)
+        private Refusal? WalkCallee(string? qualifier, string name, SourceLocation at, BoundCall? call)
         {
             if (_patternDepth > 0) return null;
 
@@ -245,7 +324,7 @@ public static class ProofRefusalPredicate
             {
                 if (call is not null && _buildsPayloadCase(call)) return null;
                 if (_taintOnly) return null;
-                if (call?.Target is QualifiedIdentifierExpr { Parts: [.., var owner, "Variants", _] })
+                if (call is not null && VariantsOwner(call) is { } owner)
                 {
                     return new Refusal(
                         $"`{name}` is a case of `{owner}` with a payload, which this tier does not encode",
@@ -283,10 +362,10 @@ public static class ProofRefusalPredicate
             {
                 foreach (var check in callee.Checks)
                 {
-                    var cr = WalkExpression(check.Condition);
+                    var cr = WalkNode(check.Condition);
                     if (cr is not null) return cr;
                 }
-                return WalkBlock(callee.Body);
+                return WalkNode(callee.Body);
             }
             finally
             {
@@ -294,40 +373,53 @@ public static class ProofRefusalPredicate
             }
         }
 
-        private static (string? Qualifier, string? Name) ResolveCalleeRef(AstNode target) => target switch
+        private static string? VariantsOwner(BoundCall call)
         {
-            IdentifierExpr i => (null, i.Name),
-            QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
-                (string.Join(".", q.Parts.Take(q.Parts.Count - 1)), q.Parts[^1]),
-            QualifiedIdentifierExpr q => (null, q.Parts[0]),
-            _ => (null, null),
-        };
-
-        private static bool IsTriviallyExactDivision(BinaryExpr div)
-        {
-            if (div.Right is LiteralExpr lit
-                && (lit.Kind == LiteralKind.Integer || lit.Kind == LiteralKind.Decimal)
-                && IsLiteralOne(lit))
-            {
-                return true;
-            }
-            return false;
+            var callee = HirBinder.Unwrap(call.Callee);
+            if (callee is BoundPath { Parts: [.., var owner, "Variants", _] })
+                return owner;
+            return null;
         }
 
-        private static bool IsLiteralOne(LiteralExpr lit)
+        private static (string? Qualifier, string? Name) ResolveCalleeRef(BoundCall call, BoundExpr callee)
         {
-            var raw = lit.RawValue;
-            if (raw == "1" || raw == "1.0") return true;
-            // Be a little forgiving: `1.00`, `1.000`, etc.
-            if (raw.Length >= 2 && raw[0] == '1' && raw[1] == '.')
+            switch (callee)
             {
-                for (int i = 2; i < raw.Length; i++)
+                case BoundReference r:
+                    return (null, r.Name);
+                case BoundPath p when p.Parts.Length >= 2:
+                    return (string.Join(".", p.Parts.Take(p.Parts.Length - 1)), p.Parts[p.Parts.Length - 1]);
+                case BoundPath p when p.Parts.Length == 1:
+                    return (null, p.Parts[0]);
+                case BoundMemberAccess member when call.DottedTarget is not null:
                 {
-                    if (raw[i] != '0') return false;
+                    var parts = CollectDottedParts(member);
+                    if (parts is { Count: >= 2 })
+                        return (string.Join(".", parts.Take(parts.Count - 1)), parts[parts.Count - 1]);
+                    return (null, null);
                 }
-                return true;
+                default:
+                    return (null, null);
             }
-            return false;
+        }
+
+        private static List<string>? CollectDottedParts(BoundExpr expr)
+        {
+            expr = HirBinder.Unwrap(expr);
+            switch (expr)
+            {
+                case BoundReference r:
+                    return [r.Name];
+                case BoundPath p:
+                    return [.. p.Parts];
+                case BoundMemberAccess m:
+                    var prefix = CollectDottedParts(m.Object);
+                    if (prefix is null) return null;
+                    prefix.Add(m.Member);
+                    return prefix;
+                default:
+                    return null;
+            }
         }
     }
 }

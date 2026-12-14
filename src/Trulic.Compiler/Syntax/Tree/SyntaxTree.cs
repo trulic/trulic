@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Syntax.Tree;
 public sealed class SyntaxTree
 {
     private SyntaxNode? _root;
+    private LineMap? _lines;
     private AstSyntaxMap? _astMap;
     private SyntaxToken[]? _tokens;
 
@@ -17,13 +18,21 @@ public sealed class SyntaxTree
         Text = text;
         Green = green;
         Diagnostics = diagnostics;
-        Lines = new LineMap(text);
     }
 
     public string Text { get; }
 
     /// <summary>The lines of <see cref="Text"/>.</summary>
-    public LineMap Lines { get; }
+    public LineMap Lines
+    {
+        get
+        {
+            if (Volatile.Read(ref _lines) is { } lines)
+                return lines;
+            var created = new LineMap(Text);
+            return Interlocked.CompareExchange(ref _lines, created, null) ?? created;
+        }
+    }
 
     /// <summary>The <see cref="SyntaxKind.SourceFile"/> node.</summary>
     public SyntaxNode Root

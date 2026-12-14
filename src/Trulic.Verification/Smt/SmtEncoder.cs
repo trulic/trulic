@@ -70,12 +70,17 @@ internal sealed partial class SmtEncoder : IDisposable
     internal Action<IReadOnlyList<BoolExpr>>? AntecedentSink { get; init; }
 
     internal SmtEncoder(FunctionDecl function, ModuleDecl module, BoundModule hir)
+        : this(hir.BindFunction(function), hir)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+    }
+
+    internal SmtEncoder(BoundFunctionDecl function, BoundModule hir)
     {
         ArgumentNullException.ThrowIfNull(function);
-        ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(hir);
 
-        _function = hir.BindFunction(function);
+        _function = function;
         _ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         _ownsContext = true;
         var analysis = hir.Analysis;
@@ -1551,7 +1556,7 @@ internal sealed partial class SmtEncoder : IDisposable
         _bodyDepth++;
         try
         {
-            var value = EncodeBlock(fn.Body, env, _analysis.BaseTypeName(fn.ReturnType.Written))
+            var value = EncodeBlock(fn.Body, env, BaseTypeNameOf(fn.ReturnType))
                 ?? throw new EncoderUnknownException(
                     $"`{fn.Name}` rejects on every path, so the tier has no value to compare");
             if (channels is { IsEmpty: false })
@@ -1568,6 +1573,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private void RefuseUnmodelledLandings(BoundFunctionDecl fn, ChannelSet channels)
     {
+        if (fn.Synthesized) return;
         foreach (var landing in LandingSites.InFunction(fn.Written, _analysis))
             if (!_modelledLandings.Contains(landing.Node)
                 && RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, _analysis).Count > 0)
@@ -1597,6 +1603,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private RejectionScope ScopeOf(BoundFunctionDecl bound)
     {
+        if (bound.Synthesized)
+            return _analysis.RejectionScope;
         var function = bound.Written;
         if (_scopes.TryGetValue(function, out var cached))
             return cached;
@@ -1911,11 +1919,14 @@ internal sealed partial class SmtEncoder : IDisposable
 
     /// <summary>The rejection channels <paramref name="function"/> declares.</summary>
     private ChannelSet ChannelsOf(BoundFunctionDecl function) =>
-        RejectionChannels.Of(function.Written, _analysis.RejectionDomains);
+        function.Synthesized ? ChannelSet.Empty : RejectionChannels.Of(function.Written, _analysis.RejectionDomains);
 
     /// <summary>Whether <paramref name="function"/> rejects, through a clause of its own or an extern's host.</summary>
     private static bool Rejecting(BoundFunctionDecl function) =>
-        ExternContracts.GetEffectiveRejects(function.Written) is not null;
+        function.Synthesized ? function.Rejects.Length > 0 : ExternContracts.GetEffectiveRejects(function.Written) is not null;
+
+    private string BaseTypeNameOf(BoundTypeRef type) =>
+        type.Synthesized && type.Type is { } bound ? _analysis.BaseTypeName(bound) : _analysis.BaseTypeName(type.Written);
 
     /// <summary>The value a row input holds, without the label of a named input.</summary>
     private static BoundExpr WrittenValue(BoundRowInput input) =>

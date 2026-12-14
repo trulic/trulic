@@ -12,6 +12,9 @@ internal static class TriviaSplitter
     private static readonly GreenTrivia[] FourSpaces = [new(SyntaxTriviaKind.Whitespace, "    ")];
     private static readonly GreenTrivia[] SixSpaces = [new(SyntaxTriviaKind.Whitespace, "      ")];
     private static readonly GreenTrivia[] EightSpaces = [new(SyntaxTriviaKind.Whitespace, "        ")];
+    private static readonly GreenTrivia[] TenSpaces = [new(SyntaxTriviaKind.Whitespace, "          ")];
+    private static readonly GreenTrivia[] TwelveSpaces = [new(SyntaxTriviaKind.Whitespace, "            ")];
+    private static readonly GreenTrivia[] SixteenSpaces = [new(SyntaxTriviaKind.Whitespace, "                ")];
     private static readonly GreenTrivia[] Lf = [new(SyntaxTriviaKind.EndOfLine, "\n")];
     private static readonly GreenTrivia[] CrLf = [new(SyntaxTriviaKind.EndOfLine, "\r\n")];
     private static readonly GreenTrivia[] Cr = [new(SyntaxTriviaKind.EndOfLine, "\r")];
@@ -78,6 +81,9 @@ internal static class TriviaSplitter
                     "    " => FourSpaces,
                     "      " => SixSpaces,
                     "        " => EightSpaces,
+                    "          " => TenSpaces,
+                    "            " => TwelveSpaces,
+                    "                " => SixteenSpaces,
                     "\t" => Tab,
                     _ => [single],
                 };
@@ -166,7 +172,7 @@ internal static class TriviaSplitter
     {
         if (length == 1)
             return source[start] == ' ' ? " " : "\t";
-        if (source[start] == ' ' && length is 2 or 4 or 6 or 8)
+        if (source[start] == ' ' && length is 2 or 4 or 6 or 8 or 10 or 12 or 16)
         {
             for (var i = 1; i < length; i++)
                 if (source[start + i] != ' ')
@@ -176,7 +182,10 @@ internal static class TriviaSplitter
                 2 => "  ",
                 4 => "    ",
                 6 => "      ",
-                _ => "        ",
+                8 => "        ",
+                10 => "          ",
+                12 => "            ",
+                _ => "                ",
             };
         }
         return source.Substring(start, length);

@@ -47,7 +47,7 @@ public sealed partial class Parser
             ? tokens
             : [new Token(TokenKind.Eof, string.Empty, 0, 0, 0, 0)];
         if (buildTree)
-            _cst = new SyntaxTreeBuilder();
+            _cst = new SyntaxTreeBuilder(_tokens.Count);
     }
 
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) ParseModule(
