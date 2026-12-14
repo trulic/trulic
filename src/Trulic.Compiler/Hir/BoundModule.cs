@@ -163,21 +163,15 @@ internal sealed partial class BoundModule
     public ISet<int>? LiveRowIndices(BoundTable table) =>
         table.Syntax is TableExpr written ? new HashSet<int>(MatchArmSubsumption.LiveRows(written, Analysis).Select(row => row.Index)) : null;
 
-    /// <summary>The node bound for <paramref name="syntax"/>, before any conversion to its slot. A copy
-    /// <see cref="SelfFieldNormalizer"/> built reads as the written node it stands for.</summary>
-    public BoundNode? Node(AstNode syntax) =>
-        _bySyntax.TryGetValue(syntax, out var node) || _bySyntax.TryGetValue(SelfFieldNormalizer.Written(syntax), out node)
-            ? node
-            : null;
+    /// <summary>The node bound for <paramref name="syntax"/>, before any conversion to its slot.</summary>
+    public BoundNode? Node(AstNode syntax) => _bySyntax.TryGetValue(syntax, out var node) ? node : null;
 
     public BoundExpr? Expression(AstNode syntax) => Node(syntax) as BoundExpr;
 
     /// <summary>The value bound for <paramref name="syntax"/> as it fills its slot: under the read of an option a
     /// presence test narrows, the conversion and the landings the slot gives it.</summary>
     public BoundExpr? Slotted(AstNode syntax) =>
-        _slotted.TryGetValue(syntax, out var wrapped) || _slotted.TryGetValue(SelfFieldNormalizer.Written(syntax), out wrapped)
-            ? wrapped
-            : Expression(syntax);
+        _slotted.TryGetValue(syntax, out var wrapped) ? wrapped : Expression(syntax);
 
     /// <summary>Whether <paramref name="syntax"/> reads the value an option holds, because a presence test narrows the
     /// option there (a <see cref="BoundPresentRead"/>).</summary>
@@ -231,16 +225,11 @@ internal sealed partial class BoundModule
 
     /// <summary>The function a receiver call such as <c>n.Double()</c> names, with the arguments it passes in the
     /// function's parameter order, the receiver first; null when <paramref name="call"/> is not a receiver call of a
-    /// declared function. A call <see cref="SelfFieldNormalizer"/> rebuilt passes its arguments as that normalizer
-    /// reads them, so a <c>self.Field</c> receiver arrives as the field.</summary>
-    public (BoundDeclarationSymbol Function, IReadOnlyList<AstNode> Arguments)? ReceiverFunctionCall(CallExpr call)
-    {
-        if (Node(call) is not BoundCall { Receiver: { } receiver, Target: BoundDeclarationSymbol function } bound)
-            return null;
-        var normalized = !ReferenceEquals(SelfFieldNormalizer.Written(call), call);
-        AstNode Read(AstNode argument) => normalized ? SelfFieldNormalizer.Normalize(argument) : argument;
-        return (function, [Read(receiver.Syntax), .. bound.Arguments.Select(argument => Read(argument.Syntax))]);
-    }
+    /// declared function.</summary>
+    public (BoundDeclarationSymbol Function, IReadOnlyList<AstNode> Arguments)? ReceiverFunctionCall(CallExpr call) =>
+        Node(call) is BoundCall { Receiver: { } receiver, Target: BoundDeclarationSymbol function } bound
+            ? (function, [receiver.Syntax, .. bound.Arguments.Select(argument => argument.Syntax)])
+            : null;
 
     /// <summary>The arms of <paramref name="match"/> a value can reach, each with its written index.</summary>
     public IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
@@ -268,7 +257,7 @@ internal sealed partial class BoundModule
     /// <summary>The typed IR of the module that declares <paramref name="syntax"/>: this module, or the module of
     /// another type whose check a value of this module enters.</summary>
     public BoundModule Owning(AstNode syntax) =>
-        Analysis.ForeignCheckOwner(SelfFieldNormalizer.Written(syntax)) is { } owner ? Declaring(owner) : this;
+        Analysis.ForeignCheckOwner(syntax) is { } owner ? Declaring(owner) : this;
 
     /// <summary>The typed IR of <paramref name="module"/>, one of the modules this one was analysed with, read as
     /// <paramref name="module"/> stands.</summary>
@@ -399,7 +388,7 @@ internal sealed partial class BoundModule
 
     /// <summary>The names in scope at <paramref name="syntax"/>, with their written and bound types, or null when the
     /// node is in no code root.</summary>
-    public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(SelfFieldNormalizer.Written(syntax));
+    public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(syntax);
 
     /// <summary>The temporal member call named <paramref name="name"/> whose name ends at <paramref name="end"/>, with
     /// what its rejection rule says about it; null when there is none.</summary>

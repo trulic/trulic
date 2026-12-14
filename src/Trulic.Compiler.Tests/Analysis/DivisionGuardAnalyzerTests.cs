@@ -1010,6 +1010,34 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
+    /// A transition reads <c>self.F</c> as its field <c>F</c>, so the divisor is spelled with the field's name all
+    /// through, inside a <c>match</c> arm too.
+    /// </summary>
+    [Fact]
+    public void ATransitionDivisor_ReadingASelfFieldInAMatchArm_IsSpelledByTheFieldsName()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Test.Div
+            union State {
+              Open
+              Closed(N: Rational)
+            }
+            shape Host {
+              S: State
+              F: Integer
+              transitions on S {
+                Go(amount: Integer): Open => Closed(4 / (match amount { _ => self.F }))
+              }
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
+        Assert.Equal(
+            "divisor `match amount {\n    _ => F\n}` is not guaranteed to be non-zero, so this division can throw at runtime",
+            diagnostic.Message.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>
     /// A divisor written in a match ARM PATTERN is resolved against the
     /// PARAMETER LIST. The binder walk does not enter a pattern, so there is
     /// no site to read a shadow from, and the parameter list is the whole

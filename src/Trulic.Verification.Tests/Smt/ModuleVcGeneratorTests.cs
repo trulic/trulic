@@ -1107,16 +1107,15 @@ pure Sign(n: Integer): Integer
     }
 
     [Fact]
-    public void MatchExhaustiveness_InASelfNormalizedRoot_StillExcludesTheMatchsOwnSubtree()
+    public void MatchExhaustiveness_InATransitionRoot_StillExcludesTheMatchsOwnSubtree()
     {
-        // The site walk RECONSTRUCTS the tree via SelfFieldNormalizer for any
-        // root mentioning `self`, as a field reference inside a transition
-        // entry reads. `site.Node` then belongs to the normalized tree while
-        // the caller's `CodeRoot.Node` is a stale parallel graph, so a
-        // ReferenceEquals-based subtree exclusion against the latter would
-        // never match: the match's OWN subject reference (and its guard's)
-        // would count as "outside", and every site in this whole root class
-        // would refuse.
+        // The site walk reads a transition entry's root as written, so
+        // `site.Node` belongs to the caller's `CodeRoot.Node` graph. Were the
+        // walk to read a rebuilt copy of the root instead, a
+        // ReferenceEquals-based subtree exclusion against `CodeRoot.Node`
+        // would never match: the match's OWN subject reference (and its
+        // guard's) would count as "outside", and every site in this whole
+        // root class would refuse.
         //
         // `Threshold` is a BARE field identifier, a read of `self.Threshold`
         // (a dotted `Lines.Length` parses as a qualified name and is left

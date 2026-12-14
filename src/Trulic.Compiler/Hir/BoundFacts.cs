@@ -664,12 +664,8 @@ internal sealed class BoundFacts
 
     private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End, int Segments)
     {
-        public static SiteKey Of(AstNode node) => node switch
-        {
-            MemberAccessExpr { Object: IdentifierExpr { Name: "self", End: null } } =>
-                new(typeof(IdentifierExpr), node.Location, node.End, 0),
-            _ => new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0),
-        };
+        public static SiteKey Of(AstNode node) =>
+            new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0);
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>

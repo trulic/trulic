@@ -440,8 +440,13 @@ internal static class TransitionChainGenerator
         }
     }
 
-    private static BoolExpr Encode(SmtExprEncoder encoder, AstNode guard, Dictionary<string, Expr> env) =>
-        encoder.EncodeBool(SelfFieldNormalizer.Normalize(guard), env);
+    /// <summary>The guard <paramref name="guard"/>, encoded over <paramref name="env"/>, which binds the host's fields
+    /// by name: a read of <c>self.Field</c> in it reads the field <c>Field</c>.</summary>
+    private static BoolExpr Encode(SmtExprEncoder encoder, AstNode guard, Dictionary<string, Expr> env)
+    {
+        using var selfFields = encoder.ReadingSelfFieldsAsFields();
+        return encoder.EncodeBool(guard, env);
+    }
 
     private static IEnumerable<string> Names(AstNode node)
     {

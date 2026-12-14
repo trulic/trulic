@@ -28,9 +28,13 @@ public static class DivisionGuardAnalyzer
         var codeRoots = CodeRootEnumerator.Enumerate(module, analysis.BuiltOver, boundaryParser: true).ToList();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            var divisors = DivisorTypes.Of(root, analysis);
+            // Where no `self` is in scope, a transition reads `self.Field` as the field `Field`: a guard and a divisor
+            // then name the same read whether either writes it through `self` or by the field's name.
+            var byName = GuardFlow.EntryGuardsReadSelfFieldsByName(root);
+            var divisors = DivisorTypes.Of(root, analysis, byName);
             GuardFlow.Walk(
-                divisors.WalkRoot, EntryFacts(root, codeRoots, analysis), new Divisions(diagnostics, divisors));
+                divisors.WalkRoot, EntryFacts(root, codeRoots, analysis),
+                new Divisions(diagnostics, divisors, byName));
         }
         return diagnostics;
     }
@@ -70,16 +74,20 @@ public static class DivisionGuardAnalyzer
         _ => null,
     };
 
-    private sealed class Divisions(List<Diagnostic> diagnostics, DivisorTypes divisors) : GuardFlow.Visitor
+    private sealed class Divisions(List<Diagnostic> diagnostics, DivisorTypes divisors, bool byName) : GuardFlow.Visitor
     {
         public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
         {
-            if (TryGetDivisor(node, out var divisor, out var isRemainder))
-                CheckDivisor(node, divisor, isRemainder, facts, diagnostics, divisors);
+            if (TryGetDivisor(node, out var divisor, out var isRemainder, byName))
+                CheckDivisor(
+                    node, byName ? SelfFieldReads.ByName(divisor) : divisor, isRemainder, ByName(facts),
+                    diagnostics, divisors);
         }
 
+        // A pattern is read as written; only the facts that hold at it read `self.Field` by the field's name.
         public override void Pattern(AstNode node, IReadOnlyList<AstNode> facts)
         {
+            facts = ByName(facts);
             if (!TryGetDivisor(node, out var divisor, out var isRemainder)) return;
             if (isRemainder && node is CallExpr { Target: QualifiedIdentifierExpr path }
                 && !divisors.RootTypes.ContainsKey(path.Parts[0]))
@@ -88,9 +96,15 @@ public static class DivisionGuardAnalyzer
             if (ProvesNonZero(divisor, facts)) return;
             Report(divisor, diagnostics);
         }
+
+        private IReadOnlyList<AstNode> ByName(IReadOnlyList<AstNode> facts) =>
+            byName && facts.Count > 0 ? facts.Select(SelfFieldReads.ByName).ToList() : facts;
     }
 
-    internal static bool TryGetDivisor(AstNode node, out AstNode divisor, out bool isRemainder)
+    /// <summary>Whether <paramref name="node"/> divides, and by what. Where <paramref name="selfFieldsByName"/> holds,
+    /// <c>self.mod(…)</c> calls the field <c>mod</c> and takes no remainder.</summary>
+    internal static bool TryGetDivisor(
+        AstNode node, out AstNode divisor, out bool isRemainder, bool selfFieldsByName = false)
     {
         if (node is BinaryExpr { Operator: "/" } div)
         {
@@ -98,7 +112,8 @@ public static class DivisionGuardAnalyzer
             isRemainder = false;
             return true;
         }
-        if (node is CallExpr { Arguments.Count: 1 } call && RemainderCalleeName(call.Target) is not null)
+        if (node is CallExpr { Arguments.Count: 1 } call && RemainderCalleeName(call.Target) is not null
+            && !(selfFieldsByName && SelfFieldReads.PathOf(call.Target) is [_]))
         {
             divisor = call.Arguments[0];
             isRemainder = true;
@@ -160,10 +175,10 @@ public static class DivisionGuardAnalyzer
         IReadOnlyDictionary<AstNode, SiteBinders> At,
         AstNode WalkRoot)
     {
-        public static DivisorTypes Of(ExpressionRoot root, ModuleAnalysis analysis)
+        public static DivisorTypes Of(ExpressionRoot root, ModuleAnalysis analysis, bool byName)
         {
             var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
-            var sites = HirReader.After.Collect(root, analysis, IsDivision);
+            var sites = HirReader.After.Collect(root, analysis, node => TryGetDivisor(node, out _, out _, byName));
             foreach (var site in sites)
             {
                 var skipRemainder = site.Node is CallExpr && ShouldSkipRemainder(site, analysis);
@@ -220,9 +235,6 @@ public static class DivisionGuardAnalyzer
             public int GetHashCode(AstNode obj) =>
                 System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
-
-        private static bool IsDivision(AstNode node) =>
-            TryGetDivisor(node, out _, out _);
 
         public bool SkipsRemainder(AstNode division) =>
             At.TryGetValue(division, out var site) && site.SkipRemainder;

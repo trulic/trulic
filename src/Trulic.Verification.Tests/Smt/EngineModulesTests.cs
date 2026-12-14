@@ -207,24 +207,10 @@ public class EngineModulesTests
         Assert.Equal("Integer", declaring.TypeOf(product)?.Name.Head);
     }
 
+    /// <summary>A transition's <c>self.Field</c> reads stay as written: the typed IR finds every node of a match
+    /// over them, and a receiver call on one passes the written read as its receiver.</summary>
     [Fact]
-    public void ANodeWithoutASelfField_IsKeptByTheSelfFieldNormalizer_SoTheTypedIrStillFindsIt()
-    {
-        var hir = Bound("""
-            module Test.A
-
-            pure Clamp(n: Integer): Integer {
-              return if (n < 0) { 0 } else { n + 1 };
-            }
-            """);
-
-        var body = Function(hir).Body!;
-        foreach (var node in Descendants(body))
-            Assert.Same(node, SelfFieldNormalizer.Normalize(node));
-    }
-
-    [Fact]
-    public void ACopyTheSelfFieldNormalizerBuilds_ReadsAsTheWrittenNode()
+    public void AMatchOverSelfFieldReads_IsReadAsWritten()
     {
         var hir = Bound("""
             module Test.A
@@ -274,22 +260,17 @@ public class EngineModulesTests
             """);
 
         var written = hir.AllNodes().Select(node => node.Syntax).OfType<MatchExpr>().Distinct().Single();
-        var copy = Assert.IsType<MatchExpr>(SelfFieldNormalizer.Normalize(written));
 
-        Assert.NotSame(written, copy);
         Assert.NotNull(hir.HandlingOf(written));
-        Assert.Equal(hir.HandlingOf(written), hir.HandlingOf(copy));
-        Assert.Equal(hir.LiveArms(written).Select(live => live.Index), hir.LiveArms(copy).Select(live => live.Index));
-        var rebuilt = Descendants(copy).Where(node => !ReferenceEquals(SelfFieldNormalizer.Written(node), node)).ToList();
-        Assert.NotEmpty(rebuilt);
-        foreach (var node in Descendants(copy).Where(node => node is MatchExpr or CallExpr or BinaryExpr or MemberAccessExpr or IdentifierExpr { Name: "Cap" }))
+        Assert.Equal([0, 1], hir.LiveArms(written).Select(live => live.Index));
+        foreach (var node in Descendants(written).Where(node => node is MatchExpr or CallExpr or BinaryExpr or MemberAccessExpr or QualifiedIdentifierExpr))
             Assert.NotNull(hir.Node(node));
 
-        var twice = Descendants(copy).OfType<CallExpr>().Single(call => hir.ReceiverFunctionCall(call) is not null);
+        var twice = Descendants(written).OfType<CallExpr>().Single(call => hir.ReceiverFunctionCall(call) is not null);
         var receiverCall = hir.ReceiverFunctionCall(twice);
         Assert.NotNull(receiverCall);
         Assert.Equal("Twice", receiverCall.Value.Function.Name);
-        Assert.Equal("Cap", Assert.IsType<IdentifierExpr>(Assert.Single(receiverCall.Value.Arguments)).Name);
+        Assert.Equal(["Cap"], SelfFieldReads.PathOf(Assert.Single(receiverCall.Value.Arguments)));
     }
 
     private static FunctionDecl Function(BoundModule hir) => hir.Syntax.Declarations.OfType<FunctionDecl>().Single();
