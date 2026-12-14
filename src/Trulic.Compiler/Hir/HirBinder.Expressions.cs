@@ -124,13 +124,19 @@ internal sealed partial class HirBinder
         };
         if (parts is not { Count: >= 2 })
             return null;
-        var owner = parts[parts.Count - 2];
+        return WrittenErrorOwner(variant, parts[parts.Count - 2], analysis);
+    }
+
+    internal static BoundType? WrittenErrorOwner(BoundVariantSymbol variant, string owner, ModuleAnalysis analysis)
+    {
+        if (variant.Owner.Identity is not BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
+            return null;
         var domain = analysis.RejectionDomains.DomainOf(owner) is { } declared && declared.Declares(variant.Name)
             ? declared
             : analysis.RejectionDomains.AliasRejectionsOf(owner) is { } alias && alias.Declares(variant.Name) ? alias : null;
         return domain is null
             ? null
-            : analysis.BindTypeIn(TypeRef.Simple(domain.Name), domain.DeclaringModule ?? analysis.Module.Name);
+            : analysis.BindTypeNamedIn(domain.Name, domain.DeclaringModule ?? analysis.Module.Name);
     }
 
     private static BoundSymbol? SymbolFrom(Symbol? symbol) => symbol switch
@@ -329,25 +335,28 @@ internal sealed partial class HirBinder
     /// such as <c>Color.Red</c> in <c>Color.Red.Text.Length</c>, or a built-in value, such as <c>Zone.Utc</c> in
     /// <c>Zone.Utc.Text.Length</c>. Each part after it reads a member. Null when no prefix names a value.</summary>
     internal static (int Parts, BoundSymbol Symbol, BoundType Type)? ValueRootOf(
-        QualifiedIdentifierExpr path, BoundFacts facts, ModuleAnalysis analysis)
+        QualifiedIdentifierExpr path, BoundFacts facts, ModuleAnalysis analysis) =>
+        ValueRootOf(path.Parts, path.Location, facts, analysis);
+
+    internal static (int Parts, BoundSymbol Symbol, BoundType Type)? ValueRootOf(
+        IReadOnlyList<string> parts, SourceLocation location, BoundFacts facts, ModuleAnalysis analysis)
     {
-        if (facts.PathPrefixCaseOf(path.Location) is { } named)
+        if (facts.PathPrefixCaseOf(location) is { } named)
         {
             var @case = new BoundVariantSymbol(named.Case.Owner, named.Case.Name);
-            var spelled = new QualifiedIdentifierExpr([.. path.Parts.Take(named.Parts)], path.Location);
-            if (WrittenErrorOwner(@case, spelled, analysis) is { } owner)
+            if (named.Parts >= 2 && WrittenErrorOwner(@case, parts[named.Parts - 2], analysis) is { } owner)
                 @case = @case with { Owner = owner };
             return (named.Parts, @case, @case.Owner);
         }
-        if (analysis.ExampleRoot(path.Parts) is { } example
-            && example.Length < path.Parts.Count
+        if (analysis.ExampleRoot(parts) is { } example
+            && example.Length < parts.Count
             && analysis.BindType(example.Type) is { } exampleOwner)
         {
-            return (example.Length, new BoundExampleSymbol(exampleOwner, path.Parts[example.Length - 1]), exampleOwner);
+            return (example.Length, new BoundExampleSymbol(exampleOwner, parts[example.Length - 1]), exampleOwner);
         }
-        return path.Parts.Count >= 3
-            && HirReader.BuiltInValueOf(new QualifiedIdentifierExpr([path.Parts[0], path.Parts[1]], path.Location), analysis) is { } value
-                ? (2, new BoundIntrinsicSymbol(path.Parts[0] + "." + path.Parts[1]), value)
+        return parts.Count >= 3
+            && HirReader.BuiltInValueOf(parts[0], parts[1], location, analysis) is { } value
+                ? (2, new BoundIntrinsicSymbol(parts[0] + "." + parts[1]), value)
                 : null;
     }
 
@@ -393,16 +402,30 @@ internal sealed partial class HirBinder
             // `Color.Red.Describe()` or `Zone.Utc.Text.contains("U")`.
             if (count < 2 || ValueRootOf(dotted, _facts, _analysis) is not { } root || root.Parts > count)
                 return null;
-            var member = new QualifiedIdentifierExpr([.. dotted.Parts.Take(count)], start) { End = end };
-            return Register(new BoundPath(member, type, [.. member.Parts], head, root.Parts == count ? root.Symbol : null));
+            return new BoundPath(
+                Synthesis.NoSyntax, type, [.. dotted.Parts.Take(count)], head, root.Parts == count ? root.Symbol : null)
+            {
+                Synthesized = true,
+                SynthesizedAt = start,
+                SynthesizedEnd = end,
+            };
         }
         if (count == 1)
         {
-            var written = new IdentifierExpr(dotted.Parts[0], start) { End = end };
-            return Register(Reference(written, type, dotted.Parts[0], head, writtenWithSelf: false));
+            BoundExpr single = Reference(Synthesis.NoSyntax, type, dotted.Parts[0], head, writtenWithSelf: false) with
+            {
+                Synthesized = true,
+                SynthesizedAt = start,
+                SynthesizedEnd = end,
+            };
+            return single;
         }
-        var prefix = new QualifiedIdentifierExpr([.. dotted.Parts.Take(count)], start) { End = end };
-        return Register(new BoundPath(prefix, type, [.. prefix.Parts], head, Symbol: null));
+        return new BoundPath(Synthesis.NoSyntax, type, [.. dotted.Parts.Take(count)], head, Symbol: null)
+        {
+            Synthesized = true,
+            SynthesizedAt = start,
+            SynthesizedEnd = end,
+        };
     }
 
     private BoundMatch BindMatch(MatchExpr match, BoundType? type)

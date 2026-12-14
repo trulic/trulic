@@ -6,7 +6,11 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Smt;
@@ -291,9 +295,8 @@ public sealed partial class ConjectureSampler
     {
         if (compared.Original is not { } originalOutcome
             || RenderEquivalenceRow(original, originalHir, arguments, originalOutcome, aliasOwner) is not { } row
-            || ParseEquivalenceRow(row) is not { } assertion
-            || AnalyzeEquivalenceRow(assertion, original, originalHir, aliasOwner) is not { } originalRow
-            || AnalyzeEquivalenceRow(assertion, candidate, candidateHir, aliasOwner) is not { } candidateRow)
+            || AnalyzeEquivalenceRow(row, original, originalHir, aliasOwner) is not { } originalRow
+            || AnalyzeEquivalenceRow(row, candidate, candidateHir, aliasOwner) is not { } candidateRow)
             return null;
         return EvaluatedRowHolds(originalRow) == true && EvaluatedRowHolds(candidateRow) == false
                 ? row
@@ -320,6 +323,237 @@ public sealed partial class ConjectureSampler
             : null;
     }
 
+    private sealed record AnalyzedEquivalenceRow(
+        BoundFunctionDecl Function, BoundModule Hir, string Owner, string Block, bool OwnedByAlias);
+
+    private static bool HasCurrentSyntaxTree(ModuleDecl module) =>
+        module.SyntaxTree is { } tree
+        && (tree.Module is null
+            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
+                && ReferenceEquals(module.Imports, tree.Module.Imports)));
+
+    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRow(
+        string row, BoundFunctionDecl function, BoundModule hir, string? aliasOwner)
+    {
+        var module = hir.Syntax;
+        if (HasCurrentSyntaxTree(module) && ModuleSyntax.Of(module.SyntaxTree!) is { } syntax)
+            return AnalyzeEquivalenceRowFromSyntax(row, function, hir, aliasOwner, module, module.SyntaxTree!, syntax);
+        return AnalyzeEquivalenceRowFromAst(row, function, hir, aliasOwner, module);
+    }
+
+    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRowFromSyntax(
+        string row, BoundFunctionDecl function, BoundModule hir, string? aliasOwner,
+        ModuleDecl module, SyntaxTree tree, ModuleSyntax syntax)
+    {
+        DeclarationSyntax? owner = aliasOwner is null
+            ? syntax.Declarations.OfType<FunctionDeclarationSyntax>()
+                .FirstOrDefault(decl => string.Equals(decl.Name, function.Name, StringComparison.Ordinal))
+            : syntax.Declarations.OfType<TypeAliasDeclarationSyntax>()
+                .FirstOrDefault(decl => string.Equals(decl.Name, aliasOwner, StringComparison.Ordinal));
+        if (owner is null) return null;
+
+        var ownerName = aliasOwner ?? function.Name;
+        var ownedByAlias = aliasOwner is not null;
+        var label = PickNoncollidingEquivalenceLabel(syntax, owner, ownerName, ownedByAlias);
+        var insertOffset = owner switch
+        {
+            FunctionDeclarationSyntax { Body: { } body } => body.Node.Span.Start,
+            FunctionDeclarationSyntax fn => fn.Node.Span.End,
+            TypeAliasDeclarationSyntax alias => alias.Node.Span.End,
+            _ => -1,
+        };
+        if (insertOffset < 0) return null;
+
+        var inserted = $" verify \"{label}\" {{ {row} }} ";
+        var editedText = TextChange.Apply(tree.Text, [TextChange.Insert(insertOffset, inserted)]);
+        var (parsed, _) = TrulicParser.TryParseByGrammar(editedText);
+        if (parsed?.SyntaxTree is not { } editedTree || ModuleSyntax.Of(editedTree) is not { } editedSyntax)
+            return null;
+        if (!HasSingleRowVerifyBlock(editedSyntax, ownerName, label, ownedByAlias))
+            return null;
+
+        var checkedModule = parsed;
+        if (!string.Equals(checkedModule.Name, module.Name, StringComparison.Ordinal)
+            || !checkedModule.ImplPaths.SequenceEqual(module.ImplPaths, StringComparer.Ordinal))
+        {
+            checkedModule = checkedModule with { Name = module.Name, ImplPaths = module.ImplPaths };
+        }
+
+        var baseScope = hir.Analysis.BuiltOver.Select(visible => visible.Name == module.Name ? module : visible).ToArray();
+        var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
+        var existingErrors = SemanticAnalyzer.Analyze(baseScope).ModuleDiagnostics
+            .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error)
+            .Select(report => ShiftDiagnostic(report, module.Name, tree, editedTree, insertOffset, inserted.Length))
+            .ToArray();
+        var result = SemanticAnalyzer.Analyze(checkedScope);
+        var candidateErrors = result.ModuleDiagnostics
+            .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+        if (IntroducesModuleDiagnostic(existingErrors, candidateErrors)) return null;
+
+        var checkedResultModule = result.Modules.Single(visible => visible.Name == module.Name);
+        var checkedHir = EngineModules.Bind(checkedResultModule, result.Modules);
+        var checkedFunction = aliasOwner is null
+            ? checkedHir.Declaration<BoundFunctionDecl>(function.Name)
+            : function;
+        if (checkedFunction is null) return null;
+        return new(checkedFunction, checkedHir, ownerName, label, ownedByAlias);
+    }
+
+    private static string PickNoncollidingEquivalenceLabel(
+        ModuleSyntax syntax, DeclarationSyntax owner, string ownerName, bool ownedByAlias)
+    {
+        var ownerLabels = new HashSet<string>(StringComparer.Ordinal);
+        switch (owner)
+        {
+            case FunctionDeclarationSyntax fn:
+                foreach (var block in fn.VerifyBlocks)
+                    if (block.Name is { } name) ownerLabels.Add(name);
+                foreach (var block in fn.ForallBlocks)
+                    if (block.Name is { } name) ownerLabels.Add(name);
+                break;
+            case TypeAliasDeclarationSyntax alias:
+                foreach (var block in alias.VerifyBlocks)
+                    if (block.Name is { } name) ownerLabels.Add(name);
+                break;
+        }
+
+        var usedEntries = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var declaration in syntax.Declarations)
+        {
+            switch (declaration)
+            {
+                case FunctionDeclarationSyntax fn:
+                {
+                    var name = fn.Name ?? "";
+                    foreach (var block in fn.VerifyBlocks)
+                        AddRowEntries(usedEntries, block.Assertions.Count, (i, n) => VerifyEntryNaming.EntryName(name, block.Name ?? "", i, n));
+                    foreach (var block in fn.ForallBlocks)
+                        usedEntries.Add(VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, name, block.Name ?? ""));
+                    break;
+                }
+                case TypeAliasDeclarationSyntax alias:
+                {
+                    var name = alias.Name ?? "";
+                    foreach (var block in alias.VerifyBlocks)
+                        AddRowEntries(usedEntries, block.Assertions.Count, (i, n) => VerifyEntryNaming.AliasEntryName(name, block.Name ?? "", i, n));
+                    break;
+                }
+                case RecordDeclarationSyntax { Transitions: { } transitions } record:
+                {
+                    var name = record.Name ?? "";
+                    foreach (var block in transitions.VerifyBlocks)
+                        AddRowEntries(usedEntries, block.Assertions.Count, (i, n) => VerifyEntryNaming.EntryName(name, block.Name ?? "", i, n));
+                    foreach (var block in transitions.ForallBlocks)
+                        usedEntries.Add(VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, name, block.Name ?? ""));
+                    break;
+                }
+                case UnionDeclarationSyntax { Transitions: { } transitions } union:
+                {
+                    var name = union.Name ?? "";
+                    foreach (var block in transitions.VerifyBlocks)
+                        AddRowEntries(usedEntries, block.Assertions.Count, (i, n) => VerifyEntryNaming.EntryName(name, block.Name ?? "", i, n));
+                    foreach (var block in transitions.ForallBlocks)
+                        usedEntries.Add(VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, name, block.Name ?? ""));
+                    break;
+                }
+            }
+        }
+
+        for (var suffix = 1; ; suffix++)
+        {
+            var label = $"equivalence candidate {suffix}";
+            if (ownerLabels.Contains(label)) continue;
+            var entry = ownedByAlias
+                ? VerifyEntryNaming.AliasEntryName(ownerName, label, 0, 1)
+                : VerifyEntryNaming.EntryName(ownerName, label, 0, 1);
+            if (!usedEntries.Contains(entry))
+                return label;
+        }
+    }
+
+    private static void AddRowEntries(HashSet<string> entries, int count, Func<int, int, string> name)
+    {
+        for (var i = 0; i < count; i++)
+            entries.Add(name(i, count));
+    }
+
+    private static bool HasSingleRowVerifyBlock(ModuleSyntax syntax, string ownerName, string label, bool ownedByAlias)
+    {
+        if (ownedByAlias)
+        {
+            var alias = syntax.Declarations.OfType<TypeAliasDeclarationSyntax>()
+                .FirstOrDefault(decl => string.Equals(decl.Name, ownerName, StringComparison.Ordinal));
+            return alias?.VerifyBlocks.FirstOrDefault(block => string.Equals(block.Name, label, StringComparison.Ordinal))
+                is { Assertions.Count: 1 };
+        }
+        var function = syntax.Declarations.OfType<FunctionDeclarationSyntax>()
+            .FirstOrDefault(decl => string.Equals(decl.Name, ownerName, StringComparison.Ordinal));
+        return function?.VerifyBlocks.FirstOrDefault(block => string.Equals(block.Name, label, StringComparison.Ordinal))
+            is { Assertions.Count: 1 };
+    }
+
+    private static ModuleDiagnostic ShiftDiagnostic(
+        ModuleDiagnostic report, string editedModuleName, SyntaxTree oldTree, SyntaxTree newTree,
+        int insertOffset, int insertedLength)
+    {
+        if (!string.Equals(report.ModuleName, editedModuleName, StringComparison.Ordinal))
+            return report;
+        var offset = oldTree.GetOffset(report.Diagnostic.Location);
+        if (offset < insertOffset)
+            return report;
+        return report with
+        {
+            Diagnostic = report.Diagnostic with { Location = newTree.GetLocation(offset + insertedLength) },
+        };
+    }
+
+    private static bool IntroducesModuleDiagnostic(ModuleDiagnostic[] existing, ModuleDiagnostic[] candidate)
+    {
+        var counts = existing
+            .GroupBy(report => (report.ModuleName, report.Diagnostic.Code, report.Diagnostic.Message, report.Diagnostic.Location))
+            .ToDictionary(group => group.Key, group => group.Count());
+        foreach (var report in candidate)
+        {
+            var key = (report.ModuleName, report.Diagnostic.Code, report.Diagnostic.Message, report.Diagnostic.Location);
+            if (!counts.TryGetValue(key, out var count) || count == 0) return true;
+            counts[key] = count - 1;
+        }
+        return false;
+    }
+
+    // Fallback when a module has no matching SyntaxTree (e.g. a grafted MutationTextEdit variant or AST-cloned test module).
+    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRowFromAst(
+        string row, BoundFunctionDecl function, BoundModule hir, string? aliasOwner, ModuleDecl module)
+    {
+        if (ParseEquivalenceRow(row) is not { } assertion) return null;
+        AstNode? owner = aliasOwner is null
+            ? hir.Declaration<BoundFunctionDecl>(function.Name)?.Syntax
+            : hir.Declaration<BoundTypeAliasDecl>(aliasOwner)?.Syntax;
+        if (owner is null) return null;
+        var candidateBlock = NoncollidingEquivalenceBlock(assertion, owner, module);
+        var checkedModule = module with
+        {
+            Declarations = ReplaceOwner(module, owner, WithVerifyBlock(owner, candidateBlock)),
+        };
+        var baseScope = hir.Analysis.BuiltOver.Select(visible => visible.Name == module.Name ? module : visible).ToArray();
+        var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
+        var existingErrors = SemanticAnalyzer.Analyze(baseScope).ModuleDiagnostics
+            .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+        var result = SemanticAnalyzer.Analyze(checkedScope);
+        var candidateErrors = result.ModuleDiagnostics
+            .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+        if (IntroducesModuleDiagnostic(existingErrors, candidateErrors)) return null;
+
+        var checkedResultModule = result.Modules.Single(visible => visible.Name == module.Name);
+        var checkedHir = EngineModules.Bind(checkedResultModule, result.Modules);
+        var checkedFunction = aliasOwner is null
+            ? checkedHir.Declaration<BoundFunctionDecl>(function.Name)
+            : function;
+        if (checkedFunction is null) return null;
+        return new(checkedFunction, checkedHir, aliasOwner ?? function.Name, candidateBlock.Name, aliasOwner is not null);
+    }
+
     private static VerifyAssertion? ParseEquivalenceRow(string row)
     {
         try
@@ -336,40 +570,6 @@ public sealed partial class ConjectureSampler
         {
             return null;
         }
-    }
-
-    private sealed record AnalyzedEquivalenceRow(
-        BoundFunctionDecl Function, BoundModule Hir, string Owner, string Block, bool OwnedByAlias);
-
-    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRow(
-        VerifyAssertion assertion, BoundFunctionDecl function, BoundModule hir, string? aliasOwner)
-    {
-        var module = hir.Syntax;
-        AstNode? owner = aliasOwner is null
-            ? hir.Declaration<BoundFunctionDecl>(function.Name)?.Syntax
-            : hir.Declaration<BoundTypeAliasDecl>(aliasOwner)?.Syntax;
-        if (owner is null) return null;
-        var candidateBlock = NoncollidingEquivalenceBlock(assertion, owner, module);
-        var checkedModule = module with
-        {
-            Declarations = ReplaceOwner(module, owner, WithVerifyBlock(owner, candidateBlock)),
-        };
-        var baseScope = hir.Analysis.BuiltOver.Select(visible => visible.Name == module.Name ? module : visible).ToArray();
-        var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
-        var existingErrors = SemanticAnalyzer.Analyze(baseScope).Diagnostics
-            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
-        var result = SemanticAnalyzer.Analyze(checkedScope);
-        var candidateErrors = result.Diagnostics
-            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
-        if (IntroducesDiagnostic(existingErrors, candidateErrors)) return null;
-
-        var checkedResultModule = result.Modules.Single(visible => visible.Name == module.Name);
-        var checkedHir = EngineModules.Bind(checkedResultModule, result.Modules);
-        var checkedFunction = aliasOwner is null
-            ? checkedHir.Declaration<BoundFunctionDecl>(function.Name)
-            : function;
-        if (checkedFunction is null) return null;
-        return new(checkedFunction, checkedHir, aliasOwner ?? function.Name, candidateBlock.Name, aliasOwner is not null);
     }
 
     private static VerifyBlock NoncollidingEquivalenceBlock(

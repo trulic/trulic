@@ -55,11 +55,22 @@ internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> Paylo
     public bool IsPayloadFree => PayloadFields.Count == 0 && Holds is null;
 }
 
+internal readonly record struct ExampleType(TypeRef? Written, TypeName Name, SourceLocation Location)
+{
+    public static ExampleType Of(TypeRef written) => new(written, TypeName.Of(written), written.Location);
+
+    public static ExampleType Simple(string name, SourceLocation location) => new(null, TypeName.Simple(name), location);
+}
+
 internal readonly record struct ExampleRootReading(
-    TypeRef Type, int Length, string? Qualifier, string? DeclaringModule);
+    ExampleType Type, int Length, string? Qualifier, string? DeclaringModule);
 
 internal sealed class ModuleAnalysis
 {
+    private static readonly SourceLocation NoLocation = new(0, 0);
+    private static readonly Dictionary<string, string> EmptyScope = new();
+    private static readonly Dictionary<string, TypeRef> EmptyTypes = new();
+
     private readonly ModuleDecl _module;
 
     internal ModuleDecl Module => _module;
@@ -386,11 +397,12 @@ internal sealed class ModuleAnalysis
     /// <summary>The type the bare name <paramref name="name"/> spells where this module reads it, as a type written at
     /// <paramref name="location"/> would bind.</summary>
     internal BoundType? BindTypeNamed(string name, SourceLocation? location = null) =>
-        BindType(location is { } at ? TypeRef.Simple(name, at) : TypeRef.Simple(name));
+        BindType(TypeName.Simple(name), location);
 
     /// <summary>The type <paramref name="name"/> spells where <paramref name="moduleName"/> reads it, or where this module
     /// reads it when that module is not one this analysis reads.</summary>
-    internal BoundType? BindTypeNamedIn(string name, string? moduleName) => BindTypeIn(TypeRef.Simple(name), moduleName);
+    internal BoundType? BindTypeNamedIn(string name, string? moduleName) =>
+        BindTypeIn(TypeName.Simple(name), moduleName);
 
     /// <summary>The type declaration <paramref name="name"/> of the module <paramref name="moduleName"/>, among the modules
     /// this analysis reads; null when that module declares no type of that name.</summary>
@@ -472,6 +484,14 @@ internal sealed class ModuleAnalysis
         moduleName is not null && _moduleLookup.TryGetValue(moduleName, out var scope)
             ? BindType(type, scope)
             : BindType(type);
+
+    internal BoundType? BindTypeIn(TypeName name, string? moduleName, SourceLocation? location = null) =>
+        moduleName is not null && _moduleLookup.TryGetValue(moduleName, out var scope)
+            ? BindType(name, location ?? NoLocation, scope)
+            : BindType(name, location ?? NoLocation, _module);
+
+    internal BoundType? BindTypeIn(string name, string? moduleName, SourceLocation? location = null) =>
+        BindTypeIn(TypeName.Simple(name), moduleName, location);
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
     private HashSet<string>? _bareVariantCandidateNames;
@@ -495,7 +515,7 @@ internal sealed class ModuleAnalysis
     public IReadOnlyDictionary<string, TypeAliasDecl> AliasesByName { get; }
 
     private readonly IReadOnlyDictionary<(string Type, string Field), TypeRef> _fieldTypes;
-    private readonly IReadOnlyDictionary<string, TypeRef> _exampleTypes;
+    private readonly IReadOnlyDictionary<string, ExampleType> _exampleTypes;
 
     private readonly IReadOnlyDictionary<string, string> _fieldAliasBase;
     private readonly IReadOnlyDictionary<string, TypeAliasDecl> _allAliasesByName;
@@ -536,7 +556,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
-        IReadOnlyDictionary<string, TypeRef> exampleTypes,
+        IReadOnlyDictionary<string, ExampleType> exampleTypes,
         IReadOnlyDictionary<string, string> fieldAliasBase,
         IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName,
         IReadOnlyCollection<string> ambiguousFieldAliases,
@@ -732,7 +752,7 @@ internal sealed class ModuleAnalysis
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
-        var exampleTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var exampleTypes = new Dictionary<string, ExampleType>(StringComparer.Ordinal);
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
 
         var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
@@ -747,9 +767,11 @@ internal sealed class ModuleAnalysis
         var ambiguousFields = new HashSet<(string, string)>();
         foreach (var (name, fields, _, examples, location) in VisibleAggregates(module, byName))
         {
-            var exampleType = TypeRef.Simple(name, location);
+            var exampleType = ExampleType.Simple(name, location);
             foreach (var example in examples)
-                exampleTypes[$"{name}.{example.Name}"] = example.Type ?? exampleType;
+                exampleTypes[$"{name}.{example.Name}"] = example.Type is { } explicitType
+                    ? ExampleType.Of(explicitType)
+                    : exampleType;
             foreach (var f in fields)
             {
                 var key = (name, f.Name);
@@ -1020,47 +1042,47 @@ internal sealed class ModuleAnalysis
             ? [Binding.ScopeType.Of(alias.ParameterType)]
             : CallParameterSlots(target, binders)?.Select(slot => slot is null ? null : Binding.ScopeType.Of(slot.Type)).ToList();
 
-    internal BoundAliasCall? AliasCall(AstNode target, ISet<string>? binders = null)
+    internal bool HasCallParameterSlots(IReadOnlyList<string> parts) => parts.Count switch
     {
-        var (key, head) = target switch
-        {
-            IdentifierExpr id => (id.Name, id.Name),
-            QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
-                (string.Join(".", q.Parts), q.Parts[0]),
-            _ => (null, null),
-        };
-        var localAliasOwns = target switch
-        {
-            IdentifierExpr id => AliasesByName.ContainsKey(id.Name),
-            QualifiedIdentifierExpr q when q.Parts.Count >= 2
-                => q.Parts.Take(q.Parts.Count - 1).SequenceEqual(
-                       _module.Name.Split('.'), StringComparer.Ordinal)
-                   && AliasesByName.ContainsKey(q.Parts[^1]),
-            _ => false,
-        };
-        var localFunctionOwns = target switch
-        {
-            IdentifierExpr id => FunctionsByName.ContainsKey(id.Name),
-            QualifiedIdentifierExpr q when q.Parts.Count >= 2
-                => q.Parts.Take(q.Parts.Count - 1).SequenceEqual(
-                       _module.Name.Split('.'), StringComparer.Ordinal)
-                   && FunctionsByName.ContainsKey(q.Parts[^1]),
-            _ => false,
-        };
-        if (key is null || head is null || binders?.Contains(head) == true
+        1 => AliasCall(parts, NoLocation) is not null || _callParameterSlots.ContainsKey(parts[0]),
+        >= 2 => AliasCall(parts, NoLocation) is not null || _callParameterSlots.ContainsKey(string.Join(".", parts)),
+        _ => false,
+    };
+
+    internal BoundAliasCall? AliasCall(AstNode target, ISet<string>? binders = null) => target switch
+    {
+        IdentifierExpr id => AliasCall([id.Name], target.Location, binders),
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => AliasCall(q.Parts, target.Location, binders),
+        _ => null,
+    };
+
+    internal BoundAliasCall? AliasCall(IReadOnlyList<string> parts, SourceLocation location, ISet<string>? binders = null)
+    {
+        if (parts.Count == 0) return null;
+        var key = parts.Count == 1 ? parts[0] : string.Join(".", parts);
+        var head = parts[0];
+        var localAliasOwns = parts.Count == 1
+            ? AliasesByName.ContainsKey(parts[0])
+            : parts.Take(parts.Count - 1).SequenceEqual(_module.Name.Split('.'), StringComparer.Ordinal)
+              && AliasesByName.ContainsKey(parts[^1]);
+        var localFunctionOwns = parts.Count == 1
+            ? FunctionsByName.ContainsKey(parts[0])
+            : parts.Take(parts.Count - 1).SequenceEqual(_module.Name.Split('.'), StringComparer.Ordinal)
+              && FunctionsByName.ContainsKey(parts[^1]);
+        if (binders?.Contains(head) == true
             || localFunctionOwns
             || _callSpellings.Contains(key) && !localAliasOwns
             || !_aliasCalls.TryGetValue(key, out var found))
             return null;
 
-        var aliasType = BindType(TypeRef.Simple(found.Alias.Name, target.Location), found.Owner);
+        var aliasType = BindType(TypeName.Simple(found.Alias.Name), location, found.Owner);
         var parameter = BindType(found.Alias.BaseType, found.Owner);
         if (aliasType is null || parameter is null) return null;
         BoundType result = aliasType;
         return new BoundAliasCall(
-            Relocate(aliasType, target.Location),
-            Relocate(parameter, target.Location),
-            Relocate(result, target.Location));
+            Relocate(aliasType, location),
+            Relocate(parameter, location),
+            Relocate(result, location));
     }
 
     private static Dictionary<string, (TypeAliasDecl Alias, ModuleDecl Owner)> BuildAliasCalls(
@@ -1168,22 +1190,14 @@ internal sealed class ModuleAnalysis
                 : null
             : CallCallee(call.Target);
 
-    /// <summary>The declared function a receiver call such as <c>n.Risky()</c> applies, and the receiver it passes as
-    /// the function's first argument. Null while the typing pass runs, and for any other call.</summary>
-    internal (Symbol.Declaration Function, AstNode Receiver)? ReceiverCallOf(CallExpr call)
-    {
-        AstNode? receiver = call.Target switch
-        {
-            MemberAccessExpr member => member.Object,
-            QualifiedIdentifierExpr { Parts.Count: 2 } path => new IdentifierExpr(path.Parts[0], path.Location),
-            QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
-                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
-            _ => null,
-        };
-        return receiver is null || IsTyping || Facts.ReceiverFunctionOf(call) is not { } function
-            ? null
-            : (function, receiver);
-    }
+    /// <summary>The declared function a receiver call such as <c>n.Risky()</c> applies. Null while the typing pass
+    /// runs, and for any other call.</summary>
+    internal ReceiverCall? ReceiverCallOf(CallExpr call) =>
+        call.Target is MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
+        && !IsTyping
+        && Facts.ReceiverFunctionOf(call) is { } function
+            ? new ReceiverCall(function)
+            : null;
 
     /// <summary>The declaration of <paramref name="function"/> in the module that declares it.</summary>
     internal FunctionDecl? FunctionOf(Symbol.Declaration function) =>
@@ -1432,11 +1446,20 @@ internal sealed class ModuleAnalysis
     private Dictionary<string, TypeRef> _declaredCallReturnTypes =
         new Dictionary<string, TypeRef>(StringComparer.Ordinal);
 
+    internal IReadOnlyList<ParamDecl?>? DeclaredCallParameters(string key) =>
+        _declaredCallParameters.TryGetValue(key, out var parameters) ? parameters : null;
+
+    internal IReadOnlyList<ParamDecl?>? DeclaredCallParameters(IReadOnlyList<string> parts) => parts.Count switch
+    {
+        1 => DeclaredCallParameters(parts[0]),
+        >= 2 => DeclaredCallParameters(string.Join(".", parts)),
+        _ => null,
+    };
+
     internal IReadOnlyList<ParamDecl?>? DeclaredCallParameters(AstNode target) => target switch
     {
-        IdentifierExpr id => _declaredCallParameters.TryGetValue(id.Name, out var bare) ? bare : null,
-        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
-            _declaredCallParameters.TryGetValue(string.Join(".", q.Parts), out var qualified) ? qualified : null,
+        IdentifierExpr id => DeclaredCallParameters(id.Name),
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => DeclaredCallParameters(q.Parts),
         _ => null,
     };
 
@@ -1457,12 +1480,20 @@ internal sealed class ModuleAnalysis
         return written is not null ? BindType(written) : null;
     }
 
+    internal TypeRef? CallReturnTypeRef(string key) =>
+        _callReturnTypes.TryGetValue(key, out var result) ? result : null;
+
+    internal TypeRef? CallReturnTypeRef(IReadOnlyList<string> parts) => parts.Count switch
+    {
+        1 => CallReturnTypeRef(parts[0]),
+        >= 2 => CallReturnTypeRef(string.Join(".", parts)),
+        _ => null,
+    };
+
     public TypeRef? CallReturnTypeRef(AstNode target) => target switch
     {
-        IdentifierExpr id =>
-            _callReturnTypes.TryGetValue(id.Name, out var bare) ? bare : null,
-        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
-            _callReturnTypes.TryGetValue(string.Join(".", q.Parts), out var qualified) ? qualified : null,
+        IdentifierExpr id => CallReturnTypeRef(id.Name),
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => CallReturnTypeRef(q.Parts),
         _ => null,
     };
 
@@ -1470,15 +1501,22 @@ internal sealed class ModuleAnalysis
         MemberAccessExpr target,
         int explicitArgumentCount,
         BoundType receiver,
+        SourceLocation location) =>
+        UfcsCallResultType(target.MemberName, explicitArgumentCount, receiver, location);
+
+    internal BoundType? UfcsCallResultType(
+        string memberName,
+        int explicitArgumentCount,
+        BoundType receiver,
         SourceLocation location)
     {
-        if (IntrinsicMemberCalls.IsReserved(target.MemberName)
-            || !_callParameterSlots.TryGetValue(target.MemberName, out var slots)
+        if (IntrinsicMemberCalls.IsReserved(memberName)
+            || !_callParameterSlots.TryGetValue(memberName, out var slots)
             || slots.Count != explicitArgumentCount + 1
-            || (slots[0] ?? DeclaredReceiverSlot(target.MemberName, slots.Count)) is not { } receiverSlot
+            || (slots[0] ?? DeclaredReceiverSlot(memberName, slots.Count)) is not { } receiverSlot
             || BindType(receiverSlot.Type) is not { } declaredReceiver
             || !SameType(receiver, declaredReceiver)
-            || !_callReturnTypes.TryGetValue(target.MemberName, out var result)
+            || !_callReturnTypes.TryGetValue(memberName, out var result)
             || BindType(result) is not { } boundResult)
         {
             return null;
@@ -1557,13 +1595,25 @@ internal sealed class ModuleAnalysis
     /// <summary>The declared type the bare name <paramref name="name"/> names where it is written at
     /// <paramref name="at"/>, or anywhere in the module when null.</summary>
     internal BoundType? VisibleTypeHead(string name, SourceLocation? at = null) =>
-        VisibleTypeHead(at is null ? TypeRef.Simple(name) : TypeRef.Simple(name, at));
+        VisibleTypeHead(name, at ?? NoLocation, _module);
 
     internal BoundType? VisibleTypeHead(TypeRef type)
     {
         if (_typeParameters.ContainsKey(type)) return null;
-        var head = type.TypeArgs.Count == 0 ? type : TypeRef.Simple(type.Name, type.Location);
-        var resolved = head.Name.Contains('.') ? ImportQualifiedType(head) : BindType(head, ScopeOf(type));
+        var resolved = type.Name.IndexOf('.') >= 0
+            ? ImportQualifiedType(type.Name, type.Location)
+            : type.TypeArgs.Count == 0
+                ? BindType(type, ScopeOf(type))
+                : BindType(TypeName.Simple(type.Name), type.Location, ScopeOf(type));
+        return resolved is { Identity: BoundTypeIdentity.Declared } bound
+            && BoundTypeOrigins.IsVisible(bound) ? bound : null;
+    }
+
+    private BoundType? VisibleTypeHead(string name, SourceLocation location, ModuleDecl scope)
+    {
+        var resolved = name.IndexOf('.') >= 0
+            ? ImportQualifiedType(name, location)
+            : BindType(TypeName.Simple(name), location, scope);
         return resolved is { Identity: BoundTypeIdentity.Declared } bound
             && BoundTypeOrigins.IsVisible(bound) ? bound : null;
     }
@@ -1572,6 +1622,18 @@ internal sealed class ModuleAnalysis
         _boundTypes.TryGetValue(type, out var bound)
             ? bound
             : BindType(type, ScopeOf(type));
+
+    internal BoundType? BindType(TypeName name, SourceLocation? location = null) =>
+        BindType(name, location ?? NoLocation, _module);
+
+    internal BoundType? BindType(string name, IReadOnlyList<TypeRef> typeArgs, SourceLocation location) =>
+        BindType(name, typeArgs, location, _module);
+
+    internal BoundType? BindType(ExampleType type) =>
+        type.Written is { } written ? BindType(written) : BindType(type.Name, type.Location, _module);
+
+    private BoundType? BindType(ExampleType type, ModuleDecl scope) =>
+        type.Written is { } written ? BindType(written, scope) : BindType(type.Name, type.Location, scope);
 
     public BoundType? ConstructType(TypeRef written)
     {
@@ -1582,6 +1644,19 @@ internal sealed class ModuleAnalysis
             return null;
         return ImportQualifiedType(written);
     }
+
+    internal BoundType? ConstructType(TypeName name, SourceLocation? location = null)
+    {
+        var parts = name.Head.Split('.');
+        if (parts.Length == 1)
+            return BindType(name, location);
+        if (LocalConstructVariant(parts) is not null)
+            return null;
+        return ImportQualifiedType(name, location);
+    }
+
+    internal BoundType? ConstructType(string name, SourceLocation? location = null) =>
+        ConstructType(TypeName.Simple(name), location);
 
     internal BoundType? ImportQualifiedType(TypeRef written)
     {
@@ -1594,8 +1669,25 @@ internal sealed class ModuleAnalysis
         {
             return null;
         }
-        return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring, _module);
+        return BindType(member, written.TypeArgs, written.Location, declaring, _module);
     }
+
+    internal BoundType? ImportQualifiedType(TypeName name, SourceLocation? location = null)
+    {
+        var parts = name.Head.Split('.');
+        var member = parts[^1];
+        var prefix = string.Join(".", parts.Take(parts.Length - 1));
+        _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+        if (_importBindings.Bind(prefix, member) is not { } declaringName
+            || !_moduleLookup.TryGetValue(declaringName, out var declaring))
+        {
+            return null;
+        }
+        return BindType(name with { Head = member }, location ?? NoLocation, declaring, _module);
+    }
+
+    internal BoundType? ImportQualifiedType(string name, SourceLocation? location = null) =>
+        ImportQualifiedType(TypeName.Simple(name), location);
 
     /// <summary>The fields a construct spelled <paramref name="written"/> assigns, as declared. A reader that binds
     /// a field's type takes <see cref="ConstructFieldSlots"/>, which gives the type the construct's type arguments
@@ -1883,7 +1975,7 @@ internal sealed class ModuleAnalysis
             _ => null,
         };
         return spelled is not null
-            && BindType(TypeRef.Simple(spelled, target.Location), scope) is { } there
+            && BindType(TypeName.Simple(spelled), target.Location, scope) is { } there
             && SameIdentity(there, alias);
     }
 
@@ -2065,27 +2157,39 @@ internal sealed class ModuleAnalysis
     public BoundType? BindPatternQualifier(AstNode pattern) =>
         Binding.WrittenOwners.PatternUnionOwner(pattern, this) is not { } owner
             ? null
-            : BindQualifier(Binding.WrittenOwners.PatternOwnerPrefix(pattern, this), TypeRef.Simple(owner, pattern.Location));
+            : BindQualifier(Binding.WrittenOwners.PatternOwnerPrefix(pattern, this), owner, pattern.Location);
 
-    private BoundType? BindQualifier(string? prefix, TypeRef owner)
+    internal BoundType? BindPatternQualifier(string typeName, SourceLocation location)
+    {
+        var parts = typeName.Split('.');
+        if (parts.Length < 2) return null;
+        var index = parts[parts.Length - 2] == "Variants" && ReadsTheHolder(parts)
+            ? (parts.Length >= 3 ? parts.Length - 3 : -1)
+            : parts.Length - 2;
+        if (index < 0) return null;
+        var prefix = index <= 0 ? null : string.Join(".", parts.Take(index));
+        return BindQualifier(prefix, parts[index], location);
+    }
+
+    private BoundType? BindQualifier(string? prefix, string owner, SourceLocation? location = null)
     {
         var scope = _module;
         if (prefix is not null)
         {
             _importBindings ??= ImportBindings.For(_module, _moduleLookup);
-            if (_importBindings.Bind(prefix, owner.Name) is not { } declaring
+            if (_importBindings.Bind(prefix, owner) is not { } declaring
                 || !_moduleLookup.TryGetValue(declaring, out scope))
             {
                 return null;
             }
         }
-        return BindType(owner, scope, _module);
+        return BindType(TypeName.Simple(owner), location ?? NoLocation, scope, _module);
     }
 
     public bool NamesCaseAsWritten(IReadOnlyList<string> parts) =>
         parts.Count >= 2
         && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
-        && BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, TypeRef.Simple(parts[^2]))
+        && BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, parts[^2])
             is { } owner
         && VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[^1]) == true;
 
@@ -2093,11 +2197,11 @@ internal sealed class ModuleAnalysis
         parts.Count >= 2
         && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
         && !NamesCaseAsWritten(parts)
-        && !(BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, TypeRef.Simple(parts[^2]))
+        && !(BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, parts[^2])
                  is { } written
              && VariantDomainOf(written, VariantInjectionScope()) is not null
              && (parts.Count < 3
-                 || BindQualifier(parts.Count > 3 ? string.Join(".", parts.Take(parts.Count - 3)) : null, TypeRef.Simple(parts[^3]))
+                 || BindQualifier(parts.Count > 3 ? string.Join(".", parts.Take(parts.Count - 3)) : null, parts[^3])
                      is null))
         && (parts.Count < 3
             || HolderOwner(parts, parts.Count - 2, subject: null) is not { IsEnum: true } owner
@@ -2174,7 +2278,7 @@ internal sealed class ModuleAnalysis
         if (parts.Count < 3)
             return null;
         var ownerName = string.Join(".", parts.Take(parts.Count - 2));
-        if ((ConstructType(TypeRef.Simple(ownerName)) ?? ImportQualifiedType(TypeRef.Simple(ownerName))) is not { } owner
+        if ((ConstructType(ownerName) ?? ImportQualifiedType(ownerName)) is not { } owner
             || !DeclaresInlineRejection(owner, parts[^2])
             || NamesAnExample(parts, parts.Count - 2))
             return null;
@@ -2186,7 +2290,7 @@ internal sealed class ModuleAnalysis
         for (var index = parts.Count - 1; index >= 1; index--)
         {
             var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
-            if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is { } owner
+            if (BindQualifier(prefix, parts[index - 1]) is { } owner
                 && (VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) == true
                     || DeclaresInlineRejection(owner, parts[index]) && !NamesAnExample(parts, index)))
             {
@@ -2197,7 +2301,7 @@ internal sealed class ModuleAnalysis
             if (index >= 2 && string.Equals(parts[index - 1], "Variants", StringComparison.Ordinal))
             {
                 var holderPrefix = index > 2 ? string.Join(".", parts.Take(index - 2)) : null;
-                if (BindQualifier(holderPrefix, TypeRef.Simple(parts[index - 2])) is { } holderOwner
+                if (BindQualifier(holderPrefix, parts[index - 2]) is { } holderOwner
                     && VariantDomainOf(holderOwner, VariantInjectionScope()) is { IsEnum: false } holderDomain
                     && holderDomain.Declares(parts[index]))
                 {
@@ -2223,9 +2327,8 @@ internal sealed class ModuleAnalysis
                     : MemberTypeOf(receiver, parts[member]))
                 ?? (intrinsic && !(rejection && member == caseIndex + 1) ? IntrinsicOn(receiver, parts[member]) : null)
                 ?? (intrinsic && rejection && member == caseIndex + 1
-                    ? HirReader.After.Read(
-                        new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
-                        new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
+                    ? HirReader.After.SynthesizePath(
+                        [.. parts.Take(member + 1)], NoLocation, EmptyScope, EmptyTypes, null, this)
                     : null);
             if (read is null)
                 return intrinsic ? new CaseMemberRead(null, member) : new CaseMemberRead(member, null);
@@ -2241,7 +2344,7 @@ internal sealed class ModuleAnalysis
                 || NamesCaseAsWritten([.. parts.Take(index + 2)]))
                 continue;
             var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
-            if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
+            if (BindQualifier(prefix, parts[index - 1]) is not { } owner
                 || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index + 1]) == true
                 || InlineRejectionOwner(owner, parts[index + 1]) is null
                 || owner.Identity is not BoundTypeIdentity.Declared declared)
@@ -2257,20 +2360,14 @@ internal sealed class ModuleAnalysis
         return null;
     }
 
-    private BoundType? IntrinsicOn(BoundType receiver, string member)
-    {
-        const string name = "__receiver";
-        return HirReader.After.Read(
-            new MemberAccessExpr(new IdentifierExpr(name, new SourceLocation(0, 0)), member, new SourceLocation(0, 0)),
-            new Dictionary<string, string>(), new Dictionary<string, TypeRef>(),
-            new Dictionary<string, BoundType> { [name] = receiver }, this, new HashSet<string>(StringComparer.Ordinal) { name });
-    }
+    private BoundType? IntrinsicOn(BoundType receiver, string member) =>
+        HirReader.After.SynthesizeMember(receiver, member, NoLocation, EmptyScope, EmptyTypes, null, this);
 
     private VariantDomain? HolderOwner(IReadOnlyList<string> parts, int holder, BoundType? subject)
     {
         var owner = parts[holder - 1];
         var prefix = holder > 1 ? string.Join(".", parts.Take(holder - 1)) : null;
-        if (BindQualifier(prefix, TypeRef.Simple(owner)) is { } bound)
+        if (BindQualifier(prefix, owner) is { } bound)
             return VariantDomainOf(bound, VariantInjectionScope());
         return prefix is null && subject is not null
                && VariantDomainOf(subject, VariantInjectionScope()) is { } domain
@@ -2337,7 +2434,7 @@ internal sealed class ModuleAnalysis
     {
         if (!AliasesByName.TryGetValue(alias.Name, out var bound) || !ReferenceEquals(bound, alias))
             return null;
-        var head = BindType(TypeRef.Simple(alias.Name, alias.Location), _module);
+        var head = BindType(TypeName.Simple(alias.Name), alias.Location, _module);
         if (head is null) return null;
         var walk = WalkAliases(head);
         return walk.Cycle && walk.Path[walk.Path.Count - 1].Identity == head.Identity
@@ -2508,7 +2605,7 @@ internal sealed class ModuleAnalysis
         BoundType? here;
         try
         {
-            here = BindType(TypeRef.Simple(declared.Name));
+            here = BindTypeNamed(declared.Name);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -2555,7 +2652,7 @@ internal sealed class ModuleAnalysis
             .Where(a => a.Name == name && (!accessibleOnly || VisibilityRules.IsImportable(a)))
             .Select(a => a.BaseType.Name).Distinct(StringComparer.Ordinal).Skip(1).Any();
 
-    public (TypeRef Type, int Length)? ExampleRoot(IReadOnlyList<string> parts) =>
+    public (ExampleType Type, int Length)? ExampleRoot(IReadOnlyList<string> parts) =>
         ExampleRootReadings(parts) is [var only] ? (only.Type, only.Length) : null;
 
     public BoundType? ExamplePathType(IReadOnlyList<string> parts, bool unselected = false)
@@ -2570,15 +2667,15 @@ internal sealed class ModuleAnalysis
     public IReadOnlyList<ExampleRootReading> ExampleRootReadings(IReadOnlyList<string> parts, bool unselected = false)
     {
         var readings = new List<ExampleRootReading>();
-        if (parts.Count >= 2 && ExampleTypeRef(parts[0], parts[1]) is { } bare)
+        if (parts.Count >= 2 && ExampleTypeOf(parts[0], parts[1]) is { } bare)
             readings.Add(new(bare, 2, null, null));
         for (var length = 1; length + 2 <= parts.Count; length++)
         {
             var prefix = string.Join(".", parts.Take(length));
             _importBindings ??= ImportBindings.For(_module, _moduleLookup);
             if (_importBindings.Bind(prefix, parts[length]) is { } declaring
-                && (ExampleTypeRef(parts[length], parts[length + 1])
-                    ?? (unselected ? DeclaredExampleTypeRef(declaring, parts[length], parts[length + 1]) : null)) is { } qualified)
+                && (ExampleTypeOf(parts[length], parts[length + 1])
+                    ?? (unselected ? DeclaredExampleType(declaring, parts[length], parts[length + 1]) : null)) is { } qualified)
             {
                 readings.Add(new(qualified, length + 2, prefix, declaring));
             }
@@ -2603,14 +2700,14 @@ internal sealed class ModuleAnalysis
     public BoundType? ReachedExampleType(string typeName, string exampleName)
     {
         var declaring = _moduleLookup.Keys
-            .Where(name => DeclaredExampleTypeRef(name, typeName, exampleName) is not null)
+            .Where(name => DeclaredExampleType(name, typeName, exampleName) is not null)
             .ToList();
         return declaring is [var only] && _moduleLookup.TryGetValue(only, out var scope)
-            ? BindType(DeclaredExampleTypeRef(only, typeName, exampleName)!, scope)
+            ? BindType(DeclaredExampleType(only, typeName, exampleName)!.Value, scope)
             : null;
     }
 
-    private TypeRef? DeclaredExampleTypeRef(string moduleName, string typeName, string exampleName)
+    private ExampleType? DeclaredExampleType(string moduleName, string typeName, string exampleName)
     {
         if (!_moduleLookup.TryGetValue(moduleName, out var declaring)) return null;
         foreach (var declaration in declaring.Declarations)
@@ -2622,12 +2719,14 @@ internal sealed class ModuleAnalysis
                 _ => null,
             };
             if (examples?.FirstOrDefault(e => e.Name == exampleName) is { } example)
-                return example.Type ?? TypeRef.Simple(typeName, declaration.Location);
+                return example.Type is { } explicitType
+                    ? ExampleType.Of(explicitType)
+                    : ExampleType.Simple(typeName, declaration.Location);
         }
         return null;
     }
 
-    public TypeRef? ExampleTypeRef(string typeName, string exampleName) =>
+    private ExampleType? ExampleTypeOf(string typeName, string exampleName) =>
         _exampleTypes.TryGetValue($"{typeName}.{exampleName}", out var type)
             && !_ambiguousAggregates.Contains(typeName)
                 ? type : null;
@@ -2784,8 +2883,8 @@ internal sealed class ModuleAnalysis
     private IReadOnlyList<FieldDecl>? DeclaredOwnerPayload(string ownerSpelling, string variantName)
     {
         var owner = ownerSpelling.IndexOf('.') >= 0
-            ? ConstructType(TypeRef.Simple(ownerSpelling))
-            : BindType(TypeRef.Simple(ownerSpelling)) is { } bound && ResolveBaseType(bound) is { AliasHops: > 0 }
+            ? ConstructType(ownerSpelling)
+            : BindTypeNamed(ownerSpelling) is { } bound && ResolveBaseType(bound) is { AliasHops: > 0 }
                 ? bound
                 : null;
         return owner is null ? null : VariantDomainOf(owner, VariantInjectionScope())?.PayloadOf(variantName);
@@ -2849,7 +2948,7 @@ internal sealed class ModuleAnalysis
     }
 
     public string BaseTypeName(string typeName, int maxDepth = 32) =>
-        BaseTypeName(TypeRef.Simple(typeName), maxDepth);
+        BaseTypeName(typeName, _module, maxDepth);
 
     /// <summary>The spelling of the head <paramref name="type"/> rests on once every alias layer is left, read by
     /// spelling as <see cref="BaseTypeName(TypeRef, int)"/> reads it.</summary>
@@ -2870,38 +2969,78 @@ internal sealed class ModuleAnalysis
     private ModuleDecl ScopeOf(TypeRef type) =>
         _typeScopes.TryGetValue(type, out var scope) ? scope : _module;
 
+    private (BoundTypeIdentity Identity, VariantDomains.TypeOwnership Ownership)? ResolveTypeHead(
+        string head, ModuleDecl scope, ModuleDecl? qualifiedFrom)
+    {
+        var ownership = VariantDomains.ResolveTypeOwnership(scope, head, _moduleLookup, qualifiedFrom);
+        var declaring = ownership.Declaring;
+        var declaration = declaring?.Declarations.FirstOrDefault(candidate =>
+            string.Equals(DeclaredTypeName(candidate), head, StringComparison.Ordinal));
+        if (declaring is not null && declaration is not null)
+            return (new BoundTypeIdentity.Declared(declaring.Name, head), ownership);
+        if (SymbolTable.IsBuiltInTypeName(head, includeErrorTypes: true))
+            return (new BoundTypeIdentity.BuiltIn(head), ownership);
+        return null;
+    }
+
+    private IReadOnlyList<BoundType>? BindTypeArguments(IReadOnlyList<TypeRef> typeArgs)
+    {
+        if (typeArgs.Count == 0) return Array.Empty<BoundType>();
+        var arguments = new List<BoundType>(typeArgs.Count);
+        foreach (var argument in typeArgs)
+        {
+            var bound = BindType(argument, ScopeOf(argument));
+            if (bound is null) return null;
+            arguments.Add(bound);
+        }
+        return arguments;
+    }
+
     private BoundType? BindType(TypeRef type, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
     {
         if (_boundTypes.TryGetValue(type, out var existing)) return existing;
         if (_typeParameters.TryGetValue(type, out var typeParameter))
             return Remember(type, BoundType.Of(type, typeParameter, Array.Empty<BoundType>()));
 
-        var ownership = VariantDomains.ResolveTypeOwnership(scope, type.Name, _moduleLookup, qualifiedFrom);
-        var declaring = ownership.Declaring;
-        var declaration = declaring?.Declarations.FirstOrDefault(candidate =>
-            string.Equals(DeclaredTypeName(candidate), type.Name, StringComparison.Ordinal));
-        BoundTypeIdentity identity;
-        if (declaring is not null && declaration is not null)
+        if (ResolveTypeHead(type.Name, scope, qualifiedFrom) is not { } head)
+            return null;
+        var arguments = BindTypeArguments(type.TypeArgs);
+        if (arguments is null) return null;
+        return Remember(type, BoundTypeOrigins.Record(BoundType.Of(type, head.Identity, arguments), head.Ownership));
+    }
+
+    private BoundType? BindType(
+        string name, IReadOnlyList<TypeRef> typeArgs, SourceLocation location, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
+    {
+        if (ResolveTypeHead(name, scope, qualifiedFrom) is not { } head)
+            return null;
+        var arguments = BindTypeArguments(typeArgs);
+        if (arguments is null) return null;
+        var spelled = new TypeName(name, typeArgs.Count == 0 ? [] : [.. typeArgs.Select(TypeName.Of)]);
+        return BoundTypeOrigins.Record(BoundType.Named(spelled, head.Identity, arguments, location), head.Ownership);
+    }
+
+    private BoundType? BindType(TypeName name, SourceLocation location, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
+    {
+        if (ResolveTypeHead(name.Head, scope, qualifiedFrom) is not { } head)
+            return null;
+        IReadOnlyList<BoundType> arguments;
+        if (name.Arguments.Count == 0)
         {
-            identity = new BoundTypeIdentity.Declared(declaring.Name, type.Name);
-        }
-        else if (SymbolTable.IsBuiltInTypeName(type.Name, includeErrorTypes: true))
-        {
-            identity = new BoundTypeIdentity.BuiltIn(type.Name);
+            arguments = Array.Empty<BoundType>();
         }
         else
         {
-            return null;
+            var list = new List<BoundType>(name.Arguments.Count);
+            foreach (var argument in name.Arguments)
+            {
+                var bound = BindType(argument, location, _module);
+                if (bound is null) return null;
+                list.Add(bound);
+            }
+            arguments = list;
         }
-
-        var arguments = new List<BoundType>(type.TypeArgs.Count);
-        foreach (var argument in type.TypeArgs)
-        {
-            var bound = BindType(argument, ScopeOf(argument));
-            if (bound is null) return null;
-            arguments.Add(bound);
-        }
-        return Remember(type, BoundTypeOrigins.Record(BoundType.Of(type, identity, arguments), ownership));
+        return BoundTypeOrigins.Record(BoundType.Named(name, head.Identity, arguments, location), head.Ownership);
     }
 
     /// <summary>Keeps <paramref name="bound"/> as the type the written node <paramref name="written"/> binds to,
@@ -3131,10 +3270,10 @@ internal sealed class ModuleAnalysis
         BoundType? bound = null;
         try
         {
-            bound = BindType(TypeRef.Simple(name));
+            bound = BindTypeNamed(name);
             var dot = name.LastIndexOf('.');
             if (bound is null && dot > 0 && _moduleLookup.ContainsKey(name.Substring(0, dot)))
-                bound = BindTypeIn(TypeRef.Simple(name.Substring(dot + 1)), name.Substring(0, dot));
+                bound = BindTypeNamedIn(name.Substring(dot + 1), name.Substring(0, dot));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -3163,6 +3302,8 @@ internal sealed class ModuleAnalysis
         return result;
     }
 }
+
+internal readonly record struct ReceiverCall(Binding.Symbol.Declaration Function);
 
 internal readonly record struct EnumHolder(VariantDomain Enum, int Holder, bool MemberNamedVariants);
 

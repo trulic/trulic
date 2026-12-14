@@ -199,6 +199,43 @@ internal sealed class CommonEmitContext
     /// <summary>The C# spelling of a type written where no typed IR reaches, such as a hop of an alias chain or the
     /// declared type of a row slot: the type it binds to, else its written spelling.</summary>
     internal string ResolveWrittenType(
+        Analysis.TypeName typeName, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null)
+    {
+        if (BindTypeName(typeName) is { } bound)
+        {
+            return RenderBoundType(bound, moduleName =>
+                _typeNamespaces is not null
+                && _typeNamespaces.TryGetValue(moduleName, out var resolved)
+                    ? resolved
+                    : null,
+                _qualifyCurrentModuleTypes,
+                qualifyUserHead);
+        }
+
+        return HostTypeMapping.SpellType(
+            typeName, context, qualifyUserHead, argument => ResolveWrittenType(argument, context, qualifyUserHead), MapType);
+    }
+
+    private Analysis.BoundType? BindTypeName(Analysis.TypeName typeName)
+    {
+        if (_typeAnalysis?.BindTypeNamed(typeName.Head) is not { } head)
+            return null;
+        if (typeName.Arguments.Count == 0)
+            return head;
+        var arguments = new List<Analysis.BoundType>(typeName.Arguments.Count);
+        foreach (var argument in typeName.Arguments)
+        {
+            if (BindTypeName(argument) is not { } boundArgument)
+                return null;
+            arguments.Add(boundArgument);
+        }
+        return Analysis.BoundTypeOrigins.Derived(
+            Analysis.BoundType.Made(head.Name.Head, head.Identity, arguments, head.Location), head);
+    }
+
+    /// <summary>The C# spelling of a type written where no typed IR reaches, such as a hop of an alias chain:
+    /// the type it binds to, else its written spelling.</summary>
+    internal string ResolveWrittenType(
         TypeRef typeRef, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null)
     {
         if (_typeAnalysis?.BindType(typeRef) is { } bound)

@@ -77,9 +77,9 @@ public static class HostTypeMapping
     public static bool IsHostScalarType(string csType) =>
         HostScalarTypes.Contains(csType)
         && !Analysis.Capabilities.Declared.Any(capability =>
-            Analysis.Capabilities.DeclaredType(capability) is { } type
-            && Analysis.Capabilities.IsCapabilityOnlyType(type.Name)
-            && string.Equals(MapType(type.Name), csType, System.StringComparison.Ordinal));
+            Analysis.Capabilities.DeclaredTypeName(capability) is { } type
+            && Analysis.Capabilities.IsCapabilityOnlyType(type.Head)
+            && string.Equals(MapType(type.Head), csType, System.StringComparison.Ordinal));
 
     public static System.Collections.Generic.IReadOnlyList<string> HostMappedScalarNames =>
         HostMapped.Where(name => !Analysis.Capabilities.IsCapabilityOnlyType(name)).ToArray();
@@ -119,58 +119,52 @@ public static class HostTypeMapping
         TypeRef typeRef, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null,
         Func<TypeRef, string>? recurse = null, Func<string, string>? mapType = null)
     {
-        recurse ??= t => SpellType(t, context, qualifyUserHead, recurse: null, mapType);
-        mapType ??= MapTypeBuiltIn;
+        if (recurse is null)
+            return SpellType(Analysis.TypeName.Of(typeRef), context, qualifyUserHead, recurse: null, mapType);
+        var arguments = typeRef.TypeArgs.Count == 0 ? Array.Empty<string>() : typeRef.TypeArgs.Select(recurse).ToArray();
+        return SpellType(typeRef.Name, arguments, context, qualifyUserHead, mapType);
+    }
 
-        if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
-            return $"{EmittedTypeNames.Option}<{recurse(typeRef.TypeArgs[0])}>";
-
-        if (typeRef.Name == "Result" && typeRef.TypeArgs.Count == 2)
-            return $"{EmittedTypeNames.Result}<{recurse(typeRef.TypeArgs[0])}, {recurse(typeRef.TypeArgs[1])}>";
-
-        if (typeRef.Name == "List" && typeRef.TypeArgs.Count == 1)
-            return $"{EmittedTypeNames.TrulicList}<{recurse(typeRef.TypeArgs[0])}>";
-
-        if (typeRef.Name == "Map" && typeRef.TypeArgs.Count == 2)
-            return $"{EmittedTypeNames.TrulicMap}<{recurse(typeRef.TypeArgs[0])}, {recurse(typeRef.TypeArgs[1])}>";
-
-        var baseName = mapType(typeRef.Name);
-        if (context is not null && context.TraitNames.Contains(typeRef.Name))
-            baseName = EmittedTypeNames.ForTrait(typeRef.Name);
-        if (qualifyUserHead?.Invoke(typeRef.Name) is { } qualified)
-            baseName = qualified;
-
-        if (typeRef.TypeArgs.Count > 0)
-        {
-            var args = string.Join(", ", typeRef.TypeArgs.Select(recurse));
-            return $"{baseName}<{args}>";
-        }
-
-        return baseName;
+    /// <summary>The C# spelling of <paramref name="type"/> read from its written head and type arguments, with no
+    /// binding: a built-in container spells as its runtime type, a trait as its interface, and any other name as
+    /// <paramref name="mapType"/> maps it.</summary>
+    internal static string SpellType(
+        Analysis.TypeName type, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null,
+        Func<Analysis.TypeName, string>? recurse = null, Func<string, string>? mapType = null)
+    {
+        recurse ??= argument => SpellType(argument, context, qualifyUserHead, recurse: null, mapType);
+        var arguments = type.Arguments.Count == 0 ? Array.Empty<string>() : type.Arguments.Select(recurse).ToArray();
+        return SpellType(type.Head, arguments, context, qualifyUserHead, mapType);
     }
 
     /// <summary>The C# spelling of <paramref name="type"/> read from its written head and type arguments, as
-    /// <see cref="SpellType(TypeRef, EmitContext?, Func{string, string?}?, Func{TypeRef, string}?, Func{string, string}?)"/>
-    /// spells its written node.</summary>
+    /// <see cref="SpellType(Analysis.TypeName, EmitContext?, Func{string, string?}?, Func{Analysis.TypeName, string}?, Func{string, string}?)"/>
+    /// spells its written name.</summary>
     internal static string SpellType(
         Hir.BoundTypeRef type, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null,
         Func<Hir.BoundTypeRef, string>? recurse = null, Func<string, string>? mapType = null)
     {
-        recurse ??= argument => SpellType(argument, context, qualifyUserHead, recurse: null, mapType);
-        mapType ??= MapTypeBuiltIn;
+        if (recurse is null)
+            return SpellType(type.TypeName, context, qualifyUserHead, recurse: null, mapType);
+        var arguments = type.Arguments.Length == 0 ? Array.Empty<string>() : type.Arguments.Select(recurse).ToArray();
+        return SpellType(type.Head, arguments, context, qualifyUserHead, mapType);
+    }
 
-        var head = type.Head;
-        var arguments = type.Arguments;
+    private static string SpellType(
+        string head, string[] arguments, EmitContext? context,
+        Func<string, string?>? qualifyUserHead, Func<string, string>? mapType)
+    {
+        mapType ??= MapTypeBuiltIn;
         switch (head, arguments.Length)
         {
             case ("Option", 1):
-                return $"{EmittedTypeNames.Option}<{recurse(arguments[0])}>";
+                return $"{EmittedTypeNames.Option}<{arguments[0]}>";
             case ("Result", 2):
-                return $"{EmittedTypeNames.Result}<{recurse(arguments[0])}, {recurse(arguments[1])}>";
+                return $"{EmittedTypeNames.Result}<{arguments[0]}, {arguments[1]}>";
             case ("List", 1):
-                return $"{EmittedTypeNames.TrulicList}<{recurse(arguments[0])}>";
+                return $"{EmittedTypeNames.TrulicList}<{arguments[0]}>";
             case ("Map", 2):
-                return $"{EmittedTypeNames.TrulicMap}<{recurse(arguments[0])}, {recurse(arguments[1])}>";
+                return $"{EmittedTypeNames.TrulicMap}<{arguments[0]}, {arguments[1]}>";
         }
 
         var baseName = mapType(head);
@@ -179,6 +173,6 @@ public static class HostTypeMapping
         if (qualifyUserHead?.Invoke(head) is { } qualified)
             baseName = qualified;
 
-        return arguments.Length > 0 ? $"{baseName}<{string.Join(", ", arguments.Select(recurse))}>" : baseName;
+        return arguments.Length > 0 ? $"{baseName}<{string.Join(", ", arguments)}>" : baseName;
     }
 }

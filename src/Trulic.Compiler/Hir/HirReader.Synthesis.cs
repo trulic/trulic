@@ -100,9 +100,8 @@ internal sealed partial class HirReader
         {
             if (analysis.ExamplePathType(examplePath.Parts) is { } examplePathType)
                 return analysis.Relocate(examplePathType, node.Location);
-            return LastSegmentAsMember(examplePath) is { } chained
-                ? Read(chained, scope, types, boundTypes, analysis, binders)
-                : null;
+            return SynthesizeLastSegmentAsMember(
+                examplePath.Parts, examplePath.Location, scope, types, boundTypes, analysis, binders);
         }
 
         if (node is ExprStatement wrapped)
@@ -251,7 +250,7 @@ internal sealed partial class HirReader
             else if (DeclaredName(member.Object, scope, analysis) is { } declaredObject)
             {
                 var fieldType = ResolveMemberTypeRef(
-                    TypeRef.Simple(declaredObject), member.MemberName, analysis);
+                    declaredObject, member.MemberName, analysis);
                 if (fieldType is not null)
                     return analysis.BindType(fieldType);
             }
@@ -368,7 +367,7 @@ internal sealed partial class HirReader
 
         if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } construction }
             && (construction.Parts.Count >= 3
-                || analysis.BindType(TypeRef.Simple(construction.Parts[0], node.Location)) is { } head
+                || analysis.BindTypeNamed(construction.Parts[0], node.Location) is { } head
                    && analysis.ResolveBaseType(head) is { AliasHops: > 0 })
             && !scope.ContainsKey(construction.Parts[0])
             && binders?.Contains(construction.Parts[0]) != true
@@ -378,12 +377,295 @@ internal sealed partial class HirReader
         }
 
         if (DeclaredName(node, scope, analysis) is { } declared
-            && analysis.BindType(TypeRef.Simple(declared, node.Location)) is { } named
+            && analysis.BindTypeNamed(declared, node.Location) is { } named
             && !OpenContainer(named))
             return named;
-        return node is QualifiedIdentifierExpr longer && LastSegmentAsMember(longer) is { } lastMember
-            ? Read(lastMember, scope, types, boundTypes, analysis, binders)
+        return node is QualifiedIdentifierExpr longer
+            ? SynthesizeLastSegmentAsMember(longer.Parts, longer.Location, scope, types, boundTypes, analysis, binders)
             : null;
+    }
+
+    internal static BoundType? SynthesizeIdentifier(
+        string name,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis)
+    {
+        if (boundTypes is not null && boundTypes.TryGetValue(name, out var bound))
+            return bound;
+        if (types.TryGetValue(name, out var typed))
+            return analysis.BindType(typed);
+        return scope.TryGetValue(name, out var declared) && declared.Length > 0
+            && analysis.BindTypeNamed(declared, location) is { } named
+            && !OpenContainer(named)
+            ? named
+            : null;
+    }
+
+    internal BoundType? SynthesizePath(
+        IReadOnlyList<string> parts,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders = null)
+    {
+        if (parts.Count == 0) return null;
+        if (parts.Count == 1)
+            return SynthesizeIdentifier(parts[0], location, scope, types, boundTypes, analysis);
+        if (!TypingOf(analysis) && !scope.ContainsKey("self") && parts[0] == "self")
+            return ReadSelfFieldCore([.. parts.Skip(1)], location, scope, types, boundTypes, analysis, binders);
+
+        if (!scope.ContainsKey(parts[0])
+            && binders?.Contains(parts[0]) != true
+            && analysis.ExampleRoot(parts) is { } exampleRoot
+            && analysis.BindType(exampleRoot.Type) is not null)
+        {
+            if (analysis.ExamplePathType(parts) is { } examplePathType)
+                return analysis.Relocate(examplePathType, location);
+            return SynthesizeLastSegmentAsMember(parts, location, scope, types, boundTypes, analysis, binders);
+        }
+
+        if (parts.Count > 2 || scope.ContainsKey(parts[0]))
+        {
+            var memberName = parts[^1];
+            BoundType? ReadPrefix() => parts.Count == 2
+                ? SynthesizeIdentifier(parts[0], location, scope, types, boundTypes, analysis)
+                : SynthesizePath([.. parts.Take(parts.Count - 1)], location, scope, types, boundTypes, analysis, binders);
+
+            var signature = IntrinsicCallSignatures.Named(memberName)
+                .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
+            if (signature is not null)
+            {
+                var receiver = ReadPrefix();
+                var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
+                    receiver is null
+                        ? null
+                        : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
+                    location,
+                    analysis);
+                if (intrinsicResult is not null) return intrinsicResult;
+            }
+
+            if (TemporalMembers.ReceiversCarrying(memberName).Count > 0
+                && TemporalResult(ReadPrefix(), memberName, 0, location, analysis) is { } temporalComponent)
+                return temporalComponent;
+
+            if (IntrinsicCallSignatures.CollectionOperation(memberName) is { AllowsProperty: true } contract
+                && IntrinsicCallSignatures.Accepts(contract, 0)
+                && CollectionIntrinsicBoundResult(
+                    null, location, ReadPrefix(), memberName, Array.Empty<AstNode>(), called: false,
+                    scope, types, boundTypes, analysis, binders) is { } collectionResult)
+                return collectionResult;
+        }
+
+        if (binders?.Contains(parts[0]) == true && !scope.ContainsKey(parts[0]))
+            return null;
+
+        if (scope.ContainsKey(parts[0])
+            && BoundValuePath(parts, types, boundTypes, analysis) is { } pathType)
+            return analysis.Relocate(pathType, location);
+
+        if (!scope.ContainsKey(parts[0])
+            && VariantValueBoundType(parts, analysis, location) is { } variantType)
+            return variantType;
+
+        if (DeclaredPathName(parts, parts.Count, location, scope, analysis) is { } declared
+            && analysis.BindTypeNamed(declared, location) is { } named
+            && !OpenContainer(named))
+            return named;
+
+        return SynthesizeLastSegmentAsMember(parts, location, scope, types, boundTypes, analysis, binders);
+    }
+
+    internal BoundType? SynthesizeMember(
+        BoundType receiver,
+        string memberName,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders = null) =>
+        SynthesizeMemberCore(
+            receiver,
+            declaredObject: null,
+            objectTypeName: scope is TypedScope ? NameHereAt(receiver, location, analysis) : null,
+            memberName, location, scope, types, boundTypes, analysis, binders);
+
+    internal BoundType? SynthesizeMemberCall(
+        BoundType receiver,
+        string memberName,
+        IReadOnlyList<AstNode> arguments,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders = null)
+    {
+        var signature = IntrinsicCallSignatures.Named(memberName)
+            .FirstOrDefault(candidate => candidate.Arity == arguments.Count);
+        if (signature is not null)
+        {
+            var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
+                IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
+                location,
+                analysis);
+            if (intrinsicResult is not null) return intrinsicResult;
+        }
+
+        if (TemporalResult(receiver, memberName, arguments.Count, location, analysis) is { } temporalResult)
+            return temporalResult;
+
+        if (IntrinsicCallSignatures.KeyedResult(receiver, memberName, arguments.Count, location, analysis) is { } keyedResult)
+            return keyedResult;
+
+        var objectTypeName = scope is TypedScope ? NameHereAt(receiver, location, analysis) : null;
+        if (BytesMembers.Of(memberName) is { } bytesMember
+            && bytesMember.Arity == arguments.Count
+            && BytesMembers.NamesAByteString(objectTypeName, analysis)
+            && BytesMembers.ResultTypeOf(memberName, location, analysis) is { } bytesResult)
+            return bytesResult;
+
+        if (CollectionIntrinsicBoundResult(
+                null, location, receiver, memberName, arguments, called: true,
+                scope, types, boundTypes, analysis, binders) is { } collectionResult)
+            return collectionResult;
+
+        if (arguments.Count == 0
+            && IntrinsicMemberCalls.ZeroArgument(memberName)
+            && SynthesizeMemberCore(
+                receiver, declaredObject: null, objectTypeName, memberName, location,
+                scope, types, boundTypes, analysis, binders) is { } parenless)
+            return analysis.Relocate(parenless, location);
+
+        if (analysis.UfcsCallResultType(memberName, arguments.Count, receiver, location) is { } ufcsResult)
+            return ufcsResult;
+
+        var objectBaseType = scope is TypedScope && analysis.ResolveBaseType(receiver)?.Base is { } receiverBase
+            ? NameHereAt(receiverBase, location, analysis)
+            : null;
+        string? declared = null;
+        if (TemporalMembers.Of(objectBaseType, memberName) is { } temporalMember
+            && temporalMember.Arity == arguments.Count)
+            declared = Synthesised(temporalMember.Result, analysis);
+        else if (BytesMembers.Of(memberName) is { } scalarBytes
+            && scalarBytes.Arity == arguments.Count
+            && BytesMembers.ScalarResultOf(memberName) is { } scalarBytesResult
+            && BytesMembers.NamesAByteString(objectTypeName, analysis))
+            declared = Synthesised(scalarBytesResult, analysis);
+        else if (arguments.Count == 0 && IntrinsicMemberCalls.ZeroArgument(memberName))
+            declared = DeclaredMemberName(declaredObject: null, objectTypeName, memberName, analysis);
+        else if (objectBaseType is not null
+            && analysis.BindTypeNamed(objectBaseType, location) is { } keyedReceiver
+            && IntrinsicCallSignatures.KeyedResult(keyedReceiver, memberName, arguments.Count, location, analysis)
+                is { Identity: BoundTypeIdentity.BuiltIn { Name: var keyedName }, TypeArguments.Count: 0 })
+            declared = Synthesised(keyedName, analysis);
+
+        return declared is not null
+            && analysis.BindTypeNamed(declared, location) is { } named
+            && !OpenContainer(named)
+            ? named
+            : null;
+    }
+
+    private BoundType? SynthesizeLastSegmentAsMember(
+        IReadOnlyList<string> parts,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (parts.Count < 2 || !parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved))
+            return null;
+        var objectType = parts.Count == 2
+            ? SynthesizeIdentifier(parts[0], location, scope, types, boundTypes, analysis)
+            : SynthesizePath([.. parts.Take(parts.Count - 1)], location, scope, types, boundTypes, analysis, binders);
+        var declaredObject = DeclaredPathName(parts, parts.Count - 1, location, scope, analysis);
+        var objectTypeName = declaredObject
+            ?? (scope is TypedScope && objectType is not null ? NameHereAt(objectType, location, analysis) : null);
+        return SynthesizeMemberCore(
+            objectType, declaredObject, objectTypeName, parts[^1], location,
+            scope, types, boundTypes, analysis, binders);
+    }
+
+    private BoundType? SynthesizeMemberCore(
+        BoundType? objectType,
+        string? declaredObject,
+        string? objectTypeName,
+        string memberName,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (memberName == "Length"
+            && objectType is not null
+            && analysis.ResolveBaseType(objectType)?.Base.Identity is
+                BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
+            return analysis.BuiltInType("Integer", location);
+        if (objectType is not null)
+        {
+            var ownedField = analysis.MemberTypeOf(objectType, memberName)
+                ?? (memberName == "Value" ? ValueOf(objectType, analysis) : null);
+            if (ownedField is not null)
+                return analysis.Relocate(ownedField, location);
+        }
+        else if (declaredObject is not null)
+        {
+            var fieldType = ResolveMemberTypeRef(declaredObject, memberName, analysis);
+            if (fieldType is not null)
+                return analysis.BindType(fieldType);
+        }
+
+        var signature = IntrinsicCallSignatures.Named(memberName)
+            .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
+        if (signature is not null)
+        {
+            var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
+                objectType is null
+                    ? null
+                    : IntrinsicCallSignatures.ResolveReceiver(signature, objectType, analysis),
+                location,
+                analysis);
+            if (intrinsicResult is not null) return intrinsicResult;
+        }
+
+        if (TemporalMembers.ReceiversCarrying(memberName).Count > 0
+            && TemporalResult(objectType, memberName, 0, location, analysis) is { } temporalComponent)
+            return temporalComponent;
+
+        if (CollectionIntrinsicBoundResult(
+                null, location, objectType, memberName, Array.Empty<AstNode>(), called: false,
+                scope, types, boundTypes, analysis, binders) is { } collectionResult)
+            return collectionResult;
+
+        return DeclaredMemberName(declaredObject, objectTypeName, memberName, analysis) is { } declared
+            && analysis.BindTypeNamed(declared, location) is { } named
+            && !OpenContainer(named)
+            ? named
+            : null;
+    }
+
+    private static string? DeclaredMemberName(
+        string? declaredObject, string? objectTypeName, string memberName, ModuleAnalysis analysis)
+    {
+        if (memberName == "Text"
+            && (declaredObject is null || ResolveMember(declaredObject, "Text", analysis) is null))
+            return Synthesised("String", analysis);
+        if (BytesMembers.Of(memberName) is { Arity: 0 }
+            && BytesMembers.ScalarResultOf(memberName) is { } zeroResult
+            && BytesMembers.NamesAByteString(objectTypeName, analysis))
+            return Synthesised(zeroResult, analysis);
+        return declaredObject is null ? null : ResolveMember(declaredObject, memberName, analysis);
     }
 
     /// <summary>The field path <paramref name="node"/> reads through <c>self</c> where <paramref name="scope"/> binds
@@ -407,14 +689,25 @@ internal sealed partial class HirReader
         if (!TypingOf(analysis) && analysis.Facts.Unwraps(node)
             && analysis.Facts.TryGetType(node, out var narrowed) && narrowed is not null)
             return narrowed;
-        var location = node.Location;
+        return ReadSelfFieldCore(path, node.Location, scope, types, boundTypes, analysis, binders);
+    }
+
+    private static BoundType? ReadSelfFieldCore(
+        IReadOnlyList<string> path,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
         var field = path[0];
         if (path.Count == 1)
         {
             if (boundTypes is not null && boundTypes.TryGetValue(field, out var bound)) return bound;
             if (types.TryGetValue(field, out var typed)) return analysis.BindType(typed);
             return scope.TryGetValue(field, out var declared) && declared.Length > 0
-                && analysis.BindType(TypeRef.Simple(declared, location)) is { } named && !OpenContainer(named)
+                && analysis.BindTypeNamed(declared, location) is { } named && !OpenContainer(named)
                 ? named
                 : null;
         }
@@ -423,7 +716,7 @@ internal sealed partial class HirReader
         if (BoundValuePath(path, types, boundTypes, analysis) is { } pathType)
             return analysis.Relocate(pathType, location);
         return DeclaredSelfField(path, scope, analysis) is { } member
-            && analysis.BindType(TypeRef.Simple(member, location)) is { } memberType && !OpenContainer(memberType)
+            && analysis.BindTypeNamed(member, location) is { } memberType && !OpenContainer(memberType)
             ? memberType
             : null;
     }
@@ -480,16 +773,6 @@ internal sealed partial class HirReader
         && analysis.MemberDeclaredTypeName(receiver.Name.Head, member) is null
         && !analysis.RebindsBuiltInName(temporal.Result)
             ? analysis.BuiltInType(temporal.Result, location)
-            : null;
-
-    private static MemberAccessExpr? LastSegmentAsMember(QualifiedIdentifierExpr path) =>
-        path.Parts.Count >= 2 && path.Parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved)
-            ? new MemberAccessExpr(
-                path.Parts.Count == 2
-                    ? new IdentifierExpr(path.Parts[0], path.Location)
-                    : path.Prefix(path.Parts.Count - 1),
-                path.Parts[^1],
-                path.Location) { End = path.End, MemberSpan = path.PartSpan(path.Parts.Count - 1) }
             : null;
 
     public static bool OwnsBoundResult(
@@ -651,6 +934,29 @@ internal sealed partial class HirReader
             || !called && !contract.AllowsProperty)
             return null;
         var receiver = Read(member.Object, scope, types, boundTypes, analysis, binders);
+        return CollectionIntrinsicBoundResult(
+            node, node.Location, receiver, member.MemberName, arguments, called,
+            scope, types, boundTypes, analysis, binders);
+    }
+
+    private BoundType? CollectionIntrinsicBoundResult(
+        AstNode? callNode,
+        SourceLocation location,
+        BoundType? receiver,
+        string memberName,
+        IReadOnlyList<AstNode> arguments,
+        bool called,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        var contract = IntrinsicCallSignatures.CollectionOperation(memberName);
+        if (contract is null
+            || !IntrinsicCallSignatures.Accepts(contract, arguments.Count)
+            || !called && !contract.AllowsProperty)
+            return null;
         var resolved = receiver is null
             ? null
             : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis);
@@ -658,36 +964,36 @@ internal sealed partial class HirReader
         return contract.ResultKind switch
         {
             CollectionResultKind.Receiver =>
-                analysis.Relocate(resolved.Base, node.Location),
+                analysis.Relocate(resolved.Base, location),
             CollectionResultKind.Walk =>
-                IntrinsicCallSignatures.WalkResult(resolved, node.Location, analysis),
+                IntrinsicCallSignatures.WalkResult(resolved, location, analysis),
             CollectionResultKind.LambdaList
                 when resolved.Element is { } element
                      && contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count
                      && arguments[contract.ResultArgumentIndex] is LambdaExpr lambda
                      && LambdaBoundResult(lambda, element, scope, types, boundTypes, analysis, binders) is { } result =>
-                analysis.BuiltInType("List", [result], node.Location),
+                analysis.BuiltInType("List", [result], location),
             CollectionResultKind.StringList =>
                 analysis.BuiltInType("List",
-                    [analysis.BuiltInType("String", node.Location)], node.Location),
+                    [analysis.BuiltInType("String", location)], location),
             CollectionResultKind.MapKeys when resolved.MapKey is { } key =>
-                analysis.BuiltInType("List", [key], node.Location),
+                analysis.BuiltInType("List", [key], location),
             CollectionResultKind.MapValues when resolved.MapValue is { } value =>
-                analysis.BuiltInType("List", [value], node.Location),
+                analysis.BuiltInType("List", [value], location),
             CollectionResultKind.FoldSeed
                 when contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count =>
-                analysis.FoldSlotOf(node)
+                (callNode is not null ? analysis.FoldSlotOf(callNode) : null)
                 ?? FoldAccumulator(
                     arguments, contract, resolved.Element, target: null,
                     scope, types, boundTypes, analysis, binders),
             CollectionResultKind.ReduceElement when resolved.Element is { } element =>
-                analysis.Relocate(element, node.Location),
+                analysis.Relocate(element, location),
             CollectionResultKind.Boolean =>
-                analysis.BuiltInType("Boolean", node.Location),
+                analysis.BuiltInType("Boolean", location),
             CollectionResultKind.Integer =>
-                analysis.BuiltInType("Integer", node.Location),
+                analysis.BuiltInType("Integer", location),
             // A nonnumeric selector stays untyped so the call rule can report TRULIC2120.
             CollectionResultKind.NumericSelector
                 when resolved.Element is { } element
@@ -696,9 +1002,9 @@ internal sealed partial class HirReader
                      && arguments[contract.ResultArgumentIndex] is LambdaExpr selector
                      && LambdaBoundResult(selector, element, scope, types, boundTypes, analysis, binders) is { } selected
                      && SumWidth(selected, analysis) is { } width =>
-                analysis.BuiltInType(width, node.Location),
+                analysis.BuiltInType(width, location),
             CollectionResultKind.ElementOption when resolved.Element is { } element =>
-                analysis.BuiltInType("Option", [element], node.Location),
+                analysis.BuiltInType("Option", [element], location),
             _ => null,
         };
     }
@@ -913,14 +1219,75 @@ internal sealed partial class HirReader
     }
 
     private bool ReadsDeclaredText(
-        QualifiedIdentifierExpr path, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        IReadOnlyList<string> parts, int count, SourceLocation location, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        if (path.Parts.Count == 2 && !scope.ContainsKey(path.Parts[0]))
-            return VariantValueUnion(path.Parts, analysis) is not null || analysis.ExampleRoot(path.Parts) is not null;
-        AstNode prefix = path.Parts.Count == 2
-            ? new IdentifierExpr(path.Parts[0], path.Location)
-            : path with { Parts = [.. path.Parts.Take(path.Parts.Count - 1)] };
-        return DeclaredName(prefix, scope, analysis) is { } owner && ResolveMember(owner, "Text", analysis) is not null;
+        if (count == 2 && !scope.ContainsKey(parts[0]))
+        {
+            IReadOnlyList<string> pair = count == parts.Count ? parts : [parts[0], parts[1]];
+            return VariantValueUnion(pair, analysis) is not null || analysis.ExampleRoot(pair) is not null;
+        }
+        return DeclaredPathName(parts, count - 1, location, scope, analysis) is { } owner
+            && ResolveMember(owner, "Text", analysis) is not null;
+    }
+
+    private string? DeclaredPathName(
+        IReadOnlyList<string> parts,
+        int count,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis)
+    {
+        if (count == 0) return null;
+        if (count == 1)
+            return scope.TryGetValue(parts[0], out var bare) && bare.Length > 0 ? bare : null;
+        if (!TypingOf(analysis) && !scope.ContainsKey("self") && parts[0] == "self")
+            return DeclaredSelfField([.. parts.Skip(1).Take(count - 1)], scope, analysis);
+        if ((count > 2 || scope.ContainsKey(parts[0]))
+            && BytesMembers.Of(parts[count - 1]) is { Arity: 0 }
+            && BytesMembers.ScalarResultOf(parts[count - 1]) is { } zeroResult)
+        {
+            var prefixName = DeclaredPathName(parts, count - 1, location, scope, analysis);
+            if (prefixName is null && scope is TypedScope typed)
+            {
+                var bound = count == 2
+                    ? SynthesizeIdentifier(parts[0], location, typed.Names, typed.Types, typed.BoundTypes, analysis)
+                    : SynthesizePath([.. parts.Take(count - 1)], location, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders);
+                if (bound is not null) prefixName = NameHereAt(bound, location, analysis);
+            }
+            if (BytesMembers.NamesAByteString(prefixName, analysis))
+                return Synthesised(zeroResult, analysis);
+        }
+        if (parts[count - 1] == "Text" && !ReadsDeclaredText(parts, count, location, scope, analysis))
+            return Synthesised("String", analysis);
+        if (!scope.TryGetValue(parts[0], out var cur))
+        {
+            IReadOnlyList<string> slice = count == parts.Count ? parts : [.. parts.Take(count)];
+            if (analysis.ExampleRoot(slice) is { } exampleRoot)
+            {
+                if (exampleRoot.Type.Name.Arguments.Count > 0)
+                    return analysis.ExamplePathType(slice) is { } spelled
+                        ? NameHereAt(spelled, location, analysis)
+                        : null;
+                var current = exampleRoot.Type.Name.Head;
+                for (var i = exampleRoot.Length; i < count; i++)
+                {
+                    var next = ResolveMember(current, parts[i], analysis);
+                    if (next is null) return null;
+                    current = next;
+                }
+                return current;
+            }
+            return BuiltInConstructed(slice, analysis)
+                ?? VariantValueUnion(slice, analysis)
+                ?? IntrinsicValueConstructed(slice, analysis);
+        }
+        for (var i = 1; i < count; i++)
+        {
+            var next = ResolveMember(cur, parts[i], analysis);
+            if (next is null) return null;
+            cur = next;
+        }
+        return cur;
     }
 
     private string? DeclaredName(
@@ -948,41 +1315,10 @@ internal sealed partial class HirReader
                 return objType is null ? null : ResolveMember(objType, m.MemberName, analysis);
             }
             case QualifiedIdentifierExpr q when q.Parts.Count >= 1:
-            {
-                if (q.Parts[q.Parts.Count - 1] == "Text" && !ReadsDeclaredText(q, scope, analysis))
-                    return Synthesised("String", analysis);
-                if (!scope.TryGetValue(q.Parts[0], out var cur))
-                {
-                    if (analysis.ExampleRoot(q.Parts) is { } exampleRoot)
-                    {
-                        if (exampleRoot.Type.TypeArgs.Count > 0)
-                            return analysis.ExamplePathType(q.Parts) is { } spelled
-                                ? NameHere(spelled, q, analysis)
-                                : null;
-                        var current = exampleRoot.Type.Name;
-                        for (var i = exampleRoot.Length; i < q.Parts.Count; i++)
-                        {
-                            var next = ResolveMember(current, q.Parts[i], analysis);
-                            if (next is null) return null;
-                            current = next;
-                        }
-                        return current;
-                    }
-                    return BuiltInConstructed(q, analysis)
-                        ?? VariantValueUnion(q.Parts, analysis)
-                        ?? IntrinsicValueConstructed(q, analysis);
-                }
-                for (var i = 1; i < q.Parts.Count; i++)
-                {
-                    var next = ResolveMember(cur, q.Parts[i], analysis);
-                    if (next is null) return null;
-                    cur = next;
-                }
-                return cur;
-            }
+                return DeclaredPathName(q.Parts, q.Parts.Count, q.Location, scope, analysis);
             case CallExpr { Target: QualifiedIdentifierExpr ctor } ctorCall
                 when !scope.ContainsKey(ctor.Parts[0])
-                     && IntrinsicConstructed(ctor, ctorCall.Arguments.Count, analysis)
+                     && IntrinsicConstructed(ctor.Parts, ctorCall.Arguments.Count, analysis)
                          is { } constructed:
                 return constructed;
             case CallExpr { Target: QualifiedIdentifierExpr ct }
@@ -1050,51 +1386,71 @@ internal sealed partial class HirReader
 
     /// <summary>The type of the built-in value a two-part name names, such as <c>Zone.Utc</c> or <c>Bytes.Empty</c>;
     /// null for any other name or when the head is an import qualifier of this module.</summary>
-    internal static BoundType? BuiltInValueOf(QualifiedIdentifierExpr path, ModuleAnalysis analysis)
+    internal static BoundType? BuiltInValueOf(
+        string head, string member, SourceLocation location, ModuleAnalysis analysis)
     {
-        if (path.Parts.Count != 2) return null;
-        if (analysis.Module.Imports.Any(import => ImportBindings.QualifiersOf(import).Contains(path.Parts[0])))
+        if (analysis.Module.Imports.Any(import => ImportBindings.QualifiersOf(import).Contains(head)))
             return null;
-        return (BuiltInConstructed(path, analysis) ?? IntrinsicValueConstructed(path, analysis)) is { } name
-            ? analysis.BuiltInType(name, path.Location)
+        string[] parts = [head, member];
+        return (BuiltInConstructed(parts, analysis) ?? IntrinsicValueConstructed(parts, analysis)) is { } name
+            ? analysis.BuiltInType(name, location)
             : null;
     }
 
     private static string? BuiltInConstructed(
-        QualifiedIdentifierExpr path, ModuleAnalysis analysis)
+        IReadOnlyList<string> parts, ModuleAnalysis analysis)
     {
-        if (path.Parts.Count != 2) return null;
-        if (BuiltInConstructors.Named(path.Parts[0], path.Parts[1]) is not { IsValue: true })
+        if (parts.Count != 2) return null;
+        if (BuiltInConstructors.Named(parts[0], parts[1]) is not { IsValue: true })
             return null;
-        return NoCompetingCallee(path, path.Parts[0], analysis);
+        return NoCompetingCallee(parts, parts[0], analysis);
     }
 
     private static string? IntrinsicValueConstructed(
-        QualifiedIdentifierExpr path, ModuleAnalysis analysis)
+        IReadOnlyList<string> parts, ModuleAnalysis analysis)
     {
-        if (path.Parts.Count != 2) return null;
-        return IntrinsicConstructorTable.IntrinsicValueDenotes(path.Parts[0], path.Parts[1])
+        if (parts.Count != 2) return null;
+        return IntrinsicConstructorTable.IntrinsicValueDenotes(parts[0], parts[1])
             is { } denoted
-            ? NoCompetingCallee(path, denoted, analysis)
+            ? NoCompetingCallee(parts, denoted, analysis)
             : null;
     }
 
     private static string? IntrinsicConstructed(
-        QualifiedIdentifierExpr path, int arity, ModuleAnalysis analysis)
+        IReadOnlyList<string> parts, int arity, ModuleAnalysis analysis)
     {
-        if (path.Parts.Count != 2) return null;
+        if (parts.Count != 2) return null;
         var denoted = IntrinsicConstructorTable.IntrinsicConstructorDenotes(
-            path.Parts[0], path.Parts[1], arity);
-        return denoted is null ? null : NoCompetingCallee(path, denoted, analysis);
+            parts[0], parts[1], arity);
+        return denoted is null ? null : NoCompetingCallee(parts, denoted, analysis);
     }
 
     private static string? NoCompetingCallee(
-        QualifiedIdentifierExpr path, string denoted, ModuleAnalysis analysis) =>
-        BuiltInHeadedQualifiedNames.ClaimedByFunction(path, analysis) ? null : Synthesised(denoted, analysis);
+        IReadOnlyList<string> parts, string denoted, ModuleAnalysis analysis) =>
+        analysis.HasCallParameterSlots(parts) ? null : Synthesised(denoted, analysis);
 
     private static string? VariantValueUnion(IReadOnlyList<string> parts, ModuleAnalysis analysis)
     {
         return VariantValueBoundType(parts, analysis, new SourceLocation(0, 0))?.Name.Head;
+    }
+
+    internal static BoundType? VariantReferenceOf(
+        string typeName, SourceLocation location, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (typeName.IndexOf('.') < 0)
+            return null;
+        var parts = typeName.Split('.');
+        if (parts.Length < 2 || scope.ContainsKey(parts[0]))
+            return null;
+        var index = parts[parts.Length - 2] == "Variants" && analysis.ReadsTheHolder(parts)
+            ? (parts.Length >= 3 ? parts.Length - 3 : -1)
+            : parts.Length - 2;
+        if (index < 0)
+            return null;
+        IReadOnlyList<string> qualified = index == parts.Length - 2
+            ? parts
+            : [.. parts.Take(index), parts[index], parts[^1]];
+        return VariantValueBoundType(qualified, analysis, location);
     }
 
     internal static BoundType? VariantReferenceOf(
@@ -1140,7 +1496,7 @@ internal sealed partial class HirReader
         if (parts.Count >= 3)
         {
             return analysis.ConstructType(
-                       TypeRef.Simple(string.Join(".", parts.Take(parts.Count - 1)), location)) is { } qualified
+                       string.Join(".", parts.Take(parts.Count - 1)), location) is { } qualified
                    && analysis.VariantDomainOf(qualified, analysis.VariantInjectionScope()) is { } qualifiedDomain
                    && qualifiedDomain.EffectiveVariants.Any(variant => variant.Name == parts[^1])
                    && analysis.ResolveBaseType(qualified) is { Base: var union }
@@ -1152,7 +1508,7 @@ internal sealed partial class HirReader
         if (analysis.AggregateEqualityFor(head) is not null
             || analysis.IsAmbiguousAggregate(head)
             || analysis.FunctionsByName.ContainsKey(head)
-            || analysis.BindType(TypeRef.Simple(head, location)) is not { } declared
+            || analysis.BindTypeNamed(head, location) is not { } declared
             || analysis.ResolveBaseType(declared) is not { Base: var terminal } resolved
             || resolved.AliasHops == 0
                 && !analysis.VisibleUnionDeclaresVariant(head, parts[1])
@@ -1167,9 +1523,7 @@ internal sealed partial class HirReader
     private bool IsMemberCallOnAPath(
         QualifiedIdentifierExpr target, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         target.Parts.Count >= 3
-        && DeclaredName(
-            new QualifiedIdentifierExpr([.. target.Parts.Take(target.Parts.Count - 1)], target.Location),
-            scope, analysis) is not null;
+        && DeclaredPathName(target.Parts, target.Parts.Count - 1, target.Location, scope, analysis) is not null;
 
     private string? KeyedResultName(
         CallExpr call, MemberAccessExpr member, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
@@ -1177,7 +1531,7 @@ internal sealed partial class HirReader
         if (call.Arguments.Count == 0 && IntrinsicMemberCalls.ZeroArgument(member.MemberName))
             return DeclaredName(member, scope, analysis);
         if (BaseTypeOf(member.Object, scope, analysis) is not { } kind
-            || analysis.BindType(TypeRef.Simple(kind, call.Location)) is not { } receiver)
+            || analysis.BindTypeNamed(kind, call.Location) is not { } receiver)
             return null;
         return IntrinsicCallSignatures.KeyedResult(
                 receiver, member.MemberName, call.Arguments.Count, call.Location, analysis)
@@ -1209,7 +1563,7 @@ internal sealed partial class HirReader
         if ((Read(subject, scope, types, boundTypes, analysis, binders) ?? VariantReferenceOf(subject, scope, analysis))
                 is not { } bound
             || analysis.ResolveBaseType(bound)?.Base is not { Identity: BoundTypeIdentity.Declared } union
-            || owner is not null && analysis.BindType(TypeRef.Simple(owner)) is { } named
+            || owner is not null && analysis.BindTypeNamed(owner) is { } named
                 && analysis.ResolveBaseType(named)?.Base.Identity == union.Identity)
             return null;
         return union;
@@ -1247,7 +1601,7 @@ internal sealed partial class HirReader
 
     private static string? NameHereAt(BoundType type, SourceLocation location, ModuleAnalysis analysis) =>
         ScopeName(type) is { Length: > 0 } name
-        && analysis.BindType(TypeRef.Simple(name, location)) is { } here
+        && analysis.BindTypeNamed(name, location) is { } here
         && here.Identity == type.Identity
             ? name
             : null;
@@ -1582,9 +1936,9 @@ internal sealed partial class HirReader
 
     public static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
     {
-        var declared = ResolveMemberTypeRef(TypeRef.Simple(objType), member, analysis);
+        var declared = ResolveMemberTypeRef(objType, member, analysis);
         if (declared is not null) return analysis.IsTypeParameter(declared) ? null : declared.Name;
-        if (analysis.BindType(TypeRef.Simple(objType)) is { } owner
+        if (analysis.BindTypeNamed(objType) is { } owner
             && (analysis.MemberTypeOf(owner, member) ?? AliasValue(owner, member, analysis)) is { } held)
             return NameHereAt(held, held.Location, analysis);
         var component = TemporalMembers.Of(analysis.BaseTypeName(objType), member);
@@ -1592,9 +1946,8 @@ internal sealed partial class HirReader
     }
 
     private static TypeRef? ResolveMemberTypeRef(
-        TypeRef objectType, string member, ModuleAnalysis analysis)
+        string objType, string member, ModuleAnalysis analysis)
     {
-        var objType = objectType.Name;
         var parts = objType.Split('.');
         if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
             return analysis.VariantNamedFieldTypeRef(

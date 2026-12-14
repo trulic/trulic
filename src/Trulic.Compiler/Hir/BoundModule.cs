@@ -140,7 +140,7 @@ internal sealed partial class BoundModule
             var owner = written.Name.Substring(0, dot);
             if (owner.EndsWith(".Variants", StringComparison.Ordinal))
                 owner = owner.Substring(0, owner.Length - ".Variants".Length);
-            union = Analysis.BindType(new TypeRef(owner, written.TypeArgs, written.Location));
+            union = Analysis.BindType(owner, written.TypeArgs, written.Location);
         }
         if (union is null && slot is not null && Analysis.BindType(written) is null)
             union = slot;
@@ -305,7 +305,7 @@ internal sealed partial class BoundModule
     /// <summary>The value the first parts of <paramref name="path"/> name when its head names no value, as
     /// <see cref="PathValueRootOf(QualifiedIdentifierExpr)"/> reads its dotted name.</summary>
     public (int Parts, BoundSymbol Symbol, BoundType Type)? PathValueRootOf(BoundPath path) =>
-        path.Syntax is QualifiedIdentifierExpr written ? PathValueRootOf(written) : null;
+        HirBinder.ValueRootOf(path.Parts, path.Location, Facts, Analysis);
 
     /// <summary>The value the first parts of <paramref name="path"/> name when its head names no value, such as the
     /// case <c>Code.Low</c> in <c>Code.Low.Message</c> or the built-in value <c>Zone.Utc</c> in
