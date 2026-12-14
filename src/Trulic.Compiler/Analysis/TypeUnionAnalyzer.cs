@@ -12,40 +12,38 @@ internal static class TypeUnionAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(BoundModule bound)
     {
-        var module = bound.Syntax;
         var analysis = bound.Analysis;
         foreach (var union in bound.DeclarationsOf<BoundUnionDecl>())
         {
             if (union.TypeCases.Length == 0)
                 continue;
             var parameters = new HashSet<string>(union.TypeParameters, StringComparer.Ordinal);
-            var seen = new List<(string Name, TypeRef Type, BoundType? Bound)>();
+            var seen = new List<(string Name, BoundTypeRef Type, BoundType? Bound)>();
             foreach (var boundCase in union.TypeCases)
             {
-                var typeCase = boundCase.Written;
-                var name = UnionCases.NameOf(typeCase);
-                if (typeCase.TypeArgs.Count == 0 && parameters.Contains(typeCase.Name))
+                var name = boundCase.CaseName;
+                if (boundCase.Arity == 0 && parameters.Contains(boundCase.Head))
                 {
                     yield return new Diagnostic(
                         DiagnosticCodes.TypeParameterUnionCase,
-                        $"`{typeCase.Name}` is a type parameter of `{union.Name}`, and an instantiation could make it any "
+                        $"`{boundCase.Head}` is a type parameter of `{union.Name}`, and an instantiation could make it any "
                         + $"other case, so the cases would no longer be told apart. List a type, or a container over "
-                        + $"`{typeCase.Name}` such as `List<{typeCase.Name}>`.",
+                        + $"`{boundCase.Head}` such as `List<{boundCase.Head}>`.",
                         DiagnosticSeverity.Error,
-                        typeCase.Location);
+                        boundCase.Location);
                     continue;
                 }
                 var caseType = boundCase.Type;
-                if (Overlap(name, typeCase, caseType, seen, parameters, module, analysis) is { } earlier)
+                if (Overlap(name, boundCase, caseType, seen, parameters, bound, analysis) is { } earlier)
                 {
                     yield return new Diagnostic(
                         DiagnosticCodes.UnionCaseOverlap,
                         earlier,
                         DiagnosticSeverity.Error,
-                        typeCase.Location);
+                        boundCase.Location);
                     continue;
                 }
-                seen.Add((name, typeCase, caseType));
+                seen.Add((name, boundCase, caseType));
             }
             foreach (var variant in union.Variants)
             {
@@ -66,15 +64,15 @@ internal static class TypeUnionAnalyzer
                         variant.Location);
             }
         }
-        foreach (var diagnostic in ImplementersOfTwoCases(module, analysis))
+        foreach (var diagnostic in ImplementersOfTwoCases(bound, analysis))
             yield return diagnostic;
     }
 
     private static string? Overlap(
-        string name, TypeRef type, BoundType? bound,
-        List<(string Name, TypeRef Type, BoundType? Bound)> earlier,
+        string name, BoundTypeRef type, BoundType? bound,
+        List<(string Name, BoundTypeRef Type, BoundType? Bound)> earlier,
         HashSet<string> parameters,
-        ModuleDecl module,
+        BoundModule module,
         ModuleAnalysis analysis)
     {
         foreach (var other in earlier)
@@ -94,10 +92,10 @@ internal static class TypeUnionAnalyzer
                 return Subtype(name, other.Name);
             if (TraitOf(declaration) is { } second && TraitOf(otherDeclaration) is { } first
                 && Implementers(analysis)
-                    .FirstOrDefault(entry => Sees(module, entry.Holder.Module)
+                    .FirstOrDefault(entry => Sees(module, entry.Holder.Module.Name)
                         && Declares(entry.Holder, first, analysis) && Declares(entry.Holder, second, analysis))
                     is { Holder: { } both, Name: var bothName })
-                return $"`{Spelled(both.Module, bothName, module)}` declares both `{other.Name}` and `{name}`, so a value of it would "
+                return $"`{Spelled(both.Module, bothName, module.Name)}` declares both `{other.Name}` and `{name}`, so a value of it would "
                     + "fill two cases, and the case it is held by could not be told from the value. List one of the two traits.";
         }
         return null;
@@ -107,22 +105,16 @@ internal static class TypeUnionAnalyzer
         $"`{subtype}` declares the trait `{trait}`, so a value of `{subtype}` is also a `{trait}` and would fill "
         + "both cases, and the case it is held by could not be told from the value. List one of them.";
 
-    private static IEnumerable<Diagnostic> ImplementersOfTwoCases(ModuleDecl module, ModuleAnalysis analysis)
+    private static IEnumerable<Diagnostic> ImplementersOfTwoCases(BoundModule module, ModuleAnalysis analysis)
     {
-        var holders = module.Declarations
-            .Select(declaration => declaration switch
-            {
-                ShapeDecl shape => (declaration, shape.Name, Traits: shape.TraitImpls),
-                EntityDecl entity => (declaration, entity.Name, Traits: entity.TraitImpls),
-                _ => (declaration, Name: (string?)null, Traits: (IReadOnlyList<TypeRef>)[]),
-            })
-            .Where(holder => holder.Name is not null && holder.Traits.Count >= 2)
+        var holders = module.DeclarationsOf<BoundRecordDecl>()
+            .Where(record => record.Traits.Length >= 2)
             .ToList();
         if (holders.Count == 0)
             yield break;
         foreach (var owner in analysis.VisibleModules)
         {
-            if (Sees(owner, module))
+            if (Sees(owner, module.Name))
                 continue;
             foreach (var union in owner.Declarations.OfType<UnionDecl>())
             {
@@ -136,10 +128,10 @@ internal static class TypeUnionAnalyzer
                     continue;
                 foreach (var holder in holders)
                 {
-                    TypeRef? first = null;
+                    BoundTypeRef? first = null;
                     foreach (var written in holder.Traits)
                     {
-                        if (analysis.BindTypeIn(written, module.Name) is not { } bound
+                        if ((written.Type ?? written.BindIn(analysis, module.Name)) is not { } bound
                             || TraitOf(analysis.DeclarationOf(bound)) is not { } trait
                             || !traitCases.Any(entry => ReferenceEquals(entry.Trait, trait)))
                             continue;
@@ -150,8 +142,8 @@ internal static class TypeUnionAnalyzer
                         }
                         yield return new Diagnostic(
                             DiagnosticCodes.UnionCaseOverlap,
-                            $"union `{owner.Name}.{union.Name}` lists `{UnionCases.NameOf(first)}` and "
-                            + $"`{UnionCases.NameOf(written)}` as two cases, and `{holder.Name}` declares both, so a "
+                            $"union `{owner.Name}.{union.Name}` lists `{first.CaseName}` and "
+                            + $"`{written.CaseName}` as two cases, and `{holder.Name}` declares both, so a "
                             + $"value of `{holder.Name}` would fill both cases, and the case it is held by could not be "
                             + $"told from the value. Declare one of the two traits, or list one of them in `{union.Name}`.",
                             DiagnosticSeverity.Error,
@@ -163,9 +155,13 @@ internal static class TypeUnionAnalyzer
         }
     }
 
-    private static bool Sees(ModuleDecl owner, ModuleDecl other) =>
-        string.Equals(owner.Name, other.Name, StringComparison.Ordinal)
-        || owner.Imports.Any(import => string.Equals(import.ModulePath, other.Name, StringComparison.Ordinal));
+    private static bool Sees(BoundModule owner, string otherName) =>
+        string.Equals(owner.Name, otherName, StringComparison.Ordinal)
+        || owner.Imports.Any(import => string.Equals(import.Module, otherName, StringComparison.Ordinal));
+
+    private static bool Sees(ModuleDecl owner, string otherName) =>
+        string.Equals(owner.Name, otherName, StringComparison.Ordinal)
+        || owner.Imports.Any(import => string.Equals(import.ModulePath, otherName, StringComparison.Ordinal));
 
     private static TraitDecl? TraitOf(BoundTypeDeclaration? declaration) => declaration?.Declaration as TraitDecl;
 
@@ -190,43 +186,45 @@ internal static class TypeUnionAnalyzer
             _ => [],
         }));
 
-    private static string Spelled(ModuleDecl owner, string name, ModuleDecl module) =>
-        string.Equals(owner.Name, module.Name, StringComparison.Ordinal) ? name : $"{owner.Name}.{name}";
+    private static string Spelled(ModuleDecl owner, string name, string moduleName) =>
+        string.Equals(owner.Name, moduleName, StringComparison.Ordinal) ? name : $"{owner.Name}.{name}";
 
-    private static bool Unify(TypeRef left, TypeRef right, HashSet<string> parameters) =>
-        Unify(left, right, parameters, new Dictionary<string, TypeRef>(StringComparer.Ordinal));
+    private static bool Unify(BoundTypeRef left, BoundTypeRef right, HashSet<string> parameters) =>
+        Unify(left, right, parameters, new Dictionary<string, BoundTypeRef>(StringComparer.Ordinal));
 
-    private static bool Unify(TypeRef left, TypeRef right, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
+    private static bool Unify(BoundTypeRef left, BoundTypeRef right, HashSet<string> parameters, Dictionary<string, BoundTypeRef> bound)
     {
         left = Resolve(left, parameters, bound);
         right = Resolve(right, parameters, bound);
         var leftParameter = IsParameter(left, parameters);
         var rightParameter = IsParameter(right, parameters);
-        if (leftParameter && rightParameter && string.Equals(left.Name, right.Name, StringComparison.Ordinal))
+        if (leftParameter && rightParameter && string.Equals(left.Head, right.Head, StringComparison.Ordinal))
             return true;
         if (leftParameter)
-            return Bind(left.Name, right, parameters, bound);
+            return Bind(left.Head, right, parameters, bound);
         if (rightParameter)
-            return Bind(right.Name, left, parameters, bound);
-        if (!string.Equals(left.Name, right.Name, StringComparison.Ordinal) || left.TypeArgs.Count != right.TypeArgs.Count)
+            return Bind(right.Head, left, parameters, bound);
+        if (!string.Equals(left.Head, right.Head, StringComparison.Ordinal) || left.Arity != right.Arity)
             return false;
-        for (var i = 0; i < left.TypeArgs.Count; i++)
-            if (!Unify(left.TypeArgs[i], right.TypeArgs[i], parameters, bound))
+        var leftArgs = left.Arguments;
+        var rightArgs = right.Arguments;
+        for (var i = 0; i < leftArgs.Length; i++)
+            if (!Unify(leftArgs[i], rightArgs[i], parameters, bound))
                 return false;
         return true;
     }
 
-    private static bool IsParameter(TypeRef type, HashSet<string> parameters) =>
-        type.TypeArgs.Count == 0 && parameters.Contains(type.Name);
+    private static bool IsParameter(BoundTypeRef type, HashSet<string> parameters) =>
+        type.Arity == 0 && parameters.Contains(type.Head);
 
-    private static TypeRef Resolve(TypeRef type, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
+    private static BoundTypeRef Resolve(BoundTypeRef type, HashSet<string> parameters, Dictionary<string, BoundTypeRef> bound)
     {
-        while (IsParameter(type, parameters) && bound.TryGetValue(type.Name, out var next))
+        while (IsParameter(type, parameters) && bound.TryGetValue(type.Head, out var next))
             type = next;
         return type;
     }
 
-    private static bool Bind(string parameter, TypeRef type, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
+    private static bool Bind(string parameter, BoundTypeRef type, HashSet<string> parameters, Dictionary<string, BoundTypeRef> bound)
     {
         if (Occurs(parameter, type, parameters, bound))
             return false;
@@ -234,11 +232,11 @@ internal static class TypeUnionAnalyzer
         return true;
     }
 
-    private static bool Occurs(string parameter, TypeRef type, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
+    private static bool Occurs(string parameter, BoundTypeRef type, HashSet<string> parameters, Dictionary<string, BoundTypeRef> bound)
     {
         type = Resolve(type, parameters, bound);
         return IsParameter(type, parameters)
-            ? string.Equals(type.Name, parameter, StringComparison.Ordinal)
-            : type.TypeArgs.Any(argument => Occurs(parameter, argument, parameters, bound));
+            ? string.Equals(type.Head, parameter, StringComparison.Ordinal)
+            : type.Arguments.Any(argument => Occurs(parameter, argument, parameters, bound));
     }
 }

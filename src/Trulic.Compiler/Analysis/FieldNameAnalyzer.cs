@@ -266,7 +266,7 @@ internal static class FieldNameAnalyzer
                 if (!import.Qualifiers.Contains(qualifier, StringComparer.Ordinal))
                     continue;
                 if (hir.Analysis.ModuleNamed(import.Module) is { } imported
-                    && !ReferenceEquals(imported, hir.Syntax)
+                    && !string.Equals(imported.Name, hir.Name, StringComparison.Ordinal)
                     && hir.Declaring(imported).Declaration<BoundTagDecl>(simple) is { } found)
                     return [.. found.Fields.Select(f => f.Name)];
             }
@@ -278,7 +278,7 @@ internal static class FieldNameAnalyzer
             if (!import.Types.IsEmpty && !import.Types.Contains(tagName, StringComparer.Ordinal))
                 continue;
             if (hir.Analysis.ModuleNamed(import.Module) is { } imported
-                && !ReferenceEquals(imported, hir.Syntax)
+                && !string.Equals(imported.Name, hir.Name, StringComparison.Ordinal)
                 && hir.Declaring(imported).Declaration<BoundTagDecl>(tagName) is { } found)
                 return [.. found.Fields.Select(f => f.Name)];
         }

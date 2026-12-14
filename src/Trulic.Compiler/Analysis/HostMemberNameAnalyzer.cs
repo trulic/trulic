@@ -14,7 +14,11 @@ namespace Trulic.Compiler.Analysis;
 internal static class HostMemberNameAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(
-        BoundModule hir, IReadOnlyCollection<string> governedUnions, Func<CheckClause, (RejectionForm Form, string Owner)?> named)
+        BoundModule hir, IReadOnlyCollection<string> governedUnions, Func<CheckClause, (RejectionForm Form, string Owner)?> _) =>
+        Analyze(hir, governedUnions);
+
+    public static IEnumerable<Diagnostic> Analyze(
+        BoundModule hir, IReadOnlyCollection<string> governedUnions)
     {
         var moduleName = hir.Name;
         foreach (var declaration in hir.Declarations)
@@ -41,7 +45,7 @@ internal static class HostMemberNameAnalyzer
             };
             if (kind is null || name is null || reserved is null)
                 continue;
-            var nested = GeneratedByChecks(declaration, moduleName, named).ToList();
+            var nested = GeneratedByChecks(declaration, moduleName, hir.Analysis).ToList();
             var byBlock = GeneratedByTransitions(moduleName, declaration, governedUnions);
             var generic = declaration is BoundRecordDecl { TypeParameters.Length: > 0 };
             if (reserved.Contains(name) || byBlock.Contains(name))
@@ -252,15 +256,25 @@ internal static class HostMemberNameAnalyzer
         };
 
     private static IEnumerable<string> GeneratedByChecks(
-        BoundDecl declaration, string module, Func<CheckClause, (RejectionForm Form, string Owner)?> named) =>
-        declaration switch
+        BoundDecl declaration, string module, ModuleAnalysis analysis)
+    {
+        var (owner, checks) = declaration switch
         {
-            BoundTypeAliasDecl alias => ReservedMemberNames.GeneratedTypeNames(
-                alias.Name, RejectionForms.OwnerKey(module, alias.Name), [.. alias.Checks.Select(c => c.Written)], named),
-            BoundRecordDecl record => ReservedMemberNames.GeneratedTypeNames(
-                record.Name, RejectionForms.OwnerKey(module, record.Name), [.. record.Checks.Select(c => c.Written)], named),
-            _ => [],
+            BoundTypeAliasDecl alias => (alias.Name, alias.Checks),
+            BoundRecordDecl record => (record.Name, record.Checks),
+            _ => ((string?)null, ImmutableArray<BoundCheck>.Empty),
         };
+        if (owner is null || checks.Length == 0)
+            yield break;
+        if (BoundChecks.InlineRejections(owner, checks) is not null)
+        {
+            yield return ReservedMemberNames.InlineRejectionType;
+            yield return ReservedMemberNames.InlineVariantsHolder;
+        }
+        var ownKey = RejectionForms.OwnerKey(module, owner);
+        if (AliasRejectionKinds.CreateRejectionOwners(ownKey, checks, check => check.DeclaredOwnerIn(analysis)) is { Owners.Count: > 1, Unnamed: false })
+            yield return ReservedMemberNames.CreateRejectionName;
+    }
 
     private static List<string> GeneratedByTransitions(
         string moduleName, BoundDecl declaration, IReadOnlyCollection<string> governedUnions)

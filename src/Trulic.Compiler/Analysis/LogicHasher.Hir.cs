@@ -125,8 +125,8 @@ public static partial class LogicHasher
                     if (!_structural)
                     {
                         Type(type.Type);
-                        if (_analysis is not null && !type.Synthesized && type.Syntax is TypeRef written)
-                            AddType(_analysis.BindType(written));
+                        if (_analysis is not null && !type.Synthesized)
+                            AddType(type.Bind(_analysis));
                     }
                     break;
                 case BoundTag tag:
@@ -416,7 +416,7 @@ public static partial class LogicHasher
                     break;
                 case BoundUnknownDecl unknown:
                     _out.Open("unknown");
-                    _out.Text(unknown.Syntax?.GetType().Name);
+                    _out.Text(unknown.FormName);
                     break;
                 default:
                     throw new UnformedNodeException(declaration);
@@ -844,7 +844,7 @@ public static partial class LogicHasher
         private void AddRejectionOwner(BoundExpr rejection)
         {
             if (_analysis is not null && _references is not null && !rejection.Synthesized
-                && RejectionForms.Resolve(rejection.Syntax) is { Owner: not null } form)
+                && RejectionForms.Resolve(rejection) is { Owner: not null } form)
                 AddDomain(RejectionForms.WrittenOwner(form, RejectionScope.For(_analysis.Module, _analysis.BuiltOver)));
         }
 

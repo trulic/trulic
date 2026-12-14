@@ -471,7 +471,6 @@ internal static partial class LandingProofGenerator
     private sealed class RootSites
     {
         private readonly BoundModule _hir;
-        private readonly UnboundHir _unbound;
 
         private readonly Dictionary<(string, SourceLocation, SourceLocation?), BoundNode>? _known;
         private readonly HashSet<BoundNode> _handled = new(SameSyntax.Instance);
@@ -488,8 +487,7 @@ internal static partial class LandingProofGenerator
         {
             Root = root;
             _hir = hir;
-            _unbound = new UnboundHir(hir);
-            var rootNode = _unbound.Expression(root.Node);
+            var rootNode = hir.Bind(root.Node);
             if (!root.Scope.ContainsKey("self") && ReferencesName(rootNode, "self"))
             {
                 _known = new Dictionary<(string, SourceLocation, SourceLocation?), BoundNode>();
@@ -505,7 +503,7 @@ internal static partial class LandingProofGenerator
             for (var order = 0; order < collected.Count; order++)
             {
                 var site = collected[order];
-                var boundSiteNode = sites._unbound.Expression(site.Node);
+                var boundSiteNode = hir.Bind(site.Node);
                 var unwrapped = HirBinder.Unwrap(boundSiteNode);
                 if (!sites.ByNode.ContainsKey(boundSiteNode))
                     sites.ByNode[boundSiteNode] = (site, order);
@@ -537,7 +535,7 @@ internal static partial class LandingProofGenerator
 
         private bool Select(AstNode raw)
         {
-            var bound = _unbound.Expression(raw);
+            var bound = _hir.Bind(raw);
             var node = HirBinder.Unwrap(bound);
             if (node is BoundMatch { Subject: var subject }
                 && HirBinder.Unwrap(subject) is BoundCall subjectCall
@@ -724,7 +722,6 @@ internal static partial class LandingProofGenerator
         private readonly CodeRoot _root;
         private readonly RootSites _sites;
         private readonly BoundModule _hir;
-        private readonly UnboundHir _unbound;
         private readonly SmtExprEncoder _encoder;
         private readonly bool _proveOnly;
         private readonly List<BoolExpr> _baseFacts = new();
@@ -742,7 +739,6 @@ internal static partial class LandingProofGenerator
             _root = root;
             _sites = sites;
             _hir = hir;
-            _unbound = new UnboundHir(hir);
             _proveOnly = proveOnly;
             _rebound = hir.BindersUnder(root.Node, root.Scope);
             _encoder = SmtEncoder.ForModuleVc(ctx, hir);
@@ -966,7 +962,7 @@ internal static partial class LandingProofGenerator
 
         private IEnumerable<IEnumerable<BoolExpr>> EarlierLandings(BoundSite site, int order)
         {
-            var siteNode = _unbound.Expression(site.Node);
+            var siteNode = _hir.Bind(site.Node);
             foreach (var earlier in _sites.Landings)
             {
                 if (ReferenceEquals(earlier.Site.Node, site.Node)
@@ -1034,7 +1030,7 @@ internal static partial class LandingProofGenerator
                 var name = pending.Dequeue();
                 if (!site.Lets.TryGetValue(name, out var initializer) || lets.Any(l => l.Name == name))
                     continue;
-                var boundInitializer = _unbound.Expression(initializer);
+                var boundInitializer = _hir.Bind(initializer);
                 lets.Add((name, boundInitializer));
                 var reads = new HashSet<string>(StringComparer.Ordinal);
                 CollectEvaluatedHeads(boundInitializer, reads);
@@ -1092,7 +1088,7 @@ internal static partial class LandingProofGenerator
 
             if (site.UnrecordedCondition)
                 reading.Unread.Add("the condition that leads here");
-            var siteNode = _unbound.Expression(site.Node);
+            var siteNode = _hir.Bind(site.Node);
             foreach (var (lambda, call) in _sites.Lambdas)
             {
                 if (!_sites.Within(siteNode, lambda) || call is null || ListProvenance(call) is not { } opaque)
@@ -1103,7 +1099,7 @@ internal static partial class LandingProofGenerator
             {
                 if (guard.SubjectVar is not { } subject || guard.Negated)
                     continue;
-                var boundPattern = _unbound.Pattern(guard.Node);
+                var boundPattern = _hir.BindPattern(guard.Node);
                 var bound = BoundPatternNames(boundPattern);
                 var read = new HashSet<string>(StringComparer.Ordinal);
                 CollectEvaluatedHeads(value, read);
@@ -1126,20 +1122,20 @@ internal static partial class LandingProofGenerator
                 foreach (var (name, pattern) in pairs)
                 {
                     into.Add(name);
-                    CollectEvaluatedHeads(_unbound.Pattern(pattern), into);
+                    CollectEvaluatedHeads(_hir.BindPattern(pattern), into);
                 }
                 return;
             }
             if (guard.SubjectVar is { } subject)
             {
                 into.Add(subject);
-                if (_unbound.Pattern(guard.Node) is BoundComparisonPattern { Subject.WrittenName: "_" } cmp)
+                if (_hir.BindPattern(guard.Node) is BoundComparisonPattern { Subject.WrittenName: "_" } cmp)
                     CollectEvaluatedHeads(cmp.Operand, into);
                 if (guard.CompanionGuard is { } companion)
-                    CollectEvaluatedHeads(_unbound.Expression(companion), into);
+                    CollectEvaluatedHeads(_hir.Bind(companion), into);
                 return;
             }
-            CollectEvaluatedHeads(_unbound.Expression(guard.Node), into);
+            CollectEvaluatedHeads(_hir.Bind(guard.Node), into);
         }
 
         private BoolExpr ReadGuard(PathGuard guard, Dictionary<string, Expr> env)
@@ -1149,7 +1145,7 @@ internal static partial class LandingProofGenerator
             {
                 var all = new List<BoolExpr>();
                 foreach (var (name, pattern) in pairs)
-                    all.Add(Matches(Subject(name, env), _unbound.Pattern(pattern), env));
+                    all.Add(Matches(Subject(name, env), _hir.BindPattern(pattern), env));
                 holds = all.Count switch
                 {
                     0 => _ctx.MkTrue(),
@@ -1159,13 +1155,13 @@ internal static partial class LandingProofGenerator
             }
             else if (guard.SubjectVar is { } subject)
             {
-                holds = Matches(Subject(subject, env), _unbound.Pattern(guard.Node), env);
+                holds = Matches(Subject(subject, env), _hir.BindPattern(guard.Node), env);
                 if (guard.CompanionGuard is { } companion)
                 {
                     _encoder.PushPathGuard(holds);
                     try
                     {
-                        holds = _ctx.MkAnd(holds, _encoder.EncodeBool(_unbound.Expression(companion), env));
+                        holds = _ctx.MkAnd(holds, _encoder.EncodeBool(_hir.Bind(companion), env));
                     }
                     finally
                     {
@@ -1175,7 +1171,7 @@ internal static partial class LandingProofGenerator
             }
             else
             {
-                holds = _encoder.EncodeBool(_unbound.Expression(guard.Node), env);
+                holds = _encoder.EncodeBool(_hir.Bind(guard.Node), env);
             }
             return guard.Negated ? _ctx.MkNot(holds) : holds;
         }
@@ -1330,8 +1326,8 @@ internal static partial class LandingProofGenerator
             guard.RowPatterns is not null
                 ? $"the rows above this one ({ex.Message})"
                 : guard.SubjectVar is { } subject
-                    ? $"whether `{subject}` matches `{Describe(_unbound.Pattern(guard.Node))}` ({ex.Message})"
-                    : $"the condition `{Describe(_unbound.Expression(guard.Node))}` that leads here ({ex.Message})";
+                    ? $"whether `{subject}` matches `{Describe(_hir.BindPattern(guard.Node))}` ({ex.Message})"
+                    : $"the condition `{Describe(_hir.Bind(guard.Node))}` that leads here ({ex.Message})";
 
         private BoundExpr? ListProvenance(BoundCall call)
         {
@@ -1369,7 +1365,7 @@ internal static partial class LandingProofGenerator
             var bound = BoundAt(site, name);
             if (site.BindingInitializers.TryGetValue(name, out var initializer))
             {
-                var boundInitializer = _unbound.Expression(initializer);
+                var boundInitializer = _hir.Bind(initializer);
                 if (!_lets.TryGetValue(boundInitializer, out var let))
                     _lets[boundInitializer] = let = Bind(name, type, bound);
                 return let;

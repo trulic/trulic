@@ -151,7 +151,7 @@ public static class OutcomeObligationRule
             foreach (var function in functions)
             {
                 var covered = byTarget[$"{hir.Name}.{function.Name}"];
-                var required = ContractValidator.RejectionsRequiringEvidence(function.Written, analysis, conversions)
+                var required = ContractValidator.RejectionsRequiringEvidence(function, analysis, conversions)
                     .OrderBy(kind => kind.Spelling, StringComparer.Ordinal).ToList();
                 var missing = new List<string>();
                 foreach (var kind in required)
@@ -164,7 +164,7 @@ public static class OutcomeObligationRule
                 {
                     Rejections = required.Select(kind => kind.Spelling).ToList(), Missing = missing,
                     MissingHelp = missing
-                        .Select(kind => (Kind: kind, Help: ContractValidator.MissingRejectionHelp(function.Written, kind, analysis, conversions)))
+                        .Select(kind => (Kind: kind, Help: ContractValidator.MissingRejectionHelp(function, kind, analysis, conversions)))
                         .Where(entry => entry.Help is not null)
                         .ToDictionary(entry => entry.Kind, entry => entry.Help!, StringComparer.Ordinal),
                 };

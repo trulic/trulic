@@ -228,9 +228,9 @@ public static class TaintAnalyzer
         {
             if (_moduleContexts.TryGetValue(moduleName, out var cached))
                 return cached;
-            var targetMod = string.Equals(moduleName, _hir.Name, StringComparison.Ordinal)
-                ? _hir.Syntax
-                : _hir.Analysis.ModuleNamed(moduleName);
+            if (string.Equals(moduleName, _hir.Name, StringComparison.Ordinal))
+                return this;
+            var targetMod = _hir.Analysis.ModuleNamed(moduleName);
             if (targetMod is null)
                 return this;
 
@@ -248,6 +248,9 @@ public static class TaintAnalyzer
 
         public BoundType? Bind(TypeRef? type) =>
             type is null ? null : _hir.Analysis.BindType(type);
+
+        public BoundType? Bind(BoundTypeRef? type) =>
+            type is null ? null : type.Type ?? type.Bind(_hir.Analysis);
 
         public VariantDomain? VariantDomainOf(BoundType type) =>
             _hir.Analysis.VariantDomainOf(type, _injectionScope ??= _hir.Analysis.VariantInjectionScope());
@@ -823,7 +826,7 @@ public static class TaintAnalyzer
         return core switch
         {
             BoundCall call when AppliedCallee(call, ctx) is { } applied =>
-                applied.Callee.ReturnType.Type ?? applied.Context.Bind(applied.Callee.ReturnType.Written),
+                applied.Context.Bind(applied.Callee.ReturnType),
             // An update yields its base's type, so a chained `with` resolves.
             BoundWith with => ResolveSubjectType(with.Base, func, ctx, locals),
             BoundMemberAccess member when ResolveSubjectType(member.Object, func, ctx, locals) is { } objectType =>
@@ -835,7 +838,7 @@ public static class TaintAnalyzer
     private static BoundType? LetType(
         BoundLet let, BoundFunctionDecl func, TaintContext ctx, LocalScope locals) =>
         let.Annotation is not null
-            ? let.Annotation.Type ?? ctx.Bind(let.Annotation.Written)
+            ? ctx.Bind(let.Annotation)
             : let.Type ?? ResolveSubjectType(let.Value, func, ctx, locals);
 
     private static void BindArmPattern(
@@ -1356,7 +1359,7 @@ public static class TaintAnalyzer
                     locals.Bind(callee.Parameters[i].Name,
                         new HashSet<string> { ParamMarker(i) },
                         new HashSet<string> { ParamMarker(i) },
-                        callee.Parameters[i].Type.Type ?? ctx.Bind(callee.Parameters[i].Type.Written));
+                        ctx.Bind(callee.Parameters[i].Type));
                 CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, summary);
             }
             else
@@ -1584,7 +1587,7 @@ public static class TaintAnalyzer
         if (locals.IsBound(name))
             return locals.GetDeclaredType(name);
         var param = func.Parameters.FirstOrDefault(p => p.Name == name);
-        return param is null ? null : param.Type.Type ?? ctx.Bind(param.Type.Written);
+        return param is null ? null : ctx.Bind(param.Type);
     }
 
     private static HashSet<string> ContainmentTags(string typeName, TaintContext ctx) =>

@@ -81,10 +81,7 @@ internal sealed partial class SmtEncoder
                 aliasEnv.Bind("value", z3Const);
                 var checks = new List<BoolExpr>();
                 var aliasObligations = _exprEncoder.OverflowObligations.Count;
-                AssumeChecks(
-                    _hir.Checks(type is ScopeType.Bound { Type: var bound } ? _analysis.AliasChecksOf(bound)
-                    : _analysis.AliasChecksOf(((ScopeType.Written)type).Type)),
-                    aliasEnv, checks);
+                AssumeChecks(_hir.Checks(type.AliasChecks(_analysis)), aliasEnv, checks);
                 for (var i = aliasObligations; i < _exprEncoder.OverflowObligations.Count; i++)
                     checks.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
                 _exprEncoder.DropObligationsSince(aliasObligations);

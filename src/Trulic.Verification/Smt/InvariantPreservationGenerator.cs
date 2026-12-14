@@ -57,7 +57,7 @@ internal static class InvariantPreservationGenerator
             foreach (var arrow in fact.Arrows)
                 foreach (var check in arrow.Checks)
                 {
-                    if (TransitionRejections.ReadsAValue(check.Rejects.Syntax, hir.Facts))
+                    if (TransitionRejections.ReadsAValue(check.Rejects))
                         return null;
                     if (check.RejectionForm is { Owner: not null })
                         return check.WrittenErrorOwner;

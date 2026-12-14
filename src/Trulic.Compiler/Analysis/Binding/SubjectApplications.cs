@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
@@ -19,28 +20,33 @@ internal static class SubjectApplications
             : null;
 
     /// <summary>The capabilities of <paramref name="underTest"/> that an application of it in
-    /// <paramref name="assertion"/> leaves unwritten.</summary>
-    internal static IEnumerable<string> CapabilitiesLeftOut(VerifyAssertion assertion, FunctionDecl underTest) =>
-        ExpressionRootEnumerator.RootsOf(assertion)
-            .SelectMany(root => WrittenCounts(root.Node, underTest))
+    /// <paramref name="row"/> leaves unwritten.</summary>
+    internal static IEnumerable<string> CapabilitiesLeftOut(BoundVerifyRow row, BoundFunctionDecl underTest) =>
+        WrittenCounts(row, underTest)
             .SelectMany(written => LeftOut(underTest, written));
 
-    private static IEnumerable<int> WrittenCounts(AstNode node, FunctionDecl underTest)
+    private static IEnumerable<int> WrittenCounts(BoundNode node, BoundFunctionDecl underTest)
     {
-        if (AppliedFunction(node, underTest) is not null)
-            yield return node is CallExpr applied ? applied.Arguments.Count : 0;
-        var children = node is CallExpr { Target: ItExpr } application ? application.Arguments : AstWalk.EvaluatedChildren(node);
-        foreach (var child in children)
+        if (node is BoundCall call && HirBinder.Unwrap(call.Callee) is BoundIt)
+        {
+            yield return call.Arguments.Length;
+            foreach (var arg in call.Arguments)
+                foreach (var written in WrittenCounts(arg, underTest))
+                    yield return written;
+            yield break;
+        }
+        if (node is BoundIt && underTest.Parameters.Length == 0)
+            yield return 0;
+        foreach (var child in HirWalk.EvaluatedChildren(node))
             foreach (var written in WrittenCounts(child, underTest))
                 yield return written;
     }
 
-    private static IEnumerable<string> LeftOut(FunctionDecl underTest, int written)
+    private static IEnumerable<string> LeftOut(BoundFunctionDecl underTest, int written)
     {
         if (underTest.Kind != FunctionKind.Contextual)
             yield break;
-        for (var i = written; HirTyping.PositionalRowSlot(underTest, i) is (_, var name, var kind); i++)
-            if (kind == RowSlotKind.Capability)
-                yield return name;
+        for (var i = Math.Max(0, written - underTest.Parameters.Length); i < underTest.Capabilities.Length; i++)
+            yield return underTest.Capabilities[i];
     }
 }

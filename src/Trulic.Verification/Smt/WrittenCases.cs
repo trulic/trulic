@@ -43,9 +43,9 @@ internal static class WrittenCases
                     : variantsOf(met)?.Any(v => string.Equals(v.Name, written.Variant, StringComparison.Ordinal)) == true)
                 => (met, written.Variant),
             BoundRecordPattern { Head.Type.Identity: BoundTypeIdentity.Case declared } => (declared.UnionName, declared.CaseName),
-            BoundRecordPattern { Head: not null } typeCase
+            BoundRecordPattern { Head: { } head } typeCase
                 when UnionName(typeCase.Slot, hir) is { } slotUnion
-                && MatchArmSubsumption.VariantName(pattern.Syntax) is { } caseName
+                && head.CaseName is { Length: > 0 } caseName
                 && variantsOf(slotUnion)?.Any(v => string.Equals(v.Name, caseName, StringComparison.Ordinal)) == true
                 => (slotUnion, caseName),
             _ => null,

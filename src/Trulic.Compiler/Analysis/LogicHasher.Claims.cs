@@ -93,8 +93,8 @@ public static partial class LogicHasher
         {
             case BoundTypeRef type:
                 AddDeclaredType(type.Type, references);
-                if (!type.Synthesized && type.Syntax is TypeRef written)
-                    AddDeclaredType(analysis.BindType(written), references);
+                if (!type.Synthesized)
+                    AddDeclaredType(type.Bind(analysis), references);
                 break;
             case BoundForallBinding binding:
                 AddDeclaredType(binding.Type, references);
@@ -161,7 +161,7 @@ public static partial class LogicHasher
         void AddRejectionOwner(BoundExpr rejection)
         {
             if (!rejection.Synthesized
-                && RejectionForms.Resolve(rejection.Syntax) is { Owner: not null } form
+                && RejectionForms.Resolve(rejection) is { Owner: not null } form
                 && RejectionForms.WrittenOwner(form, RejectionScope.For(analysis.Module, analysis.BuiltOver)) is { DeclaringModule: { } module } domain)
             {
                 references.Add(module + "." + domain.Name);

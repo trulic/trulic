@@ -811,8 +811,10 @@ internal static class OperatorAnalyzer
                     foreach (var rejects in function.Rejects) yield return rejects;
                     foreach (var forall in function.Forall)
                         foreach (var binding in forall.Bindings)
-                            if (binding.Written.Type is { } writtenType)
-                                yield return new BoundTypeRef(writtenType, binding.Type ?? hir.Analysis.BindType(writtenType));
+                            if (binding.WrittenType is { } writtenType)
+                                yield return writtenType.Type is not null
+                                    ? writtenType
+                                    : writtenType with { Type = hir.BindWritten(writtenType) };
                     break;
             }
         }

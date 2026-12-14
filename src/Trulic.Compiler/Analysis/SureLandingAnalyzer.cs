@@ -22,7 +22,7 @@ internal static class SureLandingAnalyzer
         var analysis = hir.Analysis;
         judge ??= CoreJudge.For(analysis);
         var diagnostics = new List<Diagnostic>();
-        var judged = new HashSet<AstNode>(CoreInterpreter.ReferenceComparer<AstNode>.Instance);
+        var judged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rebuiltJudged = new HashSet<BoundNode>(SameSyntax.Instance);
         foreach (var (root, aliases) in EmittedRoots(hir))
             Walk(root, inComparison: false, aliases);
@@ -40,37 +40,38 @@ internal static class SureLandingAnalyzer
                     foreach (var arrow in ArrowsAndClauses(entry))
                         foreach (var rebuilt in LandingSites.RebuiltByArrow(
                                      arrow.Updates.Select(update => (FieldAssignment)update.Syntax), fieldDecls, analysis))
-                            JudgeRebuilt(rebuilt, $"`{Excerpt(rebuilt.Value)}`, which `{entry.Name}`'s `with {{ … }}` rebuilds,");
+                            JudgeRebuilt(rebuilt, value => $"`{Excerpt(value)}`, which `{entry.Name}`'s `with {{ … }}` rebuilds,");
             }
             if (declaration.Checked is not { Checks.Count: > 0 } record)
                 return;
             var type = CoreJudge.TypeOf(declaration, hir);
             foreach (var example in declaration.Examples)
-                JudgeFields(example.Syntax, example.Location, example.Fields, record, type, $"example `{example.Name}`");
+                JudgeFields(example, example.Location, example.Fields, record, type, $"example `{example.Name}`");
             if (declaration.Transitions is not { } block)
                 return;
             if (block.InitRecord is { IsDefaultOrEmpty: false } seed)
-                JudgeFields(seed[0].Syntax, seed[0].Location, seed, record, type, "the `init { … }` seed");
+                JudgeFields(seed[0], seed[0].Location, seed, record, type, "the `init { … }` seed");
             foreach (var entry in block.Entries.Concat(block.Handles.SelectMany(group => group.Facts)))
                 foreach (var arrow in ArrowsAndClauses(entry))
                     if (arrow.Updates.Length > 0)
-                        JudgeFields(arrow.Updates[0].Syntax, arrow.Updates[0].Location, arrow.Updates, record, type,
+                        JudgeFields(arrow.Updates[0], arrow.Updates[0].Location, arrow.Updates, record, type,
                             $"`{entry.Name}`'s `with {{ … }}`");
         }
 
-        void JudgeRebuilt(LandingSites.Rebuilt rebuilt, string what)
+        void JudgeRebuilt(LandingSites.Rebuilt rebuilt, Func<BoundExpr, string> what)
         {
             var declaring = hir.Declaring(rebuilt.Declaring);
             if (declaring.Node(rebuilt.Record.Declaration) is not BoundRecordDecl recordDecl)
                 return;
+            var boundRebuilt = hir.Bind(rebuilt.Value);
             JudgeFields(
-                rebuilt.Value, rebuilt.Value.Location,
+                boundRebuilt, boundRebuilt.Location,
                 BoundFieldInits(rebuilt.Value.Assignments.OfType<FieldAssignment>().ToList(), hir),
-                rebuilt.Record, CoreJudge.TypeOf(recordDecl, declaring), what);
+                rebuilt.Record, CoreJudge.TypeOf(recordDecl, declaring), what(boundRebuilt));
         }
 
         void JudgeFields(
-            AstNode key, SourceLocation at, IReadOnlyList<BoundFieldInit> fields, CheckedType record, BoundType type, string what)
+            BoundNode key, SourceLocation at, IReadOnlyList<BoundFieldInit> fields, CheckedType record, BoundType type, string what)
         {
             if (record.Checks.Count == 0 || judged.Contains(key))
                 return;
@@ -115,17 +116,17 @@ internal static class SureLandingAnalyzer
             {
                 case BoundRecord construct when construct.Type is { } built
                     && RecordLandingOf(built, analysis) is { Checks.Count: > 0 } landing:
-                    JudgeFields(construct.Syntax, construct.Location, construct.Fields, landing, built, $"`{Excerpt(construct)}`");
+                    JudgeFields(construct, construct.Location, construct.Fields, landing, built, $"`{Excerpt(construct)}`");
                     break;
                 case BoundWith with when HirBinder.Unwrap(with.Base).Type is { } copied
                     && RecordLandingOf(copied, analysis) is { Checks.Count: > 0 } landing:
-                    JudgeFields(with.Syntax, with.Location, FieldInitsOf(with), landing, copied, $"`{Excerpt(with)}`");
+                    JudgeFields(with, with.Location, FieldInitsOf(with), landing, copied, $"`{Excerpt(with)}`");
                     break;
             }
             if (inner is BoundWith rebuilding && rebuiltJudged.Add(rebuilding))
             {
                 foreach (var rebuilt in LandingSites.RebuiltAt(rebuilding.Syntax, analysis))
-                    JudgeRebuilt(rebuilt, $"`{Excerpt(rebuilt.Value)}`");
+                    JudgeRebuilt(rebuilt, value => $"`{Excerpt(value)}`");
             }
             var elements = !handled
                 && (inner is BoundBinary { Operator: "==" or "!=" } || (inComparison && TakesTheOtherSide(inner)));
@@ -154,9 +155,9 @@ internal static class SureLandingAnalyzer
                 return;
             foreach (var leaf in Leaves(landed))
             {
-                if (judged.Contains(leaf.Syntax) || judge.Alias(boundAlias, leaf, hir, declaringBound) is not { Failed: { } failed } judgement)
+                if (judged.Contains(leaf) || judge.Alias(boundAlias, leaf, hir, declaringBound) is not { Failed: { } failed } judgement)
                     continue;
-                judged.Add(leaf.Syntax);
+                judged.Add(leaf);
                 diagnostics.Add(Failure(leaf, judgement.Constant, failed));
             }
         }
@@ -418,7 +419,7 @@ internal static class SureLandingAnalyzer
     internal static string? AcceptedConstant(BoundTypeAliasDecl alias, ModuleAnalysis analysis)
     {
         var judge = CoreJudge.For(analysis);
-        var baseType = analysis.BaseTypeName(alias.Base.Written);
+        var baseType = alias.Base.BaseTypeName(analysis);
         var numbers = new List<string>();
         var texts = new List<string>();
         foreach (var check in alias.Checks)
@@ -476,7 +477,7 @@ internal static class SureLandingAnalyzer
 
     private static Diagnostic Failure(BoundExpr value, object? constant, CoreFailedCheck failed)
     {
-        var rejection = RejectionForms.Spelling(failed.Check.Written, failed.Owner);
+        var rejection = failed.Check.SpellingFor(failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
@@ -492,7 +493,7 @@ internal static class SureLandingAnalyzer
 
     private static Diagnostic RecordFailure(SourceLocation at, string what, CoreFailedCheck failed)
     {
-        var rejection = RejectionForms.Spelling(failed.Check.Written, failed.Owner);
+        var rejection = failed.Check.SpellingFor(failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
@@ -507,8 +508,6 @@ internal static class SureLandingAnalyzer
     }
 
     private static string Excerpt(BoundExpr node) => ExcerptText(node.Spelling);
-
-    private static string Excerpt(AstNode node) => ExcerptText(TrulicExpressionFormatter.Format(node));
 
     private static string ExcerptText(string formatted)
     {

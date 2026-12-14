@@ -171,7 +171,7 @@ internal sealed partial class ExpressionEmitSession
         {
             if (channels.IsEmpty || rejects.ContainsKey(name))
                 return;
-            var typeName = channels.Entries[0].Written.Name;
+            var typeName = channels.Entries[0].Spelling;
             rejects[name] = new ErrorChannel(typeName, domains.DomainOf(typeName)?.DeclaringModule, channels);
         }
 

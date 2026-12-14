@@ -130,8 +130,7 @@ public static class LetMatchRejectionRewriter
         foreach (var func in hir.DeclarationsOf<BoundFunctionDecl>())
         {
             if (func.Body is null) continue;
-            var uses = new Dictionary<LetStatement, int>(
-                RejectionSites.ReferenceComparer<LetStatement>.Instance);
+            var uses = new Dictionary<SourceLocation, int>();
             CountLetReads(func.Body, uses);
 
             CollectBlockEdits(func.Body, hir, tree, uses,
@@ -146,7 +145,7 @@ public static class LetMatchRejectionRewriter
             : new RewriteResult(TextChange.Apply(source, edits), applied);
     }
 
-    private static void CountLetReads(BoundNode root, Dictionary<LetStatement, int> uses)
+    private static void CountLetReads(BoundNode root, Dictionary<SourceLocation, int> uses)
     {
         foreach (var node in HirWalk.DescendantsAndSelf(root))
         {
@@ -157,7 +156,10 @@ public static class LetMatchRejectionRewriter
                 _ => null,
             };
             if (local is not null)
-                uses[local.Declaration] = uses.TryGetValue(local.Declaration, out var count) ? count + 1 : 1;
+            {
+                var loc = local.Declaration.Location;
+                uses[loc] = uses.TryGetValue(loc, out var count) ? count + 1 : 1;
+            }
         }
     }
 
@@ -165,7 +167,7 @@ public static class LetMatchRejectionRewriter
         BoundBlock body,
         BoundModule hir,
         SyntaxTree tree,
-        Dictionary<LetStatement, int> uses,
+        Dictionary<SourceLocation, int> uses,
         HashSet<SourceLocation> flaggedArmLocations,
         SymbolTable symbols,
         Dictionary<string, FunctionDecl> functions,
@@ -186,14 +188,14 @@ public static class LetMatchRejectionRewriter
                 if (current is not BoundLet { Annotation: null } letStmt
                     || HirBinder.Unwrap(letStmt.Value) is not BoundCall)
                     continue;
-                if (!uses.TryGetValue(letStmt.Written, out var useCount) || useCount != 1)
+                if (!uses.TryGetValue(letStmt.Location, out var useCount) || useCount != 1)
                     continue;
                 if (TopMatchOf(next) is not { } match
                     || HirBinder.Unwrap(match.Subject) is not BoundLocalReference { Symbol: BoundLocalSymbol subjectLocal } subjectRef)
                     continue;
                 if (match.Handled is not null)
                     continue;
-                if (!ReferenceEquals(subjectLocal.Declaration, letStmt.Written))
+                if (subjectLocal.Declaration.Location != letStmt.Location)
                     continue;
                 if (hir.ScopeAt(match) is not { } boundScope)
                     continue;
@@ -201,11 +203,11 @@ public static class LetMatchRejectionRewriter
                 foreach (var entry in boundScope.TypeSpellings)
                     scope[entry.Key] = entry.Value;
                 var origin = ForeignVariantPatternAnalyzer.LetRejectionOriginOf(
-                    subjectRef.Syntax, scope, symbols, functions, conversions, analysis);
-                if (origin is null || !ReferenceEquals(origin.Binding, letStmt.Written) || !origin.HasHandlingForm)
+                    subjectRef, scope, symbols, functions, conversions, analysis);
+                if (origin is null || origin.Binding.Location != letStmt.Location || !origin.HasHandlingForm)
                     continue;
                 if (!match.Arms.Any(arm =>
-                        origin.MatchesPattern(arm.Pattern.Syntax, analysis)
+                        origin.MatchesPattern(arm.Pattern, analysis)
                         && (flaggedArmLocations.Contains(arm.Pattern.Location)
                             || flaggedArmLocations.Contains(arm.Pattern.Case.Location))))
                     continue;

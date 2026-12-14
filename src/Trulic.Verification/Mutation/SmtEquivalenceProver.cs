@@ -302,8 +302,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static bool SameText(BoundExpr a, BoundExpr b) =>
         string.Equals(a.Spelling, b.Spelling, StringComparison.Ordinal);
 
-    private static ScopeType ScopeTypeOf(BoundTypeRef type) =>
-        type.Type is { } bound ? ScopeType.Of(bound) : ScopeType.Of(type.Written);
+    private static ScopeType ScopeTypeOf(BoundTypeRef type) => ScopeType.Of(type);
 
     private static BoundFunctionDecl Predicate(BoundFunctionDecl owner, string name, BoundExpr condition)
     {

@@ -3,7 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
-using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
 
@@ -35,14 +35,16 @@ internal static class DocRowDisclosure
     /// argument holds replaced.</summary>
     public static DisclosedRow Disclose(
         BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result, bool transitionRows,
-        BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
+        BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields,
+        AstSyntaxMap? syntaxMap = null)
     {
+        var map = syntaxMap ?? hir.Syntax.SyntaxTree?.AstMap;
         var taggedRedacted = fields.CollectRedacted(row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
         var shownRedacted = AddShownRedactions(row, taggedRedacted, redacted, result);
         DisclosedValue Disclosed(BoundExpr display, BoundExpr bound) =>
-            new(shownRedacted is not null && shownRedacted.Contains(display.Syntax)
+            new(shownRedacted is not null && (shownRedacted.Contains(display.Syntax) || shownRedacted.Contains(HirBinder.Unwrap(display).Syntax))
                 ? null
-                : TrulicExpressionFormatter.Format(display.Syntax, shownRedacted), bound);
+                : DocBoundSpelling.Format(display, shownRedacted, map), bound);
         DisclosedValue DisclosedExpr(BoundExpr bound) => Disclosed(bound, bound);
 
         var inputs = row.Inputs.Select(input => HirBinder.Unwrap(input.Value) switch
@@ -61,14 +63,14 @@ internal static class DocRowDisclosure
             && row.Inputs.Length == 1
             && row.CalledTransition is { } entryName
             && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall { Arguments.Length: > 0 } call
-                ? (entryName, TrulicExpressionFormatter.Format(call.Arguments[0].Syntax, taggedRedacted))
+                ? (entryName, DocBoundSpelling.Format(call.Arguments[0], taggedRedacted, map))
                 : null;
         return new DisclosedRow(
             inputs,
-            from is null ? null : TrulicExpressionFormatter.Format(from.Syntax, taggedRedacted),
+            from is null ? null : DocBoundSpelling.Format(from, taggedRedacted, map),
             bound.Equality is { } equality ? DisclosedExpr(equality) : null,
-            bound.Emits is { } emits ? emits.Select(v => TrulicExpressionFormatter.Format(v.Syntax, shownRedacted)).ToList() : null,
-            bound.TaggedWith is { } tagged ? tagged.Select(t => TrulicExpressionFormatter.FormatTag(t.Written, shownRedacted)).ToList() : null,
+            bound.Emits is { } emits ? emits.Select(v => DocBoundSpelling.Format(v, shownRedacted, map)).ToList() : null,
+            bound.TaggedWith is { } tagged ? tagged.Select(t => DocBoundSpelling.FormatTag(t, shownRedacted, map)).ToList() : null,
             bound.PatternItems is { } items
                 ? items.Select(item => item switch
                 {

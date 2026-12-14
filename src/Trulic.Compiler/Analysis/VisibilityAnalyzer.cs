@@ -82,17 +82,16 @@ internal static class VisibilityAnalyzer
         foreach (var reference in RejectionOwners(hir))
             if (reference.Domain is { DeclaringModule: { } owner } domain)
                 Refuse(reference.Location, owner, domain.Name);
-        foreach (var function in hir.Declarations.OfType<BoundFunctionDecl>())
+        foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
         {
-            var written = function.Written;
-            var judged = RejectionHeads.UnclosedHeads(written, analysis)
-                .Select(h => (h.Head, Judged: (HeadJudgment?)RejectionHeads.JudgeUnclosed(h.Form, analysis.RejectionScope)));
-            if (ExternContracts.GetEffectiveRejects(written) is null && written.Body is not null)
-                judged = judged.Concat(RejectionSites.FindRejectStatements(written.Body)
-                    .Select(r => (Head: r.Error, analysis.ClauseFreeReject(r.Error).Judged)));
-            foreach (var (head, verdict) in judged)
+            var judged = RejectionHeads.UnclosedHeads(function, analysis)
+                .Select(h => (Location: TypeChecker.BareVariantNameLocation(h.Head), Judged: (HeadJudgment?)RejectionHeads.JudgeUnclosed(h.Form, analysis.RejectionScope)));
+            if (function.EffectiveRejects is null && function.Body is { } body)
+                judged = judged.Concat(HirWalk.DescendantsAndSelf(body).OfType<BoundReject>()
+                    .Select(r => (Location: TypeChecker.BareVariantNameLocation(r.Error), RejectionHeads.ReadClauseFreeReject(r.Error, analysis).Judged)));
+            foreach (var (location, verdict) in judged)
                 if (verdict is { Verdict: HeadVerdict.Resolved, Kind.Group: { DeclaringModule: { } owner } group })
-                    Refuse(TypeChecker.BareVariantNameLocation(head), owner, group.Name);
+                    Refuse(location, owner, group.Name);
         }
         return [.. found.Values.OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)];
     }
@@ -205,18 +204,20 @@ internal static class VisibilityAnalyzer
     private static IEnumerable<RejectionReference> RejectionOwners(BoundModule hir)
     {
         var analysis = hir.Analysis;
-        var module = hir.Syntax;
-        var scope = RejectionScope.For(module, analysis.VisibleModules.ToList());
+        var scope = analysis.RejectionScope;
         foreach (var declaration in hir.Declarations)
         {
             if (declaration is BoundFunctionDecl function)
-                foreach (var channel in RejectionChannels.Of(function.Written, scope.Domains).Entries)
+                foreach (var channel in function.ChannelsIn(scope.Domains).Entries)
                     yield return new(declaration, channel.Written.Location, "rejects clause", channel.Group);
-            var checkedType = declaration.Syntax is TypeAliasDecl alias ? CheckedType.Of(alias) : CheckedType.OfRecord(declaration.Syntax);
-            if (checkedType is not null)
-                foreach (var check in checkedType.Checks)
-                    yield return new(declaration, check.RejectsExpr.Location, "check rejection",
-                        AliasRejectionKinds.KindOf(check, module.Name, checkedType, scope)?.Group);
+            if (declaration is BoundTypeAliasDecl alias)
+                foreach (var check in alias.Checks)
+                    yield return new(declaration, check.Rejects.Location, "check rejection",
+                        AliasRejectionKinds.KindOf(check, hir.Name, alias, scope)?.Group);
+            else if (declaration is BoundRecordDecl record && record.Checks.Length > 0)
+                foreach (var check in record.Checks)
+                    yield return new(declaration, check.Rejects.Location, "check rejection",
+                        AliasRejectionKinds.KindOf(check, hir.Name, record, scope)?.Group);
             var block = declaration switch
             {
                 BoundRecordDecl record => record.Transitions,

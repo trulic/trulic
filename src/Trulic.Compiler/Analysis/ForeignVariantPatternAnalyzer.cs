@@ -164,7 +164,7 @@ public static class ForeignVariantPatternAnalyzer
                     Sources(arrow);
             foreach (var group in transitions.Handles)
             {
-                var events = (group.Union.Type ?? analysis.BindType(group.Union.Written)) is { } bound
+                var events = (group.Union.Type ?? group.Union.Bind(analysis)) is { } bound
                     ? analysis.VariantDomainOf(bound, injectionScope)
                     : null;
                 foreach (var fact in group.Facts)
@@ -431,7 +431,7 @@ public static class ForeignVariantPatternAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ForeignUnionVariantPattern,
                 $"Pattern '{string.Join(".", parts)}' names a rejection that this match does not handle. "
-                + (cause?.For(pattern.Syntax, analysis) is { } why ? $"The arm can never match. {why}" : "The arm can never match."),
+                + (cause?.For(pattern, analysis) is { } why ? $"The arm can never match. {why}" : "The arm can never match."),
                 DiagnosticSeverity.Error, cased.Location));
     }
 
@@ -572,7 +572,7 @@ public static class ForeignVariantPatternAnalyzer
 
         foreach (var at in positions)
         {
-            var atTopLevel = ReferenceEquals(at.Node.Syntax, pattern.Syntax);
+            var atTopLevel = SameSyntax.Instance.Equals(at.Node, pattern);
             var slot = new Slot(
                 at.Node,
                 atTopLevel ? subject
@@ -654,7 +654,7 @@ public static class ForeignVariantPatternAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.QualifiedPatternOverNonUnion,
                 $"Pattern '{text}' is not a variant of {position}, {subjectType} has no variants. "
-                + (cause?.For(slot.Node.Syntax, analysis) is { } why
+                + (cause?.For(slot.Node, analysis) is { } why
                     ? why
                     : $"A pattern over {over} is {remedy}; compare with a value in an `if` instead."),
                 DiagnosticSeverity.Error,
@@ -889,22 +889,23 @@ public static class ForeignVariantPatternAnalyzer
     {
         public bool HasHandlingForm => NoHandlingReason is null;
 
-        public bool MatchesPattern(AstNode pattern, ModuleAnalysis analysis) =>
+        public bool MatchesPattern(BoundPattern pattern, ModuleAnalysis analysis) =>
             PatternNamesOwner(pattern, Owners, analysis);
     }
 
     internal static LetRejectionOrigin? LetRejectionOriginOf(
-        AstNode subject,
+        BoundExpr subject,
         IReadOnlyDictionary<string, string> scope,
         SymbolTable symbols,
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
         ModuleAnalysis analysis)
     {
-        if (subject is not IdentifierExpr)
+        var unwrapped = HirBinder.Unwrap(subject);
+        if (unwrapped.WrittenName is null || unwrapped.Synthesized)
             return null;
         LetStatement? binding = null;
-        var current = subject;
+        var current = unwrapped.Syntax;
         var visited = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
         while (current is IdentifierExpr && visited.Add(current) && analysis.Facts.LetReadBy(current) is { } letStmt)
         {
@@ -952,27 +953,49 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static bool PatternNamesOwner(
-        AstNode pattern, IReadOnlyList<VariantDomain> owners, ModuleAnalysis analysis)
+        BoundNode node, IReadOnlyList<VariantDomain> owners, ModuleAnalysis analysis)
     {
-        pattern = HirReader.CaseOf(pattern);
-        if (MatchArmSubsumption.VariantName(pattern) is not { } member)
-            return false;
-        var head = pattern is CallExpr call ? call.Target : pattern;
-        BoundType? owner;
-        switch (head)
+        if (node is BoundPattern bp)
+            node = bp.Case;
+        string? member = node switch
         {
-            case QualifiedIdentifierExpr qualified:
-                owner = analysis.Facts.SymbolOf(qualified) is Symbol.Variant variant
-                    ? variant.Owner
-                    : analysis.BindPatternQualifier(qualified);
-                break;
-            case ConstructExpr { Bare: false } construct when construct.Type.Name.LastIndexOf('.') is var dot and > 0:
-                owner = analysis.ConstructType(
-                    new TypeRef(construct.Type.Name[..dot], [], construct.Type.Location));
-                break;
-            default:
+            BoundVariantPattern vp => VariantNameOf(vp),
+            BoundEnumPattern ep => ep.Member.Length > 0 ? ep.Member : null,
+            BoundRecordPattern rp => rp.WrittenTypeName.Length > 0
+                ? rp.WrittenTypeName.Substring(rp.WrittenTypeName.LastIndexOf('.') + 1)
+                : null,
+            BoundPath { Parts.Length: >= 1 } p => p.Parts[p.Parts.Length - 1],
+            _ => null,
+        };
+        if (member is null || member.Length == 0)
+            return false;
+
+        BoundType? owner;
+        if (node is BoundVariantPattern { Head: { } callHead })
+        {
+            var headExpr = HirBinder.Unwrap(callHead);
+            if (headExpr.WrittenPath is null)
                 return owners.Any(o => o.Declares(member));
+            owner = BoundModule.SymbolOf(headExpr) is BoundVariantSymbol variant
+                ? variant.Owner
+                : analysis.BindPatternQualifier(headExpr.Syntax);
         }
+        else if (node is BoundVariantPattern or BoundEnumPattern or BoundPath && node.WrittenPath is not null)
+        {
+            owner = BoundModule.SymbolOf(node) is BoundVariantSymbol variant
+                ? variant.Owner
+                : analysis.BindPatternQualifier(node.Syntax);
+        }
+        else if (node is BoundRecordPattern { Head: { } recordHead } && recordHead.Head.LastIndexOf('.') is var dot and > 0)
+        {
+            owner = analysis.ConstructType(
+                new TypeRef(recordHead.Head[..dot], [], recordHead.Location));
+        }
+        else
+        {
+            return owners.Any(o => o.Declares(member));
+        }
+
         if (owner is null)
             return false;
         if (analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is { } domain
@@ -997,7 +1020,7 @@ public static class ForeignVariantPatternAnalyzer
         {
             var unwrapped = HirBinder.Unwrap(subject);
             if (unwrapped is BoundReference { WrittenName: { } subjectName }
-                && LetRejectionOriginOf(unwrapped.Syntax, scope, symbols, functions, conversions, analysis) is { } origin)
+                && LetRejectionOriginOf(unwrapped, scope, symbols, functions, conversions, analysis) is { } origin)
             {
                 var propagated =
                     $"The rejection of {origin.CalleeDescription} already propagated at `let {origin.Binding.Name}` "
@@ -1022,7 +1045,7 @@ public static class ForeignVariantPatternAnalyzer
                 RejectionChannels.Of(callee, calleeScope).Groups);
         }
 
-        public string? For(AstNode pattern, ModuleAnalysis analysis) =>
+        public string? For(BoundNode pattern, ModuleAnalysis analysis) =>
             PatternNamesOwner(pattern, Owners, analysis) ? Text : null;
     }
 
@@ -1179,7 +1202,7 @@ public static class ForeignVariantPatternAnalyzer
                 DiagnosticCodes.ForeignUnionVariantPattern,
                 $"Pattern '{named.Name}' is a variant of {string.Join(" or ", owners.Select(o => $"'{o}'"))}, "
                 + $"and {subjectText}, which declares no variants. The {siteNoun} can never match"
-                + (cause?.For(matched.Syntax, analysis) is { } why
+                + (cause?.For(matched, analysis) is { } why
                     ? $". {why}"
                     : $"; write `_`, a literal, a comparison, or a lowercase name such as `{binding}` to bind the value."),
                 DiagnosticSeverity.Error,
@@ -1252,7 +1275,7 @@ public static class ForeignVariantPatternAnalyzer
                 DiagnosticCodes.ForeignUnionVariantPattern,
                 $"Pattern '{variant}' is a variant of {ownerText}, not of '{verdict.SubjectLabel}' — the declared " +
                 $"union of {subjectText}. " +
-                (cause?.For(pattern.Syntax, analysis) is { } why
+                (cause?.For(pattern, analysis) is { } why
                     ? $"The {siteNoun} can never match. {why}"
                     : subjectUnion.Declares(variant) && analysis.ModuleAliasRemedy(pattern.Syntax, subjectUnion.Name, variant) is { } alias
                         ? $"The {siteNoun} can never match. {alias}."

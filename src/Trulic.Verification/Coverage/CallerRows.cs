@@ -278,7 +278,9 @@ public static class CallerRows
         }
         return unwrapped.Synthesized
             ? AstShape.Format(unwrapped)
-            : TrulicExpressionFormatter.Format(unwrapped.Syntax, redacted);
+            : redacted is { Count: > 0 }
+                ? DocBoundSpelling.Format(unwrapped, redacted, map)
+                : unwrapped.Spelling;
     }
 
     private static int IndexOf(IReadOnlyList<CallRecord> calls, CallRecord call)

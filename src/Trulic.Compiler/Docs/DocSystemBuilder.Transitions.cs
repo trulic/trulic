@@ -59,7 +59,7 @@ public static partial class DocSystemBuilder
                 FactMembers(scope.Context, group, factStates, $"{anchorBase}/handles/{group.Union.Head}", target, run.Claims?.UncertifiedArrows, entered)))],
             transitions.InitRecord?.Select(PathValue).ToList(),
             transitions.WholeRecord,
-            transitions.WholeRecord ? RecordCommands(scope.Context, transitions, anchorBase) : [],
+            transitions.WholeRecord ? RecordCommands(scope, transitions, anchorBase) : [],
             transitions.CapabilitiesInForce.ToList(),
             Edges(scope.Context, drawn, transitions, states, anchorBase, entered),
             [.. shown.Entries
@@ -219,7 +219,7 @@ public static partial class DocSystemBuilder
         return $"{source} => {target}{guard}";
     }
 
-    private static List<DocCommand> RecordCommands(Context context, BoundTransitions transitions, string anchorBase) =>
+    private static List<DocCommand> RecordCommands(ModuleScope scope, BoundTransitions transitions, string anchorBase) =>
         [.. transitions.Entries.Select(entry =>
         {
             var anchor = $"{anchorBase}/commands/{transitions.OverloadName(entry)}";
@@ -236,7 +236,7 @@ public static partial class DocSystemBuilder
                     [.. arrow.Updates.Select(PathValue)],
                     arrow.Guard?.Spelling,
                     arrow.Rationale,
-                    Checks(context, arrow.Checks, $"{anchor}/{index}", aliasName: null),
+                    Checks(scope.Context, arrow.Checks, $"{anchor}/{index}", aliasName: null),
                     arrow.Fulfills.ToList(),
                     ArrowText(arrow, null)));
             }
@@ -244,9 +244,9 @@ public static partial class DocSystemBuilder
                 entry.Name,
                 Docs(entry.Doc),
                 entry.Rationale,
-                [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(context, p.Tags)))],
+                [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))],
                 arrows,
-                entry.OtherwiseRejects is { } otherwise ? DocRejections.Text(otherwise, context.RejectionErrors) : null);
+                entry.OtherwiseRejects is { } otherwise ? DocRejections.Text(otherwise, scope.Context.RejectionErrors) : null);
         })];
 
     private static List<DocTransitionRationale> Rationale(BoundTransitions shown, TransitionTargets.EnteredCases entered)

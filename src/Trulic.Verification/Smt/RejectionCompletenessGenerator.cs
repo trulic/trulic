@@ -99,12 +99,12 @@ internal static class RejectionCompletenessGenerator
             CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
         }
 
-        var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn.Written, constructions.Channels, hir.Analysis);
+        var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, hir.Analysis);
         var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(() =>
         {
             var skippedCalls = RejectionSites.NewCallSiteSet();
             skippedCalls.UnionWith(skippedRoots.SelectMany(root => RejectionSites.FindCallSites(root.Syntax, hir.Analysis)).Select(site => site.Call));
-            return ContractValidator.HandedOnRejections(fn.Written, hir.Analysis, conversions.Value, skippedCalls);
+            return ContractValidator.HandedOnRejections(fn, hir.Analysis, conversions.Value, skippedCalls);
         });
 
         var target = $"{hir.Name}.{fn.Name}";
