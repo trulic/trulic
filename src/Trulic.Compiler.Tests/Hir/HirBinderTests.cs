@@ -1019,7 +1019,7 @@ public sealed class HirBinderTests
         """;
 
     [Fact]
-    public void ADecoratingBlock_HoldsEachTransitionItTakesOver_WrittenOrFolded()
+    public void ADecoratingBlock_HoldsEachTransitionItTakesOver()
     {
         static string Show(BoundTransitions block) => string.Join(" | ", block.Lent.Select(lent =>
             $"{lent.Name}({string.Join(", ", lent.Parameters.Select(p => $"{p.Name}: {p.Type?.Name.Format()}{(p.Own is null ? "" : " own")}"))})"
@@ -1028,12 +1028,10 @@ public sealed class HirBinderTests
 
         var parsed = TrulicParser.Parse(Lending);
         var written = Declaration<BoundShapeDecl>(HirBinder.Bind([parsed]).Single(), "Desk").Transitions!;
-        var folded = Declaration<BoundShapeDecl>(HirBinder.Bind(TransitionDecoration.Expand([parsed])).Single(), "Desk").Transitions!;
 
         const string expected = "Go(force: Boolean) lends 1 checks 0 moves True | Go() lends 0 checks 0 moves True"
             + " | Shut(note: String own) lends 0 checks 1 moves True ; starts Open";
         Assert.Equal(expected, Show(written));
-        Assert.Equal(expected, Show(folded));
         Assert.Empty(Declaration<BoundUnionDecl>(HirBinder.Bind([parsed]).Single(), "Gate").Transitions!.Lent);
     }
 
@@ -1066,11 +1064,11 @@ public sealed class HirBinderTests
             ("Hir.Lending.Desk.Go_1", "Hir.Lending.Desk"),
             ("Hir.Lending.Desk.Shut", "Hir.Lending.Desk"),
         ];
-        var folded = TransitionDecoration.Expand(modules);
+        var bound = HirBinder.Bind(modules);
 
         Assert.Equal(expected, TransitionOwners.Targets(modules));
-        Assert.Equal(expected, TransitionOwners.Targets(folded));
-        Assert.Equal(expected, folded.SelectMany(TransitionOwners.Of).Select(owner => (owner.Target, owner.Host)));
+        Assert.Equal(expected, TransitionOwners.Targets(bound));
+        Assert.Equal(expected, bound.SelectMany(BoundTransitionOwner.Of).Select(owner => (owner.Target, owner.Host)));
     }
 
     [Fact]

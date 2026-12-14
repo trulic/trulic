@@ -62,19 +62,8 @@ public static class TransitionAnalyzer
             _injectionScope ??= VariantDomains.InjectionScope.Build([.. ModuleLookup!.Values]);
     }
 
-    internal static bool IsRefusedDecoration(BoundRecordDecl record, BoundTransitions transitions, BoundModule hir)
-    {
-        if (transitions.Decorating || transitions.WholeRecord || transitions.TargetField is null)
-            return false;
-        var targetField = record.Fields.FirstOrDefault(f => f.Name == transitions.TargetField);
-        if (targetField is null)
-            return false;
-        var fieldType = targetField.Type.Type
-            ?? hir.BindWritten(targetField.Type)
-            ?? hir.Analysis.BindTypeNamed(targetField.Type.Head, targetField.Type.Location);
-        return fieldType is not null
-            && hir.Analysis.DeclarationOf(fieldType) is { Declaration: UnionDecl { Transitions.Decorated: true } };
-    }
+    internal static bool IsRefusedDecoration(BoundRecordDecl record, BoundTransitions transitions, BoundModule hir) =>
+        transitions.RefusedDecoration;
 
     internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         BoundModule hir,
@@ -399,10 +388,10 @@ public static class TransitionAnalyzer
         diagnostics.AddRange(RetiredSpellings(transitions));
         diagnostics.AddRange(GeneratedMemberNames(declKind, declName, typeParams, transitions));
         diagnostics.AddRange(CommandUnionFieldNames(declKind, declName, typeParams, fields, transitions));
-        diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions.Folded));
+        diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
         diagnostics.AddRange(ClaimRowCalls(declKind, declName, transitions));
 
-        var errors = TransitionRejections.BlockErrors(transitions.Folded, analysis);
+        var errors = TransitionRejections.BlockErrors(transitions, analysis);
         if (errors.Count > 1)
         {
             diagnostics.Add(DecoratingChannel(declKind, declName, fields, transitions, analysis)
@@ -418,7 +407,7 @@ public static class TransitionAnalyzer
         diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols, analysis));
         diagnostics.AddRange(VerifyRowCalls(transitions));
 
-        foreach (var unionName in TransitionRejections.WrittenOwnerNames(transitions.Folded, analysis))
+        foreach (var unionName in TransitionRejections.WrittenOwnerNames(transitions, analysis))
         {
             var rejected = symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration;
 
@@ -470,7 +459,7 @@ public static class TransitionAnalyzer
                     DiagnosticSeverity.Error,
                     claim.Location));
             diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null, entered));
-            diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, typeParams, transitions.Folded, null, symbols, analysis));
+            diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, typeParams, transitions.Written, null, symbols, analysis));
             return diagnostics;
         }
 
@@ -607,7 +596,7 @@ public static class TransitionAnalyzer
         }
         diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, unionDecl, entered));
         diagnostics.AddRange(TransitionFacts.Diagnose(
-            declKind, declName, typeParams, transitions.Folded, TransitionFacts.StatesOf(unionDecl), symbols, analysis));
+            declKind, declName, typeParams, transitions.Written, TransitionFacts.StatesOf(unionDecl), symbols, analysis));
 
         return diagnostics;
     }
@@ -736,7 +725,7 @@ public static class TransitionAnalyzer
         {
             [stateUnion] = stateSource,
         };
-        foreach (var channel in TransitionRejections.BlockErrors(transitions.Folded, analysis).Take(1))
+        foreach (var channel in TransitionRejections.BlockErrors(transitions, analysis).Take(1))
             spelled[channel.Name] = $"the block returns rejections through '{channel.Name}'";
 
         foreach (var typeParam in typeParams)
@@ -761,7 +750,7 @@ public static class TransitionAnalyzer
     private static IEnumerable<Diagnostic> GeneratedMemberNames(
         string declKind, string declName, ImmutableArray<string> typeParams, BoundTransitions transitions)
     {
-        var generated = Lowering.TransitionSurface.EmittedBlockMembers(declName, typeParams, transitions.Folded);
+        var generated = Lowering.TransitionSurface.EmittedBlockMembers(declName, typeParams, transitions);
         if (transitions.Decorating)
         {
             foreach (var lent in transitions.Lent)

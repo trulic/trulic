@@ -58,7 +58,8 @@ internal static class TransitionSurface
 
     internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
         string declName, IReadOnlyList<string> typeParams, Hir.BoundTransitions block) =>
-        EmittedBlockMembers(declName, PlanOf(typeParams, block), block.Entries.Select(entry => entry.Name));
+        EmittedBlockMembers(declName, PlanOf(typeParams, block),
+            block.Decorating ? block.Lent.Select(lent => lent.Name) : block.Entries.Select(entry => entry.Name));
 
     internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
         string declName, IReadOnlyList<string> typeParams, TransitionsBlock block) =>

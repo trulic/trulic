@@ -248,7 +248,7 @@ public static class NumericNarrowingAnalyzer
     {
         foreach (var block in transitions.Forall)
         {
-            var (scope, _) = TransitionClaims.Scope((ForallBlock)block.Syntax, transitions.Folded, host);
+            var (scope, _) = TransitionClaims.Scope((ForallBlock)block.Syntax, transitions, host);
             if (block.Where is { } where)
                 yield return new WalkRoot(where, scope, Lowered: false);
             foreach (var root in RowRoots(block.Rows, scope, transitionRows: true, transitions.WholeRecord, lowered: false))

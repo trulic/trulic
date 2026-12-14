@@ -21,7 +21,7 @@ internal sealed partial class HirTyping
 {
     private readonly ModuleDecl _module;
     private readonly ModuleAnalysis _analysis;
-    private readonly BoundFacts _typed;
+    private BoundFacts _typed;
     private readonly Dictionary<AstNode, FunctionDecl> _bodies = new(ByReference.Instance);
     private readonly Dictionary<AstNode, string> _declaringModules = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _rootSlots = new(ByReference.Instance);
@@ -212,14 +212,14 @@ internal sealed partial class HirTyping
                     break;
                 }
                 case ShapeDecl shape:
-                    Aggregate(shape.Name, shape.Fields, shape.Checks, shape.Examples, shape.Transitions);
+                    Aggregate(shape, shape.Name, shape.Fields, shape.Checks, shape.Examples, shape.Transitions);
                     break;
                 case EntityDecl entity:
-                    Aggregate(entity.Name, entity.Fields, entity.Checks, entity.Examples, entity.Transitions);
+                    Aggregate(entity, entity.Name, entity.Fields, entity.Checks, entity.Examples, entity.Transitions);
                     break;
                 case UnionDecl { Transitions: { } unionTransitions } union:
                     // A union's own block (#744): the state is the union value.
-                    Aggregate(union.Name, [], [], [], unionTransitions, union.TypeParams);
+                    Aggregate(union, union.Name, [], [], [], unionTransitions, union.TypeParams);
                     break;
             }
         }
@@ -443,7 +443,7 @@ internal sealed partial class HirTyping
     }
 
     private void Aggregate(
-        string name, IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
+        AstNode declaration, string name, IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
         IReadOnlyList<ExampleBlock> examples, TransitionsBlock? transitions,
         IReadOnlyList<string>? typeParams = null)
     {
@@ -462,6 +462,8 @@ internal sealed partial class HirTyping
         foreach (var check in checks)
             Self(check.Condition, owner);
         if (transitions is null) return;
+        var decoration = _analysis.TransitionFold.Of(declaration);
+        if (decoration is { Refused: true }) return;
         var state = transitions.TargetField is not { } targetField
             ? owner is not null && typeParams is { Count: > 0 } && owner.TypeArguments.Count == 0
                 ? owner with
@@ -471,42 +473,68 @@ internal sealed partial class HirTyping
                 }
                 : owner
             : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
-        foreach (var entry in transitions.Entries)
+        if (decoration is not null)
         {
-            if (entry.OtherwiseRejects is { } otherwise)
+            var seenDecorations = new HashSet<AstNode>(ByReference.Instance);
+            foreach (var lent in decoration.Transitions)
             {
-                Self(otherwise, owner);
-                Target(otherwise);
-            }
-            foreach (var arrow in entry.Arrows)
-            {
-                ArrowPatterns(null, arrow, state, null);
-                BinderCollisions(entry, null, arrow, transitions.Capabilities);
-                // A guard (#744) is a Boolean over the parameters and the state.
-                if (arrow.Guard is { } guard)
-                {
-                    Condition(guard, "a `when` guard");
-                    Self(guard, owner);
-                }
-                if (!arrow.Inherited && arrow.TargetVariant is { } target)
-                {
-                    Slot(target, state);
-                    TargetCall(target);
-                    Self(target, owner);
-                }
-                foreach (var check in arrow.Checks)
+                if (lent.Decoration is not { Clauses: { } clauses } || !seenDecorations.Add(lent.Decoration))
+                    continue;
+                foreach (var check in clauses.Checks)
                 {
                     Condition(check.Condition, "a `check` condition");
                     Self(check.Condition, owner);
                     Self(check.RejectsExpr, owner);
                     Target(check.RejectsExpr);
                 }
-                foreach (var update in arrow.WithUpdates)
+                foreach (var update in clauses.WithUpdates)
                 {
                     _typed.RecordFieldOwner(update, owner);
                     Self(update.Value, owner);
                     if (update.Path.Count > 0 && owner is not null)
                         FieldSlot(update.Value, owner, update.Path);
+                }
+            }
+        }
+        else
+        {
+            foreach (var entry in transitions.Entries)
+            {
+                if (entry.OtherwiseRejects is { } otherwise)
+                {
+                    Self(otherwise, owner);
+                    Target(otherwise);
+                }
+                foreach (var arrow in entry.Arrows)
+                {
+                    ArrowPatterns(null, arrow, state, null);
+                    BinderCollisions(entry, null, arrow, transitions.Capabilities);
+                    // A guard (#744) is a Boolean over the parameters and the state.
+                    if (arrow.Guard is { } guard)
+                    {
+                        Condition(guard, "a `when` guard");
+                        Self(guard, owner);
+                    }
+                    if (!arrow.Inherited && arrow.TargetVariant is { } target)
+                    {
+                        Slot(target, state);
+                        TargetCall(target);
+                        Self(target, owner);
+                    }
+                    foreach (var check in arrow.Checks)
+                    {
+                        Condition(check.Condition, "a `check` condition");
+                        Self(check.Condition, owner);
+                        Self(check.RejectsExpr, owner);
+                        Target(check.RejectsExpr);
+                    }
+                    foreach (var update in arrow.WithUpdates)
+                    {
+                        _typed.RecordFieldOwner(update, owner);
+                        Self(update.Value, owner);
+                        if (update.Path.Count > 0 && owner is not null)
+                            FieldSlot(update.Value, owner, update.Path);
+                    }
                 }
             }
         }
@@ -581,7 +609,7 @@ internal sealed partial class HirTyping
                     && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
                     ? state
                     : null;
-                var bound = TransitionRowSlots(head, name, transitions);
+                var bound = TransitionRowSlots(head, name, transitions, decoration);
                 var rowSlots = claimRows.Contains(assertion)
                     ? bound.Select(entry => entry.Slot).Where(slot => slot.Declared is not null).ToList()
                     : Row(assertion, bound);
@@ -593,8 +621,11 @@ internal sealed partial class HirTyping
                         : slot.Kind == RowSlotKind.Receiver ? generic
                         : generic.TypeArguments.FirstOrDefault(a => a.Name.Head == slot.Declared!.Name && slot.Declared.TypeArgs.Count == 0)
                           ?? slot.Type;
+                ImmutableArray<string> transitionNames = decoration is not null
+                    ? [.. decoration.Transitions.Select(lent => lent.Declared.Name)]
+                    : [.. transitions.Entries.Select(entry => entry.Name)];
                 _transitionHeads[head] = new TransitionHead(
-                    owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)])
+                    owner, target.Name, slots, transitionNames)
                 {
                     Generic = generic,
                     Expected = assertion.Expected,
@@ -938,11 +969,12 @@ internal sealed partial class HirTyping
         var typer = new HirTyping(module, analysis)
         {
             _unannotated = unannotated,
-            _present = OptionPresence.PresentReads(module, analysis.BuiltOver),
-            _guardedPaths = GuardedPaths.FindCandidates(module, analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module]),
+            _present = OptionPresence.PresentReads(module, analysis.BuiltOver, analysis.TransitionFold),
+            _guardedPaths = GuardedPaths.FindCandidates(
+                module, analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module], analysis.TransitionFold),
         };
         typer.TypeTransitionPatterns();
-        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver, analysis.TransitionFold).ToList();
         foreach (var root in roots)
             typer.TypeRoot(root);
         if (typer.PinForallBindings())
@@ -959,6 +991,27 @@ internal sealed partial class HirTyping
         _injectionScope ??= _analysis.VariantInjectionScope();
 
     private void TypeRoot(ExpressionRoot root)
+    {
+        if (root.SecondaryOverload)
+        {
+            var saved = _typed;
+            var scratch = new BoundFacts(_module);
+            _typed = scratch;
+            try
+            {
+                TypeRootCore(root);
+            }
+            finally
+            {
+                _typed = saved;
+                saved.AddSecondaryOverload(scratch);
+            }
+            return;
+        }
+        TypeRootCore(root);
+    }
+
+    private void TypeRootCore(ExpressionRoot root)
     {
         var sites = new SiteIndex(root, _analysis);
         var env = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);

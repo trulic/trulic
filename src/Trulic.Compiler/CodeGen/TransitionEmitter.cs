@@ -381,7 +381,7 @@ internal sealed class TransitionEmitSession
             {
                 EmitTransitionMethod(
                     writer, operation, entry, selfType, typeParamList, fields, state, errorType,
-                    capabilities, renames, context, trans.DecorationsFoldedIn || (_session.FoldDecorations && trans.Decorated), stateUnion);
+                    capabilities, renames, context, _session.FoldDecorations && trans.Decorated, stateUnion);
             }
             finally
             {

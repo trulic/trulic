@@ -266,14 +266,7 @@ internal static class SurfaceRulesAnalyzer
     {
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
             return [];
-        HashSet<string>? decorated = null;
-        foreach (var decl in module.Declarations)
-            if (decl is UnionDecl { Transitions.Decorated: true } u)
-            {
-                decorated ??= new HashSet<string>(StringComparer.Ordinal);
-                decorated.Add(u.Name);
-            }
-        return ReservedVariantNames(syntax, governedUnions, decorated);
+        return ReservedVariantNames(syntax, governedUnions);
     }
 
     internal static IReadOnlyList<Diagnostic> ReservedVariantNames(

@@ -589,7 +589,7 @@ public static class TransitionDecoration
         public ModuleAnalysis For(ModuleDecl module)
         {
             if (!_built.TryGetValue(module, out var analysis))
-                _built[module] = analysis = ModuleAnalysis.Build(module, modules);
+                _built[module] = analysis = ModuleAnalysis.BuildWithoutFold(module, modules);
             return analysis;
         }
 
@@ -638,58 +638,40 @@ public static class TransitionDecoration
             }
     }
 
-    /// <summary>Folds each decorating block of <paramref name="modules"/> into the block it decorates. For the modules
-    /// an analysis was passed, this is the fold the analysis typed (<see cref="Remember"/>), so a reader that folds
-    /// them reads the nodes the analysis' facts are keyed on.</summary>
-    public static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules) =>
-        Analysed(modules) ?? Expand(modules, shareWrittenClauses: false);
-
-    // The fold an analysis typed, keyed on the first module it was passed.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, AnalysedFold> Folds = new();
-
-    private sealed record AnalysedFold(ModuleDecl[] Written, IReadOnlyList<ModuleDecl> Expanded);
-
-    /// <summary>Records <paramref name="expanded"/> as the fold of <paramref name="written"/> that an analysis typed.</summary>
-    internal static void Remember(IReadOnlyList<ModuleDecl> written, IReadOnlyList<ModuleDecl> expanded)
-    {
-        if (written.Count == 0 || ReferenceEquals(written, expanded) || written.Count != expanded.Count)
-            return;
-        var fold = new AnalysedFold([.. written], expanded);
-        lock (Folds)
-        {
-            Folds.Remove(written[0]);
-            Folds.Add(written[0], fold);
-        }
-    }
-
-    private static IReadOnlyList<ModuleDecl>? Analysed(IReadOnlyList<ModuleDecl> modules)
-    {
-        if (modules.Count == 0 || !Folds.TryGetValue(modules[0], out var fold) || fold.Written.Length != modules.Count)
-            return null;
-        for (var i = 0; i < modules.Count; i++)
-            if (!ReferenceEquals(fold.Written[i], modules[i]))
-                return null;
-        return fold.Expanded;
-    }
-
     /// <summary>How each decorating block of <paramref name="modules"/> folds into the block it decorates.</summary>
     public static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules) =>
-        !AnyUnionWithTransitions(modules) ? EmptyFold : Fold(modules, new UnionAnalyses(modules));
-
-    private static readonly TransitionFold EmptyFold = new([]);
+        !AnyUnionWithTransitions(modules) ? TransitionFold.Empty : Fold(modules, new UnionAnalyses(modules));
 
     private static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
     {
         var refused = new HashSet<AstNode>(Refusals(modules, analyses).Select(r => r.Governor.Host), ByReference.Instance);
         return new TransitionFold([.. Decorations(modules)
-            .Where(decorated => !decorated.Union.Transitions!.Decorated)
-            .Select(decorated => new TransitionFold.Union(decorated.Union, [.. decorated.Governors.Select(governor =>
+            .Select(decorated =>
             {
-                var block = TransitionOwnership.BlockOf(governor.Host)!;
-                var isRefused = refused.Contains(governor.Host);
-                return new TransitionFold.Decoration(governor, block, isRefused,
-                    isRefused ? [] : TransitionFold.LentTransitions(decorated.Union.Transitions!, block));
-            })]))]);
+                var union = decorated.Union;
+                var unionBlock = union.Transitions!;
+                var lends = TransitionRejections.Rejects(unionBlock);
+                var lent = lends
+                    ? TransitionRejections.BlockError(unionBlock, analyses.For(decorated.Governors[0].UnionModule))
+                    : null;
+                return new TransitionFold.Union(union, [.. decorated.Governors.Select(governor =>
+                {
+                    var block = TransitionOwnership.BlockOf(governor.Host)!;
+                    var isRefused = refused.Contains(governor.Host);
+                    if (isRefused)
+                        return new TransitionFold.Decoration(governor, block, true, []);
+                    var hasNonCreation = unionBlock.Entries.Any(e => !e.IsCreation);
+                    var instance = hasNonCreation ? InstanceArguments(union, governor.Host, block) : null;
+                    var transitions = TransitionFold.LentTransitions(unionBlock, block, instance);
+                    return new TransitionFold.Decoration(governor, block, false, transitions)
+                    {
+                        CapabilitiesInForce = [.. unionBlock.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
+                        HasLentError = lends,
+                        LentErrorUnion = lends ? lent?.Name ?? "" : null,
+                        LentErrorModule = lent?.DeclaringModule,
+                    };
+                })]);
+            })]);
     }
 
     private static bool AnyUnionWithTransitions(IReadOnlyList<ModuleDecl> modules)
@@ -704,93 +686,44 @@ public static class TransitionDecoration
         return false;
     }
 
-    /// <summary>Folds each decorating block into the block it decorates. With <paramref name="shareWrittenClauses"/>,
-    /// the first arrow an entry's clauses decorate holds the written clause nodes themselves rather than copies, so a
-    /// typing pass over the result types the clauses as written.</summary>
-    internal static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules, bool shareWrittenClauses)
-    {
-        if (!AnyUnionWithTransitions(modules))
-            return modules;
-        var analyses = new UnionAnalyses(modules);
-        var replacements = new Dictionary<AstNode, AstNode>(ByReference.Instance);
-        foreach (var folded in Fold(modules, analyses).Unions)
-        {
-            var union = folded.Decl;
-            replacements[union] = union with { Transitions = union.Transitions! with { Decorated = true } };
-            var lends = TransitionRejections.Rejects(union.Transitions!);
-            var lent = lends
-                ? TransitionRejections.BlockError(union.Transitions!, analyses.For(folded.Decorations[0].Governor.UnionModule))
-                : null;
-            foreach (var decoration in folded.Decorations)
-            {
-                var governor = decoration.Governor;
-                var block = decoration.Block;
-                var written = new HashSet<AstNode>(ByReference.Instance);
-                // The substitution is read only for a transition the block takes over, as a union's own block may
-                // repeat a type parameter that a later pass reports.
-                var instance = decoration.Refused || decoration.Transitions.IsEmpty
-                    ? null
-                    : InstanceArguments(union, governor.Host, block);
-                var kept = decoration.Refused ? null : block with
-                {
-                    Decorating = true,
-                    InitState = union.Transitions!.InitState,
-                    LentErrorUnion = lends ? lent?.Name ?? "" : null,
-                    LentErrorModule = lent?.DeclaringModule,
-                    Never = [],
-                    Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
-                    WrittenCapabilities = block.Capabilities,
-                    Entries = [.. decoration.Transitions.Select(taken => Inherit(
-                        taken.Declared, taken.At, taken.Decoration, instance!, written, shareWrittenClauses))],
-                };
-                replacements[governor.Host] = governor.Host switch
-                {
-                    ShapeDecl shape => shape with { Transitions = kept },
-                    EntityDecl entity => entity with { Transitions = kept },
-                    _ => governor.Host,
-                };
-            }
-        }
-        if (replacements.Count == 0)
-            return modules;
-        return [.. modules.Select(module => module.Declarations.Any(replacements.ContainsKey)
-            ? module with
-            {
-                Declarations = [.. module.Declarations.Select(d => replacements.TryGetValue(d, out var r) ? r : d)],
-            }
-            : module)];
-    }
-
-    public static bool Decorates(TransitionsBlock block) => block.Decorating;
-
-    public static IReadOnlyDictionary<string, IReadOnlyList<(SourceLocation Start, SourceLocation End)>> CopiedClauseSpans(
-        IReadOnlyList<ModuleDecl> modules)
+    /// <summary>The source spans of decorating entries whose clauses apply to more than one union overload.</summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<(SourceLocation Start, SourceLocation End)>> OverloadedClauseSpans(
+        TransitionFold fold)
     {
         var spans = new Dictionary<string, IReadOnlyList<(SourceLocation, SourceLocation)>>(StringComparer.Ordinal);
-        foreach (var module in modules)
+        foreach (var union in fold.Unions)
         {
-            var own = new List<(SourceLocation, SourceLocation)>();
-            foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf))
+            foreach (var decoration in union.Decorations)
             {
-                if (block is not { Decorating: true })
+                if (decoration.Refused)
                     continue;
-                foreach (var entry in block.Entries)
+                var counts = new Dictionary<TransitionEntry, int>(ByReference.Instance);
+                foreach (var lent in decoration.Transitions)
+                    if (lent.Decoration is { Clauses: not null } entry)
+                        counts[entry] = counts.TryGetValue(entry, out var c) ? c + 1 : 1;
+                List<(SourceLocation, SourceLocation)>? own = null;
+                foreach (var pair in counts)
                 {
-                    if (!entry.Arrows.Any(arrow => arrow.ClauseCopy))
+                    if (pair.Value <= 1)
                         continue;
-                    var clauses = entry.Arrows.SelectMany(ClauseNodes).ToList();
-                    var end = clauses.Select(node => node.End ?? node.Location)
+                    var entry = pair.Key;
+                    var clauses = entry.Clauses!;
+                    var end = clauses.Checks.Cast<AstNode>().Concat(clauses.WithUpdates)
+                        .Select(node => node.End ?? node.Location)
                         .Aggregate(entry.End ?? entry.Location, (latest, at) => Later.Compare(at, latest) > 0 ? at : latest);
+                    own ??= [];
                     own.Add((entry.Location, end));
                 }
+                if (own is not null)
+                {
+                    if (spans.TryGetValue(decoration.Governor.Module.Name, out var existing))
+                        spans[decoration.Governor.Module.Name] = [.. existing, .. own];
+                    else
+                        spans[decoration.Governor.Module.Name] = own;
+                }
             }
-            if (own.Count > 0)
-                spans[module.Name] = own;
         }
         return spans;
-
-        static IEnumerable<AstNode> ClauseNodes(TransitionArrow arrow) =>
-            [.. arrow.Checks, .. arrow.WithUpdates];
     }
 
     private static readonly Comparer<SourceLocation> Later = Comparer<SourceLocation>.Create(
@@ -803,44 +736,6 @@ public static class TransitionDecoration
         !arrow.Inherited ? arrow.Location
         : entry.Arrows.Any(a => a.Checks.Count > 0 || a.WithUpdates.Count > 0 || a.Fulfills.Count > 0) ? entry.Location
         : block.Location;
-
-    private static TransitionEntry Inherit(
-        TransitionEntry declared, int at, TransitionEntry? decoration, IReadOnlyDictionary<string, TypeRef> instance,
-        HashSet<AstNode> written, bool shareWrittenClauses)
-    {
-        var clauses = decoration?.Clauses;
-        var first = decoration is not null && written.Add(decoration);
-        T Copy<T>(T clause, int index) where T : AstNode => shareWrittenClauses && first && index == 0 ? clause : AstClone.Deep(clause);
-        var arrows = declared.Arrows
-            .Select((arrow, index) => new TransitionArrow(
-                arrow.SourceVariants,
-                arrow.TargetVariant is { } target ? AstClone.Deep(target) : null,
-                [.. (clauses?.Checks ?? []).Select(check => Copy(check, index))],
-                [.. (clauses?.WithUpdates ?? []).Select(update => Copy(update, index))],
-                clauses?.Fulfills ?? [],
-                arrow.Location)
-            {
-                End = arrow.End,
-                FromInit = arrow.FromInit,
-                WithTrailingComma = clauses?.WithTrailingComma ?? false,
-                Inherited = true,
-                ClauseCopy = decoration is not null && !(first && index == 0),
-                StatedRationale = arrow.StatedRationale,
-            })
-            .ToList();
-        return new TransitionEntry(
-            declared.Name,
-            [.. declared.Params.Select(p => AstClone.Deep(p) with { Type = Substitute(p.Type, instance) }), .. decoration?.Params ?? []],
-            arrows,
-            decoration?.Location ?? declared.Location)
-        {
-            Doc = decoration?.Doc ?? declared.Doc,
-            End = decoration?.End ?? declared.End,
-            LentFrom = at,
-            LentParameters = declared.Params.Count,
-            StatedRationale = declared.StatedRationale,
-        };
-    }
 
     private static Dictionary<string, TypeRef> InstanceArguments(UnionDecl union, AstNode host, TransitionsBlock block)
     {
@@ -855,56 +750,6 @@ public static class TransitionDecoration
             return new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         return union.TypeParams.Zip(held.TypeArgs, (name, argument) => (name, argument))
             .ToDictionary(pair => pair.name, pair => pair.argument, StringComparer.Ordinal);
-    }
-
-    private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> instance)
-    {
-        if (instance.Count == 0)
-            return type;
-        if (type.TypeArgs.Count == 0 && instance.TryGetValue(type.Name, out var argument))
-            return AstClone.Deep(argument) with { Location = type.Location };
-        return type with { TypeArgs = [.. type.TypeArgs.Select(t => Substitute(t, instance))] };
-    }
-
-    public static TransitionEntry? LentEntry(TransitionEntry entry, UnionDecl stateUnion) =>
-        entry.LentFrom is { } at && stateUnion.Transitions?.Entries is { } entries && at < entries.Count
-            ? entries[at]
-            : null;
-
-    public static TransitionsBlock Displayed(TransitionsBlock block, UnionDecl? stateUnion, bool creation = false)
-    {
-        if (!Decorates(block) || stateUnion?.Transitions is not { } own || ReferenceEquals(own, block))
-            return block;
-        var shapeEntries = block.Entries.Where(e => e.LentFrom is not null)
-            .ToDictionary(e => e.LentFrom!.Value);
-        var entries = new List<TransitionEntry>();
-        for (var at = 0; at < own.Entries.Count; at++)
-        {
-            var declared = own.Entries[at];
-            if (declared.IsCreation)
-            {
-                if (creation)
-                    entries.Add(declared);
-                continue;
-            }
-            if (!shapeEntries.TryGetValue(at, out var entry))
-                continue;
-            entries.Add(entry with
-            {
-                Arrows = [.. declared.Arrows.Select((arrow, index) =>
-                    index < entry.Arrows.Count && entry.Arrows[index] is var mine
-                        ? arrow with
-                        {
-                            Checks = [.. arrow.Checks, .. mine.Checks],
-                            WithUpdates = mine.WithUpdates,
-                            Fulfills = [.. arrow.Fulfills, .. mine.Fulfills],
-                        }
-                        : arrow)],
-                OtherwiseRejects = declared.OtherwiseRejects,
-                OtherwiseLocation = declared.OtherwiseLocation,
-            });
-        }
-        return block with { Entries = entries };
     }
 
     private static string KindOf(RecordDeclarationSyntax host) => host is EntityDeclarationSyntax ? "entity" : "shape";

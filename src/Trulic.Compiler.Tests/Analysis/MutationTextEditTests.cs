@@ -103,12 +103,13 @@ public class MutationTextEditTests
         var order = Assert.IsType<ShapeDecl>(variant.Module.Declarations.Single(d => d is ShapeDecl));
         var written = Assert.Single(order.Transitions!.Entries.Single(e => e.Name == "Pay").Clauses!.Checks);
         Assert.Equal("!=", Assert.IsType<BinaryExpr>(written.Condition).Operator);
-        var folded = Assert.Single(SemanticAnalyzer.Analyze([variant.Module]).Expanded!)
-            .Declarations.OfType<ShapeDecl>().Single();
-        var conditions = folded.Transitions!.Entries.Single(e => e.Name == "Pay").Arrows
-            .SelectMany(arrow => arrow.Checks).Select(check => Assert.IsType<BinaryExpr>(check.Condition)).ToList();
+        var bound = Assert.Single(SemanticAnalyzer.Analyze([variant.Module]).Hir);
+        var boundOrder = bound.DeclarationsOf<Trulic.Compiler.Hir.BoundShapeDecl>().Single();
+        var boundUnion = bound.DeclarationsOf<Trulic.Compiler.Hir.BoundUnionDecl>().Single();
+        var displayed = boundOrder.Transitions!.Displayed(boundUnion);
+        var conditions = displayed.Entries.Single(e => e.Name == "Pay").Arrows
+            .SelectMany(arrow => arrow.Checks).Select(check => Assert.IsType<Trulic.Compiler.Hir.BoundBinary>(check.Condition)).ToList();
         Assert.Equal(["!=", "!="], conditions.Select(condition => condition.Operator));
-        Assert.False(ReferenceEquals(conditions[0], conditions[1]));
         // The union's own graph is not edited.
         Assert.Same(module.Declarations.Single(d => d is UnionDecl), variant.Module.Declarations.Single(d => d is UnionDecl));
     }

@@ -12,10 +12,11 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class OptionPresence
 {
-    internal static ISet<AstNode> PresentReads(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+    internal static ISet<AstNode> PresentReads(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, TransitionFold? fold = null)
     {
         var present = new HashSet<AstNode>(ByIdentity.Instance);
-        foreach (var (root, facts, byName) in Roots(module, modules))
+        foreach (var (root, facts, byName) in Roots(module, modules, fold))
             GuardFlow.Walk(root, facts, new Collector(present, byName));
         return present;
     }
@@ -579,12 +580,12 @@ internal static class OptionPresence
     /// <summary>Each expression root of <paramref name="module"/> with the facts that hold on entry to it, and those
     /// of them that read <c>self.Field</c> as the field <c>Field</c>.</summary>
     internal static IEnumerable<(BoundNode Root, IReadOnlyList<BoundExpr> Facts, ISet<BoundExpr>? ByName)> Roots(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, TransitionFold? fold = null)
     {
         var unbound = new UnboundHir(null);
-        var codeRoots = CodeRootEnumerator.Enumerate(module, modules, boundaryParser: true).ToList();
+        var codeRoots = CodeRootEnumerator.Enumerate(module, modules, boundaryParser: true, fold: fold).ToList();
         var filters = ClaimFilters(module);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, modules))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, modules, fold: fold))
         {
             IReadOnlyList<BoundExpr> facts = EntryGuards(root, codeRoots, unbound);
             var byName = !root.Scope.ContainsKey("self") && facts.Count > 0

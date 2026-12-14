@@ -219,7 +219,7 @@ public static class TransitionOwnership
         block.Entries.Select(e => e.Name ?? "").Distinct(StringComparer.Ordinal).Count() == block.Entries.Count;
 
     internal static bool CommandsAreNamed(Hir.BoundTransitions block) =>
-        block.Decorating && !block.Lent.IsEmpty
+        block.Decorating
             ? block.Lent.Select(e => e.Name).Distinct(StringComparer.Ordinal).Count() == block.Lent.Length
             : block.Entries.Select(e => e.Name).Distinct(StringComparer.Ordinal).Count() == block.Entries.Length;
 
@@ -233,7 +233,7 @@ public static class TransitionOwnership
 
     internal static bool GeneratesCommands(Hir.BoundTransitions block, IReadOnlyList<string> typeParams) =>
         typeParams.Count == 0
-        && (block.Decorating && !block.Lent.IsEmpty ? block.Lent.Length : block.Entries.Length) > 0
+        && (block.Decorating ? block.Lent.Length : block.Entries.Length) > 0
         && CommandsAreNamed(block)
         && !block.Decorated;
 

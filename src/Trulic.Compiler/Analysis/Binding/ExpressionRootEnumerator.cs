@@ -19,6 +19,8 @@ internal readonly record struct ExpressionRoot(
     public bool PayloadOnly { get; init; }
 
     public HashSet<string>? HostFields { get; init; }
+
+    public bool SecondaryOverload { get; init; }
 }
 
 [System.Flags]
@@ -36,8 +38,9 @@ internal static class ExpressionRootEnumerator
     private static readonly IReadOnlyDictionary<string, string> EmptyScope =
         new Dictionary<string, string>(0, StringComparer.Ordinal);
 
-    public static IEnumerable<ExpressionRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
-        Roots(module, RootFilter.None, modules);
+    public static IEnumerable<ExpressionRoot> Enumerate(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, TransitionFold? fold = null) =>
+        Roots(module, RootFilter.None, modules, fold);
 
     internal static IEnumerable<AstNode> WrittenNodes(ModuleDecl module)
     {
@@ -64,8 +67,9 @@ internal static class ExpressionRootEnumerator
             yield return update.Value;
     }
 
-    public static IEnumerable<ExpressionRoot> EmittedRoots(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
-        Roots(module, RootFilter.Emitted, modules);
+    public static IEnumerable<ExpressionRoot> EmittedRoots(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, TransitionFold? fold = null) =>
+        Roots(module, RootFilter.Emitted, modules, fold);
 
     internal static IEnumerable<ExpressionRoot> EmittedSpecificationRoots(AstNode decl) =>
         SpecificationRoots(decl, RootFilter.Emitted);
@@ -83,41 +87,54 @@ internal static class ExpressionRootEnumerator
 
     private static readonly ConditionalWeakTable<ModuleDecl, List<RootCacheEntry>> RootsCache = new();
 
-    private static ExpressionRoot[] Roots(ModuleDecl module, RootFilter filter, IReadOnlyList<ModuleDecl>? modules)
+    private static ExpressionRoot[] Roots(
+        ModuleDecl module, RootFilter filter, IReadOnlyList<ModuleDecl>? modules, TransitionFold? fold = null)
     {
-        var entries = RootsCache.GetOrCreateValue(module);
-        lock (entries)
+        var skipCache = ReferenceEquals(fold, TransitionFold.WithoutFold);
+        var entries = skipCache ? null : RootsCache.GetOrCreateValue(module);
+        if (entries is not null)
         {
-            for (var i = 0; i < entries.Count; i++)
+            lock (entries)
             {
-                var entry = entries[i];
-                if (entry.Filter == filter && SameModules(entry.Modules, modules))
+                for (var i = 0; i < entries.Count; i++)
                 {
-                    if (i > 0)
+                    var entry = entries[i];
+                    if (entry.Filter == filter && SameModules(entry.Modules, modules))
                     {
-                        entries.RemoveAt(i);
-                        entries.Insert(0, entry);
+                        if (i > 0)
+                        {
+                            entries.RemoveAt(i);
+                            entries.Insert(0, entry);
+                        }
+                        return entry.Roots;
                     }
-                    return entry.Roots;
                 }
             }
         }
 
+        var resolvedFold = fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module]);
         var list = new List<ExpressionRoot>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module, modules))
-            list.Add(new ExpressionRoot(root.Node, root.Scope, root.Types) { HostFields = root.HostFields });
-        foreach (var root in NonExecutableRoots(module, filter))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, modules, fold: resolvedFold))
+            list.Add(new ExpressionRoot(root.Node, root.Scope, root.Types)
+            {
+                HostFields = root.HostFields,
+                SecondaryOverload = root.SecondaryOverload,
+            });
+        foreach (var root in NonExecutableRoots(module, filter, resolvedFold))
             list.Add(root);
         var roots = list.ToArray();
-        var key = modules is null || modules.Count == 0 ? Array.Empty<ModuleDecl>() : modules.ToArray();
-        lock (entries)
+        if (entries is not null)
         {
-            for (var i = 0; i < entries.Count; i++)
-                if (entries[i].Filter == filter && SameModules(entries[i].Modules, modules))
-                    return entries[i].Roots;
-            entries.Insert(0, new RootCacheEntry(key, filter, roots));
-            if (entries.Count > PerModule)
-                entries.RemoveRange(PerModule, entries.Count - PerModule);
+            var key = modules is null || modules.Count == 0 ? Array.Empty<ModuleDecl>() : modules.ToArray();
+            lock (entries)
+            {
+                for (var i = 0; i < entries.Count; i++)
+                    if (entries[i].Filter == filter && SameModules(entries[i].Modules, modules))
+                        return entries[i].Roots;
+                entries.Insert(0, new RootCacheEntry(key, filter, roots));
+                if (entries.Count > PerModule)
+                    entries.RemoveRange(PerModule, entries.Count - PerModule);
+            }
         }
         return roots;
     }
@@ -149,7 +166,8 @@ internal static class ExpressionRootEnumerator
                 yield return root;
     }
 
-    private static IEnumerable<ExpressionRoot> ClaimRootsOf(AstNode decl, RootFilter filter)
+    private static IEnumerable<ExpressionRoot> ClaimRootsOf(
+        AstNode decl, RootFilter filter, TransitionFold.Decoration? decoration = null)
     {
         if (decl is FunctionDecl fn)
         {
@@ -158,6 +176,7 @@ internal static class ExpressionRootEnumerator
                     yield return root;
             yield break;
         }
+        if (decoration is { Refused: true }) yield break;
         var (transitions, host) = decl switch
         {
             ShapeDecl s => (s.Transitions, TypeRef.Simple(s.Name, s.Location)),
@@ -168,7 +187,7 @@ internal static class ExpressionRootEnumerator
         if (transitions is null || host is null) yield break;
         foreach (var block in transitions.ForallBlocks)
         {
-            var (scope, types) = TransitionClaims.Scope(block, transitions, host);
+            var (scope, types) = TransitionClaims.Scope(block, transitions, host, decoration);
             if (block.Where is not null)
                 yield return new ExpressionRoot(block.Where, scope, types);
             foreach (var root in AssertionRoots(
@@ -177,15 +196,17 @@ internal static class ExpressionRootEnumerator
         }
     }
 
-    private static IEnumerable<ExpressionRoot> NonExecutableRoots(ModuleDecl module, RootFilter filter)
+    private static IEnumerable<ExpressionRoot> NonExecutableRoots(
+        ModuleDecl module, RootFilter filter, TransitionFold? fold = null)
     {
         foreach (var decl in module.Declarations)
         {
-            foreach (var root in SpecificationRoots(decl, filter))
+            var decoration = fold?.Of(decl);
+            foreach (var root in SpecificationRoots(decl, filter, decoration))
                 yield return root;
             foreach (var root in ExampleRoots(decl))
                 yield return root;
-            foreach (var root in TagArgumentRoots(decl))
+            foreach (var root in TagArgumentRoots(decl, decoration))
                 yield return root;
         }
     }
@@ -195,7 +216,8 @@ internal static class ExpressionRootEnumerator
     public static IEnumerable<ExpressionRoot> RootsOf(VerifyAssertion assertion, bool transitionRows) =>
         AssertionRoots(new[] { assertion }, EmptyScope, RootFilter.None, transitionRows);
 
-    private static IEnumerable<ExpressionRoot> SpecificationRoots(AstNode decl, RootFilter filter)
+    private static IEnumerable<ExpressionRoot> SpecificationRoots(
+        AstNode decl, RootFilter filter, TransitionFold.Decoration? decoration = null)
     {
         switch (decl)
         {
@@ -219,21 +241,27 @@ internal static class ExpressionRootEnumerator
                 break;
 
             case ShapeDecl shape:
-                foreach (var root in TransitionVerifyRoots(
-                             shape.Transitions, filter, TypeRef.Simple(shape.Name, shape.Location)))
-                    yield return root;
-                if (!filter.HasFlag(RootFilter.Emitted))
-                    foreach (var root in ClaimRootsOf(shape, filter))
+                if (decoration is not { Refused: true })
+                {
+                    foreach (var root in TransitionVerifyRoots(
+                                 shape.Transitions, filter, TypeRef.Simple(shape.Name, shape.Location)))
                         yield return root;
+                    if (!filter.HasFlag(RootFilter.Emitted))
+                        foreach (var root in ClaimRootsOf(shape, filter, decoration))
+                            yield return root;
+                }
                 break;
 
             case EntityDecl entity:
-                foreach (var root in TransitionVerifyRoots(
-                             entity.Transitions, filter, TypeRef.Simple(entity.Name, entity.Location)))
-                    yield return root;
-                if (!filter.HasFlag(RootFilter.Emitted))
-                    foreach (var root in ClaimRootsOf(entity, filter))
+                if (decoration is not { Refused: true })
+                {
+                    foreach (var root in TransitionVerifyRoots(
+                                 entity.Transitions, filter, TypeRef.Simple(entity.Name, entity.Location)))
                         yield return root;
+                    if (!filter.HasFlag(RootFilter.Emitted))
+                        foreach (var root in ClaimRootsOf(entity, filter, decoration))
+                            yield return root;
+                }
                 break;
 
             case UnionDecl union:
@@ -262,18 +290,20 @@ internal static class ExpressionRootEnumerator
                 yield return new ExpressionRoot(assignment.Value, EmptyScope);
     }
 
-    private static IEnumerable<ExpressionRoot> TagArgumentRoots(AstNode decl)
+    private static IEnumerable<ExpressionRoot> TagArgumentRoots(AstNode decl, TransitionFold.Decoration? decoration = null)
     {
         switch (decl)
         {
             case ShapeDecl shape:
                 foreach (var root in FieldTagRoots(shape.Fields)) yield return root;
-                foreach (var root in TransitionParamTagRoots(shape.Transitions)) yield return root;
+                if (decoration is not { Refused: true })
+                    foreach (var root in TransitionParamTagRoots(shape.Transitions)) yield return root;
                 break;
 
             case EntityDecl entity:
                 foreach (var root in FieldTagRoots(entity.Fields)) yield return root;
-                foreach (var root in TransitionParamTagRoots(entity.Transitions)) yield return root;
+                if (decoration is not { Refused: true })
+                    foreach (var root in TransitionParamTagRoots(entity.Transitions)) yield return root;
                 break;
 
             case UnionDecl union:

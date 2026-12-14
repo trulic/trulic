@@ -119,9 +119,10 @@ public static class CSharpEmitter
         }
         else
         {
-            var view = Analysis.TransitionDecoration.Expand(
-                [source, .. scope.Where(other => !ReferenceEquals(other, source))], shareWrittenClauses: true);
-            sourceAnalysis = Analysis.ModuleAnalysis.Build(view[0], view);
+            var analysisScope = scope.Any(other => ReferenceEquals(other, source))
+                ? scope
+                : [source, .. scope];
+            sourceAnalysis = Analysis.ModuleAnalysis.Build(source, analysisScope);
         }
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
         var hir = Hir.HirBinder.BindOver(source, sourceAnalysis);

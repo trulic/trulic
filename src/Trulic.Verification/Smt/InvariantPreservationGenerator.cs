@@ -48,7 +48,7 @@ internal static class InvariantPreservationGenerator
             ? $"renames the '{error.Name}' it declares"
             : $"imports only the names it uses from '{holder}', leaving out '{error.Name}',";
         return new(error.Name, hidden.Import, free,
-            block is null ? null : TransitionRejections.FieldValueOf(block.Folded, error, hir.Analysis));
+            block is null ? null : TransitionRejections.FieldValueOf(block, error, hir.Analysis));
     }
 
     private static string? FactChannelWrittenUnion(BoundHandlesGroup group, BoundModule hir)

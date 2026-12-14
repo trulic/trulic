@@ -28,7 +28,7 @@ public class AnalysisResultModulesTests
             if (result.Modules.Count != modules.Count
                 || result.Modules.Where((module, i) => !ReferenceEquals(module, modules[i])).Any())
                 failures.Add(name);
-            if (result.Expanded is { } expanded && !ReferenceEquals(expanded, result.Modules))
+            if (result.Analyses?.TransitionFold.HasDecorations == true)
                 folded++;
         }
 
@@ -65,9 +65,8 @@ public class AnalysisResultModulesTests
         var result = SemanticAnalyzer.Analyze([module]);
 
         Assert.Same(module, Assert.Single(result.Modules));
-        var expanded = Assert.Single(result.Expanded!);
-        Assert.NotSame(module, expanded);
-        Assert.Same(result.Analyses!.For(expanded), result.Analyses.For(module));
+        Assert.True(result.Analyses!.TransitionFold.HasDecorations);
+        Assert.Same(module, result.Analyses.For(module).Module);
     }
 
     // The valid modules of the corpus: the files of one folder as one program, and each documentation snippet alone.

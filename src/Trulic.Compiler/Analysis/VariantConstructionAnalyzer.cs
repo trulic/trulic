@@ -28,10 +28,7 @@ public static class VariantConstructionAnalyzer
     internal static IEnumerable<Diagnostic> Analyze(BoundModule hir)
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));
-        var target = HasUnfoldedDecoration(hir)
-            ? HirBinder.BindOver(hir.Analysis.Module, hir.Analysis)
-            : hir;
-        return AnalyzeBound(target);
+        return AnalyzeBound(hir);
     }
 
     internal static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis, IReadOnlyList<ModuleDecl> system)
@@ -40,22 +37,6 @@ public static class VariantConstructionAnalyzer
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
         _ = system;
         return Analyze(HirBinder.BindOver(module, analysis));
-    }
-
-    private static bool HasUnfoldedDecoration(BoundModule hir)
-    {
-        foreach (var decl in hir.Declarations)
-        {
-            var transitions = decl switch
-            {
-                BoundRecordDecl record => record.Transitions,
-                BoundUnionDecl union => union.Transitions,
-                _ => null,
-            };
-            if (transitions is { Decorating: true } && !ReferenceEquals(transitions.Syntax, transitions.Folded))
-                return true;
-        }
-        return false;
     }
 
     private static IEnumerable<Diagnostic> AnalyzeBound(BoundModule hir)
@@ -463,8 +444,6 @@ public static class VariantConstructionAnalyzer
     {
         var module = hir.Syntax;
         var analysis = hir.Analysis;
-        var lent = LentNodes(hir);
-        sites = [.. sites.Where(site => !lent.Contains(site.Call))];
         var repairs = new Dictionary<CallExpr, ConstructExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
         var others = analysis.BuiltOver
             .Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)).ToList();
@@ -561,7 +540,7 @@ public static class VariantConstructionAnalyzer
                 BoundEnumPattern { Syntax: CallExpr call } => call,
                 _ => null,
             })
-            .Where(call => call is { Target: IdentifierExpr or QualifiedIdentifierExpr } && !lent.Contains(call))
+            .Where(call => call is { Target: IdentifierExpr or QualifiedIdentifierExpr })
             .Select(call => call!)
             .Distinct(RejectionSites.ReferenceComparer<CallExpr>.Instance)
             .GroupBy(call => call.Location)
@@ -574,38 +553,6 @@ public static class VariantConstructionAnalyzer
                 foreach (var site in place)
                     written.Remove(site.Call);
         return written;
-    }
-
-    /// <summary>The tags of the parameters a decorating block's transition
-    /// borrows from its union's (<see cref="TransitionDecoration.Expand"/>).
-    /// They are copies of what the union's module writes, at that module's
-    /// places, so no repair stands on them here; the block's own parameters
-    /// follow them.</summary>
-    private static HashSet<AstNode> LentNodes(BoundModule hir)
-    {
-        var lent = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        foreach (var decl in hir.Declarations)
-        {
-            var transitions = decl switch
-            {
-                BoundRecordDecl record => record.Transitions,
-                BoundUnionDecl union => union.Transitions,
-                _ => null,
-            };
-            if (transitions is null)
-                continue;
-            foreach (var entry in transitions.Entries)
-            {
-                if (entry.Syntax is not TransitionEntry { LentFrom: not null, LentParameters: var lentCount })
-                    continue;
-                for (var i = 0; i < lentCount && i < entry.Parameters.Length; i++)
-                    foreach (var tag in entry.Parameters[i].Tags)
-                        foreach (var arg in tag.Arguments)
-                            foreach (var node in HirWalk.DescendantsAndSelf(arg))
-                                lent.Add(node.Syntax);
-            }
-        }
-        return lent;
     }
 
     /// <summary>The record literal <paramref name="text"/> parses to, as a
@@ -655,7 +602,43 @@ public static class VariantConstructionAnalyzer
     /// literal infers the type arguments from its fields, not as the call
     /// does, so every typing error inside it is its own.</summary>
     private static bool Holds(ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found, ConstructExpr brace) =>
-        NamesTheCase(analysis, retyped, call, found, brace) && AddsNoError(analysis, retyped, call, found);
+        NamesTheCase(analysis, retyped, call, found, brace)
+        && AddsNoError(analysis, retyped, call, found);
+
+    private static bool HoldsOnSecondaryOverloads(
+        ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, ConstructExpr brace)
+    {
+        var beforeList = analysis.Facts.SecondaryFacts;
+        var afterList = retyped.Facts.SecondaryFacts;
+        var scope = retyped.VariantInjectionScope();
+        var afterCaseName = RejectionForms.LastSegment(brace.Type.Name);
+        for (var i = 0; i < afterList.Count; i++)
+        {
+            var after = afterList[i];
+            var before = i < beforeList.Count ? beforeList[i] : null;
+            var beforeVariant = before?.SymbolOf(call.Target) as Binding.Symbol.Variant
+                ?? before?.SymbolOf(call) as Binding.Symbol.Variant;
+            var afterOwner = after.TypeOf(brace.Type);
+            if (beforeVariant is null && afterOwner is null && after.TypeOf(brace) is null)
+                continue;
+            if (afterOwner is null)
+                return false;
+            if (beforeVariant is not null
+                && (!ModuleAnalysis.SameType(beforeVariant.Owner, afterOwner)
+                    || !string.Equals(beforeVariant.Name, afterCaseName, StringComparison.Ordinal)))
+                return false;
+            if (retyped.ResolveBaseType(afterOwner)?.Base is not { } resolved
+                || retyped.VariantDomainOf(resolved, scope) is not { } domain
+                || domain.Variant(afterCaseName) is not { } member
+                || member.Fields.Count != brace.Assignments.Count)
+                return false;
+            var fieldNames = new HashSet<string>(member.Fields.Select(f => f.Name), StringComparer.Ordinal);
+            foreach (var assignment in brace.Assignments)
+                if (assignment.Path.Count != 1 || !fieldNames.Contains(assignment.Path[0]))
+                    return false;
+        }
+        return true;
+    }
 
     /// <summary>The first half of <see cref="Holds"/>: the literal names the
     /// call's case, of the same instance.</summary>
@@ -664,7 +647,8 @@ public static class VariantConstructionAnalyzer
         && string.Equals(named.Union.DeclaringModule, found.Union.DeclaringModule, StringComparison.Ordinal)
         && string.Equals(named.Owner, found.Owner, StringComparison.Ordinal)
         && string.Equals(named.Variant.Name, found.Variant.Name, StringComparison.Ordinal)
-        && SameInstance(found, analysis.Facts.TypeOf(call), retyped.Facts.TypeOf(brace));
+        && SameInstance(found, analysis.Facts.TypeOf(call), retyped.Facts.TypeOf(brace))
+        && HoldsOnSecondaryOverloads(analysis, retyped, call, brace);
 
     /// <summary>The second half of <see cref="Holds"/>: no typing error inside
     /// the literal that the call did not have.</summary>

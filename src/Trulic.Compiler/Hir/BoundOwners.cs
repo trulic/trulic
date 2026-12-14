@@ -167,6 +167,54 @@ internal sealed record BoundTransitionOwner(
         ? arrow.Checks.Length == 0 && arrow.Updates.Length == 0
         : arrow.IsPlain(cases);
 
+    /// <summary>The cyclomatic complexity of this transition owner.</summary>
+    public int Complexity(ModuleAnalysis analysis)
+    {
+        var arrows = Arrows.ToList();
+        var chainExtra = 0;
+        if (Lent is not null)
+        {
+            chainExtra = 0;
+        }
+        else if (Command is { } command)
+        {
+            if (!command.Arrows.Any(arrow => arrow.Inherited))
+                foreach (var source in TransitionChains.Sources(command))
+                    chainExtra += Math.Max(0, TransitionChains.Chain(command, source).Count - 1);
+        }
+        else
+        {
+            foreach (var variant in TransitionFacts.VariantsNamed(Facts!))
+            {
+                var factArrows = TransitionFacts.ArrowsOf(Facts!, variant).Select(p => p.Arrow).ToList();
+                foreach (var source in factArrows.SelectMany(TransitionChains.SourcesOf).Distinct())
+                    chainExtra += Math.Max(0, factArrows.Count(a => a.FromAny || TransitionChains.SourcesOf(a).Contains(source)) - 1);
+            }
+        }
+        var total = 1 + chainExtra;
+        foreach (var arrow in arrows)
+        {
+            if (!arrow.Inherited && arrow.Guard is { } guard)
+                total += CyclomaticComplexity.OfCondition(guard.Syntax, analysis);
+            foreach (var check in arrow.Checks)
+                total += CyclomaticComplexity.OfCheck((CheckClause)check.Syntax, analysis);
+            if (arrow.Target is { } target)
+                total += CyclomaticComplexity.ComputeNodeComplexity(target.Syntax, analysis);
+            foreach (var update in arrow.Updates)
+                total += CyclomaticComplexity.ComputeNodeComplexity(update.Value.Syntax, analysis);
+        }
+        if (Lent is null)
+        {
+            if (Command is { OtherwiseRejects: { } otherwise })
+                total += CyclomaticComplexity.ComputeNodeComplexity(otherwise.Syntax, analysis);
+            else if (Facts is not null)
+                foreach (var fact in Facts.Facts)
+                    if (fact.OtherwiseRejects is { } factOtherwise)
+                        total += CyclomaticComplexity.ComputeNodeComplexity(factOtherwise.Syntax, analysis);
+        }
+        return total;
+    }
+
     /// <summary>The owners of each <c>transitions</c> block of <paramref name="hir"/>, in declaration order.</summary>
     public static IEnumerable<BoundTransitionOwner> Of(BoundModule hir)
     {
@@ -178,7 +226,7 @@ internal sealed record BoundTransitionOwner(
                 BoundUnionDecl union => union.Transitions,
                 _ => null,
             };
-            if (block is null) continue;
+            if (block is null || block.RefusedDecoration) continue;
             var host = hir.Syntax.Name + "." + declaration.Name;
             if (block.Decorating)
             {

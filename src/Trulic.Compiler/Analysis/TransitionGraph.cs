@@ -124,10 +124,18 @@ public sealed class TransitionGraph
         TransitionsBlock block, UnionDecl stateUnion, Func<AstNode, string?>? entered,
         TransitionTargets.EnteredCases? cases = null) =>
         Of(block, TransitionFacts.StatesOf(stateUnion),
-            TransitionDecoration.Decorates(block) && stateUnion.Transitions is { } own && !ReferenceEquals(own, block)
+            block.Decorating && stateUnion.Transitions is { } own && !ReferenceEquals(own, block)
                 ? own.Entries.Where(entry => entry.IsCreation)
                 : [],
             entered, cases);
+
+    internal static TransitionGraph Of(
+        BoundTransitions block, UnionDecl stateUnion, TransitionTargets.EnteredCases? cases = null) =>
+        Of(block.Written, TransitionFacts.StatesOf(stateUnion),
+            block.Decorating && stateUnion.Transitions is { } own && !ReferenceEquals(own, block.Written)
+                ? own.Entries
+                : [],
+            entered: null, cases, startOverride: block.StartState);
 
     public static TransitionGraph Of(
         Syntax.Views.TransitionsBlockSyntax block, Syntax.Views.UnionDeclarationSyntax stateUnion) =>
@@ -316,7 +324,7 @@ public sealed class TransitionGraph
 
     private static TransitionGraph Of(
         TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation,
-        Func<AstNode, string?>? entered, TransitionTargets.EnteredCases? cases)
+        Func<AstNode, string?>? entered, TransitionTargets.EnteredCases? cases, string? startOverride = null)
     {
         string? Entered(TransitionArrow arrow, AstNode target)
         {
@@ -337,7 +345,7 @@ public sealed class TransitionGraph
                 targets.Add(to);
         }
 
-        var start = cases?.StartStateOf(block) ?? block.StartStateOf(entered);
+        var start = startOverride ?? cases?.StartStateOf(block) ?? block.StartStateOf(entered);
         if (start is not null)
             Add(Entry, start);
 

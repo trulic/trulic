@@ -15,10 +15,10 @@ internal static class GuardedPaths
         new Dictionary<SourceLocation, Expansion>();
 
     internal static Dictionary<SourceLocation, (int PartCount, List<int> Segments)> FindCandidates(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, TransitionFold? fold = null)
     {
         var found = new Dictionary<SourceLocation, (int, List<int>)>();
-        foreach (var (root, facts, byName) in OptionPresence.Roots(module, modules))
+        foreach (var (root, facts, byName) in OptionPresence.Roots(module, modules, fold))
         {
             if (facts.Count == 0 && !ComparesWithAnOption(root)) continue;
             GuardFlow.Walk(root, facts, new Collector(found, byName));

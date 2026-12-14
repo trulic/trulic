@@ -37,11 +37,10 @@ public class TypedOwnerParityTests
             .Select(path => TrulicParser.Parse(File.ReadAllText(path).ReplaceLineEndings("\n")))
             .ToArray();
         Assert.NotEmpty(modules);
-        var expanded = TransitionDecoration.Expand(modules);
         var (owners, sites, transitions) = (0, 0, 0);
-        for (var i = 0; i < expanded.Count; i++)
+        for (var i = 0; i < modules.Length; i++)
         {
-            var hir = ProofClaimKeys.Bind(expanded, i);
+            var hir = ProofClaimKeys.Bind(modules, i);
             var (checkOwners, decisionSites) = CheckOwnersAgree(hir);
             owners += checkOwners;
             sites += decisionSites;

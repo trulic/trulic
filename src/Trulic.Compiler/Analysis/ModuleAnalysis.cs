@@ -118,6 +118,8 @@ internal sealed class ModuleAnalysis
 
     internal IReadOnlyList<ModuleDecl> BuiltOver { get; private init; } = [];
 
+    internal TransitionFold TransitionFold { get; private init; } = TransitionFold.Empty;
+
     /// <summary>
     /// Whether the typing reads a row's <c>it(…)</c> the way the proof tier read it before it walked rows as written: as
     /// a call spelled with the function's name, which a member, binder or parameter in scope shadows. Only the
@@ -306,7 +308,7 @@ internal sealed class ModuleAnalysis
         BoundFacts? prebuiltTyped = null)
     {
         if (paramsPermuted && replacedFunction is { Capabilities.Count: > 0 })
-            return Build(module, allModules, WithCallReturnTypes);
+            return Build(module, allModules, WithCallReturnTypes, TransitionFold, computeFold: false);
 
         var functions = new Dictionary<string, FunctionDecl>(FunctionsByName.Count, StringComparer.Ordinal);
         foreach (var decl in module.Declarations)
@@ -358,6 +360,7 @@ internal sealed class ModuleAnalysis
             _declaredCallParameters = declaredCallParameters,
             _declaredCallReturnTypes = _declaredCallReturnTypes,
             BuiltOver = allModules is ModuleDecl[] arr ? arr : allModules.ToArray(),
+            TransitionFold = TransitionFold,
             WithCallReturnTypes = WithCallReturnTypes,
             _receiverCallees = _receiverCallees,
             _emittingCallSpellings = _emittingCallSpellings,
@@ -700,17 +703,25 @@ internal sealed class ModuleAnalysis
     }
 
     public static ModuleAnalysis Build(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
-        Build(module, allModules, withCallReturnTypes: true);
+        Build(module, allModules, withCallReturnTypes: true, transitionFold: null, computeFold: true);
+
+    internal static ModuleAnalysis Build(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, TransitionFold transitionFold) =>
+        Build(module, allModules, withCallReturnTypes: true, transitionFold: transitionFold, computeFold: false);
+
+    internal static ModuleAnalysis BuildWithoutFold(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+        Build(module, allModules, withCallReturnTypes: true, transitionFold: TransitionFold.WithoutFold, computeFold: false);
 
     public static ModuleAnalysis BuildWithoutCallReturnTypes(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
-        Build(module, allModules, withCallReturnTypes: false);
+        Build(module, allModules, withCallReturnTypes: false, transitionFold: null, computeFold: true);
 
     private static ModuleAnalysis Build(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, bool withCallReturnTypes)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, bool withCallReturnTypes,
+        TransitionFold? transitionFold, bool computeFold)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
+        var fold = transitionFold ?? (computeFold ? TransitionDecoration.Fold(allModules) : TransitionFold.Empty);
         var functions = module.Declarations
             .OfType<FunctionDecl>()
             .GroupBy(f => f.Name)
@@ -731,7 +742,7 @@ internal sealed class ModuleAnalysis
                 byName[m.Name] = m;
         }
         var visibleModules = ImportClosure(module, byName);
-        var typeScopes = BuildTypeScopes(visibleModules, out var typeParameters);
+        var typeScopes = BuildTypeScopes(visibleModules, fold, out var typeParameters);
 
         var ambiguousFields = new HashSet<(string, string)>();
         foreach (var (name, fields, _, examples, location) in VisibleAggregates(module, byName))
@@ -974,6 +985,7 @@ internal sealed class ModuleAnalysis
             _declaredCallParameters = callSignatures.DeclaredSlots,
             _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
             BuiltOver = allModules.ToArray(),
+            TransitionFold = fold,
             WithCallReturnTypes = withCallReturnTypes,
             _receiverCallees = ReceiverResolution.VisibleReceiverCallees(module, allModules, byName),
             _emittingCallSpellings = emitting.Spellings,
@@ -2940,6 +2952,7 @@ internal sealed class ModuleAnalysis
 
     private static Dictionary<TypeRef, ModuleDecl> BuildTypeScopes(
         IReadOnlyList<ModuleDecl> modules,
+        TransitionFold fold,
         out Dictionary<TypeRef, BoundTypeIdentity.TypeParameter> typeParameters)
     {
         var scopes = new Dictionary<TypeRef, ModuleDecl>(TypeRefReferenceComparer.Instance);
@@ -2970,12 +2983,21 @@ internal sealed class ModuleAnalysis
                 Add(field.Type, scope, declarationName, parameters);
         }
         void AddEntryParameters(
+            AstNode host,
             TransitionsBlock? transitions,
             ModuleDecl scope,
             string declarationName,
             IReadOnlyCollection<string> parameters)
         {
-            if (transitions is null || parameters.Count == 0)
+            if (transitions is null)
+                return;
+            if (fold.Of(host) is { Refused: false } decoration)
+            {
+                foreach (var lent in decoration.Transitions)
+                    foreach (var parameter in lent.Parameters)
+                        Add(parameter.Type, scope, declarationName, parameters.Count > 0 ? parameters : null);
+            }
+            if (parameters.Count == 0)
                 return;
             foreach (var entry in transitions.Entries)
                 foreach (var parameter in entry.Params)
@@ -3001,20 +3023,20 @@ internal sealed class ModuleAnalysis
                         break;
                     case ShapeDecl shape:
                         AddFields(shape.Fields, scope, shape.Name, shape.TypeParams);
-                        AddEntryParameters(shape.Transitions, scope, shape.Name, shape.TypeParams);
+                        AddEntryParameters(shape, shape.Transitions, scope, shape.Name, shape.TypeParams);
                         AddExampleTypes(shape.Examples, scope, shape.Name);
                         foreach (var trait in shape.TraitImpls)
                             Add(trait, scope, shape.Name, shape.TypeParams);
                         break;
                     case EntityDecl entity:
                         AddFields(entity.Fields, scope, entity.Name, entity.TypeParams);
-                        AddEntryParameters(entity.Transitions, scope, entity.Name, entity.TypeParams);
+                        AddEntryParameters(entity, entity.Transitions, scope, entity.Name, entity.TypeParams);
                         AddExampleTypes(entity.Examples, scope, entity.Name);
                         foreach (var trait in entity.TraitImpls)
                             Add(trait, scope, entity.Name, entity.TypeParams);
                         break;
                     case UnionDecl union:
-                        AddEntryParameters(union.Transitions, scope, union.Name, union.TypeParams);
+                        AddEntryParameters(union, union.Transitions, scope, union.Name, union.TypeParams);
                         foreach (var typeCase in union.TypeCases)
                             Add(typeCase, scope, union.Name, union.TypeParams);
                         break;

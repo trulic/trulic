@@ -217,6 +217,8 @@ internal static class TransitionChains
     internal static IEnumerable<Diagnostic> Diagnose(
         string declKind, string declName, BoundTransitions transitions)
     {
+        if (transitions.Decorating)
+            yield break;
         foreach (var entry in transitions.Entries)
         {
             if (entry.Arrows.Any(arrow => arrow.Inherited))

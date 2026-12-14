@@ -468,7 +468,7 @@ public sealed partial class TypeChecker
             .Select(block => (block.Rows, Scope: EmptyScope))
             .Concat(transitions.Forall.Select(block => (
                 block.Rows,
-                Scope: TransitionClaims.Scope((ForallBlock)block.Syntax, transitions.Folded, host).Scope)));
+                Scope: TransitionClaims.Scope((ForallBlock)block.Syntax, transitions, host).Scope)));
         foreach (var (rows, emptyScope) in blocks)
         {
             foreach (var row in rows)
