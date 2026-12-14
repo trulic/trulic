@@ -1,85 +1,159 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Analysis;
 
 public sealed partial class TypeChecker
 {
-    private void CheckEffectfulCallsInConditionalPositions(ModuleDecl module)
+    private void CheckEffectfulCallsInConditionalPositions(BoundModule hir)
     {
-        var functionsByName = RejectionSites.IndexModuleFunctions(module);
+        var functionsByName = RejectionSites.IndexModuleFunctions(hir.Syntax);
 
-        foreach (var func in module.Declarations.OfType<FunctionDecl>())
+        foreach (var func in hir.DeclarationsOf<BoundFunctionDecl>())
         {
             var host = $"Function '{func.Name}'";
-            RefuseEffectfulCallsInChecks(func.Checks, func, host, module, functionsByName);
-            var rejects = ExternContracts.GetEffectiveRejects(func);
+            RefuseEffectfulCallsInChecks(func.Checks, func, host, hir, functionsByName);
+            var hasRejects = func.EffectiveRejects is not null;
             foreach (var check in func.Checks)
-                if (rejects is null)
-                    RefuseEffectfulCallsInCheck(check.RejectsExpr, null, anyRejection: false,
-                        host, module, functionsByName, matchSubject: false, clause: "a clause-free check's rejection", why: ValueWhy);
+                if (!hasRejects)
+                    RefuseEffectfulCallsInCheck(check.Rejects, null, anyRejection: false,
+                        host, hir, functionsByName, matchSubject: false, clause: "a clause-free check's rejection", why: ValueWhy);
                 else
-                    WalkStatement(new RejectStatement(check.RejectsExpr, check.Location),
-                        func, host, module, functionsByName);
+                    Walk(check.Rejects, null, func, host, hir, functionsByName);
             if (func.Body is null) continue;
-            WalkStatementContext(func.Body, func, host, module, functionsByName);
+            WalkStatementContext(func.Body, func, host, hir, functionsByName);
         }
 
-        foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
-            RefuseEffectfulCallsInChecks(alias.Checks, null, $"Alias '{alias.Name}'", module, functionsByName);
-        foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+        foreach (var alias in hir.DeclarationsOf<BoundTypeAliasDecl>())
+            RefuseEffectfulCallsInChecks(alias.Checks, null, $"Alias '{alias.Name}'", hir, functionsByName);
+        foreach (var shape in hir.DeclarationsOf<BoundShapeDecl>())
         {
-            RefuseEffectfulCallsInChecks(shape.Checks, null, $"Shape '{shape.Name}'", module, functionsByName);
-            RefuseEffectfulCallsInTransitionChecks(shape.Transitions, $"shape '{shape.Name}'", module, functionsByName);
+            RefuseEffectfulCallsInChecks(shape.Checks, null, $"Shape '{shape.Name}'", hir, functionsByName);
+            RefuseEffectfulCallsInTransitionChecks(ActiveTransitionsOf(shape, hir), $"shape '{shape.Name}'", hir, functionsByName);
         }
-        foreach (var entity in module.Declarations.OfType<EntityDecl>())
+        foreach (var entity in hir.DeclarationsOf<BoundEntityDecl>())
         {
-            RefuseEffectfulCallsInChecks(entity.Checks, null, $"Entity '{entity.Name}'", module, functionsByName);
-            RefuseEffectfulCallsInTransitionChecks(entity.Transitions, $"entity '{entity.Name}'", module, functionsByName);
+            RefuseEffectfulCallsInChecks(entity.Checks, null, $"Entity '{entity.Name}'", hir, functionsByName);
+            RefuseEffectfulCallsInTransitionChecks(ActiveTransitionsOf(entity, hir), $"entity '{entity.Name}'", hir, functionsByName);
         }
-        foreach (var union in module.Declarations.OfType<UnionDecl>())
-            RefuseEffectfulCallsInTransitionChecks(union.Transitions, $"union '{union.Name}'", module, functionsByName);
+        foreach (var union in hir.DeclarationsOf<BoundUnionDecl>())
+            RefuseEffectfulCallsInTransitionChecks(union.Transitions, $"union '{union.Name}'", hir, functionsByName);
 
-        foreach (var decl in module.Declarations)
-            RefuseEffectfulCallsInSpecification(decl, module, functionsByName);
+        foreach (var decl in hir.Declarations)
+            RefuseEffectfulCallsInSpecification(decl, hir, functionsByName);
     }
 
     private void RefuseEffectfulCallsInSpecification(
-        AstNode decl, ModuleDecl module, Dictionary<string, FunctionDecl> functionsByName)
+        BoundDecl decl, BoundModule hir, Dictionary<string, FunctionDecl> functionsByName)
     {
         var name = decl switch
         {
-            FunctionDecl function => function.Name,
-            TypeAliasDecl alias => alias.Name,
-            ShapeDecl shape => shape.Name,
-            EntityDecl entity => entity.Name,
-            UnionDecl union => union.Name,
+            BoundFunctionDecl function => function.Name,
+            BoundTypeAliasDecl alias => alias.Name,
+            BoundRecordDecl record => record.Name,
+            BoundUnionDecl union => union.Name,
             _ => null,
         };
         if (name is null) return;
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedSpecificationRoots(decl))
-            foreach (var value in root.PayloadOnly ? AstWalk.EvaluatedChildren(root.Node) : [root.Node])
+        foreach (var (root, payloadOnly) in EmittedSpecificationRoots(decl, hir))
+        {
+            var unwrapped = root is BoundExpr expr ? HirBinder.Unwrap(expr) : root;
+            foreach (var value in payloadOnly ? HirWalk.EvaluatedChildren(unwrapped) : [unwrapped])
                 RefuseEffectfulCallsInValue(value, $"A `verify` row of '{name}'", "a row",
-                    decl as FunctionDecl, module, functionsByName, matchSubject: false, inVerifyRow: true);
-        foreach (var root in Binding.ExpressionRootEnumerator.ExampleValueRoots(decl))
-            RefuseEffectfulCallsInValue(root.Node, $"An `example` value of '{name}'", "an example value",
-                null, module, functionsByName, matchSubject: false, inVerifyRow: false);
+                    decl as BoundFunctionDecl, hir, functionsByName, matchSubject: false, inVerifyRow: true);
+        }
+        if (decl is BoundRecordDecl recordDecl)
+        {
+            foreach (var example in recordDecl.Examples)
+                foreach (var field in example.Fields)
+                    RefuseEffectfulCallsInValue(field.Value, $"An `example` value of '{name}'", "an example value",
+                        null, hir, functionsByName, matchSubject: false, inVerifyRow: false);
+        }
     }
 
+    private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedSpecificationRoots(BoundDecl decl, BoundModule hir)
+    {
+        switch (decl)
+        {
+            case BoundTypeAliasDecl alias:
+                foreach (var verify in alias.Verify)
+                    foreach (var row in verify.Rows)
+                        foreach (var root in EmittedRowRoots(row, transitionRows: false, wholeRecord: false))
+                            yield return root;
+                break;
+            case BoundFunctionDecl fn:
+                foreach (var verify in fn.Verify)
+                    foreach (var row in verify.Rows)
+                        foreach (var root in EmittedRowRoots(row, transitionRows: false, wholeRecord: false))
+                            yield return root;
+                break;
+            case BoundRecordDecl record:
+                if (ActiveTransitionsOf(record, hir) is { } recordTransitions)
+                    foreach (var verify in recordTransitions.Verify)
+                        foreach (var row in verify.Rows)
+                            foreach (var root in EmittedRowRoots(row, transitionRows: true, recordTransitions.WholeRecord))
+                                yield return root;
+                break;
+            case BoundUnionDecl { Transitions: { } unionTransitions }:
+                foreach (var verify in unionTransitions.Verify)
+                    foreach (var row in verify.Rows)
+                        foreach (var root in EmittedRowRoots(row, transitionRows: true, unionTransitions.WholeRecord))
+                            yield return root;
+                break;
+        }
+    }
+
+    private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedRowRoots(
+        BoundVerifyRow row, bool transitionRows, bool wholeRecord)
+    {
+        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
+        var transitionHead = transitionRows ? row.Written.TransitionHead() : null;
+        foreach (var input in row.Inputs)
+        {
+            if (fromState is not null && ReferenceEquals(input.Syntax, fromState)) continue;
+            yield return (input.Value, transitionHead is not null && ReferenceEquals(input.Syntax, transitionHead));
+        }
+        var expected = row.Expectation;
+        if (expected.Equality is { } eq) yield return (eq, false);
+        if (expected.Rejects is { } rej) yield return (rej, true);
+        if (expected.Emits is { } emits)
+            foreach (var emitted in emits)
+                yield return (emitted, false);
+        if (expected.PatternItems is { } items)
+        {
+            foreach (var item in items)
+            {
+                if (item.Field is { } field) yield return (field, false);
+                if (item.Predicate is { } predicate) yield return (predicate, false);
+            }
+        }
+    }
+
+    private static BoundFunctionDecl? AppliedFunction(BoundNode node, BoundFunctionDecl? underTest) =>
+        underTest is not null
+        && (node is BoundCall { Callee: var callee } && HirBinder.Unwrap(callee) is BoundIt
+            || node is BoundIt && underTest.Parameters.Length == 0)
+            ? underTest
+            : null;
+
     private void RefuseEffectfulCallsInValue(
-        AstNode node, string host, string position, FunctionDecl? underTest, ModuleDecl module,
+        BoundNode node, string host, string position, BoundFunctionDecl? underTest, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool inVerifyRow,
         bool unhandledMatchSubject = false)
     {
-        var applied = Binding.SubjectApplications.AppliedFunction(node, underTest);
-        if (EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied,
+        var unwrapped = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+        var applied = AppliedFunction(unwrapped, underTest);
+        if (EffectOf(unwrapped, null, hir, functionsByName, matchSubject, anyRejection: true, applied,
                 handlesEmits: inVerifyRow && matchSubject) is { } effect)
         {
-            var rejectsRow = CallsTheFunctionUnderTest(node, applied, underTest, module, functionsByName)
-                             && ExternContracts.GetEffectiveRejects(underTest!) is not null
+            var rejectsRow = CallsTheFunctionUnderTest(unwrapped, applied, underTest, hir, functionsByName)
+                             && underTest!.EffectiveRejects is not null
                 ? "; to test that it rejects, write a `rejects` row"
                 : "";
             var emitLimit = inVerifyRow ? "" : " and does not emit";
@@ -90,69 +164,78 @@ public sealed partial class TypeChecker
                 + rejectsRow
                 + (unhandledMatchSubject && effect.MatchLimit is { } limit ? "; " + limit : ""),
                 DiagnosticSeverity.Error,
-                node.Location));
+                unwrapped.Location));
         }
-        IEnumerable<AstNode> children = applied is not null && node is CallExpr call
+        IEnumerable<BoundNode> children = applied is not null && unwrapped is BoundCall call
             ? call.Arguments
-            : AstWalk.EvaluatedChildren(node);
+            : HirWalk.EvaluatedChildren(unwrapped);
         foreach (var child in children)
-            RefuseEffectfulCallsInValue(child, host, position, underTest, module, functionsByName,
-                matchSubject: node is MatchExpr match && HandlingOf(match) is not null && ReferenceEquals(child, match.Subject),
+        {
+            var isMatchSubject = unwrapped is BoundMatch match && ReferenceEquals(child, match.Subject);
+            RefuseEffectfulCallsInValue(child, host, position, underTest, hir, functionsByName,
+                matchSubject: isMatchSubject && ((BoundMatch)unwrapped).Handled is not null,
                 inVerifyRow: inVerifyRow,
-                unhandledMatchSubject: node is MatchExpr unhandled && HandlingOf(unhandled) is null && ReferenceEquals(child, unhandled.Subject));
+                unhandledMatchSubject: isMatchSubject && ((BoundMatch)unwrapped).Handled is null);
+        }
     }
 
     private bool CallsTheFunctionUnderTest(
-        AstNode node, FunctionDecl? applied, FunctionDecl? underTest, ModuleDecl module,
+        BoundNode node, BoundFunctionDecl? applied, BoundFunctionDecl? underTest, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName) =>
         applied is not null
-        || (underTest is not null && node is CallExpr call && RejectionSites.CallSiteOf(call, _activeAnalysis) is { } site
+        || (underTest is not null && node is BoundCall call && CallSiteOf(call, hir) is { } site
             && ResolveCallee(site.Qualifier, site.Name, functionsByName, out var declaringModule) is { } callee
             && string.Equals(callee.Name, underTest.Name, StringComparison.Ordinal)
-            && string.Equals(declaringModule, module.Name, StringComparison.Ordinal));
+            && string.Equals(declaringModule, hir.Name, StringComparison.Ordinal));
 
     private void RefuseEffectfulCallsInTransitionChecks(
-        TransitionsBlock? transitions, string owner, ModuleDecl module,
+        BoundTransitions? transitions, string owner, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName)
     {
         if (transitions is null) return;
+        var calls = TransitionTargets.CallsBy(hir.Analysis);
         foreach (var assignment in transitions.InitRecord ?? [])
             RefuseEffectfulCallsInCheck(assignment.Value, null, anyRejection: true,
-                $"The `init` of {owner}", module, functionsByName, matchSubject: false,
+                $"The `init` of {owner}", hir, functionsByName, matchSubject: false,
                 clause: "its record", why: ValueWhy);
         foreach (var entry in transitions.Entries)
-            RefuseEffectfulCallsInArrows(entry, $"Transition '{entry.Name}' of {owner}", module, functionsByName);
+        {
+            var entryHost = $"Transition '{entry.Name}' of {owner}";
+            foreach (var arrow in entry.Arrows)
+                RefuseEffectfulCallsInArrow(arrow, entryHost, hir, functionsByName, calls);
+            if (entry.Clauses is { } clauses)
+                RefuseEffectfulCallsInArrow(clauses, entryHost, hir, functionsByName, calls);
+        }
         foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
-            RefuseEffectfulCallsInArrows(fact, $"Fact '{fact.Name}' of {owner}", module, functionsByName);
+        {
+            var factHost = $"Fact '{fact.Name}' of {owner}";
+            foreach (var arrow in fact.Arrows)
+                RefuseEffectfulCallsInArrow(arrow, factHost, hir, functionsByName, calls);
+        }
     }
 
-    private void RefuseEffectfulCallsInArrows(
-        TransitionEntry entry, string host, ModuleDecl module,
-        Dictionary<string, FunctionDecl> functionsByName)
+    private void RefuseEffectfulCallsInArrow(
+        BoundTransitionArrow arrow, string host, BoundModule hir,
+        Dictionary<string, FunctionDecl> functionsByName, Func<CallExpr, bool> calls)
     {
-        var calls = TransitionTargets.CallsBy(_activeAnalysis!);
-        foreach (var arrow in entry.Arrows)
-        {
-            if (arrow.Guard is { } guard)
-                RefuseEffectfulCallsInCheck(guard, null, anyRejection: true,
-                    host, module, functionsByName, matchSubject: false,
-                    clause: "a `when` guard");
-            RefuseEffectfulCallsInChecks(arrow.Checks, null, host, module, functionsByName);
-            IReadOnlyList<AstNode> code = arrow.TargetVariant switch
-            {
-                null => [],
-                CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } built when !calls(built) => built.Arguments,
-                { } whole => [whole],
-            };
-            foreach (var value in code)
-                RefuseEffectfulCallsInCheck(value, null, anyRejection: true,
-                    host, module, functionsByName, matchSubject: false,
-                    clause: "a target's payload", why: ValueWhy);
-            foreach (var update in arrow.WithUpdates)
-                RefuseEffectfulCallsInCheck(update.Value, null, anyRejection: true,
-                    host, module, functionsByName, matchSubject: false,
-                    clause: "a `with` update", why: ValueWhy);
-        }
+        if (arrow.Guard is { } guard)
+            RefuseEffectfulCallsInCheck(guard, null, anyRejection: true,
+                host, hir, functionsByName, matchSubject: false,
+                clause: "a `when` guard");
+        RefuseEffectfulCallsInChecks(arrow.Checks, null, host, hir, functionsByName);
+        IEnumerable<BoundNode> code = arrow.Target is null ? []
+            : HirBinder.Unwrap(arrow.Target) is BoundCall { Syntax: CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } built } targetCall
+              && !calls(built)
+                ? targetCall.Arguments
+                : [arrow.Target];
+        foreach (var value in code)
+            RefuseEffectfulCallsInCheck(value, null, anyRejection: true,
+                host, hir, functionsByName, matchSubject: false,
+                clause: "a target's payload", why: ValueWhy);
+        foreach (var update in arrow.Updates)
+            RefuseEffectfulCallsInCheck(update.Value, null, anyRejection: true,
+                host, hir, functionsByName, matchSubject: false,
+                clause: "a `with` update", why: ValueWhy);
     }
 
     private const string PreconditionWhy =
@@ -162,23 +245,24 @@ public sealed partial class TypeChecker
         "which is lowered as a value and cannot carry the call's effect; call a function that neither rejects nor emits";
 
     private void RefuseEffectfulCallsInChecks(
-        IReadOnlyList<CheckClause> checks, FunctionDecl? caller, string host, ModuleDecl module,
+        ImmutableArray<BoundCheck> checks, BoundFunctionDecl? caller, string host, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName)
     {
         foreach (var check in checks)
         {
-            RefuseEffectfulCallsInCheck(check.Condition, caller, anyRejection: caller?.Rejects is null,
-                host, module, functionsByName, matchSubject: false);
+            RefuseEffectfulCallsInCheck(check.Condition, caller, anyRejection: caller?.RejectsName is null,
+                host, hir, functionsByName, matchSubject: false);
         }
     }
 
     private void RefuseEffectfulCallsInCheck(
-        AstNode node, FunctionDecl? caller, bool anyRejection, string host, ModuleDecl module,
+        BoundNode node, BoundFunctionDecl? caller, bool anyRejection, string host, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject,
         string clause = "a `check` clause", string why = PreconditionWhy, bool unhandledMatchSubject = false)
     {
-        if (node is CallExpr call
-            && EffectOf(call, caller, module, functionsByName, matchSubject, anyRejection) is { } effect)
+        var unwrapped = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+        if (unwrapped is BoundCall call
+            && EffectOf(call, caller, hir, functionsByName, matchSubject, anyRejection) is { } effect)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
@@ -187,73 +271,83 @@ public sealed partial class TypeChecker
                 DiagnosticSeverity.Error,
                 call.Location));
         }
-        foreach (var child in AstWalk.EvaluatedChildren(node))
+        foreach (var child in HirWalk.EvaluatedChildren(unwrapped))
         {
-            RefuseEffectfulCallsInCheck(child, caller, anyRejection, host, module, functionsByName,
-                matchSubject: node is MatchExpr match && HandlingOf(match) is not null && ReferenceEquals(child, match.Subject),
+            var isMatchSubject = unwrapped is BoundMatch match && ReferenceEquals(child, match.Subject);
+            RefuseEffectfulCallsInCheck(child, caller, anyRejection, host, hir, functionsByName,
+                matchSubject: isMatchSubject && ((BoundMatch)unwrapped).Handled is not null,
                 clause, why,
-                unhandledMatchSubject: node is MatchExpr unhandled && HandlingOf(unhandled) is null && ReferenceEquals(child, unhandled.Subject));
+                unhandledMatchSubject: isMatchSubject && ((BoundMatch)unwrapped).Handled is null);
         }
     }
 
     private void WalkStatementContext(
-        Block block, FunctionDecl? caller, string host, ModuleDecl module,
+        BoundBlock block, BoundFunctionDecl? caller, string host, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName)
     {
         foreach (var statement in block.Statements)
-            WalkStatement(statement, caller, host, module, functionsByName);
-        if (block.TrailingExpr is not null)
-            WalkStatement(block.TrailingExpr, caller, host, module, functionsByName);
+            WalkStatement(statement, caller, host, hir, functionsByName);
+        if (block.Result is not null)
+            WalkStatement(block.Result, caller, host, hir, functionsByName);
     }
 
     private void WalkStatement(
-        AstNode statement, FunctionDecl? caller, string host, ModuleDecl module,
+        BoundNode statement, BoundFunctionDecl? caller, string host, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName)
     {
-        switch (statement)
+        var unwrapped = statement is BoundExpr expr ? HirBinder.Unwrap(expr) : statement;
+        switch (unwrapped)
         {
-            case IfStatement ifs:
-                Walk(ifs.Condition, null, caller, host, module, functionsByName);
-                WalkStatementContext(ifs.ThenBlock, caller, host, module, functionsByName);
-                if (ifs.ElseBlock is not null)
-                    WalkStatementContext(ifs.ElseBlock, caller, host, module, functionsByName);
+            case BoundIf ifs:
+                Walk(ifs.Condition, null, caller, host, hir, functionsByName);
+                WalkStatementContext(ifs.Then, caller, host, hir, functionsByName);
+                if (ifs.Else is not null)
+                    WalkStatementContext(ifs.Else, caller, host, hir, functionsByName);
                 return;
-            case MatchExpr match when BlockReturnSemantics.IsStatementShaped(match):
-                WalkStatementMatch(match, caller, host, module, functionsByName);
+            case BoundMatch match when BodyFlow.IsStatementShaped(match):
+                WalkStatementMatch(match, caller, host, hir, functionsByName);
                 return;
-            case ExprStatement { Expression: MatchExpr match } when BlockReturnSemantics.IsStatementShaped(match):
-                WalkStatementMatch(match, caller, host, module, functionsByName);
+            case BoundExpressionStatement { Expression: var inner }
+                when HirBinder.Unwrap(inner) is BoundMatch match && BodyFlow.IsStatementShaped(match):
+                WalkStatementMatch(match, caller, host, hir, functionsByName);
+                return;
+            case BoundBlock { Form: BoundBlockForm.Block } nestedBlock:
+                WalkStatementContext(nestedBlock, caller, host, hir, functionsByName);
+                return;
+            case BoundBlock { Form: BoundBlockForm.Statement, Statements: [var single] }:
+                WalkStatement(single, caller, host, hir, functionsByName);
+                return;
+            case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } exprResult }:
+                WalkStatement(exprResult, caller, host, hir, functionsByName);
                 return;
             default:
-                Walk(statement, null, caller, host, module, functionsByName);
+                Walk(unwrapped, null, caller, host, hir, functionsByName);
                 return;
         }
     }
 
     private void WalkStatementMatch(
-        MatchExpr match, FunctionDecl? caller, string host, ModuleDecl module,
+        BoundMatch match, BoundFunctionDecl? caller, string host, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName)
     {
-        Walk(match.Subject, null, caller, host, module, functionsByName,
-            matchSubject: HandlingOf(match) is not null);
+        Walk(match.Subject, null, caller, host, hir, functionsByName,
+            matchSubject: match.Handled is not null);
         foreach (var arm in match.Arms)
         {
             if (arm.Guard is not null)
-                Walk(arm.Guard, "a match guard", caller, host, module, functionsByName);
-            if (arm.Body is Block armBlock)
-                WalkStatementContext(armBlock, caller, host, module, functionsByName);
-            else
-                WalkStatement(arm.Body, caller, host, module, functionsByName);
+                Walk(arm.Guard, "a match guard", caller, host, hir, functionsByName);
+            WalkStatement(arm.Body, caller, host, hir, functionsByName);
         }
     }
 
     private void Walk(
-        AstNode node, string? position, FunctionDecl? caller, string host, ModuleDecl module,
+        BoundNode node, string? position, BoundFunctionDecl? caller, string host, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject = false)
     {
-        if (node is CallExpr call && position is not null)
+        var unwrapped = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+        if (unwrapped is BoundCall call && position is not null)
         {
-            var effect = EffectOf(call, caller, module, functionsByName, matchSubject);
+            var effect = EffectOf(call, caller, hir, functionsByName, matchSubject);
             if (effect is not null)
             {
                 _diagnostics.Add(new Diagnostic(
@@ -266,58 +360,94 @@ public sealed partial class TypeChecker
             }
         }
 
-        foreach (var (child, conditional) in AstWalk.ConditionalEdges(node))
+        foreach (var (child, conditional) in ConditionalEdges(unwrapped))
         {
-            var childPosition = conditional ? PositionName(node, child) : position;
-            Walk(child, childPosition, caller, host, module, functionsByName,
-                matchSubject: node is MatchExpr match && HandlingOf(match) is not null && ReferenceEquals(child, match.Subject));
+            var childPosition = conditional ? PositionName(unwrapped, child) : position;
+            Walk(child, childPosition, caller, host, hir, functionsByName,
+                matchSubject: unwrapped is BoundMatch match && match.Handled is not null && ReferenceEquals(child, match.Subject));
         }
     }
 
-    private static string PositionName(AstNode parent, AstNode child) => parent switch
+    private static IEnumerable<(BoundNode Child, bool Conditional)> ConditionalEdges(BoundNode node)
     {
-        IfExpr => "an `if` expression branch",
-        MatchExpr match when match.Arms.Any(arm => ReferenceEquals(arm.Guard, child)) => "a match guard",
-        MatchExpr => "a `match` expression arm",
-        BinaryExpr chain => $"the right operand of `{chain.Operator}`",
-        LambdaExpr => "a lambda body",
-        TableExpr => "a decision-table row",
+        switch (node)
+        {
+            case BoundConditional ife:
+                yield return (ife.Condition, false);
+                yield return (ife.Then, true);
+                yield return (ife.Else, true);
+                break;
+            case BoundMatch match:
+                yield return (match.Subject, false);
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null) yield return (arm.Guard, true);
+                    yield return (arm.Body, true);
+                }
+                break;
+            case BoundBinary { Operator: "&&" or "||" } chain:
+                yield return (chain.Left, false);
+                yield return (chain.Right, true);
+                break;
+            case BoundLambda lambda:
+                yield return (lambda.Body, true);
+                break;
+            case BoundTable table:
+                foreach (var input in table.Inputs) yield return (input, false);
+                foreach (var row in table.Rows) yield return (row.Result, true);
+                break;
+            default:
+                foreach (var child in HirWalk.EvaluatedChildren(node))
+                    yield return (child, false);
+                break;
+        }
+    }
+
+    private static string PositionName(BoundNode parent, BoundNode child) => parent switch
+    {
+        BoundConditional => "an `if` expression branch",
+        BoundMatch match when match.Arms.Any(arm => ReferenceEquals(arm.Guard, child)) => "a match guard",
+        BoundMatch => "a `match` expression arm",
+        BoundBinary chain => $"the right operand of `{chain.Operator}`",
+        BoundLambda => "a lambda body",
+        BoundTable => "a decision-table row",
         _ => "a conditional position",
     };
 
     private sealed record CallEffect(string Description, string? MatchLimit = null);
 
     private CallEffect? EffectOf(
-        AstNode node, FunctionDecl? caller, ModuleDecl module,
+        BoundNode node, BoundFunctionDecl? caller, BoundModule hir,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false,
-        FunctionDecl? applied = null, bool handlesEmits = false)
+        BoundFunctionDecl? applied = null, bool handlesEmits = false)
     {
-        if (node is CallExpr conversion && _conversions is not null && _conversions.TryGetValue(conversion, out var member))
+        var unwrapped = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+        if (unwrapped is BoundCall { Syntax: CallExpr conversion } && _conversions is not null && _conversions.TryGetValue(conversion, out var member))
         {
             return !matchSubject
                    && (anyRejection
                        || (caller is not null
-                           && TemporalRejection.IsCarriedBy(member.Rejects, ChannelsOf(caller, module.Name))))
+                           && TemporalRejection.IsCarriedBy(member.Rejects, ChannelsOf(caller.Written, hir.Name))))
                 ? new CallEffect($"{TemporalRejection.Describe(member)} (which rejects '{member.Rejects}')")
                 : null;
         }
 
-        var callerRejects = caller is null ? null : ExternContracts.GetEffectiveRejects(caller);
+        var callerRejects = caller is null ? null : ExternContracts.GetEffectiveRejects(caller.Written);
         FunctionDecl? callee;
         string? declaringModule;
         string written;
         AstNode? spelling = null;
         if (applied is not null)
         {
-            (callee, declaringModule, written) = (applied, module.Name, "it");
+            (callee, declaringModule, written) = (applied.Written, hir.Name, "it");
             // CallEmits matches a spelling by name, so the function's own name answers for it.
-            spelling = new IdentifierExpr(applied.Name, node.Location);
+            spelling = new IdentifierExpr(applied.Name, unwrapped.Location);
         }
-        else if (node is CallExpr call && RejectionSites.CallSiteOf(call, _activeAnalysis) is { } site)
+        else if (unwrapped is BoundCall call && CallSiteOf(call, hir) is { } site)
         {
             callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out declaringModule);
             written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
-            if (!site.OnReceiver) spelling = call.Target;
+            if (!site.OnReceiver) spelling = ((CallExpr)call.Syntax).Target;
         }
         else
             return null;
@@ -333,8 +463,8 @@ public sealed partial class TypeChecker
         // RejectionSites.WhyNoHandlingForm owns whether a match handles this call.
         // A receiver call's spelling names no function, so the function it applies answers for it.
         var emits = !handlesEmits && (spelling is null
-            ? _activeAnalysis!.FunctionEmits(declaringModule ?? module.Name, callee.Name)
-            : _activeAnalysis!.CallEmits(spelling));
+            ? hir.Analysis.FunctionEmits(declaringModule ?? hir.Name, callee.Name)
+            : hir.Analysis.CallEmits(spelling));
         // The whole clause, `E | Late`, where the first channel's name would hide the rest.
         var rejected = propagatesRejection && ChannelsOf(callee, declaringModule).Spelling is { Length: > 0 } clause
             ? clause
@@ -348,7 +478,7 @@ public sealed partial class TypeChecker
             _ => null,
         };
         return description is null ? null : new CallEffect(description,
-            _activeAnalysis!.DomainsOfModule(declaringModule ?? module.Name) is { } calleeScope
+            hir.Analysis.DomainsOfModule(declaringModule ?? hir.Name) is { } calleeScope
                 ? RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee, calleeScope))
                 : null);
     }

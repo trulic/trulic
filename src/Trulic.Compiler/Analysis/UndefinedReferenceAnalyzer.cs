@@ -1,84 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
-using Trulic.Compiler.Naming;
-using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class UndefinedReferenceAnalyzer
 {
-    private static string ComparisonOf(IReadOnlyList<AstNode> arguments) =>
-        arguments.OfType<QualifiedIdentifierExpr>()
-            .Where(argument => argument.Parts.Count == 2
-                               && string.Equals(argument.Parts[0], "StringComparison", StringComparison.Ordinal))
-            .Select(argument => argument.Parts[1])
-            .FirstOrDefault() ?? "";
+    private static readonly ISet<string> EmptyBinders = new HashSet<string>(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, string> EmptyEntryScope =
+        new Dictionary<string, string>(0, StringComparer.Ordinal);
+
+    private static string ComparisonOf(ImmutableArray<BoundExpr> arguments)
+    {
+        foreach (var argument in arguments)
+        {
+            if (HirBinder.Unwrap(argument).WrittenPath is { Count: 2 } parts
+                && string.Equals(parts[0], "StringComparison", StringComparison.Ordinal))
+                return parts[1];
+        }
+        return "";
+    }
 
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
         Analyze(module, symbols, [module]);
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules) =>
-        Analyze(module, symbols, allModules, HandlingInHir(module, allModules),
-            precomputedAnalysis: null, precomputedEmitContext: null);
-
-    /// <summary>The rejection handling of each <c>match</c> of <paramref name="module"/>, read from its Typed HIR,
-    /// which is bound on the first match read.</summary>
-    private static Func<MatchExpr, RejectionHandling?> HandlingInHir(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
     {
-        var hir = new Lazy<Hir.BoundModule>(() => Hir.HirBinder.Bind(module, allModules));
-        return match => hir.Value.HandlingOf(match);
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
+        if (allModules is null) throw new ArgumentNullException(nameof(allModules));
+        return Analyze(HirBinder.Bind(module, allModules), symbols);
     }
 
-    internal static List<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
-        Func<MatchExpr, RejectionHandling?> handlingOf,
-        ModuleAnalysis? precomputedAnalysis,
-        Naming.EmitContext? precomputedEmitContext)
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        BoundModule hir,
+        SymbolTable symbols,
+        EmitContext? precomputedEmitContext = null)
     {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
+
         var diagnostics = new List<Diagnostic>();
+        var analysis = hir.Analysis;
+        IReadOnlyList<ModuleDecl> allModules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [analysis.Module];
 
         var context = new Context(
-            module, symbols, ModuleVisibility.BuildModuleLookup(allModules), diagnostics,
-            precomputedEmitContext ?? Naming.EmitContext.Build(allModules))
+            hir,
+            analysis.Module,
+            symbols,
+            ModuleVisibility.BuildModuleLookup(allModules),
+            diagnostics,
+            precomputedEmitContext ?? EmitContext.Build(allModules))
         {
-            HandlingOf = handlingOf,
+            Analysis = analysis,
         };
 
-        var analysis = precomputedAnalysis ?? ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
-        context.Analysis = analysis;
-        RefuseBareBuiltInCalls(module, analysis, context);
-        RefuseUnansweredQualifiedCalls(module, analysis, context);
-        RefuseTwoReadingsInClaims(module, analysis, context);
-        RefuseVariantAndWrapperMember(module, analysis, context);
-        RefuseTwoExampleRoots(module, analysis, context);
-        RefuseEnumHolders(module, analysis, context);
+        RefuseBareBuiltInCalls(hir, analysis, context);
+        RefuseUnansweredQualifiedCalls(hir, analysis, context);
+        RefuseTwoReadingsInClaims(hir, analysis, context);
+        RefuseVariantAndWrapperMember(hir, analysis, context);
+        RefuseTwoExampleRoots(hir, analysis, context);
+        RefuseEnumHolders(hir, analysis, context);
 
         context.PreciseValueScope = true;
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module))
+        foreach (var root in EmittedNonExecutableValueRoots(hir))
         {
-            var scope = Scope(root.Scope.Keys);
-            scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
+            var scope = Scope(root.ScopeNames);
+            if (root.PredicateSubject is not null)
+                scope.UnionWith(SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
             Walk(root.Node, scope, context);
         }
         context.PreciseValueScope = false;
 
         context.PreciseValueScope = true;
-        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
         {
-            foreach (var block in fn.ForallBlocks)
+            foreach (var block in fn.Forall)
             {
-                context.OmittedClaimParameters = new HashSet<string>(fn.Params
+                context.OmittedClaimParameters = new HashSet<string>(fn.Parameters
                     .Where(p => !block.Bindings.Any(b => string.Equals(b.Name, p.Name, StringComparison.Ordinal)))
                     .Select(p => p.Name), StringComparer.Ordinal);
                 context.Claim = block;
-                foreach (var root in Binding.ExpressionRootEnumerator.FunctionClaimValueRoots(block, fn))
+                foreach (var root in FunctionClaimValueRoots(block, fn))
                 {
-                    var scope = Scope(root.Scope.Keys);
-                    scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
+                    var scope = Scope(root.ScopeNames);
+                    if (root.PredicateSubject is not null)
+                        scope.UnionWith(SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
                     Walk(root.Node, scope, context);
                 }
             }
@@ -88,30 +104,30 @@ public static class UndefinedReferenceAnalyzer
         context.PreciseValueScope = false;
 
         // Transition claims keep their existing owner and typing diagnostic.
-        foreach (var root in Binding.ExpressionRootEnumerator.TransitionClaimValueRoots(module))
-            CheckQualifiedHeadsUnder(root.Node, Scope(root.Scope.Keys), context);
+        foreach (var root in TransitionClaimValueRoots(hir))
+            CheckQualifiedHeadsUnder(root.Node, Scope(root.ScopeNames), context);
 
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case FunctionDecl func:
+                case BoundFunctionDecl func:
                     AnalyzeFunction(func, context);
                     break;
-                case ShapeDecl shape:
+                case BoundShapeDecl shape:
                     AnalyzeStructure(
-                        shape.Name, shape.TraitImpls, shape.Fields, shape.Checks,
+                        shape.Name, shape.Traits, shape.Fields, shape.Checks,
                         shape.Transitions, context);
                     break;
-                case EntityDecl entity:
+                case BoundEntityDecl entity:
                     AnalyzeStructure(
-                        entity.Name, entity.TraitImpls, entity.Fields, entity.Checks,
+                        entity.Name, entity.Traits, entity.Fields, entity.Checks,
                         entity.Transitions, context);
                     break;
-                case UnionDecl { Transitions: { } unionTransitions } union:
+                case BoundUnionDecl { Transitions: { } unionTransitions } union:
                     AnalyzeStructure(union.Name, [], [], [], unionTransitions, context);
                     break;
-                case TypeAliasDecl alias:
+                case BoundTypeAliasDecl alias:
                     // Alias checks bind the aliased value as `value`.
                     foreach (var check in alias.Checks)
                         WalkCheck(check, Scope(["value"]), context);
@@ -122,131 +138,629 @@ public static class UndefinedReferenceAnalyzer
         return diagnostics;
     }
 
+    private readonly record struct ValueRoot(
+        BoundNode Node,
+        IEnumerable<string> ScopeNames,
+        TypeRef? PredicateSubject = null);
+
+    private readonly record struct EvaluatedRoot(
+        BoundNode Node,
+        IReadOnlyDictionary<string, string> EntryScope);
+
+    private static IEnumerable<BoundNode> EvaluatedNodes(BoundNode root)
+    {
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            switch (current)
+            {
+                case BoundConversion conversion:
+                    pending.Push(conversion.Operand);
+                    continue;
+                case BoundLanding landing:
+                    pending.Push(landing.Operand);
+                    continue;
+                case BoundPresentRead read:
+                    pending.Push(read.Operand);
+                    continue;
+            }
+            yield return current;
+            if (current is BoundMemberAccess && current.WrittenPath is not null)
+                continue;
+            scratch.Clear();
+            HirWalk.AppendEvaluatedChildren(current, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
+        }
+    }
+
+    private static IEnumerable<EvaluatedRoot> EmittedRoots(BoundModule hir)
+    {
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
+                    if (fn.Body is { } body)
+                        yield return new EvaluatedRoot(body, EmptyEntryScope);
+                    foreach (var check in fn.Checks)
+                    {
+                        yield return new EvaluatedRoot(check.Condition, EmptyEntryScope);
+                        yield return new EvaluatedRoot(check.Rejects, EmptyEntryScope);
+                    }
+                    foreach (var verify in fn.Verify)
+                        foreach (var row in verify.Rows)
+                            foreach (var node in RowNodes(row, wholeRecord: false, includeTags: false))
+                                yield return new EvaluatedRoot(node, EmptyEntryScope);
+                    foreach (var param in fn.Parameters)
+                        foreach (var node in TagArgNodes(param.Tags))
+                            yield return new EvaluatedRoot(node, EmptyEntryScope);
+                    break;
+
+                case BoundRecordDecl record:
+                    foreach (var check in record.Checks)
+                    {
+                        yield return new EvaluatedRoot(check.Condition, EmptyEntryScope);
+                        yield return new EvaluatedRoot(check.Rejects, EmptyEntryScope);
+                    }
+                    if (record.Transitions is { } recordTransitions)
+                        foreach (var root in TransitionEmittedRoots(recordTransitions, record.Fields))
+                            yield return root;
+                    foreach (var example in record.Examples)
+                        foreach (var field in example.Fields)
+                            yield return new EvaluatedRoot(field.Value, EmptyEntryScope);
+                    foreach (var field in record.Fields)
+                        foreach (var node in TagArgNodes(field.Tags))
+                            yield return new EvaluatedRoot(node, EmptyEntryScope);
+                    break;
+
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionEmittedRoots(unionTransitions, ImmutableArray<BoundField>.Empty))
+                        yield return root;
+                    break;
+
+                case BoundTypeAliasDecl alias:
+                    foreach (var check in alias.Checks)
+                    {
+                        yield return new EvaluatedRoot(check.Condition, EmptyEntryScope);
+                        yield return new EvaluatedRoot(check.Rejects, EmptyEntryScope);
+                    }
+                    foreach (var verify in alias.Verify)
+                        foreach (var row in verify.Rows)
+                            foreach (var node in RowNodes(row, wholeRecord: false, includeTags: false))
+                                yield return new EvaluatedRoot(node, EmptyEntryScope);
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<EvaluatedRoot> TransitionEmittedRoots(
+        BoundTransitions transitions,
+        ImmutableArray<BoundField> fields)
+    {
+        if (transitions.InitRecord is { } initFields)
+            foreach (var field in initFields)
+                yield return new EvaluatedRoot(field.Value, EmptyEntryScope);
+
+        var fieldScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in fields)
+            fieldScope[field.Name] = field.Type.Head;
+
+        var capabilities = transitions.CapabilitiesInForce.Length > 0
+            ? transitions.CapabilitiesInForce
+            : transitions.Capabilities;
+
+        var coveredClauses = new HashSet<BoundNode>(SameSyntax.Instance);
+        if (transitions.Decorating && transitions.Lent.Length > 0)
+        {
+            foreach (var lent in transitions.Lent)
+            {
+                if (lent.Clauses is not { } clauses)
+                    continue;
+                coveredClauses.Add(clauses);
+                var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                foreach (var param in lent.BoundParameters)
+                    entryScope[param.Name] = param.Type.Head;
+                foreach (var capability in capabilities)
+                    if (Capabilities.DeclaredType(capability) is { } capType)
+                        entryScope[capability] = capType.Name;
+                foreach (var node in ArrowNodes(clauses))
+                    yield return new EvaluatedRoot(node, entryScope);
+            }
+        }
+
+        foreach (var entry in transitions.Entries)
+        {
+            var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+            foreach (var param in entry.Parameters)
+                entryScope[param.Name] = param.Type.Head;
+            foreach (var capability in capabilities)
+                if (Capabilities.DeclaredType(capability) is { } capType)
+                    entryScope[capability] = capType.Name;
+
+            foreach (var arrow in entry.Arrows)
+                foreach (var node in ArrowNodes(arrow))
+                    yield return new EvaluatedRoot(node, entryScope);
+            if (entry.Clauses is { } clauses && !coveredClauses.Contains(clauses))
+                foreach (var node in ArrowNodes(clauses))
+                    yield return new EvaluatedRoot(node, entryScope);
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return new EvaluatedRoot(otherwise, entryScope);
+        }
+
+        foreach (var group in transitions.Handles)
+        {
+            foreach (var fact in group.Facts)
+            {
+                var factScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                if (fact.Binding is { } binding)
+                    factScope[binding] = group.Union.Head;
+                foreach (var arrow in fact.Arrows)
+                    foreach (var node in ArrowNodes(arrow))
+                        yield return new EvaluatedRoot(node, factScope);
+                if (fact.OtherwiseRejects is { } otherwise)
+                    yield return new EvaluatedRoot(otherwise, factScope);
+            }
+        }
+
+        foreach (var verify in transitions.Verify)
+            foreach (var row in verify.Rows)
+                foreach (var node in RowNodes(row, transitions.WholeRecord, includeTags: false))
+                    yield return new EvaluatedRoot(node, EmptyEntryScope);
+
+        foreach (var entry in transitions.Entries)
+            foreach (var param in entry.Parameters)
+                foreach (var node in TagArgNodes(param.Tags))
+                    yield return new EvaluatedRoot(node, EmptyEntryScope);
+    }
+
+    private static IEnumerable<BoundNode> ClaimRoots(BoundModule hir, bool valueReferencesOnly)
+    {
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
+                    foreach (var block in fn.Forall)
+                        foreach (var node in ForallNodes(block, transitionRows: false, wholeRecord: false, valueReferencesOnly))
+                            yield return node;
+                    break;
+
+                case BoundRecordDecl { Transitions: { } recordTransitions }:
+                    foreach (var block in recordTransitions.Forall)
+                        foreach (var node in ForallNodes(block, transitionRows: true, recordTransitions.WholeRecord, valueReferencesOnly))
+                            yield return node;
+                    break;
+
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var block in unionTransitions.Forall)
+                        foreach (var node in ForallNodes(block, transitionRows: true, unionTransitions.WholeRecord, valueReferencesOnly))
+                            yield return node;
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<BoundNode> AllRoots(BoundModule hir)
+    {
+        foreach (var root in EmittedRoots(hir))
+            yield return root.Node;
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
+                    foreach (var verify in fn.Verify)
+                        foreach (var row in verify.Rows)
+                            if (row.Expectation.TaggedWith is { } tags)
+                                foreach (var node in TagArgNodes(tags))
+                                    yield return node;
+                    break;
+                case BoundTypeAliasDecl alias:
+                    foreach (var verify in alias.Verify)
+                        foreach (var row in verify.Rows)
+                            if (row.Expectation.TaggedWith is { } tags)
+                                foreach (var node in TagArgNodes(tags))
+                                    yield return node;
+                    break;
+                case BoundRecordDecl { Transitions: { } recordTransitions }:
+                    foreach (var verify in recordTransitions.Verify)
+                        foreach (var row in verify.Rows)
+                            if (row.Expectation.TaggedWith is { } tags)
+                                foreach (var node in TagArgNodes(tags))
+                                    yield return node;
+                    break;
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var verify in unionTransitions.Verify)
+                        foreach (var row in verify.Rows)
+                            if (row.Expectation.TaggedWith is { } tags)
+                                foreach (var node in TagArgNodes(tags))
+                                    yield return node;
+                    break;
+            }
+        }
+        foreach (var node in ClaimRoots(hir, valueReferencesOnly: false))
+            yield return node;
+    }
+
+    private static IEnumerable<BoundNode> ArrowNodes(BoundTransitionArrow arrow)
+    {
+        if (arrow.Guard is { } guard)
+            yield return guard;
+        foreach (var check in arrow.Checks)
+        {
+            yield return check.Condition;
+            yield return check.Rejects;
+        }
+        if (!arrow.Inherited && arrow.Target is { } target)
+            yield return target;
+        foreach (var update in arrow.Updates)
+            yield return update.Value;
+    }
+
+    private static IEnumerable<BoundNode> ForallNodes(
+        BoundForall block, bool transitionRows, bool wholeRecord, bool valueReferencesOnly)
+    {
+        if (block.Where is { } where)
+            yield return where;
+        foreach (var row in block.Rows)
+            foreach (var node in RowNodes(row, wholeRecord, includeTags: true, transitionRows, valueReferencesOnly))
+                yield return node;
+    }
+
+    private static IEnumerable<BoundNode> RowNodes(
+        BoundVerifyRow row,
+        bool wholeRecord,
+        bool includeTags,
+        bool transitionRows = false,
+        bool valueReferencesOnly = false)
+    {
+        var head = transitionRows && valueReferencesOnly ? row.Written.TransitionHead() : null;
+        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
+        foreach (var input in row.Inputs)
+        {
+            if (head is not null && ReferenceEquals(input.Syntax, head))
+            {
+                if (HirBinder.Unwrap(input.Value) is BoundCall headCall)
+                    foreach (var argument in headCall.Arguments)
+                        yield return argument;
+                continue;
+            }
+            if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                continue;
+            yield return input.Value;
+        }
+
+        var expected = row.Expectation;
+        if (expected.Equality is { } equality)
+            yield return equality;
+        if (expected.Rejects is { } rejects && !valueReferencesOnly)
+            yield return rejects;
+        if (expected.Emits is { } emits)
+            foreach (var emitted in emits)
+                yield return emitted;
+        if (expected.PatternItems is { } items)
+        {
+            foreach (var item in items)
+            {
+                if (item.Field is { } field)
+                    yield return field;
+                if (item.Predicate is { } predicate)
+                    yield return predicate;
+            }
+        }
+        if (includeTags && expected.TaggedWith is { } tags)
+            foreach (var node in TagArgNodes(tags))
+                yield return node;
+    }
+
+    private static IEnumerable<BoundNode> TagArgNodes(ImmutableArray<BoundTag> tags)
+    {
+        foreach (var tag in tags)
+            foreach (var arg in tag.Arguments)
+                yield return arg.Value;
+    }
+
+    private static IEnumerable<ValueRoot> EmittedNonExecutableValueRoots(BoundModule hir)
+    {
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundTypeAliasDecl alias:
+                    var aliasSubject = TypeRef.Simple(alias.Name, alias.Location);
+                    foreach (var verify in alias.Verify)
+                        foreach (var root in RowValueRoots(
+                            verify.Rows, [], transitionRows: false, wholeRecord: false,
+                            includeTags: false, predicateSubject: aliasSubject))
+                            yield return root;
+                    break;
+
+                case BoundFunctionDecl fn:
+                    var successSubject = ExternContracts.GetSuccessType(fn.Written);
+                    foreach (var verify in fn.Verify)
+                        foreach (var root in RowValueRoots(
+                            verify.Rows, [], transitionRows: false, wholeRecord: false,
+                            includeTags: false, predicateSubject: successSubject))
+                            yield return root;
+                    foreach (var param in fn.Parameters)
+                        foreach (var node in TagArgNodes(param.Tags))
+                            yield return new ValueRoot(node, []);
+                    break;
+
+                case BoundRecordDecl record:
+                    if (record.Transitions is { } recordTransitions)
+                    {
+                        var recordSubject = TypeRef.Simple(record.Name, record.Location);
+                        foreach (var verify in recordTransitions.Verify)
+                            foreach (var root in RowValueRoots(
+                                verify.Rows, [], transitionRows: true, wholeRecord: recordTransitions.WholeRecord,
+                                includeTags: false, predicateSubject: recordSubject))
+                                yield return root;
+                        foreach (var entry in recordTransitions.Entries)
+                            foreach (var param in entry.Parameters)
+                                foreach (var node in TagArgNodes(param.Tags))
+                                    yield return new ValueRoot(node, []);
+                    }
+                    foreach (var example in record.Examples)
+                        foreach (var field in example.Fields)
+                            yield return new ValueRoot(field.Value, []);
+                    foreach (var field in record.Fields)
+                        foreach (var node in TagArgNodes(field.Tags))
+                            yield return new ValueRoot(node, []);
+                    break;
+
+                case BoundUnionDecl { Transitions: { } unionTransitions } union:
+                    var unionSubject = TypeRef.Simple(union.Name, union.Location);
+                    foreach (var verify in unionTransitions.Verify)
+                        foreach (var root in RowValueRoots(
+                            verify.Rows, [], transitionRows: true, wholeRecord: unionTransitions.WholeRecord,
+                            includeTags: false, predicateSubject: unionSubject))
+                            yield return root;
+                    foreach (var entry in unionTransitions.Entries)
+                        foreach (var param in entry.Parameters)
+                            foreach (var node in TagArgNodes(param.Tags))
+                                yield return new ValueRoot(node, []);
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<ValueRoot> FunctionClaimValueRoots(BoundForall block, BoundFunctionDecl owner)
+    {
+        var names = block.Bindings.Select(b => b.Name).ToList();
+        if (block.Where is { } where)
+            yield return new ValueRoot(where, names);
+        var subject = ExternContracts.GetSuccessType(owner.Written);
+        foreach (var root in RowValueRoots(
+            block.Rows, names, transitionRows: false, wholeRecord: false,
+            includeTags: true, predicateSubject: subject))
+            yield return root;
+    }
+
+    private static IEnumerable<ValueRoot> TransitionClaimValueRoots(BoundModule hir)
+    {
+        foreach (var decl in hir.Declarations)
+        {
+            var (transitions, host) = decl switch
+            {
+                BoundRecordDecl record => (record.Transitions, TypeRef.Simple(record.Name, record.Location)),
+                BoundUnionDecl union => (union.Transitions, TypeRef.Simple(union.Name, union.Location)),
+                _ => (null, null),
+            };
+            if (transitions is null || host is null)
+                continue;
+            foreach (var block in transitions.Forall)
+            {
+                var (scope, _) = TransitionClaims.Scope((ForallBlock)block.Syntax, transitions.Folded, host);
+                var names = scope.Keys.ToList();
+                if (block.Where is { } where)
+                    yield return new ValueRoot(where, names);
+                foreach (var root in RowValueRoots(
+                    block.Rows, names, transitionRows: true, wholeRecord: transitions.WholeRecord,
+                    includeTags: true, predicateSubject: host))
+                    yield return root;
+            }
+        }
+    }
+
+    private static IEnumerable<ValueRoot> RowValueRoots(
+        ImmutableArray<BoundVerifyRow> rows,
+        IReadOnlyList<string> scopeNames,
+        bool transitionRows,
+        bool wholeRecord,
+        bool includeTags,
+        TypeRef? predicateSubject)
+    {
+        foreach (var row in rows)
+        {
+            var head = transitionRows ? row.Written.TransitionHead() : null;
+            var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
+            foreach (var input in row.Inputs)
+            {
+                if (head is not null && ReferenceEquals(input.Syntax, head))
+                {
+                    if (HirBinder.Unwrap(input.Value) is BoundCall headCall)
+                        foreach (var argument in headCall.Arguments)
+                            yield return new ValueRoot(argument, scopeNames);
+                    continue;
+                }
+                if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                    continue;
+                yield return new ValueRoot(input.Value, scopeNames);
+            }
+
+            var expected = row.Expectation;
+            if (expected.Equality is { } equality)
+                yield return new ValueRoot(equality, scopeNames);
+            if (expected.Emits is { } emits)
+                foreach (var emitted in emits)
+                    yield return new ValueRoot(emitted, scopeNames);
+            if (expected.PatternItems is { } items)
+            {
+                foreach (var item in items)
+                {
+                    if (item.Field is { } field)
+                        yield return new ValueRoot(field, scopeNames);
+                    if (item.Predicate is { } predicate)
+                        yield return new ValueRoot(predicate, scopeNames, predicateSubject);
+                }
+            }
+            if (includeTags && expected.TaggedWith is { } tags)
+                foreach (var node in TagArgNodes(tags))
+                    yield return new ValueRoot(node, scopeNames);
+        }
+    }
+
     private static void RefuseBareBuiltInCalls(
-        ModuleDecl module,
+        BoundModule hir,
         ModuleAnalysis analysis,
         Context context)
     {
-        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver)
-            .Concat(Binding.ExpressionRootEnumerator.ClaimRoots(module));
+        var roots = EmittedRoots(hir).Select(r => r.Node)
+            .Concat(ClaimRoots(hir, valueReferencesOnly: false));
         foreach (var root in roots)
-        foreach (var site in HirReader.After.CollectEvaluated(
-                     root,
-                     analysis,
-                     static node => node is CallExpr { Target: IdentifierExpr }))
+        foreach (var node in EvaluatedNodes(root))
         {
-            var call = (CallExpr)site.Node;
-            var target = (IdentifierExpr)call.Target;
-            if (site.Binders.Contains(target.Name)
-                || context.IsFunction(target.Name)
-                || context.VariantNames.Contains(target.Name)
-                || context.Analysis?.Facts.SymbolOf(target) is Binding.Symbol.Variant
-                || ScalarLiteralConstructors.Classify(call, analysis) is not null)
+            if (node is not BoundCall call)
+                continue;
+            var callee = HirBinder.Unwrap(call.Callee);
+            if (callee.WrittenName is not { } targetName)
+                continue;
+            var scope = hir.ScopeAt(call);
+            if (scope?.Binders.Contains(targetName) == true
+                || context.IsFunction(targetName)
+                || context.VariantNames.Contains(targetName)
+                || callee is BoundVariantReference
+                || BoundModule.SymbolOf(callee) is BoundVariantSymbol
+                || call.Target is BoundVariantSymbol
+                || IsScalarLiteralConstructor(call, analysis))
                 continue;
 
-            if (context.Symbols.ResolveType(target.Name, includeErrorTypes: true)?.Declaration
+            if (context.Symbols.ResolveType(targetName, includeErrorTypes: true)?.Declaration
                 is not BuiltInMarker)
                 continue;
 
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndefinedSymbol,
-                $"'{target.Name}' is a built-in type, not a function or constructor",
+                $"'{targetName}' is a built-in type, not a function or constructor",
                 DiagnosticSeverity.Error,
-                target.Location));
+                callee.Location));
         }
     }
 
+    private static bool IsScalarLiteralConstructor(BoundCall call, ModuleAnalysis analysis) =>
+        call.Arguments.Length == 1
+        && HirBinder.Unwrap(call.Callee) is BoundReference { SelfObject: null, Name: var name }
+           and not BoundFieldReference { WrittenWithSelf: true }
+        && ScalarLiteralConstructors.Names.Contains(name)
+        && !analysis.DeclarationClaimsBuiltInName(name)
+        && HirBinder.Unwrap(call.Arguments[0]) is BoundLiteral { Kind: LiteralKind.String };
+
     private static void RefuseUnansweredQualifiedCalls(
-        ModuleDecl module, ModuleAnalysis analysis, Context context)
+        BoundModule hir, ModuleAnalysis analysis, Context context)
     {
-        var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
-        var qualifiers = ImportBindings.ModuleQualifiers(module);
+        var builtInHeads = BuiltInHeadedQualifiedNames.Collect(analysis.Module, analysis);
+        var qualifiers = ImportBindings.ModuleQualifiers(hir.Syntax);
         var captured = new HashSet<(string, string)>(
-            TransitionAnalyzer.CapturingParameters(module, analysis).Select(p => (p.Name, p.Type.Name)));
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-        foreach (var site in HirReader.After.CollectEvaluated(
-                     root,
-                     analysis,
-                     static node => node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } }))
+            TransitionAnalyzer.CapturingParameters(analysis.Module, analysis).Select(p => (p.Name, p.Type.Name)));
+        foreach (var root in EmittedRoots(hir))
+        foreach (var node in EvaluatedNodes(root.Node))
         {
-            var target = (QualifiedIdentifierExpr)((CallExpr)site.Node).Target;
-            var head = target.Parts[0];
-            var member = target.Parts[^1];
-            if (site.Binders.Contains(head))
+            if (node is not BoundCall call)
+                continue;
+            var callee = HirBinder.Unwrap(call.Callee);
+            if (callee.WrittenPath is not { Count: >= 2 } parts)
+                continue;
+            var head = parts[0];
+            var member = parts[parts.Count - 1];
+            var scope = hir.ScopeAt(call);
+            if (scope is not null && scope.Binders.Contains(head))
             {
-                if (TwoReadings(site, analysis) is { } ambiguity)
+                if (TwoReadings(callee, parts, scope, analysis) is { } ambiguity)
                 {
                     context.Diagnostics.Add(ambiguity);
                     continue;
                 }
-                var typed = site.Scope.TryGetValue(head, out var type);
-                if (builtInHeads.Contains(new(target.Location, target.End, head))
+                var headType = HeadType(scope, head);
+                var type = headType?.Head;
+                var typed = type is not null;
+                if (builtInHeads.Contains(new(callee.Location, callee.End, head))
                     || typed && analysis.VisibleUnionDeclaresVariant(type!, member)
-                    || Binding.ValueHeadedQualifiedNames.IsColorColorVariant(
-                        target.Parts, Binding.ValueHeadedQualifiedNames.HeadType(site, head), analysis)
-                    || Binding.ColorColorCalls.VariantAndWrapperMember(
-                        target.Parts, Binding.ValueHeadedQualifiedNames.HeadType(site, head), analysis)
-                    || typed && root.Scope.TryGetValue(head, out var entryType)
+                    || ValueHeadedQualifiedNames.IsColorColorVariant(parts, headType, analysis)
+                    || ColorColorCalls.VariantAndWrapperMember(parts, headType, analysis)
+                    || typed && root.EntryScope.TryGetValue(head, out var entryType)
                         && entryType == type && captured.Contains((head, type!)))
                     continue;
                 CheckMemberCall(
-                    member, target.Location, MemberSpellings.NameLocation(target, target.Parts.Count - 1), context,
-                    ((CallExpr)site.Node).Arguments);
+                    member, callee.Location, SegmentLocation(callee, parts.Count - 1), context,
+                    call.Arguments);
                 continue;
             }
 
-            var qualifier = string.Join(".", target.Parts.Take(target.Parts.Count - 1));
+            var qualifier = string.Join(".", parts.Take(parts.Count - 1));
+            var targetSyntax = callee.Syntax as QualifiedIdentifierExpr;
             if (!qualifiers.Contains(qualifier)
                 || context.IsTypeName(head)
-                || analysis.NamesAFunction(target)
-                || analysis.NamesOnlyAPrivateFunction(target)
-                || analysis.AliasCall(target, site.Binders) is not null)
+                || targetSyntax is not null && (analysis.NamesAFunction(targetSyntax)
+                    || analysis.NamesOnlyAPrivateFunction(targetSyntax)
+                    || analysis.AliasCall(targetSyntax, scope?.Binders ?? EmptyBinders) is not null))
                 continue;
 
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndefinedSymbol,
-                $"'{string.Join(".", target.Parts)}' names no function: '{qualifier}' is a module "
+                $"'{string.Join(".", parts)}' names no function: '{qualifier}' is a module "
                     + $"qualifier, and the module it names declares no function '{member}' this module "
                     + "can see, or the import's list does not name it. A variant is written after its "
                     + "union.",
                 DiagnosticSeverity.Error,
-                target.Location));
+                callee.Location));
         }
     }
 
     private static void RefuseTwoReadingsInClaims(
-        ModuleDecl module, ModuleAnalysis analysis, Context context)
+        BoundModule hir, ModuleAnalysis analysis, Context context)
     {
-        foreach (var root in Binding.ExpressionRootEnumerator.ClaimValueRoots(module))
-        foreach (var site in HirReader.After.CollectEvaluated(
-                     root,
-                     analysis,
-                     static node => node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } }))
+        foreach (var root in ClaimRoots(hir, valueReferencesOnly: true))
+        foreach (var node in EvaluatedNodes(root))
         {
-            if (TwoReadings(site, analysis) is { } ambiguity)
+            if (node is not BoundCall call)
+                continue;
+            var callee = HirBinder.Unwrap(call.Callee);
+            if (callee.WrittenPath is not { Count: 2 } parts)
+                continue;
+            var scope = hir.ScopeAt(call);
+            if (scope is not null && TwoReadings(callee, parts, scope, analysis) is { } ambiguity)
                 context.Diagnostics.Add(ambiguity);
         }
     }
 
     private static void RefuseVariantAndWrapperMember(
-        ModuleDecl module, ModuleAnalysis analysis, Context context)
+        BoundModule hir, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver)
-                     .Concat(Binding.ExpressionRootEnumerator.ClaimValueRoots(module)))
-        foreach (var site in HirReader.After.CollectEvaluated(
-                     root,
-                     analysis,
-                     static node => node is QualifiedIdentifierExpr { Parts.Count: 2 }
-                         or CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } }))
+        foreach (var root in EmittedRoots(hir).Select(r => r.Node)
+                     .Concat(ClaimRoots(hir, valueReferencesOnly: true)))
+        foreach (var node in EvaluatedNodes(root))
         {
-            var path = site.Node as QualifiedIdentifierExpr
-                       ?? (QualifiedIdentifierExpr)((CallExpr)site.Node).Target;
-            var (head, member) = (path.Parts[0], path.Parts[1]);
-            if (!site.Binders.Contains(head)) continue;
-            var headType = Binding.ValueHeadedQualifiedNames.HeadType(site, head);
-            if (!Binding.ColorColorCalls.VariantAndWrapperMember(path.Parts, headType, analysis)
-                || !reported.Add(path.Location))
+            BoundExpr? target = node switch
+            {
+                BoundCall call when HirBinder.Unwrap(call.Callee) is { WrittenPath.Count: 2 } callee => callee,
+                BoundExpr expr when expr.WrittenPath is { Count: 2 } => expr,
+                _ => null,
+            };
+            if (target is null || target.WrittenPath is not { Count: 2 } parts)
+                continue;
+            var (head, member) = (parts[0], parts[1]);
+            var scope = hir.ScopeAt(node) ?? hir.ScopeAt(target);
+            if (scope is null || !scope.Binders.Contains(head))
+                continue;
+            var headType = HeadType(scope, head);
+            if (!ColorColorCalls.VariantAndWrapperMember(parts, headType, analysis)
+                || !reported.Add(target.Location))
                 continue;
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ColorColorCallAmbiguity,
@@ -255,117 +769,147 @@ public static class UndefinedReferenceAnalyzer
                     + $"the value: then '{head}.{member}' reads the variant, and the new name reads "
                     + "the member.",
                 DiagnosticSeverity.Error,
-                path.Location));
+                target.Location));
         }
     }
 
     private static void RefuseTwoExampleRoots(
-        ModuleDecl module, ModuleAnalysis analysis, Context context)
+        BoundModule hir, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
-        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        foreach (var site in HirReader.After.Collect(
-                     root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }
-                         or MatchExpr))
-        foreach (var path in site.Node is QualifiedIdentifierExpr qualified
-                     ? Enumerable.Repeat(qualified, 1)
-                     : AstWalk.PatternChildren(site.Node).SelectMany(QualifiedNamesIn))
+        foreach (var root in AllRoots(hir))
+        foreach (var node in EvaluatedNodes(root))
         {
-            if (site.Binders.Contains(path.Parts[0])
-                || analysis.ExampleRootReadings(path.Parts) is not { Count: >= 2 } readings
-                || !reported.Add(path.Location))
-                continue;
-            var described = readings.Select(reading =>
+            if (node is BoundExpr expr && expr.WrittenPath is { Count: >= 3 } parts)
             {
-                var spelled = string.Join(".", path.Parts.Take(reading.Length));
-                var (type, example) = (path.Parts[reading.Length - 2], path.Parts[reading.Length - 1]);
-                return reading.Qualifier is null
-                    ? $"'{spelled}' is the example '{example}' of the type '{type}'"
-                    : $"'{spelled}' is the example '{example}' of the type '{type}' in the module "
-                        + $"'{reading.DeclaringModule}'";
-            });
-            var renames = readings.Select(reading =>
-                reading.Qualifier is null ? $"the type '{path.Parts[0]}'"
-                : analysis.AliasAloneSupplies(reading.Qualifier, reading.DeclaringModule!)
-                    ? $"the import alias '{reading.Qualifier}'"
-                : $"the type '{path.Parts[reading.Length - 2]}' in the module '{reading.DeclaringModule}'");
-            context.Diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.ColorColorCallAmbiguity,
-                $"'{string.Join(".", path.Parts)}' has {CountWord(readings.Count)} readings: "
-                    + $"{Series(described.ToList(), ", and ")}. Rename {Series(renames.ToList(), " or ")}.",
-                DiagnosticSeverity.Error,
-                path.Location));
+                CheckExampleRootPath(expr.Location, parts, hir.ScopeAt(expr), analysis, context, reported);
+            }
+            else if (node is BoundMatch match)
+            {
+                var scope = hir.ScopeAt(match);
+                foreach (var arm in match.Arms)
+                foreach (var (pathNode, pathParts) in QualifiedNamesInPattern(arm.Pattern))
+                    CheckExampleRootPath(pathNode.Location, pathParts, scope, analysis, context, reported);
+            }
+            else if (node is BoundTable table)
+            {
+                var scope = hir.ScopeAt(table);
+                foreach (var row in table.Rows)
+                foreach (var pattern in row.Patterns)
+                foreach (var (pathNode, pathParts) in QualifiedNamesInPattern(pattern))
+                    if (pathParts.Count >= 3)
+                        CheckExampleRootPath(pathNode.Location, pathParts, scope, analysis, context, reported);
+            }
         }
     }
 
-    private static void RefuseEnumHolders(ModuleDecl module, ModuleAnalysis analysis, Context context)
+    private static void CheckExampleRootPath(
+        SourceLocation location,
+        IReadOnlyList<string> parts,
+        BoundScope? scope,
+        ModuleAnalysis analysis,
+        Context context,
+        HashSet<SourceLocation> reported)
+    {
+        if (scope?.Binders.Contains(parts[0]) == true
+            || analysis.ExampleRootReadings(parts) is not { Count: >= 2 } readings
+            || !reported.Add(location))
+            return;
+        var described = readings.Select(reading =>
+        {
+            var spelled = string.Join(".", parts.Take(reading.Length));
+            var (type, example) = (parts[reading.Length - 2], parts[reading.Length - 1]);
+            return reading.Qualifier is null
+                ? $"'{spelled}' is the example '{example}' of the type '{type}'"
+                : $"'{spelled}' is the example '{example}' of the type '{type}' in the module "
+                    + $"'{reading.DeclaringModule}'";
+        });
+        var renames = readings.Select(reading =>
+            reading.Qualifier is null ? $"the type '{parts[0]}'"
+            : analysis.AliasAloneSupplies(reading.Qualifier, reading.DeclaringModule!)
+                ? $"the import alias '{reading.Qualifier}'"
+            : $"the type '{parts[reading.Length - 2]}' in the module '{reading.DeclaringModule}'");
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ColorColorCallAmbiguity,
+            $"'{string.Join(".", parts)}' has {CountWord(readings.Count)} readings: "
+                + $"{Series(described.ToList(), ", and ")}. Rename {Series(renames.ToList(), " or ")}.",
+            DiagnosticSeverity.Error,
+            location));
+    }
+
+    private static void RefuseEnumHolders(BoundModule hir, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
-        var roots = Binding.ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
+        var roots = AllRoots(hir).ToList();
         foreach (var root in roots)
-        foreach (var site in HirReader.After.Collect(root, analysis, static node => node is MatchExpr or TableExpr))
+        foreach (var node in EvaluatedNodes(root))
         {
-            var cases = site.Node is MatchExpr match
-                ? match.Arms.Select(arm => (arm.Pattern, Subject: analysis.Facts.TypeOf(match.Subject)))
-                : ((TableExpr)site.Node).Rows.SelectMany(row => row.Patterns.Select((pattern, column) =>
-                    (pattern, Subject: column < ((TableExpr)site.Node).InputVars.Count
-                        ? analysis.Facts.TypeOf(((TableExpr)site.Node).InputVars[column])
+            if (node is not (BoundMatch or BoundTable))
+                continue;
+            var scope = hir.ScopeAt(node);
+            var cases = node is BoundMatch match
+                ? match.Arms.Select(arm => (arm.Pattern, Subject: HirBinder.Unwrap(match.Subject).Type))
+                : ((BoundTable)node).Rows.SelectMany(row => row.Patterns.Select((pattern, column) =>
+                    (pattern, Subject: column < ((BoundTable)node).Inputs.Length
+                        ? HirBinder.Unwrap(((BoundTable)node).Inputs[column]).Type
                         : null)));
             foreach (var (pattern, subject) in cases)
             {
-                var head = HirReader.CaseOf(pattern) is CallExpr call ? call.Target : HirReader.CaseOf(pattern);
-                foreach (var (path, operand) in PatternPaths(pattern, operand: false))
+                var casePattern = pattern.Case;
+                BoundNode headNode = casePattern is BoundVariantPattern { Head: { } head } ? head : casePattern;
+                foreach (var (pathNode, parts, operand) in PatternPaths(pattern, operand: false))
                 {
                     // A comparison's operand is a value: a value at the site heads it.
                     if (operand)
                     {
-                        if (!site.Binders.Contains(path.Parts[0]))
-                            RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
-                        RefuseMemberACaseLacks(path, analysis.Facts.CaseMemberLackOf(path.Location), context, reported);
+                        if (scope?.Binders.Contains(parts[0]) != true)
+                            RefuseEnumHolder(pathNode, parts, subject: null, inPattern: false, analysis, context, reported);
+                        RefuseMemberACaseLacks(pathNode, parts, analysis.Facts.CaseMemberLackOf(pathNode.Location), context, reported);
                         continue;
                     }
-                    var slot = analysis.Facts.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
-                    RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
-                    if (analysis.Facts.SymbolOf(path) is not Binding.Symbol.Variant)
-                        RefuseMemberACaseLacks(path, analysis.CaseMemberReadOf(path.Parts)?.Lacks, context, reported);
+                    var slot = analysis.Facts.PatternSlotOf(pathNode.Syntax)
+                        ?? (ReferenceEquals(pathNode.Syntax, headNode.Syntax) ? subject : null);
+                    RefuseEnumHolder(pathNode, parts, slot, inPattern: true, analysis, context, reported);
+                    if (BoundModule.SymbolOf(pathNode) is not BoundVariantSymbol)
+                        RefuseMemberACaseLacks(pathNode, parts, analysis.CaseMemberReadOf(parts)?.Lacks, context, reported);
                 }
             }
         }
         foreach (var root in roots)
-        foreach (var site in HirReader.After.CollectEvaluated(
-                     root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }))
+        foreach (var node in EvaluatedNodes(root))
         {
-            var path = (QualifiedIdentifierExpr)site.Node;
-            if (!site.Binders.Contains(path.Parts[0]))
+            if (node is not BoundExpr expr || expr.WrittenPath is not { Count: >= 3 } parts)
+                continue;
+            if (hir.ScopeAt(expr)?.Binders.Contains(parts[0]) != true)
             {
-                RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
-                RefuseRejectionHolder(path, analysis, context, reported);
+                RefuseEnumHolder(expr, parts, subject: null, inPattern: false, analysis, context, reported);
+                RefuseRejectionHolder(expr, parts, analysis, context, reported);
                 // A value's member is the one the binder refused it for.
-                RefuseMemberACaseLacks(path, analysis.Facts.CaseMemberLackOf(path.Location), context, reported);
+                RefuseMemberACaseLacks(expr, parts, analysis.Facts.CaseMemberLackOf(expr.Location), context, reported);
             }
         }
     }
 
     private static void RefuseMemberACaseLacks(
-        QualifiedIdentifierExpr path, int? lacks, Context context, HashSet<SourceLocation> reported)
+        BoundNode path, IReadOnlyList<string> parts, int? lacks, Context context, HashSet<SourceLocation> reported)
     {
         if (lacks is not { } member || !reported.Add(path.Location))
             return;
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndeclaredMember,
-            $"Member '{path.Parts[member]}' is not declared for this value",
+            $"Member '{parts[member]}' is not declared for this value",
             DiagnosticSeverity.Error,
-            MemberSpellings.NameLocation(path, member)));
+            SegmentLocation(path, member)));
     }
 
     private static void RefuseRejectionHolder(
-        QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
+        BoundNode path, IReadOnlyList<string> parts, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
     {
         if (analysis.Facts.IsRejectionHead(path.Location)
-            || analysis.RejectionReadThroughAHolder(path.Parts) is not { } holder || !reported.Add(path.Location))
+            || analysis.RejectionReadThroughAHolder(parts) is not { } holder || !reported.Add(path.Location))
             return;
-        var written = string.Join(".", path.Parts);
-        var remedy = string.Join(".", path.Parts.Where((_, index) => index != holder.Holder));
+        var written = string.Join(".", parts);
+        var remedy = string.Join(".", parts.Where((_, index) => index != holder.Holder));
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndefinedSymbol,
             $"Qualified name '{written}' is not defined: the {holder.Kind} '{holder.Owner}' holds no 'Variants'",
@@ -377,10 +921,10 @@ public static class UndefinedReferenceAnalyzer
     }
 
     private static void RefuseEnumHolder(
-        QualifiedIdentifierExpr path, BoundType? subject, bool inPattern, ModuleAnalysis analysis, Context context,
-        HashSet<SourceLocation> reported)
+        BoundNode path, IReadOnlyList<string> parts, BoundType? subject, bool inPattern, ModuleAnalysis analysis,
+        Context context, HashSet<SourceLocation> reported)
     {
-        if (analysis.EnumReadThroughAHolder(path.Parts, subject) is not { } holder
+        if (analysis.EnumReadThroughAHolder(parts, subject) is not { } holder
             // A value through a member named `Variants` is the member rule's (TRULIC2123).
             || holder.MemberNamedVariants && !inPattern
             || !reported.Add(path.Location))
@@ -389,13 +933,13 @@ public static class UndefinedReferenceAnalyzer
         {
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndeclaredMember,
-                $"Member '{path.Parts[holder.Holder + 1]}' is not declared for this value",
+                $"Member '{parts[holder.Holder + 1]}' is not declared for this value",
                 DiagnosticSeverity.Error,
-                MemberSpellings.NameLocation(path, holder.Holder + 1)));
+                SegmentLocation(path, holder.Holder + 1)));
             return;
         }
-        var written = string.Join(".", path.Parts);
-        var remedy = string.Join(".", path.Parts.Where((_, index) => index != holder.Holder));
+        var written = string.Join(".", parts);
+        var remedy = string.Join(".", parts.Where((_, index) => index != holder.Holder));
         var named = holder.Enum.DeclaringModule is { } declaring ? $"{declaring}.{holder.Enum.Name}" : holder.Enum.Name;
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndefinedSymbol,
@@ -421,38 +965,49 @@ public static class UndefinedReferenceAnalyzer
             ? items[0]
             : string.Join(", ", items.Take(items.Count - 1)) + last + items[items.Count - 1];
 
-    private static IEnumerable<(QualifiedIdentifierExpr Path, bool Operand)> PatternPaths(AstNode node, bool operand)
+    private static IEnumerable<(BoundNode Node, IReadOnlyList<string> Parts, bool Operand)> PatternPaths(
+        BoundNode node, bool operand)
     {
-        var inOperand = operand || node is BinaryExpr;
-        if (node is QualifiedIdentifierExpr qualified)
-            yield return (qualified, inOperand);
-        foreach (var child in AstWalk.Children(node))
+        if (node is BoundConversion or BoundLanding or BoundPresentRead)
+        {
+            foreach (var child in HirWalk.Children(node))
+            foreach (var path in PatternPaths(child, operand))
+                yield return path;
+            yield break;
+        }
+        var inOperand = operand || node is BoundComparisonPattern or BoundBinary;
+        if (node is not BoundValuePattern && node.WrittenPath is { } parts)
+            yield return (node, parts, inOperand);
+        if (node is BoundMemberAccess && node.WrittenPath is not null)
+            yield break;
+        foreach (var child in HirWalk.Children(node))
         foreach (var path in PatternPaths(child, inOperand))
             yield return path;
     }
 
-    private static IEnumerable<QualifiedIdentifierExpr> QualifiedNamesIn(AstNode node) =>
-        (node is QualifiedIdentifierExpr qualified
-                ? Enumerable.Repeat(qualified, 1)
-                : Enumerable.Empty<QualifiedIdentifierExpr>())
-            .Concat(AstWalk.Children(node).SelectMany(QualifiedNamesIn));
-
-    private static Diagnostic? TwoReadings(Binding.BoundSite site, ModuleAnalysis analysis)
+    private static IEnumerable<(BoundNode Node, IReadOnlyList<string> Parts)> QualifiedNamesInPattern(BoundNode node)
     {
-        var target = (QualifiedIdentifierExpr)((CallExpr)site.Node).Target;
-        var (head, member) = (target.Parts[0], target.Parts[^1]);
-        if (!site.Binders.Contains(head)) return null;
-        var reading = Binding.ColorColorCalls.TwoReadings(
-            target, Binding.ScopeType.In(head, site.Types, site.BoundTypes), analysis);
-        if (reading == Binding.ColorColorCalls.StaticMember.None) return null;
+        foreach (var (pathNode, parts, _) in PatternPaths(node, operand: false))
+            yield return (pathNode, parts);
+    }
+
+    private static Diagnostic? TwoReadings(
+        BoundExpr callee, IReadOnlyList<string> parts, BoundScope scope, ModuleAnalysis analysis)
+    {
+        var (head, member) = (parts[0], parts[parts.Count - 1]);
+        if (!scope.Binders.Contains(head)) return null;
+        if (callee.Syntax is not QualifiedIdentifierExpr target) return null;
+        var reading = ColorColorCalls.TwoReadings(
+            target, ScopeType.In(head, scope.Types, scope.BoundTypes), analysis);
+        if (reading == ColorColorCalls.StaticMember.None) return null;
 
         var staticReading = reading switch
         {
-            Binding.ColorColorCalls.StaticMember.Constructor => $"the built-in constructor '{head}.{member}'",
-            Binding.ColorColorCalls.StaticMember.Value => $"the built-in value '{head}.{member}'",
+            ColorColorCalls.StaticMember.Constructor => $"the built-in constructor '{head}.{member}'",
+            ColorColorCalls.StaticMember.Value => $"the built-in value '{head}.{member}'",
             _ => $"the variant '{member}' of '{head}'",
         };
-        var takesMore = analysis.CallParameterSlots(new IdentifierExpr(member, target.Location)) is { Count: > 1 };
+        var takesMore = analysis.CallParameterSlots(new IdentifierExpr(member, callee.Location)) is { Count: > 1 };
         var arguments = takesMore ? $"{head}, …" : head;
         return new Diagnostic(
             DiagnosticCodes.ColorColorCallAmbiguity,
@@ -460,19 +1015,33 @@ public static class UndefinedReferenceAnalyzer
                 + $"called with the value '{head}' first. Write '{member}({arguments})' to call the "
                 + "function, or rename the value to read the type's member.",
             DiagnosticSeverity.Error,
-            target.Location);
+            callee.Location);
     }
 
+    private static ScopeType? HeadType(BoundScope scope, string head) =>
+        ScopeType.In(head, scope.Types, scope.BoundTypes);
+
+    private static SourceLocation SegmentLocation(BoundNode path, int index) =>
+        path.WrittenPartSpan(index) is { } span
+            ? span.Start
+            : path.Syntax is QualifiedIdentifierExpr dotted
+                ? MemberSpellings.NameLocation(dotted, index)
+                : path.Location;
+
+    private static SourceLocation MemberLocation(BoundExpr member) =>
+        member.Syntax is MemberAccessExpr access
+            ? MemberSpellings.NameLocation(access)
+            : member.Location;
+
     private sealed record Context(
+        BoundModule Hir,
         ModuleDecl Module,
         SymbolTable Symbols,
         IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
         List<Diagnostic> Diagnostics,
-        Naming.EmitContext EmitContext)
+        EmitContext EmitContext)
     {
         public IReadOnlyDictionary<string, ReceiverResolution.ReceiverMember>? SelfMembers { get; set; }
-
-        public Func<MatchExpr, RejectionHandling?> HandlingOf { get; init; } = static _ => null;
 
         public HashSet<string> WithheldSelfMembers { get; set; } = new(StringComparer.Ordinal);
 
@@ -488,18 +1057,18 @@ public static class UndefinedReferenceAnalyzer
         public bool PreciseValueScope { get; set; }
 
         public IReadOnlyDictionary<string, List<(string Alias, string? Module)>> HiddenBaseHeads =>
-            _hiddenBaseHeads ??= CollectHiddenBaseHeads(Symbols, ModuleLookup, Module.Name);
+            _hiddenBaseHeads ??= CollectHiddenBaseHeads(Symbols, ModuleLookup, Hir.Name);
 
         public HashSet<string> ModuleHeads => _moduleHeads ??= new HashSet<string>(
             Module.Imports.SelectMany(ImportBindings.QualifiersOf).Select(q => q.Split('.')[0])
-                .Append(Module.Name.Split('.')[0]),
+                .Append(Hir.Name.Split('.')[0]),
             StringComparer.Ordinal);
 
         public ModuleAnalysis? Analysis { get; set; }
 
         public HashSet<string> OmittedClaimParameters { get; set; } = new(StringComparer.Ordinal);
 
-        public ForallBlock? Claim { get; set; }
+        public BoundForall? Claim { get; set; }
 
         public HashSet<string> VariantNames => _variantNames ??= CollectVariantNames(Symbols);
 
@@ -547,7 +1116,7 @@ public static class UndefinedReferenceAnalyzer
             if (includeValueBindings)
             {
                 heads.UnionWith(["self", "it", "value", "state", "_"]);
-                heads.UnionWith(Binding.BoundNames.OfModule(module, moduleLookup.Values));
+                heads.UnionWith(BoundNames.OfModule(module, moduleLookup.Values));
             }
 
             foreach (var entry in includeValueBindings ? symbols.AllTypes : [])
@@ -614,12 +1183,12 @@ public static class UndefinedReferenceAnalyzer
     private static HashSet<string> Scope(IEnumerable<string> names) =>
         new(names, StringComparer.Ordinal);
 
-    private static void AnalyzeFunction(FunctionDecl func, Context context)
+    private static void AnalyzeFunction(BoundFunctionDecl func, Context context)
     {
-        if (func.Body is null && func.Checks.Count == 0)
+        if (func.Body is null && func.Checks.Length == 0)
             return;
 
-        var scope = Scope(func.Params.Select(p => p.Name));
+        var scope = Scope(func.Parameters.Select(p => p.Name));
         scope.UnionWith(func.Capabilities);
 
         foreach (var check in func.Checks)
@@ -631,10 +1200,10 @@ public static class UndefinedReferenceAnalyzer
 
     private static void AnalyzeStructure(
         string hostName,
-        IReadOnlyList<TypeRef> hostTraits,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks,
-        TransitionsBlock? transitions,
+        ImmutableArray<BoundTypeRef> hostTraits,
+        ImmutableArray<BoundField> fields,
+        ImmutableArray<BoundCheck> checks,
+        BoundTransitions? transitions,
         Context context)
     {
         var fieldScope = Scope(fields.Select(f => f.Name));
@@ -647,30 +1216,34 @@ public static class UndefinedReferenceAnalyzer
 
         var hostMembers = ReceiverResolution.MembersResolvingOn(
             TypeRef.Simple(hostName, transitions.Location),
-            hostTraits,
-            fields,
+            hostTraits.Select(t => t.Written).ToList(),
+            fields.Select(f => f.Written).ToList(),
             context.Symbols.AllFunctions.Select(f => f.Declaration).OfType<FunctionDecl>(),
             context.EmitContext);
 
         context.SelfMembers = null;
-        foreach (var assignment in transitions.InitRecord ?? [])
+        if (transitions.InitRecord is { } initRecord)
         {
-            if (transitions.TargetField is { } governed
-                && assignment.Path is [var field] && field == governed
-                && assignment.Value is IdentifierExpr or QualifiedIdentifierExpr)
-                continue;
-            Walk(assignment.Value, Scope([]), context);
+            foreach (var assignment in initRecord)
+            {
+                if (transitions.TargetField is { } governed
+                    && assignment.Path.Length == 1 && assignment.Path[0] == governed
+                    && HirBinder.Unwrap(assignment.Value).IsWrittenName)
+                    continue;
+                Walk(assignment.Value, Scope([]), context);
+            }
         }
 
-        var members = transitions.Entries
-            .Select(entry => (Entry: entry, Names: entry.Params.Select(p => p.Name).Concat(transitions.Capabilities).ToList()))
-            .Concat(transitions.Handles.SelectMany(group => group.Facts)
-                .Select(fact => (Entry: fact, Names: fact.Binding is { } binding ? [binding] : new List<string>())));
-        foreach (var (entry, names) in members)
+        var capabilities = transitions.CapabilitiesInForce.Length > 0
+            ? transitions.CapabilitiesInForce
+            : transitions.Capabilities;
+
+        void WithEntryScope(IEnumerable<string> names, Action<HashSet<string>> walk)
         {
             // Every arrow position sees the host's fields and the names above.
             var scope = Scope(fieldScope);
-            scope.UnionWith(names);
+            var nameList = names.ToList();
+            scope.UnionWith(nameList);
 
             Dictionary<string, ReceiverResolution.ReceiverMember>? selfMembers = null;
             var withheld = Scope([]);
@@ -678,7 +1251,7 @@ public static class UndefinedReferenceAnalyzer
             {
                 selfMembers = new Dictionary<string, ReceiverResolution.ReceiverMember>(
                     hostMembers, StringComparer.Ordinal);
-                foreach (var shadowing in names)
+                foreach (var shadowing in nameList)
                 {
                     if (selfMembers.Remove(shadowing))
                         withheld.Add(shadowing);
@@ -688,148 +1261,235 @@ public static class UndefinedReferenceAnalyzer
             context.SelfMembers = selfMembers;
             context.WithheldSelfMembers = withheld;
             context.SelfHostName = hostName;
-
-            foreach (var arrow in entry.Arrows)
-            {
-                var arrowScope = scope;
-                if (TransitionPatterns.BindersAt(entry, arrow) is { Count: > 0 } binders)
-                {
-                    arrowScope = Scope(scope);
-                    arrowScope.UnionWith(binders.Select(binder => binder.Name));
-                }
-                if (arrow.Guard is { } guard)
-                    Walk(guard, Scope(arrowScope), context);
-                foreach (var check in arrow.Checks)
-                    WalkCheck(check, arrowScope, context);
-                foreach (var update in arrow.WithUpdates)
-                    Walk(update.Value, arrowScope, context);
-                if (!arrow.Inherited && arrow.TargetVariant is { } target)
-                    WalkTransitionTarget(target, arrowScope, context);
-            }
-            if (entry.OtherwiseRejects is { } otherwise)
-                WalkRejection(otherwise, Scope(scope), context);
-
+            walk(scope);
             context.SelfMembers = null;
         }
+
+        var coveredClauses = new HashSet<BoundNode>(SameSyntax.Instance);
+        if (transitions.Decorating && transitions.Lent.Length > 0)
+        {
+            foreach (var lent in transitions.Lent)
+            {
+                if (lent.Clauses is not { } clauses)
+                    continue;
+                coveredClauses.Add(clauses);
+                WithEntryScope(lent.Parameters.Select(p => p.Name).Concat(capabilities), scope =>
+                {
+                    if (clauses.Guard is { } guard)
+                        Walk(guard, Scope(scope), context);
+                    foreach (var check in clauses.Checks)
+                        WalkCheck(check, scope, context);
+                    foreach (var update in clauses.Updates)
+                        Walk(update.Value, scope, context);
+                });
+            }
+        }
+
+        foreach (var entry in transitions.Entries)
+        {
+            var hasArrows = entry.Arrows.Any(arrow => !arrow.Inherited);
+            var hasUncoveredClauses = entry.Clauses is { } clauses && !coveredClauses.Contains(clauses);
+            if (transitions.Decorating && transitions.Lent.Length > 0
+                && !hasArrows && !hasUncoveredClauses && entry.OtherwiseRejects is null)
+                continue;
+
+            WithEntryScope(entry.Parameters.Select(p => p.Name).Concat(capabilities), scope =>
+            {
+                foreach (var arrow in entry.Arrows)
+                {
+                    if (transitions.Decorating && transitions.Lent.Length > 0 && arrow.Inherited)
+                        continue;
+                    WalkTransitionArrow(entry, arrow, scope, context);
+                }
+                if (hasUncoveredClauses && entry.Clauses is { } ownClauses)
+                {
+                    if (ownClauses.Guard is { } guard)
+                        Walk(guard, Scope(scope), context);
+                    foreach (var check in ownClauses.Checks)
+                        WalkCheck(check, scope, context);
+                    foreach (var update in ownClauses.Updates)
+                        Walk(update.Value, scope, context);
+                }
+                if (entry.OtherwiseRejects is { } otherwise)
+                    WalkRejection(otherwise, Scope(scope), context);
+            });
+        }
+
+        foreach (var group in transitions.Handles)
+        {
+            foreach (var fact in group.Facts)
+            {
+                var names = fact.Binding is { } binding ? new[] { binding } : Array.Empty<string>();
+                WithEntryScope(names, scope =>
+                {
+                    foreach (var arrow in fact.Arrows)
+                        WalkTransitionArrow(fact, arrow, scope, context);
+                    if (fact.OtherwiseRejects is { } otherwise)
+                        WalkRejection(otherwise, Scope(scope), context);
+                });
+            }
+        }
     }
 
-    private static void WalkTransitionTarget(AstNode target, HashSet<string> scope, Context context)
+    private static void WalkTransitionArrow(
+        BoundTransitionEntry entry, BoundTransitionArrow arrow, HashSet<string> scope, Context context)
     {
-        if (target is IdentifierExpr { Name: var name } && Capabilities.Declared.Contains(name) && !scope.Contains(name)
-            || target is not (IdentifierExpr or QualifiedIdentifierExpr or ConstructExpr or CallExpr)
-            || target is CallExpr { Target: not (IdentifierExpr or QualifiedIdentifierExpr) })
+        var arrowScope = scope;
+        if (entry.Syntax is TransitionEntry writtenEntry
+            && arrow.Syntax is TransitionArrow writtenArrow
+            && TransitionPatterns.BindersAt(writtenEntry, writtenArrow) is { Count: > 0 } binders)
         {
-            Walk(target, scope, context);
+            arrowScope = Scope(scope);
+            arrowScope.UnionWith(binders.Select(binder => binder.Name));
+        }
+        if (arrow.Guard is { } guard)
+            Walk(guard, Scope(arrowScope), context);
+        foreach (var check in arrow.Checks)
+            WalkCheck(check, arrowScope, context);
+        foreach (var update in arrow.Updates)
+            Walk(update.Value, arrowScope, context);
+        if (!arrow.Inherited && arrow.Target is { } target)
+            WalkTransitionTarget(target, arrowScope, context);
+    }
+
+    private static void WalkTransitionTarget(BoundExpr target, HashSet<string> scope, Context context)
+    {
+        var unwrapped = HirBinder.Unwrap(target);
+        if (unwrapped.WrittenName is { } name && Capabilities.Declared.Contains(name) && !scope.Contains(name))
+        {
+            Walk(unwrapped, scope, context);
             return;
         }
-        IEnumerable<AstNode> payload = target switch
+        switch (unwrapped)
         {
-            CallExpr call => call.Arguments,
-            ConstructExpr construct => construct.Assignments.Select(assignment => assignment.Value),
-            _ => [],
-        };
-        foreach (var value in payload)
-            Walk(value, scope, context);
+            case BoundCall call when HirBinder.Unwrap(call.Callee).IsWrittenName:
+                foreach (var argument in call.Arguments)
+                    Walk(argument, scope, context);
+                return;
+            case BoundRecord record:
+                foreach (var field in record.Fields)
+                    Walk(field.Value, scope, context);
+                return;
+            case BoundMap map:
+                foreach (var entry in map.Entries)
+                    Walk(entry.Value, scope, context);
+                return;
+            case var _ when unwrapped.IsWrittenName:
+                return;
+            default:
+                Walk(unwrapped, scope, context);
+                return;
+        }
     }
 
-    private static void WalkCheck(CheckClause check, HashSet<string> scope, Context context)
+    private static void WalkCheck(BoundCheck check, HashSet<string> scope, Context context)
     {
         Walk(check.Condition, Scope(scope), context);
-        WalkRejection(check.RejectsExpr, Scope(scope), context);
+        WalkRejection(check.Rejects, Scope(scope), context);
     }
 
-    private static void WalkRejection(AstNode rejects, HashSet<string> scope, Context context)
+    private static void WalkRejection(BoundExpr rejects, HashSet<string> scope, Context context)
     {
-        switch (rejects)
+        var unwrapped = HirBinder.Unwrap(rejects);
+        switch (unwrapped)
         {
-            case CallExpr { Target: MemberAccessExpr }:
-                Walk(rejects, scope, context);
+            case BoundCall call when HirBinder.Unwrap(call.Callee).WrittenMemberAccess is not null:
+                Walk(unwrapped, scope, context);
                 break;
-            case CallExpr call:
+            case BoundCall call:
                 foreach (var argument in call.Arguments)
                     Walk(argument, scope, context);
                 break;
-            case ConstructExpr construct:
-                foreach (var assignment in construct.Assignments)
-                    Walk(assignment, scope, context);
+            case BoundRecord record:
+                foreach (var field in record.Fields)
+                    Walk(field, scope, context);
                 break;
-            case IdentifierExpr or QualifiedIdentifierExpr:
+            case BoundMap map:
+                foreach (var entry in map.Entries)
+                    Walk(entry, scope, context);
+                break;
+            case var _ when unwrapped.IsWrittenName:
                 break;
             default:
-                Walk(rejects, scope, context);
+                Walk(unwrapped, scope, context);
                 break;
         }
     }
 
-    private static void WalkBlock(Block block, HashSet<string> outer, Context context)
+    private static void WalkBlock(BoundBlock block, HashSet<string> outer, Context context)
     {
         // Copy: let-bindings introduced here must not leak to sibling blocks.
         var scope = Scope(outer);
         foreach (var statement in block.Statements)
             WalkStatement(statement, scope, context);
-        if (block.TrailingExpr is not null)
-            Walk(block.TrailingExpr, scope, context);
+        if (block.Result is not null)
+            Walk(block.Result, scope, context);
     }
 
-    private static void WalkStatement(AstNode statement, HashSet<string> scope, Context context)
+    private static void WalkStatement(BoundStmt statement, HashSet<string> scope, Context context)
     {
         switch (statement)
         {
-            case LetStatement let:
+            case BoundLet let:
                 Walk(let.Value, scope, context);
                 scope.Add(let.Name);
                 break;
-            case ReturnStatement ret:
+            case BoundReturn ret:
                 Walk(ret.Value, scope, context);
                 break;
-            case RejectStatement reject:
+            case BoundReject reject:
                 WalkRejection(reject.Error, scope, context);
                 break;
-            case EmitStatement emit:
+            case BoundEmit emit:
                 Walk(emit.Event, scope, context);
                 break;
-            case ExprStatement expr:
+            case BoundExpressionStatement expr:
                 Walk(expr.Expression, scope, context);
                 break;
-            case IfStatement ifs:
+            case BoundIf ifs:
                 Walk(ifs.Condition, scope, context);
-                WalkBlock(ifs.ThenBlock, scope, context);
-                if (ifs.ElseBlock is not null)
-                    WalkBlock(ifs.ElseBlock, scope, context);
+                WalkBlock(ifs.Then, scope, context);
+                if (ifs.Else is not null)
+                    WalkBlock(ifs.Else, scope, context);
                 break;
         }
     }
 
-    private static void Walk(AstNode node, HashSet<string> scope, Context context)
+    private static void Walk(BoundNode node, HashSet<string> scope, Context context)
     {
+        if (node is BoundExpr rawExpr)
+            node = HirBinder.Unwrap(rawExpr);
+
         switch (node)
         {
-            case IdentifierExpr id:
-                CheckValueReference(id, scope, context);
-                break;
-
-            case QualifiedIdentifierExpr qualified:
-                CheckQualifiedHead(qualified, scope, context, value: true);
-                break;
-
-            case CallExpr call:
+            case BoundCall call:
                 WalkCall(call, scope, context);
                 break;
 
-            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
-                when context.SelfMembers is { } members && !scope.Contains("self"):
-                CheckSelfMember(receiver, ReceiverResolution.ReceiverMember.Field, scope, context);
+            case BoundExpr receiver
+                when receiver.WrittenMemberAccess is (var selfObj, var selfMember)
+                     && HirBinder.Unwrap(selfObj).WrittenName == "self"
+                     && context.SelfMembers is not null && !scope.Contains("self"):
+                CheckSelfMember(receiver, selfMember, ReceiverResolution.ReceiverMember.Field, scope, context);
                 break;
 
-            case MemberAccessExpr member:
-                Walk(member.Object, scope, context);
+            case BoundExpr member when member.WrittenMemberAccess is (var obj, _):
+                Walk(obj, scope, context);
                 break;
 
-            case Block block:
+            case BoundExpr dotted when dotted.WrittenPath is { Count: > 0 } parts:
+                CheckQualifiedHead(parts, dotted.Location, dotted, scope, context, value: true);
+                break;
+
+            case BoundReference reference:
+                CheckValueReference(reference, scope, context);
+                break;
+
+            case BoundBlock block:
                 WalkBlock(block, scope, context);
                 break;
 
-            case LambdaExpr lambda:
+            case BoundLambda lambda:
             {
                 var lambdaScope = Scope(scope);
                 lambdaScope.Add(lambda.Parameter);
@@ -837,15 +1497,14 @@ public static class UndefinedReferenceAnalyzer
                 break;
             }
 
-            case MatchExpr match:
+            case BoundMatch match:
                 Walk(match.Subject, scope, context);
                 foreach (var arm in match.Arms)
                 {
                     var armScope = Scope(scope);
                     AddPayloadBindings(arm.Pattern, armScope);
                     AddRefusedCaseSpellings(arm.Pattern, armScope, context);
-                    if (RejectionSites.ValueBinding(
-                            context.HandlingOf(match), arm.Pattern) is { } value)
+                    if (RejectionSites.ValueBinding(match.Handled, arm.Pattern.Syntax) is { } value)
                         armScope.Add(value.Name);
                     if (arm.Guard is not null)
                         Walk(arm.Guard, armScope, context);
@@ -853,8 +1512,8 @@ public static class UndefinedReferenceAnalyzer
                 }
                 break;
 
-            case TableExpr table:
-                foreach (var input in table.InputVars)
+            case BoundTable table:
+                foreach (var input in table.Inputs)
                     Walk(input, scope, context);
                 foreach (var row in table.Rows)
                 {
@@ -868,86 +1527,94 @@ public static class UndefinedReferenceAnalyzer
                 }
                 break;
 
-            case IfExpr ifExpr:
-                Walk(ifExpr.Condition, scope, context);
-                Walk(ifExpr.ThenBranch, scope, context);
-                Walk(ifExpr.ElseBranch, scope, context);
+            case BoundConditional conditional:
+                Walk(conditional.Condition, scope, context);
+                Walk(conditional.Then, scope, context);
+                Walk(conditional.Else, scope, context);
                 break;
-            case BinaryExpr bin:
+            case BoundBinary bin:
                 Walk(bin.Left, scope, context);
                 Walk(bin.Right, scope, context);
                 break;
-            case UnaryExpr un:
+            case BoundUnary un:
                 Walk(un.Operand, scope, context);
                 break;
-            case IndexExpr index:
+            case BoundIndex index:
                 Walk(index.Collection, scope, context);
                 Walk(index.Index, scope, context);
                 break;
-            case WithExpr with:
+            case BoundWith with:
                 Walk(with.Base, scope, context);
-                foreach (var assignment in with.Assignments)
-                    Walk(assignment, scope, context);
+                foreach (var update in with.Updates)
+                    Walk(update, scope, context);
                 break;
-            case FieldAssignment fieldAssignment:
-                if (fieldAssignment.Key is not null)
-                    Walk(fieldAssignment.Key, scope, context);
-                Walk(fieldAssignment.Value, scope, context);
+            case BoundFieldInit fieldInit:
+                if (fieldInit.Key is not null)
+                    Walk(fieldInit.Key, scope, context);
+                Walk(fieldInit.Value, scope, context);
                 break;
-            case IndexedFieldAssignment indexed:
+            case BoundIndexedFieldUpdate indexed:
                 foreach (var segment in indexed.Segments)
                     if (segment.Index is not null)
                         Walk(segment.Index, scope, context);
                 Walk(indexed.Value, scope, context);
                 break;
-            case ConstructExpr construct:
-                if (construct.Type.Name.IndexOf('.') > 0
-                    && !construct.Type.Name.StartsWith("global::", StringComparison.Ordinal))
+            case BoundRecord construct:
+                if (construct.Written.Head.IndexOf('.') > 0
+                    && !construct.Written.Head.StartsWith("global::", StringComparison.Ordinal))
                     CheckQualifiedHead(
-                        construct.Type.Name.Split('.'), construct.Location, construct.Type, scope, context, value: true, construct: true);
-                foreach (var assignment in construct.Assignments)
-                    Walk(assignment, scope, context);
+                        construct.Written.Head.Split('.'), construct.Location, construct.Written,
+                        scope, context, value: true, construct: true);
+                foreach (var field in construct.Fields)
+                    Walk(field, scope, context);
                 break;
-            case ListExpr list:
+            case BoundMap map:
+                foreach (var entry in map.Entries)
+                    Walk(entry, scope, context);
+                break;
+            case BoundList list:
                 foreach (var element in list.Elements)
                     Walk(element, scope, context);
                 break;
-            case SomeExpr some:
+            case BoundSome some:
                 Walk(some.Value, scope, context);
                 break;
-            case RoundedExpr rounded:
+            case BoundRounded rounded:
                 Walk(rounded.Operand, scope, context);
                 break;
 
-            default:
-                WalkStatement(node, node is LetStatement ? Scope(scope) : scope, context);
+            case BoundStmt stmt:
+                WalkStatement(stmt, stmt is BoundLet ? Scope(scope) : scope, context);
                 break;
         }
     }
 
-    private static void WalkCall(CallExpr call, HashSet<string> scope, Context context)
+    private static void WalkCall(BoundCall call, HashSet<string> scope, Context context)
     {
-        switch (call.Target)
+        var callee = HirBinder.Unwrap(call.Callee);
+        if (callee.WrittenName is { } targetName)
         {
-            case IdentifierExpr target:
-                CheckCallTarget(target, scope, context);
-                break;
-
-            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
-                when context.SelfMembers is { } members && !scope.Contains("self"):
-                CheckSelfMember(receiver, ReceiverResolution.ReceiverMember.Function, scope, context);
-                foreach (var argument in call.Arguments)
-                    Walk(argument, scope, context);
-                return;
-
-            case MemberAccessExpr member:
-                CheckMemberCall(member, context, call.Arguments);
-                Walk(member.Object, scope, context);
-                break;
-
-            default:
-                Walk(call.Target, scope, context);
-                break;
+            CheckCallTarget(callee, targetName, scope, context);
+        }
+        else if (callee.WrittenMemberAccess is (var selfObj, var selfMember)
+                 && HirBinder.Unwrap(selfObj).WrittenName == "self"
+                 && context.SelfMembers is not null && !scope.Contains("self"))
+        {
+            CheckSelfMember(callee, selfMember, ReceiverResolution.ReceiverMember.Function, scope, context);
+            foreach (var argument in call.Arguments)
+                Walk(argument, scope, context);
+            return;
+        }
+        else if (callee.WrittenMemberAccess is (var receiverObj, var memberName))
+        {
+            CheckMemberCall(
+                memberName, callee.Location, MemberLocation(callee), context, call.Arguments,
+                onString: HirBinder.Unwrap(receiverObj).WrittenName == "string");
+            Walk(receiverObj, scope, context);
+        }
+        else
+        {
+            Walk(callee, scope, context);
         }
 
         foreach (var argument in call.Arguments)
@@ -955,13 +1622,13 @@ public static class UndefinedReferenceAnalyzer
     }
 
     private static void CheckSelfMember(
-        MemberAccessExpr receiver,
+        BoundExpr receiver,
+        string name,
         ReceiverResolution.ReceiverMember required,
         HashSet<string> scope,
         Context context)
     {
         var members = context.SelfMembers!;
-        var name = receiver.MemberName;
         members.TryGetValue(name, out var resolved);
         if (resolved.HasFlag(required))
             return;
@@ -1015,48 +1682,53 @@ public static class UndefinedReferenceAnalyzer
             + "`trulic compile fix` never reads it from the code",
     };
 
-    private static void CheckValueReference(IdentifierExpr id, HashSet<string> scope, Context context)
+    private static void CheckValueReference(BoundReference reference, HashSet<string> scope, Context context)
     {
-        if (string.Equals(id.Name, TrulicIdentifier.RowBlank, StringComparison.Ordinal))
+        var name = reference.Name;
+        if (string.Equals(name, TrulicIdentifier.RowBlank, StringComparison.Ordinal))
         {
-            context.Diagnostics.Add(SuggestedRowBlank(id.Location));
+            context.Diagnostics.Add(SuggestedRowBlank(reference.Location));
             return;
         }
-        if (id.Name == "_" || scope.Contains(id.Name))
+        if (name == "_" || scope.Contains(name))
             return;
-        if (context.IsFunction(id.Name) || context.VariantNames.Contains(id.Name) || context.IsTypeName(id.Name))
+        if (context.IsFunction(name) || context.VariantNames.Contains(name) || context.IsTypeName(name))
             return;
-        if (RefuseOmittedClaimParameter(id.Name, id.Location, context))
+        if (RefuseOmittedClaimParameter(name, reference.Location, context))
             return;
-        if (RefusePrivate(id.Name, id.Location, context))
+        if (RefusePrivate(name, reference.Location, context))
             return;
 
         var candidates = new List<string>(scope);
         candidates.AddRange(context.FunctionNames);
-        var suggestion = Suggestions.ClosestKeyword(id.Name, candidates);
+        var suggestion = Suggestions.ClosestKeyword(name, candidates);
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndefinedSymbol,
             suggestion is null
-                ? $"Value '{id.Name}' is not defined"
-                : $"Value '{id.Name}' is not defined; did you mean '{suggestion}'?",
+                ? $"Value '{name}' is not defined"
+                : $"Value '{name}' is not defined; did you mean '{suggestion}'?",
             DiagnosticSeverity.Error,
-            id.Location));
+            reference.Location));
     }
 
-    private static void CheckQualifiedHeadsUnder(AstNode node, HashSet<string> scope, Context context)
+    private static void CheckQualifiedHeadsUnder(BoundNode node, HashSet<string> scope, Context context)
     {
-        if (node is QualifiedIdentifierExpr qualified)
-            CheckQualifiedHead(qualified, scope, context);
-        foreach (var child in AstWalk.Children(node))
+        if (node is BoundConversion or BoundLanding or BoundPresentRead)
+        {
+            foreach (var child in HirWalk.Children(node))
+                CheckQualifiedHeadsUnder(child, scope, context);
+            return;
+        }
+        if (node is not BoundValuePattern && node.WrittenPath is { Count: > 0 } parts)
+            CheckQualifiedHead(parts, node.Location, node, scope, context, value: false);
+        if (node is BoundMemberAccess && node.WrittenPath is not null)
+            return;
+        foreach (var child in HirWalk.Children(node))
             CheckQualifiedHeadsUnder(child, scope, context);
     }
 
     private static void CheckQualifiedHead(
-        QualifiedIdentifierExpr qualified, HashSet<string> scope, Context context, bool value = false) =>
-        CheckQualifiedHead(qualified.Parts, qualified.Location, qualified, scope, context, value);
-
-    private static void CheckQualifiedHead(
-        IReadOnlyList<string> parts, SourceLocation location, AstNode typed, HashSet<string> scope,
+        IReadOnlyList<string> parts, SourceLocation location, BoundNode typed, HashSet<string> scope,
         Context context, bool value, bool construct = false)
     {
         var head = parts[0];
@@ -1099,7 +1771,7 @@ public static class UndefinedReferenceAnalyzer
     }
 
     private static bool RefuseHiddenBaseCase(
-        IReadOnlyList<string> parts, SourceLocation location, AstNode typed, Context context, bool construct)
+        IReadOnlyList<string> parts, SourceLocation location, BoundNode typed, Context context, bool construct)
     {
         var head = parts[0];
         if (!(parts.Count == 2 || parts.Count == 3 && parts[1] == "Variants")
@@ -1109,20 +1781,22 @@ public static class UndefinedReferenceAnalyzer
             || context.ModuleHeads.Contains(head))
             return false;
         var hidden = context.HiddenBaseHeads.TryGetValue(head, out var aliases);
-        var variant = context.Analysis?.Facts.SymbolOf(typed) as Binding.Symbol.Variant;
-        if (!hidden && !construct && variant is null)
+        var variantOwner = BoundModule.SymbolOf(typed) is BoundVariantSymbol boundVariant
+            ? boundVariant.Owner
+            : (context.Analysis?.Facts.SymbolOf(typed.Syntax) as Symbol.Variant)?.Owner;
+        if (!hidden && !construct && variantOwner is null)
             return false;
         aliases ??= [];
-        var bound = variant is not null
-            ? context.Analysis!.ResolveBaseType(variant.Owner)?.Base.Identity as BoundTypeIdentity.Declared
+        var bound = variantOwner is not null
+            ? context.Analysis!.ResolveBaseType(variantOwner)?.Base.Identity as BoundTypeIdentity.Declared
             : null;
-        var caseName = parts[^1];
+        var caseName = parts[parts.Count - 1];
         var renaming = bound is not null
             ? aliases.Where(alias => string.Equals(bound.Name, head, StringComparison.Ordinal)
                                      && string.Equals(alias.Module, bound.ModuleName, StringComparison.Ordinal)).ToList()
             : aliases.Select(alias => alias.Module).Distinct().Count() == 1
               && VariantDomains.DomainThroughAliases(
-                  aliases[0].Alias, context.Symbols, context.ModuleLookup, context.Module.Name, out _)
+                  aliases[0].Alias, context.Symbols, context.ModuleLookup, context.Hir.Name, out _)
                   ?.Declares(caseName) == true
                 ? aliases
                 : [];
@@ -1147,33 +1821,34 @@ public static class UndefinedReferenceAnalyzer
         return true;
     }
 
-    private static void CheckCallTarget(IdentifierExpr target, HashSet<string> scope, Context context)
+    private static void CheckCallTarget(BoundExpr target, string targetName, HashSet<string> scope, Context context)
     {
-        if (scope.Contains(target.Name)
-            || context.IsFunction(target.Name)
-            || context.VariantNames.Contains(target.Name)
-            || context.Analysis?.Facts.SymbolOf(target) is Binding.Symbol.Variant
-            || context.IsTypeName(target.Name))
+        if (scope.Contains(targetName)
+            || context.IsFunction(targetName)
+            || context.VariantNames.Contains(targetName)
+            || target is BoundVariantReference
+            || BoundModule.SymbolOf(target) is BoundVariantSymbol
+            || context.IsTypeName(targetName))
             return;
-        if (RefuseOmittedClaimParameter(target.Name, target.Location, context))
+        if (RefuseOmittedClaimParameter(targetName, target.Location, context))
             return;
 
-        if (ForeignTypeSpellings.IsForeign(target.Name))
+        if (ForeignTypeSpellings.IsForeign(targetName))
         {
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ForeignTypeSpelling,
-                ForeignTypeSpellings.Message(target.Name),
+                ForeignTypeSpellings.Message(targetName),
                 DiagnosticSeverity.Error,
                 target.Location));
             return;
         }
-        if (RefusePrivate(target.Name, target.Location, context))
+        if (RefusePrivate(targetName, target.Location, context))
             return;
         if ((ImportSuggestions.Undefined(
-                    DiagnosticCodes.UndefinedSymbol, $"Function '{target.Name}'", target.Name,
+                    DiagnosticCodes.UndefinedSymbol, $"Function '{targetName}'", targetName,
                     ImportSuggestions.NameKind.Function, context.Module, context.ModuleLookup.Values, target.Location)
                 ?? ImportSuggestions.Undefined(
-                    DiagnosticCodes.UndefinedSymbol, $"Type '{target.Name}'", target.Name,
+                    DiagnosticCodes.UndefinedSymbol, $"Type '{targetName}'", targetName,
                     ImportSuggestions.NameKind.Type, context.Module, context.ModuleLookup.Values, target.Location))
             is { } unimported)
         {
@@ -1183,12 +1858,12 @@ public static class UndefinedReferenceAnalyzer
 
         var candidates = new List<string>(context.FunctionNames);
         candidates.AddRange(context.VariantNames);
-        var suggestion = Suggestions.ClosestKeyword(target.Name, candidates);
+        var suggestion = Suggestions.ClosestKeyword(targetName, candidates);
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndefinedSymbol,
             suggestion is null
-                ? $"Function '{target.Name}' is not defined"
-                : $"Function '{target.Name}' is not defined; did you mean '{suggestion}'?",
+                ? $"Function '{targetName}' is not defined"
+                : $"Function '{targetName}' is not defined; did you mean '{suggestion}'?",
             DiagnosticSeverity.Error,
             target.Location));
     }
@@ -1211,15 +1886,11 @@ public static class UndefinedReferenceAnalyzer
         return true;
     }
 
-    private static void CheckMemberCall(MemberAccessExpr member, Context context, IReadOnlyList<AstNode> arguments) =>
-        CheckMemberCall(member.MemberName, member.Location, MemberSpellings.NameLocation(member), context, arguments,
-            onString: member.Object is IdentifierExpr { Name: "string" });
-
     private static void CheckMemberCall(
         string memberName, SourceLocation location, SourceLocation nameAt, Context context,
-        IReadOnlyList<AstNode> callArguments, bool onString = false)
+        ImmutableArray<BoundExpr> callArguments, bool onString = false)
     {
-        var arguments = callArguments.Count > 0;
+        var arguments = callArguments.Length > 0;
         if (IntrinsicMemberCalls.IsReserved(memberName) || context.IsFunction(memberName))
             return;
         if (RefusePrivate(memberName, location, context))
@@ -1238,7 +1909,7 @@ public static class UndefinedReferenceAnalyzer
 
         string? suggestion;
         var host = IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling(
-            memberName, ComparisonOf(callArguments), callArguments.Count, onString);
+            memberName, ComparisonOf(callArguments), callArguments.Length, onString);
         if (host is IntrinsicCallPolicy.HostSpellingLookup.Variants.Found synonym)
         {
             suggestion = synonym.Member;
@@ -1263,36 +1934,45 @@ public static class UndefinedReferenceAnalyzer
             location));
     }
 
-    private static void AddPayloadBindings(AstNode pattern, HashSet<string> scope)
+    private static void AddPayloadBindings(BoundPattern pattern, HashSet<string> scope)
     {
-        foreach (var bound in HirReader.ArmBoundNames(pattern))
-            scope.Add(bound);
+        foreach (var bound in pattern.Binders)
+            scope.Add(bound.Name);
     }
 
-    private static void AddRefusedCaseSpellings(AstNode pattern, HashSet<string> scope, Context context)
+    private static void AddRefusedCaseSpellings(BoundPattern pattern, HashSet<string> scope, Context context)
     {
         switch (pattern)
         {
-            case IdentifierExpr { Name: not "_" } id
-                when !HirReader.IsValueName(id.Name)
-                     && !context.VariantNames.Contains(id.Name)
-                     && !context.IsFunction(id.Name)
-                     && !context.IsTypeName(id.Name):
-                scope.Add(id.Name);
+            case BoundVariantPattern { Head: null, Payload.IsEmpty: true } variant
+                when variant.WrittenName is { } name && name != "_"
+                     && !HirReader.IsValueName(name)
+                     && !context.VariantNames.Contains(name)
+                     && !context.IsFunction(name)
+                     && !context.IsTypeName(name):
+                scope.Add(name);
                 break;
-            case BindingPattern binding:
-                AddRefusedCaseSpellings(binding.Case, scope, context);
+            case BoundEnumPattern @enum
+                when @enum.WrittenName is { } name && name != "_"
+                     && !HirReader.IsValueName(name)
+                     && !context.VariantNames.Contains(name)
+                     && !context.IsFunction(name)
+                     && !context.IsTypeName(name):
+                scope.Add(name);
                 break;
-            case SomeExpr some:
+            case BoundAsPattern binding:
+                AddRefusedCaseSpellings(binding.Inner, scope, context);
+                break;
+            case BoundSomePattern some:
                 AddRefusedCaseSpellings(some.Value, scope, context);
                 break;
-            case CallExpr call:
-                foreach (var argument in call.Arguments)
+            case BoundVariantPattern variant:
+                foreach (var argument in variant.Payload)
                     AddRefusedCaseSpellings(argument, scope, context);
                 break;
-            case ConstructExpr construct:
-                foreach (var assignment in construct.Assignments)
-                    AddRefusedCaseSpellings(assignment.Value, scope, context);
+            case BoundRecordPattern record:
+                foreach (var field in record.Fields)
+                    AddRefusedCaseSpellings(field.Pattern, scope, context);
                 break;
         }
     }

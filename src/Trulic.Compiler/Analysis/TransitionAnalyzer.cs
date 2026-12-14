@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -14,6 +15,8 @@ namespace Trulic.Compiler.Analysis;
 
 public static class TransitionAnalyzer
 {
+    private static readonly Dictionary<string, string> EmptyScope = new(0, StringComparer.Ordinal);
+
     private static readonly ConditionalWeakTable<ModuleAnalysis,
         ConcurrentDictionary<BoundType, CoverageDomain>> CoverageDomains = new();
 
@@ -57,6 +60,751 @@ public static class TransitionAnalyzer
 
         public VariantDomains.InjectionScope GetOrBuildInjectionScope() =>
             _injectionScope ??= VariantDomains.InjectionScope.Build([.. ModuleLookup!.Values]);
+    }
+
+    internal static bool IsRefusedDecoration(BoundRecordDecl record, BoundTransitions transitions, BoundModule hir)
+    {
+        if (transitions.Decorating || transitions.WholeRecord || transitions.TargetField is null)
+            return false;
+        var targetField = record.Fields.FirstOrDefault(f => f.Name == transitions.TargetField);
+        if (targetField is null)
+            return false;
+        var fieldType = targetField.Type.Type
+            ?? hir.BindWritten(targetField.Type)
+            ?? hir.Analysis.BindTypeNamed(targetField.Type.Head, targetField.Type.Location);
+        return fieldType is not null
+            && hir.Analysis.DeclarationOf(fieldType) is { Declaration: UnionDecl { Transitions.Decorated: true } };
+    }
+
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        BoundModule hir,
+        SymbolTable symbols,
+        Func<BoundExpr, string?>? entered = null,
+        Func<BoundExpr, bool>? calls = null)
+    {
+        var effectiveEntered = entered ?? TransitionTargets.EnteredBy(hir);
+        var effectiveCalls = calls ?? TransitionTargets.CallsBy(hir);
+        var diagnostics = new List<Diagnostic>();
+        foreach (var shape in hir.DeclarationsOf<BoundShapeDecl>())
+        {
+            if (shape.Transitions is not null)
+                diagnostics.AddRange(CheckExhaustiveness(shape, hir, symbols, effectiveEntered, effectiveCalls));
+        }
+        foreach (var entity in hir.DeclarationsOf<BoundEntityDecl>())
+        {
+            if (entity.Transitions is not null)
+                diagnostics.AddRange(CheckExhaustiveness(entity, hir, symbols, effectiveEntered, effectiveCalls));
+        }
+        foreach (var union in hir.DeclarationsOf<BoundUnionDecl>())
+        {
+            if (union.Transitions is not null)
+                diagnostics.AddRange(CheckExhaustiveness(union, hir, symbols, effectiveEntered, effectiveCalls));
+        }
+        return diagnostics;
+    }
+
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        BoundRecordDecl record,
+        BoundModule hir,
+        SymbolTable symbols,
+        Func<BoundExpr, string?>? entered = null,
+        Func<BoundExpr, bool>? calls = null)
+    {
+        if (record.Transitions is not { } transitions || IsRefusedDecoration(record, transitions, hir))
+            return [];
+        return CheckExhaustivenessCore(
+            record is BoundEntityDecl ? "entity" : "shape",
+            record.Name,
+            record.TypeParameters,
+            record.Fields,
+            transitions,
+            hir,
+            symbols,
+            record.Location,
+            hostUnion: null,
+            entered: entered ?? TransitionTargets.EnteredBy(hir),
+            calls: calls ?? TransitionTargets.CallsBy(hir));
+    }
+
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        BoundUnionDecl union,
+        BoundModule hir,
+        SymbolTable symbols,
+        Func<BoundExpr, string?>? entered = null,
+        Func<BoundExpr, bool>? calls = null) =>
+        union.Transitions is not { } transitions
+            ? []
+            : CheckExhaustivenessCore(
+                "union",
+                union.Name,
+                union.TypeParameters,
+                ImmutableArray<BoundField>.Empty,
+                transitions,
+                hir,
+                symbols,
+                union.Location,
+                hostUnion: union,
+                entered: entered ?? TransitionTargets.EnteredBy(hir),
+                calls: calls ?? TransitionTargets.CallsBy(hir));
+
+    private static IEnumerable<Diagnostic> RetiredSpellings(BoundTransitions transitions)
+    {
+        foreach (var claim in transitions.Never)
+        {
+            if (claim.Syntax is not NeverTransitionEntry { RetiredKeyword: true } written)
+                continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.RetiredTransitionSpelling,
+                $"`{Syntax.RetiredTransitionSpellings.Forbidden}` is now `never`: " +
+                    $"write `never {(claim.Sources.Length == 1 ? claim.Sources[0] : "[" + string.Join(", ", claim.Sources) + "]")} => {claim.Target}`, " +
+                    "or `never ever` to rule out every route",
+                DiagnosticSeverity.Error,
+                written.HeaderLocation ?? claim.Location);
+        }
+
+        foreach (var entry in transitions.Entries)
+        {
+            if (entry.Syntax is TransitionEntry { EmptyParens: true })
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.RetiredTransitionSpelling,
+                    $"Transition '{entry.Name}' takes no parameters, so it is written `{entry.Name}`, not `{entry.Name}()`",
+                    DiagnosticSeverity.Error,
+                    entry.Location);
+            }
+
+            foreach (var arrow in entry.Arrows)
+            {
+                if (arrow.Syntax is not TransitionArrow { EmptyWith: true })
+                    continue;
+                yield return new Diagnostic(
+                    DiagnosticCodes.RetiredTransitionSpelling,
+                    $"An arrow of transition '{entry.Name}' writes an empty `with {{ }}`; an arrow that updates nothing writes no `with`",
+                    DiagnosticSeverity.Error,
+                    arrow.Location);
+            }
+        }
+
+        foreach (var block in transitions.Verify)
+        {
+            foreach (var row in block.Rows)
+            {
+                if (row.Expectation.Rejects is not { } value
+                    || !TransitionRejections.NamesRetiredInvalidState(value.Syntax))
+                    continue;
+                yield return new Diagnostic(
+                    DiagnosticCodes.RetiredTransitionSpelling,
+                    $"A transition row rejects `{value.Spelling}`, which is no longer " +
+                        "added to the error union; a transition refuses a state it lists no arrow from with " +
+                        "the block's own `NotAllowed`",
+                    DiagnosticSeverity.Error,
+                    value.Location)
+                {
+                    Help = "write `rejects NotAllowed`",
+                };
+            }
+        }
+    }
+
+    private static IEnumerable<Diagnostic> ClaimRowCalls(
+        string declKind, string declName, BoundTransitions transitions)
+    {
+        foreach (var block in transitions.Forall)
+        {
+            foreach (var row in block.Rows)
+            {
+                if (row.Inputs.Length != 1
+                    || row.CalledTransition is not { } name
+                    || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
+                    continue;
+                var hasNamed = transitions.Decorating
+                    ? transitions.Lent.Any(e => string.Equals(e.Name, name, StringComparison.Ordinal))
+                    : transitions.Entries.Any(e => string.Equals(e.Name, name, StringComparison.Ordinal));
+                if (!hasNamed)
+                {
+                    var available = transitions.Decorating
+                        ? transitions.Lent.Select(e => e.Name).Distinct()
+                        : transitions.Entries.Select(e => e.Name).Distinct();
+                    yield return new Diagnostic(
+                        DiagnosticCodes.UndefinedSymbol,
+                        $"`{name}` names no transition of {declKind} '{declName}'",
+                        DiagnosticSeverity.Error,
+                        call.Callee.Location)
+                    {
+                        Help = $"call one of: {string.Join(", ", available)}",
+                    };
+                    continue;
+                }
+                if (RowArity(transitions, name, call, row.CallArgumentNames, capabilities: false) is { } wrong)
+                    yield return wrong;
+            }
+        }
+    }
+
+    private static IEnumerable<Diagnostic> VerifyRowCalls(BoundTransitions transitions)
+    {
+        foreach (var block in transitions.Verify)
+        {
+            foreach (var row in block.Rows)
+            {
+                if (row.CalledTransition is not { } name
+                    || row.Inputs.Length == 0
+                    || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
+                    continue;
+                if (RowArity(transitions, name, call, row.CallArgumentNames, capabilities: true) is { } wrong)
+                    yield return wrong;
+            }
+        }
+    }
+
+    private static Diagnostic? RowArity(
+        BoundTransitions transitions,
+        string name,
+        BoundCall call,
+        ImmutableArray<string?> argumentNames,
+        bool capabilities)
+    {
+        var named = new List<(bool IsCreation, int ParamCount)>();
+        if (transitions.Decorating)
+        {
+            foreach (var lent in transitions.Lent)
+                if (string.Equals(lent.Name, name, StringComparison.Ordinal))
+                    named.Add((false, lent.Parameters.Length));
+        }
+        else
+        {
+            foreach (var entry in transitions.Entries)
+                if (string.Equals(entry.Name, name, StringComparison.Ordinal))
+                    named.Add((entry.IsCreation, entry.Parameters.Length));
+        }
+        if (named.Count == 0)
+            return null;
+        var passed = argumentNames.Count(argName => argName is null);
+        var extra = capabilities ? transitions.CapabilitiesInForce.Length : 0;
+        static int Least((bool IsCreation, int ParamCount) entry) => (entry.IsCreation ? 0 : 1) + entry.ParamCount;
+        var counts = named
+            .SelectMany(entry => Enumerable.Range(Least(entry), extra + 1))
+            .Distinct()
+            .OrderBy(n => n)
+            .ToList();
+        if (counts.Contains(passed))
+            return null;
+        string message;
+        if (counts.Count == 1)
+        {
+            var entry = named[0];
+            var what = entry.IsCreation
+                ? Count(entry.ParamCount, "parameter")
+                : entry.ParamCount == 0 ? "the state" : $"the state and {Count(entry.ParamCount, "parameter")}";
+            message = $"'{name}' takes {Count(counts[0], "argument")} ({what}), and this row passes {passed}.";
+        }
+        else
+        {
+            var parts = (named.Count > 1 ? "one for each parameter of an overload" : "one for each parameter")
+                + (extra > 0 ? ", then the block's capabilities" : "");
+            var state = named.All(e => e.IsCreation) ? "" : "the state first, ";
+            message = $"'{name}' takes {string.Join(" or ", counts)} arguments, {state}{parts}, and this row passes {passed}.";
+        }
+        return new Diagnostic(DiagnosticCodes.FunctionCallArity, message, DiagnosticSeverity.Error, call.Location);
+
+        static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
+    }
+
+    private static IEnumerable<BoundExpr> RejectionPayloads(BoundTransitions transitions)
+    {
+        foreach (var entry in transitions.Entries)
+        {
+            foreach (var arrow in entry.Arrows)
+                foreach (var check in arrow.Checks)
+                    yield return check.Rejects;
+            if (entry.Clauses is { } clauses)
+                foreach (var check in clauses.Checks)
+                    yield return check.Rejects;
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return otherwise;
+        }
+    }
+
+    private static Diagnostic? DecoratingChannel(
+        string declKind, string declName, ImmutableArray<BoundField> fields, BoundTransitions transitions,
+        ModuleAnalysis analysis)
+    {
+        if (!transitions.Decorating || transitions.LentErrorIn(analysis) is not { } inherited)
+            return null;
+        var union = fields.FirstOrDefault(f => f.Name == transitions.TargetField)?.Type.Head ?? transitions.TargetField;
+        foreach (var payload in RejectionPayloads(transitions))
+        {
+            if (TransitionRejections.ErrorOf(payload.Syntax, analysis) is not { } own || own.SameAs(inherited))
+                continue;
+            return new Diagnostic(
+                DiagnosticCodes.MixedTransitionRejectionUnions,
+                $"the `transitions on {transitions.TargetField}` block of {declKind} '{declName}' rejects "
+                    + $"{TransitionRejections.Spelling(own, analysis)}, but union '{union}' rejects "
+                    + $"{TransitionRejections.Spelling(inherited, analysis)} in the transitions the block takes over; a transition "
+                    + "block rejects a single error union, so its helpers share one typed error channel",
+                DiagnosticSeverity.Error,
+                payload.Location)
+            {
+                Help = $"reject a member of '{TransitionRejections.Spelling(inherited, analysis)}' here, as the union's transitions do",
+            };
+        }
+        return null;
+    }
+
+    private static IEnumerable<Diagnostic> UnresolvedRejectionTargets(
+        string declKind, string declName, BoundTransitions transitions, SymbolTable symbols, ModuleAnalysis analysis)
+    {
+        foreach (var payload in RejectionPayloads(transitions))
+        {
+            if (TransitionRejections.ReadsAValue(payload.Syntax, analysis.Facts))
+                continue;
+            var unwrapped = HirBinder.Unwrap(payload);
+            IReadOnlyList<string>? parts = unwrapped.WrittenCallPath
+                ?? unwrapped.WrittenPath
+                ?? (unwrapped is BoundRecord { Written.Head: var name } && name.IndexOf('.') >= 0
+                    ? name.Split('.')
+                    : null);
+            if (parts is not { Count: 2 })
+                continue;
+            var written = string.Join(".", parts.Take(parts.Count - 1));
+            if (symbols.ResolveType(written, includeErrorTypes: true) is not null
+                || symbols.ResolveType(parts[^2], includeErrorTypes: true) is not null)
+                continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.UndefinedType,
+                $"Transition in {declKind} '{declName}' rejects '{string.Join(".", parts)}', but "
+                    + $"'{written}' names no error union in scope; declare it as an 'error' "
+                    + "or import the module that declares it",
+                DiagnosticSeverity.Error,
+                payload.Location);
+        }
+    }
+
+    private static List<Diagnostic> CheckExhaustivenessCore(
+        string declKind,
+        string declName,
+        ImmutableArray<string> typeParams,
+        ImmutableArray<BoundField> fields,
+        BoundTransitions transitions,
+        BoundModule hir,
+        SymbolTable symbols,
+        SourceLocation declLocation,
+        BoundUnionDecl? hostUnion,
+        Func<BoundExpr, string?>? entered,
+        Func<BoundExpr, bool>? calls)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var analysis = hir.Analysis;
+
+        diagnostics.AddRange(RetiredSpellings(transitions));
+        diagnostics.AddRange(GeneratedMemberNames(declKind, declName, typeParams, transitions));
+        diagnostics.AddRange(CommandUnionFieldNames(declKind, declName, typeParams, fields, transitions));
+        diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions.Folded));
+        diagnostics.AddRange(ClaimRowCalls(declKind, declName, transitions));
+
+        var errors = TransitionRejections.BlockErrors(transitions.Folded, analysis);
+        if (errors.Count > 1)
+        {
+            diagnostics.Add(DecoratingChannel(declKind, declName, fields, transitions, analysis)
+                ?? new Diagnostic(
+                    DiagnosticCodes.MixedTransitionRejectionUnions,
+                    $"Transitions in {declKind} '{declName}' reject more than one error union " +
+                    $"({string.Join(", ", ErrorNames(errors))}); a transition block must reject a single " +
+                    "error union so its helpers share one typed error channel",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+        }
+
+        diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols, analysis));
+        diagnostics.AddRange(VerifyRowCalls(transitions));
+
+        foreach (var unionName in TransitionRejections.WrittenOwnerNames(transitions.Folded, analysis))
+        {
+            var rejected = symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration;
+
+            if (rejected is BuiltInMarker)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.BuiltInTransitionRejectionType,
+                    $"Transition in {declKind} '{declName}' rejects built-in error type '{unionName}'; " +
+                    "a transition rejects a member of a declared error union — reject a declared error union instead",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+                continue;
+            }
+
+            if (rejected is not null and not ErrorDecl)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.NonErrorTransitionRejectionType,
+                    $"Transition in {declKind} '{declName}' rejects '{unionName}', which is not a " +
+                    $"declared error union; a transition's rejection type must be an 'error' " +
+                    $"declaration — declare '{unionName}' as an 'error'",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+            }
+        }
+
+        foreach (var error in errors.Where(error => error.IsError && error.Declares(TransitionRejections.NotAllowed)))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DuplicateDeclaration,
+                $"Error '{error.Name}' declares a member 'NotAllowed', and the transitions in {declKind} " +
+                    $"'{declName}' reject with '{error.Name}'; `NotAllowed` is the block's own refusal, " +
+                    "so the name is taken twice",
+                DiagnosticSeverity.Error,
+                transitions.Location)
+            {
+                Help = $"rename the member of '{error.Name}'",
+            });
+        }
+
+        if (transitions.WholeRecord)
+        {
+            // The whole record is the state (#744): one node, no graph.
+            foreach (var claim in transitions.Never)
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"`never` in the `transitions` block of {declKind} '{declName}': the whole record is the state, " +
+                        "so there is no other state to rule out",
+                    DiagnosticSeverity.Error,
+                    claim.Location));
+            diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null, entered));
+            diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, typeParams, transitions.Folded, null, symbols, analysis));
+            return diagnostics;
+        }
+
+        UnionDecl unionDecl;
+        string stateSource;
+        if (hostUnion is not null)
+        {
+            unionDecl = hostUnion.Written;
+            stateSource = $"the block governs union '{hostUnion.Name}'";
+            diagnostics.AddRange(
+                CapturedEmittedTypeNames(
+                    declKind, declName, typeParams, hostUnion.Name, stateSource, transitions, declLocation, analysis));
+            foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+                foreach (var arrow in entry.Arrows)
+                    foreach (var update in arrow.Updates)
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidFieldAccess,
+                            $"Transition '{entry.Name}' in union '{hostUnion.Name}' sets '{string.Join(".", update.Path)}' " +
+                                "with `with`, but a union's own transitions have no fields to set: the state is the union value",
+                            DiagnosticSeverity.Error,
+                            update.Location)
+                        {
+                            Help = "drop the `with` clause, or put the data in the target state's payload: `=> Shipped(At: now)`",
+                        });
+        }
+        else if (GovernedFieldUnion(
+                     declKind, declName, typeParams, fields, transitions, symbols, declLocation,
+                     diagnostics, out _, analysis) is { } fieldUnion)
+        {
+            unionDecl = fieldUnion;
+        }
+        else
+        {
+            return diagnostics;
+        }
+
+        var allVariants = new HashSet<string>(TransitionFacts.StatesOf(unionDecl));
+
+        void CheckVariantDeclared(string variantName, SourceLocation location)
+        {
+            if (allVariants.Contains(variantName))
+                return;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"Transition in {declKind} '{declName}' references variant '{variantName}', " +
+                $"which is not declared on union '{unionDecl.Name}'",
+                DiagnosticSeverity.Error,
+                location));
+        }
+
+        void CheckTargetOwner(BoundExpr target, string variantName)
+        {
+            if (!allVariants.Contains(variantName))
+                return;
+
+            var qualifier = Binding.WrittenOwners.PatternUnionOwner(target.Syntax, analysis);
+            if (qualifier is null)
+                return;
+            var owner = DeclaredDomain(qualifier, symbols);
+            if (owner is null
+                || string.Equals(owner.Name, unionDecl.Name, StringComparison.Ordinal)
+                || !owner.Declares(variantName))
+            {
+                return;
+            }
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"Transition in {declKind} '{declName}' targets variant '{variantName}' qualified with " +
+                $"union '{owner.Name}', but variant '{variantName}' must come from union " +
+                $"'{unionDecl.Name}' — " +
+                (transitions.TargetField is { } governed
+                    ? $"the type of the governed field '{governed}'"
+                    : "the union the block is declared on"),
+                DiagnosticSeverity.Error,
+                target.Location));
+        }
+
+        foreach (var transitionEntry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+        {
+            foreach (var arrow in transitionEntry.Arrows)
+            {
+                foreach (var source in arrow.Sources)
+                    CheckVariantDeclared(source, arrow.Location);
+
+                // An inherited arrow's target is the union's, checked there.
+                if (arrow.Inherited || arrow.Target is not { } target)
+                    continue;
+                if (entered?.Invoke(target) is not null)
+                    continue;
+                var targetName = ExtractPatternVariantName(target.Syntax);
+                if (targetName is not null && allVariants.Contains(targetName)
+                    && target.WrittenCallPath is { } headParts && calls?.Invoke(target) == true)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidTransitionState,
+                        $"Transition in {declKind} '{declName}' targets `{target.Spelling}`, " +
+                        $"a call of function '{string.Join(".", headParts)}', which builds no state of union " +
+                        $"'{unionDecl.Name}' and enters none of its type cases",
+                        DiagnosticSeverity.Error,
+                        target.Location)
+                    {
+                        Help = $"build the state through its union, `{unionDecl.Name}.{targetName}(…)`, or bare, `{targetName}(…)`",
+                    });
+                    continue;
+                }
+                if (targetName is not null)
+                {
+                    CheckVariantDeclared(targetName, target.Location);
+                    CheckTargetOwner(target, targetName);
+                }
+            }
+        }
+
+        foreach (var claim in transitions.Never)
+        {
+            foreach (var source in claim.Sources)
+                CheckVariantDeclared(source, claim.Location);
+            CheckVariantDeclared(claim.Target, claim.Location);
+        }
+        if (transitions.InitState is { } init)
+        {
+            CheckVariantDeclared(init, transitions.InitSite);
+            // A type case holds a value, which `init State` cannot name.
+            if (unionDecl.TypeCases.Count > 0 && !unionDecl.Variants.Any(v => v.Name == init) && allVariants.Contains(init))
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"`init {init}` in {declKind} '{declName}' names the type case '{init}' of union '{unionDecl.Name}', " +
+                        "which holds a value of its type that `init` cannot name",
+                    DiagnosticSeverity.Error,
+                    transitions.InitSite)
+                {
+                    Help = $"start in an inline case, or enter '{init}' with a creation arrow that gives its value: `Start(v: {init}): init => v`",
+                });
+        }
+        diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, unionDecl, entered));
+        diagnostics.AddRange(TransitionFacts.Diagnose(
+            declKind, declName, typeParams, transitions.Folded, TransitionFacts.StatesOf(unionDecl), symbols, analysis));
+
+        return diagnostics;
+    }
+
+    private static IEnumerable<Diagnostic> InitRecordFields(
+        string declKind, string declName, ImmutableArray<BoundField> fields, BoundTransitions transitions,
+        UnionDecl? stateUnion, Func<BoundExpr, string?>? entered)
+    {
+        if (transitions.InitRecord is not { } record)
+            yield break;
+        var location = transitions.InitSite;
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var assignment in record)
+        {
+            var name = assignment.Path[0];
+            if (!fields.Any(f => f.Name == name))
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidFieldAccess,
+                    $"`init` of the `transitions` block of {declKind} '{declName}' sets '{name}', " +
+                        $"which is not a field of '{declName}'",
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
+            // A field set twice, or through a path, is FieldNameAnalyzer's, as in every list (#1353).
+            else
+                set.Add(name);
+        }
+        var missing = fields.Where(f => !set.Contains(f.Name)).Select(f => $"'{f.Name}'").ToList();
+        if (missing.Count > 0)
+            yield return new Diagnostic(
+                DiagnosticCodes.ConstructionMissingField,
+                $"`init` of the `transitions` block of {declKind} '{declName}' leaves {string.Join(", ", missing)} unset; " +
+                    "the record it seeds is the first state, so it sets every field",
+                DiagnosticSeverity.Error,
+                location);
+        if (stateUnion is null || transitions.TargetField is not { } governed
+            || record.FirstOrDefault(a => a.Path.Length == 1 && a.Path[0] == governed) is not { } start)
+            yield break;
+        var state = TransitionTargets.StartStateOf(transitions, entered);
+        var named = start.Value.IsWrittenName;
+        var cases = named ? stateUnion.Variants.Select(v => v.Name) : TransitionFacts.StatesOf(stateUnion);
+        if (state is null || (!named && !cases.Contains(state, StringComparer.Ordinal)))
+            yield return new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"`init` of the `transitions on {governed}` block of {declKind} '{declName}' sets '{governed}' to a value " +
+                    $"that names no state of union '{stateUnion.Name}'; the governed field starts in a state",
+                DiagnosticSeverity.Error,
+                start.Value.Location)
+            {
+                Help = $"name a state: `{governed}: {(stateUnion.Variants is [var first, ..] ? first.Name : "State")}`",
+            };
+        else if (!cases.Contains(state, StringComparer.Ordinal))
+            yield return new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"Transition in {declKind} '{declName}' references variant '{state}', " +
+                    $"which is not declared on union '{stateUnion.Name}'",
+                DiagnosticSeverity.Error,
+                start.Value.Location);
+    }
+
+    private static UnionDecl? GovernedFieldUnion(
+        string declKind,
+        string declName,
+        ImmutableArray<string> typeParams,
+        ImmutableArray<BoundField> fields,
+        BoundTransitions transitions,
+        SymbolTable symbols,
+        SourceLocation declLocation,
+        List<Diagnostic> diagnostics,
+        out string stateSource,
+        ModuleAnalysis analysis)
+    {
+        stateSource = "";
+        var targetField = fields.FirstOrDefault(f => f.Name == transitions.TargetField);
+
+        if (targetField is null)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionTargetField,
+                $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}', " +
+                $"but {declKind} '{declName}' declares no such field",
+                DiagnosticSeverity.Error,
+                transitions.Location));
+            return null;
+        }
+
+        var fieldTypeName = targetField.Type.Head;
+        stateSource = $"field '{targetField.Name}' is declared '{fieldTypeName}'";
+        diagnostics.AddRange(
+            CapturedEmittedTypeNames(
+                declKind, declName, typeParams, fieldTypeName, stateSource, transitions, declLocation, analysis));
+
+        var entry = symbols.ResolveType(fieldTypeName);
+        if (entry?.Declaration is not UnionDecl fieldUnion)
+        {
+            if (entry is not null)
+            {
+                var viaAlias = ResolveThroughAliases(fieldTypeName, symbols);
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionTargetField,
+                    viaAlias is not null
+                        ? $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
+                          $"of type '{fieldTypeName}', which is an alias of union '{viaAlias.Name}'; " +
+                          "transitions require the field to be declared with the union type directly"
+                        : $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
+                          $"of type '{fieldTypeName}', which is not a union; " +
+                          "transitions require a union-typed field",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+            }
+            return null;
+        }
+        return fieldUnion;
+    }
+
+    private static IEnumerable<Diagnostic> CapturedEmittedTypeNames(
+        string declKind,
+        string declName,
+        ImmutableArray<string> typeParams,
+        string stateUnion,
+        string stateSource,
+        BoundTransitions transitions,
+        SourceLocation declLocation,
+        ModuleAnalysis analysis)
+    {
+        var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [stateUnion] = stateSource,
+        };
+        foreach (var channel in TransitionRejections.BlockErrors(transitions.Folded, analysis).Take(1))
+            spelled[channel.Name] = $"the block returns rejections through '{channel.Name}'";
+
+        foreach (var typeParam in typeParams)
+        {
+            if (!spelled.TryGetValue(typeParam, out var whereForParam)) continue;
+            var unrenamedSomewhere = transitions.Decorating
+                ? transitions.Lent.Any(e => !e.Parameters.Any(p => string.Equals(p.Name, typeParam, StringComparison.Ordinal)))
+                : transitions.Entries.Any(e => !e.Parameters.Any(p => string.Equals(p.Name, typeParam, StringComparison.Ordinal)));
+            if (!unrenamedSomewhere) continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.TransitionNameCapturesEmittedType,
+                $"Type parameter '{typeParam}' of {declKind} '{declName}' has a name the generated " +
+                $"entry method reads members off ({whereForParam}); a type parameter hides that name " +
+                "and C# offers no way past it, so the generated code does not compile — rename the " +
+                $"type parameter, after which a field declared '{typeParam}' no longer refers to the " +
+                "parameter",
+                DiagnosticSeverity.Error,
+                declLocation);
+        }
+    }
+
+    private static IEnumerable<Diagnostic> GeneratedMemberNames(
+        string declKind, string declName, ImmutableArray<string> typeParams, BoundTransitions transitions)
+    {
+        var generated = Lowering.TransitionSurface.EmittedBlockMembers(declName, typeParams, transitions.Folded);
+        if (transitions.Decorating)
+        {
+            foreach (var lent in transitions.Lent)
+            {
+                if (!generated.TryGetValue(lent.Name, out var member)) continue;
+                yield return new Diagnostic(
+                    DiagnosticCodes.TransitionNameCapturesEmittedType,
+                    $"Transition '{declName}.{lent.Name}' in {declKind} '{declName}' takes the name of {member}, " +
+                        "which the block generates beside its entries; rename the transition",
+                    DiagnosticSeverity.Error,
+                    lent.Location);
+            }
+            yield break;
+        }
+        foreach (var entry in transitions.Entries)
+        {
+            if (!generated.TryGetValue(entry.Name, out var member)) continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.TransitionNameCapturesEmittedType,
+                $"Transition '{declName}.{entry.Name}' in {declKind} '{declName}' takes the name of {member}, " +
+                    "which the block generates beside its entries; rename the transition",
+                DiagnosticSeverity.Error,
+                entry.Location);
+        }
+    }
+
+    private static IEnumerable<Diagnostic> CommandUnionFieldNames(
+        string declKind, string declName, ImmutableArray<string> typeParams,
+        ImmutableArray<BoundField> fields, BoundTransitions transitions)
+    {
+        if (!transitions.GeneratesCommands(typeParams))
+            yield break;
+        foreach (var field in fields)
+        {
+            if (!string.Equals(field.Name, TransitionOwnership.CommandUnion, StringComparison.Ordinal))
+                continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.ReservedVariantsHolderName,
+                $"{declKind} '{declName}' declares a field named '{field.Name}'; its transitions block generates " +
+                    $"the nested `{TransitionOwnership.CommandUnion}` union (`{declName}.{TransitionOwnership.CommandUnion}`) — rename the field",
+                DiagnosticSeverity.Error,
+                field.Location);
+        }
     }
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
@@ -436,7 +1184,7 @@ public static class TransitionAnalyzer
         }
         else if (GovernedFieldUnion(
                      declKind, declName, typeParams, fields, transitions, symbols, declLocation,
-                     diagnostics, out stateSource, analysis) is { } fieldUnion)
+                     diagnostics, out _, analysis) is { } fieldUnion)
         {
             unionDecl = fieldUnion;
         }
@@ -813,6 +1561,203 @@ public static class TransitionAnalyzer
         };
     }
 
+    internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(BoundModule hir)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var analysis = hir.Analysis;
+        foreach (var func in hir.DeclarationsOf<BoundFunctionDecl>())
+        {
+            if (func.Body is not null)
+                CheckTablesIn(func.Body, diagnostics, analysis);
+            CheckTableChecks(func.Checks, diagnostics, analysis);
+            foreach (var root in VerifyRowRoots(func.Verify, includeTaggedWith: false))
+                foreach (var table in FindTables(root))
+                    CheckUnreachableRows(table, diagnostics, analysis);
+        }
+        foreach (var shape in hir.DeclarationsOf<BoundShapeDecl>())
+            CheckTableChecks(shape.Checks, diagnostics, analysis);
+        foreach (var entity in hir.DeclarationsOf<BoundEntityDecl>())
+            CheckTableChecks(entity.Checks, diagnostics, analysis);
+        return diagnostics;
+    }
+
+    private static void CheckTableChecks(
+        ImmutableArray<BoundCheck> checks, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        foreach (var check in checks)
+        {
+            CheckTablesIn(check.Condition, diagnostics, analysis);
+            CheckTablesIn(check.Rejects, diagnostics, analysis);
+        }
+    }
+
+    private static void CheckTablesIn(BoundNode root, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        foreach (var table in FindTables(root))
+            CheckTable(table, diagnostics, analysis);
+    }
+
+    private static void CheckTable(BoundTable table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        var inputCount = table.Inputs.Length;
+        var closingRow = CheckUnreachableRows(table, diagnostics, analysis);
+
+        if (DetectBooleanDomain(table))
+        {
+            CheckBooleanExhaustiveness(table, inputCount, diagnostics);
+        }
+        else if (closingRow < 0)
+        {
+            // For non-boolean domains the rows do not close, warn
+            var hasComparisonPattern = table.Rows.Any(r => r.Patterns.Any(IsWildcardComparisonPattern));
+            if (hasComparisonPattern)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.NonExhaustiveTable,
+                    "Decision table with comparison patterns should include a wildcard (_) catch-all row",
+                    DiagnosticSeverity.Warning,
+                    table.Location));
+            }
+        }
+    }
+
+    private static bool IsWildcardComparisonPattern(BoundPattern pattern) => pattern switch
+    {
+        BoundComparisonPattern { Subject.WrittenName: "_" } => true,
+        BoundValuePattern { Value: var value } when HirBinder.Unwrap(value) is BoundBinary { Left.WrittenName: "_" } => true,
+        _ => false,
+    };
+
+    private static int CheckUnreachableRows(BoundTable table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        var syntax = (TableExpr)table.Syntax;
+        var closingRow = MatchArmSubsumption.ClosingRowIndex(syntax, analysis);
+        if (closingRow < 0 || closingRow >= table.Rows.Length - 1)
+            return closingRow;
+
+        var reason = MatchArmSubsumption.RowMatchesEveryValue(syntax, closingRow, analysis)
+            ? $"row {closingRow + 1} matches all cases"
+            : $"rows 1-{closingRow + 1} cover every case";
+        for (var i = closingRow + 1; i < table.Rows.Length; i++)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableTableRow,
+                $"Table row {i + 1} is unreachable because {reason}",
+                DiagnosticSeverity.Warning,
+                table.Rows[i].Location));
+        }
+        return closingRow;
+    }
+
+    private static bool DetectBooleanDomain(BoundTable table)
+    {
+        if (table.Rows.IsEmpty) return false;
+
+        var hasAnyBooleanPattern = false;
+        foreach (var row in table.Rows)
+        {
+            foreach (var pattern in row.Patterns)
+            {
+                if (CoversEveryValue(pattern))
+                    continue;
+
+                if (pattern is BoundLiteralPattern { Value: var value }
+                    && HirBinder.Unwrap(value) is BoundLiteral { Kind: Syntax.LiteralKind.Boolean })
+                {
+                    hasAnyBooleanPattern = true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+        }
+        return hasAnyBooleanPattern;
+    }
+
+    private static void CheckBooleanExhaustiveness(BoundTable table, int inputCount, List<Diagnostic> diagnostics)
+    {
+        if (inputCount > 20) return;
+
+        var totalCombinations = 1 << inputCount;
+        var covered = new HashSet<string>();
+
+        foreach (var row in table.Rows)
+        {
+            if (row.Patterns.All(CoversEveryValue))
+                return;
+
+            var combo = string.Join(",", row.Patterns.Select(p =>
+            {
+                if (CoversEveryValue(p)) return "*";
+                if (p is BoundLiteralPattern { Value: var value }
+                    && HirBinder.Unwrap(value) is BoundLiteral { Kind: Syntax.LiteralKind.Boolean } lit)
+                    return lit.Value;
+                return "?";
+            }));
+
+            ExpandBooleanCombination(combo.Split(','), 0, new List<string>(), covered);
+        }
+
+        if (covered.Count < totalCombinations)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.NonExhaustiveTable,
+                $"Decision table is not exhaustive; {totalCombinations - covered.Count} boolean combination(s) are not covered",
+                DiagnosticSeverity.Warning,
+                table.Location));
+        }
+    }
+
+    private static IEnumerable<BoundTable> FindTables(BoundNode node) =>
+        HirWalk.EvaluatedDescendantsAndSelf(node).OfType<BoundTable>();
+
+    private static bool CoversEveryValue(BoundPattern pattern) => pattern.IsWildcard;
+
+    internal static IEnumerable<BoundNode> VerifyRowRoots(
+        ImmutableArray<BoundVerify> verifyBlocks, bool includeTaggedWith, bool wholeRecord = false)
+    {
+        foreach (var block in verifyBlocks)
+            foreach (var root in RowRoots(block.Rows, includeTaggedWith, wholeRecord))
+                yield return root;
+    }
+
+    internal static IEnumerable<BoundNode> RowRoots(
+        ImmutableArray<BoundVerifyRow> rows, bool includeTaggedWith, bool wholeRecord = false)
+    {
+        foreach (var row in rows)
+        {
+            for (var i = 0; i < row.Inputs.Length; i++)
+            {
+                if (wholeRecord && row.HasFromState && i == 1)
+                    continue;
+                yield return row.Inputs[i].Value;
+            }
+            var expected = row.Expectation;
+            if (expected.Equality is not null)
+                yield return expected.Equality;
+            if (expected.Rejects is not null)
+                yield return expected.Rejects;
+            if (expected.Emits is { IsDefaultOrEmpty: false } emits)
+                foreach (var emitted in emits)
+                    yield return emitted;
+            if (expected.PatternItems is { IsDefaultOrEmpty: false } items)
+            {
+                foreach (var item in items)
+                {
+                    if (item.Field is not null)
+                        yield return item.Field;
+                    if (item.Predicate is not null)
+                        yield return item.Predicate;
+                }
+            }
+            if (includeTaggedWith && expected.TaggedWith is { IsDefaultOrEmpty: false } tagged)
+                foreach (var tag in tagged)
+                    foreach (var arg in tag.Arguments)
+                        yield return arg.Value;
+        }
+    }
+
     internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
         FunctionDecl func, ModuleAnalysis analysis)
     {
@@ -993,6 +1938,230 @@ public static class TransitionAnalyzer
         }
     }
 
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(BoundModule hir)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var analysis = hir.Analysis;
+        foreach (var root in CodeHirRoots(hir))
+        {
+            foreach (var update in HirWalk.EvaluatedDescendantsAndSelf(root).OfType<BoundWith>())
+            {
+                var baseType = BaseTypeOf(update.Base, hir);
+                if (baseType is null) continue;
+                foreach (var assignment in update.Updates)
+                    CheckGovernedAssignment(baseType, assignment, analysis, diagnostics);
+            }
+        }
+        return diagnostics;
+    }
+
+    internal static IEnumerable<BoundNode> CodeHirRoots(BoundModule hir)
+    {
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
+                    if (fn.Body is not null)
+                        yield return fn.Body;
+                    foreach (var check in fn.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    break;
+                case BoundRecordDecl record:
+                    foreach (var check in record.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    if (record.Transitions is { } recordTransitions
+                        && !IsRefusedDecoration(record, recordTransitions, hir))
+                    {
+                        foreach (var root in TransitionCodeRoots(recordTransitions))
+                            yield return root;
+                    }
+                    break;
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionCodeRoots(unionTransitions))
+                        yield return root;
+                    break;
+                case BoundTypeAliasDecl alias:
+                    foreach (var check in alias.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    break;
+            }
+        }
+    }
+
+    internal static IEnumerable<BoundNode> AllHirRoots(BoundModule hir)
+    {
+        foreach (var (root, _) in HirRoots(hir, includeForall: true, includeTaggedWith: true))
+            yield return root;
+    }
+
+    private static IEnumerable<(BoundNode Root, bool IsCodeRoot)> HirRoots(
+        BoundModule hir, bool includeForall, bool includeTaggedWith)
+    {
+        foreach (var root in CodeHirRoots(hir))
+            yield return (root, true);
+
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundTypeAliasDecl alias:
+                    foreach (var root in VerifyRowRoots(alias.Verify, includeTaggedWith))
+                        yield return (root, false);
+                    break;
+                case BoundFunctionDecl fn:
+                    foreach (var root in VerifyRowRoots(fn.Verify, includeTaggedWith))
+                        yield return (root, false);
+                    if (includeForall)
+                        foreach (var root in ForallRoots(fn.Forall, includeTaggedWith))
+                            yield return (root, false);
+                    foreach (var param in fn.Parameters)
+                        foreach (var tag in param.Tags)
+                            foreach (var arg in tag.Arguments)
+                                yield return (arg.Value, false);
+                    break;
+                case BoundRecordDecl record:
+                    if (record.Transitions is { } recordTransitions
+                        && !IsRefusedDecoration(record, recordTransitions, hir))
+                    {
+                        foreach (var root in VerifyRowRoots(recordTransitions.Verify, includeTaggedWith, recordTransitions.WholeRecord))
+                            yield return (root, false);
+                        if (includeForall)
+                            foreach (var root in ForallRoots(recordTransitions.Forall, includeTaggedWith))
+                                yield return (root, false);
+                        foreach (var entry in recordTransitions.Entries)
+                            foreach (var param in entry.Parameters)
+                                foreach (var tag in param.Tags)
+                                    foreach (var arg in tag.Arguments)
+                                        yield return (arg.Value, false);
+                    }
+                    foreach (var example in record.Examples)
+                        foreach (var field in example.Fields)
+                            yield return (field.Value, false);
+                    foreach (var field in record.Fields)
+                        foreach (var tag in field.Tags)
+                            foreach (var arg in tag.Arguments)
+                                yield return (arg.Value, false);
+                    break;
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in VerifyRowRoots(unionTransitions.Verify, includeTaggedWith, unionTransitions.WholeRecord))
+                        yield return (root, false);
+                    if (includeForall)
+                        foreach (var root in ForallRoots(unionTransitions.Forall, includeTaggedWith))
+                            yield return (root, false);
+                    foreach (var entry in unionTransitions.Entries)
+                        foreach (var param in entry.Parameters)
+                            foreach (var tag in param.Tags)
+                                foreach (var arg in tag.Arguments)
+                                    yield return (arg.Value, false);
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<BoundNode> ForallRoots(
+        ImmutableArray<BoundForall> forallBlocks, bool includeTaggedWith)
+    {
+        foreach (var block in forallBlocks)
+        {
+            if (block.Where is not null)
+                yield return block.Where;
+            foreach (var root in RowRoots(block.Rows, includeTaggedWith))
+                yield return root;
+        }
+    }
+
+    private static IEnumerable<BoundNode> TransitionCodeRoots(BoundTransitions transitions)
+    {
+        if (transitions.InitRecord is { } record)
+            foreach (var assignment in record)
+                yield return assignment.Value;
+
+        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+        {
+            foreach (var arrow in entry.Arrows)
+            {
+                if (arrow.Guard is not null)
+                    yield return arrow.Guard;
+                foreach (var check in arrow.Checks)
+                {
+                    yield return check.Condition;
+                    yield return check.Rejects;
+                }
+                if (!arrow.Inherited && arrow.Target is not null)
+                    yield return arrow.Target;
+                foreach (var update in arrow.Updates)
+                    yield return update.Value;
+            }
+            if (entry.Clauses is { } clauses)
+            {
+                foreach (var check in clauses.Checks)
+                {
+                    yield return check.Condition;
+                    yield return check.Rejects;
+                }
+                foreach (var update in clauses.Updates)
+                    yield return update.Value;
+            }
+            if (entry.OtherwiseRejects is not null)
+                yield return entry.OtherwiseRejects;
+        }
+    }
+
+    private static BoundType? BaseTypeOf(BoundExpr expr, BoundModule hir)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (unwrapped.Type is { } known)
+            return known;
+        if (expr.Type is { } slotted)
+            return slotted;
+        if (hir.ScopeAt(expr) is { } scope)
+            return HirReader.After.Read(
+                expr.Syntax, ScopeNames(scope), scope.Types, scope.BoundTypes, hir.Analysis, scope.Binders);
+        return null;
+    }
+
+    internal static Dictionary<string, string> ScopeNames(BoundScope scope)
+    {
+        var names = new Dictionary<string, string>(scope.Types.Count + scope.BoundTypes.Count, StringComparer.Ordinal);
+        foreach (var pair in scope.Types)
+            names[pair.Key] = pair.Value.Name;
+        foreach (var pair in scope.BoundTypes)
+            if (!names.ContainsKey(pair.Key))
+                names[pair.Key] = pair.Value.Name.Head;
+        return names;
+    }
+
+    private static void CheckGovernedAssignment(
+        BoundType baseType,
+        BoundExpr assignment,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        if (AssignmentPath(assignment) is not { } path) return;
+        CheckGovernedSegments(baseType, path.Segments, path.Location, analysis, diagnostics);
+    }
+
+    private static (List<(string Field, bool Indexed)> Segments, SourceLocation Location)?
+        AssignmentPath(BoundExpr assignment) => HirBinder.Unwrap(assignment) switch
+        {
+            BoundFieldInit field =>
+                (field.Path.Select(segment => (segment, false)).ToList(), field.Location),
+            BoundIndexedFieldUpdate indexed =>
+                (indexed.Segments.Select(segment =>
+                    (segment.Field, segment.Index is not null)).ToList(), indexed.Location),
+            _ => null,
+        };
+
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null) =>
         CheckGovernedFieldWrites(
@@ -1077,7 +2246,16 @@ public static class TransitionAnalyzer
         List<Diagnostic> diagnostics)
     {
         if (AssignmentPath(assignment) is not { } path) return;
-        var (segments, location) = path;
+        CheckGovernedSegments(baseType, path.Segments, path.Location, analysis, diagnostics);
+    }
+
+    private static void CheckGovernedSegments(
+        BoundType baseType,
+        IReadOnlyList<(string Field, bool Indexed)> segments,
+        SourceLocation location,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
         var containerType = baseType;
         for (var i = 0; i < segments.Count; i++)
         {
@@ -1149,6 +2327,935 @@ public static class TransitionAnalyzer
                 ("entity", entity.Name, entity.Transitions!.WholeRecord),
             _ => null,
         };
+    }
+
+    internal static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        BoundModule hir, SymbolTable symbols)
+    {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+
+        var diagnostics = new List<Diagnostic>();
+        var analysis = hir.Analysis;
+        var context = new AliasContext(analysis.ModuleLookup, hir.Name, analysis.VariantInjectionScope());
+        Dictionary<AstNode, Binding.CodeRoot>? proofRoots = null;
+        var siteCache = new Dictionary<AstNode, Dictionary<MatchExpr, Binding.BoundSite>>(
+            RejectionSites.ReferenceComparer<AstNode>.Instance);
+
+        foreach (var (root, isCodeRoot) in HirRoots(hir, includeForall: false, includeTaggedWith: false))
+        {
+            var matches = FindBoundMatches(root);
+            if (matches.Count == 0)
+                continue;
+
+            var rootScope = hir.ScopeAt(root) is { } rs ? ScopeNames(rs) : EmptyScope;
+            foreach (var (match, inLambdaBody) in matches)
+                CheckMatch(
+                    match, root, isCodeRoot, rootScope, symbols, diagnostics, context, hir,
+                    inLambdaBody, ref proofRoots, siteCache);
+        }
+        return diagnostics;
+    }
+
+    internal static IReadOnlyList<Diagnostic> CheckTableCellTyping(
+        BoundModule hir, SymbolTable symbols)
+    {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+
+        var diagnostics = new List<Diagnostic>();
+        var analysis = hir.Analysis;
+        var context = new AliasContext(analysis.ModuleLookup, hir.Name, analysis.VariantInjectionScope());
+
+        foreach (var (root, _) in HirRoots(hir, includeForall: false, includeTaggedWith: false))
+            foreach (var table in FindTables(root))
+                CheckTableCells(table, hir, symbols, analysis, diagnostics, context);
+        return diagnostics;
+    }
+
+    private static void CheckTableCells(
+        BoundTable table,
+        BoundModule hir,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics,
+        AliasContext context)
+    {
+        var anyLiteral = false;
+        foreach (var row in table.Rows)
+            foreach (var pattern in row.Patterns)
+                anyLiteral |= CarriesALiteral(pattern);
+        if (!anyLiteral)
+            return;
+
+        // Once per column, not once per cell.
+        var columns = new (SubjectDomain? Domain, string Text)[table.Inputs.Length];
+        for (var col = 0; col < columns.Length; col++)
+        {
+            var input = table.Inputs[col];
+            columns[col] = (
+                DomainOfBoundSubject(input, hir, symbols, context),
+                DescribePeeledSubject(input, hir));
+        }
+
+        for (var row = 0; row < table.Rows.Length; row++)
+        {
+            var patterns = table.Rows[row].Patterns;
+            var width = Math.Min(patterns.Length, columns.Length);
+            for (var col = 0; col < width; col++)
+                ReportLiteralPatternTyping(
+                    patterns[col], columns[col].Domain, columns[col].Text,
+                    new PatternPosition($"Table row {row + 1}, column {col + 1}", "row"),
+                    analysis, symbols, context, diagnostics);
+        }
+    }
+
+    private static string DescribePeeledSubject(BoundExpr input, BoundModule hir)
+    {
+        if (hir.ScopeAt(input) is { } scope)
+            return DescribeSubject(HirReader.After.PeelValueAccess(input.Syntax, ScopeNames(scope), hir.Analysis));
+        if (HirBinder.Unwrap(input) is BoundFieldReference { WrittenWithSelf: true, Name: var field })
+            return field;
+        return DescribeSubject(input);
+    }
+
+    private static SubjectDomain? DomainOfBoundSubject(
+        BoundExpr subject, BoundModule hir, SymbolTable symbols, AliasContext context)
+    {
+        var bound = BoundTypeOfSubject(subject, hir);
+        return bound is null ? null : DomainOfBoundType(bound, hir.Analysis, symbols, context);
+    }
+
+    private static BoundType? BoundTypeOfSubject(BoundExpr subject, BoundModule hir)
+    {
+        var unwrapped = HirBinder.Unwrap(subject);
+        if (unwrapped.Type is { } known)
+            return known;
+        if (subject.Type is { } slotted)
+            return slotted;
+        if (hir.ScopeAt(subject) is { } scope)
+        {
+            var names = ScopeNames(scope);
+            var peeled = HirReader.After.PeelValueAccess(subject.Syntax, names, hir.Analysis);
+            return HirReader.After.Read(peeled, names, scope.Types, scope.BoundTypes, hir.Analysis, scope.Binders);
+        }
+        return null;
+    }
+
+    private static List<(BoundMatch Match, bool InLambdaBody)> FindBoundMatches(BoundNode node)
+    {
+        var results = new List<(BoundMatch, bool)>();
+        Collect(node, inLambdaBody: false);
+        return results;
+
+        void Collect(BoundNode current, bool inLambdaBody)
+        {
+            inLambdaBody |= current is BoundLambda;
+            if (current is BoundMatch match)
+                results.Add((match, inLambdaBody));
+            foreach (var child in HirWalk.EvaluatedChildren(current))
+                Collect(child, inLambdaBody);
+        }
+    }
+
+    private static void CheckMatch(
+        BoundMatch match,
+        BoundNode root,
+        bool isCodeRoot,
+        Dictionary<string, string> rootScope,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics,
+        AliasContext context,
+        BoundModule hir,
+        bool inLambdaBody,
+        ref Dictionary<AstNode, Binding.CodeRoot>? proofRoots,
+        Dictionary<AstNode, Dictionary<MatchExpr, Binding.BoundSite>> siteCache)
+    {
+        var analysis = hir.Analysis;
+        if (match.Handled is { } handling)
+        {
+            CheckHandlingMatch(match, handling, symbols, diagnostics, context, analysis);
+            return;
+        }
+
+        // In a lambda body the binder's scope is the one in force.
+        var scope = inLambdaBody && hir.ScopeAt(match) is { } matchScope
+            ? ScopeNames(matchScope)
+            : rootScope;
+        var diagnosticsBefore = diagnostics.Count;
+        var leftToProof = isCodeRoot && LeftToGuardCoverProof(match, root, hir, ref proofRoots, siteCache);
+        var domain = CheckMatchRules(match, scope, symbols, diagnostics, context, hir, leftToProof);
+        if (!leftToProof && !match.Arms.Any(arm => RefusesAHead(arm.Pattern, analysis)))
+            CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore, analysis);
+    }
+
+    private static bool LeftToGuardCoverProof(
+        BoundMatch match,
+        BoundNode root,
+        BoundModule hir,
+        ref Dictionary<AstNode, Binding.CodeRoot>? proofRoots,
+        Dictionary<AstNode, Dictionary<MatchExpr, Binding.BoundSite>> siteCache)
+    {
+        var analysis = hir.Analysis;
+        var matchSyntax = (MatchExpr)match.Syntax;
+        var arms = MatchArmSubsumption.GuardCoverArms(matchSyntax, analysis).ToList();
+        var candidate = arms.Any(arm => arm.Guard is not null)
+            || arms.All(arm => arm.Guard is null
+                && HirReader.CaseOf(arm.Pattern) is LiteralExpr
+                    { Kind: Syntax.LiteralKind.Integer or Syntax.LiteralKind.Decimal });
+        if (!candidate)
+            return false;
+        proofRoots ??= Binding.CodeRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver)
+            .ToDictionary(r => (AstNode)r.Node, RejectionSites.ReferenceComparer<AstNode>.Instance);
+        if (!proofRoots.TryGetValue(root.Syntax, out var proofRoot) || proofRoot.InitialGuards.Count != 0)
+            return false;
+        if (!siteCache.TryGetValue(proofRoot.Node, out var byMatch))
+        {
+            byMatch = new Dictionary<MatchExpr, Binding.BoundSite>(MatchReferenceComparer.Instance);
+            foreach (var site in hir.SitesIn(proofRoot, static n => n is MatchExpr))
+                byMatch[(MatchExpr)site.Node] = site;
+            siteCache[proofRoot.Node] = byMatch;
+        }
+        if (!byMatch.TryGetValue(matchSyntax, out var matchSite))
+            return false;
+        return MatchArmSubsumption.GuardCoverSubjectOf(matchSyntax, matchSite, analysis) is { } subject
+            && MatchArmSubsumption.GuardCoverOwns(matchSyntax, subject, analysis)
+            && MatchArmSubsumption.GuardCoverContextDecline(matchSyntax, subject, matchSite, proofRoot.ContextName, analysis) is null
+            && MatchArmSubsumption.GuardCoverFormDecline(matchSyntax, subject, matchSite, analysis) is null;
+    }
+
+    private static bool RefusesAHead(BoundPattern pattern, ModuleAnalysis analysis)
+    {
+        if (pattern is BoundRecordPattern { Head: { } head } && analysis.Facts.HoleAt(head.Syntax) is not null)
+            return true;
+        return pattern switch
+        {
+            BoundAsPattern @as => RefusesAHead(@as.Inner, analysis),
+            BoundVariantPattern variant => variant.Payload.Any(p => RefusesAHead(p, analysis)),
+            BoundSomePattern some => RefusesAHead(some.Value, analysis),
+            BoundRecordPattern record => record.Fields.Any(f => RefusesAHead(f.Pattern, analysis)),
+            _ => false,
+        };
+    }
+
+    private static void CheckHandlingMatch(
+        BoundMatch match,
+        RejectionHandling handling,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics,
+        AliasContext context,
+        ModuleAnalysis analysis)
+    {
+        var matchSyntax = (MatchExpr)match.Syntax;
+        CheckMatchReachability(match, diagnostics, analysis);
+        var wildcardIndex = MatchArmSubsumption.ClosingArmIndexFor(matchSyntax, analysis);
+        var valueIndex = MatchArmSubsumption.ValueClosingArmIndex(matchSyntax, analysis);
+        if (valueIndex >= 0)
+        {
+            for (var i = valueIndex + 1; i < match.Arms.Length; i++)
+            {
+                if (wildcardIndex >= 0 && i > wildcardIndex) break;
+                if (!RejectionSites.IsValueArm(handling, match.Arms[i].Pattern.Syntax, analysis)) continue;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnreachableMatchArm,
+                    RejectionSites.ValueBinding(handling, match.Arms[valueIndex].Pattern.Syntax) is not null
+                        ? $"Match arm {i + 1} is unreachable because arm {valueIndex + 1} binds the success value of "
+                          + $"'{DescribeSubject(match.Subject)}', so it matches every value the call returns"
+                        : $"Match arm {i + 1} is unreachable because the `true` and `false` arms before it "
+                          + $"cover every success value of '{DescribeSubject(match.Subject)}'",
+                    DiagnosticSeverity.Warning,
+                    match.Arms[i].Location));
+            }
+        }
+        CheckDuplicateVariantArms(
+            match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern.Syntax, analysis),
+            pattern => RejectionSites.KindKey(handling, pattern.Syntax), analysis);
+        CheckLiteralPatternCollisions(match, diagnostics, analysis);
+
+        var union = handling.Owners is null
+            ? BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols, context)
+            : analysis.ErrorDomainOf(handling);
+        var kinds = union is null
+            ? null
+            : SubjectDomain.Union(union.Name, handling.Kinds, handling.ErrorsModule);
+        var value = handling.SuccessType(analysis) is { } bound
+            ? DomainOfBoundType(bound, analysis, symbols, context)
+            : null;
+        var subjectText = DescribeSubject(match.Subject);
+        foreach (var (_, i) in MatchArmSubsumption.LiveArms(matchSyntax, analysis))
+        {
+            var arm = match.Arms[i];
+            if (arm.Pattern is BoundWildcardPattern) continue;
+            ReportLiteralPatternTyping(
+                arm.Pattern,
+                RejectionSites.IsValueArm(handling, arm.Pattern.Syntax, analysis) ? value : kinds,
+                subjectText,
+                new PatternPosition($"Match arm {i + 1}", "arm"),
+                analysis, symbols, context, diagnostics);
+        }
+
+        if (wildcardIndex >= 0 || union is null)
+            return;
+
+        var kindArms = matchSyntax with
+        {
+            Arms = matchSyntax.Arms.Where(arm => !RejectionSites.IsValueArm(handling, arm.Pattern, analysis)).ToList(),
+        };
+        var payloadOf = PayloadDomains(() => union, () => null);
+        var kindKeys = RejectionSites.KindKeys(handling);
+        var covered = kindKeys.Count == handling.Kinds.Count
+            ? MatchArmSubsumption.CoveredVariants(kindArms, payloadOf, analysis)
+            : new HashSet<string>(
+                kindArms.Arms
+                    .Where(arm => MatchArmSubsumption.FullyCoveredVariant(arm) is not null)
+                    .Select(arm => RejectionSites.KindKey(handling, arm.Pattern))
+                    .OfType<string>(),
+                StringComparer.Ordinal);
+        var everyKind = kindKeys.All(covered.Contains);
+        foreach (var kind in kindKeys.Where(kind => !covered.Contains(kind)))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.NonExhaustiveVariantMatch,
+                $"Match on '{CoveredUnionLabel(union, analysis)}' does not cover variant '{kind}'",
+                DiagnosticSeverity.Error,
+                match.Location)
+            {
+                Help = PartialCoverageHelp(matchSyntax, kind),
+            });
+        }
+        var everySuccess = valueIndex >= 0
+            || CoversHandlingSuccessValue(matchSyntax, handling, value, symbols, context, analysis);
+        if (!everySuccess)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.NonExhaustiveVariantMatch,
+                $"Match on '{subjectText}' does not cover its success value: add an arm that binds it "
+                + "(`v => …`) or an unguarded wildcard (_)",
+                DiagnosticSeverity.Error,
+                match.Location));
+        }
+
+        if (everyKind && everySuccess)
+            return;
+        for (var index = 0; index < match.Arms.Length; index++)
+        {
+            var arm = match.Arms[index];
+            if (arm.Guard is null) continue;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.GuardedArmCannotCloseMatch,
+                $"Non-exhaustive match on '{subjectText}': arm {index + 1} carries a guard, " +
+                "so it cannot close the match — when the guard is false no arm matches. " +
+                "Add an unguarded wildcard (_) catch-all arm.",
+                DiagnosticSeverity.Error,
+                arm.Location));
+        }
+    }
+
+    private static void CheckArmReachability(
+        BoundMatch match, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        CheckMatchReachability(match, diagnostics, analysis);
+        CheckDuplicateVariantArms(match, diagnostics, analysis: analysis);
+        CheckLiteralPatternCollisions(match, diagnostics, analysis);
+    }
+
+    private static Func<SubjectDomain?> CheckMatchRules(
+        BoundMatch match,
+        Dictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics,
+        AliasContext context,
+        BoundModule hir,
+        bool leftToProof)
+    {
+        var analysis = hir.Analysis;
+        var matchSyntax = (MatchExpr)match.Syntax;
+        CheckArmReachability(match, diagnostics, analysis);
+
+        var hasUnguardedWildcard = MatchArmSubsumption.ClosedByUnguardedArms(
+            matchSyntax, subjectVariants: null, subjectIsBoolean: false, analysis: analysis);
+
+        var subject = hasUnguardedWildcard
+            ? null
+            : ResolveMatchSubject(matchSyntax, paramTypes, symbols, context);
+
+        SubjectDomain? domain = null;
+        var domainResolved = false;
+        SubjectDomain? Domain()
+        {
+            if (!domainResolved)
+            {
+                domainResolved = true;
+                domain = DomainOfBoundSubject(match.Subject, hir, symbols, context);
+            }
+            return domain;
+        }
+
+        if (!hasUnguardedWildcard && HasComparisonPattern(match))
+        {
+            var comparisonDomain = Domain();
+            if (comparisonDomain is null || !MatchArmSubsumption.ClosedByUnguardedArms(
+                    matchSyntax, comparisonDomain.VariantNames, comparisonDomain.IsBoolean,
+                    subjectDomain: comparisonDomain.Coverage, analysis: analysis))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.NonExhaustiveMatch,
+                    "Match with comparison patterns should include an unguarded wildcard (_) catch-all arm",
+                    DiagnosticSeverity.Warning,
+                    match.Location));
+            }
+        }
+
+        var modeledSubject = ModeledSubjectOf(match.Subject, hir);
+        var matchedUnion = MatchedUnion(subject, Domain, symbols, context, !modeledSubject);
+        var payloadOf = PayloadDomains(matchedUnion, Domain);
+
+        if (!leftToProof)
+            CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics, analysis);
+
+        CheckLiteralPatternTyping(match, Domain, analysis, symbols, context, diagnostics);
+
+        if (hasUnguardedWildcard || leftToProof)
+            return Domain;
+
+        if (matchedUnion() is not { } union) return Domain;
+
+        var coveredVariants = CoveredUnionVariants(match, union, payloadOf, analysis);
+        foreach (var variant in union.EffectiveVariants)
+        {
+            if (!coveredVariants.Contains(variant.Name))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.NonExhaustiveVariantMatch,
+                    $"Match on '{CoveredUnionLabel(union, analysis)}' does not cover variant '{variant.Name}'",
+                    DiagnosticSeverity.Error,
+                    match.Location)
+                {
+                    Help = PartialCoverageHelp(matchSyntax, variant.Name),
+                });
+            }
+        }
+
+        return Domain;
+    }
+
+    private static bool HasComparisonPattern(BoundMatch match) =>
+        match.Arms.Any(arm => arm.Pattern is BoundComparisonPattern || IsComparisonPattern(arm.Pattern.Syntax));
+
+    private static HashSet<string> CoveredUnionVariants(
+        BoundMatch match,
+        VariantDomain union,
+        MatchArmSubsumption.PayloadResolver payloadOf,
+        ModuleAnalysis analysis)
+    {
+        var coveredVariants = new HashSet<string>(
+            MatchArmSubsumption.CoveredVariants((MatchExpr)match.Syntax, payloadOf, analysis).Select(union.CaseName),
+            StringComparer.Ordinal);
+        foreach (var arm in match.Arms)
+            if (arm.Guard is null && RefusesAHead(arm.Pattern, analysis)
+                && MatchArmSubsumption.VariantName(arm.Pattern.Syntax) is { } named)
+                coveredVariants.Add(union.CaseName(named));
+
+        return coveredVariants;
+    }
+
+    private static bool ModeledSubjectOf(BoundExpr subject, BoundModule hir)
+    {
+        var current = PeelAliasValue(subject, hir);
+        var seen = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        while (current is BoundLocalReference { Symbol: BoundLocalSymbol local }
+               && seen.Add(local.Declaration))
+        {
+            if (hir.Expression(local.Declaration.Value) is not { } init)
+                break;
+            current = PeelAliasValue(init, hir);
+        }
+        var scope = hir.ScopeAt(current) is { } boundScope ? ScopeNames(boundScope) : EmptyScope;
+        return HirReader.OwnsBoundResult(current.Syntax, scope);
+    }
+
+    private static BoundExpr PeelAliasValue(BoundExpr expr, BoundModule hir)
+    {
+        var current = HirBinder.Unwrap(expr);
+        while (current is BoundMemberAccess { Member: "Value", Object: var obj })
+        {
+            var objType = BaseTypeOf(obj, hir);
+            if (objType is not null && hir.Analysis.ResolveBaseType(objType)?.AliasHops > 0)
+                current = HirBinder.Unwrap(obj);
+            else
+                break;
+        }
+        return current;
+    }
+
+    private static void CheckGuardedArmTotality(
+        BoundMatch match,
+        Func<SubjectDomain?> resolveDomain,
+        MatchArmSubsumption.PayloadResolver? payloadOf,
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis analysis)
+    {
+        var guardedArms = new List<(BoundMatchArm Arm, int Index)>();
+        for (var i = 0; i < match.Arms.Length; i++)
+            if (match.Arms[i].Guard is not null)
+                guardedArms.Add((match.Arms[i], i));
+        if (guardedArms.Count == 0)
+            return;
+
+        var matchSyntax = (MatchExpr)match.Syntax;
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                matchSyntax, null, subjectIsBoolean: false, analysis: analysis))
+            return;
+
+        var domain = resolveDomain();
+        if (domain is null)
+            return;
+
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                matchSyntax, domain.VariantNames, domain.IsBoolean, payloadOf, domain.CaseName,
+                subjectDomain: domain.Coverage, analysis: analysis))
+            return;
+
+        var subjectText = DescribeSubject(match.Subject);
+        foreach (var (arm, index) in guardedArms)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.GuardedArmCannotCloseMatch,
+                $"Non-exhaustive match on '{subjectText}': arm {index + 1} carries a guard, " +
+                "so it cannot close the match — when the guard is false no arm matches. " +
+                "Add an unguarded wildcard (_) catch-all arm.",
+                DiagnosticSeverity.Error,
+                arm.Location));
+        }
+    }
+
+    private static void CheckLiteralPatternTyping(
+        BoundMatch match,
+        Func<SubjectDomain?> resolveDomain,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        AliasContext context,
+        List<Diagnostic> diagnostics)
+    {
+        var anyLiteral = false;
+        for (var i = 0; i < match.Arms.Length && !anyLiteral; i++)
+            anyLiteral = CarriesALiteral(match.Arms[i].Pattern);
+        if (!anyLiteral)
+            return;
+
+        var domain = resolveDomain();
+        var subjectText = DescribeSubject(match.Subject);
+
+        foreach (var (_, i) in MatchArmSubsumption.LiveArms(
+                     (MatchExpr)match.Syntax, domain?.IsBoolean ?? false, analysis))
+        {
+            ReportLiteralPatternTyping(
+                match.Arms[i].Pattern, domain, subjectText,
+                new PatternPosition($"Match arm {i + 1}", "arm"),
+                analysis, symbols, context, diagnostics);
+        }
+    }
+
+    private static bool CarriesALiteral(BoundPattern pattern)
+    {
+        if (LiteralLeafOf(pattern) is not null)
+            return true;
+        if (PlusLiteralOf(pattern) is not null)
+            return true;
+        foreach (var pos in pattern.Positions)
+            if (CarriesALiteral(pos.Pattern))
+                return true;
+        return false;
+    }
+
+    private static BoundExpr? LiteralLeafOf(BoundPattern pattern)
+    {
+        var value = pattern switch
+        {
+            BoundLiteralPattern lit => HirBinder.Unwrap(lit.Value),
+            BoundValuePattern val => HirBinder.Unwrap(val.Value),
+            _ => null,
+        };
+        return value switch
+        {
+            BoundLiteral => value,
+            BoundUnary { Operator: "-", Operand: var op } when HirBinder.Unwrap(op) is BoundLiteral => value,
+            _ => null,
+        };
+    }
+
+    private static BoundLiteral? PlusLiteralOf(BoundPattern pattern)
+    {
+        var value = pattern switch
+        {
+            BoundLiteralPattern lit => HirBinder.Unwrap(lit.Value),
+            BoundValuePattern val => HirBinder.Unwrap(val.Value),
+            _ => null,
+        };
+        return value is BoundUnary { Operator: "+", Operand: var op }
+               && HirBinder.Unwrap(op) is BoundLiteral inner
+            ? inner
+            : null;
+    }
+
+    private static Syntax.LiteralKind? LiteralKindOf(BoundExpr expr) => HirBinder.Unwrap(expr) switch
+    {
+        BoundLiteral lit => lit.Kind,
+        BoundUnary { Operator: "-", Operand: var op } when HirBinder.Unwrap(op) is BoundLiteral lit => lit.Kind,
+        _ => null,
+    };
+
+    private static void ReportLiteralPatternTyping(
+        BoundPattern pattern,
+        SubjectDomain? domain,
+        string subjectText,
+        PatternPosition position,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        AliasContext context,
+        List<Diagnostic> diagnostics)
+    {
+        if (LiteralLeafOf(pattern) is { } leaf)
+        {
+            ReportLiteralSite(leaf, domain, null, subjectText, position, diagnostics);
+            return;
+        }
+
+        var sites = new List<(BoundExpr Node, SubjectDomain? Domain, string? Describes)>();
+        CollectLiteralSites(pattern, atTop: true, pattern.Slot, describes: null, domain, analysis, symbols, context, sites);
+
+        foreach (var (node, siteDomain, describes) in sites)
+            ReportLiteralSite(node, siteDomain, describes, subjectText, position, diagnostics);
+    }
+
+    private static void CollectLiteralSites(
+        BoundPattern current,
+        bool atTop,
+        BoundType? slot,
+        string? describes,
+        SubjectDomain? topDomain,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        AliasContext context,
+        List<(BoundExpr Node, SubjectDomain? Domain, string? Describes)> sites)
+    {
+        if (LiteralLeafOf(current) is { } leaf)
+        {
+            sites.Add((
+                leaf,
+                atTop ? topDomain : slot is { } held ? DomainOfBoundType(held, analysis, symbols, context) : null,
+                describes));
+            return;
+        }
+
+        if (PlusLiteralOf(current) is { } plusLeaf)
+        {
+            sites.Add((
+                plusLeaf,
+                atTop ? topDomain : slot is { } held ? DomainOfBoundType(held, analysis, symbols, context) : null,
+                describes));
+            return;
+        }
+
+        switch (current)
+        {
+            case BoundAsPattern @as:
+                CollectLiteralSites(@as.Inner, atTop, @as.Inner.Slot ?? slot, describes, topDomain, analysis, symbols, context, sites);
+                break;
+            case BoundComparisonPattern cmp:
+                if (cmp.Positions.Length == 1)
+                    CollectLiteralSites(
+                        cmp.Positions[0].Pattern, atTop, cmp.Positions[0].Pattern.Slot ?? slot,
+                        describes, topDomain, analysis, symbols, context, sites);
+                break;
+            default:
+                foreach (var pos in current.Positions)
+                    CollectLiteralSites(
+                        pos.Pattern, atTop: false, pos.Describes is null ? null : pos.Pattern.Slot, pos.Describes,
+                        topDomain, analysis, symbols, context, sites);
+                break;
+        }
+    }
+
+    private static void ReportLiteralSite(
+        BoundExpr node,
+        SubjectDomain? siteDomain,
+        string? describes,
+        string subjectText,
+        PatternPosition position,
+        List<Diagnostic> diagnostics)
+    {
+        if (LiteralKindOf(node) is not { } kind)
+            return;
+
+        var (terminal, siteClass) = ScalarTerminal(siteDomain);
+        if (siteClass is null)
+            return;
+
+        var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
+            MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
+        if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
+        {
+            if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
+                && LiteralOutsideHostRepresentation(terminal, node, out var range))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.LiteralPatternTypeMismatch,
+                    $"{position.Label} uses a literal that " +
+                    $"'{describes ?? subjectText}' cannot represent exactly, which has type {terminal} and holds " +
+                    $"{range} — the {position.Branch} can never match. " +
+                    $"Use an exactly representable value, {RemedyTail(siteClass, terminal)}",
+                    DiagnosticSeverity.Error,
+                    node.Location));
+            }
+            return;
+        }
+
+        var advice = RemedyAdvice(siteClass, terminal);
+        var article = TypeProse.ArticleFor(kind.ToString()) ?? "a";
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.LiteralPatternTypeMismatch,
+            $"{position.Label} uses {article} {kind} literal pattern, but " +
+            $"'{describes ?? subjectText}' has type {terminal} — the {position.Branch} " +
+            $"can never match. {advice}",
+            DiagnosticSeverity.Error,
+            node.Location));
+    }
+
+    private static bool LiteralOutsideHostRepresentation(string terminal, BoundExpr pattern, out string range)
+    {
+        range = string.Empty;
+        var described = string.Empty;
+
+        var node = HirBinder.Unwrap(pattern);
+        var negative = false;
+        if (node is BoundUnary { Operator: "-" or "+" } u && HirBinder.Unwrap(u.Operand) is BoundLiteral operand)
+        {
+            negative = u.Operator == "-";
+            node = operand;
+        }
+
+        if (node is not BoundLiteral lit || lit.Value is not { Length: > 0 } raw)
+            return false;
+
+        switch (Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(terminal))
+        {
+            case "long":
+            {
+                var outside = OutsideIntegerBounds(long.MinValue, long.MaxValue);
+                range = described;
+                return outside;
+            }
+            case "decimal":
+                described = "values with a coefficient below 2^96 and a scale from 0 to 28";
+                range = described;
+                if (lit.Kind == Syntax.LiteralKind.Decimal)
+                {
+                    try { _ = Trulic.Runtime.Rational.ParseExact(raw).ToDecimalExact(); return false; }
+                    catch (InvalidOperationException) { return true; }
+                    catch (OverflowException) { return true; }
+                }
+                return OutsideIntegerBounds(
+                    new BigInteger(decimal.MinValue), new BigInteger(decimal.MaxValue));
+            default:
+                return false;
+        }
+
+        bool OutsideIntegerBounds(BigInteger lo, BigInteger hi)
+        {
+            if (described.Length == 0)
+                described = $"{lo} to {hi}";
+            if (IntegerLiteralValue(lit.Kind, negative, raw) is not { } value)
+                return false;
+            return value < lo || value > hi;
+        }
+    }
+
+    private static void CheckUnclosedOpenDomainMatch(
+        BoundMatch match,
+        Func<SubjectDomain?> resolveDomain,
+        List<Diagnostic> diagnostics,
+        int diagnosticsBefore,
+        ModuleAnalysis analysis)
+    {
+        if (diagnostics.Count != diagnosticsBefore)
+            return;
+
+        var matchSyntax = (MatchExpr)match.Syntax;
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                matchSyntax, null, subjectIsBoolean: false, analysis: analysis))
+            return;
+
+        var domain = resolveDomain();
+        if (domain is null)
+            return;
+
+        var product = domain.VariantNames is null
+            && domain.Coverage is { IsProduct: true }
+            && match.Arms.Any(arm => arm.Pattern.Case is BoundRecordPattern);
+        var (terminal, subjectClass) = ScalarTerminal(domain);
+        if (!product
+            && (subjectClass is null
+                || !MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(subjectClass)))
+            return;
+
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                matchSyntax, domain.VariantNames, domain.IsBoolean,
+                subjectDomain: domain.Coverage, analysis: analysis))
+            return;
+
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.NonExhaustiveValueMatch,
+            $"Non-exhaustive match on '{DescribeSubject(match.Subject)}': the unguarded arms " +
+            $"cover only specific values of {terminal ?? domain.TerminalTypeName ?? "the product"}, and nothing closes the match — " +
+            "an uncovered value throws InvalidOperationException(\"Non-exhaustive match\") " +
+            "at run time. Add an unguarded wildcard (_) catch-all arm.",
+            DiagnosticSeverity.Warning,
+            match.Location));
+    }
+
+    private static void CheckMatchReachability(
+        BoundMatch match, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        var matchSyntax = (MatchExpr)match.Syntax;
+        var closingIndex = MatchArmSubsumption.ClosingArmIndexFor(matchSyntax, analysis);
+        var redundantNumeric = MatchArmSubsumption.RedundantNumericArmIndices(matchSyntax, analysis);
+        if (closingIndex < 0 && redundantNumeric.Count == 0)
+            return;
+        var decided = match.Decision;
+
+        var reason = closingIndex < 0 ? null : match.Arms[closingIndex].Pattern switch
+        {
+            BoundWildcardPattern => $"arm {closingIndex + 1} is a wildcard (_) that matches all values",
+            // A lowercase name at the top binds the whole value (#1241, D16).
+            BoundAsPattern { Inner: BoundWildcardPattern, Binder: var binder } =>
+                $"arm {closingIndex + 1} binds '{binder.Name}', which matches all values",
+            var pattern when decided.ScalarSubject
+                             && ScalarMemberPatterns.MatchesEveryValue(
+                                 pattern.Case.Syntax, analysis.Facts) =>
+                $"arm {closingIndex + 1} binds every field it reads, which matches all values",
+            _ when decided.Coverage is { Kind: CoverageKind.Integer } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Integer'",
+            _ when decided.Coverage is { Kind: CoverageKind.Decimal } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Decimal'",
+            _ when decided.Coverage is { Kind: CoverageKind.Rational } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Rational'",
+            _ when decided.Coverage is { Kind: CoverageKind.Option } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Option'",
+            _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",
+        };
+
+        foreach (var index in redundantNumeric.Where(index => closingIndex < 0 || index <= closingIndex))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableMatchArm,
+                $"Match arm {index + 1} is unreachable because earlier numeric arms cover every value it matches",
+                DiagnosticSeverity.Warning,
+                match.Arms[index].Location));
+        }
+
+        for (var i = closingIndex + 1; closingIndex >= 0 && i < match.Arms.Length; i++)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableMatchArm,
+                $"Match arm {i + 1} is unreachable because {reason!}",
+                DiagnosticSeverity.Warning,
+                match.Arms[i].Location));
+        }
+    }
+
+    private static void CheckDuplicateVariantArms(
+        BoundMatch match, List<Diagnostic> diagnostics, Func<BoundPattern, bool>? namesAVariant = null,
+        Func<BoundPattern, string?>? kindOf = null, ModuleAnalysis? analysis = null)
+    {
+        var coveredBy = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (armSyntax, i) in MatchArmSubsumption.ReachablePrefix((MatchExpr)match.Syntax, analysis))
+        {
+            var arm = match.Arms[i];
+            if (arm.Pattern is BoundWildcardPattern || namesAVariant?.Invoke(arm.Pattern) == false)
+                continue;
+            var name = kindOf is null ? MatchArmSubsumption.VariantName(arm.Pattern.Syntax) : kindOf(arm.Pattern);
+            if (name is null)
+                continue;
+
+            if (coveredBy.TryGetValue(name, out var firstIndex))
+            {
+                var advice = arm.Guard is not null
+                    ? $"Move it above arm {firstIndex + 1} if it should take precedence, or remove it."
+                    : $"Remove it, or guard arm {firstIndex + 1} if the earlier match was meant to be conditional.";
+                var shape = arm.Guard is not null ? "guarded arm" : "arm";
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.RedundantVariantMatchArm,
+                    $"Match arm {i + 1} is redundant: the unguarded arm {firstIndex + 1} already " +
+                    $"matches every '{name}', so this {shape} can never be reached. {advice}",
+                    DiagnosticSeverity.Warning,
+                    arm.Location));
+            }
+            else if (MatchArmSubsumption.FullyCoveredVariant(armSyntax) is not null)
+            {
+                coveredBy[name] = i;
+            }
+        }
+    }
+
+    private static void CheckLiteralPatternCollisions(
+        BoundMatch match, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        var seenUnguarded = new Dictionary<LiteralCollisionKey, (CollidableLiteral Lit, int Index)>();
+        foreach (var (_, j) in MatchArmSubsumption.ReachablePrefix((MatchExpr)match.Syntax, analysis))
+        {
+            var arm = match.Arms[j];
+            var lit = AsCollidableLiteral(arm.Pattern);
+            if (lit is null)
+                continue;
+
+            var key = new LiteralCollisionKey(
+                lit.IsString, lit.IsString ? lit.StringValue : "", lit.DecimalValue);
+            seenUnguarded.TryGetValue(key, out var partner);
+            if (partner.Lit is not null)
+            {
+                var bothDecimal = lit.Kind == Syntax.LiteralKind.Decimal
+                                  && partner.Lit.Kind == Syntax.LiteralKind.Decimal;
+                var kind = lit.IsString ? "String" : bothDecimal ? "Decimal" : "numeric";
+                var rule = lit.IsString
+                    ? "String equality is ordinal"
+                    : bothDecimal
+                        ? "Decimal equality is value-based and scale-insignificant"
+                        : "numeric equality is value-based";
+                var advice = arm.Guard is not null
+                    ? $"Move it above arm {partner.Index + 1} if its guard should take precedence, or remove it."
+                    : $"Remove the duplicate arm, make the values distinct, or guard arm {partner.Index + 1} " +
+                      "if the earlier match was meant to be conditional.";
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.LiteralPatternHostCollision,
+                    $"Match arms {partner.Index + 1} and {j + 1} use {kind} literal patterns " +
+                    $"({partner.Lit.Display} and {lit.Display}) that denote the same value: {rule}, " +
+                    $"so arm {j + 1} duplicates arm {partner.Index + 1} and can never match. {advice}",
+                    DiagnosticSeverity.Error,
+                    arm.Location));
+            }
+
+            if (arm.Guard is null && !seenUnguarded.ContainsKey(key))
+                seenUnguarded[key] = (lit, j);
+        }
+    }
+
+    private static CollidableLiteral? AsCollidableLiteral(BoundPattern pattern)
+    {
+        if (pattern is not BoundLiteralPattern litPattern
+            || HirBinder.Unwrap(litPattern.Value) is not BoundLiteral lit)
+            return null;
+
+        switch (lit.Kind)
+        {
+            case Syntax.LiteralKind.String:
+                return new CollidableLiteral(true, lit.Kind, lit.Value, default,
+                    $"\"{CSharpSpelling.EscapeStringLiteral(lit.Value)}\"");
+            case Syntax.LiteralKind.Integer or Syntax.LiteralKind.Decimal:
+                return new CollidableLiteral(false, lit.Kind, "", Trulic.Runtime.Rational.ParseExact(lit.Value), lit.Value);
+            case Syntax.LiteralKind.HexByte when IntegerLiteralValue(lit.Kind, negative: false, lit.Value) is { } integer:
+                return new CollidableLiteral(false, lit.Kind, "", new Trulic.Runtime.Rational(integer), lit.Value);
+            default:
+                return null;
+        }
     }
 
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
@@ -2004,10 +4111,13 @@ public static class TransitionAnalyzer
         }
     }
 
-    internal static BigInteger? IntegerLiteralValue(LiteralExpr lit, bool negative, string raw)
+    internal static BigInteger? IntegerLiteralValue(LiteralExpr lit, bool negative, string raw) =>
+        IntegerLiteralValue(lit.Kind, negative, raw);
+
+    internal static BigInteger? IntegerLiteralValue(Syntax.LiteralKind kind, bool negative, string raw)
     {
         BigInteger value;
-        if (lit.Kind == LiteralKind.HexByte)
+        if (kind == Syntax.LiteralKind.HexByte)
         {
             var sign = negative ? -1 : 1;
             if (raw.StartsWith("-", StringComparison.Ordinal))
@@ -2022,7 +4132,7 @@ public static class TransitionAnalyzer
 
             return sign < 0 ? -value : value;
         }
-        else if (lit.Kind == LiteralKind.Integer)
+        else if (kind == Syntax.LiteralKind.Integer)
         {
             if (!BigInteger.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
                 return null;
@@ -2430,6 +4540,10 @@ public static class TransitionAnalyzer
         && context.ModuleLookup is not null
         && context.ModuleLookup.TryGetValue(scopeModule, out var owner)
         && !VariantDomains.BindsTypeName(owner, name, context.ModuleLookup);
+
+    internal static string DescribeSubject(BoundExpr subject) => DescribeSubject(subject.Syntax);
+
+    internal static string DescribeSubject(BoundPattern pattern) => DescribeSubject(pattern.Syntax);
 
     internal static string DescribeSubject(AstNode subject) => subject switch
     {
