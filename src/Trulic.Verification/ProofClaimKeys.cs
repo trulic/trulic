@@ -21,7 +21,7 @@ public static class ProofClaimKeys
         contextHash = LogicHasher.FoldReferencedDependencies(
             contextHash, block, targetFunction, targetHashes);
 
-        return LogicHasher.Combine(contextHash, LogicHasher.NodeHash(block));
+        return LogicHasher.Combine(contextHash, LogicHasher.HirNodeHash(block, targetFunction, targetHashes));
     }
 
     /// <summary>The key of the claim <paramref name="block"/> of the function <paramref name="subject"/>, which reads

@@ -55,10 +55,12 @@ public sealed class ContractValidator
             {
                 if (originalVerifyBlocks is not null || originalForallBlocks is not null)
                 {
-                    var rewritten = func.Written with
+                    var original = module.Declarations.OfType<FunctionDecl>()
+                        .First(f => string.Equals(f.Name, onlyFunctionName, StringComparison.Ordinal));
+                    var rewritten = original with
                     {
-                        VerifyBlocks = originalVerifyBlocks ?? func.Written.VerifyBlocks,
-                        ForallBlocks = originalForallBlocks ?? func.Written.ForallBlocks,
+                        VerifyBlocks = originalVerifyBlocks ?? original.VerifyBlocks,
+                        ForallBlocks = originalForallBlocks ?? original.ForallBlocks,
                     };
                     func = (BoundFunctionDecl)HirBinder.BindDeclarationsOver(module, analysis, [rewritten])[0];
                 }
@@ -111,7 +113,7 @@ public sealed class ContractValidator
 
             foreach (var row in block.Rows)
             {
-                if (row.Inputs.Length != 1 || row.Inputs[0].Syntax is FieldAssignment)
+                if (row.Inputs.Length != 1 || HirBinder.Unwrap(row.Inputs[0].Value) is BoundFieldInit)
                     AddAliasVerifyError(
                         $"A verify row on type alias '{alias.Name}' requires exactly one positional input of type '{alias.Base.Spelling}'.",
                         row.Location);
@@ -157,7 +159,7 @@ public sealed class ContractValidator
         var emptyTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var actual = HirBinder.Unwrap(value).Type
             ?? HirReader.After.Read(value.Syntax, emptyNames, emptyTypes, boundTypes: null, analysis);
-        var required = alias.Base.Type ?? analysis.BindType(alias.Base.Written);
+        var required = alias.Base.Type ?? alias.Base.Bind(analysis);
         if (actual is null || required is null || analysis.ValueFitsSlot(actual, required)
             || Binding.ConversionLattice.Judge(actual, required, analysis) is not null)
             return;
@@ -229,8 +231,8 @@ public sealed class ContractValidator
         var used = new HashSet<string>(uses.Select(use => use.Variant), StringComparer.Ordinal);
         var at = FactPayloads(group)
             .FirstOrDefault(payload =>
-                TransitionRejections.ReadsAValue(payload.Syntax, analysis.Facts)
-                || RejectionForms.Resolve(payload.Syntax) is { Owner: not null })
+                TransitionRejections.ReadsAValue(payload)
+                || RejectionForms.Resolve(payload) is { Owner: not null })
             ?.Location ?? group.Location;
         foreach (var declared in error.EffectiveVariants.Select(variant => variant.Name).Where(variant => !used.Contains(variant)))
             _diagnostics.Add(new Diagnostic(
@@ -320,7 +322,7 @@ public sealed class ContractValidator
             {
                 if (row.Expectation.Rejects is { } rejects)
                 {
-                    var variantName = ExtractVariantName(rejects.Syntax);
+                    var variantName = RejectionForms.VariantOf(rejects);
                     if (variantName is not null)
                         verifiedRejections.Add(variantName);
                 }
@@ -346,6 +348,36 @@ public sealed class ContractValidator
                 yield return reject.Error;
     }
 
+    private static UnhandledSites UnhandledInFunction(
+        BoundFunctionDecl func, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
+    {
+        var calls = new List<RejectionCallSite>();
+        var convs = new List<(CallExpr Call, TemporalMembers.Member Member)>();
+        foreach (var check in func.Checks)
+        {
+            var site = RejectionSites.Unhandled(check.Rejects.Syntax, conversions, analysis);
+            calls.AddRange(site.Calls);
+            convs.AddRange(site.Conversions);
+        }
+        if (func.Body is { } body)
+        {
+            var site = RejectionSites.Unhandled(body.Syntax, conversions, analysis);
+            calls.AddRange(site.Calls);
+            convs.AddRange(site.Conversions);
+        }
+        return new UnhandledSites(calls, convs);
+    }
+
+    private static List<LandingSites.Landing> LandingsInFunction(BoundFunctionDecl func, ModuleAnalysis analysis)
+    {
+        var landings = new List<LandingSites.Landing>();
+        foreach (var check in func.Checks)
+            landings.AddRange(LandingSites.In(check.Condition.Syntax, analysis));
+        if (func.Body is { } body)
+            landings.AddRange(LandingSites.In(body.Syntax, analysis));
+        return landings;
+    }
+
     private static List<RejectionUse> RejectionUsesOf(
         BoundFunctionDecl func, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis analysis)
     {
@@ -353,30 +385,31 @@ public sealed class ContractValidator
         var channels = func.ChannelsIn(analysis.RejectionDomains);
         if (func.Body is { } body)
             foreach (var reject in FindRejectStatements(body))
-                AddHead(reject.Error.Syntax, reject.Location);
+                AddHead(reject.Error, reject.Location);
         foreach (var check in func.Checks)
-            AddHead(check.Rejects.Syntax, check.Rejects.Location);
-        foreach (var (call, member) in RejectionSites.UnhandledInFunction(func.Written, conversions, analysis).Conversions)
+            AddHead(check.Rejects, check.Rejects.Location);
+        foreach (var (call, member) in UnhandledInFunction(func, conversions, analysis).Conversions)
             foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 uses.Add(new RejectionUse(kind, member.Rejects, call.Location));
         return uses;
 
-        void AddHead(AstNode head, SourceLocation location)
+        void AddHead(BoundExpr head, SourceLocation location)
         {
-            if (Binding.ResultFlow.Branches(head)
-                && (analysis.Facts.TypeOf(head) is null || RejectionHeads.UncarriedValueType(head, func.Written, channels, analysis) is not null))
+            var syntax = head.Syntax;
+            if (Binding.ResultFlow.Branches(syntax)
+                && (analysis.Facts.TypeOf(syntax) is null || RejectionHeads.UncarriedValueType(head, func, channels, analysis) is not null))
                 return;
-            foreach (var leaf in Binding.ResultFlow.LiveLeaves(head, analysis))
+            foreach (var leaf in Binding.ResultFlow.LiveLeaves(syntax, analysis))
             {
                 if (DescribeRejectionUse(leaf, location, analysis) is { } use)
                 {
-                    if (ReferenceEquals(leaf, head)
+                    if (ReferenceEquals(leaf, syntax)
                         || JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope).Verdict == HeadVerdict.Resolved)
                         uses.Add(use);
                     continue;
                 }
                 // Flat bound sources have their qualified kinds counted in ChannelObligationsOf.
-                if (ReferenceEquals(leaf, head) && RejectionHeads.HasBoundValueSource(leaf, analysis))
+                if (ReferenceEquals(leaf, syntax) && RejectionHeads.HasBoundValueSource(leaf, analysis))
                     continue;
                 foreach (var kind in RejectionHeads.ComputedValueKinds(leaf, analysis))
                     if (channels.Carries(kind))
@@ -437,7 +470,7 @@ public sealed class ContractValidator
                     DiagnosticSeverity.Error,
                     func.Location)
                 {
-                    Help = MissingRejectionHelp(func.Written, used, _analysis!, _conversions),
+                    Help = MissingRejectionHelp(func, used, _analysis!, _conversions),
                 });
             }
         }
@@ -451,7 +484,7 @@ public sealed class ContractValidator
             : ChannelObligationsOf(func, _analysis, _conversions, includeSingleOwner: true)?.HandedOn;
         if (declaredVariants is not null && !channels.HasProblem)
         {
-            var entry = CheckCarriers.EntryRejections(func.Written, channels, _analysis!);
+            var entry = CheckCarriers.EntryRejections(func, channels, _analysis!);
             var dead = declaredVariants.Where(declared => !usedVariants.Contains(declared)
                 && !(handedOn?.Any(kind => kind.Variant.Name == declared) ?? false)
                 && !entry.Any(kind => kind.Variant.Name == declared)).ToList();
@@ -477,16 +510,15 @@ public sealed class ContractValidator
         var channels = function.ChannelsIn(analysis.RejectionDomains);
         foreach (var head in HeadsOf(function))
         {
-            var syntax = head.Syntax;
-            if (RejectionHeads.UncarriedValueType(syntax, function.Written, channels, analysis) is not { } type)
+            if (RejectionHeads.UncarriedValueType(head, function, channels, analysis) is not { } type)
                 continue;
             var diagnostic = new Diagnostic(
                 DiagnosticCodes.ClosedRejectionSetViolation,
                 $"Rejection value of '{type}' is not carried by 'rejects {channels.Spelling}' in function '{function.Name}'",
                 DiagnosticSeverity.Error, head.Location);
             _diagnostics.Add(diagnostic);
-            if (!RejectionHeads.HasBoundValueSource(syntax, analysis))
-                DeferredRejectionDiagnostics[diagnostic] = syntax;
+            if (!RejectionHeads.HasBoundValueSource(head, analysis))
+                DeferredRejectionDiagnostics[diagnostic] = head.Syntax;
         }
     }
 
@@ -572,17 +604,18 @@ public sealed class ContractValidator
         var channels = func.ChannelsIn(index);
         if (channels.HasProblem || channels.Groups.Count == 0)
             return null;
-        var landed = LandingSites.InFunction(func.Written, analysis)
+        var landed = LandingsInFunction(func, analysis)
             .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
-        var heads = HeadsOf(func).Select(head => head.Syntax).ToList();
+        var heads = HeadsOf(func).ToList();
         var branchResults = new List<AstNode>();
         foreach (var head in heads)
-            if (ResultFlow.Branches(head) && analysis.Facts.TypeOf(head) is not null
-                && RejectionHeads.UncarriedValueType(head, func.Written, channels, analysis) is null)
-                branchResults.AddRange(ResultFlow.LiveLeaves(head, analysis));
-        var valueKinds = heads.Where(head => !ResultFlow.Branches(head)).Concat(branchResults)
+            if (ResultFlow.Branches(head.Syntax) && analysis.Facts.TypeOf(head.Syntax) is not null
+                && RejectionHeads.UncarriedValueType(head, func, channels, analysis) is null)
+                branchResults.AddRange(ResultFlow.LiveLeaves(head.Syntax, analysis));
+        var valueKinds = heads.Where(head => !ResultFlow.Branches(head.Syntax))
             .SelectMany(head => RejectionHeads.ValueKinds(head, analysis))
+            .Concat(branchResults.SelectMany(result => RejectionHeads.ValueKinds(result, analysis)))
             .Where(kind => channels.Kinds.Any(k => k.SameAs(kind))).ToList();
         foreach (var result in branchResults)
             if (!RejectionHeads.ReadsValue(result, analysis) && RejectionForms.Resolve(result) is { } form
@@ -615,7 +648,7 @@ public sealed class ContractValidator
         foreach (var kind in landed.Concat(valueKinds))
             AddKind(raised, kind);
 
-        var handedOn = CollectHandedOn(func.Written, channels, index, analysis, conversions, aliasEntryOnly, skippedCalls);
+        var handedOn = CollectHandedOn(func, channels, index, analysis, conversions, aliasEntryOnly, skippedCalls);
 
         var demonstrated = new List<RejectionKind>();
         foreach (var verify in func.Verify)
@@ -649,13 +682,13 @@ public sealed class ContractValidator
             new UnboundHir(null).Function(func), analysis, conversions, includeSingleOwner, aliasEntryOnly, skippedCalls);
 
     private static List<RejectionKind> CollectHandedOn(
-        FunctionDecl func, ChannelSet channels, VariantDomainIndex index, ModuleAnalysis analysis,
+        BoundFunctionDecl func, ChannelSet channels, VariantDomainIndex index, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
         Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly,
         HashSet<CallExpr>? skippedCalls)
     {
         var handedOn = new List<RejectionKind>();
-        foreach (var site in RejectionSites.UnhandledInFunction(func, conversions, analysis).Calls)
+        foreach (var site in UnhandledInFunction(func, conversions, analysis).Calls)
         {
             if (skippedCalls?.Contains(site.Call) == true)
                 continue;
@@ -749,7 +782,7 @@ public sealed class ContractValidator
                     DiagnosticSeverity.Error,
                     func.Location)
                 {
-                    Help = MissingRejectionHelp(func.Written, kind.Spelling, _analysis!, _conversions),
+                    Help = MissingRejectionHelp(func, kind.Spelling, _analysis!, _conversions),
                 });
         }
         // A bare name two carried owners declare names neither (TRULIC2170).
@@ -776,7 +809,7 @@ public sealed class ContractValidator
                 DiagnosticSeverity.Error,
                 at));
         }
-        var entry = CheckCarriers.EntryRejections(func.Written, judged.Channels, _analysis!);
+        var entry = CheckCarriers.EntryRejections(func, judged.Channels, _analysis!);
         bool IsDead(RejectionKind kind) => !judged.Raised.Any(k => k.SameAs(kind))
             && !judged.HandedOn.Any(k => k.SameAs(kind)) && !entry.Any(k => k.SameAs(kind));
 
@@ -798,7 +831,7 @@ public sealed class ContractValidator
 
     private SourceFix? RemoveDeadMembers(BoundFunctionDecl function, ChannelSet channels, Func<RejectionKind, bool> isDead)
     {
-        if (function.Written.RejectsClauseLocation is not { } start || channels.Entries.Count == 0
+        if (function.RejectsClauseLocation is not { } start || channels.Entries.Count == 0
             || channels.Entries.Any(entry => entry.Problem != ChannelProblem.None)
             || channels.Entries[^1].Written.End is not { } end)
             return null;
@@ -817,7 +850,7 @@ public sealed class ContractValidator
         foreach (var entry in channels.Entries)
         {
             if (entry.Written.End is not { } entryEnd) return null;
-            var entryStart = entry.Written.Location;
+            var entryStart = entry.Location;
             var kinds = entry.Kinds.ToList();
             var live = kinds.Where(kind => !isDead(kind)).ToList();
             if (live.Count == 0)
@@ -830,7 +863,7 @@ public sealed class ContractValidator
             deadStart = null;
             if (live.Count < kinds.Count)
                 changes.Add(new SourceChange(entryStart, entryEnd,
-                    string.Join(" | ", live.Select(kind => $"{entry.Written.Name}.{kind.Variant.Name}"))));
+                    string.Join(" | ", live.Select(kind => $"{entry.Spelling}.{kind.Variant.Name}"))));
             lastLiveEnd = entryEnd;
         }
         if (deadStart is not null)
@@ -838,10 +871,18 @@ public sealed class ContractValidator
         return new SourceFix(lastLiveEnd is null ? "Remove the unused rejects clause" : "Remove dead rejection kinds", changes);
     }
 
+    private static string? MissingRejectionHelp(BoundFunctionDecl function, string kind, ModuleAnalysis analysis,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions) =>
+        MissingRejectionHelp(UnhandledInFunction(function, conversions, analysis).Conversions, kind, analysis);
+
     internal static string? MissingRejectionHelp(FunctionDecl function, string kind, ModuleAnalysis analysis,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions) =>
+        MissingRejectionHelp(RejectionSites.UnhandledInFunction(function, conversions, analysis).Conversions, kind, analysis);
+
+    private static string? MissingRejectionHelp(
+        IReadOnlyList<(CallExpr Call, TemporalMembers.Member Member)> sites, string kind, ModuleAnalysis analysis)
     {
-        foreach (var (call, member) in RejectionSites.UnhandledInFunction(function, conversions, analysis).Conversions)
+        foreach (var (call, member) in sites)
             foreach (var name in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 if (kind == name || kind == $"{member.Rejects}.{name}")
                     return $"Line {call.Location.Line}, column {call.Location.Column}. {TemporalRejectionSites.Explain(call, member, analysis)}";
@@ -932,6 +973,4 @@ public sealed class ContractValidator
             }
         }
     }
-
-    private static string? ExtractVariantName(AstNode node) => RejectionForms.VariantOf(node);
 }

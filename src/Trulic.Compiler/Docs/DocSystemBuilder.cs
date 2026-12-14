@@ -245,30 +245,31 @@ public static partial class DocSystemBuilder
 
         public string FormatExpression(BoundNode node, ISet<AstNode>? redacted) =>
             TryFormatSyntaxNode(node, FragmentKind.Expression, redacted)
-            ?? Formatter.FormatExpression(AstFragmentText.Expression(node.Syntax, redacted));
+            ?? Formatter.FormatExpression(BoundFragmentText.Expression(node, redacted));
 
         public string FormatPattern(BoundNode node, ISet<AstNode>? redacted) =>
             TryFormatSyntaxNode(node, FragmentKind.Pattern, redacted)
-            ?? Formatter.FormatPattern(AstFragmentText.Pattern(node.Syntax, redacted));
+            ?? Formatter.FormatPattern(BoundFragmentText.Pattern(node, redacted));
 
         public string FormatBlock(BoundNode node, ISet<AstNode>? redacted) =>
             TryFormatSyntaxNode(node, FragmentKind.Block, redacted)
-            ?? Formatter.FormatBlock(AstFragmentText.Block((Block)node.Syntax, redacted));
+            ?? Formatter.FormatBlock(BoundFragmentText.Block(node, redacted));
 
         public string FormatArmBody(BoundNode node, ISet<AstNode>? redacted) =>
             TryFormatSyntaxNode(node, FragmentKind.ArmBody, redacted)
-            ?? Formatter.FormatArmBody(AstFragmentText.ArmBody(node.Syntax, redacted));
+            ?? Formatter.FormatArmBody(BoundFragmentText.ArmBody(node, redacted));
 
         private string? TryFormatSyntaxNode(BoundNode node, FragmentKind kind, ISet<AstNode>? redacted)
         {
             if (SyntaxMap is not { } map || node.Synthesized)
                 return null;
+            var core = node is BoundExpr boundExpr ? HirBinder.Unwrap(boundExpr) : node;
             var target = kind == FragmentKind.ArmBody
-                && node is BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }
+                && core is BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }
                 && (map.NodeOf(node.Syntax) is null || map.IsDesugared(node.Syntax))
                     ? expr.Syntax
                     : node.Syntax;
-            if (map.NodeOf(target) is not { } syntax || map.IsDesugared(target))
+            if (map.NodeOf(target) is not { } syntax || (map.IsDesugared(target) && !IsWholeSyntaxDesugaring(target, syntax)))
                 return null;
             HashSet<SyntaxNode>? redactedSyntax = null;
             if (redacted is { Count: > 0 })
@@ -276,13 +277,16 @@ public static partial class DocSystemBuilder
                 redactedSyntax = new HashSet<SyntaxNode>();
                 foreach (var item in redacted)
                 {
-                    if (map.NodeOf(item) is not { } itemSyntax || map.IsDesugared(item))
+                    if (map.NodeOf(item) is not { } itemSyntax || (map.IsDesugared(item) && !IsWholeSyntaxDesugaring(item, itemSyntax)))
                         return null;
                     redactedSyntax.Add(itemSyntax);
                 }
             }
             return Formatter.FormatNode(syntax, kind, redacted: redactedSyntax);
         }
+
+        private static bool IsWholeSyntaxDesugaring(AstNode ast, SyntaxNode syntax) =>
+            ast is BindingPattern && syntax.Kind == SyntaxKind.NamePattern;
 
         public Dictionary<BoundDecl, List<Diagnostic>> Diagnostics { get; } = new(SameSyntax.Instance);
 
@@ -684,5 +688,297 @@ public static partial class DocSystemBuilder
                     location));
             }
         }
+    }
+
+    /// <summary>HIR-based fallback spelling when a module carries no lossless syntax map or holds a synthesized
+    /// or desugared node that <see cref="ModuleScope"/> declines.</summary>
+    private static class BoundFragmentText
+    {
+        private const int PostfixLevel = 100;
+
+        public static string Expression(BoundNode node, ISet<AstNode>? redacted) => Expr(node, redacted);
+
+        public static string Pattern(BoundNode node, ISet<AstNode>? redacted) => PatternText(node, redacted);
+
+        public static string Block(BoundNode node, ISet<AstNode>? redacted)
+        {
+            if (IsRedacted(node, redacted))
+                return DocRedaction.Placeholder;
+            var core = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+            return core is BoundBlock block ? BlockText(block, redacted) : Expr(core, redacted);
+        }
+
+        public static string ArmBody(BoundNode node, ISet<AstNode>? redacted)
+        {
+            if (IsRedacted(node, redacted))
+                return DocRedaction.Placeholder;
+            var core = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+            return core switch
+            {
+                BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } result } => Expr(result, redacted),
+                BoundBlock { Form: BoundBlockForm.Statement, Statements.Length: 1 } single =>
+                    Statement(single.Statements[0], semicolon: false, redacted),
+                BoundBlock block => BlockText(block, redacted),
+                BoundStmt stmt => Statement(stmt, semicolon: false, redacted),
+                _ => Expr(core, redacted),
+            };
+        }
+
+        private static bool IsRedacted(BoundNode node, ISet<AstNode>? redacted) =>
+            redacted is not null
+            && !node.Synthesized
+            && (redacted.Contains(node.Syntax)
+                || node is BoundExpr expr && redacted.Contains(HirBinder.Unwrap(expr).Syntax));
+
+        private static string BlockText(BoundBlock block, ISet<AstNode>? redacted)
+        {
+            if (IsRedacted(block, redacted))
+                return DocRedaction.Placeholder;
+            var lines = new List<string>(block.Statements.Length + (block.Result is null ? 0 : 1));
+            foreach (var stmt in block.Statements)
+                lines.Add(Statement(stmt, semicolon: true, redacted));
+            if (block.Result is not null)
+                lines.Add(Expr(block.Result, redacted) + ";");
+            return lines.Count == 0 ? "{ }" : "{\n" + string.Join("\n", lines) + "\n}";
+        }
+
+        private static string Statement(BoundStmt stmt, bool semicolon, ISet<AstNode>? redacted)
+        {
+            var semi = semicolon ? ";" : "";
+            if (IsRedacted(stmt, redacted))
+                return DocRedaction.Placeholder + semi;
+            return stmt switch
+            {
+                BoundLet let => "let " + let.Name + (let.Annotation is null ? "" : ": " + let.Annotation.Spelling)
+                    + " = " + Expr(let.Value, redacted) + semi,
+                BoundReturn ret => "return " + Expr(ret.Value, redacted) + semi,
+                BoundReject rej => "reject " + Expr(rej.Error, redacted) + semi,
+                BoundEmit emit => "emit " + Expr(emit.Event, redacted) + semi,
+                BoundIf ifs => IfStatement(ifs, redacted),
+                BoundExpressionStatement es => Expr(es.Expression, redacted) + semi,
+                _ => Analysis.Mutation.AstShape.Format(stmt) + semi,
+            };
+        }
+
+        private static string IfStatement(BoundIf ifs, ISet<AstNode>? redacted)
+        {
+            var text = "if (" + Expr(ifs.Condition, redacted) + ") " + BlockText(ifs.Then, redacted);
+            if (ifs.Else is { } otherwise)
+            {
+                text += " else " + (otherwise.Statements.Length == 1 && otherwise.Result is null
+                    && otherwise.Statements[0] is BoundIf elseIf && otherwise.Syntax is Block { IsElseIf: true }
+                        ? IfStatement(elseIf, redacted)
+                        : BlockText(otherwise, redacted));
+            }
+            return text;
+        }
+
+        private static string PatternText(BoundNode node, ISet<AstNode>? redacted)
+        {
+            if (IsRedacted(node, redacted))
+                return DocRedaction.Placeholder;
+            return node switch
+            {
+                BoundWildcardPattern => "_",
+                BoundBinderPattern binder => binder.Name,
+                BoundNonePattern => "None",
+                BoundSomePattern some => some.Syntax is SomeExpr { NoPayload: true }
+                    ? "Some"
+                    : "Some(" + PatternText(some.Value, redacted) + ")",
+                BoundLiteralPattern literal => Expr(literal.Value, redacted),
+                BoundComparisonPattern cmp => cmp.Operator + " " + ComparisonOperand(cmp.Operand, redacted),
+                BoundEnumPattern en => !en.Synthesized && en.Syntax is QualifiedIdentifierExpr q
+                    ? q.Spelling()
+                    : en.WrittenPath is { Count: > 0 } parts ? string.Join(".", parts) : en.Member,
+                BoundVariantPattern variant => variant.Head is null
+                    ? (!variant.Synthesized && variant.Syntax is QualifiedIdentifierExpr q
+                        ? q.Spelling()
+                        : variant.WrittenPath is { Count: > 0 } parts ? string.Join(".", parts) : variant.Variant)
+                    : Expr(variant.Head, redacted) + "(" + string.Join(", ", variant.Payload.Select(p => PatternText(p, redacted))) + ")",
+                BoundRecordPattern record =>
+                    (record.Head is null ? "" : record.Head.Spelling + " ") + RecordPatternFields(record, redacted),
+                BoundAsPattern asPattern => asPattern.Inner switch
+                {
+                    BoundVariantPattern { Head: { } head } v =>
+                        Expr(head, redacted) + " " + asPattern.Name + "(" + string.Join(", ", v.Payload.Select(p => PatternText(p, redacted))) + ")",
+                    BoundRecordPattern { Head: { } head } r =>
+                        head.Spelling + " " + asPattern.Name + " " + RecordPatternFields(r, redacted),
+                    _ => PatternText(asPattern.Inner, redacted) + " " + asPattern.Name,
+                },
+                BoundTypeCasePattern typeCase => typeCase.CaseType.Spelling,
+                BoundValuePattern value => Expr(value.Value, redacted),
+                _ => Expr(node, redacted),
+            };
+        }
+
+        private static string RecordPatternFields(BoundRecordPattern record, ISet<AstNode>? redacted)
+        {
+            var trailingComma = record.Syntax is ConstructExpr { TrailingComma: true };
+            if (record.Syntax is ConstructExpr { WrittenAssignments: { } written })
+            {
+                return Delimited("{ ", " }", written.Select(a =>
+                    string.Join(".", a.Path) + ": " + WrittenPatternAst(a.Value, redacted)), trailingComma);
+            }
+            return Delimited("{ ", " }", record.Fields.Select(f =>
+                string.Join(".", f.Path) + ": " + PatternText(f.Pattern, redacted)), trailingComma);
+        }
+
+        private static string WrittenPatternAst(AstNode node, ISet<AstNode>? redacted)
+        {
+            if (redacted is not null && redacted.Contains(node))
+                return DocRedaction.Placeholder;
+            if (ComparisonPatterns.AsLeadingOperatorPattern(node) is { } leading)
+            {
+                if (redacted is not null && redacted.Contains(leading.Operand))
+                    return leading.Operator + " " + DocRedaction.Placeholder;
+                var operand = TrulicExpressionFormatter.Format(leading.Operand, redacted);
+                if (leading.Operand is not (IdentifierExpr or QualifiedIdentifierExpr or ConstructExpr or ItExpr
+                    or LiteralExpr { Kind: not LiteralKind.None }))
+                {
+                    operand = "(" + operand + ")";
+                }
+                return leading.Operator + " " + operand;
+            }
+            return TrulicExpressionFormatter.Format(node, redacted);
+        }
+
+        private static string Expr(BoundNode node, ISet<AstNode>? redacted)
+        {
+            if (IsRedacted(node, redacted))
+                return DocRedaction.Placeholder;
+            var core = node is BoundExpr boundExpr ? HirBinder.Unwrap(boundExpr) : node;
+            if (IsRedacted(core, redacted))
+                return DocRedaction.Placeholder;
+            return core switch
+            {
+                BoundLiteral lit => lit.Kind switch
+                {
+                    LiteralKind.String => TreeDocBuilder.Quote(lit.Value),
+                    LiteralKind.None => "None",
+                    _ => lit.Value,
+                },
+                BoundIt => "it",
+                BoundFieldReference { SelfObject: { } self } field =>
+                    (IsRedacted(self, redacted) ? DocRedaction.Placeholder : "self") + "." + field.Name,
+                BoundFieldReference { WrittenWithSelf: true, Name: "self" } => "self",
+                BoundFieldReference { WrittenWithSelf: true } field => "self." + field.Name,
+                BoundReference reference => reference.Name,
+                BoundPath path => !path.Synthesized && path.Syntax is QualifiedIdentifierExpr q
+                    ? q.Spelling()
+                    : string.Join(".", path.Parts),
+                BoundBinary binary => Binary(binary, redacted),
+                BoundUnary unary => unary.Operator + Operand(unary.Operand, redacted),
+                BoundRounded rounded => Operand(rounded.Operand, redacted) + " rounded " + rounded.Mode
+                    + (rounded.Increment is not null
+                        ? " by " + Expr(rounded.Increment, redacted)
+                        : " to " + rounded.DecimalPlaces.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                BoundCall call => Operand(call.Callee, redacted)
+                    + "(" + string.Join(", ", call.Arguments.Select(a => Expr(a, redacted))) + ")",
+                BoundMemberAccess member => MemberAccess(member, redacted),
+                BoundIndex index => Operand(index.Collection, redacted) + "[" + Expr(index.Index, redacted) + "]",
+                BoundWith with => Operand(with.Base, redacted) + " with "
+                    + Delimited("{ ", " }", with.Updates.Select(u => Expr(u, redacted)), with.Syntax is WithExpr { TrailingComma: true }),
+                BoundRecord record => (record.Bare || record.Written.Spelling.Length == 0 ? "" : record.Written.Spelling + " ")
+                    + Delimited("{ ", " }", record.Fields.Select(f => Expr(f, redacted)), record.Syntax is ConstructExpr { TrailingComma: true }),
+                BoundMap map => (map.Written.Spelling.Length == 0 ? "" : map.Written.Spelling + " ")
+                    + Delimited("{ ", " }", map.Entries.Select(e => Expr(e, redacted)), map.Syntax is ConstructExpr { TrailingComma: true }),
+                BoundSome some => "Some(" + Expr(some.Value, redacted) + ")",
+                BoundNone => "None",
+                BoundConditional ife => "if (" + Expr(ife.Condition, redacted) + ") { " + Expr(ife.Then, redacted)
+                    + (ife.Syntax is IfExpr { IsElseIf: true }
+                        ? " } else " + Expr(ife.Else, redacted)
+                        : " } else { " + Expr(ife.Else, redacted) + " }"),
+                BoundList list => Delimited("[", "]", list.Elements.Select(e => Expr(e, redacted)), list.Syntax is ListExpr { TrailingComma: true }),
+                BoundLambda lambda => lambda.Parameter + " => " + Expr(lambda.Body, redacted),
+                BoundMatch match => "match " + Expr(match.Subject, redacted) + " {\n"
+                    + string.Join("\n", match.Arms.Select(a => MatchArm(a, redacted))) + "\n}",
+                BoundTable table => "table (" + string.Join(", ", table.Inputs.Select(i => Expr(i, redacted))) + ") {\n"
+                    + string.Join("\n", table.Rows.Select(r => TableRow(r, redacted))) + "\n}",
+                BoundFieldInit fa => (fa.Key is { } key ? Expr(key, redacted) : string.Join(".", fa.Path)) + ": " + Expr(fa.Value, redacted),
+                BoundIndexedFieldUpdate ifa => string.Join(".", ifa.Segments.Select(s =>
+                    s.Index is null ? s.Field : s.Field + "[" + Expr(s.Index, redacted) + "]")) + ": " + Expr(ifa.Value, redacted),
+                BoundBlock block => BlockText(block, redacted),
+                BoundPattern pattern => PatternText(pattern, redacted),
+                _ => !core.Synthesized ? TrulicExpressionFormatter.Format(core.Syntax, redacted) : Analysis.Mutation.AstShape.Format(core),
+            };
+        }
+
+        private static string MatchArm(BoundMatchArm arm, ISet<AstNode>? redacted)
+        {
+            var guard = arm.Guard is null ? "" : " when " + Expr(arm.Guard, redacted);
+            return PatternText(arm.Pattern, redacted) + guard + " => " + ArmBody(arm.Body, redacted);
+        }
+
+        private static string TableRow(BoundTableRow row, ISet<AstNode>? redacted) =>
+            "(" + string.Join(", ", row.Patterns.Select(p => PatternText(p, redacted))) + ") => " + Expr(row.Result, redacted);
+
+        private static string MemberAccess(BoundMemberAccess m, ISet<AstNode>? redacted)
+        {
+            var obj = HirBinder.Unwrap(m.Object);
+            var objText = !IsRedacted(m.Object, redacted)
+                && m.Syntax is MemberAccessExpr
+                && (obj is BoundReference { SelfObject: null, Name: var objName } && Syntax.Parsing.Parser.StartsAQualifiedName(objName)
+                    || obj is BoundPath)
+                ? "(" + Expr(m.Object, redacted) + ")"
+                : Operand(m.Object, redacted);
+            return objText + "." + m.Member;
+        }
+
+        private static string Binary(BoundBinary b, ISet<AstNode>? redacted)
+        {
+            var p = Precedence(b.Operator);
+            var leftNode = HirBinder.Unwrap(b.Left);
+            var rightNode = HirBinder.Unwrap(b.Right);
+            var leftRedacted = IsRedacted(b.Left, redacted);
+            var rightRedacted = IsRedacted(b.Right, redacted);
+            var left = !leftRedacted && (Prec(leftNode) < p || IsBlockBodied(leftNode) || leftNode is BoundRounded && b.Operator is "+" or "-");
+            var right = !rightRedacted && (Prec(rightNode) <= p || IsBlockBodied(rightNode) || rightNode is BoundRounded && b.Operator is "+" or "-");
+            return Parenthesized(b.Left, left, redacted) + " " + b.Operator + " " + Parenthesized(b.Right, right, redacted);
+        }
+
+        private static string Operand(BoundExpr node, ISet<AstNode>? redacted)
+        {
+            if (IsRedacted(node, redacted))
+                return DocRedaction.Placeholder;
+            var unwrapped = HirBinder.Unwrap(node);
+            return Parenthesized(node, Prec(unwrapped) < PostfixLevel || IsBlockBodied(unwrapped), redacted);
+        }
+
+        private static string ComparisonOperand(BoundExpr node, ISet<AstNode>? redacted)
+        {
+            if (IsRedacted(node, redacted))
+                return DocRedaction.Placeholder;
+            var unwrapped = HirBinder.Unwrap(node);
+            var isAtom = unwrapped is BoundReference or BoundPath or BoundRecord or BoundIt
+                or BoundLiteral { Kind: not LiteralKind.None };
+            return isAtom ? Expr(node, redacted) : "(" + Expr(node, redacted) + ")";
+        }
+
+        private static string Parenthesized(BoundNode node, bool parenthesize, ISet<AstNode>? redacted) =>
+            parenthesize ? "(" + Expr(node, redacted) + ")" : Expr(node, redacted);
+
+        private static string Delimited(string open, string close, IEnumerable<string> items, bool trailingComma) =>
+            open + string.Join(", ", items) + (trailingComma ? "," : "") + close;
+
+        private static bool IsBlockBodied(BoundNode node) => node is BoundConditional or BoundMatch or BoundTable;
+
+        private static int Prec(BoundNode node) => node switch
+        {
+            BoundBinary b => Precedence(b.Operator),
+            BoundUnary => 7,
+            BoundRounded => 5,
+            BoundWith or BoundLambda => 0,
+            _ => PostfixLevel,
+        };
+
+        private static int Precedence(string op) => op switch
+        {
+            "||" => 1,
+            "&&" => 2,
+            "==" or "!=" => 3,
+            "<" or "<=" or ">" or ">=" => 4,
+            "+" or "-" => 5,
+            _ => 6,
+        };
     }
 }

@@ -1655,11 +1655,12 @@ public static class TransitionAnalyzer
 
     private static string DescribePeeledSubject(BoundExpr input, BoundModule hir)
     {
+        var map = hir.Syntax.SyntaxTree?.AstMap;
         if (hir.ScopeAt(input) is { } scope)
-            return DescribeSubject(HirReader.After.PeelValueAccess(input.Syntax, ScopeNames(scope), hir.Analysis));
+            return DescribeSubject(HirReader.After.PeelValueAccess(input.Syntax, ScopeNames(scope), hir.Analysis), map);
         if (HirBinder.Unwrap(input) is BoundFieldReference { WrittenWithSelf: true, Name: var field })
             return field;
-        return DescribeSubject(input);
+        return DescribeSubject(input, map);
     }
 
     private static SubjectDomain? DomainOfBoundSubject(
@@ -1804,9 +1805,9 @@ public static class TransitionAnalyzer
                     DiagnosticCodes.UnreachableMatchArm,
                     RejectionSites.ValueBinding(handling, match.Arms[valueIndex].Pattern.Syntax) is not null
                         ? $"Match arm {i + 1} is unreachable because arm {valueIndex + 1} binds the success value of "
-                          + $"'{DescribeSubject(match.Subject)}', so it matches every value the call returns"
+                          + $"'{DescribeSubject(match.Subject, analysis.Module.SyntaxTree?.AstMap)}', so it matches every value the call returns"
                         : $"Match arm {i + 1} is unreachable because the `true` and `false` arms before it "
-                          + $"cover every success value of '{DescribeSubject(match.Subject)}'",
+                          + $"cover every success value of '{DescribeSubject(match.Subject, analysis.Module.SyntaxTree?.AstMap)}'",
                     DiagnosticSeverity.Warning,
                     match.Arms[i].Location));
             }
@@ -1825,7 +1826,7 @@ public static class TransitionAnalyzer
         var value = handling.SuccessType(analysis) is { } bound
             ? DomainOfBoundType(bound, analysis, symbols, context)
             : null;
-        var subjectText = DescribeSubject(match.Subject);
+        var subjectText = DescribeSubject(match.Subject, analysis.Module.SyntaxTree?.AstMap);
         foreach (var (_, i) in MatchArmSubsumption.LiveArms(matchSyntax, analysis))
         {
             var arm = match.Arms[i];
@@ -2061,7 +2062,7 @@ public static class TransitionAnalyzer
                 subjectDomain: domain.Coverage, analysis: analysis))
             return;
 
-        var subjectText = DescribeSubject(match.Subject);
+        var subjectText = DescribeSubject(match.Subject, analysis.Module.SyntaxTree?.AstMap);
         foreach (var (arm, index) in guardedArms)
         {
             diagnostics.Add(new Diagnostic(
@@ -2089,7 +2090,7 @@ public static class TransitionAnalyzer
             return;
 
         var domain = resolveDomain();
-        var subjectText = DescribeSubject(match.Subject);
+        var subjectText = DescribeSubject(match.Subject, analysis.Module.SyntaxTree?.AstMap);
 
         foreach (var (_, i) in MatchArmSubsumption.LiveArms(
                      (MatchExpr)match.Syntax, domain?.IsBoolean ?? false, analysis))
@@ -2351,7 +2352,7 @@ public static class TransitionAnalyzer
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.NonExhaustiveValueMatch,
-            $"Non-exhaustive match on '{DescribeSubject(match.Subject)}': the unguarded arms " +
+            $"Non-exhaustive match on '{DescribeSubject(match.Subject, analysis.Module.SyntaxTree?.AstMap)}': the unguarded arms " +
             $"cover only specific values of {terminal ?? domain.TerminalTypeName ?? "the product"}, and nothing closes the match — " +
             "an uncovered value throws InvalidOperationException(\"Non-exhaustive match\") " +
             "at run time. Add an unguarded wildcard (_) catch-all arm.",
@@ -3039,17 +3040,28 @@ public static class TransitionAnalyzer
         && context.ModuleLookup.TryGetValue(scopeModule, out var owner)
         && !VariantDomains.BindsTypeName(owner, name, context.ModuleLookup);
 
-    internal static string DescribeSubject(BoundExpr subject) => DescribeSubject(subject.Syntax);
+    internal static string DescribeSubject(BoundExpr subject, Syntax.Tree.AstSyntaxMap? map = null) =>
+        subject.Synthesized
+            ? Formatting.Formatter.FormatExpression(Mutation.AstShape.Format(subject))
+            : DescribeSubject(subject.Syntax, map, Formatting.FragmentKind.Expression);
 
-    internal static string DescribeSubject(BoundPattern pattern) => DescribeSubject(pattern.Syntax);
+    internal static string DescribeSubject(BoundPattern pattern, Syntax.Tree.AstSyntaxMap? map = null) =>
+        pattern.Synthesized
+            ? Formatting.Formatter.FormatPattern(Mutation.AstShape.Format(pattern))
+            : DescribeSubject(pattern.Syntax, map, Formatting.FragmentKind.Pattern);
 
-    internal static string DescribeSubject(AstNode subject) => subject switch
+    internal static string DescribeSubject(
+        AstNode subject,
+        Syntax.Tree.AstSyntaxMap? map = null,
+        Formatting.FragmentKind kind = Formatting.FragmentKind.Expression) => subject switch
     {
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m when IsNamePath(m.Object) =>
-            $"{DescribeSubject(m.Object)}.{m.MemberName}",
-        _ => Formatting.Formatter.FormatExpression(Formatting.AstFragmentText.Expression(subject)),
+            $"{DescribeSubject(m.Object, map, kind)}.{m.MemberName}",
+        _ when map is not null && map.NodeOf(subject) is { } syntax && !map.IsDesugared(subject) =>
+            Formatting.Formatter.FormatNode(syntax, kind),
+        _ => Formatting.Formatter.FormatFragment(kind, TrulicExpressionFormatter.Format(subject)),
     };
 
     private static bool IsNamePath(AstNode node) => node switch

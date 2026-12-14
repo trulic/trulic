@@ -137,7 +137,7 @@ public sealed partial class ConjectureSampler
             var generators = new List<ValueGen>();
             foreach (var parameter in original.Parameters)
             {
-                var boundType = parameter.Type.Type ?? originalHir.Analysis.BindType(parameter.Type.Written);
+                var boundType = parameter.Type.Type ?? parameter.Type.Bind(originalHir.Analysis);
                 var built = boundType is { } type
                     ? GenFor(type, originalHir, 0, literals) : (Gen: null, WhyNot: "unresolved parameter type");
                 if (built.Gen is null) return Refused($"equivalence sampling cannot draw `{parameter.Name}`: {built.WhyNot}");
@@ -247,7 +247,7 @@ public sealed partial class ConjectureSampler
             var sides = new EvaluatedSides(original, candidate, originalHir, candidateHir, aliasOwner, CancellationToken.None);
             foreach (var parameter in original.Parameters)
             {
-                var paramType = parameter.Type.Type ?? originalHir.Analysis.BindType(parameter.Type.Written);
+                var paramType = parameter.Type.Type ?? parameter.Type.Bind(originalHir.Analysis);
                 if (!arguments.TryGetValue(parameter.Name, out var value)
                     || paramType is not { } type)
                     return new(ReplayKind.Unknown, $"no input for {parameter.Name}");
@@ -434,7 +434,7 @@ public sealed partial class ConjectureSampler
         if (hir.Declaration<BoundTypeAliasDecl>(aliasOwner) is not { } owner)
             return null;
         var scope = RejectionScope.For(hir.Syntax, analysis.VisibleModules.ToList());
-        return AliasRejectionKinds.ChainOf(owner.Written, hir.Syntax, analysis)
+        return AliasRejectionKinds.ChainOf(owner, hir)
             .SelectMany(pair => pair.Alias.Checks.Select(check =>
                 AliasRejectionKinds.KindOf(check, pair.Module, pair.Alias, scope)))
             .OfType<RejectionKind>()
@@ -444,7 +444,7 @@ public sealed partial class ConjectureSampler
     internal static bool AdmitsEquivalenceInput(
         BoundFunctionDecl context, BoundTypeRef type, object value, BoundModule hir)
     {
-        var bound = type.Type ?? hir.Analysis.BindType(type.Written);
+        var bound = type.Type ?? type.Bind(hir.Analysis);
         if (bound is null) return false;
         var generator = GenFor(bound, hir, 0, []);
         if (generator.Gen is null) return false;

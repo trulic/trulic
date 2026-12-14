@@ -191,7 +191,7 @@ internal static partial class LandingProofGenerator
                 var accepted = site.InLambda ? [] : RejectionChannels.AcceptedAt(channels, type, declaring, hir.Analysis);
                 var scope = RejectionScope.For(declaring, hir.Analysis.VisibleModules.ToList());
                 var checks = open
-                    .Where(check => AliasRejectionKinds.KindOf(check.Written, declaring.Name, type, scope) is not { } kind
+                    .Where(check => AliasRejectionKinds.KindOf(check, declaring.Name, type, scope) is not { } kind
                         || !accepted.Any(k => k.SameAs(kind)))
                     .ToList();
                 if (checks.Count == 0)
@@ -1387,9 +1387,7 @@ internal static partial class LandingProofGenerator
             site.BoundTypes.TryGetValue(name, out var bound) ? bound : null;
 
         private string BaseTypeName(BoundTypeRef type) =>
-            type.Synthesized
-                ? (type.Type is { } bound ? BaseTypeName(ScopeType.Of(bound)) : BaseTypeName(type.Head))
-                : BaseTypeName(ScopeType.Of(type.Written));
+            type.AsScopeType is { } scope ? BaseTypeName(scope) : BaseTypeName(type.Head);
 
         private string BaseTypeName(InputType type, BoundType? bound) =>
             bound is not null && _hir.Analysis.ResolveBaseType(bound)?.Base.Identity is { } identity
@@ -1655,7 +1653,7 @@ internal static partial class LandingProofGenerator
     private static Outcome Counterexample(
         Owed landing, BoundExpr shown, string sourceFile, string target, string value, IReadOnlyList<string> bindings, BoundCheck check)
     {
-        var rejection = RejectionForms.Spelling(check.Written, landing.Type.Name);
+        var rejection = RejectionForms.Spelling(check, landing.Type.Name);
         var spelled = Describe(shown);
         var found = landing.Type.IsRecord && bindings.Count > 0
             ? $"Z3 found that for {string.Join(", ", bindings)} it fails"
@@ -1690,7 +1688,7 @@ internal static partial class LandingProofGenerator
 
     private static Outcome SureFailure(Owed landing, BoundExpr shown, string sourceFile, string target, BoundCheck check)
     {
-        var rejection = RejectionForms.Spelling(check.Written, landing.Type.Name);
+        var rejection = RejectionForms.Spelling(check, landing.Type.Name);
         var message =
             $"`{Describe(shown)}` is never a valid {landing.Type.Name}: it fails "
             + $"`{Describe(check.Condition)}`"
@@ -1752,7 +1750,7 @@ internal static partial class LandingProofGenerator
     {
         if (reason != SureFailureReason)
             return Remedies(landing);
-        var rejection = RejectionForms.Spelling(landing.Checks[0].Written, landing.Type.Name);
+        var rejection = RejectionForms.Spelling(landing.Checks[0], landing.Type.Name);
         return rejection is null
             ? "land a value the checks accept."
             : $"write `reject {rejection}` where the code means to reject, or land a value the checks accept.";
@@ -1765,7 +1763,7 @@ internal static partial class LandingProofGenerator
         var alias = landing.Type.Name;
         var value = Describe(landing.Value);
         var check = landing.Checks[0];
-        var rejection = RejectionForms.Spelling(check.Written, alias);
+        var rejection = RejectionForms.Spelling(check, alias);
         var remedies = new List<string>
         {
             HirBinder.Unwrap(landing.Value).WrittenName is { } idName
@@ -1785,7 +1783,7 @@ internal static partial class LandingProofGenerator
     {
         var record = landing.Type.Name;
         var check = failing ?? landing.Checks[0];
-        var rejection = RejectionForms.Spelling(check.Written, record);
+        var rejection = RejectionForms.Spelling(check, record);
         var remedies = new List<string>();
         var bindings = CheckBindings(landing.Type, landing.Value);
         var spelled = RestatedGuards.Spelled(check.Condition, bindings, UnboundFields(landing.Type, bindings));

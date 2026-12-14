@@ -84,7 +84,7 @@ public static class OutcomeObligationRule
                 }
             }
         }
-        foreach (var (i, target, _) in TransitionOwners.TargetsByModule(modules))
+        foreach (var (i, target, _) in TransitionOwners.TargetsByModule(boundModules))
             if (byTarget.TryGetValue(target, out var covered))
                 foreach (var outcome in covered.UnmetObligations().DistinctBy(o => o.Key)
                     .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId))

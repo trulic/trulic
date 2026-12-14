@@ -86,14 +86,14 @@ internal static class CheckSatisfiabilityGenerator
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var encoder = SmtEncoder.ForModuleVc(ctx, hir);
-            var baseTypeName = hir.Analysis.BaseTypeName(alias.Base.Written);
+            var baseTypeName = alias.Base.BaseTypeName(hir.Analysis);
             var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
             var valueConst = ctx.MkConst("value", sort);
             encoder.NoteInput(valueConst, baseTypeName);
             var env = new Dictionary<string, Expr> { ["value"] = valueConst };
 
             var allChecks = new List<BoundCheck>(alias.Checks);
-            allChecks.AddRange(hir.Checks(hir.Analysis.AliasChecksOf(alias.Base.Written)));
+            allChecks.AddRange(AliasChecksOf(alias.Base, hir));
 
             return DischargeExistential(
                 subject, ctx, encoder, allChecks, System.Array.Empty<BoolExpr>(), env,
@@ -128,14 +128,14 @@ internal static class CheckSatisfiabilityGenerator
             var fieldAliasChecks = new List<BoolExpr>();
             foreach (var field in fields)
             {
-                var baseTypeName = hir.Analysis.BaseTypeName(field.Type.Written);
+                var baseTypeName = field.Type.BaseTypeName(hir.Analysis);
                 var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
                 var fieldConst = ctx.MkConst(field.Name, sort);
                 encoder.NoteInput(fieldConst, baseTypeName);
                 env[field.Name] = fieldConst;
                 if (IsUninterpreted(ctx, sort)) anyUninterpreted = true;
 
-                foreach (var check in hir.Checks(hir.Analysis.AliasChecksOf(field.Type.Written)))
+                foreach (var check in AliasChecksOf(field.Type, hir))
                 {
                     var aliasEnv = new Dictionary<string, Expr> { ["value"] = fieldConst };
                     fieldAliasChecks.Add(encoder.EncodeBool(check.Condition, aliasEnv));
@@ -157,6 +157,20 @@ internal static class CheckSatisfiabilityGenerator
                 "check satisfiability", subject.TargetFunction, ex.Message,
                 new SourceLocation(subject.Line, subject.Column), subject.SourceFile));
             return EncoderErrorResult(subject, ex.Message);
+        }
+    }
+
+    private static IReadOnlyList<BoundCheck> AliasChecksOf(BoundTypeRef type, BoundModule hir)
+    {
+        try
+        {
+            return (type.Type ?? type.Bind(hir.Analysis)) is { } bound
+                ? hir.Checks(hir.Analysis.AliasChecksOf(bound))
+                : [];
+        }
+        catch (System.Exception ex) when (ex is System.ArgumentException or System.InvalidOperationException)
+        {
+            return [];
         }
     }
 

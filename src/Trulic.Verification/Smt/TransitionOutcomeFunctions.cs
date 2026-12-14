@@ -70,8 +70,8 @@ internal static class TransitionOutcomeFunctions
         else if (block.TargetField is { } targetFieldName)
         {
             stateTypeRef = fields.FirstOrDefault(f => string.Equals(f.Name, targetFieldName, StringComparison.Ordinal))?.Type;
-            stateBoundType = stateTypeRef?.Type ?? (stateTypeRef is not null ? analysis.BindType(stateTypeRef.Written) : null);
-            stateUnion = stateTypeRef is null ? null : analysis.BaseTypeName(stateTypeRef.Written);
+            stateBoundType = stateTypeRef?.Type ?? stateTypeRef?.Bind(analysis);
+            stateUnion = stateTypeRef?.BaseTypeName(analysis);
         }
         else
         {
@@ -197,7 +197,7 @@ internal static class TransitionOutcomeFunctions
                 || lent.LentFrom >= unionBlock.Entries.Length) return null;
             var unionEntry = unionBlock.Entries[lent.LentFrom];
             var sourceOwner = BoundTransitionOwner.Of(sourceHir)
-                .FirstOrDefault(candidate => candidate.Command is { } candidateCommand && ReferenceEquals(candidateCommand.Syntax, unionEntry.Syntax));
+                .FirstOrDefault(candidate => candidate.Command is { } candidateCommand && SameSyntax.Instance.Equals(candidateCommand, unionEntry));
             if (sourceOwner?.Command is null) return null;
             if (governed.Module.Name != module.Name && !Portable(sourceOwner.Command, sourceHir)) return null;
             if (Build(sourceHir, modules, sourceOwner) is not { } source) return null;
@@ -262,8 +262,8 @@ internal static class TransitionOutcomeFunctions
         BoundType? factBoundType = null;
         if (facts is not null)
         {
-            factBoundType = facts.Union.Type ?? analysis.BindType(facts.Union.Written);
-            factUnion = analysis.BaseTypeName(facts.Union.Written);
+            factBoundType = facts.Union.Type ?? facts.Union.Bind(analysis);
+            factUnion = facts.Union.BaseTypeName(analysis);
         }
 
         BoundExpr body = fallback;

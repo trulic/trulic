@@ -1604,7 +1604,8 @@ internal sealed partial class SmtEncoder : IDisposable
     private void RefuseUnmodelledLandings(BoundFunctionDecl fn, ChannelSet channels)
     {
         if (fn.Synthesized) return;
-        foreach (var landing in LandingSites.InFunction(fn.Written, _analysis))
+        foreach (var landing in fn.Checks.SelectMany(check => LandingSites.In(check.Condition.Syntax, _analysis))
+            .Concat(LandingSites.In(fn.Body?.Syntax, _analysis)))
             if (!_modelledLandings.Contains(landing.Node)
                 && RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, _analysis).Count > 0)
                 throw new EncoderUnknownException(
@@ -1618,7 +1619,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private string? KindIdentity(BoundExpr written)
     {
-        if (written.Synthesized || _channelFrames.Count == 0 || RejectionForms.Resolve(written.Syntax) is not { } form)
+        if (written.Synthesized || _channelFrames.Count == 0 || RejectionForms.Resolve(written) is not { } form)
             return null;
         var (channels, scope) = _channelFrames[^1];
         return KindIn(channels, form, scope)?.Identity;
@@ -1681,7 +1682,7 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 if (Encode(check.Condition, checkEnv) is not BoolExpr holds)
                     throw new EncoderUnknownException("a check at a landing did not encode as Boolean");
-                var kind = AliasRejectionKinds.KindOf(check.Written, declaring.Name, type, scope);
+                var kind = AliasRejectionKinds.KindOf(check, declaring.Name, type, scope);
                 var carried = kind is null ? null : accepted.FirstOrDefault(k => k.SameAs(kind));
                 if (carried is not null)
                 {
@@ -1960,20 +1961,13 @@ internal sealed partial class SmtEncoder : IDisposable
     private static bool Rejecting(BoundFunctionDecl function) =>
         function.Synthesized ? function.Rejects.Length > 0 : function.EffectiveRejects is not null;
 
-    private string BaseTypeNameOf(BoundTypeRef type) =>
-        type.Synthesized
-            ? type.Type is { } bound ? _analysis.BaseTypeName(bound) : type.Head
-            : _analysis.BaseTypeName(type.Written);
+    private string BaseTypeNameOf(BoundTypeRef type) => type.BaseTypeName(_analysis);
 
-    private BoundType? BindTypeOf(BoundTypeRef type) =>
-        type.Synthesized ? type.Type : _analysis.BindType(type.Written);
+    private BoundType? BindTypeOf(BoundTypeRef type) => type.Bind(_analysis);
 
     private static ScopeType ScopeTypeOf(BoundTypeRef type) =>
-        type.Synthesized
-            ? type.Type is { } bound
-                ? ScopeType.Of(bound)
-                : throw new EncoderUnknownException("synthesized type reference has no bound type")
-            : ScopeType.Of(type.Written);
+        type.AsScopeType
+            ?? throw new EncoderUnknownException("synthesized type reference has no bound type");
 
     /// <summary>The value a row input holds, without the label of a named input.</summary>
     private static BoundExpr WrittenValue(BoundRowInput input) =>

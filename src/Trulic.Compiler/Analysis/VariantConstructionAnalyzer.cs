@@ -52,7 +52,7 @@ public static class VariantConstructionAnalyzer
                 BoundUnionDecl union => union.Transitions,
                 _ => null,
             };
-            if (transitions is { Decorating: true } && !ReferenceEquals(transitions.Written, transitions.Folded))
+            if (transitions is { Decorating: true } && !ReferenceEquals(transitions.Syntax, transitions.Folded))
                 return true;
         }
         return false;
@@ -538,13 +538,14 @@ public static class VariantConstructionAnalyzer
         }
         // The literal is written as source, which must read back as the same
         // literal: a lambda, for one, is no field value of a record literal.
+        var map = module.SyntaxTree?.AstMap;
         var binders = WholeCaseBinders(hir);
         var written = new Dictionary<CallExpr, string>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
         foreach (var site in sites)
         {
             if (!repairs.TryGetValue(site.Call, out var brace))
                 continue;
-            var text = Written(brace, site.Call, site.IsPattern, binders);
+            var text = Written(brace, site.Call, site.IsPattern, binders, map);
             var expected = $"{brace.Type.Name}|{(binders.TryGetValue(site.Call, out var binder) ? binder.Name.Name : "")}|"
                 + string.Join(",", brace.Assignments.Select(field => field.Path[0]));
             if (Shape(text, site.IsPattern) == expected)
@@ -877,10 +878,42 @@ public static class VariantConstructionAnalyzer
     /// node <see cref="Repairs"/> typed: a whole-case binder keeps its name,
     /// and a pattern prints as one.</summary>
     private static string Written(
-        ConstructExpr brace, CallExpr call, bool isPattern, Dictionary<AstNode, BindingPattern> binders) =>
-        binders.TryGetValue(call, out var binder) ? Formatting.Formatter.FormatPattern(Formatting.AstFragmentText.Pattern(binder with { Case = brace }))
-        : isPattern ? Formatting.Formatter.FormatPattern(Formatting.AstFragmentText.Pattern(brace))
-        : Formatting.Formatter.FormatExpression(Formatting.AstFragmentText.Expression(brace));
+        ConstructExpr brace,
+        CallExpr call,
+        bool isPattern,
+        Dictionary<AstNode, BindingPattern> binders,
+        Syntax.Tree.AstSyntaxMap? map)
+    {
+        var fields = string.Join(", ", brace.Assignments.Select(field =>
+            $"{string.Join(".", field.Path)}: {FormatFieldValue(field.Value, isPattern, map)}"));
+        var hasBinder = binders.TryGetValue(call, out var binder);
+        var head = hasBinder
+            ? $"{brace.Type.Format()} {binder!.Name.Name}"
+            : brace.Type.Format();
+        var raw = $"{head} {{ {fields} }}";
+        return hasBinder || isPattern
+            ? Formatting.Formatter.FormatPattern(raw)
+            : Formatting.Formatter.FormatExpression(raw);
+    }
+
+    private static string FormatFieldValue(AstNode value, bool isPattern, Syntax.Tree.AstSyntaxMap? map)
+    {
+        if (map is not null && map.NodeOf(value) is { } syntax && !map.IsDesugared(value))
+            return isPattern
+                ? Formatting.Formatter.FormatPatternNode(syntax)
+                : Formatting.Formatter.FormatExpressionNode(syntax);
+        if (isPattern && ComparisonPatterns.AsLeadingOperatorPattern(value) is { } leading)
+        {
+            var operand = TrulicExpressionFormatter.Format(leading.Operand);
+            if (leading.Operand is not (IdentifierExpr or QualifiedIdentifierExpr or ConstructExpr or ItExpr
+                or LiteralExpr { Kind: not LiteralKind.None }))
+            {
+                operand = $"({operand})";
+            }
+            return $"{leading.Operator} {operand}";
+        }
+        return TrulicExpressionFormatter.Format(value);
+    }
 
     /// <summary>Each positional case a whole-case binder names
     /// (<c>Rect rect(w, h)</c>), with its binder.</summary>

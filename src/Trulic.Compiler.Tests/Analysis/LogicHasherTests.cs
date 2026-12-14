@@ -1,6 +1,7 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -19,6 +20,9 @@ public class LogicHasherTests
 
     private static FunctionDecl Function(ModuleDecl module, string name) =>
         module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name);
+
+    private static BoundFunctionDecl BoundFunction(ModuleDecl module, string name) =>
+        HirBinder.Bind([module])[0].DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == name);
 
     // ----- extern justification (#1046) -----
 
@@ -105,53 +109,64 @@ public class LogicHasherTests
         Assert.NotEqual(LogicHasher.Combine(3, 7), LogicHasher.Combine(7, 3));
     }
 
-    // ----- NodeHash / normalization -----
+    // ----- HirNodeHash / SyntaxNodeHash normalization -----
 
     [Fact]
-    public void NodeHash_NullNode_Throws()
+    public void HirNodeHash_And_SyntaxNodeHash_NullNode_Throw()
     {
-        Assert.Throws<System.ArgumentNullException>(() => LogicHasher.NodeHash(null!));
+        Assert.Throws<System.ArgumentNullException>(() => LogicHasher.HirNodeHash(null!));
+        Assert.Throws<System.ArgumentNullException>(() => LogicHasher.HirStructureHash(null!));
+        Assert.Throws<System.ArgumentNullException>(() => LogicHasher.SyntaxNodeHash(null!));
     }
 
     [Fact]
-    public void NodeHash_IgnoresFormattingAndComments()
+    public void HirNodeHash_And_SyntaxNodeHash_IgnoreFormattingAndComments()
     {
-        var compact = Function(Parse("""
+        var compactModule = Parse("""
             module Test.H
             pure Add(a: Integer, b: Integer): Integer { return a + b; }
-            """)[0], "Add");
+            """)[0];
 
-        var spaced = Function(Parse("""
+        var spacedModule = Parse("""
             module Test.H
 
             // a leading comment that carries no logic
             pure Add(a:    Integer,   b: Integer):    Integer {
                 return a   +   b;
             }
-            """)[0], "Add");
+            """)[0];
 
-        Assert.Equal(LogicHasher.NodeHash(compact), LogicHasher.NodeHash(spaced));
+        var compact = BoundFunction(compactModule, "Add");
+        var spaced = BoundFunction(spacedModule, "Add");
+        Assert.Equal(LogicHasher.HirNodeHash(compact), LogicHasher.HirNodeHash(spaced));
+        Assert.Equal(LogicHasher.HirStructureHash(compact), LogicHasher.HirStructureHash(spaced));
+        Assert.Equal(LogicHasher.SyntaxNodeHash(compactModule.SyntaxTree!.Root), LogicHasher.SyntaxNodeHash(spacedModule.SyntaxTree!.Root));
+        Assert.Equal(LogicHasher.SyntaxNormalForm(compactModule.SyntaxTree!.Root), LogicHasher.SyntaxNormalForm(spacedModule.SyntaxTree!.Root));
     }
 
     [Fact]
-    public void NodeHash_DifferentBody_DifferentHash()
+    public void HirNodeHash_And_SyntaxNodeHash_DifferentBody_DifferentHash()
     {
-        var add = Function(Parse("""
+        var addModule = Parse("""
             module Test.H
             pure F(a: Integer, b: Integer): Integer { return a + b; }
-            """)[0], "F");
-        var sub = Function(Parse("""
+            """)[0];
+        var subModule = Parse("""
             module Test.H
             pure F(a: Integer, b: Integer): Integer { return a - b; }
-            """)[0], "F");
+            """)[0];
 
-        Assert.NotEqual(LogicHasher.NodeHash(add), LogicHasher.NodeHash(sub));
+        var add = BoundFunction(addModule, "F");
+        var sub = BoundFunction(subModule, "F");
+        Assert.NotEqual(LogicHasher.HirNodeHash(add), LogicHasher.HirNodeHash(sub));
+        Assert.NotEqual(LogicHasher.HirStructureHash(add), LogicHasher.HirStructureHash(sub));
+        Assert.NotEqual(LogicHasher.SyntaxNodeHash(addModule.SyntaxTree!.Root), LogicHasher.SyntaxNodeHash(subModule.SyntaxTree!.Root));
     }
 
     [Fact]
-    public void NodeHash_EditingVerifyBlock_DoesNotChangeFunctionLogicHash()
+    public void HirNodeHash_EditingVerifyBlock_DoesNotChangeFunctionLogicHash()
     {
-        var oneRow = Function(Parse("""
+        var oneRow = BoundFunction(Parse("""
             module Test.H
             pure Double(x: Integer): Integer
             verify "doubles" { (2) == 4 }
@@ -160,7 +175,7 @@ public class LogicHasherTests
             }
             """)[0], "Double");
 
-        var twoRows = Function(Parse("""
+        var twoRows = BoundFunction(Parse("""
             module Test.H
             pure Double(x: Integer): Integer
             verify "doubles" { (2) == 4 }
@@ -172,7 +187,37 @@ public class LogicHasherTests
 
         // Verify blocks are specifications, not logic: editing them must not
         // perturb the function's Logic Hash (else proof caches over-invalidate).
-        Assert.Equal(LogicHasher.NodeHash(oneRow), LogicHasher.NodeHash(twoRows));
+        Assert.Equal(LogicHasher.HirNodeHash(oneRow), LogicHasher.HirNodeHash(twoRows));
+        Assert.Equal(LogicHasher.HirStructureHash(oneRow), LogicHasher.HirStructureHash(twoRows));
+    }
+
+    [Fact]
+    public void HirStructureHash_MatchesBetweenUnboundAndTypedHir()
+    {
+        var module = Parse("""
+            module Test.H
+
+            enum Color { Red, Blue }
+
+            shape Box { Size: Integer }
+
+            pure Grow(b: Box): Integer { return b.Size + 1; }
+
+            pure Evaluate(b: Box, c: Color): Decimal {
+              let next = b.Grow();
+              return match c {
+                Color.Red => next + 1.5
+                Color.Blue => 0.0
+              };
+            }
+            """)[0];
+
+        var astFn = Function(module, "Evaluate");
+        var unboundFn = new UnboundHir(null).Function(astFn);
+        var boundFn = BoundFunction(module, "Evaluate");
+
+        Assert.Equal(LogicHasher.HirStructureFormOf(unboundFn), LogicHasher.HirStructureFormOf(boundFn));
+        Assert.Equal(LogicHasher.HirStructureHash(unboundFn), LogicHasher.HirStructureHash(boundFn));
     }
 
     // ----- ComputeTargetHashes -----
@@ -861,10 +906,18 @@ public class LogicHasherTests
         Assert.Equal(written.Rows, relaid.Rows);
         var writtenModule = Parse(Written)[0];
         var relaidModule = Parse(Relaid)[0];
-        Assert.Equal(LogicHasher.NodeHash(writtenModule), LogicHasher.NodeHash(relaidModule));
-        for (var i = 0; i < writtenModule.Declarations.Count; i++)
+        var boundWritten = HirBinder.Bind([writtenModule])[0];
+        var boundRelaid = HirBinder.Bind([relaidModule])[0];
+        Assert.Equal(LogicHasher.HirModuleHash(boundWritten), LogicHasher.HirModuleHash(boundRelaid));
+        for (var i = 0; i < boundWritten.Declarations.Length; i++)
+        {
             Assert.Equal(
-                LogicHasher.NormalForm(writtenModule.Declarations[i]), LogicHasher.NormalForm(relaidModule.Declarations[i]));
+                LogicHasher.HirFormOf(boundWritten.Declarations[i]),
+                LogicHasher.HirFormOf(boundRelaid.Declarations[i]));
+            Assert.Equal(
+                LogicHasher.HirStructureFormOf(boundWritten.Declarations[i]),
+                LogicHasher.HirStructureFormOf(boundRelaid.Declarations[i]));
+        }
     }
 
     [Theory]
@@ -1011,17 +1064,17 @@ public class LogicHasherTests
     }
 
     [Fact]
-    public void EveryWrittenNodeKind_HasALogicForm()
+    public void EveryBoundNodeKind_HasAStructuralForm()
     {
-        var kinds = typeof(AstNode).Assembly.GetTypes()
-            .Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(AstNode)))
+        var kinds = typeof(BoundNode).Assembly.GetTypes()
+            .Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(BoundNode)))
             .ToList();
         var unformed = new List<string>();
         foreach (var kind in kinds)
         {
             try
             {
-                LogicHasher.NormalForm((AstNode)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(kind));
+                LogicHasher.HirStructureFormOf((BoundNode)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(kind));
             }
             catch (LogicHasher.UnformedNodeException)
             {
@@ -1032,7 +1085,7 @@ public class LogicHasherTests
             }
         }
 
-        Assert.True(kinds.Count > 60, $"{kinds.Count} written node kinds");
+        Assert.True(kinds.Count > 80, $"{kinds.Count} bound node kinds");
         Assert.Empty(unformed);
     }
 }

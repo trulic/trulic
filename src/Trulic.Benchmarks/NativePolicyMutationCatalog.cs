@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Benchmarks;
@@ -56,7 +57,7 @@ internal static class NativePolicyMutationCatalog
         var target = module + "." + site.Function;
         return new NativeMutationIdentity(target, "Function", site.Operator, line, column,
             line, column + site.Fragment.Length, site.Original ?? site.Fragment,
-            site.Replacement ?? site.EditedFragment, LogicHasher.NodeHash(changedModule),
+            site.Replacement ?? site.EditedFragment, LogicHasher.HirModuleHash(HirBinder.Bind([changedModule])[0]),
             LogicHasher.ComputeTargetHashes([changedModule])[target]);
     }
 

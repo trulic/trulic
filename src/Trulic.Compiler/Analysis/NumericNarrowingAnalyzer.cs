@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
@@ -73,23 +74,28 @@ public static class NumericNarrowingAnalyzer
             if (declName is null || typeParams is null || transitions is null)
                 continue;
 
-            var fieldDecls = fields.Select(f => f.Written).ToList();
+            ScopeType? fromStateType = transitions.WholeRecord ? null
+                : transitions.TargetField is { } governed
+                    ? fields.FirstOrDefault(f => f.Name == governed)?.Type.AsScopeType
+                    : ScopeType.Of(TypeRef.Simple(declName));
             foreach (var block in transitions.Verify)
             {
                 foreach (var row in block.Rows)
                 {
                     var unions = TransitionFacts.UnionsIn(ctx.Analysis);
-                    if (TransitionFacts.SequenceOf(row.Written) is { } sequenceSyntax
-                        && TransitionFacts.GroupOf(transitions.Folded, sequenceSyntax, ctx.Analysis, unions) is { } group
-                        && unions(group.Union.Name) is { TypeCases.Count: > 0 }
-                        && RowInputFor(row, sequenceSyntax, hir) is { } sequenceExpr)
-                        TargetExpectedLists(sequenceExpr, new TypeRef("List", [group.Union], sequenceExpr.Location), ctx);
-                    if (TransitionFacts.FromStateOf(row.Written) is { } fromSyntax
-                        && TransitionFacts.FromStateType(declName, fieldDecls, transitions.Folded) is { } state
-                        && RowInputFor(row, fromSyntax, hir) is { } fromExpr)
-                        CheckValue(fromExpr, state, ctx, TransitionFacts.FromStatePosition(declName));
-                    var headSyntax = row.Written.TransitionHead();
-                    if ((row.IsFactSequence || headSyntax is not null)
+                    if (TransitionFacts.SequenceOf(row) is { } sequenceExpr
+                        && TransitionFacts.GroupOf(transitions, sequenceExpr, ctx.Analysis, unions) is { } group
+                        && unions(group.Union.Head) is { TypeCases.Count: > 0 }
+                        && (group.Union.Bind(ctx.Analysis) ?? ctx.Analysis.BindTypeNamed(group.Union.Head, group.Union.Location)) is { } unionBound)
+                        TargetExpectedLists(
+                            sequenceExpr,
+                            ScopeType.Of(BoundType.Made("List", new BoundTypeIdentity.BuiltIn("List"), [unionBound], sequenceExpr.Location)),
+                            ctx);
+                    if (TransitionFacts.FromStateOf(row) is { } fromExpr
+                        && fromStateType is not null)
+                        CheckValue(fromExpr, fromStateType, ctx, TransitionFacts.FromStatePosition(declName));
+                    var entryName = row.CalledTransition;
+                    if ((row.IsFactSequence || entryName is not null)
                         && TransitionFacts.ExpectedValueType(declName, typeParams) is { } result)
                     {
                         if (row.Expectation.Equality is { } expected)
@@ -104,11 +110,10 @@ public static class NumericNarrowingAnalyzer
                                         $"field '{field.Path[0]}' of {TransitionFacts.ExpectedValuePosition(declName)}");
                         }
                     }
-                    if (headSyntax is null)
+                    if (entryName is null)
                         continue;
-                    if (RowInputFor(row, headSyntax, hir) is { } headExpr)
-                        ctx.NotCalls.Add(UnwrapExpr(headExpr));
-                    var entryName = ((IdentifierExpr)headSyntax.Target).Name;
+                    if (row.Inputs.Length > 0)
+                        ctx.NotCalls.Add(UnwrapExpr(row.Inputs[0].Value));
                     foreach (var slot in DeclaredRowSlots(row, ctx))
                         CheckValue(slot.Value, slot.Declared, ctx,
                             slot.Slot.SourceIn($"transition '{entryName}'"));
@@ -121,8 +126,8 @@ public static class NumericNarrowingAnalyzer
             switch (decl)
             {
                 case BoundFunctionDecl func:
-                    if (func.Body is { } body)
-                        WalkReturns(body, func.ReturnType.Written, isReturnPosition: true, ctx);
+                    if (func.Body is { } body && func.ReturnType.AsScopeType is { } returnType)
+                        WalkReturns(body, returnType, isReturnPosition: true, ctx);
                     CheckRowInputs(func, ctx);
                     break;
 
@@ -131,8 +136,8 @@ public static class NumericNarrowingAnalyzer
                     {
                         foreach (var slot in DeclaredRowSlots(row, ctx))
                             CheckValue(slot.Value, slot.Declared, ctx, $"input of type alias '{alias.Name}'");
-                        if (row.Expectation.Equality is { } expected)
-                            CheckValue(expected, alias.Base.Written, ctx,
+                        if (row.Expectation.Equality is { } expected && alias.Base.AsScopeType is { } baseSlot)
+                            CheckValue(expected, baseSlot, ctx,
                                 $"expected value of type alias '{alias.Name}'");
                     }
                     break;
@@ -206,8 +211,7 @@ public static class NumericNarrowingAnalyzer
                 case BoundFunctionDecl fn:
                     foreach (var block in fn.Forall)
                     {
-                        var (scope, _) = ExpressionRootEnumerator.ClaimScope(
-                            block.Bindings.Select(b => b.Written).ToList(), fn.Written);
+                        var scope = FunctionClaimScope(block, fn);
                         if (block.Where is { } where)
                             yield return new WalkRoot(where, scope, Lowered: false);
                         foreach (var root in RowRoots(block.Rows, scope, transitionRows: false, wholeRecord: false, lowered: false))
@@ -226,6 +230,18 @@ public static class NumericNarrowingAnalyzer
                     break;
             }
         }
+    }
+
+    private static Dictionary<string, string> FunctionClaimScope(BoundForall block, BoundFunctionDecl fn)
+    {
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var binding in block.Bindings)
+        {
+            var declared = binding.WrittenType?.Head
+                ?? fn.Parameters.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type.Head;
+            scope[binding.Name] = declared ?? "";
+        }
+        return scope;
     }
 
     private static IEnumerable<WalkRoot> TransitionClaimRoots(BoundTransitions transitions, TypeRef host)
@@ -416,15 +432,16 @@ public static class NumericNarrowingAnalyzer
     {
         foreach (var row in rows)
         {
-            var head = transitionRows ? row.Written.TransitionHead() : null;
-            var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-            foreach (var input in row.Inputs)
+            var hasHead = transitionRows && row.CalledTransition is not null;
+            var fromState = wholeRecord ? TransitionFacts.FromStateOf(row) : null;
+            for (var i = 0; i < row.Inputs.Length; i++)
             {
-                if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                var input = row.Inputs[i];
+                if (fromState is not null && ReferenceEquals(input.Value, fromState))
                     continue;
                 yield return new WalkRoot(
                     input.Value, scope, Lowered: lowered,
-                    PayloadOnly: head is not null && ReferenceEquals(input.Syntax, head));
+                    PayloadOnly: hasHead && i == 0);
             }
 
             var expected = row.Expectation;
@@ -461,14 +478,6 @@ public static class NumericNarrowingAnalyzer
                 yield return new WalkRoot(arg.Value, scope, Lowered: lowered);
     }
 
-    private static BoundExpr? RowInputFor(BoundVerifyRow row, AstNode syntax, BoundModule hir)
-    {
-        foreach (var input in row.Inputs)
-            if (ReferenceEquals(input.Syntax, syntax))
-                return input.Value;
-        return hir.Expression(syntax);
-    }
-
     private static void CheckRowInputs(BoundFunctionDecl func, Context ctx)
     {
         foreach (var block in func.Verify)
@@ -478,9 +487,10 @@ public static class NumericNarrowingAnalyzer
             {
                 if (row.Expectation.Equality is { } expected)
                 {
-                    TargetExpectedLists(expected, func.ReturnType.Written, ctx);
-                    if (row.Expectation.Comparison is "==" or "!=")
-                        CheckExpectedResults(expected, ExternContracts.GetSuccessType(func.Written), held: false, ctx);
+                    if (func.ReturnType.AsScopeType is { } returnSlot)
+                        TargetExpectedLists(expected, returnSlot, ctx);
+                    if (row.Expectation.Comparison is "==" or "!=" && func.SuccessType.AsScopeType is { } successSlot)
+                        CheckExpectedResults(expected, successSlot, held: false, ctx);
                 }
                 if (row.Expectation.Rejects is { } rejected)
                     CheckRejectedPayload(rejected, ctx);
@@ -576,19 +586,19 @@ public static class NumericNarrowingAnalyzer
         switch (UnwrapExpr(rejected))
         {
             case BoundRecord construct
-                when (analysis.ConstructFieldSlots(construct.Written.Written)
+                when (NamedSlots(analysis.ConstructFieldSlots(construct.Written.Written))
                       ?? (construct.Type is { } owner
-                          ? WrittenSlots(analysis.VariantDomainOf(owner, analysis.VariantInjectionScope())
+                          ? NamedSlots(analysis.VariantDomainOf(owner, analysis.VariantInjectionScope())
                               ?.PayloadOf(TailOf(construct.Written.Head)))
                           : null)) is { } fields:
                 foreach (var assignment in construct.Fields)
                 {
                     if (assignment.Path.Length == 1
-                        && fields.FirstOrDefault(f => f.Field.Name == assignment.Path[0]) is { Field: { } field, Type: var fieldType }
+                        && fields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { Name: { } fieldName, Type: { } fieldType }
                         && !NamesAVariantOfTheSlot(assignment.Value, fieldType, analysis))
                     {
                         CheckPayloadValue(
-                            assignment.Value, fieldType, ctx, $"field '{field.Name}' of '{construct.Written.Head}'");
+                            assignment.Value, fieldType, ctx, $"field '{fieldName}' of '{construct.Written.Head}'");
                     }
                 }
                 break;
@@ -620,8 +630,20 @@ public static class NumericNarrowingAnalyzer
     private static List<(FieldDecl Field, ScopeType Type)>? WrittenSlots(IReadOnlyList<FieldDecl>? fields) =>
         fields?.Select(field => (field, ScopeType.Of(field.Type))).ToList();
 
-    private static List<(FieldDecl Field, ScopeType Type)> WrittenSlots(ImmutableArray<BoundField> fields) =>
-        fields.Select(field => (field.Written, ScopeType.Of(field.Type.Written))).ToList();
+    private static List<(string Name, ScopeType Type)>? NamedSlots(IReadOnlyList<FieldDecl>? fields) =>
+        fields?.Select(field => (field.Name, ScopeType.Of(field.Type))).ToList();
+
+    private static List<(string Name, ScopeType Type)>? NamedSlots(IReadOnlyList<(FieldDecl Field, ScopeType Type)>? fields) =>
+        fields?.Select(field => (field.Field.Name, field.Type)).ToList();
+
+    private static List<(string Name, ScopeType Type)> NamedSlots(ImmutableArray<BoundField> fields)
+    {
+        var result = new List<(string Name, ScopeType Type)>(fields.Length);
+        foreach (var field in fields)
+            if (field.Type.AsScopeType is { } slot)
+                result.Add((field.Name, slot));
+        return result;
+    }
 
     private static BoundType? Bind(ScopeType type, Context ctx) =>
         type.Bind(ctx.Analysis);
@@ -750,7 +772,7 @@ public static class NumericNarrowingAnalyzer
         return (values, leaves);
     }
 
-    private static void WalkReturns(BoundBlock block, TypeRef returnType, bool isReturnPosition, Context ctx)
+    private static void WalkReturns(BoundBlock block, ScopeType returnType, bool isReturnPosition, Context ctx)
     {
         foreach (var stmt in block.Statements)
         {
@@ -762,7 +784,8 @@ public static class NumericNarrowingAnalyzer
 
                 case BoundLet { Annotation: { } annotation } let:
                     ctx.CheckedLets.Add(let);
-                    CheckValue(let.Value, annotation.Written, ctx);
+                    if (annotation.AsScopeType is { } annotationSlot)
+                        CheckValue(let.Value, annotationSlot, ctx);
                     break;
 
                 case BoundIf ifs:
@@ -773,8 +796,7 @@ public static class NumericNarrowingAnalyzer
 
                 case BoundExpressionStatement { Expression: var expr }
                     when UnwrapExpr(expr) is BoundMatch match
-                         && match.Syntax is MatchExpr writtenMatch
-                         && BlockReturnSemantics.IsStatementShaped(writtenMatch):
+                         && BodyFlow.IsStatementShaped(match):
                     WalkMatchReturns(match, returnType, isReturnPosition: true, ctx);
                     break;
             }
@@ -784,8 +806,7 @@ public static class NumericNarrowingAnalyzer
             return;
 
         if (UnwrapExpr(block.Result) is BoundMatch trailingMatch
-            && trailingMatch.Syntax is MatchExpr writtenTrailing
-            && BlockReturnSemantics.IsStatementShaped(writtenTrailing))
+            && BodyFlow.IsStatementShaped(trailingMatch))
         {
             WalkMatchReturns(trailingMatch, returnType, isReturnPosition, ctx);
             return;
@@ -795,7 +816,7 @@ public static class NumericNarrowingAnalyzer
             CheckValue(block.Result, returnType, ctx);
     }
 
-    private static void WalkMatchReturns(BoundMatch match, TypeRef returnType, bool isReturnPosition, Context ctx)
+    private static void WalkMatchReturns(BoundMatch match, ScopeType returnType, bool isReturnPosition, Context ctx)
     {
         foreach (var arm in match.Arms)
         {
@@ -1289,15 +1310,16 @@ public static class NumericNarrowingAnalyzer
         {
             if (field.Default is not { } def)
                 continue;
-            CheckValue(def, field.Type.Written, ctx);
+            if (field.Type.AsScopeType is { } fieldType)
+                CheckValue(def, fieldType, ctx);
             WalkValueSites(def, ctx);
         }
 
-        var writtenFields = WrittenSlots(fields);
+        var writtenFields = NamedSlots(fields);
         foreach (var example in examples)
         {
             var exampleFields = example.Type is { } spelled && spelled.Head == name
-                ? ctx.Analysis.ConstructFieldSlots(spelled.Written) ?? writtenFields
+                ? NamedSlots(ctx.Analysis.ConstructFieldSlots(spelled.Written)) ?? writtenFields
                 : writtenFields;
             foreach (var assignment in example.Fields)
                 CheckFieldAssignment(assignment, exampleFields, ctx);
@@ -1371,33 +1393,47 @@ public static class NumericNarrowingAnalyzer
     private static void CheckComputedTargets(
         ImmutableArray<BoundField> fields, BoundTransitions transitions, Context ctx, BoundUnionDecl? hostUnion)
     {
-        var analysis = ctx.Analysis;
-        var stateUnion = hostUnion?.Written
-            ?? (transitions.TargetField is { } governed
+        List<(string CaseName, ScopeType Slot, string Head)> cases;
+        bool local;
+        if (hostUnion is not null)
+        {
+            if (!hostUnion.TypeParameters.IsEmpty || hostUnion.TypeCases.IsEmpty)
+                return;
+            cases = new List<(string, ScopeType, string)>(hostUnion.TypeCases.Length);
+            foreach (var typeCase in hostUnion.TypeCases)
+                if (typeCase.AsScopeType is { } slot)
+                    cases.Add((typeCase.CaseName, slot, typeCase.Head));
+            local = true;
+        }
+        else
+        {
+            var stateUnion = transitions.TargetField is { } governed
                 && fields.FirstOrDefault(f => f.Name == governed) is { } field
                 && ctx.Symbols.ResolveType(field.Type.Head)?.Declaration is UnionDecl held
                     ? held
-                    : null);
-        if (stateUnion is not { TypeParams.Count: 0, TypeCases.Count: > 0 })
-            return;
-        var local = ctx.Hir.Declarations.Any(declaration => ReferenceEquals(declaration.Syntax, stateUnion));
-        var entered = TransitionTargets.EnteredBy(analysis);
+                    : null;
+            if (stateUnion is not { TypeParams.Count: 0, TypeCases.Count: > 0 })
+                return;
+            cases = stateUnion.TypeCases.Select(t => (UnionCases.NameOf(t), ScopeType.Of(t), t.Name)).ToList();
+            local = ctx.Hir.Declarations.Any(declaration => ReferenceEquals(declaration.Syntax, stateUnion));
+        }
+        var entered = TransitionTargets.EnteredBy(ctx.Hir);
         foreach (var arrow in AllTransitionArrows(transitions))
         {
-            if (arrow.Inherited || arrow.Target is not { } target || entered(target.Syntax) is not { } entersCase)
+            if (arrow.Inherited || arrow.Target is not { } target || entered(target) is not { } entersCase)
                 continue;
-            if (stateUnion.TypeCases.FirstOrDefault(t => UnionCases.NameOf(t) == entersCase) is not { } caseType
-                || (!local && !SymbolTable.IsBuiltInTypeName(caseType.Name)))
+            var matched = cases.FirstOrDefault(c => c.CaseName == entersCase);
+            if (matched.Slot is null || (!local && !SymbolTable.IsBuiltInTypeName(matched.Head)))
                 continue;
-            CheckValue(target, caseType, ctx);
+            CheckValue(target, matched.Slot, ctx);
         }
     }
 
     private static void CheckFieldAssignment(
-        BoundFieldInit assignment, IReadOnlyList<(FieldDecl Field, ScopeType Type)> fields, Context ctx)
+        BoundFieldInit assignment, IReadOnlyList<(string Name, ScopeType Type)> fields, Context ctx)
     {
         if (assignment.Path.Length == 1 &&
-            fields.FirstOrDefault(f => f.Field.Name == assignment.Path[0]).Type is { } field)
+            fields.FirstOrDefault(f => f.Name == assignment.Path[0]).Type is { } field)
         {
             CheckValue(assignment.Value, field, ctx);
         }
@@ -1420,8 +1456,9 @@ public static class NumericNarrowingAnalyzer
         }
         if (node is BoundLet { Annotation: null, Value: var noneValue })
             RecordIfUntypedNone(noneValue, seed: false, ctx);
-        if (node is BoundLet { Annotation: { } letType } annotatedLet && ctx.CheckedLets.Add(annotatedLet))
-            CheckValue(annotatedLet.Value, letType.Written, ctx);
+        if (node is BoundLet { Annotation: { } letType } annotatedLet && ctx.CheckedLets.Add(annotatedLet)
+            && letType.AsScopeType is { } letSlot)
+            CheckValue(annotatedLet.Value, letSlot, ctx);
         if (node is BoundLet { Annotation: null } inferredLet)
             ReportIfInferredLetConstantOutsideRange(inferredLet, ctx);
         if (node is BoundLet { Annotation: null } pinnedLet
