@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -354,8 +355,11 @@ internal static class CodeRootEnumerator
 
     private static List<AstNode> SharedGuards(List<AstNode> shared, List<AstNode> chain)
     {
-        var written = new HashSet<string>(chain.Select(LogicHasher.NormalForm), System.StringComparer.Ordinal);
-        return shared.Where(guard => written.Contains(LogicHasher.NormalForm(guard))).ToList();
+        var unbound = new UnboundHir(null);
+        var written = new HashSet<string>(
+            chain.Select(guard => LogicHasher.HirFormOf(unbound.Expression(guard))),
+            System.StringComparer.Ordinal);
+        return shared.Where(guard => written.Contains(LogicHasher.HirFormOf(unbound.Expression(guard)))).ToList();
     }
 
     private static List<PathGuard> FallthroughGuards(TransitionEntry entry, BinderPathContext paths)

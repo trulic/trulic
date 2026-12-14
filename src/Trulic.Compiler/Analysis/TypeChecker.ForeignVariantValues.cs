@@ -26,6 +26,8 @@ public sealed partial class TypeChecker
         return map;
     }
 
+    private static TypeRef Spelled(BoundTypeRef type) => type.TypeName.SpelledAt(type.Location);
+
     private static Dictionary<string, string> FunctionBodyScope(BoundFunctionDecl fn)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -73,7 +75,7 @@ public sealed partial class TypeChecker
                         CheckValueSitesUnder(body, owningFunction: fn, hir, moduleFunctions, fallbackScope: fnScope, checkAnnotatedLets: true);
                         CheckValueAgainst(
                             body,
-                            fn.ReturnType.Written,
+                            Spelled(fn.ReturnType),
                             $"the return type of function '{fn.Name}'",
                             fnScope);
                     }
@@ -158,7 +160,7 @@ public sealed partial class TypeChecker
                 _siteBinders = letScope?.Binders;
                 CheckValueAgainst(
                     let.Value,
-                    annotation.Written,
+                    Spelled(annotation),
                     $"the annotated binding '{let.Name}'",
                     ScopeNamesOf(letScope, fallbackScope));
                 _siteBinders = null;
@@ -189,7 +191,7 @@ public sealed partial class TypeChecker
         foreach (var example in examples)
         {
             var substitution = example.Type is { } spelled && spelled.Head == declName
-                ? BuildTypeSubstitution(declaration.TypeParameters, spelled.Written)
+                ? BuildTypeSubstitution(declaration.TypeParameters, spelled)
                 : null;
             foreach (var assignment in example.Fields)
             {
@@ -226,7 +228,9 @@ public sealed partial class TypeChecker
         // A union block's state is the union itself; a shape's is its field.
         var stateType = transitions.TargetField is null
             ? TypeRef.Simple(declName)
-            : fields.FirstOrDefault(f => string.Equals(f.Name, transitions.TargetField, StringComparison.Ordinal))?.Type.Written;
+            : fields.FirstOrDefault(f => string.Equals(f.Name, transitions.TargetField, StringComparison.Ordinal)) is { } targetField
+                ? Spelled(targetField.Type)
+                : null;
 
         foreach (var assignment in transitions.InitRecord ?? [])
         {
@@ -287,12 +291,13 @@ public sealed partial class TypeChecker
                 var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
                 foreach (var param in entry.Parameters)
                     entryScope[param.Name] = param.Type.Head;
-                var writtenEntry = (TransitionEntry)entry.Syntax;
                 foreach (var arrow in entry.Arrows)
                 {
-                    var writtenArrow = (TransitionArrow)arrow.Syntax;
                     var scope = entryScope;
-                    if (TransitionPatterns.ArrowScope(writtenEntry.HeadPattern, null, writtenArrow.SourcePatterns,
+                    var sourcePatterns = arrow.SourcePatterns.Length > 0
+                        ? arrow.SourcePatterns.Select(p => p.Syntax).ToList()
+                        : null;
+                    if (TransitionPatterns.ArrowScope(entry.HeadPattern?.Syntax, null, sourcePatterns,
                             transitions.WholeRecord ? null : stateType, UnionNamed, FieldsOf) is { Count: > 0 } bound)
                     {
                         scope = new Dictionary<string, string>(entryScope, StringComparer.Ordinal);
@@ -316,13 +321,14 @@ public sealed partial class TypeChecker
                 var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
                 if (fact.Binding is { } binding)
                     entryScope[binding] = TransitionPatterns.HeldBy(
-                        group.Union.Head, UnionNamed(group.Union.Head), fact.Name, group.Union.Written).TypeName;
-                var writtenFact = (TransitionEntry)fact.Syntax;
+                        group.Union.Head, UnionNamed(group.Union.Head), fact.Name).TypeName;
                 foreach (var arrow in fact.Arrows)
                 {
-                    var writtenArrow = (TransitionArrow)arrow.Syntax;
                     var scope = entryScope;
-                    if (TransitionPatterns.ArrowScope(writtenFact.HeadPattern, writtenGroup, writtenArrow.SourcePatterns,
+                    var sourcePatterns = arrow.SourcePatterns.Length > 0
+                        ? arrow.SourcePatterns.Select(p => p.Syntax).ToList()
+                        : null;
+                    if (TransitionPatterns.ArrowScope(fact.HeadPattern?.Syntax, writtenGroup, sourcePatterns,
                             transitions.WholeRecord ? null : stateType, UnionNamed, FieldsOf) is { Count: > 0 } bound)
                     {
                         scope = new Dictionary<string, string>(entryScope, StringComparer.Ordinal);
@@ -339,13 +345,24 @@ public sealed partial class TypeChecker
         }
     }
 
+    private static Dictionary<string, string> FunctionClaimScope(BoundForall block, BoundFunctionDecl fn)
+    {
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var binding in block.Bindings)
+        {
+            var declared = binding.WrittenType?.Head
+                ?? fn.Parameters.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type.Head;
+            scope[binding.Name] = declared ?? "";
+        }
+        return scope;
+    }
+
     private static IEnumerable<(ImmutableArray<BoundVerifyRow> Rows, Dictionary<string, string> Scope, string Kind)>
         RowsOf(BoundFunctionDecl fn)
     {
         foreach (var block in fn.Verify) yield return (block.Rows, EmptyScope, "verify");
         foreach (var block in fn.Forall)
-            yield return (block.Rows,
-                ExpressionRootEnumerator.ClaimScope(((ForallBlock)block.Syntax).Bindings, fn.Written).Scope, "forall");
+            yield return (block.Rows, FunctionClaimScope(block, fn), "forall");
     }
 
     private void CheckVerifyRowInputs(
@@ -353,7 +370,7 @@ public sealed partial class TypeChecker
         BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        var successType = fn.SuccessType.Written;
+        var successType = Spelled(fn.SuccessType);
         var effectiveRejects = fn.EffectiveRejects?.Head;
         foreach (var (rows, emptyScope, rowKind) in RowsOf(fn))
         {
@@ -396,7 +413,7 @@ public sealed partial class TypeChecker
         BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        var baseType = alias.Base.Written;
+        var baseType = Spelled(alias.Base);
         foreach (var row in alias.Verify.SelectMany(b => b.Rows))
         {
             foreach (var (value, slot) in DeclaredRowSlots(row, hir))
@@ -456,12 +473,11 @@ public sealed partial class TypeChecker
         {
             foreach (var row in rows)
             {
-                if (row.Written.TransitionHead() is not { } call)
+                if (row.CalledTransition is not { } entryName)
                 {
                     CheckFactRow(declName, typeParams, fields, transitions, row, hir, moduleFunctions);
                     continue;
                 }
-                var entryName = row.CalledTransition!;
 
                 foreach (var (value, slot) in DeclaredRowSlots(row, hir))
                 {
@@ -473,7 +489,7 @@ public sealed partial class TypeChecker
                 }
 
                 // Skip the entry call itself: it is not a function/variant call.
-                var boundCall = hir.Slotted(call) ?? hir.Bind(call);
+                var boundCall = row.Inputs[0].Value;
                 CheckValueSitesUnder(boundCall, owningFunction: null, hir, moduleFunctions, fallbackScope: emptyScope, skipRoot: true);
 
                 var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, row, emptyScope, analysis);
@@ -496,15 +512,19 @@ public sealed partial class TypeChecker
         BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        if (TransitionFacts.SequenceOf(row.Written) is not { } sequence)
+        if (TransitionFacts.SequenceOf(row) is not { } sequence)
             return;
         var analysis = hir.Analysis;
-        var writtenFields = fields.Select(f => f.Written).ToList();
-        if (TransitionFacts.FromStateOf(row.Written) is { } from
-            && TransitionFacts.FromStateType(declName, writtenFields, transitions.Folded) is { } state)
-            CheckValueAgainst(hir.Slotted(from) ?? hir.Bind(from), state, TransitionFacts.FromStatePosition(declName), EmptyScope);
+        var fromStateType = transitions.WholeRecord ? null
+            : transitions.TargetField is { } governed
+                ? fields.FirstOrDefault(f => string.Equals(f.Name, governed, StringComparison.Ordinal)) is { } governedField
+                    ? Spelled(governedField.Type)
+                    : null
+                : TypeRef.Simple(declName);
+        if (TransitionFacts.FromStateOf(row) is { } from && fromStateType is not null)
+            CheckValueAgainst(from, fromStateType, TransitionFacts.FromStatePosition(declName), EmptyScope);
         var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, row, EmptyScope, analysis);
-        if (TransitionFacts.GroupOf(transitions.Folded, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
+        if (TransitionFacts.GroupOf(transitions, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
             return;
         var error = TransitionRejections.FactError(group, analysis);
         CheckExpectationValues(
@@ -512,10 +532,10 @@ public sealed partial class TypeChecker
             hir, moduleFunctions, equalityValueChecked: expectedChecked,
             error?.Name, patternItemsChecked: expectedChecked,
             rejectsChannels: error is null ? null : RejectionHeads.SingleChannel(error));
-        foreach (var fact in sequence.Elements)
+        var groupUnion = Spelled(group.Union);
+        foreach (var boundFact in sequence.Elements)
         {
-            var boundFact = hir.Slotted(fact) ?? hir.Bind(fact);
-            CheckValueAgainst(boundFact, group.Union, $"the row of facts of '{declName}'", EmptyScope);
+            CheckValueAgainst(boundFact, groupUnion, $"the row of facts of '{declName}'", EmptyScope);
             CheckValueSitesUnder(boundFact, owningFunction: null, hir, moduleFunctions, fallbackScope: EmptyScope);
         }
     }
@@ -552,7 +572,7 @@ public sealed partial class TypeChecker
             case BoundReturn ret when owningFunction is not null:
                 CheckValueAgainst(
                     ret.Value,
-                    owningFunction.ReturnType.Written,
+                    Spelled(owningFunction.ReturnType),
                     $"the return type of function '{owningFunction.Name}'",
                     scopeNames);
                 break;
@@ -628,7 +648,7 @@ public sealed partial class TypeChecker
         var declaration = typeEntry?.Declaration;
         if (declaration is ShapeDecl or EntityDecl)
         {
-            var substitution = BuildTypeSubstitution(declaration, construct.Written.Written);
+            var substitution = BuildTypeSubstitution(declaration, construct.Written);
             foreach (var assignment in construct.Fields)
             {
                 var fieldType = ResolveAssignmentPathType(
@@ -1441,7 +1461,7 @@ public sealed partial class TypeChecker
     }
 
     private static Dictionary<string, TypeRef>? BuildTypeSubstitution(
-        AstNode declaration, TypeRef written)
+        AstNode declaration, BoundTypeRef written)
     {
         var typeParams = declaration switch
         {
@@ -1450,24 +1470,26 @@ public sealed partial class TypeChecker
             UnionDecl union => union.TypeParams,
             _ => null,
         };
-        if (typeParams is null || typeParams.Count == 0 || written.TypeArgs.Count != typeParams.Count)
+        if (typeParams is null || typeParams.Count == 0 || written.Arity != typeParams.Count)
             return null;
 
+        var args = written.Arguments;
         var map = new Dictionary<string, TypeRef>(typeParams.Count, StringComparer.Ordinal);
         for (var i = 0; i < typeParams.Count; i++)
-            map[typeParams[i]] = written.TypeArgs[i];
+            map[typeParams[i]] = Spelled(args[i]);
         return map;
     }
 
     private static Dictionary<string, TypeRef>? BuildTypeSubstitution(
-        ImmutableArray<string> typeParams, TypeRef written)
+        ImmutableArray<string> typeParams, BoundTypeRef written)
     {
-        if (typeParams.Length == 0 || written.TypeArgs.Count != typeParams.Length)
+        if (typeParams.Length == 0 || written.Arity != typeParams.Length)
             return null;
 
+        var args = written.Arguments;
         var map = new Dictionary<string, TypeRef>(typeParams.Length, StringComparer.Ordinal);
         for (var i = 0; i < typeParams.Length; i++)
-            map[typeParams[i]] = written.TypeArgs[i];
+            map[typeParams[i]] = Spelled(args[i]);
         return map;
     }
 

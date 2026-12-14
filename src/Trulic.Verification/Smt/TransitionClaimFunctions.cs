@@ -144,8 +144,8 @@ internal static class TransitionClaimFunctions
         {
             var fields = declaration is BoundRecordDecl record ? record.Fields : [];
             var declared = fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type;
-            stateBoundType = declared?.Type ?? (declared is not null ? analysis.BindType(declared.Written) : null);
-            union = declared is null ? null : analysis.BaseTypeName(declared.Written);
+            stateBoundType = declared?.Type ?? declared?.Bind(analysis);
+            union = declared?.BaseTypeName(analysis);
         }
         IReadOnlyList<EffectiveVariant> variants = [];
         if (!transitions.WholeRecord
@@ -307,7 +307,7 @@ internal static class TransitionClaimFunctions
         parameters.AddRange(entry.Parameters);
 
         var rowSlots = parameters
-            .Select(p => new BoundRowSlot(p.Name, BoundRowSlotKind.Parameter, p.Type.Synthesized ? null : p.Type.Written, p.Type.Type))
+            .Select(p => new BoundRowSlot(p.Name, BoundRowSlotKind.Parameter, null, p.Type.Type))
             .ToImmutableArray();
 
         var bindings = block.Bindings
@@ -319,10 +319,9 @@ internal static class TransitionClaimFunctions
                 {
                     if (entry.Parameters.FirstOrDefault(p => string.Equals(p.Name, b.Name, StringComparison.Ordinal)) is { } param)
                     {
-                        boundType = param.Type.Type ?? (param.Type.Synthesized ? null : analysis.BindType(param.Type.Written)) ?? b.Type;
-                        declared = param.Type.Synthesized
-                            ? (boundType is not null ? ScopeType.Of(boundType) : b.Declared)
-                            : ScopeType.Of(param.Type.Written);
+                        boundType = param.Type.Type ?? param.Type.Bind(analysis) ?? b.Type;
+                        declared = param.Type.AsScopeType
+                            ?? (boundType is not null ? ScopeType.Of(boundType) : b.Declared);
                     }
                     else if (string.Equals(b.Name, TransitionClaims.StateBinding, StringComparison.Ordinal))
                     {
@@ -504,11 +503,9 @@ internal static class TransitionClaimFunctions
     {
         var analysis = hir.Analysis;
         var unwrapped = HirBinder.Unwrap(value);
-        var slotUnion = slot.Synthesized
-            ? slot.Type is { } sb ? analysis.BaseTypeName(sb) : slot.Head
-            : analysis.BaseTypeName(slot.Written);
+        var slotUnion = slot.BaseTypeName(analysis);
         var unionType = slot.Type
-            ?? (slot.Synthesized ? null : analysis.BindType(slot.Written))
+            ?? slot.Bind(analysis)
             ?? analysis.BindTypeNamed(slotUnion, value.Location);
         if (unwrapped is BoundCall or BoundRecord or BoundMap
             && analysis.EffectiveVariantsOf(slotUnion) is { } payloadVariants

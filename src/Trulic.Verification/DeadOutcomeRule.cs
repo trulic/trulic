@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
@@ -191,28 +192,34 @@ public static class DeadOutcomeRule
         ArgumentNullException.ThrowIfNull(owner);
         var unbound = new UnboundHir(null);
         if (owner.Function is { } function)
-            return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(unbound.Function(function)));
+        {
+            var bound = UnboundFunction(unbound, function);
+            return LogicHasher.Combine(LogicHasher.HirStructureHash(bound), EvidenceLocationFingerprint.Of(bound));
+        }
         var hash = LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(owner.Name));
         hash = LogicHasher.Combine(hash, (ulong)owner.Visibility);
         hash = LogicHasher.Combine(hash, (ulong)owner.Location.Line);
         hash = LogicHasher.Combine(hash, (ulong)owner.Location.Column);
         foreach (var input in owner.Inputs)
         {
+            var type = unbound.TypeRef(input.Type);
             hash = LogicHasher.Combine(hash, LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(input.Name)));
-            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(input.Type));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(unbound.TypeRef(input.Type)));
+            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(type));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(type));
             hash = LogicHasher.Combine(hash, (ulong)input.Location.Line);
             hash = LogicHasher.Combine(hash, (ulong)input.Location.Column);
         }
         foreach (var check in owner.Checks)
         {
-            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(check));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(unbound.Check(check)));
+            var boundCheck = unbound.Check(check);
+            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(boundCheck));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(boundCheck));
         }
         foreach (var verify in owner.VerifyBlocks)
         {
-            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(verify));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(unbound.Verify(verify)));
+            var boundVerify = UnboundVerify(unbound, verify);
+            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(boundVerify));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(boundVerify));
         }
         return hash;
     }
@@ -220,7 +227,7 @@ public static class DeadOutcomeRule
     internal static ulong Fingerprint(BoundFunctionDecl function)
     {
         if (!function.Synthesized)
-            return LogicHasher.Combine(LogicHasher.NodeHash(function.Written), EvidenceLocationFingerprint.Of(function));
+            return LogicHasher.Combine(LogicHasher.HirStructureHash(function), EvidenceLocationFingerprint.Of(function));
         var hash = LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(function.Name));
         hash = LogicHasher.Combine(hash, (ulong)function.Visibility);
         hash = LogicHasher.Combine(hash, (ulong)function.Location.Line);
@@ -228,22 +235,75 @@ public static class DeadOutcomeRule
         foreach (var parameter in function.Parameters)
         {
             hash = LogicHasher.Combine(hash, LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(parameter.Name)));
-            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(parameter.Type.Syntax));
+            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(parameter.Type));
             hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(parameter.Type));
             hash = LogicHasher.Combine(hash, (ulong)parameter.Location.Line);
             hash = LogicHasher.Combine(hash, (ulong)parameter.Location.Column);
         }
         foreach (var check in function.Checks)
         {
-            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(check.Syntax));
+            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(check));
             hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(check));
         }
         foreach (var verify in function.Verify)
         {
-            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(verify.Syntax));
+            hash = LogicHasher.Combine(hash, LogicHasher.HirStructureHash(verify));
             hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(verify));
         }
         return hash;
+    }
+
+    private static ImmutableArray<BoundTag> UnboundTags(UnboundHir unbound, IReadOnlyList<TagApplication> tags) =>
+        tags.Count == 0
+            ? ImmutableArray<BoundTag>.Empty
+            : [.. tags.Select(tag => new BoundTag(tag, tag.Name,
+                [.. tag.Args.Select(arg => (BoundFieldInit)HirBinder.Unwrap(unbound.Expression(arg)))]))];
+
+    private static ImmutableArray<BoundVerifyRow> WithRowTags(
+        UnboundHir unbound, ImmutableArray<BoundVerifyRow> rows, IReadOnlyList<VerifyAssertion> assertions) =>
+        [.. rows.Select((row, index) =>
+        {
+            var tagged = assertions[index].Expected.TaggedWith;
+            return tagged is null
+                ? row
+                : row with { Expectation = row.Expectation with { TaggedWith = UnboundTags(unbound, tagged) } };
+        })];
+
+    private static BoundVerify UnboundVerify(UnboundHir unbound, VerifyBlock block)
+    {
+        var bound = unbound.Verify(block);
+        return block.Assertions.Any(row => row.Expected.TaggedWith is not null)
+            ? bound with { Rows = WithRowTags(unbound, bound.Rows, block.Assertions) }
+            : bound;
+    }
+
+    private static BoundForall UnboundForall(UnboundHir unbound, ForallBlock block)
+    {
+        var bound = unbound.Forall(block);
+        return block.Assertions.Any(row => row.Expected.TaggedWith is not null)
+            ? bound with { Rows = WithRowTags(unbound, bound.Rows, block.Assertions) }
+            : bound;
+    }
+
+    private static BoundFunctionDecl UnboundFunction(UnboundHir unbound, FunctionDecl function)
+    {
+        var bound = unbound.Function(function);
+        var hasParamTags = function.Params.Any(p => p.Tags.Count > 0);
+        var hasReturnTags = function.ReturnTags.Count > 0;
+        var hasTaggedVerify = function.VerifyBlocks.Any(b => b.Assertions.Any(r => r.Expected.TaggedWith is not null));
+        var hasTaggedForall = function.ForallBlocks.Any(b => b.Assertions.Any(r => r.Expected.TaggedWith is not null));
+        if (!hasParamTags && !hasReturnTags && !hasTaggedVerify && !hasTaggedForall)
+            return bound;
+        return bound with
+        {
+            Parameters = hasParamTags
+                ? [.. bound.Parameters.Select((p, i) =>
+                    function.Params[i].Tags.Count == 0 ? p : p with { Tags = UnboundTags(unbound, function.Params[i].Tags) })]
+                : bound.Parameters,
+            ReturnTags = hasReturnTags ? UnboundTags(unbound, function.ReturnTags) : bound.ReturnTags,
+            Verify = hasTaggedVerify ? [.. function.VerifyBlocks.Select(b => UnboundVerify(unbound, b))] : bound.Verify,
+            Forall = hasTaggedForall ? [.. function.ForallBlocks.Select(b => UnboundForall(unbound, b))] : bound.Forall,
+        };
     }
 
     private static bool Exits(BoundExpr block, BoundDecisionSites emitted, BoundModule hir) =>

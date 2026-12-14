@@ -76,7 +76,7 @@ public static class UndefinedReferenceAnalyzer
         {
             var scope = Scope(root.ScopeNames);
             if (root.PredicateSubject is not null)
-                scope.UnionWith(SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
+                scope.UnionWith(root.PredicateSubject.PredicateFieldTypes(analysis).Keys);
             Walk(root.Node, scope, context);
         }
         context.PreciseValueScope = false;
@@ -94,7 +94,7 @@ public static class UndefinedReferenceAnalyzer
                 {
                     var scope = Scope(root.ScopeNames);
                     if (root.PredicateSubject is not null)
-                        scope.UnionWith(SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
+                        scope.UnionWith(root.PredicateSubject.PredicateFieldTypes(analysis).Keys);
                     Walk(root.Node, scope, context);
                 }
             }
@@ -141,7 +141,7 @@ public static class UndefinedReferenceAnalyzer
     private readonly record struct ValueRoot(
         BoundNode Node,
         IEnumerable<string> ScopeNames,
-        TypeRef? PredicateSubject = null);
+        BoundTypeRef? PredicateSubject = null);
 
     private readonly record struct EvaluatedRoot(
         BoundNode Node,
@@ -472,7 +472,7 @@ public static class UndefinedReferenceAnalyzer
             switch (decl)
             {
                 case BoundTypeAliasDecl alias:
-                    var aliasSubject = TypeRef.Simple(alias.Name, alias.Location);
+                    var aliasSubject = new BoundTypeRef(TypeRef.Simple(alias.Name, alias.Location), null);
                     foreach (var verify in alias.Verify)
                         foreach (var root in RowValueRoots(
                             verify.Rows, [], transitionRows: false, wholeRecord: false,
@@ -481,7 +481,7 @@ public static class UndefinedReferenceAnalyzer
                     break;
 
                 case BoundFunctionDecl fn:
-                    var successSubject = ExternContracts.GetSuccessType(fn.Written);
+                    var successSubject = fn.SuccessType;
                     foreach (var verify in fn.Verify)
                         foreach (var root in RowValueRoots(
                             verify.Rows, [], transitionRows: false, wholeRecord: false,
@@ -495,7 +495,7 @@ public static class UndefinedReferenceAnalyzer
                 case BoundRecordDecl record:
                     if (record.Transitions is { } recordTransitions)
                     {
-                        var recordSubject = TypeRef.Simple(record.Name, record.Location);
+                        var recordSubject = new BoundTypeRef(TypeRef.Simple(record.Name, record.Location), null);
                         foreach (var verify in recordTransitions.Verify)
                             foreach (var root in RowValueRoots(
                                 verify.Rows, [], transitionRows: true, wholeRecord: recordTransitions.WholeRecord,
@@ -515,7 +515,7 @@ public static class UndefinedReferenceAnalyzer
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions } union:
-                    var unionSubject = TypeRef.Simple(union.Name, union.Location);
+                    var unionSubject = new BoundTypeRef(TypeRef.Simple(union.Name, union.Location), null);
                     foreach (var verify in unionTransitions.Verify)
                         foreach (var root in RowValueRoots(
                             verify.Rows, [], transitionRows: true, wholeRecord: unionTransitions.WholeRecord,
@@ -535,7 +535,7 @@ public static class UndefinedReferenceAnalyzer
         var names = block.Bindings.Select(b => b.Name).ToList();
         if (block.Where is { } where)
             yield return new ValueRoot(where, names);
-        var subject = ExternContracts.GetSuccessType(owner.Written);
+        var subject = owner.SuccessType;
         foreach (var root in RowValueRoots(
             block.Rows, names, transitionRows: false, wholeRecord: false,
             includeTags: true, predicateSubject: subject))
@@ -548,16 +548,15 @@ public static class UndefinedReferenceAnalyzer
         {
             var (transitions, host) = decl switch
             {
-                BoundRecordDecl record => (record.Transitions, TypeRef.Simple(record.Name, record.Location)),
-                BoundUnionDecl union => (union.Transitions, TypeRef.Simple(union.Name, union.Location)),
+                BoundRecordDecl record => (record.Transitions, new BoundTypeRef(TypeRef.Simple(record.Name, record.Location), null)),
+                BoundUnionDecl union => (union.Transitions, new BoundTypeRef(TypeRef.Simple(union.Name, union.Location), null)),
                 _ => (null, null),
             };
             if (transitions is null || host is null)
                 continue;
             foreach (var block in transitions.Forall)
             {
-                var (scope, _) = TransitionClaims.Scope((ForallBlock)block.Syntax, transitions.Folded, host);
-                var names = scope.Keys.ToList();
+                var names = block.Bindings.Select(b => b.Name).ToList();
                 if (block.Where is { } where)
                     yield return new ValueRoot(where, names);
                 foreach (var root in RowValueRoots(
@@ -574,7 +573,7 @@ public static class UndefinedReferenceAnalyzer
         bool transitionRows,
         bool wholeRecord,
         bool includeTags,
-        TypeRef? predicateSubject)
+        BoundTypeRef? predicateSubject)
     {
         foreach (var row in rows)
         {
@@ -1337,12 +1336,10 @@ public static class UndefinedReferenceAnalyzer
         BoundTransitionEntry entry, BoundTransitionArrow arrow, HashSet<string> scope, Context context)
     {
         var arrowScope = scope;
-        if (entry.Syntax is TransitionEntry writtenEntry
-            && arrow.Syntax is TransitionArrow writtenArrow
-            && TransitionPatterns.BindersAt(writtenEntry, writtenArrow) is { Count: > 0 } binders)
+        if (TransitionPatterns.BindersAt(entry, arrow) is { Count: > 0 } binders)
         {
             arrowScope = Scope(scope);
-            arrowScope.UnionWith(binders.Select(binder => binder.Name));
+            arrowScope.UnionWith(binders);
         }
         if (arrow.Guard is { } guard)
             Walk(guard, Scope(arrowScope), context);

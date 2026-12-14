@@ -67,7 +67,7 @@ internal static class SurfaceRulesAnalyzer
             {
                 foreach (var binding in block.Bindings)
                 {
-                    if (binding.Written.Type is null && !paramNames.Contains(binding.Name) && binding.Type is null && !binding.UsedAtTwoTypes)
+                    if (binding.WrittenType is null && !paramNames.Contains(binding.Name) && binding.Type is null && !binding.UsedAtTwoTypes)
                         diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.ForallBindingUnresolved,
                             $"Binding '{binding.Name}' in forall claim '{block.Name}' does not name a parameter of '{fn.Name}', "
@@ -658,7 +658,7 @@ internal static class SurfaceRulesAnalyzer
         {
             if (SymbolTable.IsBuiltInTypeName(alias.Name, includeErrorTypes: true)
                 || !analysis.AliasesByName.TryGetValue(alias.Name, out var boundAlias)
-                || !ReferenceEquals(boundAlias, alias.Written)
+                || !ReferenceEquals(boundAlias, alias.Syntax)
                 || analysis.AliasCycleThrough(alias.Written) is not null)
                 continue;
             var head = analysis.BindType(TypeRef.Simple(alias.Name, alias.Location));
@@ -806,7 +806,7 @@ internal static class SurfaceRulesAnalyzer
             edges.Clear();
             for (var i = 0; i < declarations.Count; i++)
                 foreach (var m in MembersOf(declarations[i].Module, declarations[i].Declaration))
-                    if ((m.Type.Type ?? analysis.BindTypeIn(m.Type.Written, m.Module)) is { } type) WalkType(type, m);
+                    if ((m.Type.Type ?? m.Type.BindIn(analysis, m.Module)) is { } type) WalkType(type, m);
         } while (written.Count != prevWritten);
 
         var graph = new Dictionary<BoundTypeIdentity.TypeParameter, List<BoundTypeIdentity.TypeParameter>>();
@@ -1056,29 +1056,32 @@ internal static class SurfaceRulesAnalyzer
         foreach (var item in patternLists.SelectMany(items => items))
         {
             var written = (VerifyPatternItem)item.Syntax;
-            var (path, start, spans) = item switch
+            var (path, start, spanAt) = item switch
             {
-                { Field: { } field } => ((IReadOnlyList<string>?)field.Path, field.Location, ((FieldAssignment)field.Syntax).PartSpans),
-                { BoundPath: { } chain } => ((IReadOnlyList<string>?)chain, item.Location, written.BoundPathSpans),
-                _ => ((IReadOnlyList<string>?)null, item.Location, (IReadOnlyList<NameSpan>?)null),
+                { Field: { } field } => ((IReadOnlyList<string>?)field.Path, field.Location, (Func<int, NameSpan?>?)field.WrittenPartSpan),
+                { BoundPath: { } chain } => ((IReadOnlyList<string>?)chain, item.Location,
+                    written.BoundPathSpans is { } boundSpans
+                        ? (Func<int, NameSpan?>?)(i => (uint)i < (uint)boundSpans.Count ? boundSpans[i] : null)
+                        : null),
+                _ => ((IReadOnlyList<string>?)null, item.Location, (Func<int, NameSpan?>?)null),
             };
             if (path is not null)
             {
-                foreach (var d in OldSpellingsIn(path, start, 0, spans)) yield return d;
+                foreach (var d in OldSpellingsIn(path, start, 0, spanAt)) yield return d;
                 continue;
             }
             if (!written.ColonBound || item.Predicate is null) continue;
             var reported = new HashSet<string>(StringComparer.Ordinal);
             var reportedAt = new HashSet<SourceLocation>();
-            foreach (var (entry, at, parent, entrySpans) in NestedEntries(item.Predicate))
+            foreach (var (entry, at, parent, spanSource) in NestedEntries(item.Predicate))
             {
-                if (entrySpans is null)
+                if (spanSource is null)
                 {
                     if (reported.Add(string.Join(".", entry)))
                         foreach (var d in OldSpellingsIn(entry, at, parent, null)) yield return d;
                     continue;
                 }
-                foreach (var d in OldSpellingsIn(entry, at, 0, entrySpans))
+                foreach (var d in OldSpellingsIn(entry, at, 0, spanSource.WrittenPartSpan))
                     if (reportedAt.Add(d.Location)) yield return d;
             }
         }
@@ -1118,25 +1121,27 @@ internal static class SurfaceRulesAnalyzer
             HirBinder.Unwrap(p) is BoundBinary c && ComparisonPatterns.IsChainOperator(c.Operator)
                 ? $"{ConditionText(c.Left)} {c.Operator} {ConditionText(c.Right)}"
                 : ComparisonText(p);
-        static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, SourceLocation start, int written, IReadOnlyList<NameSpan>? spans)
+        static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, SourceLocation start, int written, Func<int, NameSpan?>? spanAt)
         {
             for (var i = written; i < path.Count; i++)
             {
                 if (MemberSpellings.CurrentOf(path[i]) is null) continue;
                 yield return MemberSpellings.OldSpelling(path[i],
-                    spans is { } segs && i < segs.Count ? segs[i].Start
+                    spanAt?.Invoke(i) is { } span ? span.Start
                         : new SourceLocation(start.Line, start.Column + path.Skip(written).Take(i - written).Sum(s => s.Length + 1)));
             }
         }
-        static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent, IReadOnlyList<NameSpan>? Spans)> NestedEntries(BoundExpr pred) =>
+        static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent, BoundExpr? SpanSource)> NestedEntries(BoundExpr pred) =>
             HirBinder.Unwrap(pred) switch
             {
                 BoundBinary c when ComparisonPatterns.IsChainOperator(c.Operator) =>
                     NestedEntries(c.Left).Concat(NestedEntries(c.Right)),
                 BoundBinary { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } cmp
-                    when HirBinder.Unwrap(cmp.Left).Syntax is QualifiedIdentifierExpr { End: null } path
-                    && path.Location == cmp.Location =>
-                    [(path.Parts, path.Location, path.Parts.Count - 1, path.PartSpans)],
+                    when HirBinder.Unwrap(cmp.Left) is var left
+                    && left.WrittenPath is { } parts
+                    && left.End is null
+                    && left.Location == cmp.Location =>
+                    [(parts, left.Location, parts.Count - 1, left.WrittenPartSpan(0) is not null ? left : null)],
                 _ => [],
             };
     }
@@ -1146,36 +1151,38 @@ internal static class SurfaceRulesAnalyzer
         foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
         {
             foreach (var row in fn.Verify.SelectMany(b => b.Rows).Concat(fn.Forall.SelectMany(b => b.Rows)))
-                foreach (var d in AnalyzeVerifyRow(fn.Written, row)) yield return d;
+                foreach (var d in AnalyzeVerifyRow(fn, row)) yield return d;
         }
         foreach (var t in module.Declarations.Select(d => d switch
             { BoundRecordDecl record => record.Transitions, BoundUnionDecl union => union.Transitions, _ => null })
             .OfType<BoundTransitions>())
         {
             foreach (var row in t.Verify.SelectMany(b => b.Rows).Concat(t.Forall.SelectMany(b => b.Rows)))
-                foreach (var named in row.Written.TransitionHead()?.Arguments.OfType<FieldAssignment>() ?? [])
-                    if (named.Path is [var label] && !t.CapabilitiesInForce.Contains(label, StringComparer.Ordinal)
-                        && t.CapabilitiesInForce.FirstOrDefault(c => string.Equals(c, label, StringComparison.OrdinalIgnoreCase)) is { } cap)
-                        yield return CapabilityCaseMismatch(label, cap, named.Location);
+                if (row.CalledTransition is not null && row.Inputs.Length > 0
+                    && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall headCall)
+                    foreach (var arg in headCall.Arguments)
+                        if (HirBinder.Unwrap(arg) is BoundFieldInit { Path: [var label] } named
+                            && !t.CapabilitiesInForce.Contains(label, StringComparer.Ordinal)
+                            && t.CapabilitiesInForce.FirstOrDefault(c => string.Equals(c, label, StringComparison.OrdinalIgnoreCase)) is { } cap)
+                            yield return CapabilityCaseMismatch(label, cap, named.Location);
         }
 
-        static IEnumerable<Diagnostic> AnalyzeVerifyRow(FunctionDecl fn, BoundVerifyRow bound)
+        static IEnumerable<Diagnostic> AnalyzeVerifyRow(BoundFunctionDecl fn, BoundVerifyRow bound)
         {
-            var row = bound.Written;
             var filledParams = new HashSet<int>();
             var filledCaps = new HashSet<string>(StringComparer.Ordinal);
             var labelled = false;
             var positional = 0;
-            var positionalParams = new List<(int Parameter, AstNode Input)>();
+            var positionalParams = new List<(int Parameter, BoundRowInput Input)>();
 
-            foreach (var input in row.Inputs)
+            foreach (var input in bound.Inputs)
             {
-                if (input is FieldAssignment { Path: [var label] } named)
+                if (HirBinder.Unwrap(input.Value) is BoundFieldInit { Path: [var label] } named)
                 {
                     labelled = true;
                     var pIdx = -1;
-                    for (var k = 0; k < fn.Params.Count; k++)
-                        if (string.Equals(fn.Params[k].Name, label, StringComparison.Ordinal)) { pIdx = k; break; }
+                    for (var k = 0; k < fn.Parameters.Length; k++)
+                        if (string.Equals(fn.Parameters[k].Name, label, StringComparison.Ordinal)) { pIdx = k; break; }
                     if (pIdx >= 0)
                     {
                         if (!filledParams.Add(pIdx)) yield return DuplicateRow(label, named.Location, LabelWidth(named, label));
@@ -1201,52 +1208,70 @@ internal static class SurfaceRulesAnalyzer
                         "A positional verify-row input cannot follow a labelled input", DiagnosticSeverity.Error, input.Location)
                     { Label = "label this input", Help = "move positional inputs before labels, or label this input" };
 
-                if (HirTyping.PositionalRowSlot(fn, positional) is not { } slot)
+                var slot = PositionalSlot(fn, positional);
+                if (slot is null)
                     yield return new Diagnostic(DiagnosticCodes.ExtraPositionalRowInput,
                         $"Function '{fn.Name}' has no positional verify-row slot for this input", DiagnosticSeverity.Error, input.Location)
                     { Label = "extra positional row input", Help = "remove this extra input" };
-                else if (slot.Kind == RowSlotKind.Parameter)
+                else if (slot.Value.Kind == RowSlotKind.Parameter)
                 {
-                    if (!filledParams.Add(positional)) yield return DuplicateRow(fn.Params[positional].Name, input.Location, InputWidth(input));
+                    if (!filledParams.Add(positional)) yield return DuplicateRow(fn.Parameters[positional].Name, input.Location, InputWidth(input));
                     positionalParams.Add((positional, input));
                 }
-                else if (slot.Kind == RowSlotKind.Capability && !filledCaps.Add(slot.Name))
-                    yield return DuplicateRow(slot.Name, input.Location, InputWidth(input));
+                else if (slot.Value.Kind == RowSlotKind.Capability && !filledCaps.Add(slot.Value.Name))
+                    yield return DuplicateRow(slot.Value.Name, input.Location, InputWidth(input));
                 positional++;
             }
 
-            for (var i = 0; i < fn.Params.Count; i++)
+            for (var i = 0; i < fn.Parameters.Length; i++)
                 if (!filledParams.Contains(i))
                     yield return new Diagnostic(DiagnosticCodes.MissingRowParameter,
-                        $"Verify row does not supply parameter '{fn.Params[i].Name}' of function '{fn.Name}'", DiagnosticSeverity.Error, row.Location)
-                    { Label = $"missing `{fn.Params[i].Name}`", Help = $"add `{fn.Params[i].Name}: value`" };
+                        $"Verify row does not supply parameter '{fn.Parameters[i].Name}' of function '{fn.Name}'", DiagnosticSeverity.Error, bound.Location)
+                    { Label = $"missing `{fn.Parameters[i].Name}`", Help = $"add `{fn.Parameters[i].Name}: value`" };
 
             for (var i = 0; i < positionalParams.Count; i++)
             {
                 var left = positionalParams[i];
-                if (IsEcho(fn.Params[left.Parameter], left.Input)) continue;
-                var leftFmt = fn.Params[left.Parameter].Type.Format();
+                if (IsEcho(fn.Parameters[left.Parameter], left.Input)) continue;
+                var leftFmt = fn.Parameters[left.Parameter].Type.Spelling;
                 for (var j = i + 1; j < positionalParams.Count; j++)
                 {
                     var right = positionalParams[j];
-                    if (IsEcho(fn.Params[right.Parameter], right.Input)) continue;
-                    if (!string.Equals(leftFmt, fn.Params[right.Parameter].Type.Format(), StringComparison.Ordinal)) continue;
-                    var fp = fn.Params[left.Parameter];
-                    var sp = fn.Params[right.Parameter];
+                    if (IsEcho(fn.Parameters[right.Parameter], right.Input)) continue;
+                    if (!string.Equals(leftFmt, fn.Parameters[right.Parameter].Type.Spelling, StringComparison.Ordinal)) continue;
+                    var fp = fn.Parameters[left.Parameter];
+                    var sp = fn.Parameters[right.Parameter];
+                    var edits = VerifyRowLabelFixPlan.Suffix(bound, left.Input.Location);
+                    var rendered = "(" + string.Join(", ", bound.Inputs.Select(item =>
+                    {
+                        var text = HirBinder.Unwrap(item.Value).Spelling;
+                        var edit = edits.FirstOrDefault(candidate => ReferenceEquals(candidate.Input, item.Syntax));
+                        return edit is null ? text : $"{edit.Label}: {text}";
+                    })) + ")";
                     yield return new Diagnostic(DiagnosticCodes.SameTypedRowInputsShouldBeLabelled,
                         $"Parameters '{fp.Name}' and '{sp.Name}' have declared type '{leftFmt}' and are passed positionally; name them",
                         DiagnosticSeverity.Warning, left.Input.Location)
-                    { Label = "name this input and the suffix", Help = "write " + VerifyRowLabelFixPlan.Render(row, left.Input, input => bound.SlotOf(input)?.Name), Found = fp.Name };
+                    { Label = "name this input and the suffix", Help = "write " + rendered, Found = fp.Name };
                     yield break;
                 }
             }
         }
 
-        static bool IsEcho(ParamDecl p, AstNode input) => input is IdentifierExpr id && string.Equals(id.Name, p.Name, StringComparison.Ordinal);
+        static (string Name, RowSlotKind Kind)? PositionalSlot(BoundFunctionDecl fn, int position)
+        {
+            if (position < fn.Parameters.Length)
+                return (fn.Parameters[position].Name, RowSlotKind.Parameter);
+            var offset = position - fn.Parameters.Length;
+            return offset >= 0 && offset < fn.Capabilities.Length
+                ? (fn.Capabilities[offset], RowSlotKind.Capability)
+                : null;
+        }
+        static bool IsEcho(BoundParameter p, BoundRowInput input) =>
+            HirBinder.Unwrap(input.Value).WrittenName is { } name && string.Equals(name, p.Name, StringComparison.Ordinal);
         static Diagnostic DuplicateRow(string name, SourceLocation loc, int len) =>
             new(DiagnosticCodes.DuplicateRowInput, $"Verify row supplies '{name}' more than once", DiagnosticSeverity.Error, loc) { Length = len, Label = "duplicate row input" };
-        static int LabelWidth(FieldAssignment n, string l) => n.PartSpans is [{ } s] && s.End.Line == s.Start.Line ? s.End.Column - s.Start.Column : l.Length;
-        static int InputWidth(AstNode input) => input.End is { } e && e.Line == input.Location.Line ? e.Column - input.Location.Column : 1;
+        static int LabelWidth(BoundFieldInit n, string l) => n.WrittenPartSpan(0) is { } s && s.End.Line == s.Start.Line ? s.End.Column - s.Start.Column : l.Length;
+        static int InputWidth(BoundNode input) => input.End is { } e && e.Line == input.Location.Line ? e.Column - input.Location.Column : 1;
         static Diagnostic CapabilityCaseMismatch(string label, string cap, SourceLocation loc) => new(
             DiagnosticCodes.CapabilityLabelCaseMismatch, $"Capability label '{label}' does not match the declared spelling '{cap}'", DiagnosticSeverity.Error, loc)
         { Length = label.Length, Label = $"write `{cap}`", Help = $"replace `{label}` with `{cap}`", Expected = [cap], Found = label };

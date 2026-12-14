@@ -40,8 +40,8 @@ internal static class RejectionCompletenessGenerator
                 if (entry is { Member: null, Group: { IsError: true, IsAliasRejection: false } whole }
                     && DeclaredVariants(whole, hir) is { } variants)
                 {
-                    var at = whole.DeclaringModule == hir.Name ? null : entry.Written.Location;
-                    CollectFunction(sourceFile, fn, whole, entry.Written.Name, variants, at, constructions, hir, conversions, family);
+                    var at = whole.DeclaringModule == hir.Name ? null : entry.Location;
+                    CollectFunction(sourceFile, fn, whole, entry.Spelling, variants, at, constructions, hir, conversions, family);
                 }
             }
 
@@ -87,14 +87,14 @@ internal static class RejectionCompletenessGenerator
                 skippedRoots.Add(clause.Rejects);
                 continue;
             }
-            foreach (var kind in RejectionHeads.ValueKinds(clause.Rejects.Syntax, hir.Analysis))
+            foreach (var kind in RejectionHeads.ValueKinds(clause.Rejects, hir.Analysis))
                 constructed.Add(kind.Identity);
             CollectConstructions(clause.Rejects, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
         }
         if (fn.Body is not null)
         {
             foreach (var reject in HirWalk.DescendantsAndSelf(fn.Body).OfType<BoundReject>())
-                foreach (var kind in RejectionHeads.ValueKinds(reject.Error.Syntax, hir.Analysis))
+                foreach (var kind in RejectionHeads.ValueKinds(reject.Error, hir.Analysis))
                     constructed.Add(kind.Identity);
             CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
         }
@@ -110,7 +110,9 @@ internal static class RejectionCompletenessGenerator
         var target = $"{hir.Name}.{fn.Name}";
         foreach (var variant in variants)
         {
-            var kind = new RejectionKind(error, variant.Written);
+            if (error.Variant(variant.Name) is not { } unionVariant)
+                continue;
+            var kind = new RejectionKind(error, unionVariant);
             var spelled = $"{written}.{variant.Name}";
             if (hostOnly.Any(entry => entry.SameAs(kind)))
                 continue;

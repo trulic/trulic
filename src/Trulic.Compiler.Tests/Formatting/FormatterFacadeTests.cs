@@ -6,16 +6,11 @@ namespace Trulic.Compiler.Tests.Formatting;
 
 /// <summary>
 /// The formatter's public surface at the edges the snapshot corpus cannot
-/// reach: the failure results, the argument guards, and the fragments of a
-/// SYNTHESIZED node (#440). A caller can spell any <see cref="AstNode"/> it
-/// builds with <see cref="AstFragmentText"/> — the <c>if</c>-reject rewrite
-/// (#209) hands over an extracted condition — so its fallback arms are
-/// reachable behaviour, and what the fragment entries print for them is
-/// pinned here rather than assumed.
+/// reach: the failure results, the argument guards, and fragment formatting
+/// across literal spellings and verify pattern items (#440).
 /// </summary>
 public class FormatterFacadeTests
 {
-    private static readonly SourceLocation Origin = new(1, 1);
 
     [Fact]
     public void LexError_ReturnsNoOutput_WithTheLexerDiagnostic()
@@ -73,72 +68,46 @@ public class FormatterFacadeTests
         Assert.Empty(result.Diagnostics);
     }
 
-    // ---- Synthesized nodes ---------------------------------------------------
-
-    /// <summary>
-    /// <c>None</c> reaches the AST as a <see cref="NoneExpr"/> when parsed, so
-    /// the literal spelling is only produced by a caller that builds the node.
-    /// It still has to render as source rather than as a raw value.
-    /// </summary>
-    [Fact]
-    public void SynthesizedNoneLiteral_RendersAsTheNoneKeyword()
-    {
-        var literal = new LiteralExpr(LiteralKind.None, "whatever the raw value says", Origin);
-
-        Assert.Equal("None", Formatter.FormatExpression(AstFragmentText.Expression(literal)), StringComparer.Ordinal);
-    }
+    // ---- Literal and verify-row fragments ------------------------------------
 
     [Theory]
-    [InlineData(LiteralKind.String, "a \"quoted\" \\ value", "\"a \\\"quoted\\\" \\\\ value\"")]
-    [InlineData(LiteralKind.Integer, "42", "42")]
-    [InlineData(LiteralKind.Decimal, "3.14", "3.14")]
-    [InlineData(LiteralKind.Boolean, "true", "true")]
-    [InlineData(LiteralKind.HexByte, "0x48", "0x48")]
-    public void EveryLiteralKind_RendersItsSourceSpelling(LiteralKind kind, string raw, string expected)
+    [InlineData("None", "None")]
+    [InlineData("\"a \\\"quoted\\\" \\\\ value\"", "\"a \\\"quoted\\\" \\\\ value\"")]
+    [InlineData("42", "42")]
+    [InlineData("3.14", "3.14")]
+    [InlineData("true", "true")]
+    [InlineData("0x48", "0x48")]
+    public void EveryLiteralKind_RendersItsSourceSpelling(string source, string expected)
     {
-        Assert.Equal(expected, Formatter.FormatExpression(AstFragmentText.Expression(new LiteralExpr(kind, raw, Origin))), StringComparer.Ordinal);
+        Assert.Equal(expected, Formatter.FormatExpression(source), StringComparer.Ordinal);
+
+        var moduleSource = $"module M\n\npure F(): Integer {{\n  return {source};\n}}\n";
+        var (_, _, tree) = TrulicParser.TryParseWithTree(moduleSource);
+        var fn = Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!.Declarations
+            .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single();
+        var expr = ((Trulic.Compiler.Syntax.Views.ReturnStatementSyntax)fn.Body!.Statements[0]).Value!;
+
+        Assert.Equal(expected, Formatter.FormatExpressionNode(expr.Node), StringComparer.Ordinal);
     }
 
     /// <summary>
-    /// A node kind <see cref="AstFragmentText"/> has no expression case for
-    /// spells as a comment marker naming it. That is deliberately NOT an
-    /// expression, so the fragment entry gives the text back as it is: a
-    /// caller that hands over an unformattable node gets something a reader
-    /// can see.
+    /// In an <c>is { … }</c> expectation, a bare identifier is a predicate
+    /// while <c>Field: value</c> is a field equality: both format cleanly and
+    /// stay distinct when parsed back.
     /// </summary>
     [Fact]
-    public void UnsupportedExpressionNode_RendersAsANamedMarker()
+    public void VerifyPatternItem_BarePredicateAndFieldEquality_FormatAndParseDistinctly()
     {
-        var block = new Block(Array.Empty<AstNode>(), null, Origin);
+        Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow("(1) is { opaque }", VerifyRowOwner.Function), StringComparer.Ordinal);
+        Assert.Equal("(1) is { Total: opaque }", Formatter.FormatVerifyRow("(1) is { Total: opaque }", VerifyRowOwner.Function), StringComparer.Ordinal);
 
-        Assert.Equal("/* unsupported expr: Block */", Formatter.FormatExpression(AstFragmentText.Expression(block)), StringComparer.Ordinal);
-    }
+        var bareSource = "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { opaque }\n  }\n{ return 1; }\n";
+        var (_, _, bareTree) = TrulicParser.TryParseWithTree(bareSource);
+        var bareRow = Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(bareTree)!.Declarations
+            .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single()
+            .VerifyBlocks.Single().Assertions.Single();
+        Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRowNode(bareRow.Node, VerifyRowOwner.Function), StringComparer.Ordinal);
 
-    /// <summary>
-    /// A colon-bound item whose predicate is not a comparison cannot be
-    /// factored, and the parser never builds one. The spelling declines to the
-    /// BARE form, which keeps the predicate a predicate: the colon form would
-    /// re-parse as a <c>Field: value</c> equality, moving the expression into
-    /// the <c>Field</c> slot and leaving <c>Predicate</c> null. Losing the
-    /// colon is a layout change; losing the slot is a different program.
-    /// </summary>
-    [Fact]
-    public void ColonBoundPatternItem_WithANonComparisonPredicate_DeclinesToTheBareForm()
-    {
-        var item = new VerifyPatternItem(null, new IdentifierExpr("opaque", Origin), Origin)
-        {
-            ColonBound = true,
-            BoundPath = new[] { "Total" },
-        };
-        var assertion = new VerifyAssertion(
-            new AstNode[] { new LiteralExpr(LiteralKind.Integer, "1", Origin) },
-            new VerifyExpectation(null, new[] { item }, null, null, null, Origin),
-            Origin);
-        Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(assertion, VerifyRowOwner.Function)), StringComparer.Ordinal);
-
-        // The reason the bare form is the safe decline, measured on real
-        // source: it keeps the expression a predicate, and the colon form does
-        // not — it re-parses as a `Field: value` equality.
         Assert.Null(ItemOf("opaque").Field);
         Assert.Equal("opaque", Assert.IsType<IdentifierExpr>(ItemOf("opaque").Predicate).Name);
 

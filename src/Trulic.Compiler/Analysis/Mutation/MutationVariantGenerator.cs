@@ -611,7 +611,6 @@ internal static class MutationVariantGenerator
     private readonly record struct ResolvedIntrinsic(
         string MemberName,
         BoundExpr ReceiverExpr,
-        AstNode ReceiverSyntaxForHash,
         BoundType ReceiverType,
         ImmutableArray<BoundExpr> Arguments,
         bool Called);
@@ -628,7 +627,7 @@ internal static class MutationVariantGenerator
                 var receiverExpr = HirBinder.Unwrap(ma.Object);
                 var receiverType = call.ReceiverType ?? MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
                 if (receiverType is null) return null;
-                return new ResolvedIntrinsic(ma.Member, receiverExpr, receiverExpr.Syntax, receiverType, call.Arguments, Called: true);
+                return new ResolvedIntrinsic(ma.Member, receiverExpr, receiverType, call.Arguments, Called: true);
             }
             if (call.WrittenCallPath is { Count: >= 2 } parts)
             {
@@ -644,7 +643,7 @@ internal static class MutationVariantGenerator
                     ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
                 if (receiverType is null) return null;
                 var receiverExpr = SynthesizeDottedPrefix(parts, prefixCount, receiverType);
-                return new ResolvedIntrinsic(memberName, receiverExpr, prefixSyntax, receiverType, call.Arguments, Called: true);
+                return new ResolvedIntrinsic(memberName, receiverExpr, receiverType, call.Arguments, Called: true);
             }
             return null;
         }
@@ -654,7 +653,7 @@ internal static class MutationVariantGenerator
             var receiverExpr = HirBinder.Unwrap(access.Object);
             var receiverType = MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
             if (receiverType is null) return null;
-            return new ResolvedIntrinsic(access.Member, receiverExpr, receiverExpr.Syntax, receiverType, ImmutableArray<BoundExpr>.Empty, Called: false);
+            return new ResolvedIntrinsic(access.Member, receiverExpr, receiverType, ImmutableArray<BoundExpr>.Empty, Called: false);
         }
 
         if (node is BoundPath { Parts.Length: >= 2 } path)
@@ -669,7 +668,7 @@ internal static class MutationVariantGenerator
                 ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
             if (receiverType is null) return null;
             var receiverExpr = SynthesizeDottedPrefix(path.Parts, prefixCount, receiverType);
-            return new ResolvedIntrinsic(memberName, receiverExpr, prefixSyntax, receiverType, ImmutableArray<BoundExpr>.Empty, Called: false);
+            return new ResolvedIntrinsic(memberName, receiverExpr, receiverType, ImmutableArray<BoundExpr>.Empty, Called: false);
         }
 
         return null;
@@ -817,8 +816,8 @@ internal static class MutationVariantGenerator
         {
             var divisor = HirBinder.Unwrap(remainderCall.Arguments[0]);
             if (!string.Equals(
-                    LogicHasher.NormalForm(resolved.ReceiverSyntaxForHash),
-                    LogicHasher.NormalForm(divisor.Syntax),
+                    LogicHasher.HirStructureFormOf(resolved.ReceiverExpr),
+                    LogicHasher.HirStructureFormOf(divisor),
                     StringComparison.Ordinal))
             {
                 var transposed = remainderCall with
@@ -1212,7 +1211,7 @@ internal static class MutationVariantGenerator
             if (!TypeRef.StructurallyEquals(callee.Parameters[i].Type.Written, callee.Parameters[i + 1].Type.Written))
                 continue;
             if (string.Equals(
-                    LogicHasher.NormalForm(written[i].Syntax), LogicHasher.NormalForm(written[i + 1].Syntax),
+                    LogicHasher.HirStructureFormOf(written[i]), LogicHasher.HirStructureFormOf(written[i + 1]),
                     StringComparison.Ordinal))
                 continue;
             if (callee.Body is not null
@@ -1322,61 +1321,34 @@ internal static class MutationVariantGenerator
 
     private static bool ReadsSymmetrically(List<BoundNode> logic, string first, string second)
     {
-        var reads = new List<BoundParameterReference>();
-        var commutedBinaries = new Dictionary<AstNode, BoundBinary>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        var commutedEquals = new Dictionary<AstNode, (BoundExpr Receiver, BoundExpr Other)>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-
-        foreach (var root in logic)
+        string Form(bool swap) => string.Join("|", logic.Select(node => LogicHasher.HirStructureFormOf(node, (child, form) =>
         {
-            foreach (var node in HirWalk.DescendantsAndSelf(root))
-            {
-                if (node is BoundParameterReference read && !read.Synthesized
-                    && (string.Equals(read.Name, first, StringComparison.Ordinal)
-                        || string.Equals(read.Name, second, StringComparison.Ordinal)))
-                {
-                    reads.Add(read);
-                }
-                else if (node is BoundBinary binary && !binary.Synthesized && Commutes(binary))
-                {
-                    commutedBinaries[binary.Syntax] = binary;
-                }
-                else if (node is BoundCall { Arguments.Length: 1 } call
-                         && !call.Synthesized
-                         && call.DottedTarget is null
-                         && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "equalsIgnoringCase" } member
-                         && CallsNothing(member.Object) && CallsNothing(call.Arguments[0]))
-                {
-                    commutedEquals[call.Syntax] = (HirBinder.Unwrap(member.Object), HirBinder.Unwrap(call.Arguments[0]));
-                }
-            }
-        }
-
-        var swappedReads = new Dictionary<AstNode, string>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        foreach (var read in reads)
-            swappedReads[read.Syntax] = read.Name;
-
-        string Form(bool swap) => string.Join("|", logic.Select(node => LogicHasher.NormalForm(node.Syntax, (child, form) =>
-        {
-            if (swappedReads.TryGetValue(child, out var name))
+            if (child is BoundParameterReference read && !read.Synthesized
+                && (string.Equals(read.Name, first, StringComparison.Ordinal)
+                    || string.Equals(read.Name, second, StringComparison.Ordinal)))
             {
                 var spelled = swap
-                    ? (string.Equals(name, first, StringComparison.Ordinal) ? second : first)
-                    : name;
+                    ? (string.Equals(read.Name, first, StringComparison.Ordinal) ? second : first)
+                    : read.Name;
                 return $"SwappedParam[{spelled}]";
             }
-            if (commutedBinaries.TryGetValue(child, out var binary))
+            if (child is BoundBinary binary && !binary.Synthesized && Commutes(binary))
             {
-                var leftForm = form(HirBinder.Unwrap(binary.Left).Syntax);
-                var rightForm = form(HirBinder.Unwrap(binary.Right).Syntax);
+                var leftForm = form(HirBinder.Unwrap(binary.Left));
+                var rightForm = form(HirBinder.Unwrap(binary.Right));
                 var ordered = string.CompareOrdinal(leftForm, rightForm) <= 0
                     ? $"{leftForm},{rightForm}"
                     : $"{rightForm},{leftForm}";
                 return $"Commuted{binary.Operator}[{ordered}]";
             }
-            if (commutedEquals.TryGetValue(child, out var pair))
+            if (child is BoundCall { Arguments.Length: 1 } call
+                && !call.Synthesized
+                && call.DottedTarget is null
+                && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "equalsIgnoringCase" } member
+                && CallsNothing(member.Object) && CallsNothing(call.Arguments[0]))
             {
-                var leftForm = form(pair.Receiver.Syntax);
-                var rightForm = form(pair.Other.Syntax);
+                var leftForm = form(HirBinder.Unwrap(member.Object));
+                var rightForm = form(HirBinder.Unwrap(call.Arguments[0]));
                 var ordered = string.CompareOrdinal(leftForm, rightForm) <= 0
                     ? $"{leftForm},{rightForm}"
                     : $"{rightForm},{leftForm}";

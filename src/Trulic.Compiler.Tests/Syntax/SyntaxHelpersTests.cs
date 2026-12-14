@@ -237,11 +237,11 @@ public sealed class SyntaxHelpersTests
         var cstFn = ModuleSyntax.Of(tree)!.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var retExpr = ((ReturnStatementSyntax)cstFn.Body!.Statements[0]).Value!;
 
-        // Unredacted FormatNode matches Formatter.FormatExpression(AstFragmentText.Expression(...))
-        var astExpr = ((ReturnStatement)module!.Declarations.OfType<FunctionDecl>().Single().Body!.Statements[0]).Value;
+        // Unredacted FormatNode matches Formatter.FormatExpression on the written text
         Assert.Equal(
-            Formatter.FormatExpression(AstFragmentText.Expression(astExpr)),
+            Formatter.FormatExpression(retExpr.Node.ToString()),
             Formatter.FormatExpressionNode(retExpr.Node));
+        Assert.Equal("(a + secret) * 2", Formatter.FormatExpressionNode(retExpr.Node));
 
         // Redacting `secret` replaces only that node with DocRedaction.Placeholder
         var secretNode = retExpr.Node.DescendantNodes()
@@ -253,9 +253,9 @@ public sealed class SyntaxHelpersTests
 
         // Verify row formatting matches Formatter.FormatVerifyRow
         var cstRow = cstFn.VerifyBlocks[0].Assertions[0];
-        var astRow = module.Declarations.OfType<FunctionDecl>().Single().VerifyBlocks[0].Assertions[0];
         Assert.Equal(
-            Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(astRow, VerifyRowOwner.Function), VerifyRowOwner.Function),
+            Formatter.FormatVerifyRow(cstRow.Node.ToString(), VerifyRowOwner.Function),
             Formatter.FormatVerifyRowNode(cstRow.Node, VerifyRowOwner.Function));
+        Assert.Equal("(1, 2) == 3", Formatter.FormatVerifyRowNode(cstRow.Node, VerifyRowOwner.Function));
     }
 }

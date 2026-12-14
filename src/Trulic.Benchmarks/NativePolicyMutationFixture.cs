@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
@@ -224,7 +225,7 @@ internal sealed class NativePolicyMutationFixture
         var end = (SourceLocation?)Read("End") ?? throw new InvalidOperationException("A native variant lost its source span.");
         return new NativeMutationIdentity(target, Read("SubjectKind")!.ToString()!, Read("Op")!.ToString()!,
             location.Line, location.Column, end.Line, end.Column, (string)Read("Original")!, (string)Read("Replacement")!,
-            LogicHasher.NodeHash(module), LogicHasher.ComputeTargetHashes([module])[target]);
+            LogicHasher.HirModuleHash(HirBinder.Bind([module])[0]), LogicHasher.ComputeTargetHashes([module])[target]);
     }
 
     private static void AssertVariantModule(ModuleDecl module, ModuleDecl original)

@@ -164,43 +164,6 @@ public static partial class LogicHasher
         }
     }
 
-    /// <summary>The Logic Hash of written syntax, with no typing: see <see cref="SyntaxForm"/>.</summary>
-    public static ulong NodeHash(AstNode node)
-    {
-        if (node is null) throw new ArgumentNullException(nameof(node));
-        return HashText(NormalForm(node));
-    }
-
-    /// <summary>The text <see cref="NodeHash"/> hashes: two nodes with the same logic have the same form.</summary>
-    internal static string NormalForm(AstNode node)
-    {
-        if (node is null) throw new ArgumentNullException(nameof(node));
-        var sb = new StringBuilder(256);
-        new SyntaxForm(sb, specification: false).Node(node);
-        return sb.ToString();
-    }
-
-    /// <summary>The form of <paramref name="node"/>, where <paramref name="intercept"/> writes any node it returns text
-    /// for; it is given the form to write that node's children with.</summary>
-    internal static string NormalForm(AstNode node, Func<AstNode, Func<AstNode, string>, string?> intercept)
-    {
-        if (node is null) throw new ArgumentNullException(nameof(node));
-        if (intercept is null) throw new ArgumentNullException(nameof(intercept));
-        string Form(AstNode child)
-        {
-            var sb = new StringBuilder(256);
-            new SyntaxForm(sb, specification: false, Intercepted).Node(child);
-            return sb.ToString();
-        }
-        bool Intercepted(AstNode child, StringBuilder sb)
-        {
-            if (intercept(child, Form) is not { } text) return false;
-            sb.Append(text);
-            return true;
-        }
-        return Form(node);
-    }
-
     /// <summary>The Logic Hash of the lossless CST <paramref name="node"/>, ignoring trivia, layout, doc comments,
     /// <c>because</c>, <c>rationale</c>, <c>fulfills</c>, and visibility.</summary>
     public static ulong SyntaxNodeHash(SyntaxNode node)

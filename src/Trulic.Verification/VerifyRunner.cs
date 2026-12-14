@@ -525,7 +525,7 @@ public static class VerifyRunner
         if (named.Count != 1 || named[0].Length != 1)
             return $"it fails one of {type}'s checks";
         var check = named[0][0];
-        var rejection = RejectionForms.Spelling(check.Written, type);
+        var rejection = RejectionForms.Spelling(check, type);
         return $"it fails `{AstShape.Format(check.Condition)}`"
             + (rejection is null ? "" : $" ({rejection})");
     }

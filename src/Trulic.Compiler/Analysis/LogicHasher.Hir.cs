@@ -19,6 +19,7 @@ public static partial class LogicHasher
         private readonly ModuleAnalysis? _analysis;
         private readonly Func<BoundNode, StringBuilder, bool>? _intercepted;
         private readonly bool _includeSlotLandings;
+        private readonly bool _structural;
         private HashSet<string>? _references;
 
         internal HirForm(
@@ -26,13 +27,15 @@ public static partial class LogicHasher
             StringBuilder text,
             HashSet<string>? references,
             Func<BoundNode, StringBuilder, bool>? intercepted = null,
-            bool includeSlotLandings = true)
+            bool includeSlotLandings = true,
+            bool structural = false)
         {
             _analysis = analysis;
             _out = new LogicText(text);
             _references = references;
             _intercepted = intercepted;
             _includeSlotLandings = includeSlotLandings;
+            _structural = structural;
         }
 
         /// <summary>Sends the references the form meets from now on to <paramref name="references"/>.</summary>
@@ -91,6 +94,15 @@ public static partial class LogicHasher
                 _out.Absent();
                 return;
             }
+            if (_structural && node is BoundExpr expr)
+            {
+                node = HirBinder.Unwrap(expr);
+                if (node is null)
+                {
+                    _out.Absent();
+                    return;
+                }
+            }
             if (_intercepted is not null && _intercepted(node, _out.Builder))
                 return;
             switch (node)
@@ -110,9 +122,12 @@ public static partial class LogicHasher
                 case BoundTypeRef type:
                     _out.Open("typeref");
                     _out.Text(type.Spelling);
-                    Type(type.Type);
-                    if (_analysis is not null && !type.Synthesized && type.Syntax is TypeRef written)
-                        AddType(_analysis.BindType(written));
+                    if (!_structural)
+                    {
+                        Type(type.Type);
+                        if (_analysis is not null && !type.Synthesized && type.Syntax is TypeRef written)
+                            AddType(_analysis.BindType(written));
+                    }
                     break;
                 case BoundTag tag:
                     _out.Open("tag");
@@ -173,7 +188,7 @@ public static partial class LogicHasher
                 case BoundVerifyRow row:
                     _out.Open("row");
                     Nodes(row.Inputs);
-                    if (_includeSlotLandings)
+                    if (!_structural && _includeSlotLandings)
                     {
                         foreach (var slot in row.Slots)
                             Slot(slot);
@@ -185,8 +200,11 @@ public static partial class LogicHasher
                 case BoundRowInput input:
                     _out.Open("input");
                     Node(input.Value);
-                    if (_includeSlotLandings && input.Slot is { } inputSlot) Slot(inputSlot);
-                    else _out.Absent();
+                    if (!_structural)
+                    {
+                        if (_includeSlotLandings && input.Slot is { } inputSlot) Slot(inputSlot);
+                        else _out.Absent();
+                    }
                     break;
                 case BoundExpectation expectation:
                     _out.Open("expect");
@@ -216,9 +234,16 @@ public static partial class LogicHasher
                 case BoundForallBinding binding:
                     _out.Open("binding");
                     _out.Text(binding.Name);
-                    _out.Text(binding.Declared?.Format());
-                    Type(binding.Type);
-                    _out.Flag(binding.UsedAtTwoTypes);
+                    if (_structural)
+                    {
+                        _out.Text(binding.TypeSpelling);
+                    }
+                    else
+                    {
+                        _out.Text(binding.Declared?.Format());
+                        Type(binding.Type);
+                        _out.Flag(binding.UsedAtTwoTypes);
+                    }
                     break;
                 case BoundTransitions transitions:
                     _out.Open("transitions");
@@ -268,7 +293,8 @@ public static partial class LogicHasher
                     _out.Open("handles");
                     Node(handles.Union);
                     Nodes(handles.Facts);
-                    Type(handles.ChannelType);
+                    if (!_structural)
+                        Type(handles.ChannelType);
                     break;
                 case BoundWhenHandler handler:
                     _out.Open("when");
@@ -409,24 +435,53 @@ public static partial class LogicHasher
                     break;
                 case BoundIt it:
                     _out.Open("it");
-                    Symbol(it.Applied);
+                    if (!_structural) Symbol(it.Applied);
+                    break;
+                case BoundFieldReference { WrittenWithSelf: true } selfField when _structural:
+                    if (selfField.SelfObject is { } selfObj)
+                    {
+                        _out.Open("member");
+                        Node(selfObj);
+                        _out.Text(selfField.Name);
+                    }
+                    else if (selfField.WrittenPath is { } selfParts)
+                    {
+                        _out.Open("path");
+                        _out.Texts(selfParts);
+                    }
+                    else
+                    {
+                        _out.Open("ref");
+                        _out.Text(selfField.Name);
+                    }
                     break;
                 case BoundReference reference:
                     _out.Open("ref");
                     _out.Text(reference.Name);
-                    Symbol(reference.Symbol);
+                    if (!_structural) Symbol(reference.Symbol);
                     break;
                 case BoundPath path:
                     _out.Open("path");
                     _out.Texts(path.Parts);
-                    Symbol(path.Head);
-                    Symbol(path.Symbol);
+                    if (!_structural)
+                    {
+                        Symbol(path.Head);
+                        Symbol(path.Symbol);
+                    }
                     break;
                 case BoundMemberAccess member:
-                    _out.Open("member");
-                    Node(member.Object);
-                    _out.Text(member.Member);
-                    Symbol(member.Symbol);
+                    if (_structural && member.WrittenPath is { } memberParts)
+                    {
+                        _out.Open("path");
+                        _out.Texts(memberParts);
+                    }
+                    else
+                    {
+                        _out.Open("member");
+                        Node(member.Object);
+                        _out.Text(member.Member);
+                        if (!_structural) Symbol(member.Symbol);
+                    }
                     break;
                 case BoundBinary binary:
                     _out.Open("binary");
@@ -443,9 +498,12 @@ public static partial class LogicHasher
                     _out.Open("call");
                     Node(call.Callee);
                     Nodes(call.Arguments);
-                    Symbol(call.Target);
-                    Node(call.Receiver);
-                    Type(call.ReceiverType);
+                    if (!_structural)
+                    {
+                        Symbol(call.Target);
+                        Node(call.Receiver);
+                        Type(call.ReceiverType);
+                    }
                     break;
                 case BoundIndex index:
                     _out.Open("index");
@@ -472,14 +530,17 @@ public static partial class LogicHasher
                     _out.Open("match");
                     Node(match.Subject);
                     Nodes(match.Arms);
-                    if (match.Handled is { } handled)
+                    if (!_structural)
                     {
-                        _out.Texts(handled.Kinds);
-                        _out.Flag(handled.SubjectEmits);
-                    }
-                    else
-                    {
-                        _out.Absent();
+                        if (match.Handled is { } handled)
+                        {
+                            _out.Texts(handled.Kinds);
+                            _out.Flag(handled.SubjectEmits);
+                        }
+                        else
+                        {
+                            _out.Absent();
+                        }
                     }
                     break;
                 case BoundTable table:
@@ -517,7 +578,7 @@ public static partial class LogicHasher
                 case BoundLambda lambda:
                     _out.Open("lambda");
                     _out.Text(lambda.Parameter);
-                    Type(lambda.ParameterType);
+                    if (!_structural) Type(lambda.ParameterType);
                     Node(lambda.Body);
                     break;
                 case BoundRounded rounded:
@@ -563,10 +624,13 @@ public static partial class LogicHasher
                 default:
                     throw new UnformedNodeException(expression);
             }
-            if (_includeSlotLandings || expression is not (BoundLanding or BoundConversion))
-                Type(expression.Type);
-            else
-                _out.Type(expression.Type);
+            if (!_structural)
+            {
+                if (_includeSlotLandings || expression is not (BoundLanding or BoundConversion))
+                    Type(expression.Type);
+                else
+                    _out.Type(expression.Type);
+            }
             _out.Close();
         }
 
@@ -579,7 +643,7 @@ public static partial class LogicHasher
                     _out.Text(let.Name);
                     Node(let.Annotation);
                     Node(let.Value);
-                    Type(let.Type);
+                    if (!_structural) Type(let.Type);
                     break;
                 case BoundReturn @return:
                     _out.Open("return");
@@ -620,7 +684,7 @@ public static partial class LogicHasher
                 case BoundBinderPattern binder:
                     _out.Open("pbind");
                     _out.Text(binder.Name);
-                    Symbol(binder.Symbol);
+                    if (!_structural) Symbol(binder.Symbol);
                     break;
                 case BoundAsPattern @as:
                     _out.Open("pas");
@@ -631,12 +695,35 @@ public static partial class LogicHasher
                     _out.Open("pliteral");
                     Node(literal.Value);
                     break;
+                case BoundVariantPattern variant when _structural:
+                    _out.Open("pcase");
+                    if (variant.Head is not null)
+                    {
+                        Node(variant.Head);
+                        Nodes(variant.Payload);
+                    }
+                    else if (variant.WrittenPath is { } variantParts)
+                    {
+                        _out.Texts(variantParts);
+                    }
+                    else
+                    {
+                        _out.Text(variant.Variant);
+                    }
+                    break;
                 case BoundVariantPattern variant:
                     _out.Open("pvariant");
                     _out.Text(variant.Variant);
                     Symbol(variant.Symbol);
                     Node(variant.Head);
                     Nodes(variant.Payload);
+                    break;
+                case BoundEnumPattern member when _structural:
+                    _out.Open("pcase");
+                    if (member.WrittenPath is { } enumParts)
+                        _out.Texts(enumParts);
+                    else
+                        _out.Text(member.Member);
                     break;
                 case BoundEnumPattern member:
                     _out.Open("penum");
@@ -647,7 +734,7 @@ public static partial class LogicHasher
                     _out.Open("precord");
                     Node(record.Head);
                     Nodes(record.Fields);
-                    Type(record.Scalar);
+                    if (!_structural) Type(record.Scalar);
                     break;
                 case BoundSomePattern some:
                     _out.Open("psome");
@@ -673,9 +760,12 @@ public static partial class LogicHasher
                 default:
                     throw new UnformedNodeException(pattern);
             }
-            Type(pattern.Type);
-            Type(pattern.Slot);
-            _out.Text(pattern.OwnerSpelling);
+            if (!_structural)
+            {
+                Type(pattern.Type);
+                Type(pattern.Slot);
+                _out.Text(pattern.OwnerSpelling);
+            }
             _out.Close();
         }
 
@@ -816,6 +906,98 @@ public static partial class LogicHasher
     {
         if (node is null) throw new System.ArgumentNullException(nameof(node));
         return HashText(HirFormOf(node));
+    }
+
+    /// <summary>The Logic Hash of <paramref name="node"/> as typed HIR, resolved through <paramref name="targetHashes"/>
+    /// when available and otherwise bound structurally without typing.</summary>
+    internal static ulong HirNodeHash(AstNode node, string self, IReadOnlyDictionary<string, ulong>? targetHashes)
+    {
+        if (node is null) throw new System.ArgumentNullException(nameof(node));
+        BoundNode bound;
+        if (targetHashes is SourceHashes source && BoundFor(self, source) is { } module)
+        {
+            bound = ResolveBoundNode(node, module);
+        }
+        else
+        {
+            var unbound = new UnboundHir(null);
+            bound = node switch
+            {
+                VerifyBlock verify => unbound.Verify(verify),
+                ForallBlock forall => unbound.Forall(forall),
+                VerifyAssertion row => unbound.Row(row),
+                FunctionDecl function => unbound.Function(function),
+                ParamDecl parameter => unbound.Parameter(parameter),
+                TypeRef type => unbound.TypeRef(type),
+                CheckClause check => unbound.Check(check),
+                Block block => unbound.Block(block),
+                LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement or ExprStatement =>
+                    unbound.Statement(node),
+                _ => unbound.Expression(node),
+            };
+        }
+        return HirNodeHash(bound);
+    }
+
+    /// <summary>The structural form of <paramref name="node"/> in HIR, leaving out typing, symbols, and implicit
+    /// conversion/landing wrappers so typed HIR and <see cref="UnboundHir"/> produce the same form.</summary>
+    internal static string HirStructureFormOf(BoundNode node)
+    {
+        if (node is null) throw new System.ArgumentNullException(nameof(node));
+        var text = new StringBuilder(256);
+        new HirForm(analysis: null, text, references: null, structural: true).Node(node);
+        return text.ToString();
+    }
+
+    /// <summary>The structural form of <paramref name="node"/> in HIR, where <paramref name="intercept"/> writes any
+    /// unwrapped node it returns text for.</summary>
+    internal static string HirStructureFormOf(BoundNode node, System.Func<BoundNode, System.Func<BoundNode, string>, string?> intercept)
+    {
+        if (node is null) throw new System.ArgumentNullException(nameof(node));
+        if (intercept is null) throw new System.ArgumentNullException(nameof(intercept));
+        string Form(BoundNode child)
+        {
+            var sb = new StringBuilder(256);
+            new HirForm(analysis: null, sb, references: null, Intercepted, structural: true).Node(child);
+            return sb.ToString();
+        }
+        bool Intercepted(BoundNode child, StringBuilder sb)
+        {
+            if (intercept(child, Form) is not { } text) return false;
+            sb.Append(text);
+            return true;
+        }
+        return Form(node);
+    }
+
+    /// <summary>The structural Logic Hash of <paramref name="node"/> in HIR.</summary>
+    internal static ulong HirStructureHash(BoundNode node)
+    {
+        if (node is null) throw new System.ArgumentNullException(nameof(node));
+        return HashText(HirStructureFormOf(node));
+    }
+
+    /// <summary>The Logic Hash of the bound module <paramref name="module"/> in typed HIR.</summary>
+    internal static ulong HirModuleHash(BoundModule module)
+    {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+        var text = new StringBuilder(256);
+        var output = new LogicText(text);
+        output.Open("module");
+        output.Text(module.Name);
+        output.Flag(module.IsExtern);
+        output.Texts(module.ImplPaths);
+        var form = new HirForm(analysis: null, text, references: null);
+        text.Append('[');
+        foreach (var import in module.Imports)
+            form.Node(import);
+        text.Append(']');
+        text.Append('[');
+        foreach (var declaration in module.Declarations)
+            form.Node(declaration);
+        text.Append(']');
+        output.Close();
+        return HashText(text.ToString());
     }
 
     private static void AddDeclaredType(BoundType? type, HashSet<string> references)

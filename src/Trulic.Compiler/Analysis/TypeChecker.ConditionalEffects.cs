@@ -112,12 +112,13 @@ public sealed partial class TypeChecker
     private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedRowRoots(
         BoundVerifyRow row, bool transitionRows, bool wholeRecord)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-        var transitionHead = transitionRows ? row.Written.TransitionHead() : null;
-        foreach (var input in row.Inputs)
+        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row) : null;
+        var hasHead = transitionRows && row.CalledTransition is not null;
+        for (var i = 0; i < row.Inputs.Length; i++)
         {
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState)) continue;
-            yield return (input.Value, transitionHead is not null && ReferenceEquals(input.Syntax, transitionHead));
+            var input = row.Inputs[i];
+            if (fromState is not null && ReferenceEquals(input.Value, fromState)) continue;
+            yield return (input.Value, hasHead && i == 0);
         }
         var expected = row.Expectation;
         if (expected.Equality is { } eq) yield return (eq, false);
@@ -193,7 +194,7 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> functionsByName)
     {
         if (transitions is null) return;
-        var calls = TransitionTargets.CallsBy(hir.Analysis);
+        var calls = TransitionTargets.CallsBy(hir);
         foreach (var assignment in transitions.InitRecord ?? [])
             RefuseEffectfulCallsInCheck(assignment.Value, null, anyRejection: true,
                 $"The `init` of {owner}", hir, functionsByName, matchSubject: false,
@@ -216,7 +217,7 @@ public sealed partial class TypeChecker
 
     private void RefuseEffectfulCallsInArrow(
         BoundTransitionArrow arrow, string host, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName, Func<CallExpr, bool> calls)
+        Dictionary<string, FunctionDecl> functionsByName, Func<BoundExpr, bool> calls)
     {
         if (arrow.Guard is { } guard)
             RefuseEffectfulCallsInCheck(guard, null, anyRejection: true,
@@ -224,8 +225,9 @@ public sealed partial class TypeChecker
                 clause: "a `when` guard");
         RefuseEffectfulCallsInChecks(arrow.Checks, null, host, hir, functionsByName);
         IEnumerable<BoundNode> code = arrow.Target is null ? []
-            : HirBinder.Unwrap(arrow.Target) is BoundCall { Syntax: CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } built } targetCall
-              && !calls(built)
+            : HirBinder.Unwrap(arrow.Target) is BoundCall targetCall
+              && HirBinder.Unwrap(targetCall.Callee).IsWrittenName
+              && !calls(targetCall)
                 ? targetCall.Arguments
                 : [arrow.Target];
         foreach (var value in code)
@@ -427,34 +429,40 @@ public sealed partial class TypeChecker
             return !matchSubject
                    && (anyRejection
                        || (caller is not null
-                           && TemporalRejection.IsCarriedBy(member.Rejects, ChannelsOf(caller.Written, hir.Name))))
+                           && TemporalRejection.IsCarriedBy(member.Rejects, ChannelsOf(caller, hir.Name))))
                 ? new CallEffect($"{TemporalRejection.Describe(member)} (which rejects '{member.Rejects}')")
                 : null;
         }
 
-        var callerRejects = caller is null ? null : ExternContracts.GetEffectiveRejects(caller.Written);
-        FunctionDecl? callee;
+        var callerRejects = caller?.EffectiveRejects?.Head;
+        FunctionDecl? callee = null;
+        string calleeName;
+        string? calleeRejects;
         string? declaringModule;
         string written;
         AstNode? spelling = null;
         if (applied is not null)
         {
-            (callee, declaringModule, written) = (applied.Written, hir.Name, "it");
+            calleeName = applied.Name;
+            calleeRejects = applied.EffectiveRejects?.Head;
+            declaringModule = hir.Name;
+            written = "it";
             // CallEmits matches a spelling by name, so the function's own name answers for it.
             spelling = new IdentifierExpr(applied.Name, unwrapped.Location);
         }
         else if (unwrapped is BoundCall call && CallSiteOf(call, hir) is { } site)
         {
             callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out declaringModule);
+            if (callee is null)
+                return null;
+            calleeName = callee.Name;
+            calleeRejects = ExternContracts.GetEffectiveRejects(callee)?.Name;
             written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
-            if (!site.OnReceiver) spelling = ((CallExpr)call.Syntax).Target;
+            if (!site.OnReceiver) spelling = HirBinder.Unwrap(call.Callee).Syntax;
         }
         else
             return null;
-        if (callee is null)
-            return null;
 
-        var calleeRejects = ExternContracts.GetEffectiveRejects(callee);
         var propagatesRejection = calleeRejects is not null
             && !matchSubject
             && (anyRejection
@@ -463,12 +471,15 @@ public sealed partial class TypeChecker
         // RejectionSites.WhyNoHandlingForm owns whether a match handles this call.
         // A receiver call's spelling names no function, so the function it applies answers for it.
         var emits = !handlesEmits && (spelling is null
-            ? hir.Analysis.FunctionEmits(declaringModule ?? hir.Name, callee.Name)
+            ? hir.Analysis.FunctionEmits(declaringModule ?? hir.Name, calleeName)
             : hir.Analysis.CallEmits(spelling));
         // The whole clause, `E | Late`, where the first channel's name would hide the rest.
-        var rejected = propagatesRejection && ChannelsOf(callee, declaringModule).Spelling is { Length: > 0 } clause
+        var calleeChannels = applied is not null
+            ? ChannelsOf(applied, declaringModule)
+            : ChannelsOf(callee!, declaringModule);
+        var rejected = propagatesRejection && calleeChannels.Spelling is { Length: > 0 } clause
             ? clause
-            : calleeRejects?.Name;
+            : calleeRejects;
 
         var description = (propagatesRejection, emits) switch
         {
@@ -477,9 +488,15 @@ public sealed partial class TypeChecker
             (false, true) => $"'{written}' (which emits)",
             _ => null,
         };
-        return description is null ? null : new CallEffect(description,
-            hir.Analysis.DomainsOfModule(declaringModule ?? hir.Name) is { } calleeScope
-                ? RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee, calleeScope))
-                : null);
+        if (description is null)
+            return null;
+        string? matchLimit = applied is not null
+            ? applied.EffectiveRejects is not null && calleeChannels.Groups.Count > 1
+                ? RejectionSites.Describe(NoHandlingForm.SeveralOwners)
+                : null
+            : hir.Analysis.DomainsOfModule(declaringModule ?? hir.Name) is { } calleeScope
+                ? RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee!, calleeScope))
+                : null;
+        return new CallEffect(description, matchLimit);
     }
 }

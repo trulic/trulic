@@ -1,6 +1,8 @@
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Tests.Syntax;
 
 namespace Trulic.Compiler.Tests.Formatting;
@@ -8,71 +10,91 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// <summary>A fragment that code writes or quotes is laid out by the rules that lay out a module.</summary>
 public class FragmentFormatTests
 {
-    /// <summary>A fragment of a module as a caller spells it from its Ast.</summary>
-    private sealed record Fragment(string What, AstNode Node, FragmentKind Kind, string Text);
+    /// <summary>A fragment of a module from its lossless syntax tree.</summary>
+    private sealed record Fragment(string What, SyntaxNode Node, FragmentKind Kind);
 
-    /// <summary>Each fragment of <paramref name="module"/> that a caller can quote or write: every expression,
+    private static readonly FormattingOptions OneLine = FormattingOptions.Default with { LineWidth = int.MaxValue / 2 };
+
+    private static FormattingOptions? OptionsFor(FragmentKind kind) =>
+        kind is FragmentKind.MatchArm or FragmentKind.TableRow or FragmentKind.FunctionVerifyRow
+            or FragmentKind.TypeAliasVerifyRow or FragmentKind.TransitionVerifyRow
+            ? OneLine
+            : null;
+
+    private static bool HasComments(SyntaxNode node) =>
+        node.DescendantTokens().Any(t => t.LeadingTrivia.Concat(t.TrailingTrivia).Any(piece => piece.IsComment));
+
+    private static bool IsExpressionKind(SyntaxKind kind) => kind is
+        SyntaxKind.LiteralExpression or SyntaxKind.NameExpression or SyntaxKind.QualifiedNameExpression
+        or SyntaxKind.ItExpression or SyntaxKind.UnaryExpression or SyntaxKind.BinaryExpression
+        or SyntaxKind.RoundedExpression or SyntaxKind.WithExpression or SyntaxKind.MemberAccessExpression
+        or SyntaxKind.IndexExpression or SyntaxKind.CallExpression or SyntaxKind.LambdaExpression
+        or SyntaxKind.SomeExpression or SyntaxKind.NoneExpression or SyntaxKind.ListExpression
+        or SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression
+        or SyntaxKind.IfExpression or SyntaxKind.MatchExpression or SyntaxKind.TableExpression;
+
+    /// <summary>Each fragment of <paramref name="tree"/> that a caller can quote or write: every expression,
     /// pattern, block, arm, arm body and table row, and each verify row in the form of its owner.</summary>
-    private static IEnumerable<Fragment> Fragments(ModuleDecl module)
+    private static IEnumerable<Fragment> Fragments(SyntaxTree tree)
     {
-        var rows = new Dictionary<AstNode, VerifyRowOwner>(ReferenceEqualityComparer.Instance);
+        var module = ModuleSyntax.Of(tree);
+        if (module is null)
+            yield break;
+
+        var rows = new Dictionary<SyntaxNode, VerifyRowOwner>();
         foreach (var declaration in module.Declarations)
         {
             var (blocks, owner) = declaration switch
             {
-                FunctionDecl f => (f.VerifyBlocks, VerifyRowOwner.Function),
-                TypeAliasDecl a => (a.VerifyBlocks, VerifyRowOwner.TypeAlias),
-                _ => (FormatterCorpus.Walk(declaration).OfType<TransitionsBlock>().SelectMany(t => t.VerifyBlocks).ToList(),
-                    VerifyRowOwner.Transitions),
+                FunctionDeclarationSyntax f => (f.VerifyBlocks.Select(b => b.Node), VerifyRowOwner.Function),
+                TypeAliasDeclarationSyntax a => (a.VerifyBlocks.Select(b => b.Node), VerifyRowOwner.TypeAlias),
+                _ => (declaration.Node.DescendantNodes()
+                    .Where(n => n.Kind == SyntaxKind.TransitionsBlock)
+                    .SelectMany(t => t.ChildNodes(SyntaxKind.VerifyBlock)), VerifyRowOwner.Transitions),
             };
-            foreach (var row in blocks.SelectMany(b => b.Assertions))
+            foreach (var row in blocks.SelectMany(b => b.ChildNodes(SyntaxKind.VerifyRow)))
                 rows[row] = owner;
         }
 
-        foreach (var node in FormatterCorpus.Walk(module))
+        foreach (var node in tree.Root.DescendantNodes())
         {
-            switch (node)
+            switch (node.Kind)
             {
-                case VerifyAssertion row when rows.TryGetValue(row, out var owner):
+                case SyntaxKind.VerifyRow when rows.TryGetValue(node, out var owner):
                     var kind = owner switch
                     {
                         VerifyRowOwner.Function => FragmentKind.FunctionVerifyRow,
                         VerifyRowOwner.TypeAlias => FragmentKind.TypeAliasVerifyRow,
                         _ => FragmentKind.TransitionVerifyRow,
                     };
-                    yield return new("verify row", row, kind, AstFragmentText.VerifyRow(row, owner));
+                    yield return new("verify row", node, kind);
                     break;
-                case MatchArm arm:
-                    yield return new("arm", arm, FragmentKind.MatchArm, AstFragmentText.MatchArm(arm));
-                    yield return new("arm body", arm.Body, FragmentKind.ArmBody, AstFragmentText.ArmBody(arm.Body));
-                    yield return new("pattern", arm.Pattern, FragmentKind.Pattern, AstFragmentText.Pattern(arm.Pattern));
+                case SyntaxKind.MatchArm:
+                {
+                    var children = node.ChildNodes().ToList();
+                    yield return new("arm", node, FragmentKind.MatchArm);
+                    yield return new("arm body", children[children.Count - 1], FragmentKind.ArmBody);
+                    yield return new("pattern", children[0], FragmentKind.Pattern);
                     break;
-                case TableRow row:
-                    yield return new("table row", row, FragmentKind.TableRow, AstFragmentText.TableRow(row));
-                    foreach (var pattern in row.Patterns)
-                        yield return new("pattern", pattern, FragmentKind.Pattern, AstFragmentText.Pattern(pattern));
+                }
+                case SyntaxKind.TableRow:
+                    yield return new("table row", node, FragmentKind.TableRow);
+                    foreach (var pattern in node.ChildNode(SyntaxKind.TablePatternList)!.ChildNodes())
+                        yield return new("pattern", pattern, FragmentKind.Pattern);
                     break;
-                // The block a projection's `init` lowers to, a row of a projection, and the parts of a list or a
-                // record that are no expression alone; a sequence of facts is an expression only in a row.
-                case Block { TrailingExpr: ConstructExpr { Type.Name: "_Init" } }:
-                case ConstructExpr { Type.Name: "_Init" }:
-                case VerifyAssertion:
-                case FieldAssignment or IndexedFieldAssignment or BindingPattern or TypeCasePattern or ListExpr { TrailingComma: true }:
-                    break;
-                case Block block:
-                    yield return new("block", block, FragmentKind.Block, AstFragmentText.Block(block));
+                case SyntaxKind.Block:
+                    yield return new("block", node, FragmentKind.Block);
                     break;
                 default:
-                    var text = AstFragmentText.Expression(node);
-                    if (!text.StartsWith("/* unsupported", StringComparison.Ordinal))
-                        yield return new("expression", node, FragmentKind.Expression, text);
+                    if (IsExpressionKind(node.Kind))
+                        yield return new("expression", node, FragmentKind.Expression);
                     break;
             }
         }
     }
 
-    /// <summary>Each fragment of the corpus that a caller spells from its Ast reads back as that fragment, so
-    /// no caller gets its text back unformatted.</summary>
+    /// <summary>Each fragment of the corpus is laid out directly from its syntax node, and every comment-free
+    /// fragment parses back identically through <see cref="Formatter.TryFormatFragment"/>.</summary>
     [Fact]
     public void Every_fragment_a_caller_spells_from_the_corpus_is_laid_out()
     {
@@ -80,13 +102,26 @@ public class FragmentFormatTests
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (name, source) in SyntaxTreeTests.Corpus())
         {
-            if (TrulicParser.TryParse(source).Module is not { } module)
+            var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+            if (module is null || tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 continue;
-            foreach (var fragment in Fragments(module))
+            foreach (var fragment in Fragments(tree))
             {
                 counts[fragment.What] = counts.GetValueOrDefault(fragment.What) + 1;
-                if (Formatter.TryFormatFragment(fragment.Kind, fragment.Text) is null)
-                    failures.Add($"{name} {fragment.What} at {fragment.Node.Location.Line}: {fragment.Text}");
+                var options = OptionsFor(fragment.Kind);
+                var fromNode = Formatter.FormatNode(fragment.Node, fragment.Kind, options);
+                if (string.IsNullOrEmpty(fromNode))
+                {
+                    failures.Add($"{name} {fragment.What} at {fragment.Node.Location.Line}: empty FormatNode output");
+                    continue;
+                }
+                if (HasComments(fragment.Node))
+                    continue;
+                var fromText = Formatter.TryFormatFragment(fragment.Kind, fragment.Node.ToString(), options);
+                if (fromText is null)
+                    failures.Add($"{name} {fragment.What} at {fragment.Node.Location.Line}: {fragment.Node}");
+                else if (fromText != fromNode)
+                    failures.Add($"{name} {fragment.What} at {fragment.Node.Location.Line}:\n{fromNode}\nvs\n{fromText}");
             }
         }
 
@@ -108,15 +143,20 @@ public class FragmentFormatTests
             if (Formatter.Format(source).Output is not { } formatted)
                 continue;
             var (module, _, tree) = TrulicParser.TryParseWithTree(formatted);
-            if (module is null || tree.AstMap is not { } map)
+            if (module is null || ModuleSyntax.Of(tree) is not { } syntaxModule)
                 continue;
-            var bodies = new HashSet<AstNode>(
-                module.Declarations.OfType<FunctionDecl>().Select(f => f.Body).OfType<Block>(), ReferenceEqualityComparer.Instance);
-            var statements = new HashSet<AstNode>(FormatterCorpus.Walk(module)
-                .Select(n => n switch { ReturnStatement r => r.Value, CheckClause c => c.Condition, _ => null })
-                .OfType<AstNode>(), ReferenceEqualityComparer.Instance);
+            var bodies = new HashSet<SyntaxNode>(
+                syntaxModule.Declarations.OfType<FunctionDeclarationSyntax>().Select(f => f.Body?.Node).OfType<SyntaxNode>());
+            var statements = new HashSet<SyntaxNode>(tree.Root.DescendantNodes()
+                .Select(n => SyntaxView.Of(n) switch
+                {
+                    ReturnStatementSyntax r => r.Value?.Node,
+                    CheckClauseSyntax c => c.Condition?.Node,
+                    _ => null,
+                })
+                .OfType<SyntaxNode>());
 
-            foreach (var fragment in Fragments(module))
+            foreach (var fragment in Fragments(tree))
             {
                 // A type alias's row is quoted without the parentheses it is written with.
                 var compared = fragment.What switch
@@ -126,21 +166,17 @@ public class FragmentFormatTests
                     "arm body" => false,
                     _ => fragment.Kind != FragmentKind.TypeAliasVerifyRow,
                 };
-                if (!compared || map.IsDesugared(fragment.Node) || map.NodeOf(fragment.Node) is not { } syntax)
+                if (!compared)
                     continue;
-                var written = syntax.ToString();
+                var written = fragment.Node.ToString();
                 var multiline = written.Contains('\n', StringComparison.Ordinal);
-                // An Ast holds no comment and no blank line.
                 if (multiline && (fragment.What != "block" || written.Contains("\n\n", StringComparison.Ordinal)
-                    || syntax.DescendantTokens().Any(t => t.LeadingTrivia.Concat(t.TrailingTrivia).Any(piece => piece.IsComment))))
+                    || HasComments(fragment.Node)))
                     continue;
                 var what = multiline ? "function body" : fragment.What;
                 counts[what] = counts.GetValueOrDefault(what) + 1;
-                var options = fragment.Kind is FragmentKind.MatchArm or FragmentKind.TableRow or FragmentKind.FunctionVerifyRow
-                    or FragmentKind.TransitionVerifyRow
-                    ? FormattingOptions.Default with { LineWidth = int.MaxValue / 2 }
-                    : null;
-                if (Formatter.FormatFragment(fragment.Kind, fragment.Text, options) is var text && text != written)
+                var options = OptionsFor(fragment.Kind);
+                if (Formatter.FormatNode(fragment.Node, fragment.Kind, options) is var text && text != written)
                     failures.Add($"{relative} {what}:\n{text}\nis written\n{written}");
             }
         }
@@ -150,13 +186,13 @@ public class FragmentFormatTests
             what => Assert.True(counts.GetValueOrDefault(what) >= 100, $"only {counts.GetValueOrDefault(what)} {what} fragments"));
     }
 
-    /// <summary>The layouts that span lines, for the entries that a caller fills from an Ast and the module
-    /// formatter cannot show at the first column: an arm body, a type alias's row, and a row of a
+    /// <summary>The layouts that span lines, for the entries that a caller formats from a syntax node and the
+    /// module formatter cannot show at the first column: an arm body, a type alias's row, and a row of a
     /// <c>transitions</c> block.</summary>
     [Fact]
-    public void Fragments_spelled_from_an_Ast_span_lines_as_the_layout_says()
+    public void Fragments_from_syntax_nodes_span_lines_as_the_layout_says()
     {
-        var module = TrulicParser.Parse("""
+        var (_, _, tree) = TrulicParser.TryParseWithTree("""
             module M
             error E { Bad }
             union Status { Open
@@ -181,31 +217,33 @@ public class FragmentFormatTests
               }
             }
             """);
-        var arms = FormatterCorpus.Walk(module).OfType<MatchArm>().ToList();
-        var aliasRows = module.Declarations.OfType<TypeAliasDecl>().Single().VerifyBlocks.Single().Assertions;
-        var transitionRow = FormatterCorpus.Walk(module).OfType<TransitionsBlock>().Single().VerifyBlocks.Single().Assertions.Single();
+        var arms = tree.Root.DescendantNodes().Where(n => n.Kind == SyntaxKind.MatchArm).ToList();
+        var blockArm = arms.Single(a => a.ChildNodes().Last().Kind == SyntaxKind.Block);
+        var rejectArm = arms.Single(a => a.ChildNodes().Last().Kind == SyntaxKind.RejectStatement);
+        var aliasRows = ModuleSyntax.Of(tree)!.Declarations.OfType<TypeAliasDeclarationSyntax>().Single()
+            .VerifyBlocks.Single().Assertions;
+        var transitionRow = tree.Root.DescendantNodes().Where(n => n.Kind == SyntaxKind.TransitionsBlock).Single()
+            .DescendantNodes().Where(n => n.Kind == SyntaxKind.VerifyRow).Single();
 
         Assert.Equal(
             "{\n    if (n > 0) {\n        return \"one\";\n    } else if (n < 0) {\n        return \"minus\";\n    }\n    return \"zero\";\n}",
-            Formatter.FormatArmBody(AstFragmentText.ArmBody(arms.Single(a => a.Body is Block).Body)));
-        Assert.Equal("reject E.Bad", Formatter.FormatArmBody(AstFragmentText.ArmBody(arms.Single(a => a.Body is RejectStatement).Body)));
-        Assert.Equal("1 => { … }", Formatter.FormatMatchArm(AstFragmentText.MatchArm(arms.Single(a => a.Body is Block))));
+            Formatter.FormatNode(blockArm.ChildNodes().Last(), FragmentKind.ArmBody));
+        Assert.Equal("reject E.Bad", Formatter.FormatNode(rejectArm.ChildNodes().Last(), FragmentKind.ArmBody));
+        Assert.Equal("1 => { … }", Formatter.FormatMatchArmNode(blockArm));
         Assert.Equal(
             "match true {\n    true => 1\n    false => 2\n} == 1",
-            Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(aliasRows[0], VerifyRowOwner.TypeAlias), VerifyRowOwner.TypeAlias));
-        Assert.Equal("-1 rejects E.Bad", Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(aliasRows[1], VerifyRowOwner.TypeAlias), VerifyRowOwner.TypeAlias));
+            Formatter.FormatVerifyRowNode(aliasRows[0].Node, VerifyRowOwner.TypeAlias));
+        Assert.Equal("-1 rejects E.Bad", Formatter.FormatVerifyRowNode(aliasRows[1].Node, VerifyRowOwner.TypeAlias));
         Assert.Equal(
             "Shut(Door.Open) is {\n    S: Status.Closed,\n}",
-            Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(transitionRow, VerifyRowOwner.Transitions), VerifyRowOwner.Transitions));
+            Formatter.FormatVerifyRowNode(transitionRow, VerifyRowOwner.Transitions));
     }
 
     [Fact]
     public void A_receiver_that_reads_as_a_type_name_keeps_its_parentheses()
     {
-        var receiver = new MemberAccessExpr(new IdentifierExpr("Å", new SourceLocation(1, 1)), "N", new SourceLocation(1, 1));
-        Assert.Equal("(Å).N", Formatter.FormatExpression(AstFragmentText.Expression(receiver)));
-        var plain = receiver with { Object = new IdentifierExpr("å", new SourceLocation(1, 1)) };
-        Assert.Equal("å.N", Formatter.FormatExpression(AstFragmentText.Expression(plain)));
+        Assert.Equal("(Å).N", Formatter.FormatExpression("(Å).N"));
+        Assert.Equal("å.N", Formatter.FormatExpression("(å).N"));
     }
 
     [Fact]
