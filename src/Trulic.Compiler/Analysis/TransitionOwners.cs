@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -47,10 +48,24 @@ public static class TransitionOwners
     public static string CommandTarget(string host, TransitionsBlock block, TransitionEntry command) =>
         TransitionChains.ChainOwner(host, block, command);
 
+    internal static string CommandTarget(string host, BoundTransitions block, BoundTransitionEntry command) =>
+        TransitionChains.ChainOwner(host, block, command);
+
+    public static string CommandTarget(string host, Syntax.Views.TransitionsBlockSyntax block, Syntax.Views.TransitionSyntax command) =>
+        TransitionChains.ChainOwner(host, block, command);
+
     public static string FactTarget(string host, HandlesGroup group) => host + ".handles:" + group.Union.Name;
+
+    internal static string FactTarget(string host, BoundHandlesGroup group) => host + ".handles:" + group.Union.Head;
+
+    public static string FactTarget(string host, Syntax.Views.FactGroupSyntax group) => host + ".handles:" + group.Union?.Name;
 
     internal static bool IsPlain(TransitionArrow arrow, TransitionTargets.EnteredCases? cases = null) => arrow.Inherited
         ? arrow.Checks.Count == 0 && arrow.WithUpdates.Count == 0
+        : TransitionChains.IsPlain(arrow, cases: cases);
+
+    internal static bool IsPlain(BoundTransitionArrow arrow, TransitionTargets.EnteredCases? cases = null) => arrow.Inherited
+        ? arrow.Checks.Length == 0 && arrow.Updates.Length == 0
         : TransitionChains.IsPlain(arrow, cases: cases);
 
     internal static TransitionArrow ProjectedArrow(TransitionsBlock block, TransitionEntry entry, TransitionArrow arrow) =>
@@ -65,7 +80,10 @@ public static class TransitionOwners
     public static IEnumerable<(string Target, string Host)> Targets(IReadOnlyList<ModuleDecl> modules) =>
         TargetsByModule(modules).Select(entry => (entry.Target, entry.Host));
 
-    /// <inheritdoc cref="Targets"/>
+    internal static IEnumerable<(string Target, string Host)> Targets(IReadOnlyList<BoundModule> modules) =>
+        TargetsByModule(modules).Select(entry => (entry.Target, entry.Host));
+
+    /// <inheritdoc cref="Targets(IReadOnlyList{ModuleDecl})"/>
     internal static IEnumerable<(int ModuleIndex, string Target, string Host)> TargetsByModule(IReadOnlyList<ModuleDecl> modules)
     {
         var fold = TransitionDecoration.Fold(modules);
@@ -90,6 +108,13 @@ public static class TransitionOwners
                     yield return (i, FactTarget(host, group), host);
             }
         }
+    }
+
+    internal static IEnumerable<(int ModuleIndex, string Target, string Host)> TargetsByModule(IReadOnlyList<BoundModule> modules)
+    {
+        for (var i = 0; i < modules.Count; i++)
+            foreach (var owner in BoundTransitionOwner.Of(modules[i]))
+                yield return (i, owner.Target, owner.Host);
     }
 
     private static (string Name, TransitionsBlock? Block) HostBlock(AstNode declaration) => declaration switch

@@ -24,7 +24,7 @@ internal sealed class CoreJudge
     private readonly IReadOnlyList<ModuleDecl> _modules;
     private readonly Func<ModuleDecl, ModuleAnalysis> _analysisOf;
     private readonly Dictionary<ModuleDecl, BoundModule> _bound = new(CoreInterpreter.ReferenceComparer<ModuleDecl>.Instance);
-    private Dictionary<AstNode, string>? _declaringModule;
+    private Dictionary<object, string>? _declaringModule;
 
     private CoreJudge(IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf)
     {
@@ -63,18 +63,6 @@ internal sealed class CoreJudge
         }
     }
 
-    /// <summary>Whether <paramref name="value"/>, written in <paramref name="module"/>, is a constant: a value the
-    /// evaluator computes with nothing in scope and no function to call. <paramref name="constant"/> is that value.</summary>
-    public bool TryConstant(AstNode value, ModuleDecl module, out object? constant)
-    {
-        lock (_gate)
-        {
-            var found = Decide(() => ConstantOf(value, module, landed: false), out var result);
-            constant = found ? result.Value : null;
-            return found && result.Known;
-        }
-    }
-
     /// <summary>The first check of <paramref name="alias"/>, declared in <paramref name="declaring"/> or found in the
     /// program, that <paramref name="value"/>, a constant bound in <paramref name="module"/>, fails as it lands there;
     /// null when the build cannot decide.</summary>
@@ -87,7 +75,7 @@ internal sealed class CoreJudge
                 var (known, constant, at) = ConstantOf(value, module, landed: false);
                 if (!known)
                     return null;
-                return new CoreAliasJudgement(constant, FailedAlias(alias.Name, declaring?.Name ?? DeclaringModule(alias.Syntax), constant, at!));
+                return new CoreAliasJudgement(constant, FailedAlias(alias.Name, declaring?.Name ?? DeclaringModule(alias), constant, at!));
             }, out var result) ? result : null;
         }
     }
@@ -99,36 +87,7 @@ internal sealed class CoreJudge
         lock (_gate)
         {
             return Decide(() => new CoreAliasJudgement(constant,
-                FailedAlias(alias.Name, declaring?.Name ?? DeclaringModule(alias.Syntax), constant, Placeholder(alias))), out var result)
-                ? result
-                : null;
-        }
-    }
-
-    /// <summary>The first check of <paramref name="alias"/>, declared in <paramref name="declaring"/> or found in the
-    /// program, that <paramref name="value"/>, a constant written in <paramref name="module"/>, fails as it lands there;
-    /// null when the build cannot decide.</summary>
-    public CoreAliasJudgement? Alias(TypeAliasDecl alias, AstNode value, ModuleDecl module, ModuleDecl? declaring = null)
-    {
-        lock (_gate)
-        {
-            return Decide(() =>
-            {
-                var (known, constant, at) = ConstantOf(value, module, landed: false);
-                if (!known)
-                    return null;
-                return new CoreAliasJudgement(constant, FailedAlias(alias, declaring?.Name, constant, at!));
-            }, out var result) ? result : null;
-        }
-    }
-
-    /// <summary>The first check of <paramref name="alias"/> that <paramref name="constant"/>, a value of the alias's root
-    /// base in the evaluator's value model, fails; null when the build cannot decide.</summary>
-    public CoreAliasJudgement? Alias(TypeAliasDecl alias, object? constant)
-    {
-        lock (_gate)
-        {
-            return Decide(() => new CoreAliasJudgement(constant, FailedAlias(alias, null, constant, Placeholder(alias))), out var result)
+                FailedAlias(alias.Name, declaring?.Name ?? DeclaringModule(alias), constant, Placeholder(alias))), out var result)
                 ? result
                 : null;
         }
@@ -143,11 +102,13 @@ internal sealed class CoreJudge
         {
             return Decide(() =>
             {
+                // Each field is a constant on its own: one that is not, or that fails its own type, is unknown, and a
+                // check that reads it gives no answer.
                 var known = new Dictionary<string, object?>(StringComparer.Ordinal);
                 foreach (var field in fields)
                     if (field.Path.Length == 1 && Decide(() => ConstantOf(field.Value, module, landed: true), out var constant) && constant.Known)
                         known[field.Path[0]] = constant.Value;
-                var at = fields.Count > 0 ? Placeholder(fields[0]) : Placeholder(module.Syntax);
+                var at = fields.Count > 0 ? Placeholder(fields[0]) : Placeholder(module);
                 var programModule = _program.Module(module.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
                 return new CoreRecordJudgement(_interpreter.FirstFailedRecordCheck(type, known, programModule, at));
             }, out var result) ? result : null;
@@ -164,44 +125,9 @@ internal sealed class CoreJudge
             string owner;
             if (declaring is not null)
                 owner = declaring.Name;
-            else if (!Decide(() => DeclaringModule(declaration.Syntax), out owner))
+            else if (!Decide(() => DeclaringModule(declaration), out owner))
                 return null;
             return Record(TypeOf(declaration, owner), fields, module);
-        }
-    }
-
-    /// <summary>The first check of the record <paramref name="type"/> that the constant fields of
-    /// <paramref name="fields"/>, written in <paramref name="module"/>, fail; null when a check reads a field that is
-    /// no constant, or the build cannot decide otherwise.</summary>
-    public CoreRecordJudgement? Record(BoundType type, IReadOnlyList<FieldAssignment> fields, ModuleDecl module)
-    {
-        lock (_gate)
-        {
-            return Decide(() =>
-            {
-                // Each field is a constant on its own: one that is not, or that fails its own type, is unknown, and a
-                // check that reads it gives no answer.
-                var known = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (var field in fields)
-                    if (field.Path.Count == 1 && Decide(() => ConstantOf(field.Value, module, landed: true), out var constant) && constant.Known)
-                        known[field.Path[0]] = constant.Value;
-                var at = fields.Count > 0 ? Placeholder(fields[0]) : Placeholder(module);
-                var programModule = _program.Module(module.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
-                return new CoreRecordJudgement(_interpreter.FirstFailedRecordCheck(type, known, programModule, at));
-            }, out var result) ? result : null;
-        }
-    }
-
-    /// <summary>The first check of the record <paramref name="declaration"/>, a shape or an entity of a module of the
-    /// program, that the constant fields of <paramref name="fields"/> fail, as <see cref="Record(BoundType, IReadOnlyList{FieldAssignment}, ModuleDecl)"/>
-    /// judges them.</summary>
-    public CoreRecordJudgement? Record(AstNode declaration, IReadOnlyList<FieldAssignment> fields, ModuleDecl module)
-    {
-        lock (_gate)
-        {
-            if (!Decide(() => DeclaringModule(declaration), out var declaring))
-                return null;
-            return Record(TypeOf(declaration, declaring), fields, module);
         }
     }
 
@@ -216,26 +142,11 @@ internal sealed class CoreJudge
         _ => throw new ArgumentException("Expected a shape, an entity or an alias.", nameof(declaration)),
     };
 
-    /// <summary>The declaration <paramref name="declaration"/>, a shape, an entity or an alias of
-    /// <paramref name="module"/>, as a type over its own type parameters.</summary>
-    public static BoundType TypeOf(AstNode declaration, ModuleDecl module) => TypeOf(declaration, module.Name);
-
-    private static BoundType TypeOf(AstNode declaration, string module) => declaration switch
-    {
-        ShapeDecl shape => Declared(module, shape.Name, shape.TypeParams),
-        EntityDecl entity => Declared(module, entity.Name, entity.TypeParams),
-        TypeAliasDecl alias => Declared(module, alias.Name, []),
-        _ => throw new ArgumentException("Expected a shape, an entity or an alias.", nameof(declaration)),
-    };
-
     private static BoundType Declared(string module, string name, IReadOnlyList<string> typeParameters) =>
         BoundType.Named(TypeName.Simple(name), new BoundTypeIdentity.Declared(module, name),
             [.. typeParameters.Select(parameter => BoundType.Made(
                 parameter, new BoundTypeIdentity.TypeParameter(module, name, parameter), [], new SourceLocation(0, 0)))],
             new SourceLocation(0, 0));
-
-    private CoreFailedCheck? FailedAlias(TypeAliasDecl alias, string? declaring, object? constant, CoreNode at) =>
-        FailedAlias(alias.Name, declaring ?? DeclaringModule(alias), constant, at);
 
     private CoreFailedCheck? FailedAlias(string aliasName, string declaring, object? constant, CoreNode at)
     {
@@ -243,13 +154,13 @@ internal sealed class CoreJudge
         return _interpreter.FirstFailedAliasCheck(Declared(declaring, aliasName, []), constant, module, at);
     }
 
-    private string DeclaringModule(AstNode declaration)
+    private string DeclaringModule(BoundDecl declaration)
     {
         _declaringModule ??= _modules
-            .SelectMany(module => module.Declarations.Select(each => (each, module.Name)))
-            .GroupBy(pair => pair.each, CoreInterpreter.ReferenceComparer<AstNode>.Instance)
-            .ToDictionary(group => group.Key, group => group.First().Name, CoreInterpreter.ReferenceComparer<AstNode>.Instance);
-        return _declaringModule.TryGetValue(declaration, out var name)
+            .SelectMany(module => module.Declarations.Select(each => (Key: (object)each, module.Name)))
+            .GroupBy(pair => pair.Key, CoreInterpreter.ReferenceComparer<object>.Instance)
+            .ToDictionary(group => group.Key, group => group.First().Name, CoreInterpreter.ReferenceComparer<object>.Instance);
+        return _declaringModule.TryGetValue(declaration.Syntax, out var name)
             ? name
             : throw CoreInterpreter.Refuse("the declaration belongs to no module of the program");
     }
@@ -261,14 +172,6 @@ internal sealed class CoreJudge
     {
         var bound = value.Synthesized ? module : module.Owning(value.Syntax);
         var expression = value.Synthesized ? value : bound.Slotted(value.Syntax) ?? value;
-        return ConstantOfBound(bound, expression, landed);
-    }
-
-    private (bool Known, object? Value, CoreExpr? At) ConstantOf(AstNode value, ModuleDecl module, bool landed)
-    {
-        var bound = Bound(module).Owning(value);
-        if (bound.Slotted(value) is not { } expression)
-            return (false, null, null);
         return ConstantOfBound(bound, expression, landed);
     }
 
@@ -298,7 +201,8 @@ internal sealed class CoreJudge
 
     private static CoreLiteral Placeholder(BoundNode at) => new(CoreOrigin.Of(at), null, LiteralKind.Integer, "0");
 
-    private static CoreLiteral Placeholder(AstNode at) => new(CoreOrigin.Of(at), null, LiteralKind.Integer, "0");
+    private static CoreLiteral Placeholder(BoundModule at) =>
+        new(new CoreOrigin(at.Syntax.Location, at.Syntax.End), null, LiteralKind.Integer, "0");
 
     /// <summary>Runs one judgement. A refusal, a fault of the evaluator, an overflow, a value that fails a type it
     /// builds on the way, or a construct the lowering does not take is no answer: the landing is then the gate's, and

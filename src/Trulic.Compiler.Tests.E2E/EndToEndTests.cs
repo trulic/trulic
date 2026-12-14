@@ -404,15 +404,14 @@ public class EndToEndTests
         Assert.True(entityWithTransitions is not null || shapeWithTransitions is not null,
             "Expected at least one entity or shape with transitions in Core.trulic");
 
-        var union = module.Declarations.OfType<UnionDecl>().First();
         string mermaid;
         if (entityWithTransitions is not null)
         {
-            mermaid = DocRender.Mermaid(entityWithTransitions, union).Diagram;
+            mermaid = DocRender.Mermaid(module, entityWithTransitions).Diagram;
         }
         else
         {
-            mermaid = DocRender.Mermaid(shapeWithTransitions!, union).Diagram;
+            mermaid = DocRender.Mermaid(module, shapeWithTransitions!).Diagram;
         }
 
         Assert.False(string.IsNullOrEmpty(mermaid));

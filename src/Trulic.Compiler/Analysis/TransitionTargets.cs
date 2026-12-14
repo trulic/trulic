@@ -24,6 +24,24 @@ internal static class TransitionTargets
             _ => false,
         };
 
+    public static bool ConstructsState(BoundCall call, Func<string, bool> namesAState, HashSet<string> moduleQualifiers) =>
+        HirBinder.Unwrap(call.Callee) switch
+        {
+            BoundReference { WrittenName: { } head } => namesAState(head),
+            BoundPath { Parts.Length: > 0 } head => namesAState(head.Parts[head.Parts.Length - 1])
+                && !moduleQualifiers.Contains(string.Join(".", head.Parts.Take(head.Parts.Length - 1))),
+            _ => false,
+        };
+
+    public static bool ConstructsState(Syntax.Views.CallExpressionSyntax call, Func<string, bool> namesAState, HashSet<string> moduleQualifiers) =>
+        call.Target switch
+        {
+            Syntax.Views.NameExpressionSyntax { Name: { } head } => namesAState(head),
+            Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: > 0 } head => namesAState(head.Parts[head.Parts.Count - 1])
+                && !moduleQualifiers.Contains(string.Join(".", head.Parts.Take(head.Parts.Count - 1))),
+            _ => false,
+        };
+
     public static Func<AstNode, bool> CallsBy(ModuleAnalysis analysis) =>
         target => target is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
             && analysis.Facts.SymbolOf(call.Target) is Symbol.Declaration;
@@ -78,6 +96,26 @@ internal static class TransitionTargets
         var value = seed.FirstOrDefault(a => a.Path.Length == 1 && a.Path[0] == governed)?.Value;
         return value is null ? null : entered?.Invoke(value) ?? CaseOf(value) ?? SpelledCase(value);
     }
+
+    internal static string? StartStateOf(Syntax.Views.TransitionsBlockSyntax block)
+    {
+        if (block.InitState is { } init)
+            return init;
+        if (block.TargetField is not { } governed || block.InitRecord is not { Count: > 0 } seed)
+            return null;
+        var value = seed.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed)?.Value;
+        return value is null ? null : SpelledCase(value);
+    }
+
+    internal static string? SpelledCase(Syntax.Views.SyntaxView value) => value switch
+    {
+        Syntax.Views.NameExpressionSyntax { Name: { } name } => name,
+        Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: > 0 } path => path.Parts[path.Parts.Count - 1],
+        Syntax.Views.CallExpressionSyntax { Target: (Syntax.Views.NameExpressionSyntax or Syntax.Views.QualifiedNameExpressionSyntax) and var callee } =>
+            SpelledCase(callee),
+        Syntax.Views.ConstructExpressionSyntax { Type.Name: { } name } => name.Substring(name.LastIndexOf('.') + 1),
+        _ => null,
+    };
 
     internal static string? SpelledCase(BoundExpr value) => HirBinder.Unwrap(value) switch
     {
@@ -146,21 +184,11 @@ internal static class TransitionTargets
         var cases = arrow.SourcePatterns
             .OfType<BoundAsPattern>()
             .Where(binding => string.Equals(binding.Name, name, StringComparison.Ordinal))
-            .Select(StateName)
+            .Select(TransitionPatterns.StateName)
             .Distinct(StringComparer.Ordinal)
             .ToList();
         return cases.Count == 1 ? cases[0] : null;
     }
-
-    private static string? StateName(BoundPattern pattern) => pattern switch
-    {
-        BoundAsPattern @as => @as.Inner is BoundWildcardPattern ? null : StateName(@as.Inner),
-        BoundVariantPattern { Variant.Length: > 0 } variant => variant.Variant,
-        BoundEnumPattern { Member.Length: > 0 } @enum => @enum.Member,
-        BoundTypeCasePattern typeCase => typeCase.CaseType.CaseName,
-        BoundRecordPattern { Head: { } head } => head.CaseName,
-        _ => TransitionPatterns.StateName(pattern.Syntax),
-    };
 
     private static string? CaseOf(Conversion conversion) => conversion switch
     {

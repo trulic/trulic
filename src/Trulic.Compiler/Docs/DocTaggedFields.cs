@@ -12,39 +12,6 @@ internal sealed class DocTaggedFields
 
     private DocTaggedFields() { }
 
-    public static DocTaggedFields Of(IReadOnlyList<ModuleDecl> modules, IReadOnlyCollection<string> redacting)
-    {
-        var fields = new DocTaggedFields();
-        foreach (var module in modules)
-            foreach (var decl in module.Declarations)
-            {
-                switch (decl)
-                {
-                    case ShapeDecl shape:
-                        fields.Add(null, shape.Fields, redacting);
-                        break;
-                    case EntityDecl entity:
-                        fields.Add(null, entity.Fields, redacting);
-                        break;
-                    case UnionDecl union:
-                        foreach (var variant in union.Variants)
-                            fields.Add(variant.Name, variant.Fields, redacting);
-                        break;
-                    case ErrorDecl error:
-                        foreach (var variant in error.Variants)
-                            fields.Add(variant.Name, variant.Fields, redacting);
-                        break;
-                    case TraitDecl trait:
-                        fields.Add(null, trait.Fields, redacting);
-                        break;
-                    case TagDecl tag:
-                        fields.Add(null, tag.Fields, redacting);
-                        break;
-                }
-            }
-        return fields;
-    }
-
     /// <summary>The fields of <paramref name="modules"/> whose tags redact them: by name, and for a case of a union or
     /// an error, by position.</summary>
     public static DocTaggedFields Of(IEnumerable<BoundModule> modules, IReadOnlyCollection<string> redacting)
@@ -78,18 +45,6 @@ internal sealed class DocTaggedFields
     }
 
     private void Add(string? variant, IReadOnlyList<BoundField> fields, IReadOnlyCollection<string> redacting)
-    {
-        for (var i = 0; i < fields.Count; i++)
-        {
-            if (!DocRedaction.ShouldRedact(fields[i].Tags, redacting)) continue;
-            _names.Add(fields[i].Name);
-            if (variant is null) continue;
-            if (!_positions.TryGetValue(variant, out var at)) _positions[variant] = at = [];
-            at.Add(i);
-        }
-    }
-
-    private void Add(string? variant, IReadOnlyList<FieldDecl> fields, IReadOnlyCollection<string> redacting)
     {
         for (var i = 0; i < fields.Count; i++)
         {

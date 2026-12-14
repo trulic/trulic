@@ -28,7 +28,7 @@ internal abstract record BoundRecordDecl(
     ImmutableArray<BoundImplementation> Implementations) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
     /// <summary>The record as a checked type, or null when it declares no check.</summary>
-    public CheckedType? Checked => CheckedType.OfRecord(Syntax);
+    public CheckedType? Checked => CheckedType.OfRecord(this);
 }
 
 internal sealed record BoundShapeDecl(
@@ -115,13 +115,15 @@ internal sealed record BoundTypeAliasDecl(
     public TypeAliasDecl Written => (TypeAliasDecl)Syntax;
 
     /// <summary>The alias as a checked type.</summary>
-    public CheckedType Checked => CheckedType.Of(Written);
+    public CheckedType Checked => CheckedType.Of(this);
 
     /// <summary>The identity of the kind <paramref name="expected"/>, a row of the alias's <c>verify</c> block, names in
     /// its <c>rejects</c>, read along the alias's chain; null when it names none of the chain's kinds.</summary>
     public string? RowRejectionIdentity(BoundExpectation expected, ModuleAnalysis analysis, RejectionScope scope) =>
-        expected.Written.RejectsValue is { } rejects
-            ? AliasRejectionKinds.RowIdentity(rejects, AliasRejectionKinds.ChainOf(Written, analysis.Module, analysis), scope)
+        expected.Rejects is { } rejects
+            ? Synthesized
+                ? AliasRejectionKinds.RowIdentity(rejects, [(analysis.Module.Name, this)], scope)
+                : AliasRejectionKinds.RowIdentity(rejects, AliasRejectionKinds.ChainOf(Written, analysis.Module, analysis), scope)
             : null;
 }
 
@@ -157,20 +159,32 @@ internal sealed record BoundFunctionDecl(
     public FunctionDecl Written => (FunctionDecl)Syntax;
 
     /// <summary>The rejection channels the function declares, resolved in <paramref name="domains"/>.</summary>
-    public ChannelSet ChannelsIn(VariantDomainIndex domains) => RejectionChannels.Of(Written, domains);
+    public ChannelSet ChannelsIn(VariantDomainIndex domains) => RejectionChannels.Of(this, domains);
+
+    /// <summary>The kinds the checks of a clause-free function throw, resolved in <paramref name="analysis"/>.</summary>
+    public ChannelSet ThrowingCheckKindsIn(ModuleAnalysis analysis) => RejectionHeads.ThrowingCheckKinds(this, analysis);
+
+    /// <summary>Where the function's <c>rejects</c> clause starts, or null when it declares none.</summary>
+    public SourceLocation? RejectsClauseLocation => Synthesized ? null : Written.RejectsClauseLocation;
 
     /// <summary>The error a call of the function rejects with: the one it declares, or for an extern the error of the
     /// result it answers, else <c>ExternFault</c>; null for a function that rejects with nothing.</summary>
-    public TypeName? EffectiveRejects => ExternContracts.GetEffectiveRejects(Written) is { } rejects ? TypeName.Of(rejects) : null;
+    public TypeName? EffectiveRejects => Synthesized
+        ? Rejects.Length > 0 ? Rejects[0].TypeName : null
+        : ExternContracts.GetEffectiveRejects(Written) is { } rejects ? TypeName.Of(rejects) : null;
 
     /// <summary>An extern that answers <c>Result&lt;T, E&gt;</c>, whose success a caller reads as a <c>T</c>.</summary>
-    public bool WritesResult => ExternContracts.WritesResult(Written);
+    public bool WritesResult => !Synthesized && ExternContracts.WritesResult(Written);
 
     /// <summary>A call of the function answers a result: it declares a rejection, or it is an extern.</summary>
-    public bool ReturnsResult => ExternContracts.ReturnsResult(Written);
+    public bool ReturnsResult => Synthesized
+        ? Rejects.Length > 0 || IsExtern
+        : ExternContracts.ReturnsResult(Written);
 
     /// <summary>The rejection the function declares, as written (<c>A | B</c> for two channels); null for none.</summary>
-    public string? RejectsName => Written.Rejects?.Name;
+    public string? RejectsName => Synthesized
+        ? Rejects.Length > 0 ? string.Join(" | ", Rejects.Select(channel => channel.Head)) : null
+        : Written.Rejects?.Name;
 
     /// <summary>The type a call answers on success: the <c>T</c> of an extern that answers <c>Result&lt;T, E&gt;</c>,
     /// else the return type.</summary>
@@ -181,8 +195,9 @@ internal sealed record BoundFunctionDecl(
 
     /// <summary>The error type a call rejects with: the one the function declares, or for an extern the <c>E</c> of
     /// the result it answers, else <c>ExternFault</c>; null for a function that rejects with nothing.</summary>
-    public BoundTypeRef? EffectiveRejectsType =>
-        ExternContracts.GetEffectiveRejects(Written) is not { } rejects ? null
+    public BoundTypeRef? EffectiveRejectsType => Synthesized
+        ? Rejects.Length > 0 ? Rejects[0] : null
+        : ExternContracts.GetEffectiveRejects(Written) is not { } rejects ? null
         : ReferenceEquals(rejects, Written.Rejects) && Rejects.Length == 1 ? Rejects[0]
         : new BoundTypeRef(rejects, WritesResult && ReturnType.Type is { TypeArguments.Count: 2 } result ? result.TypeArguments[1] : null);
 }
@@ -220,7 +235,7 @@ internal sealed record BoundVariant(AstNode Syntax, string Name, ImmutableArray<
 internal sealed record BoundEnumMember(AstNode Syntax, string Name, long Value, string? Alias, string? Doc) : BoundNode(Syntax)
 {
     /// <summary>The value written after <c>=</c>, or null when the member takes the next value.</summary>
-    public long? Discriminant => ((EnumMember)Syntax).Discriminant;
+    public long? Discriminant => Synthesized ? null : ((EnumMember)Syntax).Discriminant;
 
     /// <summary>The text the member reads and writes as: its alias, else its name.</summary>
     public string WireString => Alias ?? Name;
@@ -237,24 +252,30 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
     public CheckClause Written => (CheckClause)Syntax;
 
     /// <summary>The rejection the check names, or null when its <c>rejects</c> names none.</summary>
-    public RejectionForm? RejectionForm => RejectionForms.Resolve(Written.RejectsExpr);
+    public RejectionForm? RejectionForm => RejectionForms.Resolve(Rejects);
 
     /// <summary>The rejection is written as a construction, <c>Owner.Kind { … }</c>.</summary>
-    public bool RejectsConstruction => Written.RejectsExpr is ConstructExpr;
+    public bool RejectsConstruction => Synthesized
+        ? HirBinder.Unwrap(Rejects) is BoundRecord or BoundMap
+        : Written.RejectsExpr is ConstructExpr;
 
     /// <summary>The rejection is written as a call, <c>Owner.Kind("…")</c>.</summary>
-    public bool RejectsCall => Written.RejectsExpr is CallExpr;
+    public bool RejectsCall => Synthesized
+        ? HirBinder.Unwrap(Rejects) is BoundCall
+        : Written.RejectsExpr is CallExpr;
 
     /// <summary>The kind the check rejects with: the last name its <c>rejects</c> names.</summary>
-    public string Kind => TransitionGraph.ResolveVariantName(Written.RejectsExpr);
+    public string Kind => Synthesized
+        ? RejectionForm?.Variant ?? ""
+        : TransitionGraph.ResolveVariantName(Written.RejectsExpr);
 
     /// <summary>The message the check states: its <c>because</c>, else the text its rejection is built with.</summary>
-    public string? Message => AliasRejectionKinds.MessageOf(Written);
+    public string? Message => AliasRejectionKinds.MessageOf(this);
 
     /// <summary>The identity of the kind the check rejects with, for the owner <paramref name="owner"/> of the module
     /// <paramref name="module"/>: an inline kind is the owner's own.</summary>
     public string? IdentityIn(string module, string owner, RejectionScope scope) =>
-        AliasRejectionKinds.CheckIdentity(Written.RejectsExpr, module, owner, scope);
+        AliasRejectionKinds.CheckIdentity(Rejects, module, owner, scope);
 
     /// <summary>The kind the check declares inline: a bare name that no owner qualifies, or null.</summary>
     public string? InlineVariant => RejectionForm is { Owner: null } form && !RejectsConstruction ? form.Variant : null;
@@ -267,11 +288,15 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
 
     /// <summary>The rejection the check names with the owner it resolves to in <paramref name="analysis"/>: an inline
     /// kind with an empty owner; null when the check rejects with a value or names an owner that does not resolve.</summary>
-    public (RejectionForm Form, string Owner)? DeclaredOwnerIn(ModuleAnalysis analysis) => RejectionForms.DeclaredOwner(Written, analysis);
+    public (RejectionForm Form, string Owner)? DeclaredOwnerIn(ModuleAnalysis analysis) => RejectionForms.DeclaredOwner(this, analysis);
+
+    /// <summary>The rejection the check names for <paramref name="owner"/>, as a diagnostic writes it
+    /// (<c>Owner.Kind</c>), or null when the check names none.</summary>
+    public string? SpellingFor(string owner) => RejectionForms.Spelling(this, owner);
 
     /// <summary>The name written before the kind the check rejects with, such as <c>Errors</c> in
     /// <c>Errors.Bad("…")</c>; null for a bare kind.</summary>
-    public string? WrittenErrorOwner => ErrorOwnerOf(Written.RejectsExpr);
+    public string? WrittenErrorOwner => Synthesized ? RejectionForm?.OwnerType : ErrorOwnerOf(Written.RejectsExpr);
 
     private static string? ErrorOwnerOf(AstNode rejects) => rejects switch
     {
@@ -291,7 +316,7 @@ internal static class BoundChecks
 
     /// <summary>The inline rejection union <paramref name="owner"/>'s checks declare, or null when they declare none.</summary>
     public static VariantDomain? InlineRejections(string owner, ImmutableArray<BoundCheck> checks) =>
-        AliasRejectionKinds.DomainOf(string.Empty, owner, [.. checks.Select(check => check.Written)]);
+        AliasRejectionKinds.DomainOf(string.Empty, owner, checks);
 }
 
 /// <summary>A named <c>example</c> value of a declaration.</summary>
@@ -389,20 +414,20 @@ internal sealed record BoundExpectation(
     public VerifyExpectation Written => (VerifyExpectation)Syntax;
 
     /// <summary>The compared value is written with <c>is</c>.</summary>
-    public bool SpelledIs => Written.SpelledIs;
+    public bool SpelledIs => !Synthesized && Written.SpelledIs;
 
     /// <summary>The rejection a <c>rejects</c> expectation names, or null when it names none.</summary>
-    public RejectionForm? RejectsForm => Written.RejectsValue is { } rejects ? RejectionForms.Resolve(rejects) : null;
+    public RejectionForm? RejectsForm => Rejects is { } rejects ? RejectionForms.Resolve(rejects) : null;
 
     /// <summary>The kind a <c>rejects</c> expectation names, resolved against the rejection channels
     /// <paramref name="channels"/>.</summary>
     public RejectionTarget RejectsTarget(ChannelSet channels, RejectionScope scope) =>
-        RejectionForms.ResolveTarget(Written.RejectsValue!, channels, scope);
+        RejectionForms.ResolveTarget(Rejects!, channels, scope);
 
     /// <summary>The kind a <c>rejects</c> expectation names, resolved against the error
     /// <paramref name="declaredChannel"/>.</summary>
     public RejectionTarget RejectsTarget(string? declaredChannel, RejectionScope scope) =>
-        RejectionForms.ResolveTarget(Written.RejectsValue!, declaredChannel, scope);
+        RejectionForms.ResolveTarget(Rejects!, declaredChannel, scope);
 
     /// <summary>The expected value as the formatter spells it, or null when the row expects no value.</summary>
     public string? EqualitySpelling => Equality is { } value ? TrulicExpressionFormatter.Format(value.Syntax) : null;
@@ -443,7 +468,15 @@ internal sealed record BoundForallBinding(AstNode Syntax, string Name, ScopeType
     public ForallBinding Written => (ForallBinding)Syntax;
 
     /// <summary>The type written for the binder, or null when it states none.</summary>
-    public string? TypeSpelling => Written.Type?.Format();
+    public BoundTypeRef? WrittenType => !Synthesized && Written.Type is { } written
+        ? new BoundTypeRef(written, Type)
+        : null;
+
+    /// <summary>The type written for the binder, or null when it states none.</summary>
+    public string? TypeSpelling => WrittenType?.Spelling;
+
+    /// <summary>The declared type of the binder, or its written type when unanalysed; null when neither is set.</summary>
+    public ScopeType? DeclaredOrWritten => Declared ?? WrittenType?.AsScopeType;
 }
 
 /// <summary>A <c>transitions</c> block of a shape, an entity, or a union.</summary>
@@ -570,8 +603,11 @@ internal sealed record BoundTransitions(
     public IReadOnlyList<string> StartStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>
         TransitionGraph.Of(Folded, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).StartStates;
 
+    /// <summary>Where the block's <c>init</c> is written, or null when it states none.</summary>
+    public SourceLocation? InitLocation => Synthesized ? null : Written.InitLocation;
+
     /// <summary>Where the block's <c>init</c> is written, else where the block is.</summary>
-    public SourceLocation InitSite => Written.InitLocation ?? Written.Location;
+    public SourceLocation InitSite => InitLocation ?? Location;
 
     /// <summary>Where a link of <paramref name="arrow"/>, an arrow of <paramref name="entry"/>, is reported: the arrow
     /// as written, or for an arrow a decorating block took over, the entry that adds its clauses, else the block.</summary>

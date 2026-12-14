@@ -2,6 +2,7 @@ using System.IO;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -49,18 +50,31 @@ public sealed class ProjectBoundaries
     /// <summary><paramref name="config"/> with the namespace prefix of each referenced project's modules, as
     /// <see cref="TrulicProjectConfig.ReferencePrefixes"/>. A name the compiled project declares keeps its prefix.</summary>
     public TrulicProjectConfig WithReferencePrefixes(
-        TrulicProjectConfig? config, IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string>? paths)
+        TrulicProjectConfig? config,
+        IReadOnlyList<ModuleSyntax> modules,
+        IReadOnlyList<string>? paths,
+        IReadOnlyList<string>? resolvedNames = null) =>
+        WithReferencePrefixesCore(config, resolvedNames ?? ModuleNamesOf(modules), paths);
+
+    /// <summary><paramref name="config"/> with the namespace prefix of each referenced project's modules, as
+    /// <see cref="TrulicProjectConfig.ReferencePrefixes"/>. A name the compiled project declares keeps its prefix.</summary>
+    public TrulicProjectConfig WithReferencePrefixes(
+        TrulicProjectConfig? config, IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string>? paths) =>
+        WithReferencePrefixesCore(config, ModuleNamesOf(modules), paths);
+
+    private TrulicProjectConfig WithReferencePrefixesCore(
+        TrulicProjectConfig? config, IReadOnlyList<string> moduleNames, IReadOnlyList<string>? paths)
     {
         var own = new HashSet<string>(StringComparer.Ordinal);
         var prefixes = new Dictionary<string, string?>(StringComparer.Ordinal);
-        for (var i = 0; i < modules.Count && paths is not null && i < paths.Count; i++)
+        for (var i = 0; i < moduleNames.Count && paths is not null && i < paths.Count; i++)
         {
             if (ProjectOf(paths[i]) is not { } project)
                 continue;
             if (ReferenceEquals(project, Projects[0]))
-                own.Add(modules[i].Name);
+                own.Add(moduleNames[i]);
             else
-                prefixes[modules[i].Name] = project.Config.NamespacePrefix;
+                prefixes[moduleNames[i]] = project.Config.NamespacePrefix;
         }
         foreach (var name in own)
             prefixes.Remove(name);
@@ -99,14 +113,45 @@ public sealed class ProjectBoundaries
     }
 
     /// <summary>The project of each module, by its resolved name.</summary>
-    internal IReadOnlyDictionary<string, Project> ByModule(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string>? paths)
+    internal IReadOnlyDictionary<string, Project> ByModule(
+        IReadOnlyList<ModuleSyntax> modules, IReadOnlyList<string>? paths, IReadOnlyList<string>? resolvedNames = null) =>
+        ByModuleCore(resolvedNames ?? ModuleNamesOf(modules), paths);
+
+    /// <summary>The project of each module, by its resolved name.</summary>
+    internal IReadOnlyDictionary<string, Project> ByModule(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string>? paths) =>
+        ByModuleCore(ModuleNamesOf(modules), paths);
+
+    private Dictionary<string, Project> ByModuleCore(IReadOnlyList<string> moduleNames, IReadOnlyList<string>? paths)
     {
         var byModule = new Dictionary<string, Project>(StringComparer.Ordinal);
-        for (var i = 0; i < modules.Count && paths is not null && i < paths.Count; i++)
+        for (var i = 0; i < moduleNames.Count && paths is not null && i < paths.Count; i++)
             if (ProjectOf(paths[i]) is { } project
-                && (!byModule.TryGetValue(modules[i].Name, out var known) || (project == Projects[0] && known != Projects[0])))
-                byModule[modules[i].Name] = project;
+                && (!byModule.TryGetValue(moduleNames[i], out var known) || (project == Projects[0] && known != Projects[0])))
+                byModule[moduleNames[i]] = project;
         return byModule;
+    }
+
+    /// <summary>Each module's identity under its own project's <c>module_names</c>.</summary>
+    internal (IReadOnlyList<string> Names, IReadOnlyList<ModuleDiagnostic> Diagnostics) ResolveIdentities(
+        IReadOnlyList<ModuleSyntax> modules, IReadOnlyList<string> paths)
+    {
+        var resolved = new string[modules.Count];
+        for (var i = 0; i < modules.Count; i++)
+            resolved[i] = modules[i].Name ?? "";
+        var diagnostics = new List<ModuleDiagnostic>();
+        foreach (var group in Enumerable.Range(0, modules.Count).GroupBy(i => i < paths.Count ? ProjectOf(paths[i]) : null))
+        {
+            var indices = group.ToList();
+            var (names, found) = ModuleIdentityResolver.Resolve(
+                [.. indices.Select(i => modules[i])],
+                [.. indices.Select(i => i < paths.Count ? paths[i] : "")],
+                group.Key?.Config,
+                group.Key?.Directory);
+            for (var k = 0; k < indices.Count; k++)
+                resolved[indices[k]] = names[k];
+            diagnostics.AddRange(found);
+        }
+        return (resolved, diagnostics);
     }
 
     /// <summary>Each module's identity under its own project's <c>module_names</c>.</summary>
@@ -132,6 +177,39 @@ public sealed class ProjectBoundaries
 
     /// <summary>An import of a module whose project is neither the importer's nor one it references directly.</summary>
     internal static IEnumerable<Diagnostic> UnreferencedImports(
+        ModuleSyntax module, IReadOnlyDictionary<string, Project> byModule, string? moduleName = null)
+    {
+        var name = moduleName ?? module.Name ?? "";
+        if (!byModule.TryGetValue(name, out var own))
+            yield break;
+        foreach (var import in module.Imports)
+        {
+            if (import.ModulePath is not { } path
+                || !byModule.TryGetValue(path, out var other)
+                || ReferenceEquals(other, own)
+                || own.References(other))
+                continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.ImportFromUnreferencedProject,
+                $"'{path}' is a module of the project '{other.Name}', which the project '{own.Name}' does not reference",
+                DiagnosticSeverity.Error,
+                import.Location)
+            {
+                Help = $"add the folder of '{other.Name}' to 'references' in the trulic.json of '{own.Name}'",
+            };
+        }
+    }
+
+    /// <summary>An import of a module whose project is neither the importer's nor one it references directly.</summary>
+    internal static IEnumerable<Diagnostic> UnreferencedImports(
+        ModuleDecl module, IReadOnlyDictionary<string, Project> byModule) =>
+        module.SyntaxTree is { } tree
+        && (tree.Module is null || ReferenceEquals(module.Imports, tree.Module.Imports))
+        && ModuleSyntax.Of(tree) is { } syntax
+            ? UnreferencedImports(syntax, byModule, module.Name)
+            : UnreferencedImportsAst(module, byModule);
+
+    private static IEnumerable<Diagnostic> UnreferencedImportsAst(
         ModuleDecl module, IReadOnlyDictionary<string, Project> byModule)
     {
         if (!byModule.TryGetValue(module.Name, out var own))
@@ -149,5 +227,21 @@ public sealed class ProjectBoundaries
                 Help = $"add the folder of '{other.Name}' to 'references' in the trulic.json of '{own.Name}'",
             };
         }
+    }
+
+    private static string[] ModuleNamesOf(IReadOnlyList<ModuleSyntax> modules)
+    {
+        var names = new string[modules.Count];
+        for (var i = 0; i < modules.Count; i++)
+            names[i] = modules[i].Name ?? "";
+        return names;
+    }
+
+    private static string[] ModuleNamesOf(IReadOnlyList<ModuleDecl> modules)
+    {
+        var names = new string[modules.Count];
+        for (var i = 0; i < modules.Count; i++)
+            names[i] = modules[i].Name;
+        return names;
     }
 }
