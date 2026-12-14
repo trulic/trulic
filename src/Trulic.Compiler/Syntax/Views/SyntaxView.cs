@@ -70,6 +70,20 @@ public abstract class SyntaxView : IEquatable<SyntaxView>
         }
     }
 
+    /// <summary>Where the construct starts as written when the parser records a separate written start
+    /// (verify-row inputs, including enclosing parentheses or a parenthesized left operand); null for every
+    /// other construct, matching <see cref="AstNode.WrittenLocation"/>.</summary>
+    public SourceLocation? WrittenLocation
+    {
+        get
+        {
+            var outer = Node;
+            while (outer.Parent is { Kind: SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern } parent)
+                outer = parent;
+            return outer.Parent?.Kind == SyntaxKind.VerifyInputList ? outer.Location : null;
+        }
+    }
+
     /// <summary>The view of <paramref name="node"/>, or null for a kind that has no view of its own: a list,
     /// a clause that its parent view reads, the root, or an error.</summary>
     public static SyntaxView? Of(SyntaxNode? node) => node?.GetOrCreateView();
@@ -214,6 +228,24 @@ public abstract class SyntaxView : IEquatable<SyntaxView>
                 return child;
         }
         return null;
+    }
+
+    /// <summary>The name tokens of a dotted path such as <c>Home.City</c>, without the dots.</summary>
+    private protected static IReadOnlyList<SyntaxToken> NameTokens(SyntaxNode? path)
+    {
+        if (path is null)
+            return [];
+        var children = path.ChildrenArray;
+        List<SyntaxToken>? tokens = null;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is SyntaxToken token && AsName(token) is not null)
+            {
+                tokens ??= [];
+                tokens.Add(token);
+            }
+        }
+        return tokens is null ? [] : tokens;
     }
 
     /// <summary>The names of a dotted path such as <c>Home.City</c>: the canonical value of each name token,

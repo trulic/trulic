@@ -12,6 +12,8 @@ public sealed class LetStatementSyntax : StatementSyntax
 
     public string? Name => NameToken?.Value;
 
+    public SourceLocation? NameEnd => NameToken?.EndLocation;
+
     public TypeReferenceSyntax? TypeAnnotation => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
     public SyntaxView? Value => ValueAt(0);
@@ -67,6 +69,8 @@ public sealed class IfStatementSyntax : StatementSyntax
     /// <summary>The <c>if</c> after <c>else</c>, or null. The Ast wraps it in a made-up
     /// <see cref="Block"/> with <see cref="Block.IsElseIf"/>.</summary>
     public IfStatementSyntax? ElseIf => ElseClause?.ChildNode(SyntaxKind.IfStatement) is { } inner ? (IfStatementSyntax?)Of(inner) : null;
+
+    public bool IsElseIf => ElseIf is not null;
 
     private SyntaxNode? ElseClause => Child(SyntaxKind.ElseClause);
 }

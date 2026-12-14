@@ -29,18 +29,27 @@ public sealed class NamePatternSyntax : PatternSyntax
 /// <see cref="IdentifierExpr"/> or a <see cref="QualifiedIdentifierExpr"/>.</summary>
 public sealed class CasePatternSyntax : PatternSyntax
 {
-    private IReadOnlyList<string>? _parts;
+    private IReadOnlyList<SyntaxToken>? _partTokens;
+    private string[]? _parts;
+    private IReadOnlyList<TypeReferenceSyntax>? _headTypeArguments;
 
     internal CasePatternSyntax(SyntaxNode node) : base(node) { }
 
-    public IReadOnlyList<SyntaxToken> PartTokens => QualifiedNames.PartTokens(Node);
+    public IReadOnlyList<SyntaxToken> PartTokens => _partTokens ??= QualifiedNames.PartTokens(Node);
 
-    public IReadOnlyList<string> Parts => _parts ??= [.. PartTokens.Select(t => t.Value)];
+    public IReadOnlyList<string> Parts => _parts ??= QualifiedNames.PartValues(PartTokens);
+
+    /// <summary>The span of part <paramref name="index"/>, or null when out of range.</summary>
+    public NameSpan? PartSpan(int index) => QualifiedNames.PartSpan(PartTokens, index);
+
+    public IReadOnlyList<NameSpan> PartSpans => QualifiedNames.PartSpans(PartTokens);
 
     /// <summary>The parts joined with dots, or null where a parse error left the name out.</summary>
     public string? Name => Parts.Count == 0 ? null : string.Join(".", Parts);
 
-    public IReadOnlyList<TypeReferenceSyntax> HeadTypeArguments => QualifiedNames.HeadTypeArguments(Node);
+    public IReadOnlyList<TypeReferenceSyntax> HeadTypeArguments => _headTypeArguments ??= QualifiedNames.HeadTypeArguments(Node);
+
+    public string Spelling() => QualifiedNames.Spelling(Parts, HeadTypeArguments);
 }
 
 /// <summary>A case with a payload, <c>Circle(r)</c>. The Ast record is <see cref="CallExpr"/>.</summary>
@@ -61,6 +70,9 @@ public sealed class CasePayloadPatternSyntax : PatternSyntax
 /// <see cref="CallExpr"/> or <see cref="ConstructExpr"/> around <see cref="Case"/>.</summary>
 public sealed class BoundCasePatternSyntax : PatternSyntax
 {
+    private IReadOnlyList<SyntaxView>? _arguments;
+    private FieldAssignmentSyntax[]? _fields;
+
     internal BoundCasePatternSyntax(SyntaxNode node) : base(node) { }
 
     /// <summary>The case before the binder.</summary>
@@ -70,12 +82,21 @@ public sealed class BoundCasePatternSyntax : PatternSyntax
 
     public string? Name => NameToken?.Value;
 
+    public SourceLocation? NameLocation => NameToken?.Location;
+
+    public NameSpan? NameSpan => NameToken is { } token ? new NameSpan(token.Location, token.EndLocation) : null;
+
     /// <summary>The payload <c>(r)</c> after the binder, or null.</summary>
-    public IReadOnlyList<SyntaxView>? Arguments => Child(SyntaxKind.ArgumentList) is { } list ? ListItems(list) : null;
+    public IReadOnlyList<SyntaxView>? Arguments =>
+        _arguments ??= Child(SyntaxKind.ArgumentList) is { } list ? ListItems(list) : null;
 
     /// <summary>The payload <c>{ W: w }</c> after the binder, or null.</summary>
     public IReadOnlyList<FieldAssignmentSyntax>? Fields =>
-        Child(SyntaxKind.ConstructFieldList) is { } list ? [.. ListItems(list).OfType<FieldAssignmentSyntax>()] : null;
+        _fields ??= Child(SyntaxKind.ConstructFieldList) is { } list ? [.. ListItems(list).OfType<FieldAssignmentSyntax>()] : null;
+
+    public bool TrailingComma => Child(SyntaxKind.ConstructFieldList) is { } list && TrailingCommaBefore(list, TokenKind.RBrace);
+
+    public bool HasPayload => Child(SyntaxKind.ArgumentList) is not null || Child(SyntaxKind.ConstructFieldList) is not null;
 }
 
 /// <summary><c>Customer { Home.City: c }</c> or a bare <c>{ F: p }</c>. The Ast record is
@@ -97,6 +118,19 @@ public sealed class RecordPatternSyntax : PatternSyntax
     public bool TrailingComma => Child(SyntaxKind.ConstructFieldList) is { } list && TrailingCommaBefore(list, TokenKind.RBrace);
 
     public bool Bare => Type is null;
+
+    /// <summary>Whether any field uses a dotted path such as <c>Home.City: c</c>.</summary>
+    public bool HasDottedFields
+    {
+        get
+        {
+            var fields = Fields;
+            for (var i = 0; i < fields.Count; i++)
+                if (fields[i].Path.Count > 1)
+                    return true;
+            return false;
+        }
+    }
 }
 
 /// <summary>A generic type as a case, <c>Box&lt;Money&gt;</c>. The Ast record is
@@ -194,6 +228,20 @@ public sealed class UnaryPatternSyntax : PatternSyntax
     public string? Operator => OperatorToken?.Value;
 
     public SyntaxView? Operand => ValueAt(0);
+
+    /// <summary>When this pattern is <c>-</c> applied to a parenthesized unsigned numeric literal (such as
+    /// <c>-(1)</c>), returns the folded literal kind and signed raw value, matching the Ast's folded
+    /// <see cref="LiteralExpr"/>; otherwise null.</summary>
+    public (LiteralKind Kind, string RawValue)? FoldedSignedLiteral =>
+        Operator == "-"
+        && Operand is LiteralPatternSyntax
+        {
+            LiteralKind: (LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.HexByte) and var kind,
+            RawValue: { Length: > 0 } raw,
+        }
+        && !raw.StartsWith("-", StringComparison.Ordinal)
+            ? (kind, "-" + raw)
+            : null;
 }
 
 /// <summary>A pattern in parentheses. The Ast has no record for it: an accessor of a parent view gives the
@@ -228,4 +276,8 @@ public sealed class MemberAccessPatternSyntax : PatternSyntax
     public SyntaxToken? MemberToken => AsName(TokenAfter(TokenKind.Dot));
 
     public string? MemberName => MemberToken?.Value;
+
+    public SourceLocation? MemberLocation => MemberToken?.Location;
+
+    public NameSpan? MemberSpan => MemberToken is { } token ? new NameSpan(token.Location, token.EndLocation) : null;
 }

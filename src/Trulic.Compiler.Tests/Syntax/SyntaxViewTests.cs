@@ -309,6 +309,388 @@ public class SyntaxViewTests
         Assert.Same(view.Left!.Node, again.Left!.Node);
     }
 
+    [Fact]
+    public void Function_clause_locations_and_rejects_channels_match_written_syntax()
+    {
+        var (module, _, tree) = TrulicParser.TryParseWithTree("""
+            module M
+
+            error E1 { A }
+            error E2 { B }
+
+            contextual F(amount: Integer): Integer
+              rejects E1 | E2
+              using [Clock]
+              fulfills ("REQ-1")
+              check amount > 0 rejects E1.A because "positive"
+            {
+              return amount;
+            }
+
+            extern Host(x: Integer): Integer
+              because "host provides it"
+            """.Replace("\r\n", "\n"));
+        var syntax = ModuleSyntax.Of(tree)!;
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[2]);
+        var fnAst = Assert.IsType<FunctionDecl>(module!.Declarations[2]);
+        var ext = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[3]);
+        var extAst = Assert.IsType<FunctionDecl>(module.Declarations[3]);
+
+        Assert.Equal(["E1", "E2"], fn.RejectsChannels.Select(t => t.Name));
+        Assert.Equal("E1", fn.Rejects?.Name);
+        Assert.Equal(["E2"], fn.MoreRejects.Select(t => t.Name));
+        Assert.Equal(fnAst.RejectsClauseLocation, fn.RejectsClauseLocation);
+        Assert.Equal(fnAst.CapabilitiesClauseLocation, fn.CapabilitiesClauseLocation);
+        Assert.Equal(fnAst.FulfillsClauseLocation, fn.FulfillsClauseLocation);
+        Assert.Null(fn.BecauseClauseLocation);
+        Assert.Equal(fnAst.Params[0].NameEnd, fn.Params[0].NameEnd);
+        Assert.NotNull(fn.Checks[0].BecauseClauseLocation);
+        Assert.Equal(extAst.BecauseClauseLocation, ext.BecauseClauseLocation);
+    }
+
+    [Fact]
+    public void Enum_effective_discriminants_and_wire_strings_match_ast()
+    {
+        var (module, _, tree) = TrulicParser.TryParseWithTree("""
+            module M
+
+            enum Status {
+              Pending = 10 as "pending",
+              Active,
+              Closed = 99
+            }
+            """.Replace("\r\n", "\n"));
+        var en = Assert.IsType<EnumDeclarationSyntax>(ModuleSyntax.Of(tree)!.Declarations[0]);
+        var enAst = Assert.IsType<EnumDecl>(module!.Declarations[0]);
+
+        Assert.Equal(EnumDecl.MaxDiscriminant, EnumDeclarationSyntax.MaxDiscriminant);
+        Assert.Equal(
+            enAst.EffectiveDiscriminants().Select(p => ((string?)p.Member.Name, p.Value, (string?)p.Member.WireString)),
+            en.EffectiveDiscriminants().Select(p => (p.Member.Name, p.Value, p.Member.WireString)));
+    }
+
+    [Fact]
+    public void Qualified_names_member_access_and_field_mappings_expose_spans_and_spelling()
+    {
+        var (module, diags, tree) = TrulicParser.TryParseWithTree("""
+            module M
+
+            trait HasCity {
+              City: String
+            }
+
+            shape Address {
+              City: String
+            }
+
+            shape Order : HasCity {
+              Home: Address
+              implement HasCity {
+                City = Home.City
+              }
+            }
+
+            union Opt<T> {
+              Box(Value: T)
+              Empty
+            }
+
+            pure F(o: Order): String {
+              let v = Opt<Integer>.Empty;
+              return (o.Home).City;
+            }
+            """.Replace("\r\n", "\n"));
+        Assert.Empty(diags);
+        var syntax = ModuleSyntax.Of(tree)!;
+        var order = Assert.IsType<ShapeDeclarationSyntax>(syntax.Declarations[2]);
+        var orderAst = Assert.IsType<ShapeDecl>(module!.Declarations[2]);
+        var impl = Assert.Single(order.ImplementBlocks);
+        var mapping = Assert.Single(impl.Mappings);
+        Assert.Equal("HasCity", impl.TraitNameToken?.Value);
+        Assert.Equal("City", mapping.TraitFieldToken?.Value);
+        Assert.Equal(orderAst.ImplementBlocks[0].Mappings[0].Location, mapping.Location);
+        Assert.Equal(["Home", "City"], mapping.SourcePathTokens.Select(t => t.Value));
+
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[4]);
+        var letStmt = Assert.IsType<LetStatementSyntax>(fn.Body!.Statements[0]);
+        Assert.Equal(letStmt.NameToken!.EndLocation, letStmt.NameEnd);
+        var qid = Assert.IsType<QualifiedNameExpressionSyntax>(letStmt.Value);
+        Assert.Equal("Opt<Integer>.Empty", qid.Spelling());
+        Assert.Equal(2, qid.PartSpans.Count);
+        Assert.Equal(qid.PartSpans[1], qid.PartSpan(1));
+        Assert.Null(qid.PartSpan(2));
+
+        var retVal = Assert.IsType<MemberAccessExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(fn.Body.Statements[1]).Value);
+        Assert.Equal("City", retVal.MemberName);
+        Assert.Equal(retVal.MemberToken!.Location, retVal.MemberLocation);
+        Assert.Equal(new NameSpan(retVal.MemberToken.Location, retVal.MemberToken.EndLocation), retVal.MemberSpan);
+    }
+
+    [Fact]
+    public void Pattern_and_statement_desugaring_views_expose_lowerable_properties()
+    {
+        var (_, _, tree) = TrulicParser.TryParseWithTree("""
+            module M
+
+            shape Address {
+              City: String
+            }
+
+            shape Order {
+              Home: Address
+            }
+
+            union Shape {
+              Square(Side: Integer)
+            }
+
+            pure F(o: Order, s: Shape, n: Integer): Integer {
+              let a = match s {
+                Square q { Side: w, } => w,
+              };
+              let b = match o {
+                Order { Home.City: c } => 1,
+              };
+              let d = match n {
+                -(42) => 1,
+                -n => 2,
+                _ => 0,
+              };
+              if (n > 0) {
+                return a;
+              } else if (n < 0) {
+                return b;
+              } else {
+                return d;
+              }
+            }
+            """.Replace("\r\n", "\n"));
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(ModuleSyntax.Of(tree)!.Declarations[3]);
+
+        var boundMatch = Assert.IsType<MatchExpressionSyntax>(Assert.IsType<LetStatementSyntax>(fn.Body!.Statements[0]).Value);
+        var boundCase = Assert.IsType<BoundCasePatternSyntax>(boundMatch.Arms[0].Pattern);
+        Assert.True(boundCase.HasPayload);
+        Assert.True(boundCase.TrailingComma);
+        Assert.Equal(boundCase.NameToken!.Location, boundCase.NameLocation);
+        Assert.Equal(new NameSpan(boundCase.NameToken.Location, boundCase.NameToken.EndLocation), boundCase.NameSpan);
+        Assert.True(boundCase.Fields![0].IsFieldPattern);
+
+        var recMatch = Assert.IsType<MatchExpressionSyntax>(Assert.IsType<LetStatementSyntax>(fn.Body.Statements[1]).Value);
+        var recPat = Assert.IsType<RecordPatternSyntax>(recMatch.Arms[0].Pattern);
+        Assert.True(recPat.HasDottedFields);
+        Assert.Equal(2, recPat.Fields[0].PartSpans.Count);
+        Assert.Equal(recPat.Fields[0].PartSpans[0], recPat.Fields[0].PartSpan(0));
+
+        var signMatch = Assert.IsType<MatchExpressionSyntax>(Assert.IsType<LetStatementSyntax>(fn.Body.Statements[2]).Value);
+        var folded = Assert.IsType<UnaryPatternSyntax>(signMatch.Arms[0].Pattern);
+        Assert.Equal((LiteralKind.Integer, "-42"), folded.FoldedSignedLiteral);
+        var notFolded = Assert.IsType<UnaryPatternSyntax>(signMatch.Arms[1].Pattern);
+        Assert.Null(notFolded.FoldedSignedLiteral);
+
+        var outerIf = Assert.IsType<IfStatementSyntax>(fn.Body.Statements[3]);
+        Assert.True(outerIf.IsElseIf);
+        Assert.False(outerIf.ElseIf!.IsElseIf);
+    }
+
+    [Fact]
+    public void Verify_transition_and_projection_views_expose_locations_and_lookup_helpers()
+    {
+        var (module, _, tree) = TrulicParser.TryParseWithTree("""
+            module M
+
+            error E { Bad }
+
+            union Ev {
+              Ping
+            }
+
+            union State {
+              Draft,
+              Live,
+              Done,
+              transitions {
+                using [Clock]
+                init Draft
+                Publish {
+                  Draft => Live
+                }
+                Ev {
+                  Ping {
+                    Live => Done
+                  }
+                }
+                never Done => Draft because "final"
+                verify "go" {
+                  Publish((Draft)) is Live
+                }
+              }
+            }
+
+            pure Add(a: Integer, b: Integer): Integer
+              verify "inputs" {
+                ((1), b: 2) == 3
+              }
+              verify "all" forall (x: Integer) {
+                (x, 0) == x
+              }
+            {
+              return a + b;
+            }
+
+            projection Counter handles Ev rejects E {
+              init {
+                Count: 0
+              }
+              when Ping(e) {
+                return self;
+              }
+            }
+            """.Replace("\r\n", "\n"));
+        var syntax = ModuleSyntax.Of(tree)!;
+
+        var union = Assert.IsType<UnionDeclarationSyntax>(syntax.Declarations[2]);
+        var unionAst = Assert.IsType<UnionDecl>(module!.Declarations[2]);
+        var transitions = union.Transitions!;
+        var transitionsAst = unionAst.Transitions!;
+        Assert.Equal(transitionsAst.InitLocation, transitions.InitLocation);
+        Assert.NotNull(transitions.CapabilitiesClauseLocation);
+        Assert.Equal("Draft", transitions.StartState);
+        Assert.Equal("Draft", transitions.StartStateOf(null));
+        Assert.Equal(transitions.Entries[0], transitions.EntryNamed("Publish"));
+        Assert.Null(transitions.EntryNamed("Missing"));
+        Assert.Equal(transitionsAst.Entries[0].OpeningBraceLocation, transitions.Entries[0].OpeningBraceLocation);
+        Assert.Equal(["Draft"], transitions.Entries[0].Arrows[0].SourceVariants);
+
+        var fact = Assert.Single(Assert.Single(transitions.Handles).Facts);
+        var factAst = Assert.Single(Assert.Single(transitionsAst.Handles).Facts);
+        Assert.Equal("Ping", fact.Name);
+        Assert.Equal(factAst.OpeningBraceLocation, fact.OpeningBraceLocation);
+
+        var never = Assert.Single(transitions.Never);
+        Assert.Equal(transitionsAst.Never[0].HeaderLocation, never.HeaderLocation);
+
+        var transRow = Assert.Single(Assert.Single(transitions.VerifyBlocks).Assertions);
+        var head = transRow.TransitionHead();
+        Assert.NotNull(head);
+        Assert.Equal(transitions.Entries[0], transitions.EntryCalledBy(head!));
+        Assert.NotEqual(head.Arguments[0].Location, head.Arguments[0].WrittenLocation);
+
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[3]);
+        var fnAst = Assert.IsType<FunctionDecl>(module.Declarations[3]);
+        var row = Assert.Single(fn.VerifyBlocks[0].Assertions);
+        Assert.Equal(fnAst.VerifyBlocks[0].Assertions[0].Inputs[0].WrittenLocation, row.Inputs[0].WrittenLocation);
+        Assert.True(Assert.IsType<FieldAssignmentSyntax>(row.Inputs[1]).IsLabeledInput);
+
+        var forall = Assert.Single(fn.ForallBlocks);
+        var forallAst = Assert.Single(fnAst.ForallBlocks);
+        Assert.Equal(forallAst.OpeningBraceLocation, forall.OpeningBraceLocation);
+        Assert.Equal(forallAst.Bindings[0].NameEnd, forall.Bindings[0].NameEnd);
+
+        var proj = Assert.IsType<ProjectionDeclarationSyntax>(syntax.Declarations[4]);
+        Assert.NotNull(proj.InitLocation);
+        Assert.NotNull(proj.InitEnd);
+        Assert.NotNull(proj.RejectsClauseLocation);
+        Assert.Equal("Ping", proj.Handlers[0].EventVariantNameToken?.Value);
+        Assert.Equal("e", proj.Handlers[0].BindingNameToken?.Value);
+    }
+
+    [Fact]
+    public void Field_expectation_exposes_path_spans_and_nested_block()
+    {
+        var function = Function("""
+            pure F(o: Order): Order
+              verify "forms" {
+                (o) is { Lines: > 0 && < 9, Home: { City: "Oslo", } }
+              }
+            {
+              return o;
+            }
+            """);
+        var items = Assert.Single(Assert.Single(function.VerifyBlocks).Assertions).Expected!.PatternItems!;
+
+        Assert.Equal(["Lines"], items[0].PathTokens.Select(t => t.Value));
+        Assert.NotNull(items[0].PathSpan(0));
+        Assert.Null(items[0].PathSpan(1));
+        Assert.Equal(items[0].PathSpan(0), Assert.Single(items[0].BoundPathSpans!));
+        Assert.Null(items[0].Nested);
+
+        Assert.Null(items[1].BoundPathSpans);
+        Assert.NotNull(items[1].Nested);
+        Assert.True(items[1].Nested!.TrailingComma);
+    }
+
+    [Fact]
+    public void Type_reference_view_formats_and_converts_to_type_name()
+    {
+        var function = Function("""
+            pure F(xs: List<Option<Integer>>): Map<String, Integer> {
+              return Map<String, Integer> {};
+            }
+            """);
+        var paramType = function.Params[0].Type!;
+        var returnType = function.ReturnType!;
+
+        Assert.Equal("List<Option<Integer>>", paramType.Format());
+        Assert.Equal(new TypeName("List", [new TypeName("Option", [TypeName.Simple("Integer")])]), paramType.ToTypeName());
+        Assert.Equal("Map<String, Integer>", returnType.Format());
+        Assert.Equal(returnType.Format(), returnType.ToTypeName().Format());
+        Assert.True(TypeReferenceSyntax.StructurallyEquals(paramType, paramType));
+        Assert.False(TypeReferenceSyntax.StructurallyEquals(paramType, returnType));
+    }
+
+    [Fact]
+    public void Source_module_exposes_syntax_and_resolved_identity_without_cloning_ast()
+    {
+        var parsed = SourceModule.Parse("extern module Auth impl \"auth.cs\"\n\nextern Check(x: Integer): Boolean\n  because \"host\"\n", "/tmp/auth.trulic");
+
+        Assert.NotNull(parsed.Syntax);
+        Assert.Equal("Auth", parsed.Syntax!.Name);
+        Assert.True(parsed.Syntax.IsExtern);
+        Assert.Same(parsed, parsed.WithResolvedIdentity("Auth", ["auth.cs"]));
+
+        var resolved = parsed.WithResolvedIdentity("App.Security.Auth", ["/abs/auth.cs"]);
+        Assert.NotSame(parsed, resolved);
+        Assert.Equal("App.Security.Auth", resolved.Name);
+        Assert.Equal(["/abs/auth.cs"], resolved.ImplPaths);
+        Assert.Same(parsed.Module, resolved.Module);
+        Assert.Same(parsed.Tree, resolved.Tree);
+        Assert.Same(parsed.Syntax, resolved.Syntax);
+        Assert.Equal("Auth", parsed.Name);
+        Assert.Equal(["auth.cs"], parsed.ImplPaths);
+    }
+
+    [Fact]
+    public void Newly_added_accessors_do_not_throw_on_recovered_trees()
+    {
+        var tree = SyntaxTree.Parse("module M\n\nenum E {\n  A =\n}\n\npure F(x: ): Integer\n  rejects\n  using\n{\n  let y =\n  if (x) {\n    return x.;\n  }\n}\n");
+        var module = ModuleSyntax.Of(tree)!;
+
+        var en = Assert.IsType<EnumDeclarationSyntax>(module.Declarations[0]);
+        Assert.Single(en.EffectiveDiscriminants());
+        Assert.Equal("A", en.Members[0].WireString);
+
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[1]);
+        _ = fn.RejectsChannels;
+        _ = fn.MoreRejects;
+        _ = fn.Rejects;
+        _ = fn.RejectsClauseLocation;
+        _ = fn.CapabilitiesClauseLocation;
+        _ = fn.FulfillsClauseLocation;
+        _ = fn.BecauseClauseLocation;
+        foreach (var p in fn.Params)
+            _ = p.NameEnd;
+
+        foreach (var view in tree.Root.DescendantNodes().Select(SyntaxView.Of).Where(v => v is not null))
+        {
+            _ = view!.WrittenLocation;
+            if (view is MemberAccessExpressionSyntax member)
+            {
+                _ = member.MemberLocation;
+                _ = member.MemberSpan;
+            }
+        }
+    }
+
     // Sources for the constructs that the corpus does not hold.
     internal static IEnumerable<(string Name, string Source)> Constructs()
     {
@@ -428,6 +810,7 @@ public class SyntaxViewTests
                 return;
             }
             Value("Location", node.Location, view.Location);
+            Value("WrittenLocation", node.WrittenLocation, view.WrittenLocation);
             if (node is NeverTransitionEntry && syntax.Parent?.Kind == SyntaxKind.NeverBlock && !Equals(node.End, view.End))
                 Document("NeverTransitionEntry.End: the Ast ends the last claim of a `forbidden { … }` block at its `}`");
             else if (node.End is { } end)
@@ -450,6 +833,7 @@ public class SyntaxViewTests
                 case (LiteralExpr l, UnaryPatternSyntax v):
                     Document("LiteralExpr: the view gives the sign and the parenthesized number apart");
                     Value("RawValue", l.RawValue, v.Operator + ((LiteralPatternSyntax)v.Operand!).RawValue);
+                    Value("FoldedSignedLiteral", (l.Kind, l.RawValue), v.FoldedSignedLiteral);
                     break;
                 case (IdentifierExpr i, NameExpressionSyntax v):
                     Value("Name", i.Name, v.Name);
@@ -466,10 +850,16 @@ public class SyntaxViewTests
                 case (QualifiedIdentifierExpr q, QualifiedNameExpressionSyntax v):
                     Strings("Parts", q.Parts, v.Parts);
                     Nodes("HeadTypeArguments", q.HeadTypeArguments, v.HeadTypeArguments);
+                    Value("Spelling", q.Spelling(), v.Spelling());
+                    if (q.PartSpans is { } qSpans)
+                        Value("PartSpans", qSpans.SequenceEqual(v.PartSpans), true);
                     break;
                 case (QualifiedIdentifierExpr q, CasePatternSyntax v):
                     Strings("Parts", q.Parts, v.Parts);
                     Nodes("HeadTypeArguments", q.HeadTypeArguments, v.HeadTypeArguments);
+                    Value("Spelling", q.Spelling(), v.Spelling());
+                    if (q.PartSpans is { } cSpans)
+                        Value("PartSpans", cSpans.SequenceEqual(v.PartSpans), true);
                     break;
                 case (ItExpr, ItExpressionSyntax):
                     break;
@@ -506,10 +896,14 @@ public class SyntaxViewTests
                 case (MemberAccessExpr m, MemberAccessExpressionSyntax v):
                     Child("Object", m.Object, v.Object);
                     Value("MemberName", m.MemberName, v.MemberName);
+                    Value("MemberSpan", m.MemberSpan, v.MemberSpan);
+                    Value("MemberLocation", m.MemberSpan?.Start, v.MemberLocation);
                     break;
                 case (MemberAccessExpr m, MemberAccessPatternSyntax v):
                     Child("Object", m.Object, v.Object);
                     Value("MemberName", m.MemberName, v.MemberName);
+                    Value("MemberSpan", m.MemberSpan, v.MemberSpan);
+                    Value("MemberLocation", m.MemberSpan?.Start, v.MemberLocation);
                     break;
                 case (IndexExpr i, IndexExpressionSyntax v):
                     Child("Collection", i.Collection, v.Collection);
@@ -517,6 +911,8 @@ public class SyntaxViewTests
                     break;
                 case (FieldAssignment f, FieldAssignmentSyntax v):
                     Strings("Path", f.Path, v.Path);
+                    if (f.PartSpans is { } fSpans)
+                        Value("PartSpans", fSpans.SequenceEqual(v.PartSpans), true);
                     Child("Key", f.Key, v.Key);
                     Child("Value", f.Value, v.Value);
                     Value("IsMapEntry", f.IsMapEntry, v.IsMapEntry);
@@ -584,6 +980,7 @@ public class SyntaxViewTests
                             // `Box<Integer> whole { … }`: the Ast takes the type out of the written type case.
                             Child("Case", construct.Type, v.Case is TypeCasePatternSyntax typeCase ? typeCase.Type : v.Case);
                             Nodes("Fields", construct.WrittenAssignments ?? construct.Assignments, v.Fields);
+                            Value("TrailingComma", construct.TrailingComma, v.TrailingComma);
                             break;
                         default:
                             Child("Case", b.Case, v.Case);
@@ -709,11 +1106,16 @@ public class SyntaxViewTests
                 case (EnumDecl e, EnumDeclarationSyntax v):
                     Declaration(e.Name, e.Doc, e.Visibility, v);
                     Nodes("Members", e.Members, v.Members);
+                    Strings(
+                        "EffectiveDiscriminants",
+                        e.EffectiveDiscriminants().Select(p => $"{p.Member.Name}={p.Value}"),
+                        v.EffectiveDiscriminants().Select(p => $"{p.Member.Name}={p.Value}"));
                     break;
                 case (EnumMember m, EnumMemberSyntax v):
                     Value("Name", m.Name, v.Name);
                     Value("Discriminant", m.Discriminant, v.Discriminant);
                     Value("Alias", m.Alias, v.Alias);
+                    Value("WireString", m.WireString, v.WireString);
                     Child("Doc", m.Doc, v.Doc);
                     break;
                 case (TraitDecl t, TraitDeclarationSyntax v):
@@ -729,6 +1131,7 @@ public class SyntaxViewTests
                     break;
                 case (ParamDecl p, ParameterSyntax v):
                     Value("Name", p.Name, v.Name);
+                    Value("NameEnd", p.NameEnd, v.NameEnd);
                     Child("Type", p.Type, v.Type);
                     Nodes("Tags", p.Tags, v.Tags);
                     break;
@@ -740,13 +1143,18 @@ public class SyntaxViewTests
                     Nodes("ReturnTags", f.ReturnTags, v.ReturnTags);
                     Child("Rejects", f.Rejects, v.Rejects);
                     Nodes("MoreRejects", f.MoreRejects, v.MoreRejects);
+                    Nodes("RejectsChannels", f.RejectsChannels, v.RejectsChannels);
+                    Value("RejectsClauseLocation", f.RejectsClauseLocation, v.RejectsClauseLocation);
                     Strings("Capabilities", f.Capabilities, v.Capabilities);
+                    Value("CapabilitiesClauseLocation", f.CapabilitiesClauseLocation, v.CapabilitiesClauseLocation);
                     Nodes("Checks", f.Checks, v.Checks);
                     Nodes("VerifyBlocks", f.VerifyBlocks, v.VerifyBlocks);
                     Nodes("ForallBlocks", f.ForallBlocks, v.ForallBlocks);
                     Child("Body", f.Body, v.Body);
                     Strings("Fulfills", f.Fulfills, v.Fulfills);
+                    Value("FulfillsClauseLocation", f.FulfillsClauseLocation, v.FulfillsClauseLocation);
                     Value("Because", f.Because, v.Because);
+                    Value("BecauseClauseLocation", f.BecauseClauseLocation, v.BecauseClauseLocation);
                     break;
                 case (TagDecl t, TagDeclarationSyntax v):
                     Value("Name", t.Name, v.Name);
@@ -804,9 +1212,11 @@ public class SyntaxViewTests
                     Child("Where", f.Where, v.Where);
                     Nodes("Assertions", f.Assertions, v.Assertions);
                     Strings("Fulfills", f.Fulfills, v.Fulfills);
+                    Value("OpeningBraceLocation", f.OpeningBraceLocation, v.OpeningBraceLocation);
                     break;
                 case (ForallBinding b, ForallBindingSyntax v):
                     Value("Name", b.Name, v.Name);
+                    Value("NameEnd", b.NameEnd, v.NameEnd);
                     Child("Type", b.Type, v.Type);
                     break;
                 case (VerifyAssertion a, VerifyRowSyntax v):
@@ -814,6 +1224,7 @@ public class SyntaxViewTests
                     Child("Expected", a.Expected, v.Expected);
                     Value("SubjectExplicit", a.SubjectExplicit, v.SubjectExplicit);
                     Value("StartsFromState", a.StartsFromState, v.StartsFromState);
+                    Child("TransitionHead", a.TransitionHead(), v.TransitionHead());
                     break;
                 case (VerifyExpectation e, VerifyExpectationSyntax v):
                     Child("EqualityValue", e.EqualityValue, v.EqualityValue);
@@ -829,6 +1240,10 @@ public class SyntaxViewTests
                 case (VerifyPatternItem p, FieldExpectationSyntax v):
                     Value("ColonBound", p.ColonBound, v.ColonBound);
                     Strings("BoundPath", p.BoundPath, v.BoundPath);
+                    if (p.BoundPathSpans is { } bSpans)
+                        Value("BoundPathSpans", v.BoundPathSpans is not null && bSpans.SequenceEqual(v.BoundPathSpans), true);
+                    else
+                        Value("BoundPathSpans is null", true, v.BoundPathSpans is null);
                     // Each written form gives exactly one of Value and Predicate.
                     Value("Field is present", p.Field is not null, v.Value is not null);
                     Value("Predicate is present", p.Predicate is not null, v.Predicate is not null);
@@ -864,7 +1279,9 @@ public class SyntaxViewTests
                     Nodes("VerifyBlocks", t.VerifyBlocks, v.VerifyBlocks);
                     Nodes("ForallBlocks", t.ForallBlocks, v.ForallBlocks);
                     Value("InitState", t.InitState, v.InitState);
+                    Value("InitLocation", t.InitLocation, v.InitLocation);
                     Nodes("InitRecord", t.InitRecord, v.InitRecord);
+                    Value("StartState", t.StartState, v.StartState);
                     Nodes("Handles", t.Handles, v.Handles);
                     Value("WholeRecord", t.WholeRecord, v.WholeRecord);
                     break;
@@ -877,21 +1294,24 @@ public class SyntaxViewTests
                     Nodes("Params", e.Params, v.Params);
                     Value("EmptyParens", e.EmptyParens, v.EmptyParens);
                     Nodes("Arrows", e.Arrows, v.Arrows);
+                    Value("IsCreation", e.IsCreation, v.IsCreation);
                     Child("Clauses", e.Clauses, v.Clauses);
                     Value("StatedRationale", e.StatedRationale, v.StatedRationale);
                     Child("OtherwiseRejects", e.OtherwiseRejects, v.OtherwiseRejects);
                     Value("OtherwiseLocation", e.OtherwiseLocation, v.OtherwiseLocation);
+                    Value("OpeningBraceLocation", e.OpeningBraceLocation, v.OpeningBraceLocation);
                     Child("Doc", e.Doc, v.Doc);
                     break;
                 case (TransitionEntry e, FactSyntax v):
-                    Value("Name", e.Name, StateName(v.HeadPattern));
+                    Value("Name", e.Name, v.Name);
                     Child("HeadPattern", e.HeadPattern, v.HeadPattern);
                     Value("Binding", e.Binding, v.Binding);
                     Nodes("Arrows", e.Arrows, v.Arrows);
+                    Value("OpeningBraceLocation", e.OpeningBraceLocation, v.OpeningBraceLocation);
                     Child("Doc", e.Doc, v.Doc);
                     break;
                 case (TransitionArrow a, TransitionArrowSyntax v):
-                    Strings("SourceVariants", a.SourceVariants, [.. v.Sources.Select(StateName)]);
+                    Strings("SourceVariants", a.SourceVariants, v.SourceVariants);
                     if (a.SourcePatterns is { } patterns)
                         Nodes("SourcePatterns", patterns, v.Sources);
                     Value("FromInit", a.FromInit, v.FromInit);
@@ -912,6 +1332,7 @@ public class SyntaxViewTests
                     Value("FromInit", n.FromInit, v.FromInit);
                     Value("TargetVariant", n.TargetVariant, v.TargetVariant);
                     Value("Because", n.Because, v.Because);
+                    Value("HeaderLocation", n.HeaderLocation, v.HeaderLocation);
                     Value("Ever", n.Ever, v.Ever);
                     Value("RetiredKeyword", n.RetiredKeyword, v.RetiredKeyword);
                     break;
@@ -1011,17 +1432,6 @@ public class SyntaxViewTests
             Nodes("Tags", tags, view.Tags);
             Nodes("ImplementBlocks", implementBlocks, view.ImplementBlocks);
         }
-
-        // The state a transition source names, as the parser's TransitionPatterns.StateName reads it.
-        private static string? StateName(SyntaxView? pattern) => pattern switch
-        {
-            BoundCasePatternSyntax bound => StateName(bound.Case),
-            CasePatternSyntax c => c.Parts[^1],
-            CasePayloadPatternSyntax payload => StateName(payload.Target),
-            RecordPatternSyntax { Type.Name: { } name } => name.Substring(name.LastIndexOf('.') + 1),
-            TypeCasePatternSyntax { Type.Name: { } name } => name.Substring(name.LastIndexOf('.') + 1),
-            _ => null,
-        };
 
         /// <summary>The view's child is the Ast child's syntax: its own node, or for a child the parser made
         /// up, the node it came from.</summary>

@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -441,89 +444,24 @@ public static class VariantConstructionAnalyzer
     {
         var module = hir.Syntax;
         var analysis = hir.Analysis;
-        var repairs = new Dictionary<CallExpr, ConstructExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        var binders = WholeCaseBinders(hir);
         var others = analysis.BuiltOver
             .Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)).ToList();
-        var unresolved = sites.Where(site => Heads(site.Call, site.Case).Length > 0).ToList();
-        var alone = new List<PositionalSite>();
-        for (var head = 0; head < 2 && unresolved.Count > 0; head++)
-        {
-            var pending = unresolved.Where(site => Heads(site.Call, site.Case).Length > head).ToList();
-            var failed = new List<PositionalSite>();
-            while (pending.Count > 0)
-            {
-                var together = module;
-                var placed = new List<(PositionalSite Site, ConstructExpr Brace)>();
-                foreach (var site in pending)
-                {
-                    var brace = Literal(Heads(site.Call, site.Case)[head], site.Call, site.Case.Variant);
-                    if (ReplaceIn(together, site.Call, brace) is { } next)
-                    {
-                        together = next;
-                        placed.Add((site, brace));
-                    }
-                }
-                if (placed.Count == 0)
-                    break;
-                var retyped = ModuleAnalysis.Build(together, [together, .. others]);
-                var named = placed.Where(p => NamesTheCase(analysis, retyped, p.Site.Call, p.Site.Case, p.Brace)).ToList();
-                var held = named.Where(p => AddsNoError(analysis, retyped, p.Site.Call, p.Site.Case)).ToList();
-                if (held.Count == placed.Count)
-                {
-                    foreach (var (site, brace) in placed)
-                        repairs[site.Call] = brace;
-                    break;
-                }
-                // A literal that names its case but holds an error may hold
-                // it only from a neighbour's literal that names another (a
-                // nested call's), so it stays at this head while such a
-                // neighbour leaves; only a literal of another case moves on.
-                var moving = named.Count < placed.Count
-                    ? placed.Where(p => !named.Contains(p)).ToList()
-                    : placed.Where(p => !held.Contains(p)).ToList();
-                // A nested literal can name another case only because the
-                // literal around it names another, which takes its slot: an
-                // innermost one stays at this head while those around it
-                // move on.
-                bool Around((PositionalSite Site, ConstructExpr Brace) p) =>
-                    moving.Any(other => Encloses(p.Site.Call, other.Site.Call));
-                var staying = moving.Where(p => !Around(p)
-                    && moving.Any(other => Encloses(other.Site.Call, p.Site.Call))).ToList();
-                failed.AddRange(moving.Where(p => !staying.Contains(p)).Select(p => p.Site));
-                pending = [.. placed.Where(p => !moving.Contains(p) || staying.Contains(p)).Select(p => p.Site)];
-            }
-            alone.AddRange(failed);
-            unresolved = failed;
-        }
-        var triedAlone = new HashSet<CallExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
-        foreach (var site in alone)
-        {
-            if (repairs.ContainsKey(site.Call) || !triedAlone.Add(site.Call))
-                continue;
-            foreach (var head in Heads(site.Call, site.Case))
-            {
-                var brace = Literal(head, site.Call, site.Case.Variant);
-                if (ReplaceIn(module, site.Call, brace) is not { } rewritten)
-                    break;
-                if (Holds(analysis, ModuleAnalysis.Build(rewritten, [rewritten, .. others]), site.Call, site.Case, brace))
-                {
-                    repairs[site.Call] = brace;
-                    break;
-                }
-            }
-        }
+        var repairs = module.SyntaxTree is { AstMap: { } astMap } tree
+            ? RepairsWithSyntaxTree(tree, astMap, analysis, others, sites, binders)
+            : RepairsByAstRewrite(module, analysis, others, sites);
+
         // The literal is written as source, which must read back as the same
         // literal: a lambda, for one, is no field value of a record literal.
         var map = module.SyntaxTree?.AstMap;
-        var binders = WholeCaseBinders(hir);
         var written = new Dictionary<CallExpr, string>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
         foreach (var site in sites)
         {
-            if (!repairs.TryGetValue(site.Call, out var brace))
+            if (!repairs.TryGetValue(site.Call, out var head))
                 continue;
-            var text = Written(brace, site, binders, map);
-            var expected = $"{brace.Type.Name}|{(binders.TryGetValue(site.Call, out var binder) ? binder : "")}|"
-                + string.Join(",", brace.Assignments.Select(field => field.Path[0]));
+            var text = Written(head, site, binders, map);
+            var expected = $"{head}|{(binders.TryGetValue(site.Call, out var binder) ? binder : "")}|"
+                + string.Join(",", site.Case.Variant.Fields.Select(field => field.Name));
             if (Shape(text, site.IsPattern) == expected)
                 written[site.Call] = text;
         }
@@ -550,23 +488,475 @@ public static class VariantConstructionAnalyzer
         return written;
     }
 
+    private sealed class CallEditInfo(SourceSpan replaceSpan, List<SourceSpan> argumentSpans, string? binder)
+    {
+        public SourceSpan ReplaceSpan { get; } = replaceSpan;
+        public List<SourceSpan> ArgumentSpans { get; } = argumentSpans;
+        public string? Binder { get; } = binder;
+    }
+
+    private sealed class SpanEdit(
+        SourceSpan replaceSpan,
+        string head,
+        string? binder,
+        IReadOnlyList<FieldDecl> fields,
+        List<SourceSpan> argumentSpans)
+    {
+        public SourceSpan ReplaceSpan { get; } = replaceSpan;
+        public string Head { get; } = head;
+        public string? Binder { get; } = binder;
+        public IReadOnlyList<FieldDecl> Fields { get; } = fields;
+        public List<SourceSpan> ArgumentSpans { get; } = argumentSpans;
+    }
+
+    private static Dictionary<CallExpr, string> RepairsWithSyntaxTree(
+        SyntaxTree tree,
+        AstSyntaxMap astMap,
+        ModuleAnalysis analysis,
+        List<ModuleDecl> others,
+        PositionalSite[] sites,
+        Dictionary<AstNode, string> binders)
+    {
+        var repairs = new Dictionary<CallExpr, string>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        var editInfos = new Dictionary<CallExpr, CallEditInfo>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        var unresolved = new List<PositionalSite>();
+        foreach (var site in sites)
+        {
+            if (Heads(site.Call, site.Case).Length == 0)
+                continue;
+            if (CallEditInfoOf(site, astMap, binders) is not { } info)
+                continue;
+            editInfos[site.Call] = info;
+            unresolved.Add(site);
+        }
+
+        var alone = new List<PositionalSite>();
+        for (var head = 0; head < 2 && unresolved.Count > 0; head++)
+        {
+            var pending = unresolved.Where(site => Heads(site.Call, site.Case).Length > head).ToList();
+            var failed = new List<PositionalSite>();
+            while (pending.Count > 0)
+            {
+                var candidates = pending
+                    .Select(site => (Site: site, Head: Heads(site.Call, site.Case)[head], Edit: editInfos[site.Call]))
+                    .ToList();
+                var applied = TryApplyEdits(tree, candidates);
+                if (applied is null)
+                {
+                    if (pending.Count == 1)
+                    {
+                        failed.Add(pending[0]);
+                        break;
+                    }
+                    // At least one site in the batch produced unparseable source
+                    // (for instance a lambda argument): drop those sites and retry
+                    // the rest together so one bad site does not split a valid batch.
+                    var parseable = new List<PositionalSite>();
+                    foreach (var candidate in candidates)
+                    {
+                        if (TryApplyEdits(tree, [candidate]) is not null)
+                            parseable.Add(candidate.Site);
+                        else
+                            failed.Add(candidate.Site);
+                    }
+                    if (parseable.Count == 0 || parseable.Count == pending.Count)
+                    {
+                        if (parseable.Count == pending.Count)
+                            failed.AddRange(pending);
+                        break;
+                    }
+                    pending = parseable;
+                    continue;
+                }
+
+                var (together, placed) = applied.Value;
+                if (placed.Count < pending.Count)
+                {
+                    var placedCalls = new HashSet<CallExpr>(
+                        placed.Select(p => p.Site.Call), RejectionSites.ReferenceComparer<CallExpr>.Instance);
+                    foreach (var site in pending)
+                        if (!placedCalls.Contains(site.Call))
+                            failed.Add(site);
+                }
+
+                var retyped = ModuleAnalysis.Build(together, [together, .. others]);
+                var named = placed.Where(p => NamesTheCase(analysis, retyped, p.Site.Call, p.Site.Case, p.Brace)).ToList();
+                var held = named.Where(p => AddsNoError(analysis, retyped, p.Site.Call, p.Site.Case, p.Brace)).ToList();
+                if (held.Count == placed.Count)
+                {
+                    foreach (var (site, chosenHead, _) in placed)
+                        repairs[site.Call] = chosenHead;
+                    break;
+                }
+                // A literal that names its case but holds an error may hold
+                // it only from a neighbour's literal that names another (a
+                // nested call's), so it stays at this head while such a
+                // neighbour leaves; only a literal of another case moves on.
+                var moving = named.Count < placed.Count
+                    ? placed.Where(p => !named.Contains(p)).ToList()
+                    : placed.Where(p => !held.Contains(p)).ToList();
+                // A nested literal can name another case only because the
+                // literal around it names another, which takes its slot: an
+                // innermost one stays at this head while those around it
+                // move on.
+                bool Around((PositionalSite Site, string Head, ConstructExpr Brace) p) =>
+                    moving.Any(other => Encloses(p.Site.Call, other.Site.Call));
+                var staying = moving.Where(p => !Around(p)
+                    && moving.Any(other => Encloses(other.Site.Call, p.Site.Call))).ToList();
+                failed.AddRange(moving.Where(p => !staying.Contains(p)).Select(p => p.Site));
+                pending = [.. placed.Where(p => !moving.Contains(p) || staying.Contains(p)).Select(p => p.Site)];
+            }
+            alone.AddRange(failed);
+            unresolved = failed;
+        }
+
+        var triedAlone = new HashSet<CallExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        foreach (var site in alone)
+        {
+            if (repairs.ContainsKey(site.Call) || !triedAlone.Add(site.Call))
+                continue;
+            var info = editInfos[site.Call];
+            foreach (var head in Heads(site.Call, site.Case))
+            {
+                if (TryApplyEdits(tree, [(site, head, info)]) is not { } applied)
+                    continue;
+                var (rewritten, placed) = applied;
+                var brace = placed[0].Brace;
+                if (Holds(analysis, ModuleAnalysis.Build(rewritten, [rewritten, .. others]), site.Call, site.Case, brace))
+                {
+                    repairs[site.Call] = head;
+                    break;
+                }
+            }
+        }
+
+        return repairs;
+    }
+
+    private static CallEditInfo? CallEditInfoOf(
+        PositionalSite site, AstSyntaxMap map, Dictionary<AstNode, string> binders)
+    {
+        if (map.NodeOf(site.Call) is not { } syntax)
+            return null;
+        if (syntax.ChildNode(SyntaxKind.ArgumentList) is not { } argList)
+            return null;
+        var argSpans = new List<SourceSpan>();
+        foreach (var child in argList.ChildNodes())
+            argSpans.Add(child.Span);
+        if (argSpans.Count != site.Case.Variant.Fields.Count)
+            return null;
+        string? binder = null;
+        var replaceNode = syntax;
+        if (binders.TryGetValue(site.Call, out var foundBinder))
+        {
+            binder = foundBinder;
+            if (syntax.Kind == SyntaxKind.BoundCasePattern)
+            {
+                replaceNode = syntax;
+            }
+            else
+            {
+                var parent = syntax.Parent;
+                while (parent is { Kind: SyntaxKind.ParenthesizedPattern or SyntaxKind.ParenthesizedExpression })
+                    parent = parent.Parent;
+                if (parent is not { Kind: SyntaxKind.BoundCasePattern })
+                    return null;
+                replaceNode = parent;
+            }
+        }
+        return new CallEditInfo(replaceNode.Span, argSpans, binder);
+    }
+
+    private static (ModuleDecl Module, List<(PositionalSite Site, string Head, ConstructExpr Brace)> Placed)?
+        TryApplyEdits(
+            SyntaxTree tree,
+            List<(PositionalSite Site, string Head, CallEditInfo Edit)> candidates)
+    {
+        var bySpan = new Dictionary<SourceSpan, List<(PositionalSite Site, string Head, CallEditInfo Edit)>>();
+        foreach (var candidate in candidates)
+        {
+            if (!bySpan.TryGetValue(candidate.Edit.ReplaceSpan, out var group))
+            {
+                group = [];
+                bySpan[candidate.Edit.ReplaceSpan] = group;
+            }
+            group.Add(candidate);
+        }
+
+        var spanEdits = new List<SpanEdit>();
+        var ownersByEdit = new Dictionary<SpanEdit, List<(PositionalSite Site, string Head)>>();
+        foreach (var group in bySpan.Values)
+        {
+            var first = group[0];
+            var fields = first.Site.Case.Variant.Fields;
+            var agrees = true;
+            for (var i = 1; i < group.Count; i++)
+            {
+                var other = group[i];
+                if (!string.Equals(other.Head, first.Head, StringComparison.Ordinal)
+                    || !string.Equals(other.Edit.Binder, first.Edit.Binder, StringComparison.Ordinal)
+                    || !SameFieldNames(other.Site.Case.Variant.Fields, fields))
+                {
+                    agrees = false;
+                    break;
+                }
+            }
+            if (!agrees)
+                continue;
+            var spanEdit = new SpanEdit(
+                first.Edit.ReplaceSpan, first.Head, first.Edit.Binder, fields, first.Edit.ArgumentSpans);
+            spanEdits.Add(spanEdit);
+            ownersByEdit[spanEdit] = group.Select(g => (g.Site, g.Head)).ToList();
+        }
+        if (spanEdits.Count == 0)
+            return null;
+
+        var topLevel = TopLevelEdits(spanEdits, 0, tree.Text.Length);
+        var changes = new List<TextChange>(topLevel.Count);
+        var absoluteSpans = new Dictionary<SpanEdit, SourceSpan>();
+        var delta = 0;
+        foreach (var edit in topLevel)
+        {
+            var builder = new StringBuilder();
+            var relativeSpans = new Dictionary<SpanEdit, SourceSpan>();
+            RenderEdit(tree.Text, edit, spanEdits, builder, relativeSpans);
+            var rendered = builder.ToString();
+            var baseOffset = edit.ReplaceSpan.Start + delta;
+            foreach (var entry in relativeSpans)
+                absoluteSpans[entry.Key] = new SourceSpan(baseOffset + entry.Value.Start, entry.Value.Length);
+            changes.Add(new TextChange(edit.ReplaceSpan, rendered));
+            delta += rendered.Length - edit.ReplaceSpan.Length;
+        }
+
+        var editedText = TextChange.Apply(tree.Text, changes);
+        var (editedModule, _) = TrulicParser.TryParseByGrammar(editedText);
+        if (editedModule?.SyntaxTree is not { AstMap: { } editedMap } editedTree)
+            return null;
+
+        var placed = new List<(PositionalSite Site, string Head, ConstructExpr Brace)>();
+        foreach (var edit in spanEdits)
+        {
+            if (!absoluteSpans.TryGetValue(edit, out var newSpan))
+                continue;
+            if (FindConstruct(editedTree, editedMap, newSpan) is not { } brace)
+                continue;
+            foreach (var (site, head) in ownersByEdit[edit])
+                placed.Add((site, head, brace));
+        }
+        return placed.Count == 0 ? null : (editedModule, placed);
+    }
+
+    private static bool SameFieldNames(IReadOnlyList<FieldDecl> left, IReadOnlyList<FieldDecl> right)
+    {
+        if (left.Count != right.Count)
+            return false;
+        for (var i = 0; i < left.Count; i++)
+            if (!string.Equals(left[i].Name, right[i].Name, StringComparison.Ordinal))
+                return false;
+        return true;
+    }
+
+    private static List<SpanEdit> TopLevelEdits(List<SpanEdit> allEdits, int rangeStart, int rangeEnd)
+    {
+        var inside = new List<SpanEdit>();
+        foreach (var edit in allEdits)
+            if (edit.ReplaceSpan.Start >= rangeStart && edit.ReplaceSpan.End <= rangeEnd)
+                inside.Add(edit);
+        var top = new List<SpanEdit>();
+        foreach (var edit in inside)
+        {
+            var enclosed = false;
+            foreach (var other in inside)
+            {
+                if (!ReferenceEquals(other, edit)
+                    && other.ReplaceSpan.Start <= edit.ReplaceSpan.Start
+                    && other.ReplaceSpan.End >= edit.ReplaceSpan.End
+                    && other.ReplaceSpan != edit.ReplaceSpan)
+                {
+                    enclosed = true;
+                    break;
+                }
+            }
+            if (!enclosed)
+                top.Add(edit);
+        }
+        top.Sort((a, b) => a.ReplaceSpan.Start.CompareTo(b.ReplaceSpan.Start));
+        return top;
+    }
+
+    private static void RenderEdit(
+        string originalText,
+        SpanEdit edit,
+        List<SpanEdit> allEdits,
+        StringBuilder builder,
+        Dictionary<SpanEdit, SourceSpan> relativeSpans)
+    {
+        var start = builder.Length;
+        builder.Append(edit.Head);
+        if (edit.Binder is not null)
+        {
+            builder.Append(' ');
+            builder.Append(edit.Binder);
+        }
+        builder.Append(" { ");
+        for (var i = 0; i < edit.Fields.Count; i++)
+        {
+            if (i > 0)
+                builder.Append(", ");
+            builder.Append(edit.Fields[i].Name);
+            builder.Append(": ");
+            var argSpan = edit.ArgumentSpans[i];
+            RenderRange(originalText, argSpan.Start, argSpan.End, allEdits, builder, relativeSpans);
+        }
+        builder.Append(" }");
+        relativeSpans[edit] = new SourceSpan(start, builder.Length - start);
+    }
+
+    private static void RenderRange(
+        string originalText,
+        int rangeStart,
+        int rangeEnd,
+        List<SpanEdit> allEdits,
+        StringBuilder builder,
+        Dictionary<SpanEdit, SourceSpan> relativeSpans)
+    {
+        var nested = TopLevelEdits(allEdits, rangeStart, rangeEnd);
+        var cursor = rangeStart;
+        foreach (var edit in nested)
+        {
+            builder.Append(originalText, cursor, edit.ReplaceSpan.Start - cursor);
+            RenderEdit(originalText, edit, allEdits, builder, relativeSpans);
+            cursor = edit.ReplaceSpan.End;
+        }
+        builder.Append(originalText, cursor, rangeEnd - cursor);
+    }
+
+    private static ConstructExpr? FindConstruct(SyntaxTree tree, AstSyntaxMap map, SourceSpan span)
+    {
+        var start = tree.GetLocation(span.Start);
+        var end = tree.GetLocation(span.End);
+        if (tree.FindNode(start, end, SyntaxKind.ConstructExpression) is { } construct
+            && map.AstOf(construct) is ConstructExpr expr)
+            return expr;
+        if (tree.FindNode(start, end, SyntaxKind.RecordPattern) is { } record
+            && map.AstOf(record) is ConstructExpr pattern)
+            return pattern;
+        if (tree.FindNode(start, end, SyntaxKind.BoundCasePattern) is { } bound
+            && map.AstOf(bound) is BindingPattern { Case: ConstructExpr boundCase })
+            return boundCase;
+        return null;
+    }
+
+    private static Dictionary<CallExpr, string> RepairsByAstRewrite(
+        ModuleDecl module, ModuleAnalysis analysis, List<ModuleDecl> others, PositionalSite[] sites)
+    {
+        var repairs = new Dictionary<CallExpr, string>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        var unresolved = sites.Where(site => Heads(site.Call, site.Case).Length > 0).ToList();
+        var alone = new List<PositionalSite>();
+        for (var head = 0; head < 2 && unresolved.Count > 0; head++)
+        {
+            var pending = unresolved.Where(site => Heads(site.Call, site.Case).Length > head).ToList();
+            var failed = new List<PositionalSite>();
+            while (pending.Count > 0)
+            {
+                var together = module;
+                var placed = new List<(PositionalSite Site, string Head, ConstructExpr Brace)>();
+                foreach (var site in pending)
+                {
+                    var chosenHead = Heads(site.Call, site.Case)[head];
+                    var brace = Literal(chosenHead, site.Call, site.Case.Variant);
+                    if (ReplaceIn(together, site.Call, brace) is { } next)
+                    {
+                        together = next;
+                        placed.Add((site, chosenHead, brace));
+                    }
+                }
+                if (placed.Count == 0)
+                    break;
+                var retyped = ModuleAnalysis.Build(together, [together, .. others]);
+                var named = placed.Where(p => NamesTheCase(analysis, retyped, p.Site.Call, p.Site.Case, p.Brace)).ToList();
+                var held = named.Where(p => AddsNoError(analysis, retyped, p.Site.Call, p.Site.Case, p.Brace)).ToList();
+                if (held.Count == placed.Count)
+                {
+                    foreach (var (site, chosenHead, _) in placed)
+                        repairs[site.Call] = chosenHead;
+                    break;
+                }
+                var moving = named.Count < placed.Count
+                    ? placed.Where(p => !named.Contains(p)).ToList()
+                    : placed.Where(p => !held.Contains(p)).ToList();
+                bool Around((PositionalSite Site, string Head, ConstructExpr Brace) p) =>
+                    moving.Any(other => Encloses(p.Site.Call, other.Site.Call));
+                var staying = moving.Where(p => !Around(p)
+                    && moving.Any(other => Encloses(other.Site.Call, p.Site.Call))).ToList();
+                failed.AddRange(moving.Where(p => !staying.Contains(p)).Select(p => p.Site));
+                pending = [.. placed.Where(p => !moving.Contains(p) || staying.Contains(p)).Select(p => p.Site)];
+            }
+            alone.AddRange(failed);
+            unresolved = failed;
+        }
+        var triedAlone = new HashSet<CallExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        foreach (var site in alone)
+        {
+            if (repairs.ContainsKey(site.Call) || !triedAlone.Add(site.Call))
+                continue;
+            foreach (var head in Heads(site.Call, site.Case))
+            {
+                var brace = Literal(head, site.Call, site.Case.Variant);
+                if (ReplaceIn(module, site.Call, brace) is not { } rewritten)
+                    break;
+                if (Holds(analysis, ModuleAnalysis.Build(rewritten, [rewritten, .. others]), site.Call, site.Case, brace))
+                {
+                    repairs[site.Call] = head;
+                    break;
+                }
+            }
+        }
+        return repairs;
+    }
+
     /// <summary>The record literal <paramref name="text"/> parses to, as a
     /// pattern or an expression: its head, whole-case binder and field names;
     /// null where it parses to no record literal.</summary>
     private static string? Shape(string text, bool pattern)
     {
-        try
+        var kind = pattern ? Formatting.FragmentKind.Pattern : Formatting.FragmentKind.Expression;
+        var tree = SyntaxTree.Parse(Formatting.TreeDocBuilder.FragmentHost(kind, text));
+        if (tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)
+            || Formatting.TreeDocBuilder.FragmentNode(tree, kind) is not { } node
+            || node.Span.Length != text.Trim().Length)
+            return null;
+
+        return SyntaxView.Of(node) switch
         {
-            var parsed = pattern ? TrulicParser.ParsePattern(text) : TrulicParser.ParseExpression(text);
-            var binder = parsed is BindingPattern binding ? binding.Name.Name : "";
-            return (parsed is BindingPattern whole ? whole.Case : parsed) is ConstructExpr literal
-                ? $"{literal.Type.Name}|{binder}|{string.Join(",", literal.Assignments.Select(field => string.Join(".", field.Path)))}"
-                : null;
-        }
-        catch (ParseException)
+            ConstructExpressionSyntax { Bare: false, Type.Name: { } head } construct =>
+                $"{head}||{FormatFieldPaths(construct.Assignments)}",
+            RecordPatternSyntax { Bare: false, Type.Name: { } head } record =>
+                $"{head}||{FormatFieldPaths(record.Fields)}",
+            BoundCasePatternSyntax { Name: { } binder } bound when BoundCaseParts(bound) is { } parts =>
+                $"{parts.Head}|{binder}|{FormatFieldPaths(parts.Fields)}",
+            _ => null,
+        };
+
+        static (string Head, IReadOnlyList<FieldAssignmentSyntax> Fields)? BoundCaseParts(BoundCasePatternSyntax bound)
         {
+            if (bound.Fields is { } trailingFields)
+            {
+                var head = bound.Case switch
+                {
+                    CasePatternSyntax casePattern => casePattern.Name,
+                    TypeCasePatternSyntax typeCase => typeCase.Type?.Name,
+                    _ => null,
+                };
+                return head is not null ? (head, trailingFields) : null;
+            }
+            if (bound.Case is RecordPatternSyntax { Bare: false, Type.Name: { } recordHead } record)
+                return (recordHead, record.Fields);
             return null;
         }
+
+        static string FormatFieldPaths(IReadOnlyList<FieldAssignmentSyntax> fields) =>
+            string.Join(",", fields.Select(field => string.Join(".", field.Path)));
     }
 
     /// <summary>The heads a record literal for <paramref name="call"/> may
@@ -598,7 +988,7 @@ public static class VariantConstructionAnalyzer
     /// does, so every typing error inside it is its own.</summary>
     private static bool Holds(ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found, ConstructExpr brace) =>
         NamesTheCase(analysis, retyped, call, found, brace)
-        && AddsNoError(analysis, retyped, call, found);
+        && AddsNoError(analysis, retyped, call, found, brace);
 
     private static bool HoldsOnSecondaryOverloads(
         ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, ConstructExpr brace)
@@ -647,11 +1037,12 @@ public static class VariantConstructionAnalyzer
 
     /// <summary>The second half of <see cref="Holds"/>: no typing error inside
     /// the literal that the call did not have.</summary>
-    private static bool AddsNoError(ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found)
+    private static bool AddsNoError(
+        ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found, ConstructExpr brace)
     {
         var before = found.Union.TypeParameters.Count > 0 ? new List<(string, string)>()
             : analysis.Facts.Diagnostics.Where(d => Within(d.Location, call)).Select(d => (d.Code, d.Message)).ToList();
-        return retyped.Facts.Diagnostics.Where(d => Within(d.Location, call))
+        return retyped.Facts.Diagnostics.Where(d => Within(d.Location, brace))
             .GroupBy(d => (d.Code, d.Message)).All(after => after.Count() <= before.Count(key => key == after.Key));
     }
 
@@ -854,21 +1245,21 @@ public static class VariantConstructionAnalyzer
         && (at.Line, at.Column).CompareTo((end.Line, end.Column)) < 0;
 
     /// <summary>The record literal as the help shows it, printed from the
-    /// node <see cref="Repairs"/> typed: a whole-case binder keeps its name,
+    /// head <see cref="Repairs"/> typed: a whole-case binder keeps its name,
     /// and a pattern prints as one.</summary>
     private static string Written(
-        ConstructExpr brace,
+        string head,
         PositionalSite site,
         Dictionary<AstNode, string> binders,
-        Syntax.Tree.AstSyntaxMap? map)
+        AstSyntaxMap? map)
     {
-        var fields = string.Join(", ", brace.Assignments.Select((field, index) =>
-            $"{string.Join(".", field.Path)}: {FormatFieldValue(BoundArg(site.Node, index)!, site.IsPattern, map)}"));
+        var fields = string.Join(", ", site.Case.Variant.Fields.Select((field, index) =>
+            $"{field.Name}: {FormatFieldValue(BoundArg(site.Node, index)!, site.IsPattern, map)}"));
         var hasBinder = binders.TryGetValue(site.Call, out var binder);
-        var head = hasBinder
-            ? $"{brace.Type.Format()} {binder}"
-            : brace.Type.Format();
-        var raw = $"{head} {{ {fields} }}";
+        var header = hasBinder
+            ? $"{head} {binder}"
+            : head;
+        var raw = $"{header} {{ {fields} }}";
         return hasBinder || site.IsPattern
             ? Formatting.Formatter.FormatPattern(raw)
             : Formatting.Formatter.FormatExpression(raw);

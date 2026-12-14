@@ -848,7 +848,7 @@ internal static class SurfaceRulesAnalyzer
                     continue;
                 var msg = ErrorOf(type, analysis) is { } err
                     ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{err}`: an error is rejected, never emitted"
-                    : $"`emit` takes an event, and {Spelled(value)} is a value of `{InferredTypes.Spell(type)}`: "
+                    : $"`emit` takes an event, and {Spelled(value)} is a value of `{HirInferredTypes.Spell(type)}`: "
                       + (WriteThroughUnion(type, analysis, hir.Name, _ => true) ?? "an event is a case of a union");
                 yield return new Diagnostic(DiagnosticCodes.NotAnEvent, msg, DiagnosticSeverity.Error, value.Location);
             }
@@ -865,7 +865,7 @@ internal static class SurfaceRulesAnalyzer
             if (ErrorOf(type, analysis) is { } err)
                 msg = $"{spelled} is a case of the error `{err}`, not an event: an error is rejected, never emitted";
             else if (EmittedUnion(type, analysis) is not { } union)
-                msg = $"{spelled} is a value of `{InferredTypes.Spell(type)}`, not an event: "
+                msg = $"{spelled} is a value of `{HirInferredTypes.Spell(type)}`, not an event: "
                     + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h)))
                        ?? "an event is a case of a union that a function emits");
             else if (!eventUnions.Contains(IntentInferrer.QualifiedName(union)))

@@ -145,55 +145,6 @@ public static class EntityIdentityAnalyzer
         return ok;
     }
 
-    internal static ISet<string> CollectCheckAndTransitionBindingNames(BoundEntityDecl entity)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        void Collect(BoundNode? root)
-        {
-            if (root is null) return;
-            foreach (var node in HirWalk.DescendantsAndSelf(root))
-            {
-                switch (node)
-                {
-                    case BoundLet let:
-                        names.Add(let.Name);
-                        break;
-                    case BoundLambda lambda:
-                        names.Add(lambda.Parameter);
-                        break;
-                    case BoundBinderPattern binder:
-                        names.Add(binder.Name);
-                        break;
-                    case BoundParameter param:
-                        names.Add(param.Name);
-                        break;
-                    case BoundTransitionEntry entry when entry.Binding is { } b:
-                        names.Add(b);
-                        break;
-                }
-            }
-        }
-        foreach (var check in entity.Checks)
-        {
-            Collect(check.Condition);
-            Collect(check.Rejects);
-        }
-        if (entity.Transitions is { } transitions)
-        {
-            foreach (var entry in transitions.Entries)
-                Collect(entry);
-            foreach (var lent in transitions.Lent)
-            {
-                foreach (var param in lent.Parameters)
-                    names.Add(param.Name);
-                Collect(lent.Clauses);
-            }
-            foreach (var group in transitions.Handles)
-                Collect(group);
-        }
-        return names;
-    }
-
     private static string BuildNoIdentityMessage(
         string name, IReadOnlyList<string> typeParams, IEnumerable<string> fieldNames, string entityNameBase)
     {
@@ -281,13 +232,6 @@ public static class EntityIdentityAnalyzer
             segments.Add(current.ToString());
 
         return segments;
-    }
-
-    public static ISet<string> CollectCheckAndTransitionBindingNames(EntityDecl entity)
-    {
-        var holder = new ModuleDecl("", [], [entity], null, entity.Location);
-        var bound = HirBinder.Bind([holder])[0].DeclarationsOf<BoundEntityDecl>().First();
-        return CollectCheckAndTransitionBindingNames(bound);
     }
 
     private static string FormatTypeParams(IReadOnlyList<string> typeParams) =>

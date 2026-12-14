@@ -32,16 +32,25 @@ public sealed class NameExpressionSyntax : ExpressionSyntax
 /// <see cref="QualifiedIdentifierExpr"/>.</summary>
 public sealed class QualifiedNameExpressionSyntax : ExpressionSyntax
 {
-    private IReadOnlyList<string>? _parts;
+    private IReadOnlyList<SyntaxToken>? _partTokens;
+    private string[]? _parts;
+    private IReadOnlyList<TypeReferenceSyntax>? _headTypeArguments;
 
     internal QualifiedNameExpressionSyntax(SyntaxNode node) : base(node) { }
 
-    public IReadOnlyList<SyntaxToken> PartTokens => QualifiedNames.PartTokens(Node);
+    public IReadOnlyList<SyntaxToken> PartTokens => _partTokens ??= QualifiedNames.PartTokens(Node);
 
-    public IReadOnlyList<string> Parts => _parts ??= [.. PartTokens.Select(t => t.Value)];
+    public IReadOnlyList<string> Parts => _parts ??= QualifiedNames.PartValues(PartTokens);
+
+    /// <summary>The span of part <paramref name="index"/>, or null when out of range.</summary>
+    public NameSpan? PartSpan(int index) => QualifiedNames.PartSpan(PartTokens, index);
+
+    public IReadOnlyList<NameSpan> PartSpans => QualifiedNames.PartSpans(PartTokens);
 
     /// <summary>The type arguments written after the head, as in <c>Option&lt;Money&gt;.Some</c>.</summary>
-    public IReadOnlyList<TypeReferenceSyntax> HeadTypeArguments => QualifiedNames.HeadTypeArguments(Node);
+    public IReadOnlyList<TypeReferenceSyntax> HeadTypeArguments => _headTypeArguments ??= QualifiedNames.HeadTypeArguments(Node);
+
+    public string Spelling() => QualifiedNames.Spelling(Parts, HeadTypeArguments);
 }
 
 /// <summary>The subject <c>it</c> of a <c>verify</c> row. The Ast record is <see cref="ItExpr"/>.</summary>
@@ -100,7 +109,10 @@ public sealed class RoundedExpressionSyntax : ExpressionSyntax
 
     /// <summary>The places after <c>to</c>; 0 for the <c>by</c> form.</summary>
     public int DecimalPlaces =>
-        Token(TokenKind.IntegerLiteral) is { } places && int.TryParse(places.Value, out var value) ? value : 0;
+        Token(TokenKind.IntegerLiteral) is { } places
+        && int.TryParse(places.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? value
+            : 0;
 
     /// <summary>The grid after <c>by</c>, or null for the <c>to</c> form.</summary>
     public SyntaxView? Increment => ValueAfter(TokenKind.By);
@@ -133,6 +145,10 @@ public sealed class MemberAccessExpressionSyntax : ExpressionSyntax
     public SyntaxToken? MemberToken => AsName(TokenAfter(TokenKind.Dot));
 
     public string? MemberName => MemberToken?.Value;
+
+    public SourceLocation? MemberLocation => MemberToken?.Location;
+
+    public NameSpan? MemberSpan => MemberToken is { } token ? new NameSpan(token.Location, token.EndLocation) : null;
 }
 
 /// <summary><c>xs[i]</c>. The Ast record is <see cref="IndexExpr"/>.</summary>
@@ -224,19 +240,25 @@ public sealed class ConstructExpressionSyntax : ExpressionSyntax
 /// <c>verify</c> row. The Ast record is <see cref="FieldAssignment"/>.</summary>
 public sealed class FieldAssignmentSyntax : SyntaxView
 {
-    private IReadOnlyList<string>? _path;
+    private IReadOnlyList<SyntaxToken>? _pathTokens;
+    private string[]? _path;
 
     internal FieldAssignmentSyntax(SyntaxNode node) : base(node) { }
 
     /// <summary>The name tokens of the path, without the dots; empty for a map entry.</summary>
-    public IReadOnlyList<SyntaxToken> PathTokens => Kind switch
+    public IReadOnlyList<SyntaxToken> PathTokens => _pathTokens ??= Kind switch
     {
         SyntaxKind.MapEntry => [],
-        SyntaxKind.VerifyLabeledInput => Node.FirstToken() is { } label ? [label] : [],
-        _ => Child(SyntaxKind.FieldPath) is { } path ? [.. path.ChildTokens().Where(t => t.Kind != TokenKind.Dot)] : [],
+        SyntaxKind.VerifyLabeledInput => AsName(Node.FirstToken()) is { } label ? [label] : [],
+        _ => NameTokens(Child(SyntaxKind.FieldPath)),
     };
 
-    public IReadOnlyList<string> Path => _path ??= [.. PathTokens.Select(t => t.Value)];
+    public IReadOnlyList<string> Path => _path ??= QualifiedNames.PartValues(PathTokens);
+
+    /// <summary>The span of path segment <paramref name="index"/>, or null when out of range.</summary>
+    public NameSpan? PartSpan(int index) => QualifiedNames.PartSpan(PathTokens, index);
+
+    public IReadOnlyList<NameSpan> PartSpans => QualifiedNames.PartSpans(PathTokens);
 
     /// <summary>The key of a map entry, or null.</summary>
     public SyntaxView? Key => IsMapEntry ? ValueAt(0) : null;
@@ -244,15 +266,21 @@ public sealed class FieldAssignmentSyntax : SyntaxView
     public SyntaxView? Value => ValueAt(IsMapEntry ? 1 : 0);
 
     public bool IsMapEntry => Kind == SyntaxKind.MapEntry;
+
+    public bool IsLabeledInput => Kind == SyntaxKind.VerifyLabeledInput;
+
+    public bool IsFieldPattern => Kind == SyntaxKind.FieldPattern;
 }
 
 /// <summary><c>Items[0].Qty: v</c> in a <c>with</c> update. The Ast record is
 /// <see cref="IndexedFieldAssignment"/>.</summary>
 public sealed class IndexedFieldAssignmentSyntax : SyntaxView
 {
+    private IReadOnlyList<PathSegmentSyntax>? _segments;
+
     internal IndexedFieldAssignmentSyntax(SyntaxNode node) : base(node) { }
 
-    public IReadOnlyList<PathSegmentSyntax> Segments => Children<PathSegmentSyntax>(SyntaxKind.PathSegment);
+    public IReadOnlyList<PathSegmentSyntax> Segments => _segments ??= Children<PathSegmentSyntax>(SyntaxKind.PathSegment);
 
     public SyntaxView? Value => ValueAt(0);
 }
@@ -405,7 +433,28 @@ public sealed class TypeReferenceSyntax : SyntaxView
         var args = TypeArgs;
         if (args.Count == 0)
             return name;
-        return $"{name}<{string.Join(", ", args.Select(a => a.Format()))}>";
+        var formatted = new string[args.Count];
+        for (var i = 0; i < args.Count; i++)
+            formatted[i] = args[i].Format();
+        return $"{name}<{string.Join(", ", formatted)}>";
+    }
+
+    internal Analysis.TypeName ToTypeName() => Analysis.TypeName.Of(this);
+
+    /// <summary>The spelling with the module qualifier removed from the head and from each argument,
+    /// matching <c>UnionCases.NameOf</c>.</summary>
+    internal string UnqualifiedName()
+    {
+        var raw = Name ?? "";
+        var dot = raw.LastIndexOf('.');
+        var head = dot >= 0 ? raw.Substring(dot + 1) : raw;
+        var args = TypeArgs;
+        if (args.Count == 0)
+            return head;
+        var formatted = new string[args.Count];
+        for (var i = 0; i < args.Count; i++)
+            formatted[i] = args[i].UnqualifiedName();
+        return $"{head}<{string.Join(", ", formatted)}>";
     }
 
     public static bool StructurallyEquals(TypeReferenceSyntax left, TypeReferenceSyntax right)
@@ -449,11 +498,76 @@ internal static class Literals
 /// <summary>Reads a dotted name, in an expression or in a case pattern.</summary>
 internal static class QualifiedNames
 {
-    public static IReadOnlyList<SyntaxToken> PartTokens(SyntaxNode node) =>
-        [.. node.ChildTokens().Where(t => t.Kind != TokenKind.Dot)];
+    public static IReadOnlyList<SyntaxToken> PartTokens(SyntaxNode node)
+    {
+        var children = node.ChildrenArray;
+        List<SyntaxToken>? tokens = null;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is SyntaxToken token && token.Kind != TokenKind.Dot)
+            {
+                tokens ??= [];
+                tokens.Add(token);
+            }
+        }
+        return tokens is null ? [] : tokens;
+    }
 
-    public static IReadOnlyList<TypeReferenceSyntax> HeadTypeArguments(SyntaxNode node) =>
-        node.ChildNode(SyntaxKind.TypeArgumentList) is { } list
-            ? [.. list.ChildNodes(SyntaxKind.TypeReference).Select(n => (TypeReferenceSyntax)SyntaxView.Of(n)!)]
-            : [];
+    public static string[] PartValues(IReadOnlyList<SyntaxToken> tokens)
+    {
+        if (tokens.Count == 0)
+            return [];
+        var values = new string[tokens.Count];
+        for (var i = 0; i < tokens.Count; i++)
+            values[i] = tokens[i].Value;
+        return values;
+    }
+
+    public static NameSpan? PartSpan(IReadOnlyList<SyntaxToken> tokens, int index) =>
+        (uint)index < (uint)tokens.Count
+            ? new NameSpan(tokens[index].Location, tokens[index].EndLocation)
+            : null;
+
+    public static NameSpan[] PartSpans(IReadOnlyList<SyntaxToken> tokens)
+    {
+        if (tokens.Count == 0)
+            return [];
+        var spans = new NameSpan[tokens.Count];
+        for (var i = 0; i < tokens.Count; i++)
+            spans[i] = new NameSpan(tokens[i].Location, tokens[i].EndLocation);
+        return spans;
+    }
+
+    public static IReadOnlyList<TypeReferenceSyntax> HeadTypeArguments(SyntaxNode node)
+    {
+        if (node.ChildNode(SyntaxKind.TypeArgumentList) is not { } list)
+            return [];
+        var children = list.ChildrenArray;
+        List<TypeReferenceSyntax>? args = null;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is SyntaxNode child && child.Kind == SyntaxKind.TypeReference
+                && SyntaxView.Of(child) is TypeReferenceSyntax typeArg)
+            {
+                args ??= [];
+                args.Add(typeArg);
+            }
+        }
+        return args is null ? [] : args;
+    }
+
+    public static string Spelling(IReadOnlyList<string> parts, IReadOnlyList<TypeReferenceSyntax> headTypeArguments)
+    {
+        if (parts.Count == 0)
+            return "";
+        if (headTypeArguments.Count == 0 || parts.Count < 2)
+            return string.Join(".", parts);
+        var head = new string[parts.Count - 1];
+        for (var i = 0; i < head.Length; i++)
+            head[i] = parts[i];
+        var args = new string[headTypeArguments.Count];
+        for (var i = 0; i < args.Length; i++)
+            args[i] = headTypeArguments[i].Format();
+        return $"{string.Join(".", head)}<{string.Join(", ", args)}>.{parts[parts.Count - 1]}";
+    }
 }

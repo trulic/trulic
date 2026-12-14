@@ -16,7 +16,8 @@ public sealed record CheckOwnerInput(string Name, TypeRef Type, SourceLocation L
 public sealed class CheckOwner
 {
     private CheckOwner(string module, AstNode declaration, string name, Visibility visibility,
-        IReadOnlyList<CheckClause> checks, IReadOnlyList<VerifyBlock> verifyBlocks, IReadOnlyList<CheckOwnerInput> inputs)
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<VerifyBlock> verifyBlocks, IReadOnlyList<CheckOwnerInput> inputs,
+        string? target = null, SourceLocation? location = null)
     {
         Module = module;
         Declaration = declaration;
@@ -25,7 +26,8 @@ public sealed class CheckOwner
         Checks = checks;
         VerifyBlocks = verifyBlocks;
         Inputs = inputs;
-        Target = declaration is FunctionDecl ? module + "." + name : CheckOwners.CheckTarget(module, name);
+        Target = target ?? (declaration is FunctionDecl ? module + "." + name : CheckOwners.CheckTarget(module, name));
+        Location = location ?? declaration.Location;
     }
 
     /// <summary>The name of the module that declares the owner.</summary>
@@ -60,12 +62,15 @@ public sealed class CheckOwner
     /// <summary>True when the owner runs logic a row can reach: a checked type, or a function with a body.</summary>
     public bool Evaluates => Function is not { Body: null };
 
-    public SourceLocation Location => Declaration.Location;
+    public SourceLocation Location { get; }
 
     /// <summary>The owner of <paramref name="function"/>, declared in the module named <paramref name="module"/>.</summary>
     public static CheckOwner OfFunction(string module, FunctionDecl function) =>
         new(module, function, function.Name, function.Visibility, function.Checks, function.VerifyBlocks,
             function.Params.Select(p => new CheckOwnerInput(p.Name, p.Type, p.Location)).ToArray());
+
+    internal static CheckOwner OfTransition(string module, string name, SourceLocation location) =>
+        new(module, Synthesis.NoSyntax, name, Visibility.Public, [], [], [], module + "." + name, location);
 
     internal static CheckOwner? OfType(string module, AstNode declaration) => declaration switch
     {
