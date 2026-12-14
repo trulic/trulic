@@ -1,10 +1,12 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.Naming;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -13,158 +15,165 @@ public static class NumericNarrowingAnalyzer
 {
     private enum Surface { Executable, Forall }
 
+    private static readonly Dictionary<string, string> EmptyScope = new(0, StringComparer.Ordinal);
+    private static readonly Dictionary<string, TypeRef> NoTypes = new(0, StringComparer.Ordinal);
+    private static readonly Dictionary<string, BoundType> NoBoundTypes = new(0, StringComparer.Ordinal);
+
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
         var modules = allModules ?? [module];
-        var (diagnostics, afterTyping) = Analyze(module, symbols, modules, ModuleAnalysis.Build(module, modules));
+        var (diagnostics, afterTyping) = Analyze(HirBinder.Bind(module, modules), symbols);
         return [.. diagnostics, .. afterTyping];
     }
 
     internal static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping) Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> modules,
-        ModuleAnalysis analysis,
-        int onlyDeclarationIndex = -1,
+        BoundModule hir,
+        SymbolTable symbols,
         VisibleAliases? precomputedVisibleAliases = null)
     {
-        if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (symbols is null) throw new System.ArgumentNullException(nameof(symbols));
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
 
         var diagnostics = new List<Diagnostic>();
-        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
+        var analysis = hir.Analysis;
+        IReadOnlyList<ModuleDecl> modules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [analysis.Module];
 
-        var lookup = new Dictionary<string, ModuleDecl>(System.StringComparer.Ordinal);
+        var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in modules)
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;
 
-        var targetModule = onlyDeclarationIndex >= 0
-            ? module with { Declarations = [module.Declarations[onlyDeclarationIndex]] }
-            : module;
-        var unannotatedLets = UnannotatedLetValues(targetModule);
-        var (scopes, types, boundTypes, binders, initializers) = BinderMaps(targetModule, analysis);
+        var unannotatedLets = UnannotatedLetValues(hir);
         var ctx = new Context(
+            hir,
             symbols,
             analysis,
             lookup,
-            module.Name,
-            new HashSet<AstNode>(ByReference.Instance),
+            hir.Name,
+            new HashSet<BoundNode>(SameSyntax.Instance),
             diagnostics)
         {
-            Scopes = scopes,
-            Types = types,
-            BoundTypes = boundTypes,
-            Binders = binders,
-            Initializers = initializers,
             InferredLetValues = unannotatedLets.Values,
             InferredLetLeaves = unannotatedLets.Leaves,
-            VisibleAliases = precomputedVisibleAliases ?? VisibleAliases.For(module, modules),
+            VisibleAliases = precomputedVisibleAliases ?? VisibleAliases.For(analysis.Module, modules),
         };
 
-        foreach (var decl in targetModule.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             var (declName, typeParams, fields, transitions) = decl switch
             {
-                ShapeDecl s => (s.Name, s.TypeParams, s.Fields, s.Transitions),
-                EntityDecl e => (e.Name, e.TypeParams, e.Fields, e.Transitions),
-                UnionDecl u => (u.Name, u.TypeParams, (IReadOnlyList<FieldDecl>)[], u.Transitions),
-                _ => (null, null, null, null),
+                BoundShapeDecl s => (s.Name, (IReadOnlyList<string>)s.TypeParameters, s.Fields, s.Transitions),
+                BoundEntityDecl e => (e.Name, (IReadOnlyList<string>)e.TypeParameters, e.Fields, e.Transitions),
+                BoundUnionDecl u => (u.Name, (IReadOnlyList<string>)u.TypeParameters, ImmutableArray<BoundField>.Empty, u.Transitions),
+                _ => ((string?)null, (IReadOnlyList<string>?)null, ImmutableArray<BoundField>.Empty, (BoundTransitions?)null),
             };
-            if (declName is null || typeParams is null || fields is null || transitions is null)
+            if (declName is null || typeParams is null || transitions is null)
                 continue;
 
-            foreach (var block in transitions.VerifyBlocks)
+            var fieldDecls = fields.Select(f => f.Written).ToList();
+            foreach (var block in transitions.Verify)
             {
-                foreach (var assertion in block.Assertions)
+                foreach (var row in block.Rows)
                 {
-                    var unions = ctx.Analysis is { } groups ? TransitionFacts.UnionsIn(groups) : null;
-                    if (TransitionFacts.SequenceOf(assertion) is { } sequence
-                        && TransitionFacts.GroupOf(transitions, sequence, ctx.Analysis, unions) is { } group
-                        && unions?.Invoke(group.Union.Name) is { TypeCases.Count: > 0 })
-                        TargetExpectedLists(sequence, new TypeRef("List", [group.Union], sequence.Location), ctx);
-                    if (TransitionFacts.FromStateOf(assertion) is { } from
-                        && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
-                        CheckValue(from, state, ctx, TransitionFacts.FromStatePosition(declName));
-                    if ((TransitionFacts.SequenceOf(assertion) is not null || assertion.TransitionHead() is not null)
+                    var unions = TransitionFacts.UnionsIn(ctx.Analysis);
+                    if (TransitionFacts.SequenceOf(row.Written) is { } sequenceSyntax
+                        && TransitionFacts.GroupOf(transitions.Folded, sequenceSyntax, ctx.Analysis, unions) is { } group
+                        && unions(group.Union.Name) is { TypeCases.Count: > 0 }
+                        && RowInputFor(row, sequenceSyntax, hir) is { } sequenceExpr)
+                        TargetExpectedLists(sequenceExpr, new TypeRef("List", [group.Union], sequenceExpr.Location), ctx);
+                    if (TransitionFacts.FromStateOf(row.Written) is { } fromSyntax
+                        && TransitionFacts.FromStateType(declName, fieldDecls, transitions.Folded) is { } state
+                        && RowInputFor(row, fromSyntax, hir) is { } fromExpr)
+                        CheckValue(fromExpr, state, ctx, TransitionFacts.FromStatePosition(declName));
+                    var headSyntax = row.Written.TransitionHead();
+                    if ((row.IsFactSequence || headSyntax is not null)
                         && TransitionFacts.ExpectedValueType(declName, typeParams) is { } result)
                     {
-                        if (assertion.Expected.EqualityValue is { } expected)
+                        if (row.Expectation.Equality is { } expected)
                             CheckValue(expected, result, ctx, TransitionFacts.ExpectedValuePosition(declName));
-                        var resultFields = ctx.Analysis?.ConstructFieldSlots(result);
-                        foreach (var item in assertion.Expected.PatternItems ?? [])
-                            if (item.Field is { Path: [var name] } field
-                                && resultFields?.FirstOrDefault(f => f.Field.Name == name).Type is { } declared)
-                                CheckValue(field.Value, declared, ctx,
-                                    $"field '{name}' of {TransitionFacts.ExpectedValuePosition(declName)}");
+                        var resultFields = ctx.Analysis.ConstructFieldSlots(result);
+                        if (row.Expectation.PatternItems is { } items)
+                        {
+                            foreach (var item in items)
+                                if (item.Field is { Path.Length: 1 } field
+                                    && resultFields?.FirstOrDefault(f => f.Field.Name == field.Path[0]).Type is { } declared)
+                                    CheckValue(field.Value, declared, ctx,
+                                        $"field '{field.Path[0]}' of {TransitionFacts.ExpectedValuePosition(declName)}");
+                        }
                     }
-                    if (assertion.TransitionHead() is not { } head)
+                    if (headSyntax is null)
                         continue;
-                    ctx.NotCalls.Add(head);
-                    var entryName = ((IdentifierExpr)head.Target).Name;
-                    foreach (var slot in DeclaredRowSlots(assertion, ctx))
-                        CheckValue(slot.Input, slot.Declared!, ctx,
-                            slot.SourceIn($"transition '{entryName}'"));
+                    if (RowInputFor(row, headSyntax, hir) is { } headExpr)
+                        ctx.NotCalls.Add(UnwrapExpr(headExpr));
+                    var entryName = ((IdentifierExpr)headSyntax.Target).Name;
+                    foreach (var slot in DeclaredRowSlots(row, ctx))
+                        CheckValue(slot.Value, slot.Declared, ctx,
+                            slot.Slot.SourceIn($"transition '{entryName}'"));
                 }
             }
         }
 
-        foreach (var decl in targetModule.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case FunctionDecl func:
+                case BoundFunctionDecl func:
                     if (func.Body is { } body)
-                        WalkReturns(body, func.ReturnType, isReturnPosition: true, ctx);
+                        WalkReturns(body, func.ReturnType.Written, isReturnPosition: true, ctx);
                     CheckRowInputs(func, ctx);
                     break;
 
-                case TypeAliasDecl alias:
-                    foreach (var assertion in alias.VerifyBlocks.SelectMany(b => b.Assertions))
+                case BoundTypeAliasDecl alias:
+                    foreach (var row in alias.Verify.SelectMany(b => b.Rows))
                     {
-                        foreach (var slot in DeclaredRowSlots(assertion, ctx))
-                            CheckValue(slot.Input, slot.Declared!, ctx, $"input of type alias '{alias.Name}'");
-                        if (assertion.Expected.EqualityValue is { } expected)
-                            CheckValue(expected, alias.BaseType, ctx,
+                        foreach (var slot in DeclaredRowSlots(row, ctx))
+                            CheckValue(slot.Value, slot.Declared, ctx, $"input of type alias '{alias.Name}'");
+                        if (row.Expectation.Equality is { } expected)
+                            CheckValue(expected, alias.Base.Written, ctx,
                                 $"expected value of type alias '{alias.Name}'");
                     }
                     break;
 
-                case ShapeDecl s:
-                    WalkStructureMembers(s.Name, s.Fields, s.Examples, s.Transitions, ctx, module);
+                case BoundShapeDecl s:
+                    WalkStructureMembers(s.Name, s.Fields, s.Examples, s.Transitions, ctx);
                     break;
 
-                case EntityDecl e:
-                    WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx, module);
+                case BoundEntityDecl e:
+                    WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx);
                     break;
 
-                case UnionDecl u:
-                    WalkStructureMembers(u.Name, [], [], u.Transitions, ctx, module, u);
+                case BoundUnionDecl u:
+                    WalkStructureMembers(u.Name, ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, u.Transitions, ctx, u);
                     break;
             }
         }
 
-        var claimNodes = new HashSet<AstNode>(ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.ClaimRoots(targetModule))
+        var claimNodes = new HashSet<BoundNode>(SameSyntax.Instance);
+        foreach (var root in ClaimRoots(hir))
         {
             claimNodes.Add(root.Node);
-            if (root.PayloadOnly) ctx.NotCalls.Add(root.Node);
-            var claimCtx = ctx with { Surface = Surface.Forall, Scope = root.Scope };
+            if (root.PayloadOnly)
+                ctx.NotCalls.Add(root.Node is BoundExpr rootExpr ? UnwrapExpr(rootExpr) : root.Node);
+            var claimCtx = ctx with { Surface = Surface.Forall, RootScope = root.Scope };
             WalkValueSites(root.Node, claimCtx);
-            WalkPatternSites(root.Node, root.Scope, claimCtx);
+            WalkPatternSites(root.Node, claimCtx);
         }
 
-        var lowered = new HashSet<AstNode>(
-            ExpressionRootEnumerator.EmittedRoots(targetModule, analysis.BuiltOver).Select(root => root.Node), ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(targetModule, analysis.BuiltOver))
+        foreach (var root in NonClaimRoots(hir))
         {
             if (claimNodes.Contains(root.Node))
                 continue;
-            if (root.PayloadOnly) ctx.NotCalls.Add(root.Node);
-            if (root is { Expectation: true, Node: FieldAssignment field }
-                && analysis.Facts.SlotAt(field.Value) is { } fieldSlot)
+            if (root.PayloadOnly)
+                ctx.NotCalls.Add(root.Node is BoundExpr rootExpr ? UnwrapExpr(rootExpr) : root.Node);
+            if (root.Expectation && root.Node is BoundExpr expectedNode
+                && UnwrapExpr(expectedNode) is BoundFieldInit field
+                && analysis.Facts.SlotAt(UnwrapExpr(field.Value).Syntax) is { } fieldSlot)
                 TargetExpectedLists(field.Value, fieldSlot, ctx);
-            WalkValueSites(root.Node, ctx with { Scope = root.Scope, Lowered = lowered.Contains(root.Node) });
-            WalkPatternSites(root.Node, root.Scope, ctx);
+            WalkValueSites(root.Node, ctx with { RootScope = root.Scope, Lowered = root.Lowered });
+            WalkPatternSites(root.Node, ctx);
         }
 
         foreach (var targeted in ctx.ListSlotOfFold)
@@ -172,44 +181,321 @@ public static class NumericNarrowingAnalyzer
             if (targeted.Value.Bind(analysis) is { } accumulator
                 && analysis.ResolveBaseType(accumulator)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] }
-                && analysis.ResolveBaseType(element)?.Base.Identity is BoundTypeIdentity.Declared)
+                && analysis.ResolveBaseType(element)?.Base.Identity is BoundTypeIdentity.Declared
+                && targeted.Key.Syntax is CallExpr foldCall)
             {
-                analysis.PublishFoldSlot((CallExpr)targeted.Key, accumulator);
+                analysis.PublishFoldSlot(foldCall, accumulator);
             }
         }
         return (diagnostics, ctx.AfterTyping);
     }
 
-    private static void CheckRowInputs(FunctionDecl func, Context ctx)
+    private readonly record struct WalkRoot(
+        BoundNode Node,
+        IReadOnlyDictionary<string, string> Scope,
+        bool Lowered = true,
+        bool Expectation = false,
+        bool PayloadOnly = false);
+
+    private static IEnumerable<WalkRoot> ClaimRoots(BoundModule hir)
     {
-        foreach (var block in func.VerifyBlocks)
+        foreach (var decl in hir.Declarations)
         {
-            CheckAssertionInputs(block.Assertions, func, ctx);
-            foreach (var assertion in block.Assertions)
+            switch (decl)
             {
-                if (assertion.Expected.EqualityValue is { } expected)
+                case BoundFunctionDecl fn:
+                    foreach (var block in fn.Forall)
+                    {
+                        var (scope, _) = ExpressionRootEnumerator.ClaimScope(
+                            block.Bindings.Select(b => b.Written).ToList(), fn.Written);
+                        if (block.Where is { } where)
+                            yield return new WalkRoot(where, scope, Lowered: false);
+                        foreach (var root in RowRoots(block.Rows, scope, transitionRows: false, wholeRecord: false, lowered: false))
+                            yield return root;
+                    }
+                    break;
+
+                case BoundRecordDecl { Transitions: { } recordTransitions } record:
+                    foreach (var root in TransitionClaimRoots(recordTransitions, TypeRef.Simple(record.Name, record.Location)))
+                        yield return root;
+                    break;
+
+                case BoundUnionDecl { Transitions: { } unionTransitions } union:
+                    foreach (var root in TransitionClaimRoots(unionTransitions, TypeRef.Simple(union.Name, union.Location)))
+                        yield return root;
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<WalkRoot> TransitionClaimRoots(BoundTransitions transitions, TypeRef host)
+    {
+        foreach (var block in transitions.Forall)
+        {
+            var (scope, _) = TransitionClaims.Scope((ForallBlock)block.Syntax, transitions.Folded, host);
+            if (block.Where is { } where)
+                yield return new WalkRoot(where, scope, Lowered: false);
+            foreach (var root in RowRoots(block.Rows, scope, transitionRows: true, transitions.WholeRecord, lowered: false))
+                yield return root;
+        }
+    }
+
+    private static IEnumerable<WalkRoot> NonClaimRoots(BoundModule hir)
+    {
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
                 {
-                    TargetExpectedLists(expected, func.ReturnType, ctx);
-                    if (assertion.Expected.ComparisonOp is "==" or "!=")
-                        CheckExpectedResults(expected, ExternContracts.GetSuccessType(func), held: false, ctx);
+                    var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var p in fn.Parameters)
+                        scope[p.Name] = p.Type.Head;
+                    foreach (var capability in fn.Capabilities)
+                        if (Capabilities.DeclaredType(capability) is { } capType)
+                            scope[capability] = capType.Name;
+                    if (fn.Body is { } body)
+                        yield return new WalkRoot(body, scope);
+                    foreach (var check in fn.Checks)
+                    {
+                        yield return new WalkRoot(check.Condition, scope);
+                        yield return new WalkRoot(check.Rejects, scope);
+                    }
+                    foreach (var verify in fn.Verify)
+                        foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: false, wholeRecord: false, lowered: true))
+                            yield return root;
+                    foreach (var param in fn.Parameters)
+                        foreach (var root in TagArgRoots(param.Tags, EmptyScope, lowered: true))
+                            yield return root;
+                    break;
                 }
-                if (assertion.Expected.RejectsValue is { } rejected)
+
+                case BoundRecordDecl record:
+                {
+                    var fieldScope = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var field in record.Fields)
+                        fieldScope[field.Name] = field.Type.Head;
+                    foreach (var check in record.Checks)
+                    {
+                        yield return new WalkRoot(check.Condition, fieldScope);
+                        yield return new WalkRoot(check.Rejects, fieldScope);
+                    }
+                    if (record.Transitions is { } transitions)
+                        foreach (var root in TransitionNonClaimRoots(transitions, fieldScope))
+                            yield return root;
+                    foreach (var example in record.Examples)
+                        foreach (var field in example.Fields)
+                            yield return new WalkRoot(field.Value, EmptyScope);
+                    foreach (var field in record.Fields)
+                        foreach (var root in TagArgRoots(field.Tags, EmptyScope, lowered: true))
+                            yield return root;
+                    break;
+                }
+
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionNonClaimRoots(unionTransitions, EmptyScope))
+                        yield return root;
+                    break;
+
+                case BoundTypeAliasDecl alias:
+                {
+                    var aliasScope = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["value"] = alias.Base.Head,
+                    };
+                    foreach (var check in alias.Checks)
+                    {
+                        yield return new WalkRoot(check.Condition, aliasScope);
+                        yield return new WalkRoot(check.Rejects, aliasScope);
+                    }
+                    foreach (var verify in alias.Verify)
+                        foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: false, wholeRecord: false, lowered: true))
+                            yield return root;
+                    break;
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<WalkRoot> TransitionNonClaimRoots(
+        BoundTransitions transitions,
+        Dictionary<string, string> fieldScope)
+    {
+        if (transitions.InitRecord is { } initFields)
+            foreach (var field in initFields)
+                yield return new WalkRoot(field.Value, EmptyScope);
+
+        var capabilities = transitions.CapabilitiesInForce.Length > 0
+            ? transitions.CapabilitiesInForce
+            : transitions.Capabilities;
+
+        var coveredClauses = new HashSet<BoundNode>(SameSyntax.Instance);
+        if (transitions.Decorating && transitions.Lent.Length > 0)
+        {
+            foreach (var lent in transitions.Lent)
+            {
+                if (lent.Clauses is not { } clauses)
+                    continue;
+                coveredClauses.Add(clauses);
+                var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                foreach (var p in lent.BoundParameters)
+                    scope[p.Name] = p.Type.Head;
+                foreach (var capability in capabilities)
+                    if (Capabilities.DeclaredType(capability) is { } capType)
+                        scope[capability] = capType.Name;
+                foreach (var node in ArrowRoots(clauses))
+                    yield return new WalkRoot(node, scope);
+            }
+        }
+
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+            foreach (var p in entry.Parameters)
+                scope[p.Name] = p.Type.Head;
+            foreach (var capability in capabilities)
+                if (Capabilities.DeclaredType(capability) is { } capType)
+                    scope[capability] = capType.Name;
+
+            foreach (var arrow in entry.Arrows)
+                foreach (var node in ArrowRoots(arrow))
+                    yield return new WalkRoot(node, scope);
+            if (entry.Clauses is { } clauses && !coveredClauses.Contains(clauses))
+                foreach (var node in ArrowRoots(clauses))
+                    yield return new WalkRoot(node, scope);
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return new WalkRoot(otherwise, scope);
+        }
+
+        foreach (var group in transitions.Handles)
+        {
+            foreach (var fact in group.Facts)
+            {
+                var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                if (fact.Binding is { } binding)
+                    scope[binding] = group.Union.Head;
+                foreach (var arrow in fact.Arrows)
+                    foreach (var node in ArrowRoots(arrow))
+                        yield return new WalkRoot(node, scope);
+                if (fact.OtherwiseRejects is { } otherwise)
+                    yield return new WalkRoot(otherwise, scope);
+            }
+        }
+
+        foreach (var verify in transitions.Verify)
+            foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: true, transitions.WholeRecord, lowered: true))
+                yield return root;
+
+        foreach (var entry in transitions.Entries)
+            foreach (var param in entry.Parameters)
+                foreach (var root in TagArgRoots(param.Tags, EmptyScope, lowered: true))
+                    yield return root;
+    }
+
+    private static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)
+    {
+        if (arrow.Guard is { } guard)
+            yield return guard;
+        foreach (var check in arrow.Checks)
+        {
+            yield return check.Condition;
+            yield return check.Rejects;
+        }
+        if (!arrow.Inherited && arrow.Target is { } target)
+            yield return target;
+        foreach (var update in arrow.Updates)
+            yield return update.Value;
+    }
+
+    private static IEnumerable<WalkRoot> RowRoots(
+        ImmutableArray<BoundVerifyRow> rows,
+        Dictionary<string, string> scope,
+        bool transitionRows,
+        bool wholeRecord,
+        bool lowered)
+    {
+        foreach (var row in rows)
+        {
+            var head = transitionRows ? row.Written.TransitionHead() : null;
+            var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
+            foreach (var input in row.Inputs)
+            {
+                if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                    continue;
+                yield return new WalkRoot(
+                    input.Value, scope, Lowered: lowered,
+                    PayloadOnly: head is not null && ReferenceEquals(input.Syntax, head));
+            }
+
+            var expected = row.Expectation;
+            if (expected.Equality is { } equality)
+                yield return new WalkRoot(equality, scope, Lowered: lowered, Expectation: true);
+            if (expected.Rejects is { } rejects)
+                yield return new WalkRoot(rejects, scope, Lowered: lowered, Expectation: true, PayloadOnly: true);
+            if (expected.Emits is { } emits)
+                foreach (var emitted in emits)
+                    yield return new WalkRoot(emitted, scope, Lowered: lowered, Expectation: true);
+            if (expected.PatternItems is { } items)
+            {
+                foreach (var item in items)
+                {
+                    if (item.Field is { } field)
+                        yield return new WalkRoot(field, scope, Lowered: lowered, Expectation: true);
+                    if (item.Predicate is { } predicate)
+                        yield return new WalkRoot(predicate, scope, Lowered: lowered, Expectation: true);
+                }
+            }
+            if (expected.TaggedWith is { } tags)
+                foreach (var root in TagArgRoots(tags, scope, lowered: false))
+                    yield return root;
+        }
+    }
+
+    private static IEnumerable<WalkRoot> TagArgRoots(
+        ImmutableArray<BoundTag> tags,
+        Dictionary<string, string> scope,
+        bool lowered)
+    {
+        foreach (var tag in tags)
+            foreach (var arg in tag.Arguments)
+                yield return new WalkRoot(arg.Value, scope, Lowered: lowered);
+    }
+
+    private static BoundExpr? RowInputFor(BoundVerifyRow row, AstNode syntax, BoundModule hir)
+    {
+        foreach (var input in row.Inputs)
+            if (ReferenceEquals(input.Syntax, syntax))
+                return input.Value;
+        return hir.Expression(syntax);
+    }
+
+    private static void CheckRowInputs(BoundFunctionDecl func, Context ctx)
+    {
+        foreach (var block in func.Verify)
+        {
+            CheckAssertionInputs(block.Rows, func, ctx);
+            foreach (var row in block.Rows)
+            {
+                if (row.Expectation.Equality is { } expected)
+                {
+                    TargetExpectedLists(expected, func.ReturnType.Written, ctx);
+                    if (row.Expectation.Comparison is "==" or "!=")
+                        CheckExpectedResults(expected, ExternContracts.GetSuccessType(func.Written), held: false, ctx);
+                }
+                if (row.Expectation.Rejects is { } rejected)
                     CheckRejectedPayload(rejected, ctx);
             }
         }
-        foreach (var block in func.ForallBlocks)
-            CheckAssertionInputs(block.Assertions, func, ctx with { Surface = Surface.Forall });
+        foreach (var block in func.Forall)
+            CheckAssertionInputs(block.Rows, func, ctx with { Surface = Surface.Forall });
     }
 
-    private static void CheckExpectedResults(AstNode value, ScopeType slot, bool held, Context ctx)
+    private static void CheckExpectedResults(BoundExpr value, ScopeType slot, bool held, Context ctx)
     {
-        if (ctx.Analysis is not { } analysis)
-            return;
+        var analysis = ctx.Analysis;
         if (!held)
         {
-            var scopes = Scopes.At(value, ctx);
-            if (HirReader.After.Read(
-                    Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, analysis, scopes.Binders) is { } whole
+            if (ReadType(value, ctx) is { } whole
                 && !(slot.Bind(analysis) is { } bound && ModuleAnalysis.SameType(whole, bound)))
             {
                 if (LandsAtTheAlias(whole, slot, analysis))
@@ -222,39 +508,51 @@ public static class NumericNarrowingAnalyzer
                 return;
             }
         }
-        if (ResultFlow.Branches(value))
+        var unwrapped = UnwrapExpr(value);
+        if (IsBranching(unwrapped))
         {
-            foreach (var leaf in ResultFlow.Leaves(value))
+            foreach (var leaf in BranchLeaves(unwrapped))
                 CheckExpectedResults(leaf, slot, held: true, ctx);
             return;
         }
         var element = ListElementTarget(slot, ctx);
-        switch (Unwrap(value))
+        switch (unwrapped)
         {
-            case ListExpr list when element is not null:
+            case BoundList list when element is not null:
                 foreach (var item in list.Elements)
                     CheckExpectedResults(item, element, held: true, ctx);
                 return;
-            case ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 0 } } map
+            case BoundMap { Written: { Head: "Map", Arity: 0 } } map
                 when ListSlotOf(slot, ctx) is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var keyType, var entryType] }:
-                foreach (var entry in map.Assignments.Where(a => a.IsMapEntry))
+                foreach (var entry in map.Entries)
                 {
+                    if (entry.Key is not null)
+                        CheckExpectedResults(entry.Key, keyType, held: true, ctx);
+                    CheckExpectedResults(entry.Value, entryType, held: true, ctx);
+                }
+                return;
+            case BoundRecord { Written: { Head: "Map", Arity: 0 } } mapRecord
+                when ListSlotOf(slot, ctx) is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var keyType, var entryType] }:
+                foreach (var entry in mapRecord.Fields)
+                {
+                    if (!entry.IsMapEntry) continue;
                     CheckExpectedResults(entry.Key!, keyType, held: true, ctx);
                     CheckExpectedResults(entry.Value, entryType, held: true, ctx);
                 }
                 return;
-            case CallExpr call when element is not null && ElementCallbackBodyOf(call) is { } body:
+            case BoundCall call when element is not null && ElementCallbackBodyOf(call) is { } body:
                 CheckExpectedResults(body, element, held: true, ctx);
                 return;
-            case CallExpr repeat when element is not null && ListBuilders.IsRepeat(repeat):
+            case BoundCall repeat when element is not null && IsListRepeat(repeat):
                 CheckExpectedResults(repeat.Arguments[0], element, held: true, ctx);
                 return;
-            case CallExpr added when element is not null && ListBuilders.AddedTo(added) is var (receiver, _):
-                if (ResultFlow.BranchesBelow(receiver))
+            case BoundCall added when element is not null && AddedToList(added) is var (receiver, _):
+                if (BranchesBelow(receiver))
                     CheckExpectedResults(receiver, slot, held, ctx);
                 return;
-            case SomeExpr some when OptionPayloadOf(slot, ctx) is { } payload:
+            case BoundSome some when OptionPayloadOf(slot, ctx) is { } payload:
                 CheckExpectedResults(some.Value, payload, held: true, ctx);
                 return;
             case var result when held
@@ -267,79 +565,98 @@ public static class NumericNarrowingAnalyzer
     private static bool LandsAtTheAlias(BoundType value, ScopeType slot, ModuleAnalysis analysis) =>
         slot.Bind(analysis) is { } bound
         && analysis.ResolveBaseType(bound) is { AliasHops: > 0, Base: var target }
-        && Binding.ConversionLattice.IsStoredContainer(value, analysis)
+        && ConversionLattice.IsStoredContainer(value, analysis)
         && ConversionLattice.HasNumericComparisonValue(value, analysis)
         && ConversionLattice.ComparisonJoin(value, target, analysis) is { } common
         && ConversionLattice.StoredLands(common, target, analysis);
 
-    private static void CheckRejectedPayload(AstNode rejected, Context ctx)
+    private static void CheckRejectedPayload(BoundExpr rejected, Context ctx)
     {
-        if (ctx.Analysis is not { } analysis)
-            return;
-        switch (rejected)
+        var analysis = ctx.Analysis;
+        switch (UnwrapExpr(rejected))
         {
-            case ConstructExpr construct
-                when (analysis.ConstructFieldSlots(construct.Type)
-                      ?? (analysis.Facts.TypeOf(construct) is { } owner
+            case BoundRecord construct
+                when (analysis.ConstructFieldSlots(construct.Written.Written)
+                      ?? (construct.Type is { } owner
                           ? WrittenSlots(analysis.VariantDomainOf(owner, analysis.VariantInjectionScope())
-                              ?.PayloadOf(construct.Type.Name.Split('.')[^1]))
+                              ?.PayloadOf(TailOf(construct.Written.Head)))
                           : null)) is { } fields:
-                foreach (var assignment in construct.Assignments)
+                foreach (var assignment in construct.Fields)
                 {
-                    if (assignment.Path.Count == 1
+                    if (assignment.Path.Length == 1
                         && fields.FirstOrDefault(f => f.Field.Name == assignment.Path[0]) is { Field: { } field, Type: var fieldType }
                         && !NamesAVariantOfTheSlot(assignment.Value, fieldType, analysis))
                     {
                         CheckPayloadValue(
-                            assignment.Value, fieldType, ctx, $"field '{field.Name}' of '{construct.Type.Name}'");
+                            assignment.Value, fieldType, ctx, $"field '{field.Name}' of '{construct.Written.Head}'");
                     }
                 }
                 break;
-            case CallExpr { Target: var target } call
-                when analysis.Facts.SymbolOf(target) is Binding.Symbol.Variant variant
-                && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
-                    is { } payload
-                && payload.Count == call.Arguments.Count:
-                for (var i = 0; i < payload.Count; i++)
-                    if (!NamesAVariantOfTheSlot(call.Arguments[i], payload[i].Type, analysis))
-                        CheckPayloadValue(
-                        call.Arguments[i], payload[i].Type, ctx,
-                        $"field '{payload[i].Name}' of '{TrulicExpressionFormatterName(target)}'");
+            case BoundCall call:
+            {
+                var callee = UnwrapExpr(call.Callee);
+                if ((BoundModule.SymbolOf(callee) ?? call.Target) is BoundVariantSymbol variant
+                    && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
+                        is { } payload
+                    && payload.Count == call.Arguments.Length)
+                {
+                    for (var i = 0; i < payload.Count; i++)
+                        if (!NamesAVariantOfTheSlot(call.Arguments[i], payload[i].Type, analysis))
+                            CheckPayloadValue(
+                                call.Arguments[i], payload[i].Type, ctx,
+                                $"field '{payload[i].Name}' of '{callee.Spelling}'");
+                }
                 break;
+            }
         }
+    }
+
+    private static string TailOf(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        return dot < 0 ? name : name.Substring(dot + 1);
     }
 
     private static List<(FieldDecl Field, ScopeType Type)>? WrittenSlots(IReadOnlyList<FieldDecl>? fields) =>
         fields?.Select(field => (field, ScopeType.Of(field.Type))).ToList();
 
-    private static BoundType? Bind(ScopeType type, Context ctx) =>
-        ctx.Analysis is { } analysis ? type.Bind(analysis) : null;
+    private static List<(FieldDecl Field, ScopeType Type)> WrittenSlots(ImmutableArray<BoundField> fields) =>
+        fields.Select(field => (field.Written, ScopeType.Of(field.Type.Written))).ToList();
 
-    private static void CheckPayloadValue(AstNode value, ScopeType field, Context ctx, string source)
+    private static BoundType? Bind(ScopeType type, Context ctx) =>
+        type.Bind(ctx.Analysis);
+
+    private static void CheckPayloadValue(BoundExpr value, ScopeType field, Context ctx, string source)
     {
-        if (ResultFlow.Branches(value))
+        if (IsBranching(UnwrapExpr(value)))
             CheckValue(value, field, ctx, source);
         else
             ReportIfKindsDiffer(value, field, ctx, source);
     }
 
-    private static bool NamesAVariantOfTheSlot(AstNode value, ScopeType slot, ModuleAnalysis analysis) =>
-        TypeChecker.BareVariantSpelling(value) is { } name
+    private static bool NamesAVariantOfTheSlot(BoundExpr value, ScopeType slot, ModuleAnalysis analysis) =>
+        TypeChecker.BareVariantSpelling(UnwrapExpr(value).Syntax) is { } name
         && slot.Bind(analysis) is { } slotType
         && analysis.VariantDomainOf(slotType, analysis.VariantInjectionScope())?.Declares(name) == true;
 
-    private static string TrulicExpressionFormatterName(AstNode target) =>
-        Syntax.TrulicExpressionFormatter.Format(target);
-
-    private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, Context ctx) =>
-        ctx.Analysis?.Facts.RowSlotsOf(assertion).Where(slot => slot.Declared is not null) ?? [];
+    private static IEnumerable<(BoundExpr Value, ScopeType Declared, RowSlot Slot)> DeclaredRowSlots(
+        BoundVerifyRow row, Context ctx)
+    {
+        foreach (var slot in ctx.Analysis.Facts.RowSlotsOf(row.Written))
+        {
+            if (slot.Declared is null)
+                continue;
+            var value = ctx.Hir.Expression(slot.Input) ?? ctx.Hir.Bind(slot.Input);
+            yield return (value, slot.Declared, slot);
+        }
+    }
 
     private static void CheckAssertionInputs(
-        IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
+        ImmutableArray<BoundVerifyRow> rows, BoundFunctionDecl func, Context ctx)
     {
-        foreach (var assertion in assertions)
-            foreach (var slot in DeclaredRowSlots(assertion, ctx))
-                CheckValue(slot.Input, slot.Declared!, ctx, slot.SourceIn($"function '{func.Name}'"));
+        foreach (var row in rows)
+            foreach (var slot in DeclaredRowSlots(row, ctx))
+                CheckValue(slot.Value, slot.Declared, ctx, slot.Slot.SourceIn($"function '{func.Name}'"));
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>
@@ -351,190 +668,143 @@ public static class NumericNarrowingAnalyzer
     }
 
     private sealed record Context(
+        BoundModule Hir,
         SymbolTable Symbols,
-        ModuleAnalysis? Analysis,
-        IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup,
-        string? ConsumingModule,
-        HashSet<AstNode> NotCalls,
+        ModuleAnalysis Analysis,
+        IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
+        string ConsumingModule,
+        HashSet<BoundNode> NotCalls,
         List<Diagnostic> Diagnostics)
     {
         public Surface Surface { get; init; } = Surface.Executable;
 
         public bool Lowered { get; init; } = true;
 
+        public bool IsForeignContext { get; init; }
+
         public List<Diagnostic> AfterTyping { get; } = [];
 
-        public HashSet<AstNode> BuiltTargets { get; } = new(ByReference.Instance);
+        public HashSet<BoundNode> BuiltTargets { get; } = new(SameSyntax.Instance);
 
         public VisibleAliases VisibleAliases { get; init; }
 
         public MemberTypeScope TypeScope { get; } = new(ModuleLookup, ConsumingModule);
 
-        public IReadOnlyDictionary<string, string> Scope { get; init; } =
-            new Dictionary<string, string>(0, System.StringComparer.Ordinal);
+        public IReadOnlyDictionary<string, string> RootScope { get; init; } = EmptyScope;
 
-        public Dictionary<AstNode, IReadOnlyDictionary<string, string>> Scopes
-        { get; init; } = new(0, ByReference.Instance);
+        public Dictionary<AstNode, Scopes> RetypedScopes { get; } = new(ByReference.Instance);
 
-        public Dictionary<AstNode, IReadOnlyDictionary<string, TypeRef>> Types
-        { get; init; } = new(0, ByReference.Instance);
+        public Dictionary<BoundScope, Dictionary<string, string>> ScopeNameCache { get; } = new();
 
-        public Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>> BoundTypes
-        { get; init; } = new(0, ByReference.Instance);
+        public HashSet<BoundNode> DirectListTargets { get; } = new(SameSyntax.Instance);
 
-        public Dictionary<AstNode, ISet<string>> Binders
-        { get; init; } = new(0, ByReference.Instance);
+        public HashSet<BoundNode> TargetedElementCallbacks { get; } = new(SameSyntax.Instance);
 
-        public HashSet<AstNode> DirectListTargets
-        { get; } = new(ByReference.Instance);
+        public HashSet<AstNode> DisagreeingBranches { get; } = new(ByReference.Instance);
 
-        public HashSet<AstNode> TargetedElementCallbacks
-        { get; } = new(ByReference.Instance);
+        public HashSet<BoundNode> SlottedValues { get; } = new(SameSyntax.Instance);
 
-        public HashSet<AstNode> DisagreeingBranches
-        { get; } = new(ByReference.Instance);
+        public HashSet<BoundNode> InferredLetValues { get; init; } = new(SameSyntax.Instance);
 
-        public HashSet<AstNode> SlottedValues
-        { get; } = new(ByReference.Instance);
+        public Dictionary<BoundNode, BoundExpr> InferredLetLeaves { get; init; } = new(SameSyntax.Instance);
 
-        public Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Initializers
-        { get; init; } = new(0, ByReference.Instance);
+        public HashSet<BoundNode> CheckedLets { get; } = new(SameSyntax.Instance);
 
-        public HashSet<AstNode> InferredLetValues
-        { get; init; } = new(ByReference.Instance);
+        public HashSet<BoundNode> FoldSeeds { get; } = new(SameSyntax.Instance);
 
-        public Dictionary<AstNode, AstNode> InferredLetLeaves
-        { get; init; } = new(ByReference.Instance);
+        public HashSet<BoundNode> TargetedFoldSeeds { get; } = new(SameSyntax.Instance);
 
-        public HashSet<AstNode> CheckedLets { get; } = new(ByReference.Instance);
+        public Dictionary<BoundNode, bool> UntypedNones { get; } = new(SameSyntax.Instance);
 
-        public HashSet<AstNode> FoldSeeds { get; } = new(ByReference.Instance);
+        public Dictionary<BoundNode, ScopeType> ListSlotOfFold { get; } = new(SameSyntax.Instance);
 
-        public HashSet<AstNode> TargetedFoldSeeds { get; } = new(ByReference.Instance);
-
-        public Dictionary<AstNode, bool> UntypedNones { get; } = new(ByReference.Instance);
-
-        public Dictionary<AstNode, ScopeType> ListSlotOfFold { get; } = new(ByReference.Instance);
-
-        public IReadOnlyDictionary<string, string> ScopeAt(AstNode node) =>
-            Scopes.TryGetValue(node, out var scope) ? scope : Scope;
-
-        public IReadOnlyDictionary<string, TypeRef> TypesAt(AstNode node) =>
-            Types.TryGetValue(node, out var types) ? types : NoTypes;
-
-        public IReadOnlyDictionary<string, BoundType> BoundTypesAt(AstNode node) =>
-            BoundTypes.TryGetValue(node, out var types) ? types : NoBoundTypes;
-
-        public ISet<string>? BindersAt(AstNode node) =>
-            Binders.TryGetValue(node, out var binders) ? binders : null;
-
-        private static readonly Dictionary<string, TypeRef> NoTypes =
-            new(0, System.StringComparer.Ordinal);
-        private static readonly Dictionary<string, BoundType> NoBoundTypes =
-            new(0, System.StringComparer.Ordinal);
+        public Dictionary<string, string> ScopeNamesOf(BoundScope scope)
+        {
+            if (ScopeNameCache.TryGetValue(scope, out var cached))
+                return cached;
+            var names = new Dictionary<string, string>(scope.Types.Count + scope.BoundTypes.Count, StringComparer.Ordinal);
+            foreach (var pair in scope.Types)
+                names[pair.Key] = pair.Value.Name;
+            foreach (var pair in scope.BoundTypes)
+                if (!names.ContainsKey(pair.Key))
+                    names[pair.Key] = pair.Value.Name.Head;
+            ScopeNameCache[scope] = names;
+            return names;
+        }
     }
 
-    private static (Dictionary<AstNode, IReadOnlyDictionary<string, string>> Scopes,
-                    Dictionary<AstNode, IReadOnlyDictionary<string, TypeRef>> Types,
-                    Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>> BoundTypes,
-                    Dictionary<AstNode, ISet<string>> Binders,
-                    Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Initializers)
-        BinderMaps(ModuleDecl module, ModuleAnalysis analysis)
+    private static (HashSet<BoundNode> Values, Dictionary<BoundNode, BoundExpr> Leaves) UnannotatedLetValues(BoundModule hir)
     {
-        var scopes = new Dictionary<AstNode, IReadOnlyDictionary<string, string>>(
-            ByReference.Instance);
-        var types = new Dictionary<AstNode, IReadOnlyDictionary<string, TypeRef>>(
-            ByReference.Instance);
-        var boundTypes = new Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>>(
-            ByReference.Instance);
-        var binders = new Dictionary<AstNode, ISet<string>>(ByReference.Instance);
-        var initializers = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
-            ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        var values = new HashSet<BoundNode>(SameSyntax.Instance);
+        var leaves = new Dictionary<BoundNode, BoundExpr>(SameSyntax.Instance);
+        foreach (var node in hir.AllNodes())
         {
-            foreach (var site in HirReader.After.Collect(root, analysis, _ => true))
+            if (node is BoundLet { Annotation: null } let)
             {
-                scopes[site.Node] = site.Scope;
-                types[site.Node] = site.Types;
-                boundTypes[site.Node] = site.BoundTypes;
-                binders[site.Node] = site.Binders;
-                initializers[site.Node] = site.BindingInitializers;
+                var unwrapped = UnwrapExpr(let.Value);
+                values.Add(unwrapped);
+                foreach (var leaf in ListLeavesOf(unwrapped))
+                    leaves[leaf] = unwrapped;
             }
         }
-        return (scopes, types, boundTypes, binders, initializers);
-    }
-
-    private static (HashSet<AstNode> Values, Dictionary<AstNode, AstNode> Leaves) UnannotatedLetValues(ModuleDecl module)
-    {
-        var values = new HashSet<AstNode>(ByReference.Instance);
-        var leaves = new Dictionary<AstNode, AstNode>(ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-            Collect(root.Node);
         return (values, leaves);
-
-        void Collect(AstNode node)
-        {
-            if (node is LetStatement { TypeAnnotation: null } let)
-            {
-                values.Add(let.Value);
-                foreach (var leaf in ListLeavesOf(let.Value))
-                    leaves[leaf] = let.Value;
-            }
-            foreach (var child in AstWalk.Children(node))
-                Collect(child);
-        }
     }
 
-    private static void WalkReturns(Block block, TypeRef returnType, bool isReturnPosition, Context ctx)
+    private static void WalkReturns(BoundBlock block, TypeRef returnType, bool isReturnPosition, Context ctx)
     {
         foreach (var stmt in block.Statements)
         {
             switch (stmt)
             {
-                case ReturnStatement ret:
+                case BoundReturn ret:
                     CheckValue(ret.Value, returnType, ctx);
                     break;
 
-                case LetStatement { TypeAnnotation: { } annotation } let:
+                case BoundLet { Annotation: { } annotation } let:
                     ctx.CheckedLets.Add(let);
-                    CheckValue(let.Value, annotation, ctx);
+                    CheckValue(let.Value, annotation.Written, ctx);
                     break;
 
-                case IfStatement ifs:
-                    WalkReturns(ifs.ThenBlock, returnType, isReturnPosition, ctx);
-                    if (ifs.ElseBlock is { } elseBlock)
+                case BoundIf ifs:
+                    WalkReturns(ifs.Then, returnType, isReturnPosition, ctx);
+                    if (ifs.Else is { } elseBlock)
                         WalkReturns(elseBlock, returnType, isReturnPosition, ctx);
                     break;
 
-                case ExprStatement { Expression: MatchExpr match } when BlockReturnSemantics.IsStatementShaped(match):
+                case BoundExpressionStatement { Expression: var expr }
+                    when UnwrapExpr(expr) is BoundMatch match
+                         && match.Syntax is MatchExpr writtenMatch
+                         && BlockReturnSemantics.IsStatementShaped(writtenMatch):
                     WalkMatchReturns(match, returnType, isReturnPosition: true, ctx);
                     break;
             }
         }
 
-        if (block.TrailingExpr is null)
+        if (block.Result is null)
             return;
 
-        if (block.TrailingExpr is MatchExpr trailingMatch && BlockReturnSemantics.IsStatementShaped(trailingMatch))
+        if (UnwrapExpr(block.Result) is BoundMatch trailingMatch
+            && trailingMatch.Syntax is MatchExpr writtenTrailing
+            && BlockReturnSemantics.IsStatementShaped(writtenTrailing))
         {
             WalkMatchReturns(trailingMatch, returnType, isReturnPosition, ctx);
             return;
         }
 
         if (isReturnPosition)
-            CheckValue(block.TrailingExpr, returnType, ctx);
+            CheckValue(block.Result, returnType, ctx);
     }
 
-    private static void WalkMatchReturns(MatchExpr match, TypeRef returnType, bool isReturnPosition, Context ctx)
+    private static void WalkMatchReturns(BoundMatch match, TypeRef returnType, bool isReturnPosition, Context ctx)
     {
         foreach (var arm in match.Arms)
         {
-            switch (arm.Body)
+            switch (HirBinder.Unwrap(arm.Body))
             {
-                case Block armBlock:
+                case BoundBlock { Form: BoundBlockForm.Block } armBlock:
                     WalkReturns(armBlock, returnType, isReturnPosition, ctx);
                     break;
-                case ReturnStatement ret:
+                case BoundBlock { Form: BoundBlockForm.Statement, Statements: [BoundReturn ret] }:
                     CheckValue(ret.Value, returnType, ctx);
                     break;
                 default:
@@ -545,68 +815,78 @@ public static class NumericNarrowingAnalyzer
         }
     }
 
-    private static void CheckValue(AstNode value, ScopeType requiredType, Context ctx, string? source = null)
+    private static void CheckValue(BoundExpr value, ScopeType requiredType, Context ctx, string? source = null)
     {
-        ctx.SlottedValues.Add(Unwrap(value));
-        if (ctx.Analysis is { } analysis)
+        var node = UnwrapExpr(value);
+        ctx.SlottedValues.Add(node);
+        var analysis = ctx.Analysis;
+        if (analysis.Facts.JoinAt(node.Syntax)?.RefusedSiblings == true) return;
+        var slot = analysis.Facts.MisfitSlotAt(node.Syntax) ?? analysis.Facts.SlotAt(node.Syntax) ?? requiredType.Bind(analysis);
+        if (slot is not null && node.Type is { } actual
+            && ConversionLattice.Siblings(actual, slot, analysis) is not null)
+            return;
+
+        if (IsBranching(node))
         {
-            var node = Unwrap(value);
-            if (analysis.Facts.JoinAt(node)?.RefusedSiblings == true) return;
-            var slot = analysis.Facts.MisfitSlotAt(node) ?? analysis.Facts.SlotAt(node) ?? requiredType.Bind(analysis);
-            if (slot is not null && analysis.Facts.TypeOf(node) is { } actual
-                && ConversionLattice.Siblings(actual, slot, analysis) is not null)
-                return;
-        }
-        if (ResultFlow.Branches(value))
-        {
-            foreach (var leaf in ResultFlow.Leaves(value))
+            foreach (var leaf in BranchLeaves(node))
                 CheckValue(leaf, requiredType, ctx, source);
             return;
         }
-        switch (Unwrap(value))
+        switch (node)
         {
-            case ListExpr list when ListElementTarget(requiredType, ctx) is { } elementType:
+            case BoundList list when ListElementTarget(requiredType, ctx) is { } elementType:
                 ctx.DirectListTargets.Add(list);
                 foreach (var element in list.Elements)
                     CheckValue(element, elementType, ctx, source);
                 return;
-            case ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 0 } } map
+            case BoundMap { Written: { Head: "Map", Arity: 0 } } map
                 when ListSlotOf(requiredType, ctx) is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var keyType, var entryType] }:
-                foreach (var entry in map.Assignments.Where(a => a.IsMapEntry))
+                foreach (var entry in map.Entries)
                 {
+                    if (entry.Key is not null)
+                        CheckValue(entry.Key, keyType, ctx, source);
+                    CheckValue(entry.Value, entryType, ctx, source);
+                }
+                return;
+            case BoundRecord { Written: { Head: "Map", Arity: 0 } } mapRecord
+                when ListSlotOf(requiredType, ctx) is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var keyType, var entryType] }:
+                foreach (var entry in mapRecord.Fields)
+                {
+                    if (!entry.IsMapEntry) continue;
                     CheckValue(entry.Key!, keyType, ctx, source);
                     CheckValue(entry.Value, entryType, ctx, source);
                 }
                 return;
-            case CallExpr map when ElementCallbackBodyOf(map) is { } body
-                                   && ListElementTarget(requiredType, ctx) is { } mappedElement
-                                   && (IsTargetTypedBody(body)
-                                       || ListElementTarget(mappedElement, ctx) is not null
-                                       || IsOptionSlot(mappedElement, ctx)):
+            case BoundCall map when ElementCallbackBodyOf(map) is { } body
+                                    && ListElementTarget(requiredType, ctx) is { } mappedElement
+                                    && (IsTargetTypedBody(body)
+                                        || ListElementTarget(mappedElement, ctx) is not null
+                                        || IsOptionSlot(mappedElement, ctx)):
                 ctx.TargetedElementCallbacks.Add(map);
                 CheckValue(body, mappedElement, ctx, source);
                 return;
-            case CallExpr repeat when ListBuilders.IsRepeat(repeat)
-                                      && ListElementTarget(requiredType, ctx) is { } repeatedElement:
+            case BoundCall repeat when IsListRepeat(repeat)
+                                       && ListElementTarget(requiredType, ctx) is { } repeatedElement:
                 CheckValue(repeat.Arguments[0], repeatedElement, ctx, source);
                 return;
-            case CallExpr added when ListBuilders.AddedTo(added) is var (receiver, item)
-                                     && ListElementTarget(requiredType, ctx) is { } addedElement:
+            case BoundCall added when AddedToList(added) is var (receiver, item)
+                                      && ListElementTarget(requiredType, ctx) is { } addedElement:
                 CheckValue(receiver, requiredType, ctx, source);
                 CheckValue(item, addedElement, ctx, source);
                 return;
-            case CallExpr noneFold when FoldSeedOf(noneFold) is { } noneSeed && IsOptionSlot(requiredType, ctx)
-                                        && ResultFlow.Leaves(noneSeed).All(IsNone):
-                foreach (var leaf in ResultFlow.Leaves(noneSeed))
-                    ctx.TargetedFoldSeeds.Add(Unwrap(leaf));
-                if (ctx.Analysis is { } foldAnalysis && requiredType.Bind(foldAnalysis) is { } optionSlot)
-                    foldAnalysis.PublishFoldSlot(noneFold, optionSlot);
+            case BoundCall noneFold when FoldSeedOf(noneFold) is { } noneSeed && IsOptionSlot(requiredType, ctx)
+                                         && BranchLeaves(noneSeed).All(IsNone):
+                foreach (var leaf in BranchLeaves(noneSeed))
+                    ctx.TargetedFoldSeeds.Add(UnwrapExpr(leaf));
+                if (requiredType.Bind(analysis) is { } optionSlot && noneFold.Syntax is CallExpr noneFoldSyntax)
+                    analysis.PublishFoldSlot(noneFoldSyntax, optionSlot);
                 ctx.ListSlotOfFold[noneFold] = requiredType;
                 if (RetypeFoldCallback(noneFold, ctx) is { } noneStep)
                     CheckValue(noneStep, requiredType, ctx, source);
                 return;
-            case CallExpr fold when FoldSeedOf(fold) is { } seed && SeedTakesTheSlot(seed):
+            case BoundCall fold when FoldSeedOf(fold) is { } seed && SeedTakesTheSlot(seed):
                 if (ListElementTarget(requiredType, ctx) is not null)
                 {
                     ctx.ListSlotOfFold[fold] = requiredType;
@@ -616,17 +896,14 @@ public static class NumericNarrowingAnalyzer
                     CheckValue(seed, requiredType, ctx, source);
                     if (step is not null && ListElementTarget(requiredType, ctx) is { } stepElement)
                     {
-                        foreach (var result in ResultFlow.Leaves(step))
+                        foreach (var result in BranchLeaves(step))
                         {
-                            for (var added = Unwrap(result);
-                                 added is CallExpr
-                                 {
-                                     Target: MemberAccessExpr { Object: var receiver, MemberName: "add" },
-                                     Arguments: [var item],
-                                 };
-                                 added = Unwrap(receiver))
+                            for (var added = UnwrapExpr(result);
+                                 added is BoundCall { Arguments: [var item] } addCall
+                                 && UnwrapExpr(addCall.Callee).WrittenMemberAccess is (var receiver, "add");
+                                 added = UnwrapExpr(receiver))
                             {
-                                ctx.Analysis?.PublishFoldStepItem(item);
+                                analysis.PublishFoldStepItem(item.Syntax);
                                 CheckValue(item, stepElement, ctx, source);
                             }
                         }
@@ -636,14 +913,13 @@ public static class NumericNarrowingAnalyzer
                 if (!ReportIfNarrowing(fold, requiredType, ctx, source))
                     ReportIfSlotMismatch(fold, requiredType, ctx, source);
                 return;
-            case SomeExpr some when OptionPayloadOf(requiredType, ctx) is { } containerPayload
-                                    && (ListElementTarget(containerPayload, ctx) is not null
-                                        || IsOptionSlot(containerPayload, ctx)
-                                        || IsBytesSlot(containerPayload, ctx)
-                                        || ctx.Analysis is { } payloadAnalysis
-                                            && containerPayload.Bind(payloadAnalysis) is { } bound
-                                            && payloadAnalysis.DeclarationOf(bound)?.Declaration is UnionDecl { TypeCases.Count: > 0 }
-                                        || ResultFlow.Branches(some.Value)):
+            case BoundSome some when OptionPayloadOf(requiredType, ctx) is { } containerPayload
+                                     && (ListElementTarget(containerPayload, ctx) is not null
+                                         || IsOptionSlot(containerPayload, ctx)
+                                         || IsBytesSlot(containerPayload, ctx)
+                                         || containerPayload.Bind(analysis) is { } bound
+                                             && analysis.DeclarationOf(bound)?.Declaration is UnionDecl { TypeCases.Count: > 0 }
+                                         || IsBranching(UnwrapExpr(some.Value))):
                 CheckValue(some.Value, containerPayload, ctx, source);
                 return;
             case var unwrapped:
@@ -652,11 +928,12 @@ public static class NumericNarrowingAnalyzer
         }
     }
 
-    private static void CheckSlotValue(AstNode unwrapped, ScopeType requiredType, Context ctx, string? source)
+    private static void CheckSlotValue(BoundExpr unwrapped, ScopeType requiredType, Context ctx, string? source)
     {
         var literalRange = new List<Diagnostic>();
-        if (ctx.Analysis is { } analysis && requiredType.Bind(analysis) is { } target)
-            IntegerRangeAnalyzer.CheckSlotLiterals(unwrapped, target, analysis, ctx.ScopeAt(unwrapped), literalRange);
+        if (requiredType.Bind(ctx.Analysis) is { } target)
+            IntegerRangeAnalyzer.CheckSlotLiterals(
+                unwrapped.Syntax, target, ctx.Analysis, Scopes.At(unwrapped, ctx).Scope, literalRange);
         ctx.Diagnostics.AddRange(literalRange);
         if (literalRange.Count == 0)
             ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
@@ -667,21 +944,21 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static void ReportIfConstantOutsideRange(
-        AstNode value, ScopeType requiredType, Context ctx, string? source)
+        BoundExpr value, ScopeType requiredType, Context ctx, string? source)
     {
         var where = source is null ? "here" : $"here by {source}";
-        if (Unwrap(value) is SomeExpr some)
+        if (UnwrapExpr(value) is BoundSome some)
         {
-            if (Unwrap(some.Value) is SomeExpr && OptionPayloadOf(requiredType, ctx) is { } inner)
+            if (UnwrapExpr(some.Value) is BoundSome && OptionPayloadOf(requiredType, ctx) is { } inner)
             {
                 ReportIfConstantOutsideRange(some.Value, inner, ctx, source);
                 return;
             }
             if (OptionPayloadWidthOf(requiredType, ctx) is not var (payloadWidth, lead))
                 return;
-            if (ResultFlow.Branches(some.Value))
+            if (IsBranching(UnwrapExpr(some.Value)))
             {
-                foreach (var leaf in ResultFlow.Leaves(some.Value))
+                foreach (var leaf in BranchLeaves(some.Value))
                     ReportConstantOutsideRange(leaf, payloadWidth, lead, leaf, requiredType.Format(), where, ctx);
                 return;
             }
@@ -693,17 +970,18 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static void ReportIfByteElementOutsideRange(
-        AstNode value, ScopeType requiredType, Context ctx, string? source)
+        BoundExpr value, ScopeType requiredType, Context ctx, string? source)
     {
-        if (Unwrap(value) is not ListExpr list || !IsBytesSlot(requiredType, ctx))
+        if (UnwrapExpr(value) is not BoundList list || !IsBytesSlot(requiredType, ctx))
             return;
         var where = source is null ? "here" : $"here by {source}";
         foreach (var element in list.Elements)
         {
-            var spelled = Syntax.TrulicExpressionFormatter.Format(element);
-            if (FoldByte(element) is not { } folded)
+            var unwrapped = UnwrapExpr(element);
+            var spelled = unwrapped.Spelling;
+            if (FoldByte(unwrapped) is not { } folded)
             {
-                if (TypesAsNothing(element, ctx))
+                if (TypesAsNothing(unwrapped, ctx))
                     continue;
                 ctx.Diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
@@ -711,32 +989,31 @@ public static class NumericNarrowingAnalyzer
                     + "an element of a `Bytes` literal is one byte, a constant from 0 to 255. Write a constant "
                     + "in that range, or build the value with `Bytes.FromHex` or `Bytes.FromString`.",
                     DiagnosticSeverity.Error,
-                    element.Location));
+                    unwrapped.Location));
                 continue;
             }
             if (folded >= 0 && folded <= 255)
                 continue;
-            var shown = IsByteArithmetic(element) ? $" (its value is {folded})" : string.Empty;
+            var shown = IsByteArithmetic(unwrapped) ? $" (its value is {folded})" : string.Empty;
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
                 $"`{spelled}`{shown} cannot be an element of the `{requiredType.Format()}` slot required {where}: "
                 + "an element of a `Bytes` literal is one byte, which holds 0 to 255. Write a value in that range.",
                 DiagnosticSeverity.Error,
-                element.Location));
+                unwrapped.Location));
         }
     }
 
-    private static System.Numerics.BigInteger? FoldByte(AstNode node) => node switch
+    private static System.Numerics.BigInteger? FoldByte(BoundExpr node) => UnwrapExpr(node) switch
     {
-        ExprStatement statement => FoldByte(statement.Expression),
-        LiteralExpr { Kind: LiteralKind.HexByte, RawValue: var raw }
+        BoundLiteral { Kind: LiteralKind.HexByte, Value: var raw }
             when raw.Length > 2
                  && System.Numerics.BigInteger.TryParse(
                      "0" + raw.Substring(2), System.Globalization.NumberStyles.AllowHexSpecifier,
                      System.Globalization.CultureInfo.InvariantCulture, out var hex)
             => hex,
-        UnaryExpr { Operator: "-", Operand: var negated } => -FoldByte(negated),
-        BinaryExpr { Operator: "+" or "-" or "*" } binary
+        BoundUnary { Operator: "-", Operand: var negated } => -FoldByte(negated),
+        BoundBinary { Operator: "+" or "-" or "*" } binary
             when FoldByte(binary.Left) is { } left && FoldByte(binary.Right) is { } right
             => binary.Operator switch
             {
@@ -744,28 +1021,31 @@ public static class NumericNarrowingAnalyzer
                 "-" => left - right,
                 _ => left * right,
             },
-        _ => WholeNumberConstants.Fold(node),
+        var other => WholeNumberConstants.Fold(other.Syntax),
     };
 
-    private static bool IsByteArithmetic(AstNode node) =>
+    private static bool IsByteArithmetic(BoundExpr node) =>
         FoldByte(node) is not null
-        && (node is ExprStatement statement ? statement.Expression : node)
-            is BinaryExpr or UnaryExpr { Operand: not LiteralExpr };
+        && UnwrapExpr(node) switch
+        {
+            BoundBinary => true,
+            BoundUnary unary => UnwrapExpr(unary.Operand) is not BoundLiteral,
+            _ => false,
+        };
 
     private static bool IsBytesSlot(ScopeType slot, Context ctx)
     {
         if (slot.Arguments.Count != 0)
             return false;
         if (!ctx.VisibleAliases.Shadows(slot.Head))
-            return string.Equals(slot.Head, "Bytes", System.StringComparison.Ordinal);
-        return ctx.Analysis is { } analysis
-               && slot.Bind(analysis) is { } bound
-               && analysis.ResolveBaseType(bound)?.Base is
+            return string.Equals(slot.Head, "Bytes", StringComparison.Ordinal);
+        return slot.Bind(ctx.Analysis) is { } bound
+               && ctx.Analysis.ResolveBaseType(bound)?.Base is
                    { Identity: BoundTypeIdentity.BuiltIn { Name: "Bytes" }, TypeArguments.Count: 0 };
     }
 
     private static string HoldsLead(string spelled, string width) =>
-        string.Equals(spelled, width, System.StringComparison.Ordinal)
+        string.Equals(spelled, width, StringComparison.Ordinal)
             ? TypeProse.Describe(width)
             : $"`{spelled}` is {TypeProse.Describe(width)}, which";
 
@@ -773,10 +1053,9 @@ public static class NumericNarrowingAnalyzer
     {
         if (slot.Head == "Option" && slot.Arguments is [var payload] && !ctx.VisibleAliases.Shadows("Option"))
             return payload;
-        return ctx.Analysis is { } analysis
-               && ctx.VisibleAliases.Shadows(slot.Head)
-               && slot.Bind(analysis) is { } bound
-               && analysis.ResolveBaseType(bound)?.Base is
+        return ctx.VisibleAliases.Shadows(slot.Head)
+               && slot.Bind(ctx.Analysis) is { } bound
+               && ctx.Analysis.ResolveBaseType(bound)?.Base is
                    { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [{ } payloadType] }
             ? ScopeType.Of(payloadType)
             : null;
@@ -786,12 +1065,11 @@ public static class NumericNarrowingAnalyzer
     {
         if (slot.Head == "Option" && slot.Arguments is [{ Arguments.Count: 0 } payload] && !ctx.VisibleAliases.Shadows("Option"))
             return WidthOf(payload, ctx) is { } direct ? (direct, HoldsLead(payload.Head, direct)) : null;
-        if (ctx.Analysis is not { } analysis
-            || !ctx.VisibleAliases.Shadows(slot.Head)
-            || slot.Bind(analysis) is not { } bound
-            || analysis.ResolveBaseType(bound)?.Base is not
+        if (!ctx.VisibleAliases.Shadows(slot.Head)
+            || slot.Bind(ctx.Analysis) is not { } bound
+            || ctx.Analysis.ResolveBaseType(bound)?.Base is not
                 { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [{ } payloadType] } option
-            || analysis.ResolveBaseType(payloadType)?.Base is not
+            || ctx.Analysis.ResolveBaseType(payloadType)?.Base is not
                 { Identity: BoundTypeIdentity.BuiltIn { Name: var width }, TypeArguments.Count: 0 })
         {
             return null;
@@ -799,12 +1077,12 @@ public static class NumericNarrowingAnalyzer
         return (width, $"`{slot.Head}` is an `{option.Name.Format()}`, and {TypeProse.Describe(width)}");
     }
 
-    private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx)
+    private static void ReportIfInferredLetConstantOutsideRange(BoundLet let, Context ctx)
     {
         // Computed-constant execution checks stay separate from VC definedness.
         if (ctx.Surface != Surface.Executable)
             return;
-        foreach (var leaf in ResultFlow.Leaves(let.Value))
+        foreach (var leaf in BranchLeaves(let.Value))
         {
             ReportConstantOutsideRange(
                 leaf, "Integer", TypeProse.Describe("Integer"), leaf, "Integer",
@@ -812,12 +1090,12 @@ public static class NumericNarrowingAnalyzer
         }
     }
 
-    private static void ReportIfUntargetedCallbackConstantOutsideRange(AstNode body, Context ctx)
+    private static void ReportIfUntargetedCallbackConstantOutsideRange(BoundExpr body, Context ctx)
     {
         if (ctx.Surface != Surface.Executable)
             return;
-        var leaves = ResultFlow.Leaves(body).ToList();
-        if (!leaves.All(leaf => WholeNumberConstants.Fold(leaf) is not null))
+        var leaves = BranchLeaves(body).ToList();
+        if (!leaves.All(leaf => WholeNumberConstants.Fold(leaf.Syntax) is not null))
             return;
         foreach (var leaf in leaves)
         {
@@ -828,22 +1106,22 @@ public static class NumericNarrowingAnalyzer
         }
     }
 
-    private static void ReportIfConstantOperandPastTheHost(BinaryExpr operation, Context ctx)
+    private static void ReportIfConstantOperandPastTheHost(BoundBinary operation, Context ctx)
     {
-        if (ctx.Surface != Surface.Executable || ctx.Analysis is not { } analysis)
+        if (ctx.Surface != Surface.Executable)
             return;
-        var (constant, other) = WholeNumberConstants.Fold(operation.Left) is not null
+        var (constant, other) = WholeNumberConstants.Fold(UnwrapExpr(operation.Left).Syntax) is not null
             ? (operation.Left, operation.Right)
             : (operation.Right, operation.Left);
-        if (WholeNumberConstants.Fold(constant) is null || WholeNumberConstants.Fold(other) is not null)
+        var unwrappedConstant = UnwrapExpr(constant);
+        if (WholeNumberConstants.Fold(unwrappedConstant.Syntax) is null
+            || WholeNumberConstants.Fold(UnwrapExpr(other).Syntax) is not null)
             return;
         // Plain literals belong to IntegerRangeAnalyzer.
-        if (operation.Operator is not ("+" or "-" or "*") && !WholeNumberConstants.IsArithmetic(constant))
+        if (operation.Operator is not ("+" or "-" or "*") && !WholeNumberConstants.IsArithmetic(unwrappedConstant.Syntax))
             return;
-        if (HirReader.After.Read(
-                Unwrap(other), ctx.ScopeAt(other), ctx.TypesAt(other), ctx.BoundTypesAt(other),
-                analysis, ctx.BindersAt(other)) is not { } otherType
-            || analysis.ResolveBaseType(otherType)?.Base.Identity is not
+        if (ReadType(other, ctx) is not { } otherType
+            || ctx.Analysis.ResolveBaseType(otherType)?.Base.Identity is not
                 BoundTypeIdentity.BuiltIn { Name: "Integer" and var otherWidth })
         {
             return;
@@ -856,24 +1134,26 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static void ReportConstantOutsideRange(
-        AstNode constant, string width, string holdsLead, AstNode at, string slotSpelling, string where, Context ctx)
+        BoundExpr constant, string width, string holdsLead, BoundExpr at, string slotSpelling, string where, Context ctx)
     {
-        if (width == "Integer" && !WholeNumberConstants.IsArithmetic(constant))
+        var unwrappedConstant = UnwrapExpr(constant);
+        var unwrappedAt = UnwrapExpr(at);
+        if (width == "Integer" && !WholeNumberConstants.IsArithmetic(unwrappedConstant.Syntax))
             return;
-        if (WholeNumberConstants.Fold(constant) is not { } value || HostRangeOf(width) is not var (lo, hi))
+        if (WholeNumberConstants.Fold(unwrappedConstant.Syntax) is not { } value || HostRangeOf(width) is not var (lo, hi))
             return;
         if (value >= lo && value <= hi)
             return;
-        var spelled = Syntax.TrulicExpressionFormatter.Format(at);
-        var folded = WholeNumberConstants.IsArithmetic(constant) ? $" (its value is {value})" : string.Empty;
-        var remedy = WholeNumberConstants.IsArithmetic(constant)
+        var spelled = unwrappedAt.Spelling;
+        var folded = WholeNumberConstants.IsArithmetic(unwrappedConstant.Syntax) ? $" (its value is {value})" : string.Empty;
+        var remedy = WholeNumberConstants.IsArithmetic(unwrappedConstant.Syntax)
             ? "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly"
             : "Write a value in that range, or use a `Rational` destination";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             $"`{spelled}`{folded} cannot fill the `{slotSpelling}` slot required {where}: {holdsLead} holds {lo} to {hi}. {remedy}.",
             DiagnosticSeverity.Error,
-            at.Location));
+            unwrappedAt.Location));
     }
 
     private static string? WidthOf(ScopeType width, Context ctx)
@@ -882,9 +1162,8 @@ public static class NumericNarrowingAnalyzer
             return null;
         if (!ctx.VisibleAliases.Shadows(width.Head) && HostRangeOf(width.Head) is not null)
             return width.Head;
-        return ctx.Analysis is { } analysis
-            && width.Bind(analysis) is { } bound
-            && analysis.ResolveBaseType(bound)?.Base is
+        return width.Bind(ctx.Analysis) is { } bound
+            && ctx.Analysis.ResolveBaseType(bound)?.Base is
                 { Identity: BoundTypeIdentity.BuiltIn { Name: var baseName }, TypeArguments.Count: 0 }
                 ? baseName
                 : null;
@@ -898,11 +1177,11 @@ public static class NumericNarrowingAnalyzer
             _ => null,
         };
 
-    private static void TargetExpectedLists(AstNode value, ScopeType requiredType, Context ctx)
+    private static void TargetExpectedLists(BoundExpr value, ScopeType requiredType, Context ctx)
     {
-        foreach (var leaf in ResultFlow.Leaves(value))
+        foreach (var leaf in BranchLeaves(value))
         {
-            if (Unwrap(leaf) is not ListExpr list || ListElementTarget(requiredType, ctx) is not { } element)
+            if (UnwrapExpr(leaf) is not BoundList list || ListElementTarget(requiredType, ctx) is not { } element)
                 continue;
             ctx.DirectListTargets.Add(list);
             foreach (var item in list.Elements)
@@ -923,113 +1202,193 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static BoundType? ListSlotOf(ScopeType requiredType, Context ctx) =>
-        ctx.Analysis is { } analysis && requiredType.Bind(analysis) is { } bound
-            ? analysis.ResolveBaseType(bound)?.Base ?? bound
+        requiredType.Bind(ctx.Analysis) is { } bound
+            ? ctx.Analysis.ResolveBaseType(bound)?.Base ?? bound
             : null;
 
     private static AstNode Unwrap(AstNode node) =>
         node is ExprStatement es ? Unwrap(es.Expression) : node;
 
+    private static BoundExpr UnwrapExpr(BoundExpr expr)
+    {
+        while (true)
+        {
+            expr = HirBinder.Unwrap(expr);
+            if (expr is BoundBlock { Form: BoundBlockForm.ExpressionStatement, Statements.IsEmpty: true, Result: { } inner })
+                expr = inner;
+            else
+                return expr;
+        }
+    }
+
+    private static bool IsBranching(BoundExpr expr) =>
+        expr is BoundConditional or BoundMatch or BoundTable or BoundBlock { Form: BoundBlockForm.Block };
+
+    private static bool BranchesBelow(BoundExpr expr)
+    {
+        var unwrapped = UnwrapExpr(expr);
+        if (IsBranching(unwrapped)) return true;
+        if (unwrapped is BoundSome some) return BranchesBelow(some.Value);
+        if (unwrapped is BoundList list) return list.Elements.Any(BranchesBelow);
+        if (AddedToList(unwrapped) is var (receiver, item)) return BranchesBelow(receiver) || BranchesBelow(item);
+        if (unwrapped is BoundCall { Arguments: [var repeated, _] } && IsListRepeat(unwrapped))
+            return BranchesBelow(repeated);
+        if (ElementCallbackBodyOf(unwrapped) is { } body) return BranchesBelow(body);
+        return false;
+    }
+
+    private static IEnumerable<BoundExpr> BranchLeaves(BoundExpr value)
+    {
+        var unwrapped = UnwrapExpr(value);
+        switch (unwrapped)
+        {
+            case BoundConditional conditional:
+                foreach (var leaf in BranchLeaves(conditional.Then)) yield return leaf;
+                foreach (var leaf in BranchLeaves(conditional.Else)) yield return leaf;
+                yield break;
+            case BoundMatch match:
+                foreach (var arm in match.Arms)
+                    foreach (var leaf in BranchLeaves(arm.Body))
+                        yield return leaf;
+                yield break;
+            case BoundTable table:
+                foreach (var row in table.Rows)
+                    foreach (var leaf in BranchLeaves(row.Result))
+                        yield return leaf;
+                yield break;
+            case BoundBlock { Form: BoundBlockForm.Block, Result: { } result }:
+                foreach (var leaf in BranchLeaves(result)) yield return leaf;
+                yield break;
+            case BoundBlock { Form: BoundBlockForm.Block }:
+                yield break;
+            default:
+                yield return unwrapped;
+                yield break;
+        }
+    }
+
+    private static bool IsListRepeat(BoundExpr expr) =>
+        expr is BoundCall { Arguments.Length: 2 } call
+        && UnwrapExpr(call.Callee).WrittenPath is ["List", "Repeat"];
+
+    private static (BoundExpr Receiver, BoundExpr Item)? AddedToList(BoundExpr expr) =>
+        expr is BoundCall { Arguments: [var item] } call
+        && UnwrapExpr(call.Callee).WrittenMemberAccess is (var receiver, "add")
+        && BranchLeaves(receiver).Any(BuildsList)
+            ? (receiver, item)
+            : null;
+
+    private static bool BuildsList(BoundExpr expr) =>
+        expr is BoundList || IsListRepeat(expr) || AddedToList(expr) is not null;
+
     private static void WalkStructureMembers(
         string name,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<ExampleBlock> examples,
-        TransitionsBlock? transitions,
+        ImmutableArray<BoundField> fields,
+        ImmutableArray<BoundExample> examples,
+        BoundTransitions? transitions,
         Context ctx,
-        ModuleDecl module,
-        UnionDecl? hostUnion = null)
+        BoundUnionDecl? hostUnion = null)
     {
         foreach (var field in fields)
         {
             if (field.Default is not { } def)
                 continue;
-            CheckValue(def, field.Type, ctx);
+            CheckValue(def, field.Type.Written, ctx);
             WalkValueSites(def, ctx);
         }
 
+        var writtenFields = WrittenSlots(fields);
         foreach (var example in examples)
         {
-            var exampleFields = example.Type is { } spelled && spelled.Name == name
-                ? ctx.Analysis?.ConstructFieldSlots(spelled) ?? WrittenSlots(fields)!
-                : WrittenSlots(fields)!;
-            foreach (var assignment in example.Assignments)
+            var exampleFields = example.Type is { } spelled && spelled.Head == name
+                ? ctx.Analysis.ConstructFieldSlots(spelled.Written) ?? writtenFields
+                : writtenFields;
+            foreach (var assignment in example.Fields)
                 CheckFieldAssignment(assignment, exampleFields, ctx);
         }
 
         if (transitions is not null)
         {
             // A fact's arrows (#744) write the fields as a command's do.
-            foreach (var update in transitions.Entries
-                         .Concat(transitions.Handles.SelectMany(group => group.Facts))
-                         .SelectMany(e => e.Arrows)
-                         .SelectMany(a => a.WithUpdates))
-            {
-                CheckFieldAssignment(update, WrittenSlots(fields)!, ctx);
-            }
+            foreach (var arrow in AllTransitionArrows(transitions))
+                foreach (var update in arrow.Updates)
+                    CheckFieldAssignment(update, writtenFields, ctx);
             CheckBuiltStates(transitions, ctx);
-            CheckComputedTargets(fields, transitions, ctx, module, hostUnion);
+            CheckComputedTargets(fields, transitions, ctx, hostUnion);
         }
     }
 
-    private static void CheckBuiltStates(TransitionsBlock transitions, Context ctx)
+    private static IEnumerable<BoundTransitionArrow> AllTransitionArrows(BoundTransitions transitions)
     {
-        if (ctx.Analysis is not { } analysis)
-            return;
-        foreach (var arrow in transitions.Entries
-                     .Concat(transitions.Handles.SelectMany(group => group.Facts))
-                     .SelectMany(entry => entry.Arrows))
+        foreach (var entry in transitions.Entries)
         {
-            if (arrow.Inherited || arrow.TargetVariant is not CallExpr call)
+            foreach (var arrow in entry.Arrows)
+                yield return arrow;
+            if (entry.Clauses is { } clauses)
+                yield return clauses;
+        }
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+                foreach (var arrow in fact.Arrows)
+                    yield return arrow;
+    }
+
+    private static void CheckBuiltStates(BoundTransitions transitions, Context ctx)
+    {
+        var analysis = ctx.Analysis;
+        foreach (var arrow in AllTransitionArrows(transitions))
+        {
+            if (arrow.Inherited || arrow.Target is null || UnwrapExpr(arrow.Target) is not BoundCall call)
                 continue;
-            List<(TypeRef Declared, bool MeansTheSame)?>? slots = call.Target switch
+            var callee = UnwrapExpr(call.Callee);
+            List<(TypeRef Declared, bool MeansTheSame)?>? slots = null;
+            if (callee.WrittenName is not null
+                && (BoundModule.SymbolOf(callee) ?? call.Target) is BoundVariantSymbol variant
+                && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
+                    is { } payload
+                && payload.Count == call.Arguments.Length)
             {
-                IdentifierExpr head
-                    when analysis.Facts.SymbolOf(head) is Binding.Symbol.Variant variant
-                    && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
-                        is { } payload
-                    && payload.Count == call.Arguments.Count =>
-                    [.. payload.Select(field => ((TypeRef, bool)?)(field.Type,
-                        ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Name.Head, field.Type.Name)))],
-                QualifiedIdentifierExpr => VariantPayloadSlots(call, ctx),
-                _ => null,
-            };
+                slots = [.. payload.Select(field => ((TypeRef, bool)?)(field.Type,
+                    ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Name.Head, field.Type.Name)))];
+            }
+            else if (callee.WrittenPath is { Count: >= 2 })
+            {
+                slots = VariantPayloadSlots(call, ctx);
+            }
             if (slots is null)
                 continue;
             ctx.NotCalls.Add(call);
             ctx.BuiltTargets.Add(call);
             var caseParams = CaseTypeParams(call, ctx);
-            for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
+            for (var i = 0; i < call.Arguments.Length && i < slots.Count; i++)
             {
-                if (slots[i] is not var (declared, meansTheSame) || call.Arguments[i] is IdentifierExpr { Name: "self" })
+                if (slots[i] is not var (declared, meansTheSame) || UnwrapExpr(call.Arguments[i]).WrittenName == "self")
                     continue;
                 if (NamesAny(declared, caseParams))
                     CheckPayloadLiterals(call.Arguments[i], ctx);
                 CheckDeclaredSlot(call.Arguments[i], declared, meansTheSame, ctx,
-                        $"payload {i + 1} of {DescribeCallee(call.Target, "variant")}");
+                    $"payload {i + 1} of {DescribeCallee(callee, "variant")}");
             }
         }
     }
 
     private static void CheckComputedTargets(
-        IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions, Context ctx, ModuleDecl module, UnionDecl? hostUnion)
+        ImmutableArray<BoundField> fields, BoundTransitions transitions, Context ctx, BoundUnionDecl? hostUnion)
     {
-        if (ctx.Analysis is not { } analysis)
-            return;
-        var stateUnion = hostUnion
+        var analysis = ctx.Analysis;
+        var stateUnion = hostUnion?.Written
             ?? (transitions.TargetField is { } governed
                 && fields.FirstOrDefault(f => f.Name == governed) is { } field
-                && ctx.Symbols.ResolveType(field.Type.Name)?.Declaration is UnionDecl held
+                && ctx.Symbols.ResolveType(field.Type.Head)?.Declaration is UnionDecl held
                     ? held
                     : null);
         if (stateUnion is not { TypeParams.Count: 0, TypeCases.Count: > 0 })
             return;
-        var local = module.Declarations.Any(declaration => ReferenceEquals(declaration, stateUnion));
+        var local = ctx.Hir.Declarations.Any(declaration => ReferenceEquals(declaration.Syntax, stateUnion));
         var entered = TransitionTargets.EnteredBy(analysis);
-        foreach (var arrow in transitions.Entries
-                     .Concat(transitions.Handles.SelectMany(group => group.Facts))
-                     .SelectMany(entry => entry.Arrows))
+        foreach (var arrow in AllTransitionArrows(transitions))
         {
-            if (arrow.Inherited || arrow.TargetVariant is not { } target || entered(target) is not { } entersCase)
+            if (arrow.Inherited || arrow.Target is not { } target || entered(target.Syntax) is not { } entersCase)
                 continue;
             if (stateUnion.TypeCases.FirstOrDefault(t => UnionCases.NameOf(t) == entersCase) is not { } caseType
                 || (!local && !SymbolTable.IsBuiltInTypeName(caseType.Name)))
@@ -1039,79 +1398,86 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static void CheckFieldAssignment(
-        FieldAssignment assignment, IReadOnlyList<(FieldDecl Field, ScopeType Type)> fields, Context ctx)
+        BoundFieldInit assignment, IReadOnlyList<(FieldDecl Field, ScopeType Type)> fields, Context ctx)
     {
-        if (assignment.Path.Count == 1 &&
+        if (assignment.Path.Length == 1 &&
             fields.FirstOrDefault(f => f.Field.Name == assignment.Path[0]).Type is { } field)
         {
             CheckValue(assignment.Value, field, ctx);
         }
     }
 
-    private static void WalkValueSites(AstNode node, Context ctx)
+    private static void WalkValueSites(BoundNode node, Context ctx)
     {
-        if (node is CallExpr foldCall && FoldSeedOf(foldCall) is { } foldSeed)
+        if (node is BoundConversion or BoundLanding or BoundPresentRead)
+        {
+            foreach (var child in HirWalk.EvaluatedChildren(node))
+                WalkValueSites(child, ctx);
+            return;
+        }
+
+        if (node is BoundCall foldCall && FoldSeedOf(foldCall) is { } foldSeed)
         {
             foreach (var leaf in ListLeavesOf(foldSeed))
                 ctx.FoldSeeds.Add(leaf);
             RecordIfUntypedNone(foldSeed, seed: true, ctx);
         }
-        if (node is LetStatement { TypeAnnotation: null, Value: var noneValue })
+        if (node is BoundLet { Annotation: null, Value: var noneValue })
             RecordIfUntypedNone(noneValue, seed: false, ctx);
-        if (node is LetStatement { TypeAnnotation: { } letType } annotatedLet && ctx.CheckedLets.Add(annotatedLet))
-            CheckValue(annotatedLet.Value, letType, ctx);
-        if (node is LetStatement { TypeAnnotation: null } inferredLet)
+        if (node is BoundLet { Annotation: { } letType } annotatedLet && ctx.CheckedLets.Add(annotatedLet))
+            CheckValue(annotatedLet.Value, letType.Written, ctx);
+        if (node is BoundLet { Annotation: null } inferredLet)
             ReportIfInferredLetConstantOutsideRange(inferredLet, ctx);
-        if (node is LetStatement { TypeAnnotation: null } pinnedLet
-            && ctx.Analysis?.Facts.PinOf(pinnedLet) is { } pin
+        if (node is BoundLet { Annotation: null } pinnedLet
+            && ctx.Analysis.Facts.PinOf(pinnedLet.Written) is { } pin
             && ctx.CheckedLets.Add(pinnedLet))
         {
             CheckValue(pinnedLet.Value, pin, ctx, "the use that types it");
         }
-        if (node is CallExpr steppedFold && FoldSeedOf(steppedFold) is { } stepSeed
-            && !ResultFlow.Leaves(stepSeed).All(IsNone)
-            && steppedFold.Arguments[^1] is LambdaExpr { Body: LambdaExpr { Body: var step } }
-            && ctx.Analysis is { } foldAnalysis
-            && (EffectiveAccumulator(steppedFold, ctx) ?? foldAnalysis.Facts.TypeOf(steppedFold)) is { } accumulator)
+        if (node is BoundCall steppedFold && FoldSeedOf(steppedFold) is { } stepSeed
+            && !BranchLeaves(stepSeed).All(IsNone)
+            && steppedFold.Arguments.Length > 0
+            && UnwrapExpr(steppedFold.Arguments[steppedFold.Arguments.Length - 1]) is BoundLambda { Body: var outerBody }
+            && UnwrapExpr(outerBody) is BoundLambda { Body: var step }
+            && (EffectiveAccumulator(steppedFold, ctx) ?? steppedFold.Type) is { } accumulator)
         {
-            foreach (var result in ResultFlow.Leaves(step))
-                if (foldAnalysis.Facts.TypeOf(result) is { } stepType
-                    && Binding.ConversionLattice.IsStoredContainer(stepType, foldAnalysis))
+            foreach (var result in BranchLeaves(step))
+                if (result.Type is { } stepType
+                    && ConversionLattice.IsStoredContainer(stepType, ctx.Analysis))
                     CheckValue(result, accumulator, ctx);
         }
-        if (node is CallExpr untargetedMap && !ctx.TargetedElementCallbacks.Contains(untargetedMap)
+        if (node is BoundCall untargetedMap && !ctx.TargetedElementCallbacks.Contains(untargetedMap)
             && ConstantCallbackOf(untargetedMap) is { } untargetedBody)
         {
             ReportIfUntargetedCallbackConstantOutsideRange(untargetedBody, ctx);
         }
         ReportIfUntargetedBranchesDisagree(node, ctx);
-        if (node is BinaryExpr operation)
+        if (node is BoundBinary operation)
             ReportIfConstantOperandPastTheHost(operation, ctx);
         switch (node)
         {
-            case var none when ctx.UntypedNones.TryGetValue(none, out var isSeed) && !ctx.TargetedFoldSeeds.Contains(none):
+            case BoundExpr none when ctx.UntypedNones.TryGetValue(none, out var isSeed) && !ctx.TargetedFoldSeeds.Contains(none):
                 ReportUntypedNone(none, isSeed, ctx);
                 break;
-            case ListExpr list when !ctx.DirectListTargets.Contains(list):
-                if (list.Elements.Count == 0)
+            case BoundList list when !ctx.DirectListTargets.Contains(list):
+                if (list.Elements.Length == 0)
                     ReportUntypedEmptyList(list, ctx);
                 else
                     ReportUntargetedListConflict(list, ctx);
                 break;
-            case WithExpr with
-                when ctx.Analysis is { } withAnalysis
-                     && HirReader.After.TypeNameOf(with.Base, ctx.ScopeAt(with), withAnalysis) is { } baseName
+            case BoundWith with
+                when TypeNameOf(with.Base, ctx) is { } baseName
                      && FieldsOf(baseName, ctx) is { } withFields:
             {
-                foreach (var assignment in with.Assignments.OfType<FieldAssignment>())
+                foreach (var assignment in with.Updates.OfType<BoundFieldInit>())
                 {
-                    if (assignment.Path.Count > 1)
+                    if (assignment.Path.Length > 1)
                         CheckStoredContainerAtBoundSlot(assignment.Value, ctx);
-                    else if (assignment.Path.Count == 1
+                    else if (assignment.Path.Length == 1
                              && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field)
                     {
                         if (InstantiatedFieldSlot(assignment.Value, field.Type, TypeParamsOf(ctx.Symbols.ResolveType(baseName)?.Declaration),
-                                withAnalysis.Facts.TypeOf(with.Base), ctx) is { } instantiated)
+                                UnwrapExpr(with.Base).Type, ctx) is { } instantiated)
                             CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{baseName}'");
                         else
                             CheckDeclaredSlot(assignment.Value, field.Type,
@@ -1121,28 +1487,37 @@ public static class NumericNarrowingAnalyzer
                 }
                 break;
             }
-            case ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 2 } } map:
-                foreach (var entry in map.Assignments.Where(assignment => assignment.IsMapEntry))
+            case BoundMap { Written: { Head: "Map", Arity: 2 } } map:
+                foreach (var entry in map.Entries)
                 {
+                    if (entry.Key is not null)
+                        CheckStoredContainerAtBoundSlot(entry.Key, ctx);
+                    CheckStoredContainerAtBoundSlot(entry.Value, ctx);
+                }
+                break;
+            case BoundRecord { Written: { Head: "Map", Arity: 2 } } mapRecord:
+                foreach (var entry in mapRecord.Fields)
+                {
+                    if (!entry.IsMapEntry) continue;
                     CheckStoredContainerAtBoundSlot(entry.Key!, ctx);
                     CheckStoredContainerAtBoundSlot(entry.Value, ctx);
                 }
                 break;
-            case ConstructExpr construct:
+            case BoundRecord construct:
             {
-                var typeName = construct.Type.Name;
-                var resolvedConstruct = ctx.Analysis?.ConstructType(construct.Type);
+                var typeName = construct.Written.Head;
+                var resolvedConstruct = ctx.Analysis.ConstructType(construct.Written.Written);
                 var constructDeclaration = resolvedConstruct is null
                     ? null
-                    : ctx.Analysis?.DeclarationOf(resolvedConstruct);
-                var declFields = ctx.Analysis?.ConstructFieldSlots(construct.Type);
+                    : ctx.Analysis.DeclarationOf(resolvedConstruct);
+                var declFields = ctx.Analysis.ConstructFieldSlots(construct.Written.Written);
                 string? caseOwner = null;
                 var errorCase = false;
                 var literalsOnly = false;
-                if (declFields is null && ctx.Analysis is { } analysis
-                    && analysis.Facts.TypeOf(construct) is { } built
-                    && analysis.DeclarationOf(built)?.Declaration is (UnionDecl or ErrorDecl) and var builtDeclaration
-                    && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
+                if (declFields is null
+                    && construct.Type is { } built
+                    && ctx.Analysis.DeclarationOf(built)?.Declaration is (UnionDecl or ErrorDecl) and var builtDeclaration
+                    && ctx.Analysis.VariantDomainOf(built, ctx.Analysis.VariantInjectionScope())?.PayloadOf(TailOf(typeName)) is { } payload)
                 {
                     declFields = WrittenSlots(payload);
                     caseOwner = built.Name.Head;
@@ -1154,18 +1529,18 @@ public static class NumericNarrowingAnalyzer
                     ShapeDecl shape => shape.Name,
                     EntityDecl entity => entity.Name,
                     _ when caseOwner is not null => caseOwner,
-                    _ when declFields is not null && typeName.Contains('.') =>
+                    _ when declFields is not null && typeName.IndexOf('.') >= 0 =>
                         typeName.Split('.')[0],
                     _ => typeName,
                 };
-                var caseParams = ctx.Analysis?.Facts.TypeOf(construct) is { } instance
+                var caseParams = construct.Type is { } instance
                     ? CaseTypeParams(instance, ctx.Analysis)
                     : [];
                 if (declFields is not null)
                 {
-                    foreach (var assignment in construct.Assignments)
+                    foreach (var assignment in construct.Fields)
                     {
-                        if (assignment.Path.Count != 1)
+                        if (assignment.Path.Length != 1)
                             continue;
                         if (declFields.FirstOrDefault(f => f.Field.Name == assignment.Path[0])
                             is not { Field: { } field, Type: var fieldType })
@@ -1175,7 +1550,7 @@ public static class NumericNarrowingAnalyzer
                         if (literalsOnly)
                             continue;
                         if (InstantiatedFieldSlot(assignment.Value, fieldType, TypeParamsOf(constructDeclaration?.Declaration),
-                                ctx.Analysis?.Facts.TypeOf(construct), ctx) is { } instantiated)
+                                construct.Type, ctx) is { } instantiated)
                         {
                             CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{fieldOwner}'");
                             continue;
@@ -1189,93 +1564,103 @@ public static class NumericNarrowingAnalyzer
                 break;
             }
 
-            case CallExpr { Target: MemberAccessExpr bytesTarget } bytesCall
+            case BoundCall bytesCall
                 when !ctx.NotCalls.Contains(bytesCall)
-                     && ctx.Analysis is { } bytesAnalysis
-                     && BytesMembers.Of(bytesTarget.MemberName) is { Parameter: { } slot } member
-                     && member.Arity == bytesCall.Arguments.Count
-                     && BytesMembers.ReceiverIsAByteString(
-                         bytesTarget.Object, ctx.Scope, bytesAnalysis):
+                     && UnwrapExpr(bytesCall.Callee).WrittenMemberAccess is (var bytesReceiver, var bytesMember)
+                     && BytesMembers.Of(bytesMember) is { Parameter: { } slot } member
+                     && member.Arity == bytesCall.Arguments.Length
+                     && BytesMembers.NamesAByteString(TypeNameOf(bytesReceiver, ctx), ctx.Analysis):
             {
                 CheckValue(bytesCall.Arguments[0], TypeRef.Simple(slot), ctx,
                     $"the argument of '{member.Name}' on a 'Bytes'");
                 break;
             }
 
-            case CallExpr { Target: ItExpr } application
-                when ctx.Analysis?.Facts.SymbolOf(application.Target) is Binding.Symbol.Declaration subject
+            case BoundCall application
+                when UnwrapExpr(application.Callee) is BoundIt { Applied: BoundDeclarationSymbol subject }
                      && ctx.Analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
             {
-                for (var i = 0; i < application.Arguments.Count; i++)
+                for (var i = 0; i < application.Arguments.Length; i++)
                     if (HirTyping.PositionalRowSlot(underTest, i) is ({ } type, var name, var kind))
                         CheckValue(application.Arguments[i], type, ctx,
-                            Binding.RowSlot.SourceIn(kind, name, $"function '{underTest.Name}'"));
+                            RowSlot.SourceIn(kind, name, $"function '{underTest.Name}'"));
                 break;
             }
 
-            case CallExpr call when !ctx.NotCalls.Contains(call)
-                                    && ctx.Analysis?.CallParameterSlots(
-                                        call.Target, ctx.BindersAt(call)) is { } slots
-                                    && slots.Count == call.Arguments.Count:
+            case BoundCall call when !ctx.NotCalls.Contains(call)
+                                     && ctx.Analysis.CallParameterSlots(
+                                         UnwrapExpr(call.Callee).Syntax, Scopes.At(call, ctx).Binders) is { } slots
+                                     && slots.Count == call.Arguments.Length:
             {
-                var declared = ctx.Analysis!.DeclaredCallParameters(call.Target);
-                var slotTypes = ctx.Analysis.CallParameterTypes(call.Target, ctx.BindersAt(call));
-                for (var i = 0; i < call.Arguments.Count; i++)
+                var callee = UnwrapExpr(call.Callee);
+                var binders = Scopes.At(call, ctx).Binders;
+                var declared = ctx.Analysis.DeclaredCallParameters(callee.Syntax);
+                var slotTypes = ctx.Analysis.CallParameterTypes(callee.Syntax, binders);
+                for (var i = 0; i < call.Arguments.Length; i++)
                 {
                     if (slots[i] is { } slot && slotTypes?[i] is { } slotType)
                     {
                         CheckValue(call.Arguments[i], slotType, ctx,
-                            $"parameter '{slot.Name}' of {DescribeCallee(call.Target)}");
+                            $"parameter '{slot.Name}' of {DescribeCallee(callee)}");
                     }
                     else if (declared is { } parameters && parameters.Count == slots.Count
                              && parameters[i] is { } foreign)
                     {
-                        var source = $"parameter '{foreign.Name}' of {DescribeCallee(call.Target)}";
-                        foreach (var leaf in ResultFlow.Leaves(call.Arguments[i]))
-                            ReportIfConstantOutsideRange(Unwrap(leaf), foreign.Type, ctx, source);
+                        var source = $"parameter '{foreign.Name}' of {DescribeCallee(callee)}";
+                        foreach (var leaf in BranchLeaves(call.Arguments[i]))
+                            ReportIfConstantOutsideRange(leaf, foreign.Type, ctx, source);
                     }
                 }
                 break;
             }
 
-            case CallExpr ctorCall when !ctx.BuiltTargets.Contains(ctorCall) && VariantPayloadSlots(ctorCall, ctx) is { } payloads:
+            case BoundCall ctorCall when !ctx.BuiltTargets.Contains(ctorCall) && VariantPayloadSlots(ctorCall, ctx) is { } payloads:
             {
+                var callee = UnwrapExpr(ctorCall.Callee);
                 var caseParams = CaseTypeParams(ctorCall, ctx);
-                for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
+                for (var i = 0; i < ctorCall.Arguments.Length && i < payloads.Count; i++)
                 {
                     if (payloads[i] is not var (declared, meansTheSame))
                         continue;
                     if (NamesAny(declared, caseParams))
                         CheckPayloadLiterals(ctorCall.Arguments[i], ctx);
                     CheckDeclaredSlot(ctorCall.Arguments[i], declared, meansTheSame, ctx,
-                        $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
+                        $"payload {i + 1} of {DescribeCallee(callee, "variant")}");
                 }
                 break;
             }
-
         }
 
-        foreach (var child in AstWalk.EvaluatedChildren(node))
+        if (node is BoundMemberAccess && node.WrittenPath is not null)
+            return;
+        foreach (var child in HirWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
     }
 
-    private static void CheckStoredContainerAtBoundSlot(AstNode value, Context ctx)
+    private static void CheckStoredContainerAtBoundSlot(BoundExpr value, Context ctx)
     {
-        if (ctx.Analysis is { } analysis
-            && analysis.Facts.MisfitSlotAt(value) is { } slot
-            && analysis.ResolveBaseType(slot)?.Base.Identity is
+        var unwrapped = UnwrapExpr(value);
+        if (ctx.Analysis.Facts.MisfitSlotAt(unwrapped.Syntax) is { } slot
+            && ctx.Analysis.ResolveBaseType(slot)?.Base.Identity is
                 BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Option" } container
-            && analysis.Facts.TypeOf(value) is { } type
-            && analysis.ResolveBaseType(type)?.Base.Identity == container)
-            CheckValue(value, slot, ctx);
+            && unwrapped.Type is { } type
+            && ctx.Analysis.ResolveBaseType(type)?.Base.Identity == container)
+            CheckValue(unwrapped, slot, ctx);
     }
 
     internal static bool SeedTakesTheSlot(AstNode seed) =>
         ListBuilders.Leaves(seed).Any() || IntrinsicSeed(seed);
 
+    private static bool SeedTakesTheSlot(BoundExpr seed) =>
+        BranchLeaves(seed).Any(BuildsList) || IntrinsicSeed(seed);
+
     private static bool IntrinsicSeed(AstNode seed) =>
         ResultFlow.Leaves(seed).Any(leaf =>
             Unwrap(leaf) is CallExpr call && (ElementCallbackBodyOf(call) is not null || FoldSeedOf(call) is not null));
+
+    private static bool IntrinsicSeed(BoundExpr seed) =>
+        BranchLeaves(seed).Any(leaf =>
+            UnwrapExpr(leaf) is BoundCall call && (ElementCallbackBodyOf(call) is not null || FoldSeedOf(call) is not null));
 
     private static AstNode? FoldSeedOf(CallExpr call)
     {
@@ -1294,12 +1679,27 @@ public static class NumericNarrowingAnalyzer
                 : null;
     }
 
-    private static AstNode? ConstantCallbackOf(CallExpr call) =>
+    private static BoundExpr? FoldSeedOf(BoundCall call)
+    {
+        var callee = UnwrapExpr(call.Callee);
+        var member = callee.WrittenMemberAccess is (_, var m) ? m
+            : callee.WrittenPath is { Count: >= 2 } path ? path[path.Count - 1]
+            : null;
+        return member is not null
+            && IntrinsicMemberCalls.IsReserved(member)
+            && IntrinsicCallSignatures.CollectionOperation(member) is
+                { ResultKind: CollectionResultKind.FoldSeed, ResultArgumentIndex: var index }
+            && index >= 0 && index < call.Arguments.Length
+                ? call.Arguments[index]
+                : null;
+    }
+
+    private static BoundExpr? ConstantCallbackOf(BoundCall call) =>
         ElementCallbackBodyOf(call) is { } body && IsConstantBody(body) ? body : null;
 
-    private static bool IsConstantBody(AstNode body)
+    private static bool IsConstantBody(BoundExpr body)
     {
-        var leaves = ResultFlow.Leaves(body).ToList();
+        var leaves = BranchLeaves(body).ToList();
         return leaves.Count > 0 && leaves.All(IsConstant);
     }
 
@@ -1312,8 +1712,26 @@ public static class NumericNarrowingAnalyzer
             IsConstant(leaf) || Unwrap(leaf) is SomeExpr || IsNone(leaf) || ListBuilders.Builds(Unwrap(leaf)));
     }
 
+    private static bool IsTargetTypedBody(BoundExpr body)
+    {
+        var unwrapped = UnwrapExpr(body);
+        if (IsBranching(unwrapped))
+            return true;
+        var leaves = BranchLeaves(unwrapped).ToList();
+        return leaves.Count > 0 && leaves.All(leaf =>
+            IsConstant(leaf) || UnwrapExpr(leaf) is BoundSome || IsNone(leaf) || BuildsList(UnwrapExpr(leaf)));
+    }
+
     private static bool IsNone(AstNode node) =>
         Unwrap(node) is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
+
+    private static bool IsNone(BoundExpr node) => UnwrapExpr(node) switch
+    {
+        BoundNone => true,
+        BoundLiteral { Kind: LiteralKind.None } => true,
+        BoundReference { SelfObject: null, Name: "None" } and not BoundFieldReference { WrittenWithSelf: true } => true,
+        _ => false,
+    };
 
     private static bool IsOptionSlot(ScopeType slot, Context ctx) =>
         ListSlotOf(slot, ctx) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 };
@@ -1338,15 +1756,35 @@ public static class NumericNarrowingAnalyzer
         return body;
     }
 
-    private static IEnumerable<ListExpr> ListLeavesOf(AstNode seed) =>
-        ResultFlow.Leaves(seed).OfType<ListExpr>();
+    private static BoundExpr? ElementCallbackBodyOf(BoundExpr expr)
+    {
+        if (expr is not BoundCall call)
+            return null;
+        var callee = UnwrapExpr(call.Callee);
+        var member = callee.WrittenMemberAccess is (_, var m) ? m
+            : callee.WrittenPath is { Count: >= 2 } path ? path[path.Count - 1]
+            : null;
+        if (member is null
+            || !IntrinsicMemberCalls.IsReserved(member)
+            || IntrinsicCallSignatures.CollectionOperation(member) is not
+                { ResultKind: CollectionResultKind.LambdaList, ResultArgumentIndex: var index }
+            || index < 0 || index >= call.Arguments.Length
+            || UnwrapExpr(call.Arguments[index]) is not BoundLambda { Body: var body })
+        {
+            return null;
+        }
+        return body;
+    }
 
-    private static void ReportUntypedEmptyList(ListExpr list, Context ctx)
+    private static IEnumerable<BoundList> ListLeavesOf(BoundExpr seed) =>
+        BranchLeaves(seed).OfType<BoundList>();
+
+    private static void ReportUntypedEmptyList(BoundList list, Context ctx)
     {
         if (ctx.Surface != Surface.Executable || TypedByAUse(list, ctx))
             return;
         if (ctx.InferredLetLeaves.TryGetValue(list, out var initializer)
-            && !ReferenceEquals(initializer, list)
+            && !ReferenceEquals(initializer.Syntax, list.Syntax)
             && ASiblingTypesAsAList(initializer, ctx))
         {
             return;
@@ -1366,28 +1804,28 @@ public static class NumericNarrowingAnalyzer
             list.Location)
         {
             Length = list.End is { } end && end.Line == list.Location.Line
-                ? System.Math.Max(1, end.Column - list.Location.Column)
+                ? Math.Max(1, end.Column - list.Location.Column)
                 : 1,
         });
     }
 
-    private static bool TypedByAUse(AstNode value, Context ctx) =>
-        ctx.Analysis is { } analysis
-        && (analysis.Facts.UsedAtTwoTypes(value)
-            || analysis.Facts.IsPinnedValue(value)
-            || ctx.InferredLetLeaves.TryGetValue(value, out var initializer) && analysis.Facts.IsPinnedValue(initializer));
+    private static bool TypedByAUse(BoundExpr value, Context ctx) =>
+        ctx.Analysis.Facts.UsedAtTwoTypes(value.Syntax)
+        || ctx.Analysis.Facts.IsPinnedValue(value.Syntax)
+        || ctx.InferredLetLeaves.TryGetValue(value, out var initializer)
+           && ctx.Analysis.Facts.IsPinnedValue(initializer.Syntax);
 
-    private static void RecordIfUntypedNone(AstNode value, bool seed, Context ctx)
+    private static void RecordIfUntypedNone(BoundExpr value, bool seed, Context ctx)
     {
-        var leaves = ResultFlow.Leaves(value).ToList();
+        var leaves = BranchLeaves(value).ToList();
         if (leaves.All(IsNone))
         {
             foreach (var leaf in leaves)
-                ctx.UntypedNones[Unwrap(leaf)] = seed;
+                ctx.UntypedNones[UnwrapExpr(leaf)] = seed;
         }
     }
 
-    private static void ReportUntypedNone(AstNode none, bool seed, Context ctx)
+    private static void ReportUntypedNone(BoundExpr none, bool seed, Context ctx)
     {
         if (ctx.Surface != Surface.Executable || TypedByAUse(none, ctx))
             return;
@@ -1401,29 +1839,30 @@ public static class NumericNarrowingAnalyzer
             none.Location));
     }
 
-    private static void ReportIfUntargetedBranchesDisagree(AstNode node, Context ctx)
+    private static void ReportIfUntargetedBranchesDisagree(BoundNode node, Context ctx)
     {
-        if (ctx.Surface != Surface.Executable || ctx.Analysis is not { } analysis)
+        if (ctx.Surface != Surface.Executable)
             return;
-        IEnumerable<AstNode> roots = node switch
+        var analysis = ctx.Analysis;
+        IEnumerable<BoundExpr> roots = node switch
         {
-            LetStatement { TypeAnnotation: null, Value: var value } let when analysis.Facts.PinOf(let) is null => [value],
-            IfExpr conditional => [conditional.Condition],
-            IfStatement conditional => [conditional.Condition],
-            BinaryExpr { Operator: "==" or "!=" } equality
+            BoundLet { Annotation: null, Value: var value } let when analysis.Facts.PinOf(let.Written) is null => [value],
+            BoundConditional conditional => [conditional.Condition],
+            BoundIf conditional => [conditional.Condition],
+            BoundBinary { Operator: "==" or "!=" } equality
                 when TypesAsNothing(equality.Left, ctx) && TypesAsNothing(equality.Right, ctx) =>
                 [equality.Left, equality.Right],
-            MemberAccessExpr { Object: var receiver, MemberName: var member }
-                when IntrinsicMemberCalls.IsReserved(member) && !ctx.SlottedValues.Contains(Unwrap(receiver)) => [receiver],
+            BoundExpr member when member.WrittenMemberAccess is (var receiver, var memberName)
+                && IntrinsicMemberCalls.IsReserved(memberName) && !ctx.SlottedValues.Contains(UnwrapExpr(receiver)) => [receiver],
             _ => [],
         };
         foreach (var root in roots)
         {
-            foreach (var disagreement in analysis.Facts.DisagreementsBelow(root))
+            foreach (var disagreement in analysis.Facts.DisagreementsBelow(UnwrapExpr(root).Syntax))
             {
                 if (analysis.Facts.JoinAt(disagreement.Branch)?.RefusedSiblings == true) continue;
                 if (ctx.DisagreeingBranches.Add(disagreement.Branch))
-                    ctx.Diagnostics.Add(Diagnose(disagreement, node is IfExpr or IfStatement));
+                    ctx.Diagnostics.Add(Diagnose(disagreement, node is BoundConditional or BoundIf));
             }
         }
     }
@@ -1469,66 +1908,64 @@ public static class NumericNarrowingAnalyzer
         };
     }
 
-    private static bool TypesAsNothing(AstNode operand, Context ctx) =>
-        ctx.Analysis is { } analysis
-        && HirReader.After.Read(
-            Unwrap(operand), ctx.ScopeAt(operand), ctx.TypesAt(operand), ctx.BoundTypesAt(operand),
-            analysis, ctx.BindersAt(operand)) is null;
+    private static bool TypesAsNothing(BoundExpr operand, Context ctx) =>
+        ReadType(operand, ctx) is null;
 
-    private static bool ASiblingTypesAsAList(AstNode initializer, Context ctx)
+    private static bool ASiblingTypesAsAList(BoundExpr initializer, Context ctx)
     {
-        if (ctx.Analysis is not { } analysis)
-            return false;
-        var joined = HirTyping.JoinTypes(ResultFlow.Leaves(initializer), analysis.Facts.TypeOf, analysis.Facts, analysis);
-        return joined is null || analysis.Facts.IsReadMerge(initializer)
+        var analysis = ctx.Analysis;
+        var leaves = BranchLeaves(initializer).ToList();
+        var joined = HirTyping.JoinTypes(leaves.Select(l => l.Syntax), analysis.Facts.TypeOf, analysis.Facts, analysis);
+        return joined is null || analysis.Facts.IsReadMerge(initializer.Syntax)
             ? Lists(null) || joined is not null && Lists(joined)
             : Lists(joined);
 
         bool Lists(Dictionary<AstNode, BoundType?>? view)
         {
             var typed = new List<BoundType>();
-            foreach (var leaf in ResultFlow.Leaves(initializer))
+            foreach (var leaf in leaves)
             {
-                if (Unwrap(leaf) is ListExpr { Elements.Count: 0 })
+                if (leaf is BoundList { Elements.Length: 0 })
                     continue;
-                if ((view is not null && view.TryGetValue(Unwrap(leaf), out var join)
+                if ((view is not null && view.TryGetValue(leaf.Syntax, out var join)
                         ? join
-                        : HirReader.After.Read(
-                            Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf))) is not { } type)
+                        : ReadType(leaf, ctx)) is not { } type)
                 {
                     return false;
                 }
                 typed.Add(type);
             }
-            return Binding.ConversionLattice.CommonType(typed, analysis) is { } common
+            return ConversionLattice.CommonType(typed, analysis) is { } common
                 && analysis.ResolveBaseType(common)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" } };
         }
     }
 
-    private static void ReportUntargetedListConflict(ListExpr list, Context ctx)
+    private static void ReportUntargetedListConflict(BoundList list, Context ctx)
     {
-        if (ctx.Analysis is not { } analysis) return;
-        if (analysis.Facts.JoinAt(list)?.RefusedSiblings == true) return;
+        var analysis = ctx.Analysis;
+        if (analysis.Facts.JoinAt(list.Syntax)?.RefusedSiblings == true) return;
+        if (list.Syntax is not ListExpr listSyntax) return;
+        var scopes = Scopes.At(list, ctx);
         var composition = HirReader.After.ComposeList(
-            list,
-            ctx.ScopeAt(list),
-            ctx.TypesAt(list),
-            ctx.BoundTypesAt(list),
+            listSyntax,
+            scopes.Scope,
+            scopes.Types,
+            scopes.BoundTypes,
             analysis,
-            ctx.BindersAt(list),
-            analysis.Facts.HasNoSlot(list)
-                ? HirTyping.JoinTypes(list.Elements, analysis.Facts.TypeOf, analysis.Facts, analysis)
+            scopes.Binders,
+            analysis.Facts.HasNoSlot(listSyntax)
+                ? HirTyping.JoinTypes(listSyntax.Elements, analysis.Facts.TypeOf, analysis.Facts, analysis)
                 : null);
         if (composition.Kind != HirReader.ListCompositionKind.Conflict)
             return;
 
         var names = composition.ElementTypes
             .Select(type => type.Name.Format())
-            .Distinct(System.StringComparer.Ordinal)
+            .Distinct(StringComparer.Ordinal)
             .ToList();
         if (names.Count < 2) return;
         var choices = composition.ElementTypes
-            .GroupBy(type => type.Name.Format(), System.StringComparer.Ordinal)
+            .GroupBy(type => type.Name.Format(), StringComparer.Ordinal)
             .Select(group => group.First())
             .Where(target => composition.ElementTypes.All(
                 source => analysis.ValueFitsSlot(source, target)))
@@ -1545,32 +1982,56 @@ public static class NumericNarrowingAnalyzer
             list.Location)
         {
             Length = list.End is { } end && end.Line == list.Location.Line
-                ? System.Math.Max(1, end.Column - list.Location.Column)
+                ? Math.Max(1, end.Column - list.Location.Column)
                 : 1,
         });
     }
 
-    private static void WalkPatternSites(
-        AstNode root, IReadOnlyDictionary<string, string> rootScope, Context ctx)
+    private static IEnumerable<BoundNode> EvaluatedNodes(BoundNode root)
     {
-        if (ctx.Analysis is null)
-            return;
-
-        foreach (var site in HirReader.After.Collect(
-                     root, rootScope, ctx.Analysis, [], static n => n is MatchExpr or TableExpr))
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(root);
+        while (pending.Count > 0)
         {
-            switch (site.Node)
+            var current = pending.Pop();
+            switch (current)
             {
-                case MatchExpr match:
-                    var handling = ctx.Analysis.HandlingOf(match);
+                case BoundConversion conversion:
+                    pending.Push(conversion.Operand);
+                    continue;
+                case BoundLanding landing:
+                    pending.Push(landing.Operand);
+                    continue;
+                case BoundPresentRead read:
+                    pending.Push(read.Operand);
+                    continue;
+            }
+            yield return current;
+            if (current is BoundMemberAccess && current.WrittenPath is not null)
+                continue;
+            scratch.Clear();
+            HirWalk.AppendEvaluatedChildren(current, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
+        }
+    }
+
+    private static void WalkPatternSites(BoundNode root, Context ctx)
+    {
+        foreach (var node in EvaluatedNodes(root))
+        {
+            switch (node)
+            {
+                case BoundMatch match:
+                    var handling = match.Handled;
                     foreach (var arm in match.Arms)
                     {
                         if (handling is not null
-                            && !HirReader.IsWildcard(arm.Pattern)
-                            && !RejectionSites.IsValueArm(handling, arm.Pattern, ctx.Analysis))
+                            && !arm.Pattern.IsWildcard
+                            && !RejectionSites.IsValueArm(handling, arm.Pattern.Syntax, ctx.Analysis))
                         {
-                            if (ctx.ModuleLookup is { } lookup
-                                && RejectionSites.ErrorDomainOf(handling, lookup) is { } errors)
+                            if (RejectionSites.ErrorDomainOf(handling, ctx.ModuleLookup) is { } errors)
                                 CheckPatternSlots(arm.Pattern, ctx, ContextOfDeclaringModule(errors, ctx));
                             continue;
                         }
@@ -1578,9 +2039,9 @@ public static class NumericNarrowingAnalyzer
                     }
                     break;
 
-                case TableExpr table:
+                case BoundTable table:
                     foreach (var row in table.Rows)
-                        for (var i = 0; i < row.Patterns.Count && i < table.InputVars.Count; i++)
+                        for (var i = 0; i < row.Patterns.Length && i < table.Inputs.Length; i++)
                             CheckPatternSlots(row.Patterns[i], ctx, ctx);
                     break;
             }
@@ -1589,37 +2050,42 @@ public static class NumericNarrowingAnalyzer
 
     private static Context ContextOfDeclaringModule(VariantDomain union, Context ctx)
     {
-        if (ctx.ModuleLookup is not { } lookup
-            || union.DeclaringModule is not { } owner
-            || string.Equals(owner, ctx.ConsumingModule, System.StringComparison.Ordinal)
-            || !lookup.TryGetValue(owner, out var declaring))
+        if (union.DeclaringModule is not { } owner
+            || string.Equals(owner, ctx.ConsumingModule, StringComparison.Ordinal)
+            || !ctx.ModuleLookup.TryGetValue(owner, out var declaring))
             return ctx;
         var symbols = new SymbolTable(declaring.Name);
         symbols.Register(declaring);
+        var declaringHir = ctx.Hir.Declaring(declaring);
         return new Context(
+            declaringHir,
             symbols,
-            ModuleAnalysis.Build(declaring, lookup.Values.ToList()),
-            lookup,
+            declaringHir.Analysis,
+            ctx.ModuleLookup,
             declaring.Name,
             ctx.NotCalls,
             ctx.Diagnostics)
         {
             Surface = ctx.Surface,
+            IsForeignContext = true,
         };
     }
 
-    private static void CheckPatternSlots(AstNode pattern, Context typing, Context ctx)
+    private static void CheckPatternSlots(BoundPattern pattern, Context typing, Context ctx)
     {
-        if (typing.Analysis is not { } analysis)
-            return;
+        var analysis = typing.Analysis;
         var positions = new List<PatternPosition>();
         PatternPositions.Collect(
-            pattern,
-            analysis.Facts.PatternSlotOf(pattern),
+            pattern.Syntax,
+            analysis.Facts.PatternSlotOf(pattern.Syntax),
             describes: null,
             analysis,
-            node => ClassifyExpr(node, ctx) is "Integer" or "Decimal" or "Rational"
-                           || ContainsPlainDivision(node),
+            node =>
+            {
+                var expr = typing.Hir.Expression(node) ?? typing.Hir.Bind(node);
+                return ClassifyExpr(expr, ctx) is "Integer" or "Decimal" or "Rational"
+                       || ContainsPlainDivision(expr);
+            },
             positions);
 
         var injectionScope = analysis.VariantInjectionScope();
@@ -1629,30 +2095,31 @@ public static class NumericNarrowingAnalyzer
                 || DeclaredTypeSubjects.ResolveBound(held, analysis, injectionScope)?.Identity.TerminalTypeName
                     is not { } declared)
                 continue;
+            var posExpr = typing.Hir.Expression(position.Node) ?? typing.Hir.Bind(position.Node);
             ReportIfNarrowing(
-                position.Node, TypeRef.Simple(declared), ctx,
+                posExpr, TypeRef.Simple(declared), ctx,
                 $"the pattern position '{position.Describes}'");
         }
     }
 
-    private static List<(TypeRef Declared, bool MeansTheSame)?>? VariantPayloadSlots(CallExpr call, Context ctx)
+    private static List<(TypeRef Declared, bool MeansTheSame)?>? VariantPayloadSlots(BoundCall call, Context ctx)
     {
-        if (ctx.Analysis is not { } analysis)
+        var analysis = ctx.Analysis;
+        var callee = UnwrapExpr(call.Callee);
+        if (callee.WrittenPath is not { Count: >= 2 } parts)
             return null;
-        if (call.Target is not QualifiedIdentifierExpr qualified || qualified.Parts.Count < 2)
-            return null;
-        if (WrittenOwners.PatternOwnerSpelling(call.Target, analysis) is not { } owner)
+        if (WrittenOwners.PatternOwnerSpelling(callee.Syntax, analysis) is not { } owner)
             return null;
 
         var scope = ctx.TypeScope;
 
-        var variant = qualified.Parts[^1];
-        if (analysis.Facts.SymbolOf(call.Target) is Symbol.Variant { Owner: var union, Name: var caseName }
+        var variant = parts[parts.Count - 1];
+        if ((BoundModule.SymbolOf(callee) ?? call.Target) is BoundVariantSymbol { Owner: var union, Name: var caseName }
             && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is { } caseType)
-            return call.Arguments.Count == 1 ? [(caseType, scope.MemberTypeMeansTheSame(owner, caseType.Name))] : null;
-        var payloads = new List<(TypeRef, bool)?>(call.Arguments.Count);
+            return call.Arguments.Length == 1 ? [(caseType, scope.MemberTypeMeansTheSame(owner, caseType.Name))] : null;
+        var payloads = new List<(TypeRef, bool)?>(call.Arguments.Length);
         var any = false;
-        for (var i = 0; i < call.Arguments.Count; i++)
+        for (var i = 0; i < call.Arguments.Length; i++)
         {
             var declared = analysis.VariantPayloadTypeRef(owner, variant, i);
             any |= declared is not null;
@@ -1661,23 +2128,25 @@ public static class NumericNarrowingAnalyzer
         return any ? payloads : null;
     }
 
-    private static void CheckDeclaredSlot(AstNode value, ScopeType declared, bool meansTheSame, Context ctx, string source)
+    private static void CheckDeclaredSlot(BoundExpr value, ScopeType declared, bool meansTheSame, Context ctx, string source)
     {
         if (meansTheSame)
         {
             CheckValue(value, declared, ctx, source);
             return;
         }
-        foreach (var leaf in ResultFlow.Leaves(value))
-            ReportIfConstantOutsideRange(Unwrap(leaf), declared, ctx, source);
+        foreach (var leaf in BranchLeaves(value))
+            ReportIfConstantOutsideRange(leaf, declared, ctx, source);
     }
 
     private static ScopeType? InstantiatedFieldSlot(
-        AstNode value, ScopeType fieldType, IReadOnlyList<string> typeParams, BoundType? instance, Context ctx)
+        BoundExpr value, ScopeType fieldType, IReadOnlyList<string> typeParams, BoundType? instance, Context ctx)
     {
-        if (!NamesAny(fieldType, typeParams) || ctx.Analysis is not { } analysis)
+        var analysis = ctx.Analysis;
+        if (!NamesAny(fieldType, typeParams))
             return null;
-        if ((analysis.Facts.MisfitSlotAt(value) ?? analysis.Facts.SlotAt(value)) is { } slot
+        var unwrapped = UnwrapExpr(value);
+        if ((analysis.Facts.MisfitSlotAt(unwrapped.Syntax) ?? analysis.Facts.SlotAt(unwrapped.Syntax)) is { } slot
             && !NamesAny(slot, typeParams))
             return slot;
         if (instance is null || instance.TypeArguments.Count != typeParams.Count)
@@ -1705,16 +2174,18 @@ public static class NumericNarrowingAnalyzer
                 : new TypeRef(type.Name, [.. type.TypeArgs.Select(arg => SpelledSubstituted(arg, arguments))], type.Location);
     }
 
-    private static void CheckPayloadLiterals(AstNode value, Context ctx)
+    private static void CheckPayloadLiterals(BoundExpr value, Context ctx)
     {
-        if (ctx.Surface == Surface.Executable && ctx.Lowered && ctx.Analysis is { } analysis
-            && analysis.Facts.SlotAt(value) is { } slot)
-            IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value), ctx.AfterTyping);
+        var unwrapped = UnwrapExpr(value);
+        if (ctx.Surface == Surface.Executable && ctx.Lowered
+            && ctx.Analysis.Facts.SlotAt(unwrapped.Syntax) is { } slot)
+            IntegerRangeAnalyzer.CheckSlotLiterals(
+                unwrapped.Syntax, slot, ctx.Analysis, Scopes.At(unwrapped, ctx).Scope, ctx.AfterTyping);
     }
 
-    private static IReadOnlyList<string> CaseTypeParams(CallExpr construction, Context ctx) =>
-        ctx.Analysis is { } analysis && analysis.Facts.SymbolOf(construction.Target) is Symbol.Variant { Owner: var union }
-            ? CaseTypeParams(union, analysis)
+    private static IReadOnlyList<string> CaseTypeParams(BoundCall construction, Context ctx) =>
+        (BoundModule.SymbolOf(UnwrapExpr(construction.Callee)) ?? construction.Target) is BoundVariantSymbol { Owner: var union }
+            ? CaseTypeParams(union, ctx.Analysis)
             : [];
 
     private static IReadOnlyList<string> CaseTypeParams(BoundType union, ModuleAnalysis analysis) =>
@@ -1730,20 +2201,18 @@ public static class NumericNarrowingAnalyzer
         _ => [],
     };
 
-    private static string DescribeCallee(AstNode target, string noun = "function") => target switch
-    {
-        IdentifierExpr id => $"{noun} '{id.Name}'",
-        QualifiedIdentifierExpr q => $"{noun} '{string.Join(".", q.Parts)}'",
-        _ => "the callee",
-    };
+    private static string DescribeCallee(BoundExpr callee, string noun = "function") =>
+        callee.WrittenName is { } name ? $"{noun} '{name}'"
+        : callee.WrittenPath is { } parts ? $"{noun} '{string.Join(".", parts)}'"
+        : "the callee";
 
     private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>
         ctx.Symbols.ResolveType(typeName)?.Declaration switch
-            {
-                ShapeDecl s => s.Fields,
-                EntityDecl e => e.Fields,
-                _ => null,
-            };
+        {
+            ShapeDecl s => s.Fields,
+            EntityDecl e => e.Fields,
+            _ => null,
+        };
 
     private static bool IsTheBuiltInItself(string typeName, Context ctx) =>
         IsTheBuiltInItself(typeName, ctx.VisibleAliases);
@@ -1760,14 +2229,14 @@ public static class NumericNarrowingAnalyzer
         public static VisibleAliases For(
             ModuleDecl module, IReadOnlyList<ModuleDecl>? scope)
         {
-            var names = new HashSet<string>(System.StringComparer.Ordinal);
+            var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
                 names.Add(alias.Name);
 
             if (scope is null)
                 return new VisibleAliases(names);
 
-            var byPath = new Dictionary<string, ModuleDecl>(System.StringComparer.Ordinal);
+            var byPath = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
             foreach (var other in scope)
                 if (!ReferenceEquals(other, module) && !byPath.ContainsKey(other.Name))
                     byPath[other.Name] = other;
@@ -1777,7 +2246,7 @@ public static class NumericNarrowingAnalyzer
                 if (!byPath.TryGetValue(import.ModulePath, out var imported))
                     continue;
                 var selective = import.TypeList.Count > 0
-                    ? new HashSet<string>(import.TypeList, System.StringComparer.Ordinal)
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                     : null;
                 foreach (var alias in imported.Declarations.OfType<TypeAliasDecl>())
                     if (selective is null || selective.Contains(alias.Name))
@@ -1802,6 +2271,15 @@ public static class NumericNarrowingAnalyzer
             _ => false,
         };
 
+    private static bool IsConstant(BoundExpr value) =>
+        UnwrapExpr(value) switch
+        {
+            BoundLiteral => true,
+            BoundUnary { Operator: "-" } neg => IsConstant(neg.Operand),
+            BoundBinary { Operator: "+" or "-" or "*" } b => IsConstant(b.Left) && IsConstant(b.Right),
+            _ => false,
+        };
+
     private static bool TargetTypesToItsSlot(AstNode value, string slotBase) =>
         TargetTypesToItsSlot(value, slotBase, bare: true);
 
@@ -1809,13 +2287,13 @@ public static class NumericNarrowingAnalyzer
         Unwrap(value) switch
         {
             LiteralExpr { Kind: LiteralKind.String } =>
-                string.Equals(slotBase, "String", System.StringComparison.Ordinal)
+                string.Equals(slotBase, "String", StringComparison.Ordinal)
                 || (bare && StringLiteralScalars.Contains(slotBase)),
             LiteralExpr { Kind: LiteralKind.Integer } => ConversionLattice.IsNumeric(slotBase),
             LiteralExpr { Kind: LiteralKind.Decimal } =>
                 slotBase is "Decimal" or "Rational",
             LiteralExpr { Kind: LiteralKind.Boolean } =>
-                string.Equals(slotBase, "Boolean", System.StringComparison.Ordinal),
+                string.Equals(slotBase, "Boolean", StringComparison.Ordinal),
             UnaryExpr { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase, bare: false),
             BinaryExpr { Operator: "+" or "-" or "*" } b =>
                 TargetTypesToItsSlot(b.Left, slotBase, bare: false)
@@ -1823,15 +2301,30 @@ public static class NumericNarrowingAnalyzer
             _ => false,
         };
 
+    private static bool TargetTypesToItsSlot(BoundExpr value, string slotBase, bool bare = true) =>
+        UnwrapExpr(value) switch
+        {
+            BoundLiteral { Kind: LiteralKind.String } =>
+                string.Equals(slotBase, "String", StringComparison.Ordinal)
+                || (bare && StringLiteralScalars.Contains(slotBase)),
+            BoundLiteral { Kind: LiteralKind.Integer } => ConversionLattice.IsNumeric(slotBase),
+            BoundLiteral { Kind: LiteralKind.Decimal } =>
+                slotBase is "Decimal" or "Rational",
+            BoundLiteral { Kind: LiteralKind.Boolean } =>
+                string.Equals(slotBase, "Boolean", StringComparison.Ordinal),
+            BoundUnary { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase, bare: false),
+            BoundBinary { Operator: "+" or "-" or "*" } b =>
+                TargetTypesToItsSlot(b.Left, slotBase, bare: false)
+                && TargetTypesToItsSlot(b.Right, slotBase, bare: false),
+            _ => false,
+        };
+
     private static readonly HashSet<string> StringLiteralScalars =
-        new(HostTypeMapping.StringLiteralScalarNames, System.StringComparer.Ordinal);
+        new(HostTypeMapping.StringLiteralScalarNames, StringComparer.Ordinal);
 
     private static void ReportIfSlotMismatch(
-        AstNode value, ScopeType requiredType, Context ctx, string? source)
+        BoundExpr value, ScopeType requiredType, Context ctx, string? source)
     {
-        if (ctx.Analysis is null)
-            return;
-
         if (AggregateValue(value, requiredType, ctx) is { } aggregate)
         {
             ReportSlotMismatch(value, aggregate, requiredType.Head, source, ctx);
@@ -1870,29 +2363,29 @@ public static class NumericNarrowingAnalyzer
             return;
         if (TargetTypesToItsSlot(value, slotName))
             return;
-        var baseOf = BaseOfParts(Scopes.At(value, ctx), ctx);
+        var unwrapped = UnwrapExpr(value);
         if (!ConversionLattice.IsNumeric(slotName)
-            && !Binding.ResultFlow.Branches(Unwrap(value))
-            && HirReader.HoldsDivisionOrRounding(value))
+            && !IsBranching(unwrapped)
+            && HoldsDivisionOrRounding(unwrapped))
         {
-            if (TableBase(value, Scopes.At(value, ctx), ctx) is { } given
+            if (TableBase(unwrapped, ctx) is { } given
                 && ConversionLattice.Governs(given, slotName) && !ConversionLattice.Accepts(given, slotName))
             {
-                ReportSlotMismatch(value, given, slotName, source, ctx);
+                ReportSlotMismatch(unwrapped, given, slotName, source, ctx);
             }
             return;
         }
-        if (Unwrap(value) is RoundedExpr rounded)
+        if (unwrapped is BoundRounded rounded)
         {
-            if (TableBase(rounded, Scopes.At(value, ctx), ctx) is { } roundedType
+            if (TableBase(rounded, ctx) is { } roundedType
                 && ConversionLattice.Governs(roundedType, slotName)
                 && !ConversionLattice.Accepts(roundedType, slotName))
-                ReportSlotMismatch(value, roundedType, slotName, source, ctx,
+                ReportSlotMismatch(unwrapped, roundedType, slotName, source, ctx,
                     "Use an explicit exact representation conversion after rounding");
             return;
         }
-        var declared = ValueType(value, Scopes.At(value, ctx), ctx);
-        declared ??= HostJoinedLetType(value, ctx);
+        var declared = ValueType(unwrapped, ctx);
+        declared ??= HostJoinedLetType(unwrapped, ctx);
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
@@ -1901,25 +2394,23 @@ public static class NumericNarrowingAnalyzer
         if (ConversionLattice.Accepts(declared, slotName))
             return;
 
-        ReportSlotMismatch(value, declared, slotName, source, ctx);
+        ReportSlotMismatch(unwrapped, declared, slotName, source, ctx);
     }
 
     private static bool ReportIfTraitNotDeclared(
-        AstNode value, ScopeType requiredType, Context ctx, string? source)
+        BoundExpr value, ScopeType requiredType, Context ctx, string? source)
     {
-        var analysis = ctx.Analysis!;
-        if (Unwrap(value) is SomeExpr some && OptionPayloadOf(requiredType, ctx) is { } payload)
+        var analysis = ctx.Analysis;
+        if (UnwrapExpr(value) is BoundSome some && OptionPayloadOf(requiredType, ctx) is { } payload)
         {
             var refused = false;
-            foreach (var leaf in ResultFlow.Leaves(some.Value))
+            foreach (var leaf in BranchLeaves(some.Value))
                 refused |= ReportIfTraitNotDeclared(leaf, payload, ctx, source);
             return refused;
         }
         if (requiredType.Bind(analysis) is not { } slotType
             || TraitConformance.TraitOf(slotType, analysis) is not { } trait
-            || HirReader.After.Read(
-                Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
-                analysis, ctx.BindersAt(value)) is not { } valueType
+            || ReadType(value, ctx) is not { } valueType
             || TraitConformance.UndeclaredBy(valueType, trait, analysis) is not { } declaration)
         {
             return false;
@@ -1934,34 +2425,35 @@ public static class NumericNarrowingAnalyzer
             + $"`{declaration.Name}` does not declare `{trait.Name}`, and matching members do not make it conform. "
             + remedy,
             DiagnosticSeverity.Error,
-            value.Location));
+            UnwrapExpr(value).Location));
         return true;
     }
 
     private static bool ReportIfKindsDiffer(
-        AstNode value, ScopeType requiredType, Context ctx, string? source)
+        BoundExpr value, ScopeType requiredType, Context ctx, string? source)
     {
-        var analysis = ctx.Analysis!;
+        var analysis = ctx.Analysis;
         if (requiredType.Bind(analysis) is not { } slotType)
             return false;
-        if (HirReader.After.Read(
-                Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
-                analysis, ctx.BindersAt(value)) is { } valueType)
+        if (ReadType(value, ctx) is { } valueType)
             return ReportIfKindsClash(value, valueType, slotType, requiredType.Format(), source, ctx);
         var refused = false;
-        foreach (var result in analysis.Facts.ResultsAt(Unwrap(value), slotType, analysis))
+        var unwrapped = UnwrapExpr(value);
+        foreach (var result in analysis.Facts.ResultsAt(unwrapped.Syntax, slotType, analysis))
         {
-            if (!ReferenceEquals(result.Node, Unwrap(value))
+            if (!ReferenceEquals(result.Node, unwrapped.Syntax)
                 && result.Type is { } resultType)
-                refused |= ReportIfKindsClash(result.Node, resultType, result.Slot, result.Slot.Name.Format(), source, ctx);
+                refused |= ReportIfKindsClash(
+                    ctx.Hir.Expression(result.Node) ?? ctx.Hir.Bind(result.Node),
+                    resultType, result.Slot, result.Slot.Name.Format(), source, ctx);
         }
         return refused;
     }
 
     private static bool ReportIfKindsClash(
-        AstNode value, BoundType valueType, BoundType slotType, string slotName, string? source, Context ctx)
+        BoundExpr value, BoundType valueType, BoundType slotType, string slotName, string? source, Context ctx)
     {
-        var analysis = ctx.Analysis!;
+        var analysis = ctx.Analysis;
         if (ConversionLattice.KindClash(valueType, slotType, analysis) is { } clash)
         {
             ReportKindClash(value, valueType, slotName, clash, source, ctx);
@@ -1978,16 +2470,16 @@ public static class NumericNarrowingAnalyzer
             + $"`{element.Value.Name.Format()}` where `{element.Slot.Name.Format()}` is required: "
             + $"{TypeProse.ElementReason(element, analysis)}. Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
             DiagnosticSeverity.Error,
-            value.Location));
+            UnwrapExpr(value).Location));
         return true;
     }
 
     private static void ReportKindClash(
-        AstNode value, BoundType valueType, string slotName, ConversionLattice.Clash clash, string? source, Context ctx)
+        BoundExpr value, BoundType valueType, string slotName, ConversionLattice.Clash clash, string? source, Context ctx)
     {
         var where = source is null ? "here" : $"here by {source}";
         var valueName = valueType.Name.Format();
-        var declared = ctx.Analysis!.ResolveBaseType(valueType)?.Base is { } valueBase
+        var declared = ctx.Analysis.ResolveBaseType(valueType)?.Base is { } valueBase
             && ConversionLattice.IsDeclaredKind(valueBase, ctx.Analysis);
         var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: ";
         // Each code is raised by name, so the prose gate reads its severity.
@@ -1996,58 +2488,57 @@ public static class NumericNarrowingAnalyzer
                 declared ? DiagnosticCodes.DeclaredTypeMismatch : DiagnosticCodes.ScalarSlotTypeMismatch,
                 lead + $"`{valueName}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.",
                 DiagnosticSeverity.Error,
-                value.Location)
+                UnwrapExpr(value).Location)
             : new Diagnostic(
                 DiagnosticCodes.DeclaredTypeMismatch,
                 lead + $"one is a declared type and the other is built in, and neither converts to the other. "
                 + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
                 DiagnosticSeverity.Error,
-                value.Location));
+                UnwrapExpr(value).Location));
     }
 
-    private static BoundType? EffectiveAccumulator(CallExpr fold, Context ctx) =>
+    private static BoundType? EffectiveAccumulator(BoundCall fold, Context ctx) =>
         ctx.ListSlotOfFold.TryGetValue(fold, out var slot) ? Bind(slot, ctx) : null;
 
-    private static AstNode? RetypeFoldCallback(CallExpr fold, Context ctx)
+    private static BoundExpr? RetypeFoldCallback(BoundCall fold, Context ctx)
     {
-        if (ctx.Analysis is not { } analysis
-            || EffectiveAccumulator(fold, ctx) is not { } accumulator
+        var scopes = Scopes.At(fold, ctx);
+        if (EffectiveAccumulator(fold, ctx) is not { } accumulator
+            || fold.Syntax is not CallExpr foldSyntax
             || HirReader.After.FoldStep(
-                fold, accumulator, ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold),
-                analysis, ctx.BindersAt(fold))
+                foldSyntax, accumulator, scopes.Scope, scopes.Types, scopes.BoundTypes,
+                ctx.Analysis, scopes.Binders)
                 is not var (_, step))
         {
             return null;
         }
         foreach (var site in HirReader.After.CollectUnder(
-                     step.Body, step.Scope, step.Types, step.BoundTypes, analysis, static _ => true))
+                     step.Body, step.Scope, step.Types, step.BoundTypes, ctx.Analysis, static _ => true))
         {
-            ctx.Scopes[site.Node] = site.Scope;
-            ctx.Types[site.Node] = site.Types;
-            ctx.BoundTypes[site.Node] = site.BoundTypes;
-            ctx.Binders[site.Node] = site.Binders;
+            ctx.RetypedScopes[site.Node] = new Scopes(site.Scope, site.Types, site.BoundTypes, site.Binders);
         }
-        return step.Body;
+        return ctx.Hir.Expression(step.Body) ?? ctx.Hir.Bind(step.Body);
     }
 
-    private static void ReportIfNotALiteralText(AstNode value, string slotName, Context ctx, string? source)
+    private static void ReportIfNotALiteralText(BoundExpr value, string slotName, Context ctx, string? source)
     {
-        if (Unwrap(value) is LiteralExpr { Kind: LiteralKind.String } or NoneExpr)
+        var unwrapped = UnwrapExpr(value);
+        if (unwrapped is BoundLiteral { Kind: LiteralKind.String } or BoundNone)
             return;
         var where = source is null ? "here" : $"here by {source}";
-        var what = ValueType(value, Scopes.At(value, ctx), ctx) is { } declared
+        var what = ValueType(unwrapped, ctx) is { } declared
             ? TypeProse.Describe(declared)
-            : $"`{Syntax.TrulicExpressionFormatter.Format(Unwrap(value))}`";
+            : $"`{unwrapped.Spelling}`";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"{TypeProse.Capitalised(what)} cannot fill the `{slotName}` slot required {where}: "
             + $"only a literal locale text spells a `{slotName}`. Write the text in the row, as in \"sv-SE\".",
             DiagnosticSeverity.Error,
-            value.Location));
+            unwrapped.Location));
     }
 
     private static void ReportSlotMismatch(
-        AstNode value, string declared, string slotName, string? source, Context ctx,
+        BoundExpr value, string declared, string slotName, string? source, Context ctx,
         string? remedy = null)
     {
         var where = source is null ? "here" : $"here by {source}";
@@ -2058,44 +2549,40 @@ public static class NumericNarrowingAnalyzer
             + $"slot required {where}: "
             + (remedy ?? TypeProse.Remedy(declared, slotName)) + ".",
             DiagnosticSeverity.Error,
-            value.Location));
+            UnwrapExpr(value).Location));
     }
 
-    private static string? AggregateValue(AstNode value, ScopeType slot, Context ctx) =>
-        slot.Bind(ctx.Analysis!) is { } slotType
-        && ctx.Analysis!.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var slotBase }
+    private static string? AggregateValue(BoundExpr value, ScopeType slot, Context ctx) =>
+        slot.Bind(ctx.Analysis) is { } slotType
+        && ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var slotBase }
         && ConversionLattice.Governs(slotBase, slotBase)
-        && !(Unwrap(value) is ListExpr && slotBase == "Bytes")
-            ? HirReader.After.Read(
-                  value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
-                  ctx.BindersAt(value)) is { } bound
+        && !(UnwrapExpr(value) is BoundList && slotBase == "Bytes")
+            ? ReadType(value, ctx) is { } bound
                 ? HirReader.AggregateName(bound, ctx.Analysis) is { } aggregate
                     ? AliasNameOf(bound, value, ctx) ?? aggregate
                     : null
-                : ListBuilders.Builds(Unwrap(value)) ? "List" : null
+                : BuildsList(UnwrapExpr(value)) ? "List" : null
             : null;
 
-    private static string? AliasNameOf(BoundType bound, AstNode value, Context ctx) =>
+    private static string? AliasNameOf(BoundType bound, BoundExpr value, Context ctx) =>
         bound.Identity is BoundTypeIdentity.Declared
-        && HirReader.NameHere(bound, value, ctx.Analysis!) is { } name
-        && ctx.Analysis!.IsAliasName(name)
+        && HirReader.NameHere(bound, UnwrapExpr(value).Syntax, ctx.Analysis) is { } name
+        && ctx.Analysis.IsAliasName(name)
             ? name
             : null;
 
     private static bool ReportIfStoredElementMismatch(
-        AstNode value, ScopeType requiredType, Context ctx, string? source)
+        BoundExpr value, ScopeType requiredType, Context ctx, string? source)
     {
-        var scopes = Scopes.At(value, ctx);
-        if (requiredType.Bind(ctx.Analysis!) is not { } slotType
-            || HirReader.After.Read(
-                Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
-            is not { } valueType)
+        if (requiredType.Bind(ctx.Analysis) is not { } slotType
+            || ReadType(value, ctx) is not { } valueType)
         {
             return false;
         }
+        var unwrapped = UnwrapExpr(value);
         var where = source is null ? "here" : $"here by {source}";
-        if (ctx.Analysis!.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } container
-            && ctx.Analysis!.ResolveBaseType(valueType)?.Base is
+        if (ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } container
+            && ctx.Analysis.ResolveBaseType(valueType)?.Base is
                 { Identity: BoundTypeIdentity.BuiltIn { Name: var scalar }, TypeArguments.Count: 0 }
             && ConversionLattice.Governs(scalar, scalar))
         {
@@ -2107,12 +2594,12 @@ public static class NumericNarrowingAnalyzer
                 + $"and this language defines no conversion between them. Write a {noun}, or declare the slot as "
                 + $"{TypeProse.Describe(valueType.Name.Format())}.",
                 DiagnosticSeverity.Error,
-                value.Location));
+                unwrapped.Location));
             return true;
         }
         if (StoredScalars(valueType, slotType, ctx) is not var (mismatch, code))
             return false;
-        var slotContainer = ctx.Analysis!.ResolveBaseType(slotType)?.Base.Name.Format() ?? slotType.Name.Format();
+        var slotContainer = ctx.Analysis.ResolveBaseType(slotType)?.Base.Name.Format() ?? slotType.Name.Format();
         ctx.Diagnostics.Add(new Diagnostic(
             code,
             $"{TypeProse.DescribeCapitalised(valueType.Name.Format())} cannot fill the "
@@ -2120,13 +2607,13 @@ public static class NumericNarrowingAnalyzer
             + $"Declare the value as a `{slotContainer}` (a `let` takes an annotation), "
             + $"or declare the slot as a `{valueType.Name.Format()}`.",
             DiagnosticSeverity.Error,
-            value.Location));
+            unwrapped.Location));
         return true;
     }
 
     private static (string Reason, string Code)? StoredScalars(BoundType value, BoundType slot, Context ctx)
     {
-        if (ctx.Analysis!.ResolveBaseType(value)?.Base is not
+        if (ctx.Analysis.ResolveBaseType(value)?.Base is not
                 { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Option" or "Result" } container } valueBase
             || ctx.Analysis.ResolveBaseType(slot)?.Base is not
                 { Identity: BoundTypeIdentity.BuiltIn { Name: var slotContainer } } slotBase
@@ -2175,7 +2662,7 @@ public static class NumericNarrowingAnalyzer
     {
         if (ModuleAnalysis.SameType(value, slot) || depth > 16)
             return null;
-        if (ctx.Analysis!.ResolveBaseType(value)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueName } } valueBase
+        if (ctx.Analysis.ResolveBaseType(value)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueName } } valueBase
             || ctx.Analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotName } } slotBase)
         {
             return null;
@@ -2199,7 +2686,7 @@ public static class NumericNarrowingAnalyzer
     {
         if (ModuleAnalysis.SameType(value, slot) || depth > 16)
             return null;
-        if (ctx.Analysis!.ResolveBaseType(value)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueName } } valueBase
+        if (ctx.Analysis.ResolveBaseType(value)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueName } } valueBase
             || ctx.Analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotName } } slotBase)
         {
             return null;
@@ -2213,7 +2700,7 @@ public static class NumericNarrowingAnalyzer
                 return null;
             if (!ConversionLattice.Accepts(valueName, slotName))
                 return (valueName, slotName, false);
-            return string.Equals(valueName, slotName, System.StringComparison.Ordinal)
+            return string.Equals(valueName, slotName, StringComparison.Ordinal)
                 ? null
                 : (value.Name.Format(), slot.Name.Format(), true);
         }
@@ -2233,27 +2720,25 @@ public static class NumericNarrowingAnalyzer
         $"a `{value}` {part} does not convert to a `{slot}` one: an alias converts to its base, never to another alias.";
 
     private static void ReportIfOptionPayloadMismatch(
-        AstNode value, ScopeType requiredType, Context ctx, string? source)
+        BoundExpr value, ScopeType requiredType, Context ctx, string? source)
     {
-        var scopes = Scopes.At(value, ctx);
-        if (requiredType.Bind(ctx.Analysis!) is not { } slotType)
+        if (requiredType.Bind(ctx.Analysis) is not { } slotType)
             return;
+        var unwrapped = UnwrapExpr(value);
         var where = source is null ? "here" : $"here by {source}";
-        if (Unwrap(value) is SomeExpr some
-            && ConstantPayloadMismatch(some, slotType, scopes, ctx) is { } mismatch)
+        if (unwrapped is BoundSome some
+            && ConstantPayloadMismatch(some, slotType, ctx) is { } mismatch)
         {
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ScalarSlotTypeMismatch,
-                $"`{Syntax.TrulicExpressionFormatter.Format(some)}` cannot fill the "
+                $"`{some.Spelling}` cannot fill the "
                 + $"`{slotType.Name.Format()}` slot required {where}: "
                 + TypeProse.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
                 DiagnosticSeverity.Error,
-                value.Location));
+                unwrapped.Location));
             return;
         }
-        if (HirReader.After.Read(
-                Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
-            is not { } valueType)
+        if (ReadType(unwrapped, ctx) is not { } valueType)
             return;
         if (StoredScalars(valueType, slotType, ctx) is var (kinds, kindsCode))
         {
@@ -2264,14 +2749,14 @@ public static class NumericNarrowingAnalyzer
                 + $"`{slotType.Name.Format()}` (a `let` takes an annotation), "
                 + $"or declare the slot as `{valueType.Name.Format()}`.",
                 DiagnosticSeverity.Error,
-                value.Location));
+                unwrapped.Location));
             return;
         }
         var valuePayload = valueType;
         var slotPayload = slotType;
         var peeled = new List<(BoundType Value, BoundType Slot)>();
-        while (OptionPayload(ctx.Analysis!.ResolveBaseType(valuePayload)?.Base ?? valuePayload) is { } innerValue
-               && OptionPayload(ctx.Analysis!.ResolveBaseType(slotPayload)?.Base ?? slotPayload) is { } innerSlot)
+        while (OptionPayload(ctx.Analysis.ResolveBaseType(valuePayload)?.Base ?? valuePayload) is { } innerValue
+               && OptionPayload(ctx.Analysis.ResolveBaseType(slotPayload)?.Base ?? slotPayload) is { } innerSlot)
         {
             if (peeled.Any(pair => ModuleAnalysis.SameType(pair.Value, valuePayload)
                                    && ModuleAnalysis.SameType(pair.Slot, slotPayload)))
@@ -2290,7 +2775,7 @@ public static class NumericNarrowingAnalyzer
                 + $"`{slotType.Name.Format()}` (a `let` takes an annotation), "
                 + $"or declare the slot as `{valueType.Name.Format()}`.",
                 DiagnosticSeverity.Error,
-                value.Location));
+                unwrapped.Location));
             return;
         }
         if (DifferingScalars(valuePayload, slotPayload, ctx) is (var valueAlias, var slotAlias, true))
@@ -2303,10 +2788,10 @@ public static class NumericNarrowingAnalyzer
                 + $"`{slotType.Name.Format()}` (a `let` takes an annotation), "
                 + $"or declare the slot as `{valueType.Name.Format()}`.",
                 DiagnosticSeverity.Error,
-                value.Location));
+                unwrapped.Location));
             return;
         }
-        var isSome = Unwrap(value) is SomeExpr;
+        var isSome = unwrapped is BoundSome;
         if ((isSome ? slotPayload : ctx.Analysis.ResolveBaseType(slotPayload)?.Base)
                 is not { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
             || isSome && valuePayload.Identity is not BoundTypeIdentity.BuiltIn
@@ -2320,16 +2805,16 @@ public static class NumericNarrowingAnalyzer
             + $"`{slotType.Name.Format()}` slot required {where}: "
             + TypeProse.PayloadRemedy(valueBase, slotBase) + ".",
             DiagnosticSeverity.Error,
-            value.Location));
+            unwrapped.Location));
     }
 
     private static (string ValueBase, string SlotBase)? ConstantPayloadMismatch(
-        SomeExpr some, BoundType slot, Scopes scopes, Context ctx)
+        BoundSome some, BoundType slot, Context ctx)
     {
         if (OptionPayload(slot) is not { } payload)
             return null;
-        if (some.Value is SomeExpr inner)
-            return ConstantPayloadMismatch(inner, payload, scopes, ctx);
+        if (UnwrapExpr(some.Value) is BoundSome inner)
+            return ConstantPayloadMismatch(inner, payload, ctx);
         if (!IsConstant(some.Value)
             || payload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
             || !IsTheBuiltInItself(slotBase, ctx)
@@ -2337,7 +2822,7 @@ public static class NumericNarrowingAnalyzer
         {
             return null;
         }
-        return ValueType(some.Value, scopes, ctx) is { } valueBase && ConversionLattice.Governs(valueBase, slotBase)
+        return ValueType(some.Value, ctx) is { } valueBase && ConversionLattice.Governs(valueBase, slotBase)
             ? (valueBase, slotBase)
             : null;
     }
@@ -2353,67 +2838,121 @@ public static class NumericNarrowingAnalyzer
         IReadOnlyDictionary<string, BoundType> BoundTypes,
         ISet<string>? Binders)
     {
-        public static Scopes At(AstNode node, Context ctx) =>
-            new(ctx.ScopeAt(node), ctx.TypesAt(node), ctx.BoundTypesAt(node), ctx.BindersAt(node));
+        public static Scopes At(BoundNode node, Context ctx)
+        {
+            if (ctx.RetypedScopes.TryGetValue(node.Syntax, out var retyped))
+                return retyped;
+            if (ctx.IsForeignContext)
+                return new Scopes(EmptyScope, NoTypes, NoBoundTypes, null);
+            if (ctx.Hir.ScopeAt(node) is { } boundScope)
+                return new Scopes(ctx.ScopeNamesOf(boundScope), boundScope.Types, boundScope.BoundTypes, boundScope.Binders);
+            return new Scopes(ctx.RootScope, NoTypes, NoBoundTypes, null);
+        }
     }
 
-    private static Func<AstNode, string?> BaseOfParts(Scopes outer, Context ctx) => part =>
+    private static List<string>? SelfFieldPath(BoundExpr expr)
     {
-        var scopes = ctx.Scopes.ContainsKey(part) ? Scopes.At(part, ctx) : outer;
-        return HirReader.After.BoundBuiltInBase(
-            part, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
-    };
-
-    private static string? TableBase(AstNode node, Scopes scopes, Context ctx) =>
-        HirReader.After.BoundBuiltInBase(
-            node, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
-
-    private static string? ValueType(AstNode value, Scopes scopes, Context ctx) =>
-        Unwrap(value) is BinaryExpr { Operator: "+" or "-" or "*" } or UnaryExpr { Operator: "-" }
-            ? ArithmeticType(Unwrap(value), scopes, ctx)
-            : HirReader.After.TypeNameOf(value, scopes.Scope, ctx.Analysis!)
-              ?? IntrinsicResultType(value, scopes, ctx);
-
-    private static string? ArithmeticType(AstNode node, Scopes scopes, Context ctx) =>
-        HirReader.After.BoundBuiltInBase(node, scopes.Scope, scopes.Types,
-            scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
-
-    private static string? IntrinsicResultType(AstNode value, Scopes scopes, Context ctx)
-    {
-        var target = Unwrap(value) is CallExpr call ? call.Target : Unwrap(value);
-        var member = target switch
+        var unwrapped = UnwrapExpr(expr);
+        if (unwrapped is BoundFieldReference { WrittenWithSelf: true, Name: var fieldName })
+            return [fieldName];
+        if (unwrapped is BoundPath { Parts.Length: >= 2 } path && path.Parts[0] == "self")
+            return [.. path.Parts.Skip(1)];
+        if (unwrapped is BoundMemberAccess member && SelfFieldPath(member.Object) is { } prefix)
         {
-            MemberAccessExpr access => access.MemberName,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
-            _ => null,
-        };
+            prefix.Add(member.Member);
+            return prefix;
+        }
+        return null;
+    }
+
+    private static BoundType? SelfFieldType(List<string> path, BoundExpr expr, Context ctx)
+    {
+        var scope = ctx.Hir.ScopeAt(expr);
+        if (scope is null || scope.Types.ContainsKey("self") || scope.BoundTypes.ContainsKey("self"))
+            return null;
+        var current = scope.BoundTypes.TryGetValue(path[0], out var bound) ? bound
+            : scope.Types.TryGetValue(path[0], out var written) ? ctx.Analysis.BindType(written)
+            : null;
+        for (var i = 1; i < path.Count && current is not null; i++)
+            current = ctx.Hir.MemberTypeOf(current, path[i]);
+        return current;
+    }
+
+    private static BoundType? ReadType(BoundExpr expr, Context ctx)
+    {
+        if (expr is BoundPresentRead { Type: { } presentType })
+            return presentType;
+        var unwrapped = UnwrapExpr(expr);
+        if (ctx.RetypedScopes.TryGetValue(unwrapped.Syntax, out var retyped))
+            return HirReader.After.Read(
+                unwrapped.Syntax, retyped.Scope, retyped.Types, retyped.BoundTypes, ctx.Analysis, retyped.Binders);
+        if (ctx.IsForeignContext)
+            return HirReader.After.Read(
+                unwrapped.Syntax, EmptyScope, NoTypes, NoBoundTypes, ctx.Analysis, null);
+        if (unwrapped.Type is { } direct)
+            return direct;
+        if (SelfFieldPath(unwrapped) is { } selfPath && SelfFieldType(selfPath, unwrapped, ctx) is { } selfType)
+            return selfType;
+        if (ctx.Hir.Facts.TryGetType(unwrapped.Syntax, out var recorded))
+            return recorded;
+        var scopes = Scopes.At(unwrapped, ctx);
+        return HirReader.After.Read(
+            unwrapped.Syntax, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis, scopes.Binders);
+    }
+
+    private static string? TypeNameOf(BoundExpr value, Context ctx)
+    {
+        var unwrapped = UnwrapExpr(value);
+        if (ctx.RetypedScopes.TryGetValue(unwrapped.Syntax, out var retyped))
+            return HirReader.After.TypeNameOf(unwrapped.Syntax, retyped.Scope, ctx.Analysis);
+        if (ctx.IsForeignContext)
+            return HirReader.After.TypeNameOf(unwrapped.Syntax, EmptyScope, ctx.Analysis);
+        if (SelfFieldPath(unwrapped) is null && unwrapped.Type is { } bound)
+            return HirReader.NameHere(bound, unwrapped.Syntax, ctx.Analysis);
+        return HirReader.After.TypeNameOf(unwrapped.Syntax, Scopes.At(unwrapped, ctx).Scope, ctx.Analysis);
+    }
+
+    private static string? TableBase(BoundExpr node, Context ctx) =>
+        ReadType(node, ctx) is { } bound
+        && ctx.Analysis.ResolveBaseType(bound)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } }
+            ? name
+            : null;
+
+    private static string? ValueType(BoundExpr value, Context ctx) =>
+        UnwrapExpr(value) is BoundBinary { Operator: "+" or "-" or "*" } or BoundUnary { Operator: "-" }
+            ? TableBase(value, ctx)
+            : TypeNameOf(value, ctx) ?? IntrinsicResultType(value, ctx);
+
+    private static string? IntrinsicResultType(BoundExpr value, Context ctx)
+    {
+        var unwrapped = UnwrapExpr(value);
+        var target = unwrapped is BoundCall call ? UnwrapExpr(call.Callee) : unwrapped;
+        var member = target.WrittenMemberAccess is (_, var m) ? m
+            : target.WrittenPath is { Count: >= 2 } path ? path[path.Count - 1]
+            : null;
         if (member is null || !IntrinsicMemberCalls.IsReserved(member))
             return null;
-        var typed = Unwrap(value) is CallExpr { Arguments.Count: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
+        var typed = unwrapped is BoundCall { Arguments.Length: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
             ? target
-            : Unwrap(value);
-        return HirReader.After.Read(
-                typed, scopes.Scope, scopes.Types, scopes.BoundTypes,
-                ctx.Analysis!, scopes.Binders)?.Identity
-            is BoundTypeIdentity.BuiltIn builtIn
+            : unwrapped;
+        return ReadType(typed, ctx)?.Identity is BoundTypeIdentity.BuiltIn builtIn
             ? builtIn.Name
             : null;
     }
 
-    private static string? HostJoinedLetType(AstNode value, Context ctx)
+    private static string? HostJoinedLetType(BoundExpr value, Context ctx)
     {
-        if (Unwrap(value) is not IdentifierExpr id
-            || !ctx.Initializers.TryGetValue(value, out var initializers)
-            || !initializers.TryGetValue(id.Name, out var bound)
-            || !ctx.InferredLetValues.Contains(bound)
-            || !ResultFlow.Branches(Unwrap(bound)))
+        var unwrapped = UnwrapExpr(value);
+        if (unwrapped is not BoundLocalReference { Symbol: BoundLocalSymbol { Declaration: var letStmt } }
+            || ctx.Hir.Node(letStmt) is not BoundLet { Annotation: null, Value: var bound }
+            || !IsBranching(UnwrapExpr(bound)))
         {
             return null;
         }
-        if (WholeNumberConstants.AllResultsFold(bound))
+        if (WholeNumberConstants.AllResultsFold(bound.Syntax))
             return "Integer";
         string? widest = null;
-        foreach (var leaf in ResultFlow.Leaves(bound))
+        foreach (var leaf in BranchLeaves(bound))
         {
             var type = LeafType(leaf);
             if (type is null || !ConversionLattice.IsNumeric(type))
@@ -2423,27 +2962,38 @@ public static class NumericNarrowingAnalyzer
         }
         return widest;
 
-        string? LeafType(AstNode leaf)
+        string? LeafType(BoundExpr leaf)
         {
-            if (WholeNumberConstants.Fold(leaf) is not null)
+            if (WholeNumberConstants.Fold(leaf.Syntax) is not null)
                 return "Integer";
             // Division and rounding retain the shared table's Rational type.
-            if (HirReader.HoldsDivisionOrRounding(leaf))
-            {
-                return TableBase(leaf, Scopes.At(leaf, ctx), ctx);
-            }
-            return ValueType(leaf, Scopes.At(leaf, ctx), ctx);
+            if (HoldsDivisionOrRounding(leaf))
+                return TableBase(leaf, ctx);
+            return ValueType(leaf, ctx);
         }
     }
 
-    private static bool ReportIfNarrowing(
-        AstNode value, ScopeType requiredType, Context ctx, string? source)
+    private static bool HoldsDivisionOrRounding(BoundExpr value) =>
+        BranchLeaves(value).Any(HasDivisionOrRounding);
+
+    private static bool HasDivisionOrRounding(BoundExpr expr) => UnwrapExpr(expr) switch
     {
-        if (ctx.Analysis!.BaseTypeName(requiredType) != "Integer")
+        BoundRounded or BoundBinary { Operator: "/" } => true,
+        BoundBinary { Operator: "+" or "-" or "*" } binary =>
+            HasDivisionOrRounding(binary.Left) || HasDivisionOrRounding(binary.Right),
+        BoundUnary { Operator: "-" } negation => HasDivisionOrRounding(negation.Operand),
+        _ => false,
+    };
+
+    private static bool ReportIfNarrowing(
+        BoundExpr value, ScopeType requiredType, Context ctx, string? source)
+    {
+        var unwrapped = UnwrapExpr(value);
+        if (ctx.Analysis.BaseTypeName(requiredType) != "Integer")
             return false;
-        if (ClassifyExpr(value, ctx) != "Rational")
+        if (ClassifyExpr(unwrapped, ctx) != "Rational")
             return false;
-        if (!ContainsPlainDivision(value))
+        if (!ContainsPlainDivision(unwrapped))
             return false;
 
         var where = source is null ? "here" : $"here by {source}";
@@ -2453,7 +3003,7 @@ public static class NumericNarrowingAnalyzer
             $"this division produces a Rational, but a value of type '{requiredType.Format()}' is " +
             $"required {where}; `/` never truncates, so the narrowing must be explicit",
             DiagnosticSeverity.Error,
-            value.Location)
+            unwrapped.Location)
         {
             Help = ctx.Surface switch
             {
@@ -2469,17 +3019,14 @@ public static class NumericNarrowingAnalyzer
 
     private const string ForallHelp = ExecutableHelp;
 
-    private static string? ClassifyExpr(AstNode node, Context ctx) =>
-        HirReader.After.BoundBuiltInBase(node, ctx.ScopeAt(node),
-            ctx.TypesAt(node), ctx.BoundTypesAt(node), ctx.Analysis!, ctx.BindersAt(node));
+    private static string? ClassifyExpr(BoundExpr node, Context ctx) => TableBase(node, ctx);
 
-    private static bool ContainsPlainDivision(AstNode node) => node switch
+    private static bool ContainsPlainDivision(BoundExpr node) => UnwrapExpr(node) switch
     {
-        BinaryExpr { Operator: "/" } => true,
-        BinaryExpr { Operator: "+" or "-" or "*" } bin =>
+        BoundBinary { Operator: "/" } => true,
+        BoundBinary { Operator: "+" or "-" or "*" } bin =>
             ContainsPlainDivision(bin.Left) || ContainsPlainDivision(bin.Right),
-        UnaryExpr { Operator: "-" } neg => ContainsPlainDivision(neg.Operand),
+        BoundUnary { Operator: "-" } neg => ContainsPlainDivision(neg.Operand),
         _ => false,
     };
-
 }

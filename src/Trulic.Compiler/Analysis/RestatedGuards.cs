@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -21,6 +22,24 @@ internal static class RestatedGuards
                     break;
                 case IndexedFieldAssignment { Segments.Count: > 0 } indexed:
                     rebuilt.Add(indexed.Segments[0].FieldName);
+                    break;
+            }
+        }
+        return rebuilt;
+    }
+
+    public static HashSet<string> RebuiltFields(IEnumerable<BoundExpr> assignments)
+    {
+        var rebuilt = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var assignment in assignments)
+        {
+            switch (HirBinder.Unwrap(assignment))
+            {
+                case BoundFieldInit { Path.Length: > 1 } nested:
+                    rebuilt.Add(nested.Path[0]);
+                    break;
+                case BoundIndexedFieldUpdate { Segments.Length: > 0 } indexed:
+                    rebuilt.Add(indexed.Segments[0].Field);
                     break;
             }
         }
@@ -133,6 +152,18 @@ internal static class RestatedGuards
     }
 
     public static bool Restates(
+        AstNode check, IReadOnlyDictionary<string, BoundExpr> bindings,
+        IReadOnlyDictionary<string, List<AstNode>> holding, IReadOnlyCollection<string>? unbound,
+        Func<AstNode, AstNode, bool> sameName) =>
+        holding.Count > 0 && Restates(check, ToSyntaxBindings(bindings), holding, unbound, sameName);
+
+    public static bool Restates(
+        BoundExpr check, IReadOnlyDictionary<string, BoundExpr> bindings,
+        IReadOnlyDictionary<string, List<AstNode>> holding, IReadOnlyCollection<string>? unbound,
+        Func<AstNode, AstNode, bool> sameName) =>
+        holding.Count > 0 && Restates(ToSyntax(check), ToSyntaxBindings(bindings), holding, unbound, sameName);
+
+    public static bool Restates(
         AstNode check, IReadOnlyDictionary<string, AstNode> bindings, HashSet<string> holding,
         IReadOnlyCollection<string>? unbound = null)
     {
@@ -142,11 +173,64 @@ internal static class RestatedGuards
         return bound is not null && holding.Contains(TrulicExpressionFormatter.Format(bound));
     }
 
+    public static bool Restates(
+        AstNode check, IReadOnlyDictionary<string, BoundExpr> bindings, HashSet<string> holding,
+        IReadOnlyCollection<string>? unbound = null) =>
+        holding.Count > 0 && Restates(check, ToSyntaxBindings(bindings), holding, unbound);
+
+    public static bool Restates(
+        BoundExpr check, IReadOnlyDictionary<string, BoundExpr> bindings, HashSet<string> holding,
+        IReadOnlyCollection<string>? unbound = null) =>
+        holding.Count > 0 && Restates(ToSyntax(check), ToSyntaxBindings(bindings), holding, unbound);
+
     public static string? Spelled(
         AstNode check, IReadOnlyDictionary<string, AstNode> bindings, IReadOnlyCollection<string>? unbound = null) =>
         Bind(check, bindings, shadowed: new HashSet<string>(StringComparer.Ordinal), unbound) is { } bound
             ? TrulicExpressionFormatter.Format(bound)
             : null;
+
+    public static string? Spelled(
+        AstNode check, IReadOnlyDictionary<string, BoundExpr> bindings, IReadOnlyCollection<string>? unbound = null) =>
+        Spelled(check, ToSyntaxBindings(bindings), unbound);
+
+    public static string? Spelled(
+        BoundExpr check, IReadOnlyDictionary<string, BoundExpr> bindings, IReadOnlyCollection<string>? unbound = null) =>
+        Spelled(ToSyntax(check), ToSyntaxBindings(bindings), unbound);
+
+    private static Dictionary<string, AstNode> ToSyntaxBindings(IReadOnlyDictionary<string, BoundExpr> bindings)
+    {
+        var result = new Dictionary<string, AstNode>(bindings.Count, StringComparer.Ordinal);
+        foreach (var pair in bindings)
+            result[pair.Key] = ToSyntax(pair.Value);
+        return result;
+    }
+
+    private static AstNode ToSyntax(BoundExpr expr)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (!unwrapped.Synthesized)
+            return unwrapped.Syntax;
+        return unwrapped switch
+        {
+            BoundFieldReference { WrittenWithSelf: true, SelfObject: { } self } field =>
+                new MemberAccessExpr(ToSyntax(self), field.Name, field.Location),
+            BoundFieldReference { WrittenWithSelf: true } field =>
+                new QualifiedIdentifierExpr(["self", field.Name], field.Location),
+            BoundReference reference => new IdentifierExpr(reference.Name, reference.Location),
+            BoundPath path => new QualifiedIdentifierExpr(path.Parts, path.Location),
+            BoundMemberAccess member => new MemberAccessExpr(ToSyntax(member.Object), member.Member, member.Location),
+            BoundLiteral literal => new LiteralExpr(literal.Kind, literal.Value, literal.Location),
+            BoundBinary binary => new BinaryExpr(ToSyntax(binary.Left), binary.Operator, ToSyntax(binary.Right), binary.Location),
+            BoundUnary unary => new UnaryExpr(unary.Operator, ToSyntax(unary.Operand), unary.Location),
+            BoundCall call => new CallExpr(ToSyntax(call.Callee), [.. call.Arguments.Select(ToSyntax)], call.Location),
+            BoundLambda lambda => new LambdaExpr(lambda.Parameter, ToSyntax(lambda.Body), lambda.Location),
+            BoundIndex index => new IndexExpr(ToSyntax(index.Collection), ToSyntax(index.Index), index.Location),
+            BoundSome some => new SomeExpr(ToSyntax(some.Value), some.Location),
+            BoundNone none => new NoneExpr(none.Location),
+            BoundList list => new ListExpr([.. list.Elements.Select(ToSyntax)], list.Location),
+            _ => unwrapped.Syntax,
+        };
+    }
 
     private static bool Mentions(AstNode node, string name) => node switch
     {

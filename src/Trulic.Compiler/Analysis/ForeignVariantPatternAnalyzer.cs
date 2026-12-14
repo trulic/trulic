@@ -1,21 +1,27 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class ForeignVariantPatternAnalyzer
 {
+    private static readonly Dictionary<string, string> EmptyScope = new(0, StringComparer.Ordinal);
+
+    private static readonly HashSet<string> EmptyBinders = new(StringComparer.Ordinal);
+
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
         Analyze(module, symbols, [module]);
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
-        => Analyze(module, symbols, allModules, ModuleAnalysis.Build(module, allModules));
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules) =>
+        Analyze(module, symbols, allModules, ModuleAnalysis.Build(module, allModules));
 
     internal static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
@@ -26,109 +32,145 @@ public static class ForeignVariantPatternAnalyzer
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
 
+        return Analyze(HirBinder.BindOver(module, analysis), symbols);
+    }
+
+    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir, SymbolTable symbols)
+    {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
+
+        var analysis = hir.Analysis;
         var diagnostics = new List<Diagnostic>();
         var injectionScope = analysis.VariantInjectionScope();
-        CheckTransitionPatterns(module, symbols, analysis, injectionScope, diagnostics);
-        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
-        if (roots.Count == 0)
-            return diagnostics;
+        CheckTransitionPatterns(hir, symbols, analysis, injectionScope, diagnostics);
 
         var moduleLookup = analysis.ModuleLookup;
-        var functions = RejectionSites.IndexModuleFunctions(module);
-        var conversions = TemporalRejectionSites.Collect(module, analysis);
-        foreach (var root in roots)
-            foreach (var site in HirReader.After.Collect(root, analysis, IsPatternSite))
-                CheckSite(site, analysis, symbols, moduleLookup, module.Name,
-                    injectionScope, functions, conversions, diagnostics);
+        var functions = RejectionSites.IndexModuleFunctions(hir.Syntax);
+        var temporal = TemporalRejectionSites.Collect(analysis.Module, analysis);
+        foreach (var root in TransitionAnalyzer.AllHirRoots(hir))
+        {
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
+            {
+                if (node is BoundMatch match)
+                    CheckMatch(
+                        match, hir, analysis, symbols, moduleLookup, hir.Name,
+                        injectionScope, functions, temporal, diagnostics);
+                else if (node is BoundTable table)
+                    CheckTable(
+                        table, hir, analysis, symbols, moduleLookup, hir.Name,
+                        injectionScope, functions, temporal, diagnostics);
+            }
+        }
         return diagnostics;
     }
 
     internal static IReadOnlyDictionary<AstNode, VariantDomain> SubjectUnions(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
-        ModuleAnalysis analysis)
-    {
-        var unions = new Dictionary<AstNode, VariantDomain>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
-        if (roots.Count == 0)
-            return unions;
+        ModuleAnalysis analysis) =>
+        SubjectUnions(HirBinder.BindOver(module, analysis), symbols);
 
+    internal static IReadOnlyDictionary<AstNode, VariantDomain> SubjectUnions(
+        BoundModule hir, SymbolTable symbols)
+    {
+        var analysis = hir.Analysis;
+        var unions = new Dictionary<AstNode, VariantDomain>(RejectionSites.ReferenceComparer<AstNode>.Instance);
         var moduleLookup = analysis.ModuleLookup;
         var injectionScope = analysis.VariantInjectionScope();
-        foreach (var root in roots)
-            foreach (var site in HirReader.After.Collect(root, analysis, IsPatternSite))
+        foreach (var root in TransitionAnalyzer.AllHirRoots(hir))
+        {
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
             {
-                IReadOnlyList<AstNode> subjects = site.Node switch
+                if (node is BoundMatch match)
                 {
-                    MatchExpr match => [match.Subject],
-                    TableExpr table => table.InputVars,
-                    _ => [],
-                };
-                foreach (var subject in subjects)
-                    if (SubjectUnionOf(
-                            subject, site.Scope, site.Types, site.BoundTypes, analysis, symbols,
-                            moduleLookup, module.Name, injectionScope) is { } union)
-                        unions[subject] = union;
+                    var scope = hir.ScopeAt(match);
+                    if (SubjectTypingOf(
+                            match.Subject, scope, analysis, symbols,
+                            moduleLookup, hir.Name, injectionScope).Union is { } union)
+                        unions[match.Subject.Syntax] = union;
+                }
+                else if (node is BoundTable table)
+                {
+                    var scope = hir.ScopeAt(table);
+                    foreach (var input in table.Inputs)
+                        if (SubjectTypingOf(
+                                input, scope, analysis, symbols,
+                                moduleLookup, hir.Name, injectionScope).Union is { } union)
+                            unions[input.Syntax] = union;
+                }
             }
+        }
         return unions;
     }
 
-    private static bool IsPatternSite(AstNode node) => node is MatchExpr or TableExpr;
-
     private static void CheckTransitionPatterns(
-        ModuleDecl module, SymbolTable symbols, ModuleAnalysis analysis,
+        BoundModule hir, SymbolTable symbols, ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope, List<Diagnostic> diagnostics)
     {
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in hir.Declarations)
         {
-            var (name, transitions) = declaration switch
+            BoundTransitions? transitions;
+            if (declaration is BoundRecordDecl record)
             {
-                ShapeDecl shape => (shape.Name, shape.Transitions),
-                EntityDecl entity => (entity.Name, entity.Transitions),
-                UnionDecl union => (union.Name, union.Transitions),
-                _ => (null, null),
-            };
-            if (name is null || transitions is null)
+                if (record.Transitions is null || TransitionAnalyzer.IsRefusedDecoration(record, record.Transitions, hir))
+                    continue;
+                transitions = record.Transitions;
+            }
+            else if (declaration is BoundUnionDecl union)
+            {
+                transitions = union.Transitions;
+            }
+            else
+            {
                 continue;
+            }
+            if (transitions is null)
+                continue;
+
+            var name = declaration.Name;
             var owner = analysis.BindType(TypeRef.Simple(name, declaration.Location));
             var state = owner is null ? null
                 : transitions.TargetField is { } field ? analysis.MemberTypeOf(owner, field)
-                : declaration is UnionDecl ? owner
+                : declaration is BoundUnionDecl ? owner
                 : null;
             var states = state is null ? null : analysis.VariantDomainOf(state, injectionScope);
             var statesText = transitions.TargetField is { } governed
                 ? $"the field '{governed}' of '{name}' the arrow leaves"
                 : $"the state of '{name}' the arrow leaves";
-            void Sources(TransitionArrow arrow)
+
+            void Sources(BoundTransitionArrow arrow)
             {
-                if (arrow.Inherited || states is null || arrow.SourcePatterns is not { } sources)
+                if (arrow.Inherited || states is null || arrow.SourcePatterns.IsEmpty)
                     return;
-                foreach (var source in sources)
-                    if (source is not IdentifierExpr)
+                foreach (var source in arrow.SourcePatterns)
+                    if (source.WrittenName is null)
                         Judge(source, states, statesText, Site.Source);
             }
-            void Judge(AstNode pattern, VariantDomain union, string subjectText, Site site)
+
+            void Judge(BoundPattern pattern, VariantDomain union, string subjectText, Site site)
             {
-                var cased = HirReader.CaseOf(pattern);
-                if (MatchArmSubsumption.VariantName(cased) is not { } variant)
+                var cased = pattern.Case;
+                if (VariantNameOf(cased) is not { } variant)
                     return;
-                if (WrittenOwners.PatternUnionOwner(cased, analysis) is null && !union.Declares(variant))
+                if (cased.UnionOwner is null && !union.Declares(variant))
                     return;
                 var binders = new HashSet<string>(
-                    TransitionPatterns.Binders(pattern).Select(binder => binder.Name), StringComparer.Ordinal);
+                    pattern.Binders.Select(binder => binder.Name), StringComparer.Ordinal);
                 CheckPattern(pattern, union, subjectText, symbols, analysis, injectionScope, site, diagnostics, binders);
             }
+
             foreach (var entry in transitions.Entries)
                 foreach (var arrow in entry.Arrows)
                     Sources(arrow);
             foreach (var group in transitions.Handles)
             {
-                var events = analysis.BindType(group.Union) is { } bound
+                var events = (group.Union.Type ?? analysis.BindType(group.Union.Written)) is { } bound
                     ? analysis.VariantDomainOf(bound, injectionScope)
                     : null;
                 foreach (var fact in group.Facts)
                 {
-                    if (events is not null && fact.HeadPattern is { } head and not IdentifierExpr)
-                        Judge(head, events, $"the facts of '{group.Union.Name}' in '{name}'", Site.Head);
+                    if (events is not null && fact.HeadPattern is { } head && head.WrittenName is null)
+                        Judge(head, events, $"the facts of '{group.Union.Head}' in '{name}'", Site.Head);
                     foreach (var arrow in fact.Arrows)
                         Sources(arrow);
                 }
@@ -136,33 +178,45 @@ public static class ForeignVariantPatternAnalyzer
         }
     }
 
-    private static void CheckSite(
-        BoundSite site,
+    private static void CheckMatch(
+        BoundMatch match,
+        BoundModule hir,
         ModuleAnalysis analysis,
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope,
-        IReadOnlyDictionary<string, FunctionDecl> functions,
+        Dictionary<string, FunctionDecl> functions,
         TemporalRejectionSites.Sites temporal,
         List<Diagnostic> diagnostics)
     {
         var conversions = temporal.ByNode;
-        var node = site.Node;
-        if (node is MatchExpr matchSite
-            && TemporalRejectionSites.InitializerOf(matchSite.Subject, analysis.Facts) is CallExpr call
+        var scope = hir.ScopeAt(match);
+        var binders = scope?.Binders ?? EmptyBinders;
+        IReadOnlyList<BoundMatchArm> arms = match.Arms;
+
+        if (TemporalRejectionSites.InitializerOf(match.Subject.Syntax, analysis.Facts) is CallExpr call
             && temporal.Decisions.TryGetValue(call, out var decision)
             && decision.NarrowedBy is { } constructor)
         {
             var member = decision.Member;
             var kinds = TemporalMembers.RejectionKindsOf(member.Receiver, member.Name);
-            var impossible = matchSite.Arms
-                .Select(arm => (Arm: arm, Kind: MatchArmSubsumption.VariantName(arm.Pattern)))
-                .Where(pair => pair.Kind is { } kind && kinds.Contains(kind)
-                    && (WrittenOwners.PatternUnionOwner(pair.Arm.Pattern, analysis) is null
-                        || analysis.PatternQualifierNames(pair.Arm.Pattern, member.Rejects!, VariantDomains.BuiltInModule)))
-                .ToList();
-            var remaining = matchSite.Arms.Except(impossible.Select(pair => pair.Arm)).ToList();
+            var impossible = new List<(BoundMatchArm Arm, string Kind)>();
+            var remaining = new List<BoundMatchArm>();
+            foreach (var arm in match.Arms)
+            {
+                if (VariantNameOf(arm.Pattern) is { } kind
+                    && kinds.Contains(kind)
+                    && (arm.Pattern.UnionOwner is null
+                        || analysis.PatternQualifierNames(arm.Pattern.Syntax, member.Rejects!, VariantDomains.BuiltInModule)))
+                {
+                    impossible.Add((arm, kind));
+                }
+                else
+                {
+                    remaining.Add(arm);
+                }
+            }
             foreach (var (arm, kind) in impossible)
             {
                 diagnostics.Add(new Diagnostic(
@@ -177,206 +231,253 @@ public static class ForeignVariantPatternAnalyzer
                 });
             }
             var checkable = remaining.Where(arm =>
-                WrittenOwners.PatternOwnerPrefix(arm.Pattern, analysis) is null
-                || analysis.BindPatternQualifier(arm.Pattern) is not null).ToList();
+                WrittenOwners.PatternOwnerPrefix(arm.Pattern.Syntax, analysis) is null
+                || analysis.BindPatternQualifier(arm.Pattern.Syntax) is not null).ToList();
             if (checkable.Count == 0) return;
-            node = matchSite with { Arms = checkable };
+            arms = checkable;
         }
-        switch (node)
-        {
-            case MatchExpr match when analysis.HandlingOf(match) is { } handling:
-            {
-                var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
-                var success = handling.SuccessType(analysis);
-                var successUnion = success is null ? null : analysis.VariantDomainOf(success, injectionScope);
-                foreach (var arm in match.Arms)
-                {
-                    if (HirReader.IsWildcard(arm.Pattern)) continue;
-                    if (HirReader.CaseOf(arm.Pattern) is QualifiedIdentifierExpr read
-                        && analysis.Facts.SymbolOf(read) is not Symbol.Variant
-                        && analysis.CaseMemberReadOf(read.Parts) is { } caseRead)
-                    {
-                        if (caseRead.Lacks is null)
-                            diagnostics.Add(new Diagnostic(
-                                DiagnosticCodes.QualifiedPatternOverNonUnion,
-                                $"Pattern '{string.Join(".", read.Parts)}' is a value, not a kind or a case of the success value "
-                                + $"of the {subjectText}. An arm of the handling form is a kind, a case or literal of the "
-                                + "success value, a name that binds it, or `_`; compare with a value in an `if` instead.",
-                                DiagnosticSeverity.Error,
-                                read.Location));
-                        continue;
-                    }
-                    if (!RejectionSites.IsValueArm(handling, arm.Pattern, analysis))
-                    {
-                        if (RejectionSites.ErrorDomainOfArm(handling, arm.Pattern, moduleLookup) is not { } errors)
-                        {
-                            if (handling.Owners is null)
-                                return;
-                            continue;
-                        }
-                        var before = diagnostics.Count;
-                        CheckPattern(
-                            arm.Pattern, errors, subjectText, symbols, analysis, injectionScope,
-                            Site.MatchArm, diagnostics, site.Binders);
-                        if (diagnostics.Count == before
-                            && MatchArmSubsumption.VariantName(arm.Pattern) is { } kind
-                            && !errors.EffectiveVariants.Any(v => string.Equals(v.Name, kind, StringComparison.Ordinal)))
-                        {
-                            diagnostics.Add(new Diagnostic(
-                                DiagnosticCodes.UnknownVariantPattern,
-                                $"Pattern '{kind}' names a member of '{errors.Name}' that {subjectText} never rejects with; "
-                                + "it rejects with " + string.Join(", ", errors.EffectiveVariants.Select(v => v.Name))
-                                + ". The arm can never match; name one of those or remove it.",
-                                DiagnosticSeverity.Error,
-                                arm.Pattern.Location));
-                        }
-                        continue;
-                    }
-                    if (successUnion is not null)
-                        CheckPattern(
-                            arm.Pattern, successUnion, $"the success value of {subjectText}", symbols, analysis,
-                            injectionScope, Site.MatchArm, diagnostics, site.Binders);
-                    else if (success is not null)
-                    {
-                        if (analysis.ResolveBaseType(success)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
-                            && (name == "Option" || SymbolTable.BuiltInTypeNames.Contains(name)))
-                            CheckQualifiedRejection(arm.Pattern, analysis, diagnostics);
-                        CheckBareName(arm.Pattern, success, match.Subject, Site.MatchArm, analysis, symbols, diagnostics);
-                    }
-                }
-                return;
-            }
-            case MatchExpr match:
-            {
-                var matchSubject = ValuePathSubjectOf(
-                    match.Subject, site, analysis, symbols, functions, conversions, injectionScope);
-                var cause = CallCause.Of(match.Subject, site.Scope, symbols, functions, conversions, analysis);
-                foreach (var arm in match.Arms)
-                    CheckValuePaths(
-                        arm.Pattern, match.Subject, matchSubject, site.Binders, analysis, symbols,
-                        injectionScope, Site.MatchArm, diagnostics, cause);
-                var (union, noVariants) = SubjectTypingOf(
-                    match.Subject, site.Scope, site.Types, site.BoundTypes,
-                    analysis, symbols, moduleLookup, consumingModule, injectionScope);
-                if (union is null)
-                {
-                    CheckUntypedCallback(match, site, diagnostics);
-                    if (noVariants is not null && !MayReject(match.Subject, site, analysis, symbols, functions, conversions))
-                    {
-                        var isOption = analysis.ResolveBaseType(noVariants)?.Base.Identity
-                            is BoundTypeIdentity.BuiltIn { Name: "Option" };
-                        foreach (var arm in match.Arms)
-                        {
-                            if (isOption)
-                                CheckQualifiedRejection(arm.Pattern, analysis, diagnostics, cause);
-                            CheckBareName(
-                                arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, symbols, diagnostics, cause);
-                            CheckSubPattern(
-                                arm.Pattern, noVariants,
-                                $"the payload of match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'",
-                                symbols, analysis, injectionScope, Site.MatchArm, diagnostics, site.Binders,
-                                nested: false, cause);
-                        }
-                    }
-                    return;
-                }
-                var subjectText =
-                    $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
-                foreach (var arm in match.Arms)
-                    CheckPattern(
-                        arm.Pattern, union, subjectText, symbols, analysis, injectionScope,
-                        Site.MatchArm, diagnostics, site.Binders, cause);
-                return;
-            }
 
-            case TableExpr table:
+        if (match.Handled is { } handling)
+        {
+            var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
+            var success = handling.SuccessType(analysis);
+            var successUnion = success is null ? null : analysis.VariantDomainOf(success, injectionScope);
+            foreach (var arm in arms)
             {
-                var columns = table.InputVars
-                    .Select(v => (
-                        Subject: v,
-                        Typing: SubjectTypingOf(
-                            v, site.Scope, site.Types, site.BoundTypes,
-                            analysis, symbols, moduleLookup, consumingModule, injectionScope)))
-                    .ToList();
-                var columnSubjects = table.InputVars
-                    .Select(v => ValuePathSubjectOf(
-                        v, site, analysis, symbols, functions, conversions, injectionScope))
-                    .ToList();
-                foreach (var row in table.Rows)
+                if (arm.Pattern is BoundWildcardPattern) continue;
+                var cased = arm.Pattern.Case;
+                if (cased is BoundVariantPattern { Head: null } or BoundEnumPattern
+                    && cased.WrittenPath is { } readParts
+                    && BoundModule.SymbolOf(cased) is not BoundVariantSymbol
+                    && analysis.CaseMemberReadOf(readParts) is { } caseRead)
                 {
-                    var width = Math.Min(row.Patterns.Count, columns.Count);
-                    for (var col = 0; col < width; col++)
-                        CheckValuePaths(
-                            row.Patterns[col], columns[col].Subject, columnSubjects[col], site.Binders, analysis,
-                            symbols, injectionScope, Site.TableRow, diagnostics);
-                    for (var col = 0; col < width; col++)
-                    {
-                        if (columns[col].Typing.Union is { } union)
-                            CheckPattern(
-                                row.Patterns[col], union,
-                                $"table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
-                                symbols, analysis, injectionScope, Site.TableRow, diagnostics, site.Binders);
-                        else if (columns[col].Typing.NoVariants is { } noVariants)
-                        {
-                            CheckBareName(
-                                row.Patterns[col], noVariants, columns[col].Subject, Site.TableRow, analysis,
-                                symbols, diagnostics);
-                            CheckSubPattern(
-                                row.Patterns[col], noVariants,
-                                $"the payload of table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
-                                symbols, analysis, injectionScope, Site.TableRow, diagnostics, site.Binders,
-                                nested: false);
-                        }
-                    }
+                    if (caseRead.Lacks is null)
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.QualifiedPatternOverNonUnion,
+                            $"Pattern '{string.Join(".", readParts)}' is a value, not a kind or a case of the success value "
+                            + $"of the {subjectText}. An arm of the handling form is a kind, a case or literal of the "
+                            + "success value, a name that binds it, or `_`; compare with a value in an `if` instead.",
+                            DiagnosticSeverity.Error,
+                            cased.Location));
+                    continue;
                 }
-                return;
+                if (!RejectionSites.IsValueArm(handling, arm.Pattern.Syntax, analysis))
+                {
+                    if (RejectionSites.ErrorDomainOfArm(handling, arm.Pattern.Syntax, moduleLookup) is not { } errors)
+                    {
+                        if (handling.Owners is null)
+                            return;
+                        continue;
+                    }
+                    var before = diagnostics.Count;
+                    CheckPattern(
+                        arm.Pattern, errors, subjectText, symbols, analysis, injectionScope,
+                        Site.MatchArm, diagnostics, binders);
+                    if (diagnostics.Count == before
+                        && VariantNameOf(arm.Pattern) is { } kind
+                        && !errors.EffectiveVariants.Any(v => string.Equals(v.Name, kind, StringComparison.Ordinal)))
+                    {
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.UnknownVariantPattern,
+                            $"Pattern '{kind}' names a member of '{errors.Name}' that {subjectText} never rejects with; "
+                            + "it rejects with " + string.Join(", ", errors.EffectiveVariants.Select(v => v.Name))
+                            + ". The arm can never match; name one of those or remove it.",
+                            DiagnosticSeverity.Error,
+                            arm.Pattern.Location));
+                    }
+                    continue;
+                }
+                if (successUnion is not null)
+                    CheckPattern(
+                        arm.Pattern, successUnion, $"the success value of {subjectText}", symbols, analysis,
+                        injectionScope, Site.MatchArm, diagnostics, binders);
+                else if (success is not null)
+                {
+                    if (analysis.ResolveBaseType(success)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+                        && (name == "Option" || SymbolTable.BuiltInTypeNames.Contains(name)))
+                        CheckQualifiedRejection(arm.Pattern, analysis, diagnostics);
+                    CheckBareName(arm.Pattern, success, match.Subject, Site.MatchArm, analysis, symbols, diagnostics);
+                }
+            }
+            return;
+        }
+
+        var scopeNames = scope is not null ? TransitionAnalyzer.ScopeNames(scope) : EmptyScope;
+        var matchSubject = ValuePathSubjectOf(
+            match.Subject, scope, scopeNames, analysis, symbols, functions, conversions, injectionScope);
+        var cause = CallCause.Of(match.Subject, scopeNames, symbols, functions, conversions, analysis);
+        foreach (var arm in arms)
+            CheckValuePaths(
+                arm.Pattern, match.Subject, matchSubject, binders, analysis,
+                injectionScope, Site.MatchArm, diagnostics, cause);
+        var (union, noVariants) = SubjectTypingOf(
+            match.Subject, scope, analysis, symbols, moduleLookup, consumingModule, injectionScope);
+        if (union is null)
+        {
+            CheckUntypedCallback(match, arms, diagnostics);
+            if (noVariants is not null && !MayReject(match.Subject, scope, scopeNames, analysis, symbols, functions, conversions))
+            {
+                var isOption = analysis.ResolveBaseType(noVariants)?.Base.Identity
+                    is BoundTypeIdentity.BuiltIn { Name: "Option" };
+                foreach (var arm in arms)
+                {
+                    if (isOption)
+                        CheckQualifiedRejection(arm.Pattern, analysis, diagnostics, cause);
+                    CheckBareName(
+                        arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, symbols, diagnostics, cause);
+                    CheckSubPattern(
+                        arm.Pattern, noVariants,
+                        $"the payload of match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'",
+                        symbols, analysis, injectionScope, Site.MatchArm, diagnostics, binders,
+                        nested: false, cause);
+                }
+            }
+            return;
+        }
+        var matchSubjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
+        foreach (var arm in arms)
+            CheckPattern(
+                arm.Pattern, union, matchSubjectText, symbols, analysis, injectionScope,
+                Site.MatchArm, diagnostics, binders, cause);
+    }
+
+    private static void CheckTable(
+        BoundTable table,
+        BoundModule hir,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule,
+        VariantDomains.InjectionScope injectionScope,
+        Dictionary<string, FunctionDecl> functions,
+        TemporalRejectionSites.Sites temporal,
+        List<Diagnostic> diagnostics)
+    {
+        var conversions = temporal.ByNode;
+        var scope = hir.ScopeAt(table);
+        var scopeNames = scope is not null ? TransitionAnalyzer.ScopeNames(scope) : EmptyScope;
+        var binders = scope?.Binders ?? EmptyBinders;
+        var columns = table.Inputs
+            .Select(v => (
+                Subject: v,
+                Typing: SubjectTypingOf(
+                    v, scope, analysis, symbols, moduleLookup, consumingModule, injectionScope)))
+            .ToList();
+        var columnSubjects = table.Inputs
+            .Select(v => ValuePathSubjectOf(
+                v, scope, scopeNames, analysis, symbols, functions, conversions, injectionScope))
+            .ToList();
+        foreach (var row in table.Rows)
+        {
+            var width = Math.Min(row.Patterns.Length, columns.Count);
+            for (var col = 0; col < width; col++)
+                CheckValuePaths(
+                    row.Patterns[col], columns[col].Subject, columnSubjects[col], binders, analysis,
+                    injectionScope, Site.TableRow, diagnostics);
+            for (var col = 0; col < width; col++)
+            {
+                if (columns[col].Typing.Union is { } union)
+                    CheckPattern(
+                        row.Patterns[col], union,
+                        $"table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
+                        symbols, analysis, injectionScope, Site.TableRow, diagnostics, binders);
+                else if (columns[col].Typing.NoVariants is { } noVariants)
+                {
+                    CheckBareName(
+                        row.Patterns[col], noVariants, columns[col].Subject, Site.TableRow, analysis,
+                        symbols, diagnostics);
+                    CheckSubPattern(
+                        row.Patterns[col], noVariants,
+                        $"the payload of table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
+                        symbols, analysis, injectionScope, Site.TableRow, diagnostics, binders,
+                        nested: false);
+                }
             }
         }
     }
 
-    private static void CheckQualifiedRejection(
-        AstNode pattern, ModuleAnalysis analysis, List<Diagnostic> diagnostics, CallCause? cause = null)
+    private static string? VariantNameOf(BoundPattern pattern) => pattern switch
     {
-        if (HirReader.CaseOf(pattern) is not QualifiedIdentifierExpr head)
+        BoundAsPattern @as => VariantNameOf(@as.Inner),
+        BoundVariantPattern { Head: { } head } variant => head.WrittenName is { } headName
+            ? headName != "_" && !HirReader.IsValueName(headName) ? variant.Variant : null
+            : head.WrittenPath is { Count: >= 1 } && variant.Variant.Length > 0 ? variant.Variant : null,
+        BoundVariantPattern { Variant.Length: > 0 } variant => variant.Variant,
+        BoundEnumPattern { Member.Length: > 0 } @enum => @enum.Member,
+        BoundTypeCasePattern typeCase => typeCase.CaseType.CaseName,
+        BoundRecordPattern { Head: { Arity: > 0 } head } => head.CaseName,
+        BoundRecordPattern { WrittenTypeName: { Length: > 0 } name } =>
+            name.Substring(name.LastIndexOf('.') + 1),
+        _ => null,
+    };
+
+    private static void CheckQualifiedRejection(
+        BoundPattern pattern, ModuleAnalysis analysis, List<Diagnostic> diagnostics, CallCause? cause = null)
+    {
+        var cased = pattern.Case;
+        if (cased is not (BoundVariantPattern { Head: null } or BoundEnumPattern)
+            || cased.WrittenPath is not { Count: >= 2 } parts)
             return;
 
-        var isRejection = analysis.Facts.SymbolOf(head) switch
+        var isRejection = BoundModule.SymbolOf(cased) switch
         {
-            Symbol.Variant variant => analysis.ResolvedDeclarationOf(variant.Owner)?.Declaration is ErrorDecl,
-            Symbol.Member { Owner: null, ExampleOwner: null } =>
-                analysis.BindPatternQualifier(head) is { } owner
-                && analysis.DeclaresInlineRejection(owner, head.Parts[^1]),
+            BoundVariantSymbol variant => analysis.ResolvedDeclarationOf(variant.Owner)?.Declaration is ErrorDecl,
+            BoundMemberSymbol { Owner: null, ExampleOwner: null } =>
+                analysis.BindPatternQualifier(cased.Syntax) is { } owner
+                && analysis.DeclaresInlineRejection(owner, parts[parts.Count - 1]),
             _ => false,
         };
         if (isRejection)
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ForeignUnionVariantPattern,
-                $"Pattern '{string.Join(".", head.Parts)}' names a rejection that this match does not handle. "
-                + (cause?.For(pattern, analysis) is { } why ? $"The arm can never match. {why}" : "The arm can never match."),
-                DiagnosticSeverity.Error, head.Location));
+                $"Pattern '{string.Join(".", parts)}' names a rejection that this match does not handle. "
+                + (cause?.For(pattern.Syntax, analysis) is { } why ? $"The arm can never match. {why}" : "The arm can never match."),
+                DiagnosticSeverity.Error, cased.Location));
     }
 
     private static DeclaredTypeSubject? ValuePathSubjectOf(
-        AstNode subjectExpr,
-        BoundSite site,
+        BoundExpr subjectExpr,
+        BoundScope? scope,
+        Dictionary<string, string> scopeNames,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, FunctionDecl> functions,
+        Dictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
-        VariantDomains.InjectionScope injectionScope) =>
-        !MayReject(subjectExpr, site, analysis, symbols, functions, conversions)
-        && HirReader.After.Read(
-            subjectExpr, site.Scope, site.Types, site.BoundTypes, analysis) is { } bound
+        VariantDomains.InjectionScope injectionScope)
+    {
+        if (MayReject(subjectExpr, scope, scopeNames, analysis, symbols, functions, conversions))
+            return null;
+        var bound = SubjectBoundTypeOf(subjectExpr, scope, scopeNames, analysis);
+        return bound is not null
             ? DeclaredTypeSubjects.ResolveBound(bound, analysis, injectionScope)
             : null;
+    }
+
+    private static BoundType? SubjectBoundTypeOf(
+        BoundExpr subject,
+        BoundScope? scope,
+        Dictionary<string, string> scopeNames,
+        ModuleAnalysis analysis)
+    {
+        var unwrapped = HirBinder.Unwrap(subject);
+        if (unwrapped.Type is { } known)
+            return known;
+        if (subject.Type is { } slotted)
+            return slotted;
+        if (scope is not null)
+            return HirReader.After.Read(subject.Syntax, scopeNames, scope.Types, scope.BoundTypes, analysis);
+        return null;
+    }
+
+    private readonly record struct ValuePathPosition(
+        BoundNode Node, BoundType? Slot, string? Describes, BoundPattern? Pattern);
 
     private static void CheckValuePaths(
-        AstNode pattern,
-        AstNode subjectExpr,
+        BoundPattern pattern,
+        BoundExpr subjectExpr,
         DeclaredTypeSubject? subject,
         ISet<string> binders,
         ModuleAnalysis analysis,
-        SymbolTable symbols,
         VariantDomains.InjectionScope injectionScope,
         Site where,
         List<Diagnostic> diagnostics,
@@ -384,63 +485,144 @@ public static class ForeignVariantPatternAnalyzer
     {
         if (subject is null)
             return;
-        pattern = HirReader.CaseOf(pattern);
-        var positions = new List<PatternPosition>();
+        pattern = pattern.Case;
+        var positions = new List<ValuePathPosition>();
         if (QualifiedCaseHead(pattern, analysis) is not null)
-            positions.Add(new PatternPosition(pattern, subject.Bound, null));
+            positions.Add(new ValuePathPosition(pattern, subject.Bound, null, pattern));
         Gather(pattern, subject.Bound, null);
 
-        void Gather(AstNode node, BoundType? slot, string? describes)
+        void Gather(BoundPattern root, BoundType? rootSlot, string? rootDescribes)
         {
-            var found = new List<PatternPosition>();
-            PatternPositions.Collect(
-                node, slot, describes, analysis,
-                n => n is QualifiedIdentifierExpr or MemberAccessExpr or BinaryExpr or LiteralExpr or IdentifierExpr
-                    || !ReferenceEquals(n, node) && QualifiedCaseHead(n, analysis) is not null,
-                found);
+            var found = new List<ValuePathPosition>();
+            Collect(root, root, rootSlot, rootDescribes, found);
             foreach (var at in found)
             {
                 positions.Add(at);
-                if (QualifiedCaseHead(at.Node, analysis) is not null)
-                    Gather(at.Node, at.Slot, at.Describes);
+                if (at.Pattern is { } nestedPattern
+                    && ReferenceEquals(at.Node, nestedPattern)
+                    && QualifiedCaseHead(nestedPattern, analysis) is not null)
+                    Gather(nestedPattern, at.Slot, at.Describes);
+            }
+        }
+
+        void Collect(
+            BoundPattern current, BoundPattern root, BoundType? currentSlot, string? currentDescribes,
+            List<ValuePathPosition> found)
+        {
+            switch (current)
+            {
+                case BoundWildcardPattern or BoundBinderPattern or BoundComparisonPattern or BoundEnumPattern:
+                    found.Add(new ValuePathPosition(current, currentSlot, currentDescribes, current));
+                    return;
+
+                case BoundVariantPattern variant:
+                    if (variant.Head is null
+                        || (!ReferenceEquals(current, root) && QualifiedCaseHead(current, analysis) is not null))
+                    {
+                        found.Add(new ValuePathPosition(current, currentSlot, currentDescribes, current));
+                        return;
+                    }
+                    foreach (var pos in variant.Positions)
+                        Collect(pos.Pattern, root, pos.Pattern.Slot, pos.Describes, found);
+                    return;
+
+                case BoundRecordPattern record:
+                    if (!ReferenceEquals(current, root) && QualifiedCaseHead(current, analysis) is not null)
+                    {
+                        found.Add(new ValuePathPosition(current, currentSlot, currentDescribes, current));
+                        return;
+                    }
+                    foreach (var pos in record.Positions)
+                        Collect(pos.Pattern, root, pos.Pattern.Slot, pos.Describes, found);
+                    return;
+
+                case BoundLiteralPattern lit:
+                {
+                    var unwrapped = HirBinder.Unwrap(lit.Value);
+                    if (unwrapped is BoundLiteral)
+                        found.Add(new ValuePathPosition(unwrapped, currentSlot, currentDescribes, current));
+                    else if (unwrapped is BoundUnary { Operator: "-" or "+", Operand: var op }
+                             && HirBinder.Unwrap(op) is BoundLiteral innerLit)
+                        found.Add(new ValuePathPosition(innerLit, currentSlot, currentDescribes, current));
+                    return;
+                }
+
+                case BoundValuePattern val:
+                {
+                    var unwrapped = HirBinder.Unwrap(val.Value);
+                    if (unwrapped is BoundPath or BoundMemberAccess or BoundFieldReference { SelfObject: not null }
+                        or BoundBinary or BoundLiteral or BoundReference { WrittenName: not null })
+                        found.Add(new ValuePathPosition(unwrapped, currentSlot, currentDescribes, current));
+                    else if (unwrapped is BoundUnary { Operator: "-" or "+", Operand: var op }
+                             && HirBinder.Unwrap(op) is BoundLiteral innerLit)
+                        found.Add(new ValuePathPosition(innerLit, currentSlot, currentDescribes, current));
+                    return;
+                }
+
+                case BoundAsPattern @as:
+                    Collect(@as.Inner, root, @as.Inner.Slot ?? currentSlot, currentDescribes, found);
+                    return;
+
+                case BoundSomePattern some:
+                    foreach (var pos in some.Positions)
+                        Collect(pos.Pattern, root, pos.Pattern.Slot, pos.Describes, found);
+                    return;
             }
         }
 
         foreach (var at in positions)
         {
+            var atTopLevel = ReferenceEquals(at.Node.Syntax, pattern.Syntax);
             var slot = new Slot(
                 at.Node,
-                ReferenceEquals(at.Node, pattern) ? subject
+                atTopLevel ? subject
                 : at.Slot is { } held ? DeclaredTypeSubjects.ResolveBound(held, analysis, injectionScope)
                 : null,
                 at.Describes);
-            if (slot.Node is QualifiedIdentifierExpr ambiguous
-                && !binders.Contains(ambiguous.Parts[0])
-                && analysis.HasTwoExampleRoots(ambiguous.Parts))
-                continue;
-            if (slot.Node is QualifiedIdentifierExpr holder
-                && analysis.EnumReadThroughAHolder(holder.Parts, at.Slot ?? analysis.Facts.PatternSlotOf(holder)) is not null)
-                continue;
-            if (slot.Node is LiteralExpr literal)
+
+            if (slot.Node is BoundLiteral literal)
             {
-                ReportLiteralOverAggregate(literal, slot, pattern, subjectExpr, where, diagnostics);
+                ReportLiteralOverAggregate(literal, slot, atTopLevel, subjectExpr, where, diagnostics);
                 continue;
             }
-            if (slot.Node is QualifiedIdentifierExpr reads
-                && analysis.Facts.SymbolOf(reads) is not Binding.Symbol.Variant
-                && analysis.CaseMemberReadOf(reads.Parts) is { Lacks: not null })
-                continue;
-            var (text, isValue) = slot.Node switch
+
+            if (slot.Node.WrittenPath is { Count: >= 1 } dottedParts)
             {
-                QualifiedIdentifierExpr qualified => (
-                    string.Join(".", qualified.Parts),
-                    IsValuePath(qualified, binders, analysis, injectionScope)),
-                MemberAccessExpr member when MemberPathText(member, binders) is { } memberText => (memberText, true),
-                CallExpr or ConstructExpr => (QualifiedCaseHead(slot.Node, analysis), false),
-                _ => ((string?)null, false),
-            };
+                if (!binders.Contains(dottedParts[0]) && analysis.HasTwoExampleRoots(dottedParts))
+                    continue;
+                if (analysis.EnumReadThroughAHolder(dottedParts, at.Slot ?? analysis.Facts.PatternSlotOf(slot.Node.Syntax)) is not null)
+                    continue;
+                if (BoundModule.SymbolOf(slot.Node) is not BoundVariantSymbol
+                    && analysis.CaseMemberReadOf(dottedParts) is { Lacks: not null })
+                    continue;
+            }
+
+            string? text;
+            bool isValue;
+            if (slot.Node.WrittenPath is { } qualifiedParts)
+            {
+                text = string.Join(".", qualifiedParts);
+                isValue = IsValuePath(slot.Node, qualifiedParts, binders, analysis, injectionScope);
+            }
+            else if (slot.Node is BoundMemberAccess or BoundFieldReference { SelfObject: not null }
+                     && MemberPathText((BoundExpr)slot.Node, binders) is { } memberText)
+            {
+                text = memberText;
+                isValue = true;
+            }
+            else if (at.Pattern is { } casePattern && ReferenceEquals(at.Node, casePattern)
+                     && (casePattern is BoundVariantPattern { Head: not null } or BoundRecordPattern))
+            {
+                text = QualifiedCaseHead(casePattern, analysis);
+                isValue = false;
+            }
+            else
+            {
+                text = null;
+                isValue = false;
+            }
+
             if (text is null) continue;
-            var atTopLevel = ReferenceEquals(slot.Node, pattern);
             var position = atTopLevel
                 ? $"the {SubjectNounOf(where)} "
                   + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
@@ -472,7 +654,7 @@ public static class ForeignVariantPatternAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.QualifiedPatternOverNonUnion,
                 $"Pattern '{text}' is not a variant of {position}, {subjectType} has no variants. "
-                + (cause?.For(slot.Node, analysis) is { } why
+                + (cause?.For(slot.Node.Syntax, analysis) is { } why
                     ? why
                     : $"A pattern over {over} is {remedy}; compare with a value in an `if` instead."),
                 DiagnosticSeverity.Error,
@@ -481,10 +663,10 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static void ReportLiteralOverAggregate(
-        LiteralExpr literal,
+        BoundLiteral literal,
         Slot slot,
-        AstNode pattern,
-        AstNode subjectExpr,
+        bool atTopLevel,
+        BoundExpr subjectExpr,
         Site where,
         List<Diagnostic> diagnostics)
     {
@@ -492,7 +674,6 @@ public static class ForeignVariantPatternAnalyzer
             return;
         // A declaration that takes a built-in name is already TRULIC2003.
         if (SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true).Contains(type, StringComparer.Ordinal)) return;
-        var atTopLevel = ReferenceEquals(slot.Node, pattern);
         if (RemedyFor(type, typed.Terminal, atTopLevel) is not { } remedy) return;
         var position = atTopLevel
             ? $"the {SubjectNounOf(where)} "
@@ -503,32 +684,43 @@ public static class ForeignVariantPatternAnalyzer
             : ($"has type '{type}'", $"a value of type '{type}'");
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.LiteralPatternTypeMismatch,
-            $"Pattern '{literal.RawValue}' is {TypeProse.ArticleFor(literal.Kind.ToString()) ?? "a"} {literal.Kind} literal, and {position} {subjectType}, "
+            $"Pattern '{literal.Value}' is {TypeProse.ArticleFor(literal.Kind.ToString()) ?? "a"} {literal.Kind} literal, and {position} {subjectType}, "
             + $"which no literal spells, so the {NounOf(where)} can never match. "
             + $"A pattern over {over} is {remedy}; compare with a value in an `if` instead.",
             DiagnosticSeverity.Error,
             literal.Location));
     }
 
-    private static string? MemberPathText(MemberAccessExpr member, ISet<string> binders) =>
-        member.Object switch
+    private static string? MemberPathText(BoundExpr member, ISet<string> binders) =>
+        HirBinder.Unwrap(member) switch
         {
-            IdentifierExpr root when binders.Contains(root.Name) => $"{root.Name}.{member.MemberName}",
-            MemberAccessExpr inner when MemberPathText(inner, binders) is { } prefix =>
-                $"{prefix}.{member.MemberName}",
+            BoundMemberAccess { Object: var obj, Member: var name } =>
+                MemberRootOrPrefix(obj, binders) is { } prefix ? $"{prefix}.{name}" : null,
+            BoundFieldReference { SelfObject: { } self, Name: var name } =>
+                MemberRootOrPrefix(self, binders) is { } prefix ? $"{prefix}.{name}" : null,
+            _ => null,
+        };
+
+    private static string? MemberRootOrPrefix(BoundExpr node, ISet<string> binders) =>
+        HirBinder.Unwrap(node) switch
+        {
+            BoundReference { WrittenName: { } root } when binders.Contains(root) => root,
+            BoundMemberAccess inner => MemberPathText(inner, binders),
+            BoundFieldReference { SelfObject: not null } inner => MemberPathText(inner, binders),
             _ => null,
         };
 
     private static bool IsValuePath(
-        QualifiedIdentifierExpr path,
+        BoundNode node,
+        IReadOnlyList<string> parts,
         ISet<string> binders,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope) =>
-        path.Parts.Count >= 2
-        && (analysis.ExampleRoot(path.Parts) is not null
-            || analysis.Facts.SymbolOf(path) is not Binding.Symbol.Variant && analysis.CaseMemberReadOf(path.Parts) is not null
-            || binders.Contains(path.Parts[0])
-            && (analysis.BindPatternQualifier(path) is not { } qualifier
+        parts.Count >= 2
+        && (analysis.ExampleRoot(parts) is not null
+            || BoundModule.SymbolOf(node) is not BoundVariantSymbol && analysis.CaseMemberReadOf(parts) is not null
+            || binders.Contains(parts[0])
+            && (analysis.BindPatternQualifier(node.Syntax) is not { } qualifier
                 || analysis.VariantDomainOf(qualifier, injectionScope) is null));
 
     private static string? RemedyFor(string typeName, TerminalKind kind, bool atTopLevel)
@@ -560,19 +752,24 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static void CheckUntypedCallback(
-        MatchExpr match,
-        BoundSite site,
+        BoundMatch match,
+        IReadOnlyList<BoundMatchArm> arms,
         List<Diagnostic> diagnostics)
     {
-        if (match.Subject is not IdentifierExpr subject) return;
-        if (!site.UntypedCallbacks.Contains(subject.Name)) return;
+        if (HirBinder.Unwrap(match.Subject) is not BoundBinderReference
+            {
+                WrittenName: { } subjectName,
+                Type: null,
+                Symbol: BoundLambdaParameterSymbol,
+            })
+            return;
 
-        foreach (var arm in match.Arms)
+        foreach (var arm in arms)
         {
             if (BareVariantName(arm.Pattern) is not { } variant) continue;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.VariantPatternOverUntypedCallback,
-                $"Match arm names variant '{variant}', but '{subject.Name}' is a callback parameter "
+                $"Match arm names variant '{variant}', but '{subjectName}' is a callback parameter "
                 + "with no Trulic type: nothing types the receiver of its call, so the arm answers "
                 + "to no union.",
                 DiagnosticSeverity.Error,
@@ -580,14 +777,15 @@ public static class ForeignVariantPatternAnalyzer
         }
     }
 
-    private static string? BareVariantName(AstNode pattern) => HirReader.CaseOf(pattern) switch
+    private static string? BareVariantName(BoundPattern pattern) => pattern.Case switch
     {
-        IdentifierExpr id when !HirReader.IsValueName(id.Name) => id.Name,
-        CallExpr { Target: IdentifierExpr head } when !HirReader.IsValueName(head.Name) => head.Name,
+        BoundVariantPattern { Head: null, WrittenName: { } name } when !HirReader.IsValueName(name) => name,
+        BoundEnumPattern { WrittenName: { } name } when !HirReader.IsValueName(name) => name,
+        BoundVariantPattern { Head.WrittenName: { } name } when !HirReader.IsValueName(name) => name,
         _ => null,
     };
 
-    private readonly record struct Slot(AstNode Node, DeclaredTypeSubject? Subject, string? Describes);
+    private readonly record struct Slot(BoundNode Node, DeclaredTypeSubject? Subject, string? Describes);
 
     private enum Site
     {
@@ -613,33 +811,17 @@ public static class ForeignVariantPatternAnalyzer
         _ => "fact",
     };
 
-    private static VariantDomain? SubjectUnionOf(
-        AstNode subject,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        IReadOnlyDictionary<string, BoundType> boundTypes,
-        ModuleAnalysis analysis,
-        SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        string consumingModule,
-        VariantDomains.InjectionScope injectionScope) =>
-        SubjectTypingOf(
-            subject, scope, types, boundTypes, analysis, symbols, moduleLookup, consumingModule,
-            injectionScope).Union;
-
     private static (VariantDomain? Union, BoundType? NoVariants) SubjectTypingOf(
-        AstNode subject,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        IReadOnlyDictionary<string, BoundType> boundTypes,
+        BoundExpr subject,
+        BoundScope? scope,
         ModuleAnalysis analysis,
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope)
     {
-        var bound = HirReader.After.Read(
-            subject, scope, types, boundTypes, analysis);
+        var scopeNames = scope is not null ? TransitionAnalyzer.ScopeNames(scope) : EmptyScope;
+        var bound = SubjectBoundTypeOf(subject, scope, scopeNames, analysis);
         if (bound is not null)
         {
             var domain = analysis.VariantDomainOf(bound, injectionScope);
@@ -656,10 +838,10 @@ public static class ForeignVariantPatternAnalyzer
             };
             return (null, declaresNoVariants ? bound : null);
         }
-        if (HirReader.OwnsBoundResult(subject, scope))
+        if (HirReader.OwnsBoundResult(subject.Syntax, scopeNames))
             return (null, null);
 
-        var declared = HirReader.After.TypeNameOf(subject, scope, analysis);
+        var declared = HirReader.After.TypeNameOf(subject.Syntax, scopeNames, analysis);
         return declared is null
             ? (null, null)
             : (VariantDomains.DomainThroughAliases(
@@ -673,23 +855,28 @@ public static class ForeignVariantPatternAnalyzer
         && (call.Target is MemberAccessExpr
             || call.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } path && scope.ContainsKey(path.Parts[0]));
 
-    internal static bool MayReject(
-        AstNode subject,
-        BoundSite site,
+    private static bool IsMemberCall(BoundExpr subject, Dictionary<string, string> scope, ModuleAnalysis analysis) =>
+        IsMemberCall(subject.Syntax, scope, analysis);
+
+    private static bool MayReject(
+        BoundExpr subject,
+        BoundScope? scope,
+        Dictionary<string, string> scopeNames,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, FunctionDecl> functions,
+        Dictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
-        if (subject is not (CallExpr or ItExpr))
+        var unwrapped = HirBinder.Unwrap(subject);
+        if (unwrapped is not (BoundCall or BoundIt))
             return false;
-        if (subject is CallExpr call && IsMemberCall(call, site.Scope, analysis))
-            return conversions.ContainsKey(call);
-        var (qualifier, name) = CalleeNameOf(subject, analysis, functions);
+        if (unwrapped is BoundCall boundCall && IsMemberCall(boundCall, scopeNames, analysis))
+            return boundCall.Syntax is CallExpr call && conversions.ContainsKey(call);
+        var (qualifier, name) = CalleeNameOf(unwrapped, analysis, functions);
         return name is null
             || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
             || ExternContracts.GetEffectiveRejects(callee) is not null
-               && !(HirReader.After.Read(subject, site.Scope, site.Types, site.BoundTypes, analysis) is { } read
+               && !(SubjectBoundTypeOf(subject, scope, scopeNames, analysis) is { } read
                     && analysis.ResolveBaseType(read)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Result" });
     }
 
@@ -801,27 +988,28 @@ public static class ForeignVariantPatternAnalyzer
     private sealed record CallCause(string Text, IReadOnlyList<VariantDomain> Owners)
     {
         public static CallCause? Of(
-            AstNode subject,
-            IReadOnlyDictionary<string, string> scope,
+            BoundExpr subject,
+            Dictionary<string, string> scope,
             SymbolTable symbols,
-            IReadOnlyDictionary<string, FunctionDecl> functions,
+            Dictionary<string, FunctionDecl> functions,
             IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
             ModuleAnalysis analysis)
         {
-            if (subject is IdentifierExpr subjectId
-                && LetRejectionOriginOf(subject, scope, symbols, functions, conversions, analysis) is { } origin)
+            var unwrapped = HirBinder.Unwrap(subject);
+            if (unwrapped is BoundReference { WrittenName: { } subjectName }
+                && LetRejectionOriginOf(unwrapped.Syntax, scope, symbols, functions, conversions, analysis) is { } origin)
             {
                 var propagated =
                     $"The rejection of {origin.CalleeDescription} already propagated at `let {origin.Binding.Name}` "
-                    + $"(line {origin.Binding.Location.Line}), so '{subjectId.Name}' holds only the success value";
+                    + $"(line {origin.Binding.Location.Line}), so '{subjectName}' holds only the success value";
                 var guidance = origin.NoHandlingReason is { } noHandling
                     ? ". " + char.ToUpperInvariant(noHandling[0]) + noHandling[1..] + "; remove the arm."
                     : $"; match `{TransitionAnalyzer.DescribeSubject(origin.Call)}` directly to handle it.";
                 return new CallCause(propagated + guidance, origin.Owners);
             }
-            if (subject is not (CallExpr or ItExpr) || IsMemberCall(subject, scope, analysis))
+            if (unwrapped is not (BoundCall or BoundIt) || IsMemberCall(unwrapped, scope, analysis))
                 return null;
-            var (qualifier, name) = CalleeNameOf(subject, analysis, functions);
+            var (qualifier, name) = CalleeNameOf(unwrapped, analysis, functions);
             if (name is null
                 || RejectionSites.ResolveCallee(qualifier, name, symbols, functions, out var declaring) is not { } callee
                 || declaring is null || analysis.DomainsOfModule(declaring) is not { } calleeScope
@@ -837,6 +1025,10 @@ public static class ForeignVariantPatternAnalyzer
         public string? For(AstNode pattern, ModuleAnalysis analysis) =>
             PatternNamesOwner(pattern, Owners, analysis) ? Text : null;
     }
+
+    private static (string? Qualifier, string? Name) CalleeNameOf(
+        BoundExpr subject, ModuleAnalysis analysis, Dictionary<string, FunctionDecl> functions) =>
+        CalleeNameOf(subject.Syntax, analysis, functions);
 
     private static (string? Qualifier, string? Name) CalleeNameOf(
         AstNode subject, ModuleAnalysis analysis, IReadOnlyDictionary<string, FunctionDecl> functions)
@@ -857,25 +1049,25 @@ public static class ForeignVariantPatternAnalyzer
         };
     }
 
-    private static string? QualifiedCaseHead(AstNode node, ModuleAnalysis analysis) => node switch
+    private static string? QualifiedCaseHead(BoundPattern pattern, ModuleAnalysis analysis) => pattern switch
     {
-        CallExpr { Target: QualifiedIdentifierExpr target }
-            when analysis.Facts.SymbolOf(target) is Symbol.Variant => string.Join(".", target.Parts),
-        ConstructExpr { Bare: false } construct
-            when construct.Type.Name.LastIndexOf('.') is var dot and > 0
-                 && analysis.ConstructType(construct.Type) is null
-                 && analysis.ConstructType(new TypeRef(construct.Type.Name[..dot], [], construct.Type.Location))
-                     is { } owner
+        BoundVariantPattern { Head: { WrittenPath: { } parts } head }
+            when BoundModule.SymbolOf(HirBinder.Unwrap(head)) is BoundVariantSymbol =>
+            string.Join(".", parts),
+        BoundRecordPattern { Head: { } head }
+            when head.Head.LastIndexOf('.') is var dot and > 0
+                 && analysis.ConstructType(head.Written) is null
+                 && analysis.ConstructType(new TypeRef(head.Head[..dot], [], head.Location)) is { } owner
                  && analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is { } domain
-                 && domain.Declares(construct.Type.Name[(dot + 1)..]) =>
-            construct.Type.Name,
+                 && domain.Declares(head.Head[(dot + 1)..]) =>
+            head.Head,
         _ => null,
     };
 
-    private static bool BraceCaseHead(ConstructExpr construct, ModuleAnalysis analysis, SymbolTable symbols) =>
-        !construct.Bare && construct.Type.Name.Length > 0 && !construct.Type.Name.Contains('.')
-        && analysis.ConstructType(construct.Type) is null
-        && UnionsDeclaring(construct.Type.Name, symbols).Count > 0;
+    private static bool BraceCaseHead(BoundRecordPattern record, ModuleAnalysis analysis, SymbolTable symbols) =>
+        record.Head is { } head && head.Head.Length > 0 && head.Head.IndexOf('.') < 0
+        && analysis.ConstructType(head.Written) is null
+        && UnionsDeclaring(head.Head, symbols).Count > 0;
 
     private static SortedSet<string> UnionsDeclaring(string member, SymbolTable symbols)
     {
@@ -887,9 +1079,9 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static void CheckBareName(
-        AstNode pattern,
+        BoundPattern pattern,
         BoundType subjectType,
-        AstNode subject,
+        BoundExpr subject,
         Site site,
         ModuleAnalysis analysis,
         SymbolTable symbols,
@@ -903,7 +1095,7 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static void CheckBareName(
-        AstNode pattern,
+        BoundPattern pattern,
         BoundType subjectType,
         string subjectNoun,
         string described,
@@ -913,12 +1105,12 @@ public static class ForeignVariantPatternAnalyzer
         List<Diagnostic> diagnostics,
         CallCause? cause = null)
     {
-        var matched = HirReader.CaseOf(pattern);
+        var matched = pattern.Case;
         var siteNoun = NounOf(site);
         var subjectText = $"{described} {MapEntry.TypeClause(subjectType, '\'')}";
 
         // `Some(…)` and `None` are the cases of an Option, and of nothing else.
-        if (matched is SomeExpr or NoneExpr)
+        if (matched is BoundSomePattern or BoundNonePattern)
         {
             if (analysis.ResolveBaseType(subjectType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" })
                 return;
@@ -932,15 +1124,16 @@ public static class ForeignVariantPatternAnalyzer
             return;
         }
 
-        var head = matched switch
+        (string Name, SourceLocation Location)? head = matched switch
         {
-            CallExpr { Target: IdentifierExpr target } => target,
-            ConstructExpr construct when BraceCaseHead(construct, analysis, symbols) =>
-                new IdentifierExpr(construct.Type.Name, construct.Type.Location),
-            _ => matched,
+            BoundVariantPattern { Head: { WrittenName: { } targetName } target } => (targetName, target.Location),
+            BoundRecordPattern brace when BraceCaseHead(brace, analysis, symbols) => (brace.Head!.Head, brace.Head.Location),
+            BoundVariantPattern { Head: null, WrittenName: { } bareName } => (bareName, matched.Location),
+            BoundEnumPattern { WrittenName: { } enumName } => (enumName, matched.Location),
+            _ => null,
         };
-        if (head is not IdentifierExpr { Name: not "_" } name
-            || HirReader.IsValueName(name.Name))
+        if (head is not { Name: { Length: > 0 } and not "_" } named
+            || HirReader.IsValueName(named.Name))
             return;
         var baseName = analysis.ResolveBaseType(subjectType)?.Base.Identity switch
         {
@@ -948,60 +1141,60 @@ public static class ForeignVariantPatternAnalyzer
             BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
             _ => null,
         };
-        var owners = UnionsDeclaring(name.Name, symbols);
+        var owners = UnionsDeclaring(named.Name, symbols);
         if (owners.Count == 0 && cause is not null)
             foreach (var owner in cause.Owners)
-                if (owner.Declares(name.Name))
+                if (owner.Declares(named.Name))
                     owners.Add(owner.Name);
-        if (owners.Count == 0 && matched is CallExpr
-            && (analysis.FunctionsByName.ContainsKey(name.Name)
-                || SymbolTable.IsBuiltInTypeName(name.Name)))
+        if (owners.Count == 0 && matched is BoundVariantPattern { Head: not null }
+            && (analysis.FunctionsByName.ContainsKey(named.Name)
+                || SymbolTable.IsBuiltInTypeName(named.Name)))
             return;
-        var binding = char.ToLowerInvariant(name.Name[0]) + name.Name[1..];
-        if (string.Equals(name.Name, subjectType.Name.Head, StringComparison.Ordinal)
-            || string.Equals(name.Name, baseName, StringComparison.Ordinal))
+        var binding = char.ToLowerInvariant(named.Name[0]) + named.Name[1..];
+        if (string.Equals(named.Name, subjectType.Name.Head, StringComparison.Ordinal)
+            || string.Equals(named.Name, baseName, StringComparison.Ordinal))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnknownVariantPattern,
-                $"Pattern '{name.Name}' names the type of the {subjectNoun}, not a case: {subjectText}. "
+                $"Pattern '{named.Name}' names the type of the {subjectNoun}, not a case: {subjectText}. "
                 + $"Write `_` to match every value, or a lowercase name such as `{binding}` to bind it.",
                 DiagnosticSeverity.Error,
-                name.Location));
+                named.Location));
             return;
         }
 
-        if (owners.Count == 0 && symbols.ResolveType(name.Name, includeErrorTypes: true) is not null)
+        if (owners.Count == 0 && symbols.ResolveType(named.Name, includeErrorTypes: true) is not null)
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnknownVariantPattern,
-                $"Pattern '{name.Name}' names a type, not a case: {subjectText}, which declares no variants. "
+                $"Pattern '{named.Name}' names a type, not a case: {subjectText}, which declares no variants. "
                 + $"A bare type is no pattern, so the {siteNoun} can never match; write `_`, or a lowercase "
                 + $"name such as `{binding}` to bind the value.",
                 DiagnosticSeverity.Error,
-                name.Location));
+                named.Location));
             return;
         }
         diagnostics.Add(owners.Count > 0
             ? new Diagnostic(
                 DiagnosticCodes.ForeignUnionVariantPattern,
-                $"Pattern '{name.Name}' is a variant of {string.Join(" or ", owners.Select(o => $"'{o}'"))}, "
+                $"Pattern '{named.Name}' is a variant of {string.Join(" or ", owners.Select(o => $"'{o}'"))}, "
                 + $"and {subjectText}, which declares no variants. The {siteNoun} can never match"
-                + (cause?.For(matched, analysis) is { } why
+                + (cause?.For(matched.Syntax, analysis) is { } why
                     ? $". {why}"
                     : $"; write `_`, a literal, a comparison, or a lowercase name such as `{binding}` to bind the value."),
                 DiagnosticSeverity.Error,
-                name.Location)
+                named.Location)
             : new Diagnostic(
                 DiagnosticCodes.UnknownVariantPattern,
-                $"Pattern '{name.Name}' names nothing: no union declares '{name.Name}', and {subjectText}, "
+                $"Pattern '{named.Name}' names nothing: no union declares '{named.Name}', and {subjectText}, "
                 + $"which declares no variants. A PascalCase name in a pattern is a case, so the {siteNoun} can "
                 + $"never match; check the spelling, or write a lowercase name such as `{binding}` to bind the value.",
                 DiagnosticSeverity.Error,
-                name.Location));
+                named.Location));
     }
 
     private static void CheckPattern(
-        AstNode pattern,
+        BoundPattern pattern,
         VariantDomain subjectUnion,
         string subjectText,
         SymbolTable symbols,
@@ -1012,20 +1205,20 @@ public static class ForeignVariantPatternAnalyzer
         ISet<string> binders,
         CallCause? cause = null)
     {
-        pattern = HirReader.CaseOf(pattern);
-        var variant = MatchArmSubsumption.VariantName(pattern);
+        pattern = pattern.Case;
+        var variant = VariantNameOf(pattern);
         if (variant is null || variant.Length == 0)
             return;
 
-        if (pattern is QualifiedIdentifierExpr valuePath
-            && IsValuePath(valuePath, binders, analysis, injectionScope))
+        if (pattern.WrittenPath is { } valuePathParts
+            && IsValuePath(pattern, valuePathParts, binders, analysis, injectionScope))
             return;
 
         var verdict = Classify(pattern, variant, subjectUnion, symbols, analysis, injectionScope);
         if (verdict.Kind == VerdictKind.Silent)
         {
-            var namesSubjectUnion = WrittenOwners.PatternUnionOwner(pattern, analysis) is null
-                || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
+            var namesSubjectUnion = pattern.UnionOwner is null
+                || analysis.PatternQualifierNames(pattern.Syntax, subjectUnion.Name, subjectUnion.DeclaringModule);
             if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
                 CheckSubPatterns(
                     pattern, variant, payload, symbols, analysis, injectionScope, site, diagnostics, binders, cause);
@@ -1059,9 +1252,9 @@ public static class ForeignVariantPatternAnalyzer
                 DiagnosticCodes.ForeignUnionVariantPattern,
                 $"Pattern '{variant}' is a variant of {ownerText}, not of '{verdict.SubjectLabel}' — the declared " +
                 $"union of {subjectText}. " +
-                (cause?.For(pattern, analysis) is { } why
+                (cause?.For(pattern.Syntax, analysis) is { } why
                     ? $"The {siteNoun} can never match. {why}"
-                    : subjectUnion.Declares(variant) && analysis.ModuleAliasRemedy(pattern, subjectUnion.Name, variant) is { } alias
+                    : subjectUnion.Declares(variant) && analysis.ModuleAliasRemedy(pattern.Syntax, subjectUnion.Name, variant) is { } alias
                         ? $"The {siteNoun} can never match. {alias}."
                         : $"The {siteNoun} can never match; {fix} or remove it."),
                 DiagnosticSeverity.Error,
@@ -1083,7 +1276,7 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static void CheckSubPatterns(
-        AstNode pattern,
+        BoundPattern pattern,
         string variant,
         IReadOnlyList<FieldDecl> payload,
         SymbolTable symbols,
@@ -1094,9 +1287,9 @@ public static class ForeignVariantPatternAnalyzer
         ISet<string> binders,
         CallCause? cause = null)
     {
-        void Check(AstNode subPattern, FieldDecl? field)
+        void Check(BoundPattern subPattern, FieldDecl? field)
         {
-            if (field is not null && (analysis.Facts.PatternSlotOf(subPattern) ?? analysis.BindType(field.Type)) is { } fieldType)
+            if (field is not null && (subPattern.Slot ?? analysis.BindType(field.Type)) is { } fieldType)
                 CheckSubPattern(
                     subPattern, fieldType, $"payload field '{field.Name}' of '{variant}'",
                     symbols, analysis, injectionScope, site, diagnostics, binders, cause: cause);
@@ -1104,21 +1297,21 @@ public static class ForeignVariantPatternAnalyzer
 
         switch (pattern)
         {
-            case CallExpr call:
-                for (var i = 0; i < call.Arguments.Count && i < payload.Count; i++)
-                    Check(call.Arguments[i], payload[i]);
+            case BoundVariantPattern { Head: not null } call:
+                for (var i = 0; i < call.Payload.Length && i < payload.Count; i++)
+                    Check(call.Payload[i], payload[i]);
                 break;
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.Assignments)
-                    if (assignment.Path.Count == 1)
-                        Check(assignment.Value, payload.FirstOrDefault(f =>
-                            string.Equals(f.Name, assignment.Path[0], StringComparison.Ordinal)));
+            case BoundRecordPattern ctor:
+                foreach (var field in ctor.Fields)
+                    if (field.Path.Length == 1)
+                        Check(field.Pattern, payload.FirstOrDefault(f =>
+                            string.Equals(f.Name, field.Path[0], StringComparison.Ordinal)));
                 break;
         }
     }
 
     private static void CheckSubPattern(
-        AstNode subPattern,
+        BoundPattern subPattern,
         BoundType fieldType,
         string fieldText,
         SymbolTable symbols,
@@ -1130,22 +1323,28 @@ public static class ForeignVariantPatternAnalyzer
         bool nested = true,
         CallCause? cause = null)
     {
-        subPattern = HirReader.CaseOf(subPattern);
+        subPattern = subPattern.Case;
         switch (subPattern)
         {
-            case IdentifierExpr { Name: not "_" } name
-                when nested && !HirReader.IsValueName(name.Name)
+            case BoundVariantPattern { Head: null, WrittenName: { Length: > 0 } and not "_" }
+                or BoundEnumPattern { WrittenName: { Length: > 0 } and not "_" }
+                when nested && !HirReader.IsValueName(subPattern.WrittenName!)
                      && analysis.VariantDomainOf(fieldType, injectionScope) is { } nameUnion:
                 CheckPattern(
-                    name, nameUnion, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders, cause);
+                    subPattern, nameUnion, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders, cause);
                 break;
-            case IdentifierExpr or CallExpr { Target: IdentifierExpr } or SomeExpr or NoneExpr
+
+            case BoundSomePattern or BoundNonePattern
+                or BoundVariantPattern { Head: null, WrittenName: not null }
+                or BoundVariantPattern { Head.WrittenName: not null }
+                or BoundEnumPattern { WrittenName: not null }
                 when nested && analysis.VariantDomainOf(fieldType, injectionScope) is null
-                     && !(subPattern is SomeExpr && IsOption(fieldType, analysis)):
+                     && !(subPattern is BoundSomePattern && IsOption(fieldType, analysis)):
                 CheckBareName(
                     subPattern, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics, cause);
                 break;
-            case SomeExpr some
+
+            case BoundSomePattern some
                 when analysis.ResolveBaseType(fieldType)?.Base is
                 {
                     Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
@@ -1155,30 +1354,35 @@ public static class ForeignVariantPatternAnalyzer
                     some.Value, option.TypeArguments[0], fieldText,
                     symbols, analysis, injectionScope, site, diagnostics, binders, cause: cause);
                 break;
-            case ConstructExpr or CallExpr or QualifiedIdentifierExpr
+
+            case BoundRecordPattern
+                or BoundVariantPattern { Head: not null }
+                or BoundVariantPattern { Head: null, WrittenPath: not null }
+                or BoundEnumPattern { WrittenPath: not null }
                 when analysis.VariantDomainOf(fieldType, injectionScope) is { } union:
                 CheckPattern(
                     subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders, cause);
                 break;
-            case ConstructExpr braceCase
+
+            case BoundRecordPattern braceCase
                 when nested && BraceCaseHead(braceCase, analysis, symbols)
                      && analysis.VariantDomainOf(fieldType, injectionScope) is null:
                 CheckBareName(
                     braceCase, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics, cause);
                 break;
-            case ConstructExpr ctor
+
+            case BoundRecordPattern ctor
                 when DeclaredTypeSubjects.ResolveBound(fieldType, analysis, injectionScope)
-                    is { Terminal: TerminalKind.Aggregate } aggregate:
-                var positions = new List<PatternPosition>();
-                PatternPositions.Collect(
-                    ctor, aggregate.Bound, describes: null, analysis, node => !ReferenceEquals(node, ctor), positions);
-                foreach (var position in positions)
+                    is { Terminal: TerminalKind.Aggregate }:
+                foreach (var position in ctor.Positions)
                 {
-                    if (position.Slot is not { } memberType || position.Describes is not { } describes)
+                    if (position.Pattern.Slot is not { } memberType || position.Describes is not { } describes)
                         continue;
                     var dot = describes.LastIndexOf('.');
+                    if (dot < 0)
+                        continue;
                     CheckSubPattern(
-                        position.Node, memberType, $"field '{describes[(dot + 1)..]}' of '{describes[..dot]}'",
+                        position.Pattern, memberType, $"field '{describes[(dot + 1)..]}' of '{describes[..dot]}'",
                         symbols, analysis, injectionScope, site, diagnostics, binders, cause: cause);
                 }
                 break;
@@ -1243,17 +1447,17 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static Verdict Classify(
-        AstNode pattern,
+        BoundPattern pattern,
         string variant,
         VariantDomain subjectUnion,
         SymbolTable symbols,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope)
     {
-        var qualifier = WrittenOwners.PatternUnionOwner(pattern, analysis);
+        var qualifier = pattern.UnionOwner;
         if (qualifier is not null)
         {
-            var bound = analysis.BindPatternQualifier(pattern);
+            var bound = analysis.BindPatternQualifier(pattern.Syntax);
             var owner = bound is not null ? analysis.VariantDomainOf(bound, injectionScope) : null;
             if (owner is null && bound is not null)
             {

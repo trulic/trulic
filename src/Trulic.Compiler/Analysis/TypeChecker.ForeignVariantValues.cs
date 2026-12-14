@@ -1,133 +1,197 @@
+using System.Collections.Immutable;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
 public sealed partial class TypeChecker
 {
-    private void CheckForeignVariantValues(ModuleDecl module)
+    private static readonly Dictionary<string, string> EmptyScope = new(0, StringComparer.Ordinal);
+
+    private static Dictionary<string, string> ScopeNamesOf(
+        BoundScope? scope, Dictionary<string, string>? fallback = null)
     {
-        var roots = CodeRootEnumerator.Enumerate(module, _activeAnalysis?.BuiltOver).ToList();
-        var hasDeclarationSurface = module.Declarations.Any(d =>
-            (d is ShapeDecl s && (s.Examples.Count > 0 || s.Transitions is not null))
-            || (d is EntityDecl e && (e.Examples.Count > 0 || e.Transitions is not null))
-            || d is UnionDecl { Transitions: not null }
-            || (d is FunctionDecl f && (f.VerifyBlocks.Count > 0 || f.ForallBlocks.Count > 0))
-            || (d is TypeAliasDecl a && a.VerifyBlocks.Count > 0));
-        if (roots.Count == 0 && !hasDeclarationSurface)
-            return;
+        if (scope is null)
+            return fallback ?? EmptyScope;
+        var map = new Dictionary<string, string>(scope.Types.Count + scope.BoundTypes.Count, StringComparer.Ordinal);
+        foreach (var pair in scope.Types)
+            map[pair.Key] = pair.Value.Name;
+        foreach (var pair in scope.BoundTypes)
+            if (!map.TryGetValue(pair.Key, out var existing) || existing.Length == 0)
+                map[pair.Key] = HirReader.ScopeName(pair.Value);
+        return map;
+    }
 
-        _currentModule = module;
-        var analysis = _activeAnalysis!;
-        var moduleFunctions = RejectionSites.IndexModuleFunctions(module);
-        _bareModuleFunctions = moduleFunctions;
-        CollectSubjectMembers(module, analysis);
-        var bodiedFunctions = module.Declarations
-            .OfType<FunctionDecl>()
-            .Where(f => f.Body is not null)
-            .ToList();
+    private static Dictionary<string, string> FunctionBodyScope(BoundFunctionDecl fn)
+    {
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var p in fn.Parameters)
+            scope[p.Name] = p.Type.Head;
+        foreach (var capability in fn.Capabilities)
+            if (Capabilities.DeclaredType(capability) is { } type)
+                scope[capability] = type.Name;
+        return scope;
+    }
 
-        foreach (var root in roots)
-        {
-            FunctionDecl? owningFunction = null;
-            foreach (var fn in bodiedFunctions)
-            {
-                if (ReferenceEquals(fn.Body, root.Node))
-                {
-                    owningFunction = fn;
-                    break;
-                }
-            }
-
-            var annotatedLets = new Dictionary<AstNode, LetStatement>(NodeIdentityComparer.Instance);
-            CollectAnnotatedLets(root.Node, annotatedLets);
-            var select = annotatedLets.Count == 0
-                ? IsValuePositionSite
-                : (Func<AstNode, bool>)(n => IsValuePositionSite(n) || annotatedLets.ContainsKey(n));
-
-            foreach (var site in HirReader.After.Collect(root, analysis, select))
-            {
-                _siteBinders = site.Binders;
-                if (annotatedLets.TryGetValue(site.Node, out var let))
-                {
-                    CheckValueAgainst(
-                        site.Node,
-                        let.TypeAnnotation!,
-                        $"the annotated binding '{let.Name}'",
-                        site.Scope);
-                }
-                CheckValueSite(site, owningFunction, analysis, moduleFunctions);
-                _siteBinders = null;
-            }
-
-            if (owningFunction is not null)
-            {
-                CheckValueAgainst(
-                    owningFunction.Body!,
-                    owningFunction.ReturnType,
-                    $"the return type of function '{owningFunction.Name}'",
-                    root.Scope);
-            }
-        }
-
-        foreach (var decl in module.Declarations)
+    private void CheckForeignVariantValues(BoundModule hir)
+    {
+        var hasWork = false;
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case ShapeDecl shape:
-                    if (shape.Transitions is not null)
+                case BoundFunctionDecl fn when fn.Body is not null || fn.Checks.Length > 0 || fn.Verify.Length > 0 || fn.Forall.Length > 0:
+                case BoundRecordDecl rec when rec.Checks.Length > 0 || rec.Examples.Length > 0 || ActiveTransitionsOf(rec, hir) is not null:
+                case BoundUnionDecl { Transitions: not null }:
+                case BoundTypeAliasDecl alias when alias.Checks.Length > 0 || alias.Verify.Length > 0:
+                    hasWork = true;
+                    break;
+            }
+            if (hasWork) break;
+        }
+        if (!hasWork)
+            return;
+
+        _currentModule = hir.Analysis.Module;
+        var analysis = hir.Analysis;
+        var moduleFunctions = RejectionSites.IndexModuleFunctions(hir.Analysis.Module);
+        _bareModuleFunctions = moduleFunctions;
+        CollectSubjectMembers(hir);
+
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
+                    if (fn.Body is { } body)
                     {
-                        CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
-                        CheckTransitionVerifyInputs(
-                            shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, analysis, moduleFunctions);
+                        var fnScope = FunctionBodyScope(fn);
+                        CheckValueSitesUnder(body, owningFunction: fn, hir, moduleFunctions, fallbackScope: fnScope, checkAnnotatedLets: true);
+                        CheckValueAgainst(
+                            body,
+                            fn.ReturnType.Written,
+                            $"the return type of function '{fn.Name}'",
+                            fnScope);
                     }
-                    CheckExampleBlocks(shape, shape.Name, shape.Examples, analysis, moduleFunctions);
-                    break;
-                case EntityDecl entity:
-                    if (entity.Transitions is not null)
+                    foreach (var check in fn.Checks)
                     {
-                        CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
-                        CheckTransitionVerifyInputs(
-                            entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, analysis, moduleFunctions);
+                        CheckValueSitesUnder(check.Condition, owningFunction: null, hir, moduleFunctions, checkAnnotatedLets: true);
+                        CheckValueSitesUnder(check.Rejects, owningFunction: null, hir, moduleFunctions, checkAnnotatedLets: true);
                     }
-                    CheckExampleBlocks(entity, entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
-                case UnionDecl { Transitions: { } unionTransitions } union:
-                    CheckTransitionUpdates(union.Name, [], unionTransitions, analysis);
-                    CheckTransitionVerifyInputs(union.Name, union.TypeParams, [], unionTransitions, analysis, moduleFunctions);
+                case BoundRecordDecl record:
+                    foreach (var check in record.Checks)
+                    {
+                        CheckValueSitesUnder(check.Condition, owningFunction: null, hir, moduleFunctions, checkAnnotatedLets: true);
+                        CheckValueSitesUnder(check.Rejects, owningFunction: null, hir, moduleFunctions, checkAnnotatedLets: true);
+                    }
+                    if (ActiveTransitionsOf(record, hir) is { } recordTransitions)
+                        foreach (var root in TransitionCodeRoots(recordTransitions))
+                            CheckValueSitesUnder(root, owningFunction: null, hir, moduleFunctions, checkAnnotatedLets: true);
                     break;
-                case FunctionDecl fn:
-                    CheckVerifyRowInputs(fn, analysis, moduleFunctions);
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionCodeRoots(unionTransitions))
+                        CheckValueSitesUnder(root, owningFunction: null, hir, moduleFunctions, checkAnnotatedLets: true);
                     break;
-                case TypeAliasDecl alias:
-                    CheckAliasVerifyInputs(alias, analysis, moduleFunctions);
+                case BoundTypeAliasDecl alias:
+                    foreach (var check in alias.Checks)
+                    {
+                        CheckValueSitesUnder(check.Condition, owningFunction: null, hir, moduleFunctions, checkAnnotatedLets: true);
+                        CheckValueSitesUnder(check.Rejects, owningFunction: null, hir, moduleFunctions, checkAnnotatedLets: true);
+                    }
                     break;
             }
         }
 
-        ReportUnresolvedBareVariants(module, analysis);
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundRecordDecl record:
+                    if (ActiveTransitionsOf(record, hir) is { } recordTransitions)
+                    {
+                        CheckTransitionUpdates(record.Name, record.Fields, recordTransitions, hir);
+                        CheckTransitionVerifyInputs(
+                            record.Name, record.TypeParameters, record.Fields, recordTransitions, hir, moduleFunctions);
+                    }
+                    CheckExampleBlocks(record, record.Name, record.Examples, hir, moduleFunctions);
+                    break;
+                case BoundUnionDecl { Transitions: { } unionTransitions } union:
+                    CheckTransitionUpdates(union.Name, ImmutableArray<BoundField>.Empty, unionTransitions, hir);
+                    CheckTransitionVerifyInputs(union.Name, union.TypeParameters, ImmutableArray<BoundField>.Empty, unionTransitions, hir, moduleFunctions);
+                    break;
+                case BoundFunctionDecl fn:
+                    CheckVerifyRowInputs(fn, hir, moduleFunctions);
+                    break;
+                case BoundTypeAliasDecl alias:
+                    CheckAliasVerifyInputs(alias, hir, moduleFunctions);
+                    break;
+            }
+        }
+
+        ReportUnresolvedBareVariants(hir);
+    }
+
+    private void CheckValueSitesUnder(
+        BoundNode root,
+        BoundFunctionDecl? owningFunction,
+        BoundModule hir,
+        Dictionary<string, FunctionDecl> moduleFunctions,
+        Dictionary<string, string>? fallbackScope = null,
+        bool checkAnnotatedLets = false,
+        bool skipRoot = false)
+    {
+        var unwrappedRoot = root is BoundExpr rootExpr ? HirBinder.Unwrap(rootExpr) : root;
+        foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
+        {
+            if (node is BoundConversion or BoundLanding or BoundPresentRead)
+                continue;
+            if (skipRoot && ReferenceEquals(node, unwrappedRoot))
+                continue;
+            if (checkAnnotatedLets && node is BoundLet { Annotation: { } annotation } let)
+            {
+                var letScope = hir.ScopeAt(let.Value) ?? hir.ScopeAt(let);
+                _siteBinders = letScope?.Binders;
+                CheckValueAgainst(
+                    let.Value,
+                    annotation.Written,
+                    $"the annotated binding '{let.Name}'",
+                    ScopeNamesOf(letScope, fallbackScope));
+                _siteBinders = null;
+                continue;
+            }
+            if (node is BoundReturn or BoundWith or BoundRecord or BoundCall
+                or BoundBinary { Operator: "==" or "!=" })
+            {
+                var scope = hir.ScopeAt(node);
+                _siteBinders = scope?.Binders;
+                CheckValueSite(node, scope, ScopeNamesOf(scope, fallbackScope), owningFunction, hir, moduleFunctions);
+                _siteBinders = null;
+            }
+        }
     }
 
     private void CheckExampleBlocks(
-        AstNode declaration,
+        BoundRecordDecl declaration,
         string declName,
-        IReadOnlyList<ExampleBlock> examples,
-        ModuleAnalysis analysis,
+        ImmutableArray<BoundExample> examples,
+        BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        if (examples.Count == 0)
+        if (examples.Length == 0)
             return;
 
-        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        var analysis = hir.Analysis;
         foreach (var example in examples)
         {
-            var substitution = example.Type is { } spelled && spelled.Name == declName
-                ? BuildTypeSubstitution(declaration, spelled)
+            var substitution = example.Type is { } spelled && spelled.Head == declName
+                ? BuildTypeSubstitution(declaration.TypeParameters, spelled.Written)
                 : null;
-            foreach (var assignment in example.Assignments)
+            foreach (var assignment in example.Fields)
             {
                 var fieldType = ResolveAssignmentPathType(
                     declName, assignment.Path, analysis, out var fieldOrigin);
@@ -139,35 +203,31 @@ public sealed partial class TypeChecker
                     CheckValueAgainst(
                         assignment.Value,
                         substituted,
-                        $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{declName}'",
-                        emptyScope,
+                        $"field '{assignment.Path[assignment.Path.Length - 1]}' of '{declName}'",
+                        EmptyScope,
                         fieldOrigin);
                 }
 
-                foreach (var site in HirReader.After.Collect(
-                    assignment.Value, emptyScope, analysis, [], IsValuePositionSite))
-                {
-                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
-                }
+                CheckValueSitesUnder(assignment.Value, owningFunction: null, hir, moduleFunctions, fallbackScope: EmptyScope);
             }
         }
     }
 
     private void CheckTransitionUpdates(
         string declName,
-        IReadOnlyList<FieldDecl> fields,
-        TransitionsBlock transitions,
-        ModuleAnalysis analysis)
+        ImmutableArray<BoundField> fields,
+        BoundTransitions transitions,
+        BoundModule hir)
     {
+        var analysis = hir.Analysis;
         var fieldScope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var field in fields)
-            fieldScope[field.Name] = field.Type.Name;
+            fieldScope[field.Name] = field.Type.Head;
         // A union block's state is the union itself; a shape's is its field.
         var stateType = transitions.TargetField is null
             ? TypeRef.Simple(declName)
-            : fields.FirstOrDefault(f => string.Equals(f.Name, transitions.TargetField, StringComparison.Ordinal))?.Type;
+            : fields.FirstOrDefault(f => string.Equals(f.Name, transitions.TargetField, StringComparison.Ordinal))?.Type.Written;
 
-        var closed = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var assignment in transitions.InitRecord ?? [])
         {
             var fieldType = ResolveAssignmentPathType(
@@ -177,97 +237,143 @@ public sealed partial class TypeChecker
             CheckValueAgainst(
                 assignment.Value,
                 fieldType,
-                $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{declName}'",
-                closed,
+                $"field '{assignment.Path[assignment.Path.Length - 1]}' of '{declName}'",
+                EmptyScope,
                 fieldOrigin);
         }
 
         UnionDecl? UnionNamed(string union) => _symbols.ResolveType(union)?.Declaration as UnionDecl;
-        var members = transitions.Entries
-            .Select(entry => (Entry: entry, Group: (HandlesGroup?)null, Names: entry.Params.Select(p => (p.Name, Type: p.Type.Name)).ToList()))
-            .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (
-                Entry: fact,
-                Group: (HandlesGroup?)group,
-                Names: fact.Binding is { } binding
-                    ? [(binding, TransitionPatterns.HeldBy(group.Union.Name, UnionNamed(group.Union.Name), fact.Name, group.Union).TypeName)]
-                    : new List<(string Name, string Type)>()))));
         IReadOnlyList<FieldDecl>? FieldsOf(string type) => _symbols.ResolveType(type)?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,
             EntityDecl entity => entity.Fields,
             _ => null,
         };
-        foreach (var (entry, group, names) in members)
-        {
-            var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
-            foreach (var (name, type) in names)
-                entryScope[name] = type;
 
-            foreach (var arrow in entry.Arrows)
+        void CheckUpdates(ImmutableArray<BoundFieldInit> updates, Dictionary<string, string> scope)
+        {
+            foreach (var update in updates)
             {
-                var scope = entryScope;
-                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns,
-                        transitions.WholeRecord ? null : stateType, UnionNamed, FieldsOf) is { Count: > 0 } bound)
+                var fieldType = ResolveAssignmentPathType(
+                    declName, update.Path, analysis, out var fieldOrigin);
+                if (fieldType is null)
+                    continue;
+                CheckValueAgainst(
+                    update.Value,
+                    fieldType,
+                    $"field '{update.Path[update.Path.Length - 1]}' of '{declName}'",
+                    scope,
+                    fieldOrigin);
+            }
+        }
+
+        if (transitions.Decorating)
+        {
+            var seenClauses = new HashSet<AstNode>(NodeIdentityComparer.Instance);
+            foreach (var lent in transitions.Lent)
+            {
+                if (lent.Clauses is not { } clauses || !seenClauses.Add(clauses.Syntax))
+                    continue;
+                var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                foreach (var param in lent.BoundParameters)
+                    entryScope[param.Name] = param.Type.Head;
+                CheckUpdates(clauses.Updates, entryScope);
+            }
+        }
+        else
+        {
+            foreach (var entry in transitions.Entries)
+            {
+                var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                foreach (var param in entry.Parameters)
+                    entryScope[param.Name] = param.Type.Head;
+                var writtenEntry = (TransitionEntry)entry.Syntax;
+                foreach (var arrow in entry.Arrows)
                 {
-                    scope = new Dictionary<string, string>(entryScope, StringComparer.Ordinal);
-                    foreach (var (binder, typeName, _) in bound)
+                    var writtenArrow = (TransitionArrow)arrow.Syntax;
+                    var scope = entryScope;
+                    if (TransitionPatterns.ArrowScope(writtenEntry.HeadPattern, null, writtenArrow.SourcePatterns,
+                            transitions.WholeRecord ? null : stateType, UnionNamed, FieldsOf) is { Count: > 0 } bound)
                     {
-                        if (typeName is null) scope.Remove(binder);
-                        else scope[binder] = typeName;
+                        scope = new Dictionary<string, string>(entryScope, StringComparer.Ordinal);
+                        foreach (var (binder, typeName, _) in bound)
+                        {
+                            if (typeName is null) scope.Remove(binder);
+                            else scope[binder] = typeName;
+                        }
                     }
+                    CheckTransitionTargetPayload(arrow, stateType, scope);
+                    CheckUpdates(arrow.Updates, scope);
                 }
-                CheckTransitionTargetPayload(arrow, stateType, scope);
-                foreach (var update in arrow.WithUpdates)
+            }
+        }
+
+        foreach (var group in transitions.Handles)
+        {
+            var writtenGroup = (HandlesGroup)group.Syntax;
+            foreach (var fact in group.Facts)
+            {
+                var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                if (fact.Binding is { } binding)
+                    entryScope[binding] = TransitionPatterns.HeldBy(
+                        group.Union.Head, UnionNamed(group.Union.Head), fact.Name, group.Union.Written).TypeName;
+                var writtenFact = (TransitionEntry)fact.Syntax;
+                foreach (var arrow in fact.Arrows)
                 {
-                    var fieldType = ResolveAssignmentPathType(
-                        declName, update.Path, analysis, out var fieldOrigin);
-                    if (fieldType is null)
-                        continue;
-                    CheckValueAgainst(
-                        update.Value,
-                        fieldType,
-                        $"field '{update.Path[update.Path.Count - 1]}' of '{declName}'",
-                        scope,
-                        fieldOrigin);
+                    var writtenArrow = (TransitionArrow)arrow.Syntax;
+                    var scope = entryScope;
+                    if (TransitionPatterns.ArrowScope(writtenFact.HeadPattern, writtenGroup, writtenArrow.SourcePatterns,
+                            transitions.WholeRecord ? null : stateType, UnionNamed, FieldsOf) is { Count: > 0 } bound)
+                    {
+                        scope = new Dictionary<string, string>(entryScope, StringComparer.Ordinal);
+                        foreach (var (binder, typeName, _) in bound)
+                        {
+                            if (typeName is null) scope.Remove(binder);
+                            else scope[binder] = typeName;
+                        }
+                    }
+                    CheckTransitionTargetPayload(arrow, stateType, scope);
+                    CheckUpdates(arrow.Updates, scope);
                 }
             }
         }
     }
 
-    private static IEnumerable<(IReadOnlyList<VerifyAssertion> Rows, IReadOnlyDictionary<string, string> Scope, string Kind)>
-        RowsOf(FunctionDecl fn)
+    private static IEnumerable<(ImmutableArray<BoundVerifyRow> Rows, Dictionary<string, string> Scope, string Kind)>
+        RowsOf(BoundFunctionDecl fn)
     {
-        var closed = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var block in fn.VerifyBlocks) yield return (block.Assertions, closed, "verify");
-        foreach (var block in fn.ForallBlocks)
-            yield return (block.Assertions,
-                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn).Scope, "forall");
+        foreach (var block in fn.Verify) yield return (block.Rows, EmptyScope, "verify");
+        foreach (var block in fn.Forall)
+            yield return (block.Rows,
+                ExpressionRootEnumerator.ClaimScope(((ForallBlock)block.Syntax).Bindings, fn.Written).Scope, "forall");
     }
 
     private void CheckVerifyRowInputs(
-        FunctionDecl fn,
-        ModuleAnalysis analysis,
+        BoundFunctionDecl fn,
+        BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        foreach (var (assertions, emptyScope, rowKind) in RowsOf(fn))
+        var successType = fn.SuccessType.Written;
+        var effectiveRejects = fn.EffectiveRejects?.Head;
+        foreach (var (rows, emptyScope, rowKind) in RowsOf(fn))
         {
-            foreach (var assertion in assertions)
+            foreach (var row in rows)
             {
-                foreach (var slot in DeclaredRowSlots(assertion, analysis))
+                foreach (var (value, slot) in DeclaredRowSlots(row, hir))
                 {
                     var what = slot.Kind == RowSlotKind.Capability ? "capability" : "parameter";
                     CheckValueAgainst(
-                        slot.Input,
+                        value,
                         slot.Declared!,
                         $"{what} '{slot.Name}' of function '{fn.Name}'",
                         emptyScope);
                 }
 
-                if (assertion.Expected.EqualityValue is { } expected)
+                if (row.Expectation.Equality is { } expected)
                 {
                     CheckValueFlow(
                         expected,
-                        ExternContracts.GetSuccessType(fn),
+                        successType,
                         $"the expected value of a {rowKind} row on function '{fn.Name}'",
                         emptyScope,
                         boundNames: null,
@@ -275,53 +381,49 @@ public sealed partial class TypeChecker
                         unionRule: false);
                 }
                 CheckExpectationValues(
-                    assertion.Expected, ExternContracts.GetSuccessType(fn), $"function '{fn.Name}'",
-                    analysis, moduleFunctions, equalityValueChecked: true,
-                    ExternContracts.GetEffectiveRejects(fn)?.Name, emptyScope, rowKind, subject: fn);
+                    row.Expectation, successType, $"function '{fn.Name}'",
+                    hir, moduleFunctions, equalityValueChecked: true,
+                    effectiveRejects, emptyScope, rowKind, subject: fn);
 
-                foreach (var input in assertion.Inputs)
-                {
-                    var sites = HirReader.After.Collect(
-                        input, emptyScope, analysis, [], IsValuePositionSite);
-                    foreach (var site in sites)
-                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
-                }
+                foreach (var input in row.Inputs)
+                    CheckValueSitesUnder(input.Value, owningFunction: null, hir, moduleFunctions, fallbackScope: emptyScope);
             }
         }
     }
 
     private void CheckAliasVerifyInputs(
-        TypeAliasDecl alias,
-        ModuleAnalysis analysis,
+        BoundTypeAliasDecl alias,
+        BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
-        var baseType = alias.BaseType;
-        foreach (var assertion in alias.VerifyBlocks.SelectMany(b => b.Assertions))
+        var baseType = alias.Base.Written;
+        foreach (var row in alias.Verify.SelectMany(b => b.Rows))
         {
-            foreach (var slot in DeclaredRowSlots(assertion, analysis))
+            foreach (var (value, slot) in DeclaredRowSlots(row, hir))
                 CheckValueAgainst(
-                    slot.Input, slot.Declared!,
-                    $"input of type alias '{alias.Name}'", emptyScope);
+                    value, slot.Declared!,
+                    $"input of type alias '{alias.Name}'", EmptyScope);
 
-            if (assertion.Expected.EqualityValue is { } expected)
+            if (row.Expectation.Equality is { } expected)
                 CheckValueFlow(
                     expected, baseType,
                     $"the expected value of a verify row on type alias '{alias.Name}'",
-                    emptyScope, boundNames: null, origin: null, unionRule: false);
+                    EmptyScope, boundNames: null, origin: null, unionRule: false);
             CheckExpectationValues(
-                assertion.Expected, baseType, $"type alias '{alias.Name}'",
-                analysis, moduleFunctions, equalityValueChecked: true);
+                row.Expectation, baseType, $"type alias '{alias.Name}'",
+                hir, moduleFunctions, equalityValueChecked: true);
 
-            foreach (var input in assertion.Inputs)
-                foreach (var site in HirReader.After.Collect(
-                    input, emptyScope, analysis, [], IsValuePositionSite))
-                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+            foreach (var input in row.Inputs)
+                CheckValueSitesUnder(input.Value, owningFunction: null, hir, moduleFunctions, fallbackScope: EmptyScope);
         }
     }
 
-    private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, ModuleAnalysis analysis) =>
-        analysis.Facts.RowSlotsOf(assertion).Where(slot => slot.Declared is not null);
+    private static IEnumerable<(BoundExpr Value, RowSlot Slot)> DeclaredRowSlots(BoundVerifyRow row, BoundModule hir)
+    {
+        foreach (var slot in hir.Facts.RowSlotsOf(row.Written))
+            if (slot.Declared is not null)
+                yield return (hir.Slotted(slot.Input) ?? hir.Bind(slot.Input), slot);
+    }
 
     private static string TransitionSlotPosition(
         RowSlot slot, string entryName, string declName) => slot.Kind switch
@@ -333,55 +435,52 @@ public sealed partial class TypeChecker
 
     private void CheckTransitionVerifyInputs(
         string declName,
-        IReadOnlyList<string> typeParams,
-        IReadOnlyList<FieldDecl> fields,
-        TransitionsBlock transitions,
-        ModuleAnalysis analysis,
+        ImmutableArray<string> typeParams,
+        ImmutableArray<BoundField> fields,
+        BoundTransitions transitions,
+        BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        if (transitions.VerifyBlocks.Count == 0 && transitions.ForallBlocks.Count == 0)
+        if (transitions.Verify.Length == 0 && transitions.Forall.Length == 0)
             return;
 
+        var analysis = hir.Analysis;
         // A claim row (#744) sees what its claim binds, as a function's does.
-        var closed = new Dictionary<string, string>(StringComparer.Ordinal);
         var host = TypeRef.Simple(declName);
-        var blocks = transitions.VerifyBlocks
-            .Select(block => (block.Assertions, Scope: (IReadOnlyDictionary<string, string>)closed))
-            .Concat(transitions.ForallBlocks.Select(block => (
-                block.Assertions,
-                Scope: (IReadOnlyDictionary<string, string>)TransitionClaims.Scope(block, transitions, host).Scope)));
-        foreach (var (assertions, emptyScope) in blocks)
+        var blocks = transitions.Verify
+            .Select(block => (block.Rows, Scope: EmptyScope))
+            .Concat(transitions.Forall.Select(block => (
+                block.Rows,
+                Scope: TransitionClaims.Scope((ForallBlock)block.Syntax, transitions.Folded, host).Scope)));
+        foreach (var (rows, emptyScope) in blocks)
         {
-            foreach (var assertion in assertions)
+            foreach (var row in rows)
             {
-                if (assertion.TransitionHead() is not { } call)
+                if (row.Written.TransitionHead() is not { } call)
                 {
-                    CheckFactRow(declName, typeParams, fields, transitions, assertion, analysis, moduleFunctions);
+                    CheckFactRow(declName, typeParams, fields, transitions, row, hir, moduleFunctions);
                     continue;
                 }
-                var entryName = ((IdentifierExpr)call.Target).Name;
+                var entryName = row.CalledTransition!;
 
-                foreach (var slot in DeclaredRowSlots(assertion, analysis))
+                foreach (var (value, slot) in DeclaredRowSlots(row, hir))
                 {
                     CheckValueAgainst(
-                        slot.Input,
+                        value,
                         slot.Declared!,
                         TransitionSlotPosition(slot, entryName, declName),
                         emptyScope);
                 }
 
-                foreach (var site in HirReader.After.Collect(call, emptyScope, analysis, [], IsValuePositionSite))
-                {
-                    if (ReferenceEquals(site.Node, call))
-                        continue; // the entry call itself is not a function/variant call
-                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
-                }
+                // Skip the entry call itself: it is not a function/variant call.
+                var boundCall = hir.Slotted(call) ?? hir.Bind(call);
+                CheckValueSitesUnder(boundCall, owningFunction: null, hir, moduleFunctions, fallbackScope: emptyScope, skipRoot: true);
 
-                var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, emptyScope, analysis);
-                var error = TransitionRejections.BlockError(transitions, analysis);
+                var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, row, emptyScope, analysis);
+                var error = transitions.ErrorIn(analysis);
                 CheckExpectationValues(
-                    assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
-                    analysis, moduleFunctions, equalityValueChecked: expectedChecked,
+                    row.Expectation, TypeRef.Simple(declName), $"'{declName}'",
+                    hir, moduleFunctions, equalityValueChecked: expectedChecked,
                     error?.Name, patternItemsChecked: expectedChecked,
                     rejectsChannels: error is null ? null : RejectionHeads.SingleChannel(error));
             }
@@ -390,84 +489,87 @@ public sealed partial class TypeChecker
 
     private void CheckFactRow(
         string declName,
-        IReadOnlyList<string> typeParams,
-        IReadOnlyList<FieldDecl> fields,
-        TransitionsBlock transitions,
-        VerifyAssertion assertion,
-        ModuleAnalysis analysis,
+        ImmutableArray<string> typeParams,
+        ImmutableArray<BoundField> fields,
+        BoundTransitions transitions,
+        BoundVerifyRow row,
+        BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        if (TransitionFacts.SequenceOf(assertion) is not { } sequence)
+        if (TransitionFacts.SequenceOf(row.Written) is not { } sequence)
             return;
-        var closed = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (TransitionFacts.FromStateOf(assertion) is { } from
-            && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
-            CheckValueAgainst(from, state, TransitionFacts.FromStatePosition(declName), closed);
-        var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, closed, analysis);
-        if (TransitionFacts.GroupOf(transitions, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
+        var analysis = hir.Analysis;
+        var writtenFields = fields.Select(f => f.Written).ToList();
+        if (TransitionFacts.FromStateOf(row.Written) is { } from
+            && TransitionFacts.FromStateType(declName, writtenFields, transitions.Folded) is { } state)
+            CheckValueAgainst(hir.Slotted(from) ?? hir.Bind(from), state, TransitionFacts.FromStatePosition(declName), EmptyScope);
+        var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, row, EmptyScope, analysis);
+        if (TransitionFacts.GroupOf(transitions.Folded, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
             return;
         var error = TransitionRejections.FactError(group, analysis);
         CheckExpectationValues(
-            assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
-            analysis, moduleFunctions, equalityValueChecked: expectedChecked,
+            row.Expectation, TypeRef.Simple(declName), $"'{declName}'",
+            hir, moduleFunctions, equalityValueChecked: expectedChecked,
             error?.Name, patternItemsChecked: expectedChecked,
             rejectsChannels: error is null ? null : RejectionHeads.SingleChannel(error));
         foreach (var fact in sequence.Elements)
         {
-            CheckValueAgainst(fact, group.Union, $"the row of facts of '{declName}'", closed);
-            foreach (var site in HirReader.After.Collect(fact, closed, analysis, [], IsValuePositionSite))
-                CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+            var boundFact = hir.Slotted(fact) ?? hir.Bind(fact);
+            CheckValueAgainst(boundFact, group.Union, $"the row of facts of '{declName}'", EmptyScope);
+            CheckValueSitesUnder(boundFact, owningFunction: null, hir, moduleFunctions, fallbackScope: EmptyScope);
         }
     }
 
     private bool CheckTransitionExpectedValue(
-        string declName, IReadOnlyList<string> typeParams, VerifyAssertion assertion,
-        IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        string declName, ImmutableArray<string> typeParams, BoundVerifyRow row,
+        Dictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (TransitionFacts.ExpectedValueType(declName, typeParams) is not { } result)
             return false;
-        if (assertion.Expected.EqualityValue is { } expected)
+        if (row.Expectation.Equality is { } expected)
             CheckValueAgainst(expected, result, TransitionFacts.ExpectedValuePosition(declName), scope);
-        foreach (var item in assertion.Expected.PatternItems ?? [])
+        foreach (var item in row.Expectation.PatternItems ?? [])
             if (item.Field is { } field
                 && ResolveAssignmentPathType(result.Name, field.Path, analysis, out var fieldOrigin) is { } fieldType)
                 CheckValueAgainst(
                     field.Value, fieldType,
-                    $"field '{field.Path[^1]}' of {TransitionFacts.ExpectedValuePosition(declName)}",
+                    $"field '{field.Path[field.Path.Length - 1]}' of {TransitionFacts.ExpectedValuePosition(declName)}",
                     scope, fieldOrigin);
         return true;
     }
 
-    private static bool IsValuePositionSite(AstNode node) =>
-        node is ReturnStatement or WithExpr or ConstructExpr or CallExpr
-            or BinaryExpr { Operator: "==" or "!=" };
-
     private void CheckValueSite(
-        BoundSite site,
-        FunctionDecl? owningFunction,
-        ModuleAnalysis analysis,
+        BoundNode node,
+        BoundScope? scope,
+        Dictionary<string, string> scopeNames,
+        BoundFunctionDecl? owningFunction,
+        BoundModule hir,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        switch (site.Node)
+        var analysis = hir.Analysis;
+        switch (node)
         {
-            case ReturnStatement ret when owningFunction is not null:
+            case BoundReturn ret when owningFunction is not null:
                 CheckValueAgainst(
                     ret.Value,
-                    owningFunction.ReturnType,
+                    owningFunction.ReturnType.Written,
                     $"the return type of function '{owningFunction.Name}'",
-                    site.Scope);
+                    scopeNames);
                 break;
 
-            case WithExpr with:
+            case BoundWith with:
             {
-                var baseType = HirReader.After.TypeNameOf(with.Base, site.Scope, analysis);
+                var unwrappedBase = HirBinder.Unwrap(with.Base);
+                var baseType = unwrappedBase.Type is { } boundBase
+                    ? HirReader.NameHere(boundBase, unwrappedBase.Syntax, analysis)
+                    : HirReader.After.TypeNameOf(unwrappedBase.Syntax, scopeNames, analysis);
                 if (baseType is null)
                     return;
-                foreach (var assignment in with.Assignments)
+                foreach (var assignment in with.Updates)
                 {
-                    switch (assignment)
+                    switch (HirBinder.Unwrap(assignment))
                     {
-                        case FieldAssignment plain:
+                        case BoundFieldInit plain:
                         {
                             var fieldType = ResolveAssignmentPathType(
                                 baseType, plain.Path, analysis, out var fieldOrigin);
@@ -476,23 +578,23 @@ public sealed partial class TypeChecker
                             CheckValueAgainst(
                                 plain.Value,
                                 fieldType,
-                                $"field '{plain.Path[plain.Path.Count - 1]}' of '{baseType}'",
-                                site.Scope,
+                                $"field '{plain.Path[plain.Path.Length - 1]}' of '{baseType}'",
+                                scopeNames,
                                 fieldOrigin);
                             break;
                         }
 
-                        case IndexedFieldAssignment indexed:
+                        case BoundIndexedFieldUpdate indexed:
                         {
                             var targetType = ResolveIndexedPathType(
                                 baseType, indexed.Segments, analysis, out var elementOrigin);
                             if (targetType is null)
                                 continue;
-                            var last = indexed.Segments[indexed.Segments.Count - 1];
+                            var last = indexed.Segments[indexed.Segments.Length - 1];
                             var where = last.Index is not null
-                                ? $"the element type of field '{last.FieldName}' of '{baseType}'"
-                                : $"field '{last.FieldName}' of '{baseType}'";
-                            CheckValueAgainst(indexed.Value, targetType, where, site.Scope, elementOrigin);
+                                ? $"the element type of field '{last.Field}' of '{baseType}'"
+                                : $"field '{last.Field}' of '{baseType}'";
+                            CheckValueAgainst(indexed.Value, targetType, where, scopeNames, elementOrigin);
                             break;
                         }
                     }
@@ -500,34 +602,34 @@ public sealed partial class TypeChecker
                 break;
             }
 
-            case ConstructExpr construct:
-                CheckConstruction(construct, site.Scope, analysis);
+            case BoundRecord construct:
+                CheckConstruction(construct, scopeNames, analysis);
                 break;
 
-            case CallExpr call:
-                CheckCall(call, site.Scope, analysis, moduleFunctions);
-                CheckIntrinsicArguments(site, analysis);
+            case BoundCall call:
+                CheckCall(call, scopeNames, analysis, moduleFunctions);
+                CheckIntrinsicArguments(call, scope, scopeNames, hir);
                 break;
 
-            case BinaryExpr comparison:
-                CheckComparisonOperand(comparison.Left, comparison.Right, site, analysis);
-                CheckComparisonOperand(comparison.Right, comparison.Left, site, analysis);
+            case BoundBinary comparison:
+                CheckComparisonOperand(comparison.Left, comparison.Right, scope, scopeNames, analysis);
+                CheckComparisonOperand(comparison.Right, comparison.Left, scope, scopeNames, analysis);
                 break;
         }
     }
 
     private void CheckConstruction(
-        ConstructExpr construct,
-        IReadOnlyDictionary<string, string> scope,
+        BoundRecord construct,
+        Dictionary<string, string> scope,
         ModuleAnalysis analysis)
     {
-        var typeName = construct.Type.Name;
+        var typeName = construct.Written.Head;
         var typeEntry = ResolveTypeEntry(typeName);
         var declaration = typeEntry?.Declaration;
         if (declaration is ShapeDecl or EntityDecl)
         {
-            var substitution = BuildTypeSubstitution(declaration, construct.Type);
-            foreach (var assignment in construct.Assignments)
+            var substitution = BuildTypeSubstitution(declaration, construct.Written.Written);
+            foreach (var assignment in construct.Fields)
             {
                 var fieldType = ResolveAssignmentPathType(
                     typeName, assignment.Path, analysis, out var fieldOrigin);
@@ -539,15 +641,15 @@ public sealed partial class TypeChecker
                 CheckValueAgainst(
                     assignment.Value,
                     substituted,
-                    $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{typeName}'",
+                    $"field '{assignment.Path[assignment.Path.Length - 1]}' of '{typeName}'",
                     scope,
                     fieldOrigin);
             }
             return;
         }
 
-        var ownerName = WrittenOwners.PatternOwnerSpelling(construct, analysis);
-        var variantName = MatchArmSubsumption.VariantName(construct);
+        var ownerName = WrittenOwners.PatternOwnerSpelling(construct.Syntax, analysis);
+        var variantName = MatchArmSubsumption.VariantName(construct.Syntax);
         if (ownerName is null || variantName is null)
             return;
         var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
@@ -559,9 +661,9 @@ public sealed partial class TypeChecker
             ReportEnumMemberApplied(owner.Name, variantName, "a record", construct.Location);
             return;
         }
-        foreach (var assignment in construct.Assignments)
+        foreach (var assignment in construct.Fields)
         {
-            if (assignment.Path.Count != 1)
+            if (assignment.Path.Length != 1)
                 continue;
             var field = FindField(variant, assignment.Path[0]);
             if (field is null)
@@ -576,28 +678,28 @@ public sealed partial class TypeChecker
     }
 
     private void CheckCall(
-        CallExpr call,
-        IReadOnlyDictionary<string, string> scope,
+        BoundCall call,
+        Dictionary<string, string> scope,
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
         string? qualifier;
         string name;
-        switch (call.Target)
+        switch (HirBinder.Unwrap(call.Callee))
         {
-            case IdentifierExpr id:
+            case BoundReference { WrittenName: { } idName }:
                 qualifier = null;
-                name = id.Name;
+                name = idName;
                 break;
-            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
-                name = q.Parts[q.Parts.Count - 1];
-                qualifier = string.Join(".", q.Parts.Take(q.Parts.Count - 1));
+            case BoundPath { Parts.Length: >= 2 } path:
+                name = path.Parts[path.Parts.Length - 1];
+                qualifier = string.Join(".", path.Parts.Take(path.Parts.Length - 1));
                 break;
-            case ItExpr when analysis.Facts.SymbolOf(call.Target) is Binding.Symbol.Declaration subject
-                             && analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
+            case BoundIt { Applied: BoundDeclarationSymbol subject }
+                when analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
                 WithRules(ValueRules.All, () =>
                 {
-                    for (var i = 0; i < call.Arguments.Count; i++)
+                    for (var i = 0; i < call.Arguments.Length; i++)
                         if (HirTyping.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
                             CheckValueAgainst(
                                 call.Arguments[i], type,
@@ -612,7 +714,7 @@ public sealed partial class TypeChecker
         if (callee is not null)
         {
             var calleeOrigin = ModuleNamed(calleeModule);
-            var count = Math.Min(call.Arguments.Count, callee.Params.Count);
+            var count = Math.Min(call.Arguments.Length, callee.Params.Count);
             for (var i = 0; i < count; i++)
             {
                 CheckValueAgainst(
@@ -625,9 +727,9 @@ public sealed partial class TypeChecker
             return;
         }
 
-        var ownerName = WrittenOwners.PatternOwnerSpelling(call, analysis);
-        var variantName = MatchArmSubsumption.VariantName(call);
-        if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
+        var ownerName = WrittenOwners.PatternOwnerSpelling(call.Syntax, analysis);
+        var variantName = MatchArmSubsumption.VariantName(call.Syntax);
+        if (ownerName is null || variantName is null || RootIsInScope(call.Callee, scope))
             return;
         var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
         var variant = owner?.Variant(variantName);
@@ -638,7 +740,7 @@ public sealed partial class TypeChecker
             ReportEnumMemberApplied(owner.Name, variantName, "a call", call.Location);
             return;
         }
-        var payloadCount = Math.Min(call.Arguments.Count, variant.Fields.Count);
+        var payloadCount = Math.Min(call.Arguments.Length, variant.Fields.Count);
         for (var i = 0; i < payloadCount; i++)
         {
             CheckValueAgainst(
@@ -651,94 +753,96 @@ public sealed partial class TypeChecker
     }
 
     private void CheckValueAgainst(
-        AstNode value,
+        BoundExpr value,
         TypeRef requiredType,
         string position,
-        IReadOnlyDictionary<string, string> scope,
+        Dictionary<string, string> scope,
         ModuleDecl? origin = null) =>
         CheckValueFlow(value, requiredType, position, scope, boundNames: null, origin);
 
     private void CheckValueFlow(
-        AstNode value,
+        BoundExpr value,
         TypeRef requiredType,
         string position,
-        IReadOnlyDictionary<string, string> scope,
+        Dictionary<string, string> scope,
         HashSet<string>? boundNames,
         ModuleDecl? origin,
         bool unionRule = true)
     {
-        switch (value)
+        switch (HirBinder.Unwrap(value))
         {
             // A match arm's expression body parses wrapped in an ExprStatement.
-            case ExprStatement exprStatement:
-                CheckValueFlow(exprStatement.Expression, requiredType, position, scope, boundNames, origin, unionRule);
+            case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } exprResult }:
+                CheckValueFlow(exprResult, requiredType, position, scope, boundNames, origin, unionRule);
                 return;
 
-            case MatchExpr match:
+            case BoundBlock { Form: BoundBlockForm.Statement }:
+                return;
+
+            case BoundMatch match:
                 foreach (var arm in match.Arms)
                 {
                     HashSet<string>? armBound = null;
-                    foreach (var bound in HirReader.ArmBoundNames(match, arm))
+                    foreach (var bound in arm.Pattern.Binders)
                     {
                         armBound ??= CopyBound(boundNames);
-                        armBound.Add(bound);
+                        armBound.Add(bound.Name);
                     }
                     CheckValueFlow(arm.Body, requiredType, position, scope, armBound ?? boundNames, origin, unionRule);
                 }
                 return;
 
-            case IfExpr ifExpr:
-                CheckValueFlow(ifExpr.ThenBranch, requiredType, position, scope, boundNames, origin, unionRule);
-                CheckValueFlow(ifExpr.ElseBranch, requiredType, position, scope, boundNames, origin, unionRule);
+            case BoundConditional ifExpr:
+                CheckValueFlow(ifExpr.Then, requiredType, position, scope, boundNames, origin, unionRule);
+                CheckValueFlow(ifExpr.Else, requiredType, position, scope, boundNames, origin, unionRule);
                 return;
 
-            case TableExpr table:
+            case BoundTable table:
                 foreach (var row in table.Rows)
                 {
                     HashSet<string>? rowBound = null;
                     foreach (var pattern in row.Patterns)
                     {
-                        foreach (var bound in HirReader.ArmBoundNames(pattern))
+                        foreach (var bound in pattern.Binders)
                         {
                             rowBound ??= CopyBound(boundNames);
-                            rowBound.Add(bound);
+                            rowBound.Add(bound.Name);
                         }
                     }
                     CheckValueFlow(row.Result, requiredType, position, scope, rowBound ?? boundNames, origin, unionRule);
                 }
                 return;
 
-            case Block block:
+            case BoundBlock block:
             {
-                foreach (var returned in BlockReturnSemantics.ReturnedExpressions(block))
+                foreach (var (expr, armsCrossed, letsCrossed) in ReturnedExpressions(block))
                 {
                     var merged = boundNames;
-                    foreach (var letName in returned.LetsCrossed)
+                    foreach (var letName in letsCrossed)
                     {
                         if (ReferenceEquals(merged, boundNames))
                             merged = CopyBound(boundNames);
                         merged!.Add(letName);
                     }
-                    foreach (var crossed in returned.ArmsCrossed)
+                    foreach (var crossed in armsCrossed)
                     {
-                        foreach (var bound in HirReader.ArmBoundNames(crossed.Match, crossed.Arm))
+                        foreach (var bound in crossed.Pattern.Binders)
                         {
                             if (ReferenceEquals(merged, boundNames))
                                 merged = CopyBound(boundNames);
-                            merged!.Add(bound);
+                            merged!.Add(bound.Name);
                         }
                     }
-                    CheckValueFlow(returned.Expr, requiredType, position, scope, merged, origin, unionRule);
+                    CheckValueFlow(expr, requiredType, position, scope, merged, origin, unionRule);
                 }
                 return;
             }
 
-            case CallExpr { Target: MemberAccessExpr member } call
-                when FoldSeedArgument(member.MemberName, call) is { } seed:
+            case BoundCall call when FoldSeedArgument(call) is { } seed:
                 CheckValueFlow(seed, requiredType, position, scope, boundNames, origin, unionRule);
                 return;
 
-            case ReturnStatement or RejectStatement or LambdaExpr:
+            case BoundLambda:
                 return;
 
             default:
@@ -747,30 +851,129 @@ public sealed partial class TypeChecker
         }
     }
 
+    private static List<(BoundExpr Expr, List<BoundMatchArm> ArmsCrossed, List<string> LetsCrossed)> ReturnedExpressions(BoundBlock block)
+    {
+        var results = new List<(BoundExpr, List<BoundMatchArm>, List<string>)>();
+        CollectFromBlock(block, [], [], results);
+        return results;
+    }
+
+    private static void CollectFromBlock(
+        BoundBlock block,
+        List<BoundMatchArm> arms,
+        List<string> lets,
+        List<(BoundExpr Expr, List<BoundMatchArm> ArmsCrossed, List<string> LetsCrossed)> results)
+    {
+        var letCountBefore = lets.Count;
+        foreach (var statement in block.Statements)
+        {
+            switch (statement)
+            {
+                case BoundLet let:
+                    lets.Add(let.Name);
+                    break;
+                case BoundIf ifStatement:
+                    CollectFromBlock(ifStatement.Then, arms, lets, results);
+                    if (ifStatement.Else is not null)
+                        CollectFromBlock(ifStatement.Else, arms, lets, results);
+                    break;
+                case BoundExpressionStatement { Expression: var wrapped }
+                    when HirBinder.Unwrap(wrapped) is BoundMatch wrappedMatch:
+                    CollectFromStatementMatch(wrappedMatch, arms, lets, results);
+                    break;
+            }
+        }
+
+        if (block.Result is { } trailing)
+        {
+            if (HirBinder.Unwrap(trailing) is BoundMatch trailingMatch && BodyFlow.IsStatementShaped(trailingMatch))
+                CollectFromStatementMatch(trailingMatch, arms, lets, results);
+            else
+                results.Add((trailing, [.. arms], [.. lets]));
+        }
+
+        lets.RemoveRange(letCountBefore, lets.Count - letCountBefore);
+    }
+
+    private static void CollectFromStatementMatch(
+        BoundMatch match,
+        List<BoundMatchArm> arms,
+        List<string> lets,
+        List<(BoundExpr Expr, List<BoundMatchArm> ArmsCrossed, List<string> LetsCrossed)> results)
+    {
+        foreach (var arm in match.Arms)
+        {
+            arms.Add(arm);
+            switch (HirBinder.Unwrap(arm.Body))
+            {
+                case BoundBlock { Form: BoundBlockForm.Block } armBlock:
+                    CollectFromBlock(armBlock, arms, lets, results);
+                    break;
+                case BoundBlock { Form: BoundBlockForm.Statement, Statements: [BoundIf armIf] }:
+                    CollectFromBlock(armIf.Then, arms, lets, results);
+                    if (armIf.Else is not null)
+                        CollectFromBlock(armIf.Else, arms, lets, results);
+                    break;
+                case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }
+                    when HirBinder.Unwrap(expr) is BoundMatch nestedWrapped:
+                    CollectFromStatementMatch(nestedWrapped, arms, lets, results);
+                    break;
+                case BoundMatch nested:
+                    CollectFromStatementMatch(nested, arms, lets, results);
+                    break;
+            }
+            arms.RemoveAt(arms.Count - 1);
+        }
+    }
+
     private static HashSet<string> CopyBound(HashSet<string>? boundNames) =>
         boundNames is null
             ? new HashSet<string>(StringComparer.Ordinal)
             : new HashSet<string>(boundNames, StringComparer.Ordinal);
 
+    private static bool HasToCaseConversion(BoundExpr value)
+    {
+        for (var at = value; ;)
+        {
+            switch (at)
+            {
+                case BoundConversion { Conversion: BoundConversionKind.ToCase }:
+                    return true;
+                case BoundConversion conversion:
+                    at = conversion.Operand;
+                    break;
+                case BoundLanding landing:
+                    at = landing.Operand;
+                    break;
+                case BoundPresentRead read:
+                    at = read.Operand;
+                    break;
+                default:
+                    return false;
+            }
+        }
+    }
+
     private void CheckLeafValue(
-        AstNode value,
+        BoundExpr value,
         TypeRef requiredType,
         string position,
-        IReadOnlyDictionary<string, string> scope,
+        Dictionary<string, string> scope,
         HashSet<string>? boundNames,
         ModuleDecl? origin,
         bool unionRule = true)
     {
+        var unwrapped = HirBinder.Unwrap(value);
         requiredType = ResolveContainerShape(requiredType, origin);
 
         if (_rules != ValueRules.BareOnly)
-            CheckScalarLiteralText(value, requiredType, position, origin);
+            CheckScalarLiteralText(unwrapped, requiredType, position, origin);
 
         if (requiredType.TypeArgs.Count == 1)
         {
-            switch (value)
+            switch (unwrapped)
             {
-                case ListExpr listValue when string.Equals(requiredType.Name, "List", StringComparison.Ordinal):
+                case BoundList listValue when string.Equals(requiredType.Name, "List", StringComparison.Ordinal):
                     foreach (var element in listValue.Elements)
                     {
                         CheckValueFlow(
@@ -778,7 +981,7 @@ public sealed partial class TypeChecker
                             scope, boundNames, origin);
                     }
                     return;
-                case SomeExpr someValue when string.Equals(requiredType.Name, "Option", StringComparison.Ordinal):
+                case BoundSome someValue when string.Equals(requiredType.Name, "Option", StringComparison.Ordinal):
                     CheckValueFlow(
                         someValue.Value, requiredType.TypeArgs[0], $"the element type of {position}",
                         scope, boundNames, origin);
@@ -786,10 +989,10 @@ public sealed partial class TypeChecker
             }
         }
 
-        if (BareVariantSpelling(value) is { } bareName
-            && BareVariantOwners(value, bareName, scope, boundNames) is { } bareOwners)
+        if (BareVariantSpelling(unwrapped) is { } bareName
+            && BareVariantOwners(unwrapped, bareName, scope, boundNames) is { } bareOwners)
         {
-            JudgeBareVariant(value, bareName, bareOwners, requiredType, position, scope, boundNames, origin);
+            JudgeBareVariant(unwrapped, bareName, bareOwners, requiredType, position, scope, boundNames, origin);
             return;
         }
 
@@ -800,35 +1003,35 @@ public sealed partial class TypeChecker
         if (required is null)
             return;
 
-        var variantName = MatchArmSubsumption.VariantName(value);
-        var ownerName = WrittenOwners.PatternOwnerSpelling(value, _activeAnalysis);
+        var variantName = MatchArmSubsumption.VariantName(unwrapped.Syntax);
+        var ownerName = WrittenOwners.PatternOwnerSpelling(unwrapped.Syntax, _activeAnalysis);
         if (variantName is null || ownerName is null)
             return;
-        if (RootDeclines(value, scope, boundNames))
+        if (RootDeclines(unwrapped, scope, boundNames))
             return;
         var owner = ResolveValueOwner(ownerName);
         if (owner is null)
         {
-            ReportOwnerOfAnotherKind(value, ownerName, variantName, required, position);
+            ReportOwnerOfAnotherKind(unwrapped, ownerName, variantName, required, position);
             return;
         }
         if (!owner.Declares(variantName))
         {
             if (!owner.SameAs(required))
-                ReportOwnerOfAnotherKind(value, ownerName, variantName, required, position, owner);
+                ReportOwnerOfAnotherKind(unwrapped, ownerName, variantName, required, position, owner);
             return;
         }
         if (owner.SameAs(required))
             return;
-        if (_activeAnalysis?.Facts.ConversionAt(value) is Binding.Conversion.ToCase
+        if (HasToCaseConversion(value)
             || required.TypeCaseOf(owner.Name) is not null)
             return;
 
-        ReportForeignVariant(value, variantName, [owner], required, position);
+        ReportForeignVariant(unwrapped, variantName, [owner], required, position);
     }
 
     private void ReportForeignVariant(
-        AstNode value,
+        BoundExpr value,
         string variantName,
         List<VariantDomain> owners,
         VariantDomain required,
@@ -836,12 +1039,12 @@ public sealed partial class TypeChecker
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ForeignUnionVariantValue,
             ForeignVariantMessage(variantName, owners, required, position,
-                required.Declares(variantName) ? _activeAnalysis?.ModuleAliasRemedy(value, required.Name, variantName) : null),
+                required.Declares(variantName) ? _activeAnalysis?.ModuleAliasRemedy(value.Syntax, required.Name, variantName) : null),
             DiagnosticSeverity.Error,
             value.Location));
 
     private void ReportOwnerOfAnotherKind(
-        AstNode value, string ownerName, string variantName, VariantDomain required, string position,
+        BoundExpr value, string ownerName, string variantName, VariantDomain required, string position,
         VariantDomain? union = null)
     {
         if (ownerName.IndexOf('.') >= 0
@@ -858,7 +1061,7 @@ public sealed partial class TypeChecker
                 TypeAliasDecl => "alias",
                 _ => null,
             };
-        var applied = value is CallExpr or ConstructExpr;
+        var applied = value is BoundCall or BoundRecord;
         if (kind is null
             || !applied && entry.Declaration is ShapeDecl { Examples: var shapeExamples } && shapeExamples.Any(e => e.Name == variantName)
             || !applied && entry.Declaration is EntityDecl { Examples: var entityExamples } && entityExamples.Any(e => e.Name == variantName)
@@ -1041,11 +1244,12 @@ public sealed partial class TypeChecker
             new HashSet<string>(StringComparer.Ordinal));
         _originScopes[origin] = placeholder;
 
-        _allModuleLookup ??= _allModules is not null
-            ? ModuleVisibility.BuildModuleLookup(_allModules)
+        var allModules = ActiveAllModules;
+        _allModuleLookup ??= allModules.Count > 0
+            ? ModuleVisibility.BuildModuleLookup(allModules)
             : null;
         var domains = _activeAnalysis?.DomainsOfModule(origin.Name)
-            ?? VariantDomains.BuildIndex(origin, _allModules, _allModuleLookup);
+            ?? VariantDomains.BuildIndex(origin, allModules.Count > 0 ? allModules : null, _allModuleLookup);
 
         var aliasBases = new Dictionary<string, (TypeRef Base, string DeclaringModule)>(StringComparer.Ordinal);
         var aggregates = new Dictionary<string, Aggregate>(StringComparer.Ordinal);
@@ -1093,11 +1297,11 @@ public sealed partial class TypeChecker
         }
 
         AddDeclarations(origin, nameFilter: null);
-        if (_allModules is not null)
+        if (allModules.Count > 0)
         {
             foreach (var import in origin.Imports)
             {
-                foreach (var imported in _allModules)
+                foreach (var imported in allModules)
                 {
                     if (!string.Equals(imported.Name, import.ModulePath, StringComparison.Ordinal)
                         || ReferenceEquals(imported, origin))
@@ -1128,9 +1332,7 @@ public sealed partial class TypeChecker
         {
             return _currentModule;
         }
-        if (_allModules is null)
-            return null;
-        foreach (var module in _allModules)
+        foreach (var module in ActiveAllModules)
             if (string.Equals(module.Name, moduleName, StringComparison.Ordinal))
                 return module;
         return null;
@@ -1174,39 +1376,34 @@ public sealed partial class TypeChecker
         return null;
     }
 
-    private static bool RootIsInScope(AstNode value, IReadOnlyDictionary<string, string> scope) =>
-        value switch
+    private bool RootIsInScope(BoundExpr value, Dictionary<string, string> scope) =>
+        HirBinder.Unwrap(value) switch
         {
-            QualifiedIdentifierExpr q when q.Parts.Count >= 1 => scope.ContainsKey(q.Parts[0]),
-            CallExpr c => RootIsInScope(c.Target, scope),
-            MemberAccessExpr m => RootIsInScope(m.Object, scope),
-            IdentifierExpr id => scope.ContainsKey(id.Name),
+            BoundPath { Parts.Length: >= 1 } q => scope.ContainsKey(q.Parts[0]) || _siteBinders?.Contains(q.Parts[0]) == true,
+            BoundCall c => RootIsInScope(c.Callee, scope),
+            BoundMemberAccess m => RootIsInScope(m.Object, scope),
+            BoundReference { WrittenName: { } name } => scope.ContainsKey(name) || _siteBinders?.Contains(name) == true,
+            BoundFieldReference { WrittenWithSelf: true, WrittenPath: { Count: >= 1 } parts } =>
+                scope.ContainsKey(parts[0]) || _siteBinders?.Contains(parts[0]) == true,
             _ => false,
         };
 
-    private static bool RootDeclines(
-        AstNode value, IReadOnlyDictionary<string, string> scope, HashSet<string>? boundNames)
+    private bool RootDeclines(
+        BoundExpr value, Dictionary<string, string> scope, HashSet<string>? boundNames)
     {
         if (RootIsInScope(value, scope))
             return true;
         if (boundNames is null || boundNames.Count == 0)
             return false;
-        return value switch
+        return HirBinder.Unwrap(value) switch
         {
-            QualifiedIdentifierExpr q when q.Parts.Count >= 1 => boundNames.Contains(q.Parts[0]),
-            CallExpr c => RootDeclines(c.Target, scope, boundNames),
-            MemberAccessExpr m => RootDeclines(m.Object, scope, boundNames),
-            IdentifierExpr id => boundNames.Contains(id.Name),
+            BoundPath { Parts.Length: >= 1 } q => boundNames.Contains(q.Parts[0]),
+            BoundCall c => RootDeclines(c.Callee, scope, boundNames),
+            BoundMemberAccess m => RootDeclines(m.Object, scope, boundNames),
+            BoundReference { WrittenName: { } name } => boundNames.Contains(name),
+            BoundFieldReference { WrittenWithSelf: true, WrittenPath: { Count: >= 1 } parts } => boundNames.Contains(parts[0]),
             _ => false,
         };
-    }
-
-    private static void CollectAnnotatedLets(AstNode node, Dictionary<AstNode, LetStatement> map)
-    {
-        if (node is LetStatement { TypeAnnotation: not null } let)
-            map[let.Value] = let;
-        foreach (var child in AstWalk.Children(node))
-            CollectAnnotatedLets(child, map);
     }
 
     private sealed class NodeIdentityComparer : IEqualityComparer<AstNode>
@@ -1219,7 +1416,7 @@ public sealed partial class TypeChecker
 
     private TypeRef? ResolveIndexedPathType(
         string rootTypeName,
-        IReadOnlyList<PathSegment> segments,
+        ImmutableArray<BoundPathSegment> segments,
         ModuleAnalysis analysis,
         out ModuleDecl? origin)
     {
@@ -1229,7 +1426,7 @@ public sealed partial class TypeChecker
         foreach (var segment in segments)
         {
             current = ResolveAssignmentPathType(
-                currentName, [segment.FieldName], analysis, out origin, rootOrigin: origin);
+                currentName, ImmutableArray.Create(segment.Field), analysis, out origin, rootOrigin: origin);
             if (current is null)
                 return null;
             if (segment.Index is not null)
@@ -1258,6 +1455,18 @@ public sealed partial class TypeChecker
 
         var map = new Dictionary<string, TypeRef>(typeParams.Count, StringComparer.Ordinal);
         for (var i = 0; i < typeParams.Count; i++)
+            map[typeParams[i]] = written.TypeArgs[i];
+        return map;
+    }
+
+    private static Dictionary<string, TypeRef>? BuildTypeSubstitution(
+        ImmutableArray<string> typeParams, TypeRef written)
+    {
+        if (typeParams.Length == 0 || written.TypeArgs.Count != typeParams.Length)
+            return null;
+
+        var map = new Dictionary<string, TypeRef>(typeParams.Length, StringComparer.Ordinal);
+        for (var i = 0; i < typeParams.Length; i++)
             map[typeParams[i]] = written.TypeArgs[i];
         return map;
     }
@@ -1345,15 +1554,15 @@ public sealed partial class TypeChecker
     }
 
     private void CheckScalarLiteralText(
-        AstNode value, TypeRef requiredType, string position, ModuleDecl? origin)
+        BoundExpr value, TypeRef requiredType, string position, ModuleDecl? origin)
     {
-        if (value is not LiteralExpr { Kind: LiteralKind.String } literal)
+        if (value is not BoundLiteral { Kind: Syntax.LiteralKind.String } literal)
             return;
         var baseName = ResolveScalarBaseName(requiredType, origin);
         if (baseName is null)
             return;
         var refusal = ScalarLiteralTextRules.Check(
-            baseName, literal.RawValue, $"the declared type of {position}", literal.Location);
+            baseName, literal.Value, $"the declared type of {position}", literal.Location);
         if (refusal is not null)
             _diagnostics.Add(refusal);
     }
@@ -1367,7 +1576,7 @@ public sealed partial class TypeChecker
 
     private TypeRef? ResolveAssignmentPathType(
         string rootTypeName,
-        IReadOnlyList<string> path,
+        ImmutableArray<string> path,
         ModuleAnalysis analysis,
         out ModuleDecl? origin,
         ModuleDecl? rootOrigin = null)

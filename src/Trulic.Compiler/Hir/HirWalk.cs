@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.Linq;
+using System.Collections.Immutable;
 
 namespace Trulic.Compiler.Hir;
 
@@ -9,276 +9,299 @@ internal static class HirWalk
     public static IEnumerable<BoundNode> DescendantsAndSelf(BoundNode node)
     {
         var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
         pending.Push(node);
         while (pending.Count > 0)
         {
             var current = pending.Pop();
             yield return current;
-            var children = Children(current).ToList();
-            for (var i = children.Count - 1; i >= 0; i--)
-                pending.Push(children[i]);
+            scratch.Clear();
+            AppendChildren(current, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
         }
     }
 
     public static IEnumerable<BoundNode> Children(BoundNode node)
     {
+        var result = new List<BoundNode>(8);
+        AppendChildren(node, result);
+        return result;
+    }
+
+    public static void AppendChildren(BoundNode node, List<BoundNode> destination)
+    {
         switch (node)
         {
             case BoundRecordDecl record:
-                foreach (var child in Concat(record.Traits, record.Fields, record.Checks)) yield return child;
-                if (record.Transitions is not null) yield return record.Transitions;
-                foreach (var child in Concat(record.Examples, record.Tags, record.Implementations)) yield return child;
+                AddAll(record.Traits, destination);
+                AddAll(record.Fields, destination);
+                AddAll(record.Checks, destination);
+                if (record.Transitions is not null) destination.Add(record.Transitions);
+                AddAll(record.Examples, destination);
+                AddAll(record.Tags, destination);
+                AddAll(record.Implementations, destination);
                 break;
             case BoundUnionDecl union:
-                foreach (var child in Concat(union.Variants, union.TypeCases)) yield return child;
-                if (union.Transitions is not null) yield return union.Transitions;
+                AddAll(union.Variants, destination);
+                AddAll(union.TypeCases, destination);
+                if (union.Transitions is not null) destination.Add(union.Transitions);
                 break;
             case BoundErrorDecl error:
-                foreach (var child in error.Variants) yield return child;
+                AddAll(error.Variants, destination);
                 break;
             case BoundEnumDecl @enum:
-                foreach (var child in @enum.Members) yield return child;
+                AddAll(@enum.Members, destination);
                 break;
             case BoundTypeAliasDecl alias:
-                yield return alias.Base;
-                foreach (var child in Concat(alias.Checks, alias.Verify)) yield return child;
+                destination.Add(alias.Base);
+                AddAll(alias.Checks, destination);
+                AddAll(alias.Verify, destination);
                 break;
             case BoundTraitDecl trait:
-                foreach (var child in trait.Fields) yield return child;
+                AddAll(trait.Fields, destination);
                 break;
             case BoundTagDecl tag:
-                foreach (var child in tag.Fields) yield return child;
+                AddAll(tag.Fields, destination);
                 break;
             case BoundFunctionDecl function:
-                foreach (var child in function.Parameters) yield return child;
-                yield return function.ReturnType;
-                foreach (var child in Concat(function.ReturnTags, function.Rejects, function.Checks, function.Verify, function.Forall))
-                    yield return child;
-                if (function.Body is not null) yield return function.Body;
+                AddAll(function.Parameters, destination);
+                destination.Add(function.ReturnType);
+                AddAll(function.ReturnTags, destination);
+                AddAll(function.Rejects, destination);
+                AddAll(function.Checks, destination);
+                AddAll(function.Verify, destination);
+                AddAll(function.Forall, destination);
+                if (function.Body is not null) destination.Add(function.Body);
                 break;
             case BoundProjectionDecl projection:
-                yield return projection.EventUnion;
-                if (projection.Rejects is not null) yield return projection.Rejects;
-                yield return projection.Init;
-                foreach (var child in Concat(projection.Handlers, projection.Verify)) yield return child;
+                destination.Add(projection.EventUnion);
+                if (projection.Rejects is not null) destination.Add(projection.Rejects);
+                destination.Add(projection.Init);
+                AddAll(projection.Handlers, destination);
+                AddAll(projection.Verify, destination);
                 break;
             case BoundWhenHandler handler:
-                yield return handler.Body;
+                destination.Add(handler.Body);
                 break;
             case BoundField field:
-                yield return field.Type;
-                foreach (var child in field.Tags) yield return child;
-                if (field.Default is not null) yield return field.Default;
+                destination.Add(field.Type);
+                AddAll(field.Tags, destination);
+                if (field.Default is not null) destination.Add(field.Default);
                 break;
             case BoundParameter parameter:
-                yield return parameter.Type;
-                foreach (var child in parameter.Tags) yield return child;
+                destination.Add(parameter.Type);
+                AddAll(parameter.Tags, destination);
                 break;
             case BoundVariant variant:
-                foreach (var child in variant.Fields) yield return child;
+                AddAll(variant.Fields, destination);
                 break;
             case BoundTag tag:
-                foreach (var child in tag.Arguments) yield return child;
+                AddAll(tag.Arguments, destination);
                 break;
             case BoundCheck check:
-                yield return check.Condition;
-                yield return check.Rejects;
+                destination.Add(check.Condition);
+                destination.Add(check.Rejects);
                 break;
             case BoundExample example:
-                if (example.Type is not null) yield return example.Type;
-                foreach (var child in example.Fields) yield return child;
+                if (example.Type is not null) destination.Add(example.Type);
+                AddAll(example.Fields, destination);
                 break;
             case BoundVerify verify:
-                foreach (var child in verify.Rows) yield return child;
+                AddAll(verify.Rows, destination);
                 break;
             case BoundVerifyRow row:
-                foreach (var child in row.Inputs) yield return child;
-                yield return row.Expectation;
+                AddAll(row.Inputs, destination);
+                destination.Add(row.Expectation);
                 break;
             case BoundRowInput input:
-                yield return input.Value;
+                destination.Add(input.Value);
                 break;
             case BoundExpectation expectation:
-                if (expectation.Equality is not null) yield return expectation.Equality;
-                foreach (var child in expectation.PatternItems ?? []) yield return child;
-                if (expectation.Rejects is not null) yield return expectation.Rejects;
-                foreach (var child in expectation.Emits ?? []) yield return child;
-                foreach (var child in expectation.TaggedWith ?? []) yield return child;
+                if (expectation.Equality is not null) destination.Add(expectation.Equality);
+                if (expectation.PatternItems is { } items) AddAll(items, destination);
+                if (expectation.Rejects is not null) destination.Add(expectation.Rejects);
+                if (expectation.Emits is { } emits) AddAll(emits, destination);
+                if (expectation.TaggedWith is { } tags) AddAll(tags, destination);
                 break;
             case BoundExpectationItem item:
-                if (item.Field is not null) yield return item.Field;
-                if (item.Predicate is not null) yield return item.Predicate;
+                if (item.Field is not null) destination.Add(item.Field);
+                if (item.Predicate is not null) destination.Add(item.Predicate);
                 break;
             case BoundForall forall:
-                foreach (var child in forall.Bindings) yield return child;
-                if (forall.Where is not null) yield return forall.Where;
-                foreach (var child in forall.Rows) yield return child;
+                AddAll(forall.Bindings, destination);
+                if (forall.Where is not null) destination.Add(forall.Where);
+                AddAll(forall.Rows, destination);
                 break;
             case BoundTransitions transitions:
-                foreach (var child in transitions.InitRecord ?? []) yield return child;
-                foreach (var child in Concat(transitions.Entries, transitions.Never, transitions.Handles, transitions.Verify, transitions.Forall))
-                    yield return child;
+                if (transitions.InitRecord is { } initRecord) AddAll(initRecord, destination);
+                AddAll(transitions.Entries, destination);
+                AddAll(transitions.Never, destination);
+                AddAll(transitions.Handles, destination);
+                AddAll(transitions.Verify, destination);
+                AddAll(transitions.Forall, destination);
                 break;
             case BoundTransitionEntry entry:
-                foreach (var child in entry.Parameters) yield return child;
-                if (entry.HeadPattern is not null) yield return entry.HeadPattern;
-                foreach (var child in entry.Arrows) yield return child;
-                if (entry.Clauses is not null) yield return entry.Clauses;
-                if (entry.OtherwiseRejects is not null) yield return entry.OtherwiseRejects;
+                AddAll(entry.Parameters, destination);
+                if (entry.HeadPattern is not null) destination.Add(entry.HeadPattern);
+                AddAll(entry.Arrows, destination);
+                if (entry.Clauses is not null) destination.Add(entry.Clauses);
+                if (entry.OtherwiseRejects is not null) destination.Add(entry.OtherwiseRejects);
                 break;
             case BoundTransitionArrow arrow:
-                foreach (var child in arrow.SourcePatterns) yield return child;
-                if (arrow.Guard is not null) yield return arrow.Guard;
-                if (arrow.Target is not null) yield return arrow.Target;
-                foreach (var child in Concat(arrow.Checks, arrow.Updates)) yield return child;
+                AddAll(arrow.SourcePatterns, destination);
+                if (arrow.Guard is not null) destination.Add(arrow.Guard);
+                if (arrow.Target is not null) destination.Add(arrow.Target);
+                AddAll(arrow.Checks, destination);
+                AddAll(arrow.Updates, destination);
                 break;
             case BoundHandlesGroup group:
-                yield return group.Union;
-                foreach (var child in group.Facts) yield return child;
+                destination.Add(group.Union);
+                AddAll(group.Facts, destination);
                 break;
             case BoundLet let:
-                if (let.Annotation is not null) yield return let.Annotation;
-                yield return let.Value;
+                if (let.Annotation is not null) destination.Add(let.Annotation);
+                destination.Add(let.Value);
                 break;
             case BoundReturn @return:
-                yield return @return.Value;
+                destination.Add(@return.Value);
                 break;
             case BoundReject reject:
-                yield return reject.Error;
+                destination.Add(reject.Error);
                 break;
             case BoundEmit emit:
-                yield return emit.Event;
+                destination.Add(emit.Event);
                 break;
             case BoundIf @if:
-                yield return @if.Condition;
-                yield return @if.Then;
-                if (@if.Else is not null) yield return @if.Else;
+                destination.Add(@if.Condition);
+                destination.Add(@if.Then);
+                if (@if.Else is not null) destination.Add(@if.Else);
                 break;
             case BoundExpressionStatement statement:
-                yield return statement.Expression;
+                destination.Add(statement.Expression);
                 break;
             case BoundMemberAccess member:
-                yield return member.Object;
+                destination.Add(member.Object);
                 break;
             case BoundBinary binary:
-                yield return binary.Left;
-                yield return binary.Right;
+                destination.Add(binary.Left);
+                destination.Add(binary.Right);
                 break;
             case BoundUnary unary:
-                yield return unary.Operand;
+                destination.Add(unary.Operand);
                 break;
             case BoundCall call:
-                yield return call.Callee;
-                foreach (var child in call.Arguments) yield return child;
+                destination.Add(call.Callee);
+                AddAll(call.Arguments, destination);
                 break;
             case BoundIndex index:
-                yield return index.Collection;
-                yield return index.Index;
+                destination.Add(index.Collection);
+                destination.Add(index.Index);
                 break;
             case BoundFieldInit init:
-                if (init.Key is not null) yield return init.Key;
-                yield return init.Value;
+                if (init.Key is not null) destination.Add(init.Key);
+                destination.Add(init.Value);
                 break;
             case BoundPathSegment segment:
-                if (segment.Index is not null) yield return segment.Index;
+                if (segment.Index is not null) destination.Add(segment.Index);
                 break;
             case BoundIndexedFieldUpdate update:
-                foreach (var child in update.Segments) yield return child;
-                yield return update.Value;
+                AddAll(update.Segments, destination);
+                destination.Add(update.Value);
                 break;
             case BoundWith with:
-                yield return with.Base;
-                foreach (var child in with.Updates) yield return child;
+                destination.Add(with.Base);
+                AddAll(with.Updates, destination);
                 break;
             case BoundMatch match:
-                yield return match.Subject;
-                foreach (var child in match.Arms) yield return child;
+                destination.Add(match.Subject);
+                AddAll(match.Arms, destination);
                 break;
             case BoundMatchArm arm:
-                yield return arm.Pattern;
-                if (arm.Guard is not null) yield return arm.Guard;
-                yield return arm.Body;
+                destination.Add(arm.Pattern);
+                if (arm.Guard is not null) destination.Add(arm.Guard);
+                destination.Add(arm.Body);
                 break;
             case BoundTable table:
-                foreach (var child in table.Inputs) yield return child;
-                foreach (var child in table.Rows) yield return child;
+                AddAll(table.Inputs, destination);
+                AddAll(table.Rows, destination);
                 break;
             case BoundTableRow row:
-                foreach (var child in row.Patterns) yield return child;
-                yield return row.Result;
+                AddAll(row.Patterns, destination);
+                destination.Add(row.Result);
                 break;
             case BoundRecord record:
-                yield return record.Written;
-                foreach (var child in record.Fields) yield return child;
+                destination.Add(record.Written);
+                AddAll(record.Fields, destination);
                 break;
             case BoundMap map:
-                yield return map.Written;
-                foreach (var child in map.Entries) yield return child;
+                destination.Add(map.Written);
+                AddAll(map.Entries, destination);
                 break;
             case BoundSome some:
-                yield return some.Value;
+                destination.Add(some.Value);
                 break;
             case BoundConditional conditional:
-                yield return conditional.Condition;
-                yield return conditional.Then;
-                yield return conditional.Else;
+                destination.Add(conditional.Condition);
+                destination.Add(conditional.Then);
+                destination.Add(conditional.Else);
                 break;
             case BoundList list:
-                foreach (var child in list.Elements) yield return child;
+                AddAll(list.Elements, destination);
                 break;
             case BoundLambda lambda:
-                yield return lambda.Body;
+                destination.Add(lambda.Body);
                 break;
             case BoundRounded rounded:
-                yield return rounded.Operand;
-                if (rounded.Increment is not null) yield return rounded.Increment;
+                destination.Add(rounded.Operand);
+                if (rounded.Increment is not null) destination.Add(rounded.Increment);
                 break;
             case BoundBlock block:
-                foreach (var child in block.Statements) yield return child;
-                if (block.Result is not null) yield return block.Result;
+                AddAll(block.Statements, destination);
+                if (block.Result is not null) destination.Add(block.Result);
                 break;
             case BoundConversion conversion:
-                yield return conversion.Operand;
+                destination.Add(conversion.Operand);
                 break;
             case BoundPresentRead read:
-                yield return read.Operand;
+                destination.Add(read.Operand);
                 break;
             case BoundLanding landing:
-                yield return landing.Operand;
+                destination.Add(landing.Operand);
                 break;
             case BoundErrorExpr error:
-                foreach (var child in error.Children) yield return child;
+                AddAll(error.Children, destination);
                 break;
             case BoundAsPattern @as:
-                yield return @as.Inner;
-                yield return @as.Binder;
+                destination.Add(@as.Inner);
+                destination.Add(@as.Binder);
                 break;
             case BoundVariantPattern variant:
-                if (variant.Head is not null) yield return variant.Head;
-                foreach (var child in variant.Payload) yield return child;
+                if (variant.Head is not null) destination.Add(variant.Head);
+                AddAll(variant.Payload, destination);
                 break;
             case BoundSomePattern some:
-                yield return some.Value;
+                destination.Add(some.Value);
                 break;
             case BoundRecordPattern record:
-                if (record.Head is not null) yield return record.Head;
-                foreach (var child in record.Fields) yield return child;
+                if (record.Head is not null) destination.Add(record.Head);
+                AddAll(record.Fields, destination);
                 break;
             case BoundRecordPatternField field:
-                yield return field.Pattern;
+                destination.Add(field.Pattern);
                 break;
             case BoundComparisonPattern comparison:
-                yield return comparison.Subject;
-                yield return comparison.Positions.Length == 1 ? comparison.Positions[0].Pattern : comparison.Operand;
+                destination.Add(comparison.Subject);
+                destination.Add(comparison.Positions.Length == 1 ? comparison.Positions[0].Pattern : comparison.Operand);
                 break;
             case BoundTypeCasePattern typeCase:
-                yield return typeCase.CaseType;
+                destination.Add(typeCase.CaseType);
                 break;
             case BoundLiteralPattern literal:
-                yield return literal.Value;
+                destination.Add(literal.Value);
                 break;
             case BoundValuePattern value:
-                yield return value.Value;
+                destination.Add(value.Value);
                 break;
         }
     }
@@ -286,53 +309,72 @@ internal static class HirWalk
     public static IEnumerable<BoundNode> EvaluatedDescendantsAndSelf(BoundNode node)
     {
         var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
         pending.Push(node);
         while (pending.Count > 0)
         {
             var current = pending.Pop();
             yield return current;
-            var children = EvaluatedChildren(current).ToList();
-            for (var i = children.Count - 1; i >= 0; i--)
-                pending.Push(children[i]);
+            scratch.Clear();
+            AppendEvaluatedChildren(current, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
         }
     }
 
     public static IEnumerable<BoundNode> EvaluatedChildren(BoundNode node)
     {
+        var result = new List<BoundNode>(8);
+        AppendEvaluatedChildren(node, result);
+        return result;
+    }
+
+    public static void AppendEvaluatedChildren(BoundNode node, List<BoundNode> destination)
+    {
         switch (node)
         {
             case BoundMatch match:
-                yield return match.Subject;
-                foreach (var arm in match.Arms)
+                destination.Add(match.Subject);
+                for (var i = 0; i < match.Arms.Length; i++)
                 {
-                    if (arm.Guard is not null) yield return arm.Guard;
-                    yield return arm.Body;
+                    var arm = match.Arms[i];
+                    if (arm.Guard is not null) destination.Add(arm.Guard);
+                    destination.Add(arm.Body);
                 }
                 break;
             case BoundTable table:
-                foreach (var input in table.Inputs) yield return input;
-                foreach (var row in table.Rows) yield return row.Result;
+                AddAll(table.Inputs, destination);
+                for (var i = 0; i < table.Rows.Length; i++)
+                    destination.Add(table.Rows[i].Result);
                 break;
             case BoundRecord record:
-                foreach (var field in record.Fields) yield return field;
+                AddAll(record.Fields, destination);
                 break;
             case BoundMap map:
-                foreach (var entry in map.Entries) yield return entry;
+                AddAll(map.Entries, destination);
                 break;
             case BoundLet let:
-                yield return let.Value;
+                destination.Add(let.Value);
                 break;
             case BoundPattern:
             case BoundTypeRef:
             case BoundTag:
                 break;
             default:
-                foreach (var child in Children(node))
-                    if (child is not (BoundPattern or BoundTypeRef or BoundTag))
-                        yield return child;
+                var start = destination.Count;
+                AppendChildren(node, destination);
+                for (var i = destination.Count - 1; i >= start; i--)
+                {
+                    if (destination[i] is BoundPattern or BoundTypeRef or BoundTag)
+                        destination.RemoveAt(i);
+                }
                 break;
         }
     }
 
-    private static IEnumerable<BoundNode> Concat(params IEnumerable<BoundNode>[] lists) => lists.SelectMany(list => list);
+    private static void AddAll<T>(ImmutableArray<T> items, List<BoundNode> destination) where T : BoundNode
+    {
+        for (var i = 0; i < items.Length; i++)
+            destination.Add(items[i]);
+    }
 }
