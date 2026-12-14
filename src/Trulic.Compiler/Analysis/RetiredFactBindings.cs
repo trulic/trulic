@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -128,69 +129,46 @@ public static class RetiredFactBindings
         return reads.Any(read => !sites.Any(site => ReferenceEquals(site.Node, read) && site.Binders.Contains(name)));
     }
 
-    internal static (ModuleDecl Module, List<Diagnostic> Diagnostics) Normalize(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+    // The heads `Decide` found retired, each with the name it binds the whole value to.
+    private static readonly ConditionalWeakTable<AstNode, IdentifierExpr> Retired = new();
+
+    /// <summary>
+    /// Decides once which of <paramref name="module"/>'s fact heads are retired spellings of a whole binding, and
+    /// reports each. The typing and the readers then read such a head <c>Case(x)</c> as <c>Case x</c>
+    /// (<see cref="WholeBinderOf"/>), so the module is analysed as written and its other errors are those of the
+    /// binding its author meant.
+    /// </summary>
+    internal static List<Diagnostic> Decide(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
         var unionNamed = TransitionFacts.UnionsIn(module, modules);
         var fieldsOf = TransitionFacts.RecordFieldsIn(module, modules);
         var analysis = new Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
         var diagnostics = new List<Diagnostic>();
-        var normalized = WithWholeBindings(module, (fact, group) =>
+        foreach (var (group, fact) in TransitionPatterns.Facts(module))
         {
             if (Of(fact, group, unionNamed, fieldsOf, () => analysis.Value,
-                    (head, name) => WholeAnalysis(module, modules, head, name)) is not { } retired)
-                return null;
+                    (head, name) => ModuleAnalysis.Build(module, modules).ReadingHeadWhole(head, name)) is not { } retired)
+                continue;
+            _ = Retired.GetValue(retired.Head, _ => retired.Name);
             diagnostics.Add(Diagnostic(retired.Head, retired.Case, retired.Name, unionNamed(group.Union.Name)!));
-            return retired.Name;
-        });
-        return (normalized, diagnostics);
-    }
-
-    private static ModuleAnalysis WholeAnalysis(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, CallExpr head, IdentifierExpr name) =>
-        ModuleAnalysis.Build(
-            WithWholeBindings(module, (fact, _) => ReferenceEquals(fact.HeadPattern, head) ? name : null),
-            modules);
-
-    private static ModuleDecl WithWholeBindings(
-        ModuleDecl module, Func<TransitionEntry, HandlesGroup, IdentifierExpr?> retire)
-    {
-        var any = false;
-        TransitionsBlock? Rewrite(TransitionsBlock? block)
-        {
-            if (block is null || block.Handles.Count == 0)
-                return block;
-            var changed = false;
-            var groups = block.Handles.Select(group =>
-            {
-                var facts = group.Facts.Select(fact =>
-                {
-                    if (fact.HeadPattern is not CallExpr head || retire(fact, group) is not { } name)
-                        return fact;
-                    changed = true;
-                    return fact with
-                    {
-                        Binding = name.Name,
-                        HeadPattern = new BindingPattern(head.Target, name, head.Location),
-                    };
-                }).ToList();
-                return group with { Facts = facts };
-            }).ToList();
-            any |= changed;
-            return changed ? block with { Handles = groups } : block;
         }
-        var declarations = module.Declarations.Select(declaration => declaration switch
-        {
-            ShapeDecl shape when Rewrite(shape.Transitions) is var t && !ReferenceEquals(t, shape.Transitions) =>
-                shape with { Transitions = t },
-            EntityDecl entity when Rewrite(entity.Transitions) is var t && !ReferenceEquals(t, entity.Transitions) =>
-                entity with { Transitions = t },
-            UnionDecl union when Rewrite(union.Transitions) is var t && !ReferenceEquals(t, union.Transitions) =>
-                union with { Transitions = t },
-            _ => declaration,
-        }).ToList();
-        return any ? module with { Declarations = declarations } : module;
+        return diagnostics;
     }
+
+    /// <summary>
+    /// The name a retired fact head <c>Case(x)</c> binds the whole value to, <c>x</c>, when <paramref name="head"/> is
+    /// one: one <see cref="Decide"/> reported, or the one <paramref name="analysis"/> assumes while it is deciding.
+    /// </summary>
+    internal static IdentifierExpr? WholeBinderOf(AstNode? head, ModuleAnalysis? analysis = null) =>
+        head is not CallExpr ? null
+        : analysis?.HeadReadWhole is { } assumed && ReferenceEquals(assumed.Head, head) ? assumed.Name
+        : Retired.TryGetValue(head, out var name) ? name
+        : null;
+
+    /// <summary>The name <paramref name="fact"/> binds its whole value to: its <c>Case x</c>, or a retired
+    /// <c>Case(x)</c>'s <c>x</c>.</summary>
+    internal static string? BindingOf(TransitionEntry fact, ModuleAnalysis? analysis = null) =>
+        fact.Binding ?? WholeBinderOf(fact.HeadPattern, analysis)?.Name;
 
     private static Diagnostic Diagnostic(CallExpr head, string caseName, IdentifierExpr name, UnionDecl union)
     {

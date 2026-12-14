@@ -136,6 +136,21 @@ internal sealed class ModuleAnalysis
         return this;
     }
 
+    /// <summary>
+    /// The fact head this analysis reads as a whole binding while <c>RetiredFactBindings</c> decides whether the
+    /// author meant one, with the name it binds; null on every other analysis.
+    /// </summary>
+    internal (AstNode Head, IdentifierExpr Name)? HeadReadWhole { get; private set; }
+
+    /// <summary>Sets <see cref="HeadReadWhole"/> before anything reads the typed table.</summary>
+    internal ModuleAnalysis ReadingHeadWhole(AstNode head, IdentifierExpr name)
+    {
+        if (_typed is not null)
+            throw new InvalidOperationException("The reading of a fact's head is set before the typing runs.");
+        HeadReadWhole = (head, name);
+        return this;
+    }
+
     internal bool WithCallReturnTypes { get; private init; }
 
     internal bool IsTyping => System.Threading.Volatile.Read(ref _typingThread) == Environment.CurrentManagedThreadId;

@@ -140,7 +140,6 @@ public sealed class SemanticAnalyzer
         // An incremental analysis (ADR-0049) runs these same steps, in this order, over a program where only the
         // changed module is a target: a step over each module runs over the targets, and a step over the whole program
         // that a change to one function body does not reach keeps the baseline's result.
-        bool IsTarget(int index) => change is null || index == change.ModuleIndex;
         IReadOnlyList<int> TargetIndices() => change is null ? Enumerable.Range(0, modules.Count).ToList() : [change.ModuleIndex];
         IReadOnlyList<ModuleDecl> Targets() => change is null ? modules : [modules[change.ModuleIndex]];
 
@@ -187,19 +186,9 @@ public sealed class SemanticAnalyzer
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, module.Declarations.OfType<ProjectionDecl>()
                 .Select(projection => TransitionAnalyzer.RetiredProjection(projection, module)));
-        modules = [.. modules.Select((module, index) => IsTarget(index) && module.Declarations.Any(d => d is ProjectionDecl)
-            ? module with { Declarations = [.. module.Declarations.Where(d => d is not ProjectionDecl)] }
-            : module)];
 
-        var written = modules;
-        modules = [.. written.Select((module, index) =>
-        {
-            if (!IsTarget(index))
-                return module;
-            var (normalized, retired) = RetiredFactBindings.Normalize(module, written);
-            AddModuleDiagnostics(module.Name, retired);
-            return normalized;
-        })];
+        foreach (var module in Targets())
+            AddModuleDiagnostics(module.Name, RetiredFactBindings.Decide(module, modules));
 
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckWrittenParameters(module));
@@ -207,8 +196,6 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, SelfBinderAnalyzer.Analyze(module));
         if (change is null)
             moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
-        // The typed IR reads the analysis' typing when every module is analysed as written.
-        var analysedAsWritten = modules.Count == inputs.Count && modules.Select((module, i) => ReferenceEquals(module, inputs[i])).All(same => same);
         if (change is null)
             modules = TransitionDecoration.Expand(modules, shareWrittenClauses: true);
 
@@ -325,9 +312,8 @@ public sealed class SemanticAnalyzer
         var writtenAnalyses = change is null
             ? ModuleAnalysisSet.Build(modules)
             : change.Scope.AnalysesWith(modules, change);
-        var hir = analysedAsWritten
-            ? Hir.HirBinder.Bind(inputs, modules, writtenAnalyses, Reported)
-            : Hir.HirBinder.Bind(inputs, Reported);
+        // The typed IR reads the analysis' typing: every module is analysed as written, before the expansion.
+        var hir = Hir.HirBinder.Bind(inputs, modules, writtenAnalyses, Reported);
 
         var slotOwnerArray = new (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping)[modules.Count];
         if (TargetIndices().Count >= 4)
