@@ -54,7 +54,7 @@ public static class DeadOutcomeRule
         var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
         var transitionTargetsByModule = TransitionOwners.TargetsByModule(modules)
             .ToLookup(entry => entry.ModuleIndex);
-        var work = new List<(int Module, CheckOwner Written, CheckOwner Normalized, BoundModule Hir, TransitionOutcomeFunctions.Projection? Transition)>();
+        var work = new List<(int Module, CheckOwner Written, BoundCheckOwner? Bound, BoundFunctionDecl Function, BoundModule Hir, TransitionOutcomeFunctions.Projection? Transition)>();
         for (var i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -67,37 +67,30 @@ public static class DeadOutcomeRule
                 && !transitionTargetsByModule[i].Any(entry => AskedTransition(entry.Target, entry.Host)))
                 continue;
             var hir = ProofClaimKeys.Bind(modules, i);
-            var normalized = hir.Syntax;
             var projections = TransitionOutcomeFunctions.Build(hir, moduleLookup)
                 .GroupBy(p => p.Owner.Target, StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single())
                 .ToList();
-            if (projections.Count > 0)
-            {
-                normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.SelectMany(p => p.Dependencies.Append(p.Function))] };
-                hir = EngineModules.Bind(normalized, modules);
-            }
-            var written = CheckOwners.Of(modules[i])
+            foreach (var owner in CheckOwners.Of(modules[i])
                 .GroupBy(owner => owner.Target, StringComparer.Ordinal)
-                .Where(g => g.Count() == 1 && g.Single() is { Evaluates: true } owner && Asked(owner))
-                .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
-            foreach (var owner in CheckOwners.Of(normalized))
-                if (owner.Evaluates && written.TryGetValue(owner.Target, out var original))
-                    work.Add((i, original, owner, hir, null));
+                .Where(g => g.Count() == 1 && g.Single() is { Evaluates: true } o && Asked(o))
+                .Select(g => g.Single()))
+            {
+                var bound = BoundCheckOwner.Of(hir, owner);
+                work.Add((i, owner, bound, bound.AsBoundFunction(), hir, null));
+            }
             foreach (var projection in projections)
                 if (AskedTransition(projection.Owner.Target, projection.Owner.Host))
-                    work.Add((i, CheckOwner.OfFunction(name, projection.Function),
-                        CheckOwner.OfFunction(name, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name)), hir, projection));
+                    work.Add((i, TransitionOwnerOf(name, projection), null, projection.Function, hir, projection));
         }
 
         var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];
         var losses = new string?[work.Count];
         SmtWorkScheduler.For(work.Count, maxParallelSmt, w =>
         {
-            var (module, _, owner, hir, transition) = work[w];
-            var target = owner.Target;
-            var fn = BoundCheckOwner.Of(hir, owner).AsBoundFunction();
+            var (module, written, _, fn, hir, transition) = work[w];
+            var target = written.Target;
             var known = reachable?.GetValueOrDefault(target) ?? new HashSet<OutcomeKey>();
             IReadOnlyList<OutcomeReachability.DeadOutcome> answer;
             try
@@ -105,7 +98,8 @@ public static class DeadOutcomeRule
                 answer = transition is null
                     ? OutcomeReachability.DeadIn(fn, hir, externTaint, known)
                     : OutcomeReachability.DeadIn(fn, hir, externTaint, EmptyOutcomes,
-                        key => transition.Map(key) is not { } mapped || known.Contains(mapped));
+                        key => transition.Map(key) is not { } mapped || known.Contains(mapped),
+                        extraFunctions: transition.Dependencies);
             }
             catch (EncoderResourceException exception)
             {
@@ -124,17 +118,16 @@ public static class DeadOutcomeRule
         for (var w = 0; w < work.Count; w++)
         {
             if (answers[w].Count == 0) continue;
-            var (module, written, normalized, hir, transition) = work[w];
+            var (module, written, bound, fn, hir, transition) = work[w];
             var keys = answers[w].Select(d => d.Key).ToHashSet();
             dead[written.Target] = keys;
-            var bound = BoundCheckOwner.Of(hir, written);
-            var sites = BoundDecisionSites.Of(bound);
-            var emitted = BoundDecisionSites.Of(BoundCheckOwner.Of(hir, normalized));
+            var sites = bound is not null ? BoundDecisionSites.Of(bound) : BoundDecisionSites.Of(fn);
+            var body = bound is not null ? bound.Body : fn.Body;
             foreach (var outcome in answers[w])
             {
                 if (outcome.Parent is { } parent && keys.Contains(parent)) continue;
-                if ((transition is null ? Describe(written, bound.Body, sites, emitted, keys, outcome, hir)
-                    : DescribeTransition(transition, written, bound.Body, sites, emitted, keys, outcome, hir)) is (var diagnostic, var end))
+                if ((transition is null ? Describe(written, body, sites, sites, keys, outcome, hir)
+                    : DescribeTransition(transition, written, body, sites, sites, keys, outcome, hir)) is (var diagnostic, var end))
                     findings.Add(new Finding(module, written, outcome.Key, diagnostic) { End = end, IsTransitionOwner = transition is not null });
             }
         }
@@ -144,6 +137,23 @@ public static class DeadOutcomeRule
                 .Select(index => (work[index].Item1, work[index].Item2, losses[index]!)).ToArray(),
         };
     }
+
+    private static CheckOwner TransitionOwnerOf(string module, TransitionOutcomeFunctions.Projection projection) =>
+        CheckOwner.OfFunction(
+            module,
+            new FunctionDecl(
+                FunctionKind.Pure,
+                projection.Function.Name,
+                [],
+                TypeRef.Simple("Boolean"),
+                null,
+                [],
+                [],
+                [],
+                null,
+                null,
+                [],
+                projection.Function.Location));
 
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? DescribeTransition(
         TransitionOutcomeFunctions.Projection projection, CheckOwner written, BoundBlock? body, BoundDecisionSites sites, BoundDecisionSites emitted, HashSet<OutcomeKey> dead,
@@ -174,17 +184,66 @@ public static class DeadOutcomeRule
         hir.Owning(match).LiveArms(match);
 
     /// <summary>The logic and evidence locations of what the engine encodes for <paramref name="owner"/>
-    /// (<see cref="Smt.EncodedOwner"/>): a function as written, or a checked type's checks, inputs and verify
-    /// blocks. A doc comment or a <c>transitions</c> block of a checked type does not change it.</summary>
+    /// (<see cref="BoundCheckOwner.AsBoundFunction"/>): a function as written, or a checked type's checks, inputs and
+    /// verify blocks. A doc comment or a <c>transitions</c> block of a checked type does not change it.</summary>
     public static ulong Fingerprint(CheckOwner owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        var encoded = Smt.EncodedOwner.Of(owner);
-        return LogicHasher.Combine(LogicHasher.NodeHash(encoded), EvidenceLocationFingerprint.Of(encoded));
+        if (owner.Function is { } function)
+            return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(function));
+        var hash = LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(owner.Name));
+        hash = LogicHasher.Combine(hash, (ulong)owner.Visibility);
+        hash = LogicHasher.Combine(hash, (ulong)owner.Location.Line);
+        hash = LogicHasher.Combine(hash, (ulong)owner.Location.Column);
+        foreach (var input in owner.Inputs)
+        {
+            hash = LogicHasher.Combine(hash, LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(input.Name)));
+            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(input.Type));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(input.Type));
+            hash = LogicHasher.Combine(hash, (ulong)input.Location.Line);
+            hash = LogicHasher.Combine(hash, (ulong)input.Location.Column);
+        }
+        foreach (var check in owner.Checks)
+        {
+            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(check));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(check));
+        }
+        foreach (var verify in owner.VerifyBlocks)
+        {
+            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(verify));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(verify));
+        }
+        return hash;
     }
 
-    internal static ulong Fingerprint(BoundFunctionDecl function) =>
-        LogicHasher.Combine(LogicHasher.NodeHash(function.Written), EvidenceLocationFingerprint.Of(function.Written));
+    internal static ulong Fingerprint(BoundFunctionDecl function)
+    {
+        if (!function.Synthesized)
+            return LogicHasher.Combine(LogicHasher.NodeHash(function.Written), EvidenceLocationFingerprint.Of(function.Written));
+        var hash = LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(function.Name));
+        hash = LogicHasher.Combine(hash, (ulong)function.Visibility);
+        hash = LogicHasher.Combine(hash, (ulong)function.Location.Line);
+        hash = LogicHasher.Combine(hash, (ulong)function.Location.Column);
+        foreach (var parameter in function.Parameters)
+        {
+            hash = LogicHasher.Combine(hash, LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(parameter.Name)));
+            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(parameter.Type.Syntax));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(parameter.Type.Syntax));
+            hash = LogicHasher.Combine(hash, (ulong)parameter.Location.Line);
+            hash = LogicHasher.Combine(hash, (ulong)parameter.Location.Column);
+        }
+        foreach (var check in function.Checks)
+        {
+            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(check.Syntax));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(check.Syntax));
+        }
+        foreach (var verify in function.Verify)
+        {
+            hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(verify.Syntax));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(verify.Syntax));
+        }
+        return hash;
+    }
 
     private static bool Exits(BoundExpr block, BoundDecisionSites emitted, BoundModule hir) =>
         BodyFlow.FallOff(block, hir: null, match => emitted.Matches.TryGetValue(match.Location, out var normalized)

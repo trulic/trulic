@@ -1,22 +1,27 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
-using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Smt;
 
 internal static class TransitionOutcomeFunctions
 {
-    internal sealed record Projection(BoundTransitionOwner Owner, FunctionDecl Function,
+    private static readonly MatchArmSubsumption.MatchDecision UndecidedMatch = new(null, false, false, null);
+
+    internal sealed record Projection(
+        BoundTransitionOwner Owner,
+        BoundFunctionDecl Function,
         IReadOnlyDictionary<OutcomeKey, OutcomeKey> Keys,
-        IReadOnlyDictionary<(SourceLocation, BranchSiteKind), AstNode> Conditions,
-        IReadOnlyList<FunctionDecl> Dependencies)
+        IReadOnlyDictionary<(SourceLocation, BranchSiteKind), BoundExpr> Conditions,
+        IReadOnlyList<BoundFunctionDecl> Dependencies)
     {
         internal OutcomeKey? Map(OutcomeKey key) => Keys.TryGetValue(key, out var mapped) ? mapped
             : key.Column > 0 ? key : null;
@@ -32,193 +37,397 @@ internal static class TransitionOutcomeFunctions
     {
         var module = hir.Syntax;
         var analysis = hir.Analysis;
-        var writtenBlock = (TransitionsBlock)owner.Block.Syntax;
-        if (writtenBlock.Capabilities.Count != 0) return null;
-        var writtenCommand = owner.Command is { } boundCommand ? (TransitionEntry)boundCommand.Syntax : null;
-        var writtenFacts = owner.Facts is { } boundFacts ? (HandlesGroup)boundFacts.Syntax : null;
+        var block = owner.Block;
+        if (block.Capabilities.Length != 0) return null;
+        var command = owner.Command;
+        var facts = owner.Facts;
         var lent = owner.Lent;
         if (lent is not null && !lent.Moves) return null;
-        var at = lent?.Location ?? writtenCommand?.Location ?? writtenFacts!.Location;
-        var declaration = module.Declarations.First(decl => ReferenceEquals(writtenBlock, decl switch
+        var at = lent?.Location ?? command?.Location ?? facts!.Location;
+        var declaration = hir.Declarations.First(decl => ReferenceEquals(block, decl switch
         {
-            ShapeDecl shape => shape.Transitions,
-            EntityDecl entity => entity.Transitions,
-            UnionDecl union => union.Transitions,
+            BoundRecordDecl record => record.Transitions,
+            BoundUnionDecl union => union.Transitions,
             _ => null,
         }));
-        var fields = declaration switch { ShapeDecl shape => shape.Fields, EntityDecl entity => entity.Fields, _ => [] };
+        var fields = declaration is BoundRecordDecl rec ? rec.Fields : [];
         var host = owner.Host[(module.Name.Length + 1)..];
-        var stateType = TransitionFacts.FromStateType(host, fields, writtenBlock);
+        var hostBoundType = analysis.BindTypeNamed(host, at)
+            ?? BoundType.Made(host, new BoundTypeIdentity.Declared(module.Name, host), [], at);
+        var hostTypeRef = SynthTypeRef(hostBoundType, at);
+        var boolBoundType = BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], at);
+        var boolTypeRef = SynthTypeRef(boolBoundType, at);
+
+        BoundTypeRef? stateTypeRef;
+        BoundType? stateBoundType;
+        string? stateUnion;
+        if (block.WholeRecord)
+        {
+            stateTypeRef = null;
+            stateBoundType = null;
+            stateUnion = null;
+        }
+        else if (block.TargetField is { } targetFieldName)
+        {
+            stateTypeRef = fields.FirstOrDefault(f => string.Equals(f.Name, targetFieldName, StringComparison.Ordinal))?.Type;
+            stateBoundType = stateTypeRef?.Type ?? (stateTypeRef is not null ? analysis.BindType(stateTypeRef.Written) : null);
+            stateUnion = stateTypeRef is null ? null : analysis.BaseTypeName(stateTypeRef.Written);
+        }
+        else
+        {
+            stateTypeRef = hostTypeRef;
+            stateBoundType = hostBoundType;
+            stateUnion = analysis.BaseTypeName(hostBoundType);
+        }
+
         var keys = new Dictionary<OutcomeKey, OutcomeKey>();
-        var conditions = new Dictionary<(SourceLocation, BranchSiteKind), AstNode>();
+        var conditions = new Dictionary<(SourceLocation, BranchSiteKind), BoundExpr>();
         var next = -100000;
         SourceLocation Synthetic() => new(at.Line, next--);
-        AstNode False() => new LiteralExpr(LiteralKind.Boolean, "false", Synthetic());
-        AstNode True() => new LiteralExpr(LiteralKind.Boolean, "true", Synthetic());
-        AstNode Evaluate(IEnumerable<AstNode> nodes, AstNode result) =>
-            new Block(nodes.Select(node => (AstNode)new LetStatement("__evaluated" + next--, null, node, node.Location)).ToList(), result, Synthetic());
+        BoundExpr False() => new BoundLiteral(Synthesis.NoSyntax, boolBoundType, LiteralKind.Boolean, "false")
+        { Synthesized = true, SynthesizedAt = Synthetic() };
+        BoundExpr True() => new BoundLiteral(Synthesis.NoSyntax, boolBoundType, LiteralKind.Boolean, "true")
+        { Synthesized = true, SynthesizedAt = Synthetic() };
+        BoundExpr Evaluate(IEnumerable<BoundExpr> nodes, BoundExpr result) =>
+            new BoundBlock(
+                Synthesis.NoSyntax,
+                result.Type,
+                [.. nodes.Select(node => (BoundStmt)new BoundLet(Synthesis.NoSyntax, "__evaluated" + next--, null, node, node.Type)
+                { Synthesized = true, SynthesizedAt = node.Location })],
+                result)
+            { Synthesized = true, SynthesizedAt = Synthetic(), SynthesizedForm = BoundBlockForm.Block };
+        BoundExpr ArmBody(BoundExpr value) =>
+            new BoundBlock(Synthesis.NoSyntax, value.Type, [], value)
+            { Synthesized = true, SynthesizedAt = value.Location, SynthesizedForm = BoundBlockForm.ExpressionStatement };
+        BoundPattern WildcardPattern(BoundType? slot) =>
+            new BoundWildcardPattern(Synthesis.NoSyntax, slot, slot)
+            { Synthesized = true, SynthesizedAt = Synthetic() };
+        BoundPattern VariantPattern(string union, string variant, BoundType? slot) =>
+            new BoundVariantPattern(
+                Synthesis.NoSyntax, slot, slot, variant,
+                slot is not null ? new BoundVariantSymbol(slot, variant) : null,
+                null, [])
+            { Synthesized = true, SynthesizedAt = Synthetic(), UnionOwner = union };
+
         var commandParamNames = lent is not null
             ? lent.BoundParameters.Select(p => p.Name)
-            : writtenCommand?.Params.Select(p => p.Name) ?? [];
-        AstNode Selected(TransitionArrow arrow)
+            : command?.Parameters.Select(p => p.Name) ?? [];
+
+        BoundExpr Selected(BoundTransitionArrow arrow, SourceLocation arrowSite)
         {
-            var values = new List<AstNode>();
-            if (arrow.TargetVariant is { } target)
-                values.Add(new LetStatement("__target" + next--, stateType,
-                    stateType is null ? target : TransitionClaimFunctions.Qualify(target, stateType,
-                        new HashSet<string>(commandParamNames
-                            .Concat(TransitionPatterns.SourceBinders(arrow).Select(b => b.Name)), StringComparer.Ordinal), analysis), target.Location));
-            values.AddRange(arrow.WithUpdates.Select(update => (AstNode)new LetStatement("__updated" + next--, null, update.Value, update.Location)));
-            AstNode body = values.Count == 0 ? True() : new Block(values, True(), Synthetic());
+            var values = new List<BoundStmt>();
+            if (arrow.Target is { } target)
+            {
+                var boundNames = new HashSet<string>(
+                    commandParamNames.Concat(arrow.SourcePatterns.SelectMany(p => p.Binders).Select(b => b.Name)),
+                    StringComparer.Ordinal);
+                var targetValue = stateTypeRef is null
+                    ? target
+                    : TransitionClaimFunctions.Qualify(target, stateTypeRef, boundNames, hir);
+                values.Add(new BoundLet(Synthesis.NoSyntax, "__target" + next--, stateTypeRef, targetValue, stateBoundType ?? targetValue.Type)
+                { Synthesized = true, SynthesizedAt = target.Location });
+            }
+            values.AddRange(arrow.Updates.Select(update =>
+                (BoundStmt)new BoundLet(Synthesis.NoSyntax, "__updated" + next--, null, update.Value, update.Value.Type)
+                { Synthesized = true, SynthesizedAt = update.Location }));
+            BoundExpr selectedBody = values.Count == 0
+                ? True()
+                : new BoundBlock(Synthesis.NoSyntax, boolBoundType, [.. values], True())
+                { Synthesized = true, SynthesizedAt = Synthetic(), SynthesizedForm = BoundBlockForm.Block };
             foreach (var check in arrow.Checks.Reverse())
             {
                 var location = Synthetic();
-                var compound = check.Condition is BinaryExpr { Operator: "&&" or "||" };
+                var compound = HirBinder.Unwrap(check.Condition) is BoundBinary { Operator: "&&" or "||" };
                 var decision = compound ? check.Condition.Location : location;
                 var kind = compound ? BranchSiteKind.Condition : BranchSiteKind.If;
                 for (var side = 0; side < GuardLeaves.Of(check.Condition).Count * 2; side++)
                     keys[OutcomeKey.At(decision, kind, side)] = OutcomeKey.At(check.Condition.Location, BranchSiteKind.Check, side);
                 conditions[(check.Condition.Location, BranchSiteKind.Check)] = check.Condition;
-                body = new IfExpr(check.Condition, body, Evaluate([check.RejectsExpr], False()), location);
+                selectedBody = new BoundConditional(Synthesis.NoSyntax, boolBoundType, check.Condition, selectedBody, Evaluate([check.Rejects], False()))
+                { Synthesized = true, SynthesizedAt = location };
             }
             var marker = Synthetic();
-            keys[OutcomeKey.At(marker, BranchSiteKind.If, 1)] = OutcomeKey.At(arrow.Location, BranchSiteKind.Arrow, 0);
-            return new IfExpr(True(), body, False(), marker);
+            keys[OutcomeKey.At(marker, BranchSiteKind.If, 1)] = OutcomeKey.At(arrowSite, BranchSiteKind.Arrow, 0);
+            return new BoundConditional(Synthesis.NoSyntax, boolBoundType, True(), selectedBody, False())
+            { Synthesized = true, SynthesizedAt = marker };
         }
-        var self = new IdentifierExpr("self", Synthetic());
-        AstNode state = writtenBlock.TargetField is { } field
-            ? new MemberAccessExpr(self, field, Synthetic()) : self;
-        var parameters = new List<ParamDecl>();
-        var isCreation = writtenCommand?.IsCreation == true;
+
+        BoundExpr SelfRef() =>
+            new BoundParameterReference(Synthesis.NoSyntax, hostBoundType, "self", new BoundParameterSymbol("self"))
+            { Synthesized = true, SynthesizedAt = Synthetic() };
+        BoundExpr StateExpr() => block.TargetField is { } field
+            ? new BoundMemberAccess(Synthesis.NoSyntax, stateBoundType, SelfRef(), field, null)
+            { Synthesized = true, SynthesizedAt = Synthetic() }
+            : SelfRef();
+
+        var parameters = new List<BoundParameter>();
+        var isCreation = command?.IsCreation == true;
         if (!isCreation)
-            parameters.Add(new ParamDecl("self", TypeRef.Simple(host), [], at));
-        if (lent is not null) parameters.AddRange(lent.BoundParameters.Select(p => p.Written));
-        else if (writtenCommand is not null) parameters.AddRange(writtenCommand.Params);
-        else parameters.Add(new ParamDecl("__fact", writtenFacts!.Union, [], at));
+            parameters.Add(new BoundParameter(Synthesis.NoSyntax, "self", hostTypeRef, [])
+            { Synthesized = true, SynthesizedAt = at });
+        if (lent is not null) parameters.AddRange(lent.BoundParameters);
+        else if (command is not null) parameters.AddRange(command.Parameters);
+        else parameters.Add(new BoundParameter(Synthesis.NoSyntax, "__fact", facts!.Union, [])
+        { Synthesized = true, SynthesizedAt = at });
 
         // A guard, check or update reads a host field bare, as `Cap`, and the projection takes the host as
         // `self`: each field a parameter does not shadow is bound to the field of `self`, so the written node
         // reads the field in the encoder and in the typed IR alike.
-        List<AstNode> HostFields() => isCreation ? [] : [.. fields
+        ImmutableArray<BoundStmt> HostFields() => isCreation ? [] : [.. fields
             .Where(field => parameters.All(parameter => !string.Equals(parameter.Name, field.Name, StringComparison.Ordinal)))
-            .Select(field => (AstNode)new LetStatement(field.Name, null,
-                new MemberAccessExpr(new IdentifierExpr("self", Synthetic()), field.Name, Synthetic()), Synthetic()))];
+            .Select(field => (BoundStmt)new BoundLet(
+                Synthesis.NoSyntax,
+                field.Name,
+                null,
+                new BoundMemberAccess(Synthesis.NoSyntax, field.Type.Type, SelfRef(), field.Name, null)
+                { Synthesized = true, SynthesizedAt = Synthetic() },
+                field.Type.Type)
+            { Synthesized = true, SynthesizedAt = Synthetic() })];
 
-        var dependencies = new List<FunctionDecl>();
-        FunctionDecl? delegated = null;
+        var dependencies = new List<BoundFunctionDecl>();
+        BoundFunctionDecl? delegated = null;
         if (lent is not null)
         {
-            if (TransitionOwnership.GovernedUnion(module, fields, writtenBlock, modules) is not { } governed
+            var writtenFields = declaration switch
+            {
+                BoundShapeDecl shape => shape.Written.Fields,
+                BoundEntityDecl entity => entity.Written.Fields,
+                _ => (IReadOnlyList<FieldDecl>)[],
+            };
+            if (TransitionOwnership.GovernedUnion(module, writtenFields, block.Written, modules) is not { } governed
                 || governed.Union.TypeParams.Count != 0
                 || lent.LentFrom < 0
                 || governed.Union.Transitions is not { } unionBlock
                 || lent.LentFrom >= unionBlock.Entries.Count) return null;
             var unionEntry = unionBlock.Entries[lent.LentFrom];
             var sourceHir = hir.Declaring(governed.Module);
-            if (governed.Module.Name != module.Name && !Portable(unionEntry, sourceHir)) return null;
             var sourceOwner = BoundTransitionOwner.Of(sourceHir)
                 .FirstOrDefault(candidate => candidate.Command is { } candidateCommand && ReferenceEquals(candidateCommand.Syntax, unionEntry));
-            if (sourceOwner is null || Build(sourceHir, modules, sourceOwner) is not { } source) return null;
+            if (sourceOwner?.Command is null) return null;
+            if (governed.Module.Name != module.Name && !Portable(sourceOwner.Command, sourceHir)) return null;
+            if (Build(sourceHir, modules, sourceOwner) is not { } source) return null;
             delegated = source.Function with { Name = "__delegated_" + owner.Target };
             dependencies.Add(delegated);
         }
 
-        AstNode fallback = False();
-        if (writtenCommand?.OtherwiseRejects is { } otherwise)
+        BoundExpr fallback = False();
+        if (command?.OtherwiseRejects is { } otherwise)
         {
             var marker = Synthetic();
-            keys[OutcomeKey.At(marker, BranchSiteKind.If, 1)] =
-                OutcomeKey.At(writtenCommand.OtherwiseLocation ?? otherwise.Location, BranchSiteKind.Otherwise, 0);
-            fallback = new IfExpr(True(), Evaluate([otherwise], False()), False(), marker);
-            if (!writtenCommand.IsCreation && !writtenBlock.WholeRecord)
-                fallback = new MatchExpr(state, [.. TransitionChains.OpenSources(writtenCommand)
-                    .Select(source => new MatchArm(new IdentifierExpr(source, Synthetic()), null,
-                        new ExprStatement(fallback, fallback.Location), Synthetic())),
-                    new MatchArm(new IdentifierExpr("_", Synthetic()), null, False(), Synthetic())], Synthetic());
+            var otherwiseSite = BoundTransitions.OtherwiseSite(command)?.Location ?? otherwise.Location;
+            keys[OutcomeKey.At(marker, BranchSiteKind.If, 1)] = OutcomeKey.At(otherwiseSite, BranchSiteKind.Otherwise, 0);
+            fallback = new BoundConditional(Synthesis.NoSyntax, boolBoundType, True(), Evaluate([otherwise], False()), False())
+            { Synthesized = true, SynthesizedAt = marker };
+            if (!command.IsCreation && !block.WholeRecord)
+            {
+                if (stateUnion is null) return null;
+                fallback = new BoundMatch(
+                    Synthesis.NoSyntax,
+                    boolBoundType,
+                    StateExpr(),
+                    [
+                        .. command.OpenSources.Select(source => new BoundMatchArm(
+                            Synthesis.NoSyntax,
+                            source == "_" ? WildcardPattern(stateBoundType) : VariantPattern(stateUnion, source, stateBoundType),
+                            null,
+                            ArmBody(fallback))
+                        { Synthesized = true, SynthesizedAt = Synthetic() }),
+                        new BoundMatchArm(Synthesis.NoSyntax, WildcardPattern(stateBoundType), null, False())
+                        { Synthesized = true, SynthesizedAt = Synthetic() },
+                    ],
+                    UndecidedMatch)
+                { Synthesized = true, SynthesizedAt = Synthetic() };
+            }
         }
-        List<(TransitionEntry? Entry, TransitionArrow Arrow)> arrows;
+
+        List<(BoundTransitionEntry? Entry, BoundTransitionArrow Arrow, SourceLocation Site)> arrows;
         if (lent is not null)
         {
             var arrow = lent.Clauses is { } clauses
-                ? ((TransitionArrow)clauses.Syntax) with
+                ? clauses with { Target = null, Guard = null, Inherited = true }
+                : new BoundTransitionArrow(Synthesis.NoSyntax, [], [], null, null, [], [], [], null, FromInit: false, FromAny: false)
                 {
-                    Location = lent.ArrowSiteLocation,
-                    End = lent.ArrowSiteEnd,
-                    TargetVariant = null,
-                    Guard = null,
+                    Synthesized = true,
+                    SynthesizedAt = lent.ArrowSiteLocation,
+                    SynthesizedEnd = lent.ArrowSiteEnd,
                     Inherited = true,
-                }
-                : new TransitionArrow([], null, [], [], [], lent.ArrowSiteLocation) { Inherited = true };
-            arrows = [(null, arrow)];
+                };
+            arrows = [(null, arrow, lent.ArrowSiteLocation)];
         }
-        else if (writtenCommand is not null)
+        else if (command is not null)
         {
-            arrows = writtenCommand.Arrows.Select(arrow => ((TransitionEntry?)writtenCommand, arrow)).ToList();
+            arrows = command.Arrows.Select(arrow => ((BoundTransitionEntry?)command, arrow, arrow.Location)).ToList();
         }
         else
         {
-            arrows = writtenFacts!.Facts.SelectMany(fact => fact.Arrows.Select(arrow => ((TransitionEntry?)fact, arrow))).ToList();
+            arrows = facts!.Facts.SelectMany(fact => fact.Arrows.Select(arrow => ((BoundTransitionEntry?)fact, arrow, arrow.Location))).ToList();
         }
-        AstNode body = fallback;
-        foreach (var (entry, arrow) in arrows.AsEnumerable().Reverse())
+
+        string? factUnion = null;
+        BoundType? factBoundType = null;
+        if (facts is not null)
         {
-            var selected = Selected(arrow);
+            factBoundType = facts.Union.Type ?? analysis.BindType(facts.Union.Written);
+            factUnion = analysis.BaseTypeName(facts.Union.Written);
+        }
+
+        BoundExpr body = fallback;
+        foreach (var (entry, arrow, arrowSite) in arrows.AsEnumerable().Reverse())
+        {
+            var selected = Selected(arrow, arrowSite);
             if (arrow.Guard is { } guard) conditions[(guard.Location, BranchSiteKind.Guard)] = guard;
-            if (arrow.FromInit || writtenBlock.WholeRecord || arrow.Inherited)
+            if (arrow.FromInit || block.WholeRecord || arrow.Inherited)
             {
                 if (arrow.Guard is { } condition)
                 {
                     var site = Synthetic();
-                    var compound = condition is BinaryExpr { Operator: "&&" or "||" };
+                    var compound = HirBinder.Unwrap(condition) is BoundBinary { Operator: "&&" or "||" };
                     for (var side = 0; side < GuardLeaves.Of(condition).Count * 2; side++)
                         keys[OutcomeKey.At(compound ? condition.Location : site, compound ? BranchSiteKind.Condition : BranchSiteKind.If, side)] =
                             OutcomeKey.At(condition.Location, BranchSiteKind.Guard, side);
-                    selected = new IfExpr(condition, selected, body, site);
+                    selected = new BoundConditional(Synthesis.NoSyntax, boolBoundType, condition, selected, body)
+                    { Synthesized = true, SynthesizedAt = site };
                 }
             }
             else
             {
-                var patterns = arrow.FromAny ? new AstNode[] { new IdentifierExpr("_", Synthetic()) }
-                    : arrow.SourceVariants.Select((source, index) => TransitionPatterns.SourceAt(arrow, index)
-                        ?? new IdentifierExpr(source, Synthetic())).ToArray();
-                selected = new MatchExpr(state, [.. patterns.Select(pattern => new MatchArm(pattern, arrow.Guard, new ExprStatement(selected, selected.Location), Synthetic())),
-                    new MatchArm(new IdentifierExpr("_", Synthetic()), null, body, Synthetic())], Synthetic());
+                if (stateUnion is null) return null;
+                var patterns = arrow.FromAny
+                    ? new[] { WildcardPattern(stateBoundType) }
+                    : arrow.Sources.Select((source, index) =>
+                        index < arrow.SourcePatterns.Length && arrow.SourcePatterns[index].Syntax is not IdentifierExpr
+                            ? arrow.SourcePatterns[index]
+                            : source == "_"
+                                ? WildcardPattern(stateBoundType)
+                                : VariantPattern(stateUnion, source, stateBoundType)).ToArray();
+                selected = new BoundMatch(
+                    Synthesis.NoSyntax,
+                    boolBoundType,
+                    StateExpr(),
+                    [
+                        .. patterns.Select(pattern => new BoundMatchArm(Synthesis.NoSyntax, pattern, arrow.Guard, ArmBody(selected))
+                        { Synthesized = true, SynthesizedAt = Synthetic() }),
+                        new BoundMatchArm(Synthesis.NoSyntax, WildcardPattern(stateBoundType), null, body)
+                        { Synthesized = true, SynthesizedAt = Synthetic() },
+                    ],
+                    UndecidedMatch)
+                { Synthesized = true, SynthesizedAt = Synthetic() };
             }
-            if (writtenFacts is not null)
+            if (facts is not null)
             {
-                AstNode pattern = entry!.HeadPattern ?? new QualifiedIdentifierExpr([writtenFacts.Union.Name, "Variants", entry.Name], Synthetic());
-                if (entry.HeadPattern is null && entry.Binding is { } binding)
-                    pattern = new BindingPattern(pattern, new IdentifierExpr(binding, Synthetic()), Synthetic());
-                selected = new MatchExpr(new IdentifierExpr("__fact", Synthetic()), [
-                    new MatchArm(pattern, null, new ExprStatement(selected, selected.Location), Synthetic()),
-                    new MatchArm(new IdentifierExpr("_", Synthetic()), null, body, Synthetic())], Synthetic());
+                BoundPattern pattern;
+                if (entry!.HeadPattern is { } head)
+                {
+                    pattern = head is BoundVariantPattern { Payload.Length: 0 } bare && head.Syntax is IdentifierExpr
+                        ? VariantPattern(factUnion!, bare.Variant, factBoundType)
+                        : head;
+                }
+                else
+                {
+                    pattern = VariantPattern(factUnion!, entry.Name, factBoundType);
+                    if (entry.Binding is { } binding)
+                    {
+                        pattern = new BoundAsPattern(
+                            Synthesis.NoSyntax,
+                            factBoundType,
+                            factBoundType,
+                            pattern,
+                            new BoundBinderPattern(Synthesis.NoSyntax, factBoundType, factBoundType, binding, null)
+                            { Synthesized = true, SynthesizedAt = Synthetic() })
+                        { Synthesized = true, SynthesizedAt = Synthetic() };
+                    }
+                }
+                var factRef = new BoundParameterReference(Synthesis.NoSyntax, factBoundType, "__fact", new BoundParameterSymbol("__fact"))
+                { Synthesized = true, SynthesizedAt = Synthetic() };
+                selected = new BoundMatch(
+                    Synthesis.NoSyntax,
+                    boolBoundType,
+                    factRef,
+                    [
+                        new BoundMatchArm(Synthesis.NoSyntax, pattern, null, ArmBody(selected))
+                        { Synthesized = true, SynthesizedAt = Synthetic() },
+                        new BoundMatchArm(Synthesis.NoSyntax, WildcardPattern(factBoundType), null, body)
+                        { Synthesized = true, SynthesizedAt = Synthetic() },
+                    ],
+                    UndecidedMatch)
+                { Synthesized = true, SynthesizedAt = Synthetic() };
             }
             body = selected;
         }
+
         if (delegated is not null)
-            body = new IfExpr(new CallExpr(new IdentifierExpr(delegated.Name, Synthetic()),
-                [state, .. lent!.BoundParameters.Take(delegated.Params.Count - 1)
-                    .Select(parameter => (AstNode)new IdentifierExpr(parameter.Name, Synthetic()))], Synthetic()), body, False(), Synthetic());
-        var function = new FunctionDecl(FunctionKind.Pure, owner.Target[(module.Name.Length + 1)..], parameters,
-            TypeRef.Simple("Boolean"), null, [], [], [], new Block(HostFields(), body, at), null, [], at);
+        {
+            var callSymbol = new BoundDeclarationSymbol(module.Name, delegated.Name);
+            var call = new BoundCall(
+                Synthesis.NoSyntax,
+                boolBoundType,
+                new BoundFunctionReference(Synthesis.NoSyntax, null, delegated.Name, callSymbol)
+                { Synthesized = true, SynthesizedAt = Synthetic() },
+                [
+                    StateExpr(),
+                    .. lent!.BoundParameters.Take(delegated.Parameters.Length - 1)
+                        .Select(parameter => (BoundExpr)new BoundParameterReference(
+                            Synthesis.NoSyntax, parameter.Type.Type, parameter.Name, new BoundParameterSymbol(parameter.Name))
+                        { Synthesized = true, SynthesizedAt = Synthetic() }),
+                ],
+                callSymbol,
+                null,
+                null)
+            { Synthesized = true, SynthesizedAt = Synthetic() };
+            body = new BoundConditional(Synthesis.NoSyntax, boolBoundType, call, body, False())
+            { Synthesized = true, SynthesizedAt = Synthetic() };
+        }
+
+        var functionBody = new BoundBlock(Synthesis.NoSyntax, boolBoundType, HostFields(), body)
+        {
+            Synthesized = true,
+            SynthesizedAt = at,
+            SynthesizedForm = BoundBlockForm.Block,
+        };
+        var function = new BoundFunctionDecl(
+            Synthesis.NoSyntax,
+            owner.Target[(module.Name.Length + 1)..],
+            Visibility.Public,
+            null,
+            FunctionKind.Pure,
+            [.. parameters],
+            boolTypeRef,
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            functionBody,
+            [],
+            null)
+        {
+            Synthesized = true,
+            SynthesizedAt = at,
+        };
         return new Projection(owner, function, keys, conditions, dependencies);
     }
 
-    private static bool Portable(TransitionEntry entry, BoundModule hir)
+    private static BoundTypeRef SynthTypeRef(BoundType type, SourceLocation at) =>
+        new(Synthesis.NoSyntax, type) { Synthesized = true, SynthesizedAt = at };
+
+    private static bool Portable(BoundTransitionEntry entry, BoundModule hir)
     {
         foreach (var arrow in entry.Arrows)
         {
-            var names = entry.Params.Select(parameter => parameter.Name)
-                .Concat(TransitionPatterns.SourceBinders(arrow).Select(binder => binder.Name)).Append("self").ToArray();
-            if (arrow.WithUpdates.Count != 0 || arrow.Guard is { } guard && !PortableCondition(guard, names)
-                || arrow.Checks.Any(check => !PortableCondition(check.Condition, names) || !VariantValue(check.RejectsExpr))
-                || arrow.TargetVariant is { } target && !VariantValue(target)
-                    && !(target is IdentifierExpr identifier && names.Contains(identifier.Name, StringComparer.Ordinal))) return false;
+            var names = entry.Parameters.Select(parameter => parameter.Name)
+                .Concat(arrow.SourcePatterns.SelectMany(pattern => pattern.Binders).Select(binder => binder.Name))
+                .Append("self").ToArray();
+            if (arrow.Updates.Length != 0
+                || arrow.Guard is { } guard && !PortableCondition(guard.Syntax, names)
+                || arrow.Checks.Any(check => !PortableCondition(check.Condition.Syntax, names) || !VariantValue(check.Rejects))
+                || arrow.Target is { } target && !VariantValue(target)
+                    && !(HirBinder.Unwrap(target).WrittenName is { } idName && names.Contains(idName, StringComparer.Ordinal))) return false;
         }
         return entry.OtherwiseRejects is null || VariantValue(entry.OtherwiseRejects);
 
-        bool VariantValue(AstNode node) => node is IdentifierExpr or QualifiedIdentifierExpr
-            && hir.SymbolOf(node) is BoundVariantSymbol;
+        bool VariantValue(BoundExpr node) => HirBinder.Unwrap(node).IsWrittenName
+            && hir.SymbolAt(HirBinder.Unwrap(node)) is BoundVariantSymbol;
     }
 
     private static bool PortableCondition(AstNode node, IReadOnlyCollection<string> names)

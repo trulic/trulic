@@ -1,29 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Coverage;
 
 internal sealed class CallSiteSecrets
 {
-    private readonly IReadOnlyList<ModuleDecl> _modules;
+    private readonly IReadOnlyList<BoundModule> _modules;
     private readonly IReadOnlyCollection<string> _redacting;
     private readonly DocTaggedFields _taggedFields;
     private readonly HashSet<string> _taggedReturns = new(StringComparer.Ordinal);
 
     private const string Tagged = "@tagged";
 
-    public CallSiteSecrets(IReadOnlyList<ModuleDecl> modules, IReadOnlyCollection<string> redacting)
+    public CallSiteSecrets(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> redacting)
     {
         _modules = modules;
         _redacting = redacting;
         _taggedFields = DocTaggedFields.Of(modules, redacting);
         foreach (var module in modules)
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
                 if (DocRedaction.ShouldRedact(fn.ReturnTags, redacting))
                     _taggedReturns.Add(fn.Name);
     }
@@ -58,28 +56,28 @@ internal sealed class CallSiteSecrets
         return secret;
     }
 
-    public HashSet<int> Declared(FunctionDecl? decl)
+    public HashSet<int> Declared(BoundFunctionDecl? decl)
     {
         var positions = new HashSet<int>();
         if (decl is null) return positions;
-        for (var i = 0; i < decl.Params.Count; i++)
-            if (DocRedaction.ShouldRedact(decl.Params[i].Tags, _redacting))
+        for (var i = 0; i < decl.Parameters.Length; i++)
+            if (DocRedaction.ShouldRedact(decl.Parameters[i].Tags, _redacting))
                 positions.Add(i);
         return positions;
     }
 
-    private HashSet<int>? AtCallSites(FunctionDecl? caller, HashSet<int>? held, string callee)
+    private HashSet<int>? AtCallSites(BoundFunctionDecl? caller, HashSet<int>? held, string callee)
     {
         var anyHeld = held is null || held.Count > 0;
         if (caller?.Body is null) return anyHeld ? null : [];
         var flow = new Flow(this);
-        for (var i = 0; i < caller.Params.Count; i++)
+        for (var i = 0; i < caller.Parameters.Length; i++)
             if (held is null || held.Contains(i))
-                flow.Secret.Add(caller.Params[i].Name);
+                flow.Secret.Add(caller.Parameters[i].Name);
         foreach (var check in caller.Checks)
         {
             flow.Walk(check.Condition);
-            flow.Walk(check.RejectsExpr);
+            flow.Walk(check.Rejects);
         }
         flow.Walk(caller.Body);
         flow.Close();
@@ -88,39 +86,42 @@ internal sealed class CallSiteSecrets
         var found = false;
         foreach (var call in flow.Calls)
         {
-            IReadOnlyList<AstNode> arguments;
-            switch (call.Target)
-            {
-                case IdentifierExpr id when id.Name == name:
-                    arguments = call.Arguments;
-                    break;
-                case QualifiedIdentifierExpr q when q.Parts.Count > 0 && q.Parts[^1] == name:
-                    arguments = call.Arguments;
-                    break;
-                case MemberAccessExpr member when member.MemberName == name:
-                    // A receiver-style call: the receiver is the first argument.
-                    arguments = [member.Object, .. call.Arguments];
-                    break;
-                default:
-                    continue;
-            }
+            if (CallShape(call) is not { } shape || shape.Name != name)
+                continue;
             found = true;
-            for (var k = 0; k < arguments.Count; k++)
-                if (flow.ReadsSecret(arguments[k]))
+            for (var k = 0; k < shape.Arguments.Count; k++)
+                if (flow.ReadsSecret(shape.Arguments[k]))
                     positions.Add(k);
         }
         if (!found)
             return anyHeld || flow.ReadsTagged(caller.Body)
-                || caller.Checks.Any(c => flow.ReadsTagged(c.Condition) || flow.ReadsTagged(c.RejectsExpr)) ? null : [];
+                || caller.Checks.Any(c => flow.ReadsTagged(c.Condition) || flow.ReadsTagged(c.Rejects)) ? null : [];
         return positions;
     }
 
-    private FunctionDecl? FunctionOf(string fqn)
+    private static (string Name, IReadOnlyList<BoundExpr> Arguments)? CallShape(BoundCall call)
+    {
+        var callee = HirBinder.Unwrap(call.Callee);
+        if (call.Receiver is not null)
+        {
+            var name = call.Target?.Name ?? (callee is BoundMemberAccess m ? m.Member : null);
+            return name is null ? null : (name, call.AllArguments);
+        }
+        return callee switch
+        {
+            BoundReference reference => (reference.Name, call.Arguments),
+            BoundPath { Parts.Length: > 0 } path => (path.Parts[^1], call.Arguments),
+            BoundMemberAccess member => (member.Member, [member.Object, .. call.Arguments]),
+            _ => null,
+        };
+    }
+
+    private BoundFunctionDecl? FunctionOf(string fqn)
     {
         var dot = fqn.LastIndexOf('.');
         if (dot < 0) return null;
         var module = _modules.FirstOrDefault(m => m.Name == fqn[..dot]);
-        return module?.Declarations.OfType<FunctionDecl>().FirstOrDefault(f => f.Name == fqn[(dot + 1)..]);
+        return module?.Declaration<BoundFunctionDecl>(fqn[(dot + 1)..]);
     }
 
     private sealed class Flow(CallSiteSecrets owner)
@@ -128,16 +129,18 @@ internal sealed class CallSiteSecrets
         private readonly Dictionary<string, HashSet<string>> _boundFrom = new(StringComparer.Ordinal);
 
         public HashSet<string> Secret { get; } = new(StringComparer.Ordinal);
-        public List<CallExpr> Calls { get; } = [];
+        public List<BoundCall> Calls { get; } = [];
 
-        public void Walk(AstNode node)
+        public void Walk(BoundNode node)
         {
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
             switch (node)
             {
-                case LetStatement let:
+                case BoundLet let:
                     Bind(let.Name, Reads(let.Value));
                     break;
-                case MatchExpr match:
+                case BoundMatch match:
                 {
                     var subject = Reads(match.Subject);
                     foreach (var arm in match.Arms)
@@ -149,22 +152,22 @@ internal sealed class CallSiteSecrets
                     }
                     break;
                 }
-                case CallExpr call:
+                case BoundCall call:
                 {
                     Calls.Add(call);
-                    var lambdas = call.Arguments.OfType<LambdaExpr>().ToList();
+                    var lambdas = call.Arguments.Select(HirBinder.Unwrap).OfType<BoundLambda>().ToList();
                     if (lambdas.Count > 0)
                     {
-                        var over = Reads(call.Target);
+                        var over = Reads(call.Callee);
                         foreach (var argument in call.Arguments)
-                            if (argument is not LambdaExpr) over.UnionWith(Reads(argument));
+                            if (HirBinder.Unwrap(argument) is not BoundLambda) over.UnionWith(Reads(argument));
                         foreach (var lambda in lambdas) Bind(lambda.Parameter, over);
                         Bind("it", over);
                     }
                     break;
                 }
             }
-            foreach (var child in AstWalk.Children(node)) Walk(child);
+            foreach (var child in HirWalk.Children(node)) Walk(child);
         }
 
         private void Bind(string name, HashSet<string> from)
@@ -187,85 +190,100 @@ internal sealed class CallSiteSecrets
             while (grew);
         }
 
-        public bool ReadsSecret(AstNode expression) => Reads(expression).Overlaps(Secret);
+        public bool ReadsSecret(BoundNode expression) => Reads(expression).Overlaps(Secret);
 
-        public bool ReadsTagged(AstNode node) => Reads(node).Contains(Tagged);
+        public bool ReadsTagged(BoundNode node) => Reads(node).Contains(Tagged);
 
-        private HashSet<string> Reads(AstNode node)
+        private HashSet<string> Reads(BoundNode node)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             Visit(node);
             return names;
 
-            void Visit(AstNode n)
+            void Visit(BoundNode n)
             {
+                if (n is BoundExpr expr)
+                    n = HirBinder.Unwrap(expr);
                 switch (n)
                 {
-                    case IdentifierExpr id:
-                        names.Add(id.Name);
+                    case BoundFieldReference field:
+                        names.Add(field.Name);
+                        if (field.WrittenWithSelf && owner._taggedFields.Contains(field.Name))
+                            names.Add(Tagged);
                         break;
-                    case ItExpr:
+                    case BoundReference reference:
+                        names.Add(reference.Name);
+                        break;
+                    case BoundIt:
                         names.Add("it");
                         break;
-                    case MemberAccessExpr member when owner._taggedFields.Contains(member.MemberName):
+                    case BoundMemberAccess member when owner._taggedFields.Contains(member.Member):
                         names.Add(Tagged);
                         break;
-                    case CallExpr call when CalleeName(call.Target) is { } callee && owner._taggedReturns.Contains(callee):
+                    case BoundCall call when CalleeName(call) is { } callee && owner._taggedReturns.Contains(callee):
                         names.Add(Tagged);
                         break;
                 }
-                foreach (var child in AstWalk.Children(n)) Visit(child);
+                foreach (var child in HirWalk.Children(n)) Visit(child);
             }
         }
 
-        private static string? CalleeName(AstNode target) => target switch
-        {
-            IdentifierExpr id => id.Name,
-            QualifiedIdentifierExpr q when q.Parts.Count > 0 => q.Parts[^1],
-            MemberAccessExpr member => member.MemberName,
-            _ => null,
-        };
+        private static string? CalleeName(BoundCall call) =>
+            call.Target?.Name ?? HirBinder.Unwrap(call.Callee) switch
+            {
+                BoundReference reference => reference.Name,
+                BoundPath { Parts.Length: > 0 } path => path.Parts[^1],
+                BoundMemberAccess member => member.Member,
+                _ => null,
+            };
 
-        private List<string> TaggedNames(AstNode pattern)
+        private List<string> TaggedNames(BoundPattern pattern)
         {
             var names = new List<string>();
             Visit(pattern);
             return names;
 
-            void Visit(AstNode n)
+            void Visit(BoundNode n)
             {
+                if (n is BoundExpr expr)
+                    n = HirBinder.Unwrap(expr);
                 switch (n)
                 {
-                    case FieldAssignment { IsMapEntry: false, Path.Count: > 0 } field
+                    case BoundRecordPatternField { Path.Length: > 0 } field
+                        when owner._taggedFields.Contains(field.Path[^1]):
+                        names.AddRange(Names(field.Pattern));
+                        return;
+                    case BoundFieldInit { IsMapEntry: false, Path.Length: > 0 } field
                         when owner._taggedFields.Contains(field.Path[^1]):
                         names.AddRange(Names(field.Value));
                         return;
-                    case CallExpr call when CalleeName(call.Target) is { } variant
-                        && owner._taggedFields.PositionsOf(variant) is { } at:
-                        for (var i = 0; i < call.Arguments.Count; i++)
+                    case BoundVariantPattern variant
+                        when owner._taggedFields.PositionsOf(variant.Variant) is { } at:
+                        for (var i = 0; i < variant.Payload.Length; i++)
                         {
-                            if (at.Contains(i) && call.Arguments[i] is not FieldAssignment)
-                                names.AddRange(Names(call.Arguments[i]));
+                            var isNamedField = variant.Payload[i] is BoundValuePattern vp
+                                && HirBinder.Unwrap(vp.Value) is BoundFieldInit;
+                            if (at.Contains(i) && !isNamedField)
+                                names.AddRange(Names(variant.Payload[i]));
                             else
-                                Visit(call.Arguments[i]);
+                                Visit(variant.Payload[i]);
                         }
                         return;
                 }
-                foreach (var child in AstWalk.Children(n)) Visit(child);
+                foreach (var child in HirWalk.Children(n)) Visit(child);
             }
         }
 
-        private static List<string> Names(AstNode pattern)
+        private static List<string> Names(BoundNode pattern)
         {
             var names = new List<string>();
-            Visit(pattern);
-            return names;
-
-            void Visit(AstNode n)
+            foreach (var n in HirWalk.DescendantsAndSelf(pattern))
             {
-                if (n is IdentifierExpr id) names.Add(id.Name);
-                foreach (var child in AstWalk.Children(n)) Visit(child);
+                var current = n is BoundExpr expr ? HirBinder.Unwrap(expr) : n;
+                if (current is BoundBinderPattern binder) names.Add(binder.Name);
+                else if (current is BoundReference reference) names.Add(reference.Name);
             }
+            return names;
         }
     }
 }

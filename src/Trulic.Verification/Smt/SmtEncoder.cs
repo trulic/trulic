@@ -26,6 +26,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private readonly HashSet<string> _inlining = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, FunctionDecl> _functionsByName;
+    private readonly Dictionary<string, BoundFunctionDecl> _extraFunctions = new(StringComparer.Ordinal);
     private readonly ModuleAnalysis _analysis;
     private readonly BoundModule _hir;
 
@@ -75,7 +76,7 @@ internal sealed partial class SmtEncoder : IDisposable
         ArgumentNullException.ThrowIfNull(module);
     }
 
-    internal SmtEncoder(BoundFunctionDecl function, BoundModule hir)
+    internal SmtEncoder(BoundFunctionDecl function, BoundModule hir, IReadOnlyList<BoundFunctionDecl>? extraFunctions = null)
     {
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(hir);
@@ -85,6 +86,9 @@ internal sealed partial class SmtEncoder : IDisposable
         _ownsContext = true;
         var analysis = hir.Analysis;
         _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
+        if (extraFunctions is not null)
+            foreach (var extra in extraFunctions)
+                _extraFunctions[extra.Name] = extra;
         _analysis = analysis;
         _hir = hir;
 
@@ -186,10 +190,19 @@ internal sealed partial class SmtEncoder : IDisposable
         Action<string>? captureVerifiedQuery = null)
     {
         ArgumentNullException.ThrowIfNull(proof);
+        return Discharge(_hir.BindForall(proof), collectProofEvidence, captureVerifiedQuery);
+    }
+
+    internal DischargeResult Discharge(
+        BoundForall proof,
+        bool collectProofEvidence = false,
+        Action<string>? captureVerifiedQuery = null)
+    {
+        ArgumentNullException.ThrowIfNull(proof);
 
         try
         {
-            return DischargeInternal(_hir.BindForall(proof), collectProofEvidence, captureVerifiedQuery);
+            return DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery);
         }
         catch (SlotObligationRefusalException ex)
         {
@@ -216,7 +229,9 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
-    internal DischargeResult FindDomainInput(ForallBlock proof)
+    internal DischargeResult FindDomainInput(ForallBlock proof) => FindDomainInput(_hir.BindForall(proof));
+
+    internal DischargeResult FindDomainInput(BoundForall proof)
     {
         _findDomainInput = true;
         try { return Discharge(proof); }
@@ -913,7 +928,7 @@ internal sealed partial class SmtEncoder : IDisposable
         bool tolerateUnknownChecks)
     {
         var encoded = new List<RowSlotLandingCheck>();
-        if (_analysis.BindType(parameter.Type.Written) is not { } bound)
+        if (BindTypeOf(parameter.Type) is not { } bound)
         {
             if (tolerateUnknownChecks)
                 return encoded;
@@ -1055,10 +1070,10 @@ internal sealed partial class SmtEncoder : IDisposable
                     string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
                 ?? throw new EncoderUnknownException($"row input names no parameter `{parameterInput.Name}`");
             var inputStart = _exprEncoder.OverflowObligations.Count;
-            var inputSlot = _analysis.BaseTypeName(parameter.Type.Written);
+            var inputSlot = BaseTypeNameOf(parameter.Type);
             var inputExpr = Encode(parameterInput.Input, env, inputSlot);
             RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
-            BindIntoSlot(inputExpr, parameter.Type.Written, parameter.Name);
+            BindIntoSlot(inputExpr, ScopeTypeOf(parameter.Type), parameter.Name);
             callEnv.Bind(parameter.Name, inputExpr);
             regions.Add(new DefectRegion(
                 inputStart,
@@ -1161,7 +1176,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var rhsStart = _exprEncoder.OverflowObligations.Count;
             rhsValue = Encode(
                 expectation.Equality, env,
-                _analysis.BaseTypeName(Function.ReturnType.Written));
+                BaseTypeNameOf(Function.ReturnType));
             regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
             if (CompareCalleeRejections)
@@ -1293,7 +1308,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private BoolExpr EncodePattern(IReadOnlyList<BoundExpectationItem> items, Expr result, Environment env)
     {
-        var resultType = _analysis.BaseTypeName(Function.ReturnType.Written);
+        var resultType = BaseTypeNameOf(Function.ReturnType);
         var conjuncts = new List<BoolExpr>(items.Count);
         foreach (var item in items)
         {
@@ -1425,8 +1440,8 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         if (check.RejectionForm is not { } form)
             return ($"#{position}", null, []);
-        var kind = _functionsByName.TryGetValue(owner, out var callee)
-            ? KindIn(ChannelsOf(_hir.BindFunction(callee)), form, ScopeOf(_hir.BindFunction(callee)))
+        var kind = TryGetCallee(owner, out var callee)
+            ? KindIn(ChannelsOf(callee), form, ScopeOf(callee))
             : null;
         if (kind is null)
             return ($"#{position}", null, form.PositionalPayload ?? form.NamedPayload?.Select(a => a.Value).ToList() ?? []);
@@ -1483,12 +1498,12 @@ internal sealed partial class SmtEncoder : IDisposable
     };
 
     private void RefuseSlotMismatch(Expr written, BoundParameter slot, string what, BoundExpr? source = null) =>
-        RefuseSlotMismatch(written, slot.Type.Written, $"parameter `{slot.Name}`", what, source);
+        RefuseSlotMismatch(written, slot.Type, $"parameter `{slot.Name}`", what, source);
 
     private void RefuseSlotMismatch(
-        Expr written, TypeRef slotType, string slotDescription, string what, BoundExpr? source = null)
+        Expr written, BoundTypeRef slotType, string slotDescription, string what, BoundExpr? source = null)
     {
-        var slotBase = _analysis.BaseTypeName(slotType);
+        var slotBase = BaseTypeNameOf(slotType);
         var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
         var writtenBase = source is null ? _exprEncoder.BaseTypeOf(written)
             : BuiltInBaseOf(source) ?? _exprEncoder.BaseTypeOf(written);
@@ -1524,7 +1539,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
     {
-        var rowType = _analysis.BaseTypeName(Function.ReturnType.Written);
+        var rowType = BaseTypeNameOf(Function.ReturnType);
         SmtExprEncoder.SharedBaseType(op, rowType, _exprEncoder.BaseTypeOf(rhs));
         if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
         if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
@@ -1679,7 +1694,7 @@ internal sealed partial class SmtEncoder : IDisposable
                         let.Value,
                         localEnv,
                         let.Annotation is { } annotated
-                            ? _analysis.BaseTypeName(annotated.Written)
+                            ? BaseTypeNameOf(annotated)
                             : null);
                     localEnv.Bind(let.Name, bound);
                     break;
@@ -1847,21 +1862,20 @@ internal sealed partial class SmtEncoder : IDisposable
             && (foreign is null || _analysis.NamesAliasIn(aliasTarget.Syntax, aliasPlan.AliasType, foreign)))
             return Encode(arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType));
 
-        if (_functionsByName.ContainsKey(name) && foreign is not null)
+        if ((_functionsByName.ContainsKey(name) || _extraFunctions.ContainsKey(name)) && foreign is not null)
         {
             throw new EncoderUnknownException(
                 $"call to `{name}` is not encoded by the SMT expression encoder: a check of another module "
                 + $"makes it, and this module's `{name}` is not that function");
         }
 
-        if (!_functionsByName.TryGetValue(name, out var calleeDecl))
+        if (!TryGetCallee(name, out var callee))
         {
             throw new EncoderUnknownException(
                 $"call to `{name}` is not encoded by the SMT expression encoder: no function of "
                 + "this module answers that name");
         }
 
-        var callee = _hir.BindFunction(calleeDecl);
         if (callee.Parameters.Length != arguments.Count)
         {
             throw new EncoderUnknownException(
@@ -1871,10 +1885,10 @@ internal sealed partial class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < callee.Parameters.Length; i++)
         {
-            var argSlot = _analysis.BaseTypeName(callee.Parameters[i].Type.Written);
+            var argSlot = BaseTypeNameOf(callee.Parameters[i].Type);
             var argExpr = Encode(arguments[i], env, argSlot);
             RefuseSlotMismatch(argExpr, callee.Parameters[i], $"argument {i + 1} to `{callee.Name}`", arguments[i]);
-            BindIntoSlot(argExpr, callee.Parameters[i].Type.Written, callee.Parameters[i].Name);
+            BindIntoSlot(argExpr, ScopeTypeOf(callee.Parameters[i].Type), callee.Parameters[i].Name);
             callEnv.Bind(callee.Parameters[i].Name, argExpr);
         }
 
@@ -1912,9 +1926,22 @@ internal sealed partial class SmtEncoder : IDisposable
         }
 
         RefuseSlotMismatch(
-            returned, callee.ReturnType.Written, $"the return of `{callee.Name}`",
+            returned, callee.ReturnType, $"the return of `{callee.Name}`",
             $"the value `{callee.Name}` returns");
         return returned;
+    }
+
+    private bool TryGetCallee(string name, out BoundFunctionDecl callee)
+    {
+        if (_extraFunctions.TryGetValue(name, out callee!))
+            return true;
+        if (_functionsByName.TryGetValue(name, out var decl))
+        {
+            callee = _hir.BindFunction(decl);
+            return true;
+        }
+        callee = null!;
+        return false;
     }
 
     /// <summary>The rejection channels <paramref name="function"/> declares.</summary>
@@ -1926,7 +1953,19 @@ internal sealed partial class SmtEncoder : IDisposable
         function.Synthesized ? function.Rejects.Length > 0 : ExternContracts.GetEffectiveRejects(function.Written) is not null;
 
     private string BaseTypeNameOf(BoundTypeRef type) =>
-        type.Synthesized && type.Type is { } bound ? _analysis.BaseTypeName(bound) : _analysis.BaseTypeName(type.Written);
+        type.Synthesized
+            ? type.Type is { } bound ? _analysis.BaseTypeName(bound) : type.Head
+            : _analysis.BaseTypeName(type.Written);
+
+    private BoundType? BindTypeOf(BoundTypeRef type) =>
+        type.Synthesized ? type.Type : _analysis.BindType(type.Written);
+
+    private static ScopeType ScopeTypeOf(BoundTypeRef type) =>
+        type.Synthesized
+            ? type.Type is { } bound
+                ? ScopeType.Of(bound)
+                : throw new EncoderUnknownException("synthesized type reference has no bound type")
+            : ScopeType.Of(type.Written);
 
     /// <summary>The value a row input holds, without the label of a named input.</summary>
     private static BoundExpr WrittenValue(BoundRowInput input) =>
@@ -1961,9 +2000,6 @@ internal sealed partial class SmtEncoder : IDisposable
         var baseName = _analysis.BaseTypeName(typeRef);
         return SmtTypeMapping.SortFor(_ctx, baseName);
     }
-
-    private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, TypeRef slotType, string slotName) =>
-        BindIntoSlot(written, ScopeType.Of(slotType), slotName);
 
     private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, ScopeType slotType, string slotName)
     {

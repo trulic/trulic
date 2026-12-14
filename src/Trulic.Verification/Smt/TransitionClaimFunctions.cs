@@ -1,45 +1,70 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Smt;
 
 internal static class TransitionClaimFunctions
 {
+    private static readonly MatchArmSubsumption.MatchDecision UndecidedMatch = new(null, false, false, null);
+
     internal static SourceLocation ConditionSite(AstNode condition) =>
         new(condition.Location.Line, -condition.Location.Column);
+
+    internal static SourceLocation ConditionSite(BoundExpr condition) =>
+        new(condition.Location.Line, -condition.Location.Column);
+
     private const string Self = "self";
 
     internal sealed record Claim(
         string Host,
-        ForallBlock Source,
-        FunctionDecl? Function,
-        ForallBlock? Block,
+        BoundForall Source,
+        BoundFunctionDecl? Function,
+        BoundForall? Block,
         string? Refusal);
 
     internal static string FunctionName(string host, string entry) => $"{HiddenPrefix}{host}_{entry}";
 
     private const string HiddenPrefix = "__transition_";
 
-    internal static bool IsHidden(FunctionDecl function) => IsHidden(function.Name);
+    internal static bool IsHidden(BoundFunctionDecl function) => IsHidden(function.Name);
 
     /// <summary>Whether the function named <paramref name="name"/> is one a claim builds for a transition.</summary>
     internal static bool IsHidden(string name) => name.StartsWith(HiddenPrefix, StringComparison.Ordinal);
 
-    public static IReadOnlyList<Claim> Build(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IReadOnlyList<Claim> Build(BoundModule hir)
     {
         var claims = new List<Claim>();
-        foreach (var (declaration, host, transitions, hostType) in TransitionClaims.Blocks(module))
+        foreach (var declaration in hir.Declarations)
         {
-            foreach (var block in transitions.ForallBlocks)
+            var transitions = declaration switch
             {
-                var entry = TransitionClaims.EntryOf(block, transitions);
-                var name = block.Assertions.Select(TransitionClaims.RowEntryName).FirstOrDefault(n => n is not null);
+                BoundRecordDecl record => record.Transitions,
+                BoundUnionDecl union => union.Transitions,
+                _ => null,
+            };
+            if (transitions is null) continue;
+            var host = declaration.Name;
+            var hostBoundType = hir.Analysis.BindTypeNamed(host, declaration.Location)
+                ?? BoundType.Made(host, new BoundTypeIdentity.Declared(hir.Name, host), [], declaration.Location);
+            var hostTypeRef = SynthTypeRef(hostBoundType, declaration.Location);
+            foreach (var block in transitions.Forall)
+            {
+                var writtenEntry = block.Syntax is ForallBlock writtenBlock
+                    ? TransitionClaims.EntryOf(writtenBlock, transitions.Written)
+                    : null;
+                var entry = writtenEntry is null
+                    ? null
+                    : transitions.Entries.FirstOrDefault(candidate => ReferenceEquals(candidate.Syntax, writtenEntry));
+                var name = block.Rows.Select(RowEntryName).FirstOrDefault(n => n is not null);
                 claims.Add(entry is not null
-                    ? Build(declaration, host, hostType, transitions, entry, block, analysis)
+                    ? Build(hir, declaration, host, hostTypeRef, hostBoundType, transitions, entry, block)
                     : name is not null && transitions.Entries.Any(e => e.Name == name)
                         ? new Claim(host, block, null, null, $"the claim's rows select no single overload of `{name}`")
                         : new Claim(host, block, null, null, "the claim calls no transition this block declares"));
@@ -48,36 +73,49 @@ internal static class TransitionClaimFunctions
         return claims;
     }
 
+    private static string? RowEntryName(BoundVerifyRow row) =>
+        row.Inputs is [{ Value: var input }]
+        && HirBinder.Unwrap(input) is BoundCall { Callee: var callee }
+        && HirBinder.Unwrap(callee).WrittenName is { } name
+            ? name
+            : null;
+
     private static Claim Build(
-        AstNode declaration, string host, TypeRef hostType, TransitionsBlock transitions,
-        TransitionEntry entry, ForallBlock block, ModuleAnalysis analysis)
+        BoundModule hir,
+        BoundDecl declaration,
+        string host,
+        BoundTypeRef hostTypeRef,
+        BoundType hostBoundType,
+        BoundTransitions transitions,
+        BoundTransitionEntry entry,
+        BoundForall block)
     {
         Claim Refuse(string why) => new(host, block, null, null, why);
 
-        if (transitions.Capabilities.Count > 0)
+        var analysis = hir.Analysis;
+        if (transitions.Capabilities.Length > 0)
             return Refuse("a transition of a block that uses capabilities is not encoded");
         if (entry.Arrows.Any(arrow => arrow.Inherited))
             return Refuse($"`{entry.Name}` runs the guards and checks of its union's transition, which this tier does not encode on the shape");
 
         string? union;
+        BoundType? stateBoundType;
         if (transitions.WholeRecord)
         {
             union = null;
+            stateBoundType = null;
         }
         else if (transitions.TargetField is not { } field)
         {
             union = host;
+            stateBoundType = hostBoundType;
         }
         else
         {
-            var fields = declaration switch
-            {
-                ShapeDecl s => s.Fields,
-                EntityDecl e => e.Fields,
-                _ => [],
-            };
-            union = fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type
-                is { } declared ? analysis.BaseTypeName(declared) : null;
+            var fields = declaration is BoundRecordDecl record ? record.Fields : [];
+            var declared = fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type;
+            stateBoundType = declared?.Type ?? (declared is not null ? analysis.BindType(declared.Written) : null);
+            union = declared is null ? null : analysis.BaseTypeName(declared.Written);
         }
         IReadOnlyList<EffectiveVariant> variants = [];
         if (!transitions.WholeRecord
@@ -85,194 +123,617 @@ internal static class TransitionClaimFunctions
             return Refuse($"the state of `{host}` is not a union whose variants this tier knows");
 
         var at = block.Location;
-        var calls = PayloadCaseConstruction.SyntaxCallsOf(analysis);
-        var state = transitions.TargetField is { } governed
-            ? (AstNode)new QualifiedIdentifierExpr([Self, governed], at)
-            : new IdentifierExpr(Self, at);
+        var boolType = BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], at);
+        var calls = PayloadCaseConstruction.CallsOf(analysis);
 
-        AstNode Variant(string name) => new QualifiedIdentifierExpr([union!, "Variants", name], at);
-        AstNode True() => new LiteralExpr(LiteralKind.Boolean, "true", at);
-        AstNode False() => new LiteralExpr(LiteralKind.Boolean, "false", at);
-        AstNode And(AstNode left, AstNode right) => new BinaryExpr(left, "&&", right, at);
-        AstNode Or(AstNode left, AstNode right) => new BinaryExpr(left, "||", right, at);
+        BoundExpr SelfRef(SourceLocation loc) =>
+            new BoundParameterReference(Synthesis.NoSyntax, hostBoundType, Self, new BoundParameterSymbol(Self))
+            { Synthesized = true, SynthesizedAt = loc };
 
-        var taken = new List<(AstNode When, AstNode Checks, AstNode Yields, AstNode? Source, TransitionArrow Arrow)>();
+        BoundExpr StateExpr(SourceLocation loc) => transitions.TargetField is { } governed
+            ? new BoundMemberAccess(Synthesis.NoSyntax, stateBoundType, SelfRef(loc), governed, null)
+            { Synthesized = true, SynthesizedAt = loc }
+            : SelfRef(loc);
+
+        BoundExpr Variant(string name) => VariantValue(union!, name, stateBoundType, at);
+        BoundExpr True() => new BoundLiteral(Synthesis.NoSyntax, boolType, LiteralKind.Boolean, "true")
+        { Synthesized = true, SynthesizedAt = at };
+        BoundExpr False() => new BoundLiteral(Synthesis.NoSyntax, boolType, LiteralKind.Boolean, "false")
+        { Synthesized = true, SynthesizedAt = at };
+        BoundExpr And(BoundExpr left, BoundExpr right) =>
+            new BoundBinary(Synthesis.NoSyntax, boolType, left, "&&", right)
+            { Synthesized = true, SynthesizedAt = at };
+        BoundExpr Or(BoundExpr left, BoundExpr right) =>
+            new BoundBinary(Synthesis.NoSyntax, boolType, left, "||", right)
+            { Synthesized = true, SynthesizedAt = at };
+        BoundExpr Cond(BoundExpr condition, BoundExpr thenExpr, BoundExpr elseExpr, SourceLocation loc, BoundType? type) =>
+            new BoundConditional(Synthesis.NoSyntax, type, condition, thenExpr, elseExpr)
+            { Synthesized = true, SynthesizedAt = loc };
+
+        BoundExpr Rebind(BoundExpr expr) => entry.IsCreation ? expr : RebindSelfFields(expr, hostBoundType);
+
+        var taken = new List<(BoundExpr When, BoundExpr Checks, BoundExpr Yields, BoundExpr? Source, BoundTransitionArrow Arrow, BoundExpr? Guard, ImmutableArray<BoundExpr> CheckConditions)>();
         foreach (var arrow in entry.Arrows)
         {
-            if (arrow.SourcePatterns?.FirstOrDefault(TransitionPatterns.Binds) is { } binding)
-                return Refuse($"an arrow of `{entry.Name}` starts from the pattern `{TrulicExpressionFormatter.Format(binding).Replace($"{union}.Variants.", "", StringComparison.Ordinal)}`, which binds "
-                    + string.Join(", ", TransitionPatterns.Binders(binding).Select(b => $"`{b.Name}`"))
+            if (arrow.SourcePatterns.FirstOrDefault(pattern => pattern.Binders.Length > 0) is { } binding)
+                return Refuse($"an arrow of `{entry.Name}` starts from the pattern `{binding.Spelling.Replace($"{union}.Variants.", "", StringComparison.Ordinal)}`, which binds "
+                    + string.Join(", ", binding.Binders.Select(b => $"`{b.Name}`"))
                     + " from the state's payload, and this tier does not bind a state's payload");
-            AstNode? source = null;
+            BoundExpr? source = null;
             if (arrow.FromAny)
             {
                 source = True();
             }
             else if (!arrow.FromInit)
             {
-                foreach (var name in arrow.SourceVariants)
+                foreach (var name in arrow.Sources)
                 {
                     if (variants.FirstOrDefault(v => v.Name == name) is { Holds: not null })
                         return Refuse($"an arrow of `{entry.Name}` starts from the type case `{name}`, a state holding a value of its type, which this tier does not build");
-                    var test = name == "_" ? True()
+                    BoundExpr test = name == "_" ? True()
                         : variants.FirstOrDefault(v => v.Name == name) is { PayloadFields.Count: > 0 }
-                            ? new MatchExpr(state, [
-                                new MatchArm(Variant(name), null, True(), at),
-                                new MatchArm(new IdentifierExpr("_", at), null, False(), at)], at)
-                            : new BinaryExpr(state, "==", Variant(name), at);
+                            ? new BoundMatch(
+                                Synthesis.NoSyntax,
+                                boolType,
+                                StateExpr(at),
+                                [
+                                    new BoundMatchArm(
+                                        Synthesis.NoSyntax,
+                                        new BoundVariantPattern(
+                                            Synthesis.NoSyntax, stateBoundType, stateBoundType, name,
+                                            stateBoundType is not null ? new BoundVariantSymbol(stateBoundType, name) : null,
+                                            null, [])
+                                        { Synthesized = true, SynthesizedAt = at, UnionOwner = union },
+                                        null,
+                                        True())
+                                    { Synthesized = true, SynthesizedAt = at },
+                                    new BoundMatchArm(
+                                        Synthesis.NoSyntax,
+                                        new BoundWildcardPattern(Synthesis.NoSyntax, stateBoundType, stateBoundType)
+                                        { Synthesized = true, SynthesizedAt = at },
+                                        null,
+                                        False())
+                                    { Synthesized = true, SynthesizedAt = at },
+                                ],
+                                UndecidedMatch)
+                            { Synthesized = true, SynthesizedAt = at }
+                            : new BoundBinary(Synthesis.NoSyntax, boolType, StateExpr(at), "==", Variant(name))
+                            { Synthesized = true, SynthesizedAt = at };
                     source = source is null ? test : Or(source, test);
                 }
             }
-            var when = (source, arrow.Guard) switch
+            var guard = arrow.Guard is null ? null : Rebind(arrow.Guard);
+            var checkConditions = arrow.Checks.Select(c => Rebind(c.Condition)).ToImmutableArray();
+            var when = (source, guard) switch
             {
                 (null, null) => True(),
-                (null, { } guard) => guard,
+                (null, { } g) => g,
                 ({ } s, null) => s,
-                ({ } s, { } guard) => And(s, guard),
+                ({ } s, { } g) => And(s, g),
             };
-            var checks = arrow.Checks.Count == 0
-                ? True()
-                : arrow.Checks.Select(c => c.Condition).Aggregate(And);
+            BoundExpr checks = checkConditions.Length == 0 ? True() : checkConditions[0];
+            for (var c = 1; c < checkConditions.Length; c++)
+                checks = And(checks, checkConditions[c]);
 
-            AstNode? target = null;
-            if (arrow.TargetVariant is { } written)
+            BoundExpr? target = null;
+            if (arrow.Target is { } written)
             {
-                if (union is not null && VariantName(written, union, variants) is { } name)
+                var reboundTarget = Rebind(written);
+                if (union is not null && VariantName(reboundTarget, union, variants) is { } name)
                     target = Variant(name);
-                else if (union is not null && PayloadVariant(written, union, variants, calls) is { } built)
+                else if (union is not null && PayloadVariant(reboundTarget, union, stateBoundType, variants, calls) is { } built)
                     target = built;
                 else
                     return Refuse($"an arrow of `{entry.Name}` enters a state with a payload, which this tier does not build");
             }
-            AstNode yields;
-            if (transitions.TargetField is { } || transitions.WholeRecord)
+            BoundExpr yields;
+            if (transitions.TargetField is not null || transitions.WholeRecord)
             {
-                var updates = new List<AstNode>();
+                var updates = new List<BoundExpr>();
                 if (target is not null && transitions.TargetField is { } targetField)
-                    updates.Add(new FieldAssignment([targetField], target, at));
-                updates.AddRange(arrow.WithUpdates);
+                    updates.Add(new BoundFieldInit(Synthesis.NoSyntax, stateBoundType, [targetField], null, target)
+                    { Synthesized = true, SynthesizedAt = at });
+                foreach (var update in arrow.Updates)
+                {
+                    var reboundValue = Rebind(update.Value);
+                    updates.Add(ReferenceEquals(reboundValue, update.Value)
+                        ? update
+                        : update with { Value = reboundValue });
+                }
                 yields = updates.Count == 0
-                    ? new IdentifierExpr(Self, at)
-                    : new WithExpr(new IdentifierExpr(Self, at), updates, at);
+                    ? SelfRef(at)
+                    : new BoundWith(Synthesis.NoSyntax, hostBoundType, SelfRef(at), [.. updates])
+                    { Synthesized = true, SynthesizedAt = at };
             }
             else
             {
-                if (arrow.WithUpdates.Count > 0)
+                if (arrow.Updates.Length > 0)
                     return Refuse($"an arrow of `{entry.Name}` updates fields of a union value");
-                yields = target ?? new IdentifierExpr(Self, at);
+                yields = target ?? SelfRef(at);
             }
-            taken.Add((when, checks, yields, source, arrow));
+            taken.Add((when, checks, yields, source, arrow, guard, checkConditions));
         }
         if (taken.Count == 0)
             return Refuse($"`{entry.Name}` has no arrow");
 
-        AstNode accepts = False();
-        AstNode value = entry.IsCreation ? taken[^1].Yields : new IdentifierExpr(Self, at);
+        BoundExpr accepts = False();
+        BoundExpr value = entry.IsCreation ? taken[^1].Yields : SelfRef(at);
         for (var i = taken.Count - 1; i >= 0; i--)
         {
-            accepts = new IfExpr(taken[i].When, taken[i].Checks, accepts, at);
             var item = taken[i];
-            AstNode selected = new IfExpr(True(), item.Yields, item.Yields, item.Arrow.Location);
-            foreach (var check in item.Arrow.Checks.Reverse())
-                selected = new IfExpr(check.Condition, selected, value, ConditionSite(check.Condition));
-            if (item.Arrow.Guard is { } guard)
-                selected = new IfExpr(guard, selected, value, ConditionSite(guard));
-            value = item.Source is { } source ? new IfExpr(source, selected, value, at) : selected;
+            accepts = Cond(item.When, item.Checks, accepts, at, boolType);
+            BoundExpr selected = Cond(True(), item.Yields, item.Yields, item.Arrow.Location, hostBoundType);
+            for (var c = item.CheckConditions.Length - 1; c >= 0; c--)
+                selected = Cond(item.CheckConditions[c], selected, value, ConditionSite(item.CheckConditions[c]), hostBoundType);
+            if (item.Guard is { } guard)
+                selected = Cond(guard, selected, value, ConditionSite(guard), hostBoundType);
+            value = item.Source is { } source ? Cond(source, selected, value, at, hostBoundType) : selected;
         }
 
-        var parameters = new List<ParamDecl>();
+        var parameters = new List<BoundParameter>();
         if (!entry.IsCreation)
-            parameters.Add(new ParamDecl(Self, hostType, [], at));
-        parameters.AddRange(entry.Params);
+            parameters.Add(new BoundParameter(Synthesis.NoSyntax, Self, hostTypeRef, [])
+            { Synthesized = true, SynthesizedAt = at });
+        parameters.AddRange(entry.Parameters);
 
-        var function = new FunctionDecl(
-            FunctionKind.Pure,
-            FunctionName(host, TransitionChains.OverloadName(transitions, entry)),
-            parameters,
-            hostType,
-            Rejects: null,
-            Capabilities: [],
-            Checks: [new CheckClause($"{entry.Name} succeeds", accepts, new IdentifierExpr("NotAllowed", at), null, at)],
-            VerifyBlocks: [],
-            Body: new Block([new ReturnStatement(value, at)], null, at),
-            Doc: null,
-            Fulfills: [],
-            at);
+        var rowSlots = parameters
+            .Select(p => new BoundRowSlot(p.Name, BoundRowSlotKind.Parameter, p.Type.Synthesized ? null : p.Type.Written, p.Type.Type))
+            .ToImmutableArray();
 
+        var hostSimpleType = TypeRef.Simple(host, declaration.Location);
         var bindings = block.Bindings
-            .Select(b => b with { Type = TransitionClaims.BindingType(b, entry, hostType) })
-            .ToList();
+            .Select(b =>
+            {
+                var inferred = TransitionClaims.BindingType(b.Written, (TransitionEntry)entry.Syntax, hostSimpleType);
+                var boundType = inferred is not null ? analysis.BindType(inferred) ?? b.Type : b.Type;
+                var declared = inferred is not null ? ScopeType.Of(inferred) : b.Declared;
+                return new BoundForallBinding(b.Syntax, b.Name, declared, boundType, b.UsedAtTwoTypes)
+                {
+                    Synthesized = true,
+                    SynthesizedAt = b.Location,
+                    SynthesizedEnd = b.End,
+                };
+            })
+            .ToImmutableArray();
         var bound = new HashSet<string>(bindings.Select(b => b.Name), StringComparer.Ordinal);
-        var rows = new List<VerifyAssertion>();
-        foreach (var row in block.Assertions)
+        var rows = new List<BoundVerifyRow>();
+        foreach (var row in block.Rows)
         {
-            if (row.Inputs is not [CallExpr call])
+            if (row.Inputs is not [{ Value: var inputValue }] || HirBinder.Unwrap(inputValue) is not BoundCall call)
                 return Refuse("a row of the claim is not a call of the transition");
-            if (call.Arguments.Any(a => a is FieldAssignment))
+            if (call.Arguments.Any(a => HirBinder.Unwrap(a) is BoundFieldInit))
                 return Refuse("a row of the claim passes a named argument");
-            if (call.Arguments.Count != parameters.Count)
-                return Refuse($"a row of the claim passes {call.Arguments.Count} argument(s) where `{entry.Name}` takes {parameters.Count}");
+            if (call.Arguments.Length != parameters.Count)
+                return Refuse($"a row of the claim passes {call.Arguments.Length} argument(s) where `{entry.Name}` takes {parameters.Count}");
             if (!entry.IsCreation && variants.Any(v => v.Holds is not null)
-                && call.Arguments[0] is not (IdentifierExpr or QualifiedIdentifierExpr))
+                && !HirBinder.Unwrap(call.Arguments[0]).IsWrittenName)
                 return Refuse($"a row of the claim starts `{entry.Name}` from a value of a type case of `{union}`, a state holding a value, which this tier does not build");
             var inputs = call.Arguments
-                .Select((argument, i) => Qualify(argument, parameters[i].Type, bound, analysis))
-                .ToList();
-            var expected = row.Expected;
-            if (expected.EqualityValue is { } equal)
-                expected = expected with { EqualityValue = Qualify(equal, hostType, bound, analysis) };
+                .Select((argument, i) => new BoundRowInput(
+                    Synthesis.NoSyntax,
+                    Qualify(argument, parameters[i].Type, bound, hir),
+                    rowSlots[i])
+                { Synthesized = true, SynthesizedAt = argument.Location })
+                .ToImmutableArray();
+            var expected = row.Expectation;
+            if (expected.Equality is { } equal)
+            {
+                var qualifiedEqual = Qualify(equal, hostTypeRef, bound, hir);
+                if (!ReferenceEquals(qualifiedEqual, equal))
+                    expected = expected with { Equality = qualifiedEqual };
+            }
             if (expected.PatternItems is { } items)
+            {
                 expected = expected with
                 {
-                    PatternItems = items
-                        .Select(item => item.Field is { Path.Count: 1 } f
-                            && analysis.MemberBaseTypeName(host, f.Path[0]) is { } fieldType
-                            ? item with { Field = f with { Value = Qualify(f.Value, TypeRef.Simple(fieldType), bound, analysis) } }
-                            : item)
-                        .ToList(),
+                    PatternItems =
+                    [
+                        .. items.Select(item =>
+                        {
+                            if (item.Field is { Path.Length: 1 } f
+                                && analysis.MemberBaseTypeName(host, f.Path[0]) is { } fieldType)
+                            {
+                                var fieldBound = analysis.BindTypeNamed(fieldType, f.Location);
+                                var slotRef = fieldBound is not null
+                                    ? SynthTypeRef(fieldBound, f.Location)
+                                    : new BoundTypeRef(TypeRef.Simple(fieldType, f.Location), null);
+                                var qualifiedValue = Qualify(f.Value, slotRef, bound, hir);
+                                return ReferenceEquals(qualifiedValue, f.Value)
+                                    ? item
+                                    : item with { Field = f with { Value = qualifiedValue } };
+                            }
+                            return item;
+                        }),
+                    ],
                 };
-            rows.Add(new VerifyAssertion(inputs, expected, row.Location));
+            }
+            rows.Add(new BoundVerifyRow(row.Syntax, inputs, rowSlots, expected, row.SubjectExplicit, row.StartsFromState)
+            {
+                Synthesized = true,
+                SynthesizedAt = row.Location,
+                SynthesizedEnd = row.End,
+            });
         }
 
-        var claim = block with { Bindings = bindings, Assertions = rows };
-        return new Claim(host, block, function with { ForallBlocks = [claim] }, claim, null);
+        var claim = new BoundForall(block.Syntax, block.Name, bindings, block.Where, [.. rows], block.Fulfills)
+        {
+            Synthesized = true,
+            SynthesizedAt = block.Location,
+            SynthesizedEnd = block.End,
+        };
+
+        var notAllowed = new BoundUnresolvedReference(Synthesis.NoSyntax, null, "NotAllowed")
+        {
+            Synthesized = true,
+            SynthesizedAt = at,
+        };
+        var acceptsCheck = new BoundCheck(Synthesis.NoSyntax, $"{entry.Name} succeeds", accepts, notAllowed, null)
+        {
+            Synthesized = true,
+            SynthesizedAt = at,
+        };
+        var body = new BoundBlock(
+            Synthesis.NoSyntax,
+            hostBoundType,
+            [new BoundReturn(Synthesis.NoSyntax, value) { Synthesized = true, SynthesizedAt = at }],
+            null)
+        {
+            Synthesized = true,
+            SynthesizedAt = at,
+            SynthesizedForm = BoundBlockForm.Block,
+        };
+        var function = new BoundFunctionDecl(
+            Synthesis.NoSyntax,
+            FunctionName(host, transitions.OverloadName(entry)),
+            Visibility.Public,
+            null,
+            FunctionKind.Pure,
+            [.. parameters],
+            hostTypeRef,
+            [],
+            [],
+            [],
+            [acceptsCheck],
+            [],
+            [claim],
+            body,
+            [],
+            null)
+        {
+            Synthesized = true,
+            SynthesizedAt = at,
+        };
+
+        return new Claim(host, block, function, claim, null);
     }
 
-    private static string? VariantName(AstNode written, string union, IReadOnlyList<EffectiveVariant> variants)
-    {
-        var name = written switch
+    private static BoundTypeRef SynthTypeRef(BoundType type, SourceLocation at) =>
+        new(Synthesis.NoSyntax, type) { Synthesized = true, SynthesizedAt = at };
+
+    private static BoundPath VariantValue(string union, string name, BoundType? unionType, SourceLocation at) =>
+        new(
+            Synthesis.NoSyntax,
+            unionType,
+            [union, "Variants", name],
+            null,
+            unionType is not null ? new BoundVariantSymbol(unionType, name) : null)
         {
-            IdentifierExpr id => id.Name,
-            QualifiedIdentifierExpr q when q.Parts.Count >= 2
-                && (q.Parts[^2] == union || (q.Parts.Count >= 3 && q.Parts[^2] == "Variants" && q.Parts[^3] == union))
-                => q.Parts[^1],
-            _ => null,
+            Synthesized = true,
+            SynthesizedAt = at,
         };
+
+    private static string? VariantName(BoundExpr written, string union, IReadOnlyList<EffectiveVariant> variants)
+    {
+        var unwrapped = HirBinder.Unwrap(written);
+        var name = unwrapped.WrittenName
+            ?? (unwrapped.WrittenPath is { Count: >= 2 } q
+                && (q[^2] == union || (q.Count >= 3 && q[^2] == "Variants" && q[^3] == union))
+                    ? q[^1]
+                    : null);
         return name is not null && variants.Any(v => v.Name == name && v.IsPayloadFree) ? name : null;
     }
 
-    private static CallExpr? PayloadVariant(
-        AstNode written, string union, IReadOnlyList<EffectiveVariant> variants, Func<AstNode, bool> calls) =>
-        PayloadCaseConstruction.Of(written, name => name == union ? variants : null, _ => union, calls) is { } built
-            ? new CallExpr(
-                new QualifiedIdentifierExpr([union, "Variants", built.Case.Name], written.Location),
-                built.Values,
-                written.Location)
-            : null;
-
-    internal static AstNode Qualify(AstNode value, TypeRef slot, HashSet<string> bound, ModuleAnalysis analysis)
+    private static BoundCall? PayloadVariant(
+        BoundExpr written,
+        string union,
+        BoundType? unionType,
+        IReadOnlyList<EffectiveVariant> variants,
+        Func<BoundExpr, bool> calls)
     {
-        if (value is CallExpr or ConstructExpr
-            && analysis.EffectiveVariantsOf(analysis.BaseTypeName(slot)) is { } payloadVariants
-            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants, PayloadCaseConstruction.SyntaxCallsOf(analysis)) is { } payload)
+        if (PayloadCaseConstruction.Of(written, name => name == union ? variants : null, _ => union, calls) is not { } built)
+            return null;
+        var symbol = unionType is not null ? new BoundVariantSymbol(unionType, built.Case.Name) : null;
+        return new BoundCall(
+            Synthesis.NoSyntax,
+            unionType,
+            VariantValue(union, built.Case.Name, unionType, written.Location),
+            [.. built.Values],
+            symbol,
+            null,
+            null)
+        {
+            Synthesized = true,
+            SynthesizedAt = written.Location,
+            SynthesizedEnd = written.End,
+        };
+    }
+
+    internal static BoundExpr Qualify(BoundExpr value, BoundTypeRef slot, HashSet<string> bound, BoundModule hir)
+    {
+        var analysis = hir.Analysis;
+        var unwrapped = HirBinder.Unwrap(value);
+        var slotUnion = slot.Synthesized
+            ? slot.Type is { } sb ? analysis.BaseTypeName(sb) : slot.Head
+            : analysis.BaseTypeName(slot.Written);
+        var unionType = slot.Type
+            ?? (slot.Synthesized ? null : analysis.BindType(slot.Written))
+            ?? analysis.BindTypeNamed(slotUnion, value.Location);
+        if (unwrapped is BoundCall or BoundRecord or BoundMap
+            && analysis.EffectiveVariantsOf(slotUnion) is { } payloadVariants
+            && PayloadVariant(unwrapped, slotUnion, unionType, payloadVariants, PayloadCaseConstruction.CallsOf(analysis)) is { } payload)
             return payload;
-        if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
-        var union = analysis.BaseTypeName(slot);
-        if (analysis.EffectiveVariantsOf(union) is not { } variants
-            || !variants.Any(v => v.Name == id.Name && v.IsPayloadFree))
+        if (unwrapped.WrittenName is not { } idName || bound.Contains(idName))
+            return value;
+        if (analysis.EffectiveVariantsOf(slotUnion) is not { } variants
+            || !variants.Any(v => v.Name == idName && v.IsPayloadFree))
         {
             return value;
         }
-        return new QualifiedIdentifierExpr([union, "Variants", id.Name], id.Location);
+        return VariantValue(slotUnion, idName, unionType, value.Location);
+    }
+
+    /// <summary>Rewrites host-field reads in a transition arrow clause so they read off the synthesized <c>self</c>
+    /// parameter in both the SMT encoder and the Core-IR lowerer.</summary>
+    private static BoundExpr RebindSelfFields(BoundExpr expr, BoundType hostType)
+    {
+        BoundExpr SelfRef(SourceLocation loc) =>
+            new BoundParameterReference(Synthesis.NoSyntax, hostType, Self, new BoundParameterSymbol(Self))
+            { Synthesized = true, SynthesizedAt = loc };
+
+        BoundStmt RewriteStmt(BoundStmt stmt) => stmt switch
+        {
+            BoundLet let => Rewrite(let.Value) is var v && ReferenceEquals(v, let.Value) ? let : let with { Value = v },
+            BoundReturn ret => Rewrite(ret.Value) is var v && ReferenceEquals(v, ret.Value) ? ret : ret with { Value = v },
+            BoundReject rej => Rewrite(rej.Error) is var v && ReferenceEquals(v, rej.Error) ? rej : rej with { Error = v },
+            BoundEmit emit => Rewrite(emit.Event) is var v && ReferenceEquals(v, emit.Event) ? emit : emit with { Event = v },
+            BoundExpressionStatement es => Rewrite(es.Expression) is var v && ReferenceEquals(v, es.Expression) ? es : es with { Expression = v },
+            BoundIf ifs => RewriteIf(ifs),
+            _ => stmt,
+        };
+
+        BoundIf RewriteIf(BoundIf ifs)
+        {
+            var cond = Rewrite(ifs.Condition);
+            var thenBlock = (BoundBlock)Rewrite(ifs.Then);
+            var elseBlock = ifs.Else is null ? null : (BoundBlock)Rewrite(ifs.Else);
+            return ReferenceEquals(cond, ifs.Condition) && ReferenceEquals(thenBlock, ifs.Then) && ReferenceEquals(elseBlock, ifs.Else)
+                ? ifs
+                : ifs with { Condition = cond, Then = thenBlock, Else = elseBlock };
+        }
+
+        ImmutableArray<BoundExpr> RewriteList(ImmutableArray<BoundExpr> list)
+        {
+            ImmutableArray<BoundExpr>.Builder? builder = null;
+            for (var i = 0; i < list.Length; i++)
+            {
+                var updated = Rewrite(list[i]);
+                if (builder is null && !ReferenceEquals(updated, list[i]))
+                {
+                    builder = ImmutableArray.CreateBuilder<BoundExpr>(list.Length);
+                    for (var j = 0; j < i; j++) builder.Add(list[j]);
+                }
+                builder?.Add(updated);
+            }
+            return builder is null ? list : builder.MoveToImmutable();
+        }
+
+        BoundFieldInit RewriteFieldInit(BoundFieldInit field)
+        {
+            var key = field.Key is null ? null : Rewrite(field.Key);
+            var val = Rewrite(field.Value);
+            return ReferenceEquals(key, field.Key) && ReferenceEquals(val, field.Value)
+                ? field
+                : field with { Key = key, Value = val };
+        }
+
+        ImmutableArray<BoundFieldInit> RewriteFieldInits(ImmutableArray<BoundFieldInit> fields)
+        {
+            ImmutableArray<BoundFieldInit>.Builder? builder = null;
+            for (var i = 0; i < fields.Length; i++)
+            {
+                var updated = RewriteFieldInit(fields[i]);
+                if (builder is null && !ReferenceEquals(updated, fields[i]))
+                {
+                    builder = ImmutableArray.CreateBuilder<BoundFieldInit>(fields.Length);
+                    for (var j = 0; j < i; j++) builder.Add(fields[j]);
+                }
+                builder?.Add(updated);
+            }
+            return builder is null ? fields : builder.MoveToImmutable();
+        }
+
+        BoundExpr Rewrite(BoundExpr node)
+        {
+            switch (node)
+            {
+                case BoundFieldReference field:
+                    if (field.WrittenWithSelf && field.Syntax is QualifiedIdentifierExpr { Parts.Count: 2 })
+                        return new BoundPath(field.Syntax, field.Type, [Self, field.Name], new BoundParameterSymbol(Self), field.Symbol);
+                    return new BoundMemberAccess(Synthesis.NoSyntax, field.Type, SelfRef(field.Location), field.Name, null)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = field.Location,
+                        SynthesizedEnd = field.End,
+                    };
+                case BoundPath path when path.Head is BoundFieldSymbol:
+                    return path.Parts.Length > 0 && path.Parts[0] == Self
+                        ? path with { Head = new BoundParameterSymbol(Self) }
+                        : new BoundPath(Synthesis.NoSyntax, path.Type, path.Parts.Insert(0, Self), new BoundParameterSymbol(Self), path.Symbol)
+                        {
+                            Synthesized = true,
+                            SynthesizedAt = path.Location,
+                            SynthesizedEnd = path.End,
+                        };
+                case BoundMemberAccess member:
+                {
+                    var obj = Rewrite(member.Object);
+                    return ReferenceEquals(obj, member.Object) ? member : member with { Object = obj };
+                }
+                case BoundBinary binary:
+                {
+                    var left = Rewrite(binary.Left);
+                    var right = Rewrite(binary.Right);
+                    return ReferenceEquals(left, binary.Left) && ReferenceEquals(right, binary.Right)
+                        ? binary
+                        : binary with { Left = left, Right = right };
+                }
+                case BoundUnary unary:
+                {
+                    var operand = Rewrite(unary.Operand);
+                    return ReferenceEquals(operand, unary.Operand) ? unary : unary with { Operand = operand };
+                }
+                case BoundCall call:
+                {
+                    var callee = Rewrite(call.Callee);
+                    var args = RewriteList(call.Arguments);
+                    var recv = call.Receiver is null ? null : Rewrite(call.Receiver);
+                    return ReferenceEquals(callee, call.Callee) && args.Equals(call.Arguments) && ReferenceEquals(recv, call.Receiver)
+                        ? call
+                        : call with { Callee = callee, Arguments = args, Receiver = recv };
+                }
+                case BoundIndex index:
+                {
+                    var col = Rewrite(index.Collection);
+                    var idx = Rewrite(index.Index);
+                    return ReferenceEquals(col, index.Collection) && ReferenceEquals(idx, index.Index)
+                        ? index
+                        : index with { Collection = col, Index = idx };
+                }
+                case BoundFieldInit init:
+                    return RewriteFieldInit(init);
+                case BoundIndexedFieldUpdate indexed:
+                {
+                    var segs = indexed.Segments.Select(s =>
+                    {
+                        var i = s.Index is null ? null : Rewrite(s.Index);
+                        return ReferenceEquals(i, s.Index) ? s : s with { Index = i };
+                    }).ToImmutableArray();
+                    var val = Rewrite(indexed.Value);
+                    var sameSegs = true;
+                    for (var k = 0; k < segs.Length; k++)
+                        if (!ReferenceEquals(segs[k], indexed.Segments[k])) { sameSegs = false; break; }
+                    return sameSegs && ReferenceEquals(val, indexed.Value) ? indexed : indexed with { Segments = segs, Value = val };
+                }
+                case BoundWith with:
+                {
+                    var baseExpr = Rewrite(with.Base);
+                    var updates = RewriteList(with.Updates);
+                    return ReferenceEquals(baseExpr, with.Base) && updates.Equals(with.Updates)
+                        ? with
+                        : with with { Base = baseExpr, Updates = updates };
+                }
+                case BoundMatch match:
+                {
+                    var subject = Rewrite(match.Subject);
+                    var arms = match.Arms.Select(arm =>
+                    {
+                        var g = arm.Guard is null ? null : Rewrite(arm.Guard);
+                        var b = Rewrite(arm.Body);
+                        return ReferenceEquals(g, arm.Guard) && ReferenceEquals(b, arm.Body) ? arm : arm with { Guard = g, Body = b };
+                    }).ToImmutableArray();
+                    var sameArms = true;
+                    for (var k = 0; k < arms.Length; k++)
+                        if (!ReferenceEquals(arms[k], match.Arms[k])) { sameArms = false; break; }
+                    return ReferenceEquals(subject, match.Subject) && sameArms
+                        ? match
+                        : match with { Subject = subject, Arms = arms };
+                }
+                case BoundTable table:
+                {
+                    var inputs = RewriteList(table.Inputs);
+                    var rows = table.Rows.Select(r =>
+                    {
+                        var res = Rewrite(r.Result);
+                        return ReferenceEquals(res, r.Result) ? r : r with { Result = res };
+                    }).ToImmutableArray();
+                    var sameRows = true;
+                    for (var k = 0; k < rows.Length; k++)
+                        if (!ReferenceEquals(rows[k], table.Rows[k])) { sameRows = false; break; }
+                    return inputs.Equals(table.Inputs) && sameRows ? table : table with { Inputs = inputs, Rows = rows };
+                }
+                case BoundRecord record:
+                {
+                    var fields = RewriteFieldInits(record.Fields);
+                    return fields.Equals(record.Fields) ? record : record with { Fields = fields };
+                }
+                case BoundMap map:
+                {
+                    var entries = RewriteFieldInits(map.Entries);
+                    return entries.Equals(map.Entries) ? map : map with { Entries = entries };
+                }
+                case BoundSome some:
+                {
+                    var val = Rewrite(some.Value);
+                    return ReferenceEquals(val, some.Value) ? some : some with { Value = val };
+                }
+                case BoundConditional cond:
+                {
+                    var c = Rewrite(cond.Condition);
+                    var t = Rewrite(cond.Then);
+                    var e = Rewrite(cond.Else);
+                    return ReferenceEquals(c, cond.Condition) && ReferenceEquals(t, cond.Then) && ReferenceEquals(e, cond.Else)
+                        ? cond
+                        : cond with { Condition = c, Then = t, Else = e };
+                }
+                case BoundList list:
+                {
+                    var elements = RewriteList(list.Elements);
+                    return elements.Equals(list.Elements) ? list : list with { Elements = elements };
+                }
+                case BoundLambda lambda:
+                {
+                    var body = Rewrite(lambda.Body);
+                    return ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
+                }
+                case BoundRounded rounded:
+                {
+                    var op = Rewrite(rounded.Operand);
+                    var inc = rounded.Increment is null ? null : Rewrite(rounded.Increment);
+                    return ReferenceEquals(op, rounded.Operand) && ReferenceEquals(inc, rounded.Increment)
+                        ? rounded
+                        : rounded with { Operand = op, Increment = inc };
+                }
+                case BoundBlock block:
+                {
+                    var stmts = block.Statements.Select(RewriteStmt).ToImmutableArray();
+                    var res = block.Result is null ? null : Rewrite(block.Result);
+                    var sameStmts = true;
+                    for (var k = 0; k < stmts.Length; k++)
+                        if (!ReferenceEquals(stmts[k], block.Statements[k])) { sameStmts = false; break; }
+                    return sameStmts && ReferenceEquals(res, block.Result)
+                        ? block
+                        : block with { Statements = stmts, Result = res };
+                }
+                case BoundConversion conv:
+                {
+                    var op = Rewrite(conv.Operand);
+                    return ReferenceEquals(op, conv.Operand) ? conv : conv with { Operand = op };
+                }
+                case BoundLanding landing:
+                {
+                    var op = Rewrite(landing.Operand);
+                    return ReferenceEquals(op, landing.Operand) ? landing : landing with { Operand = op };
+                }
+                case BoundPresentRead read:
+                {
+                    var op = Rewrite(read.Operand);
+                    return ReferenceEquals(op, read.Operand) ? read : read with { Operand = op };
+                }
+                default:
+                    return node;
+            }
+        }
+
+        return Rewrite(expr);
     }
 }

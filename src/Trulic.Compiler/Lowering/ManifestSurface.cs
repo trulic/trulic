@@ -38,12 +38,15 @@ internal static class ManifestSurface
         }
     }
 
+    internal static bool HasVerifyRows(Hir.BoundModule module) =>
+        module.DeclarationsOf<Hir.BoundFunctionDecl>().Any(function => function.Verify.Length > 0)
+        || module.DeclarationsOf<Hir.BoundTypeAliasDecl>().Any(alias => alias.Verify.Length > 0)
+        || TransitionDeclsWithVerify(module).Any();
+
     /// <summary>Whether the module <paramref name="module"/> emits a manifest: it has a verify row, a claim or a value
     /// the run judges.</summary>
     internal static bool EmitsManifest(Hir.BoundModule module) =>
-        module.DeclarationsOf<Hir.BoundFunctionDecl>().Any(function => function.Verify.Length > 0)
-        || module.DeclarationsOf<Hir.BoundTypeAliasDecl>().Any(alias => alias.Verify.Length > 0)
-        || TransitionDeclsWithVerify(module).Any()
+        HasVerifyRows(module)
         || ClaimOwners(module).Any()
         || ValueJudgements(module).Any();
 

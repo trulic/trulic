@@ -24,12 +24,12 @@ public sealed partial class ConjectureSampler
             _function = function;
         }
 
-        public static EvaluatedForall Of(ForallBlock conjecture, FunctionDecl function, BoundModule hir)
+        public static EvaluatedForall Of(BoundForall conjecture, BoundFunctionDecl function, BoundModule hir)
         {
             var run = new SampleRun(SampleProgram.For(hir, function), $"{hir.Name}.{function.Name}");
             var scope = run.Evaluator.Forall(hir.Name, function.Name, conjecture.Location)
                 ?? throw new InvalidOperationException($"the claim `{conjecture.Name}` has no core IR to run");
-            return new EvaluatedForall(run, scope, hir.BindFunction(function));
+            return new EvaluatedForall(run, scope, function);
         }
 
         private CoreProgramModule Module => _scope.Function.Module;

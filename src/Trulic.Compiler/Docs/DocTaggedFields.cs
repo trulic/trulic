@@ -122,6 +122,25 @@ internal sealed class DocTaggedFields
 
     public bool IsEmpty => _names.Count == 0;
 
+    public HashSet<AstNode>? CollectRedacted(BoundVerifyRow row, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+    {
+        if (IsEmpty && protectedArguments is null) return null;
+        HashSet<AstNode>? redacted = null;
+        Collect(row, protectedArguments, ref redacted);
+        return redacted;
+    }
+
+    public HashSet<AstNode>? CollectRedacted(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+    {
+        if (IsEmpty && protectedArguments is null) return null;
+        HashSet<AstNode>? redacted = null;
+        Collect(node, protectedArguments, ref redacted);
+        return redacted;
+    }
+
+    public bool Redacts(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null) =>
+        CollectRedacted(node, protectedArguments) is { Count: > 0 };
+
     public HashSet<AstNode>? CollectRedacted(VerifyAssertion assertion, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         if (IsEmpty && protectedArguments is null) return null;
@@ -221,14 +240,91 @@ internal sealed class DocTaggedFields
         }
     }
 
+    private void Collect(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments, ref HashSet<AstNode>? redacted)
+    {
+        switch (node)
+        {
+            case BoundTag tag:
+                if (IsEmpty) return;
+                foreach (var arg in tag.Arguments)
+                    Collect(arg, protectedArguments: null, ref redacted);
+                return;
+            case BoundFieldInit field:
+                if (field.Key is not null)
+                    Collect(field.Key, protectedArguments, ref redacted);
+                if (!field.IsMapEntry && field.Path.Length > 0 && _names.Contains(field.Path[field.Path.Length - 1]))
+                    AddRedacted(ref redacted, field.Value.Syntax);
+                else
+                    Collect(field.Value, protectedArguments, ref redacted);
+                return;
+            case BoundRecordPattern record when record.Syntax is ConstructExpr { WrittenAssignments: { } written }:
+                foreach (var assignment in written)
+                    Collect(assignment, protectedArguments: null, ref redacted);
+                return;
+            case BoundRecordPatternField field:
+                if (field.Path.Length > 0 && _names.Contains(field.Path[field.Path.Length - 1]))
+                    AddRedacted(ref redacted, field.Pattern.Syntax);
+                else
+                    Collect(field.Pattern, protectedArguments, ref redacted);
+                return;
+            case BoundVariantPattern variant:
+            {
+                var positions = _positions.TryGetValue(variant.Variant, out var at) ? at : null;
+                for (var i = 0; i < variant.Payload.Length; i++)
+                {
+                    if (positions is not null && positions.Contains(i))
+                        AddRedacted(ref redacted, variant.Payload[i].Syntax);
+                    else
+                        Collect(variant.Payload[i], protectedArguments, ref redacted);
+                }
+                return;
+            }
+            case BoundCall call:
+            {
+                var at = Hidden(call, protectedArguments);
+                if (at is { Count: > 0 } && at.Contains(DocRowDisclosure.Receiver)
+                    && call.Callee.WrittenMemberAccess is { Object: var receiverObject })
+                    AddRedacted(ref redacted, receiverObject.Syntax);
+                else
+                    Collect(call.Callee, protectedArguments, ref redacted);
+                for (var i = 0; i < call.Arguments.Length; i++)
+                {
+                    var argument = call.Arguments[i];
+                    if (at is { Count: > 0 } && at.Contains(i))
+                    {
+                        if (HirBinder.Unwrap(argument) is BoundFieldInit named)
+                        {
+                            if (named.Key is not null)
+                                Collect(named.Key, protectedArguments, ref redacted);
+                            AddRedacted(ref redacted, named.Value.Syntax);
+                        }
+                        else
+                        {
+                            AddRedacted(ref redacted, argument.Syntax);
+                        }
+                    }
+                    else
+                    {
+                        Collect(argument, protectedArguments, ref redacted);
+                    }
+                }
+                return;
+            }
+            default:
+                foreach (var child in HirWalk.Children(node))
+                    Collect(child, protectedArguments, ref redacted);
+                return;
+        }
+    }
+
     private static void AddRedacted(ref HashSet<AstNode>? redacted, AstNode node) =>
         (redacted ??= new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance)).Add(node);
 
     /// <summary><paramref name="value"/> as the formatter spells it with each value a page hides replaced, or null when
     /// the page hides the whole value.</summary>
-    public string? Disclosed(BoundExpr value, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
+    public string? Disclosed(BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
-        var redacted = CollectRedacted(value.Syntax, protectedArguments);
+        var redacted = CollectRedacted((BoundNode)value, protectedArguments);
         return redacted is not null && redacted.Contains(value.Syntax)
             ? null
             : TrulicExpressionFormatter.Format(value.Syntax, redacted);
@@ -237,10 +333,31 @@ internal sealed class DocTaggedFields
     /// <summary><paramref name="tag"/> as the formatter spells it, with each argument a page hides replaced.</summary>
     public string Spelled(BoundTag tag)
     {
-        HashSet<AstNode>? redacted = null;
-        Collect(tag.Written, ref redacted);
+        var redacted = CollectRedacted((BoundNode)tag);
         return TrulicExpressionFormatter.FormatTag(tag.Written, redacted);
     }
+
+    private HashSet<int>? Hidden(BoundCall call, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments)
+    {
+        HashSet<int>? hidden = null;
+        if (VariantOf(call) is { } variant && _positions.TryGetValue(variant, out var at))
+            for (var i = 0; i < call.Arguments.Length; i++)
+                if (HirBinder.Unwrap(call.Arguments[i]) is not BoundFieldInit && at.Contains(i))
+                    (hidden ??= []).Add(i);
+        if (protectedArguments?.Invoke(call) is { } slots)
+            (hidden ??= []).UnionWith(slots);
+        return hidden;
+    }
+
+    private static string? VariantOf(BoundCall call) => call.Target is BoundVariantSymbol variant
+        ? variant.Name
+        : HirBinder.Unwrap(call.Callee) switch
+        {
+            BoundReference reference => reference.Name,
+            BoundPath { Parts.Length: > 0 } path => path.Parts[path.Parts.Length - 1],
+            BoundMemberAccess member => member.Member,
+            _ => null,
+        };
 
     private HashSet<int>? Hidden(CallExpr call, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments)
     {

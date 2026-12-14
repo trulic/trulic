@@ -225,7 +225,7 @@ internal sealed class SmtExprEncoder
     internal Action<OutcomeKey, BoolExpr?, IReadOnlyList<int>>? OutcomeEntered { get; set; }
 
     // The leaves of the guard being encoded, by the construct each was bound from.
-    private readonly Dictionary<object, OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BoundExpr, OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
 
     public BoolExpr? CurrentPathGuard() => _pathStack.Count switch
     {
@@ -549,7 +549,7 @@ internal sealed class SmtExprEncoder
         if (term is IntExpr whole && TableWidens(node))
             term = _ctx.MkInt2Real(whole);
         Encoded?.Invoke(node, term);
-        if (OutcomeEntered is not null && _guardLeaves.TryGetValue(node.Syntax, out var leaf) && term is BoolExpr holds)
+        if (OutcomeEntered is not null && _guardLeaves.TryGetValue(node, out var leaf) && term is BoolExpr holds)
         {
             OutcomeEntered(leaf, (BoolExpr)_ctx.MkNot(holds), [node.Location.Line]);
             OutcomeEntered(leaf with { OutcomeId = leaf.OutcomeId + 1 }, holds, [node.Location.Line]);
@@ -1101,16 +1101,16 @@ internal sealed class SmtExprEncoder
     {
         if (kind != BranchSiteKind.Check && HirBinder.Unwrap(condition) is not BoundBinary { Operator: "&&" or "||" })
             return Encode(condition, env);
-        var leaves = GuardLeaves.Of(condition.Syntax);
+        var leaves = GuardLeaves.Of(condition);
         try
         {
             for (var i = 0; i < leaves.Count; i++)
-                _guardLeaves[leaves[i]] = OutcomeKey.At(condition.Location, kind, 2 * i);
+                _guardLeaves[HirBinder.Unwrap(leaves[i])] = OutcomeKey.At(condition.Location, kind, 2 * i);
             return Encode(condition, env);
         }
         finally
         {
-            foreach (var leaf in leaves) _guardLeaves.Remove(leaf);
+            foreach (var leaf in leaves) _guardLeaves.Remove(HirBinder.Unwrap(leaf));
         }
     }
 
@@ -1549,8 +1549,11 @@ internal sealed class SmtExprEncoder
         }
 
         var variantNames = variants is null ? null : variants.Select(v => v.Name).ToList();
-        if (!(Hir?.Owning(match).ClosedByUnguardedArms(match, variantNames)
-                ?? BoundModule.ClosedByUnguardedArmsUntyped(match, variantNames)))
+        var closed = match.Synthesized
+            ? liveArms.Any(a => a.Arm.Guard is null && a.Arm.Pattern is BoundWildcardPattern or BoundBinderPattern)
+            : (Hir?.Owning(match).ClosedByUnguardedArms(match, variantNames)
+                ?? BoundModule.ClosedByUnguardedArmsUntyped(match, variantNames));
+        if (!closed)
         {
             throw new EncoderUnknownException(
                 "match arms do not close the subject's domain, so the value of an unmatched "
@@ -1574,19 +1577,19 @@ internal sealed class SmtExprEncoder
             PushPathGuard(reached, reachedLines);
             BoolExpr? guard = null;
             var leaves = arm.Guard is not null && OutcomeEntered is not null
-                ? GuardLeaves.Of(arm.Guard.Syntax)
+                ? GuardLeaves.Of(arm.Guard)
                 : [];
             try
             {
                 for (var leaf = 0; leaf < leaves.Count; leaf++)
-                    _guardLeaves[leaves[leaf]] = OutcomeKey.At(arm.Guard!.Location, BranchSiteKind.Guard, 2 * leaf);
+                    _guardLeaves[HirBinder.Unwrap(leaves[leaf])] = OutcomeKey.At(arm.Guard!.Location, BranchSiteKind.Guard, 2 * leaf);
                 if (arm.Guard is not null)
                     guard = EncodeBool(arm.Guard, armEnv);
             }
             finally
             {
                 foreach (var leaf in leaves)
-                    _guardLeaves.Remove(leaf);
+                    _guardLeaves.Remove(HirBinder.Unwrap(leaf));
                 PopPathGuard();
             }
             var condition = guard is null ? pattern : (BoolExpr)_ctx.MkAnd(pattern, guard);
@@ -1824,6 +1827,14 @@ internal sealed class SmtExprEncoder
     private static bool TryReadBuiltVariantPattern(
         BoundPattern pattern, out string union, out string variant, out IReadOnlyList<BoundNode> payload)
     {
+        if (pattern is BoundVariantPattern { Synthesized: true, UnionOwner: { Length: > 0 } synthOwner } synthVariant)
+        {
+            union = synthOwner;
+            variant = synthVariant.Variant;
+            payload = [.. synthVariant.Payload];
+            return true;
+        }
+
         union = string.Empty;
         variant = string.Empty;
         payload = Array.Empty<BoundNode>();
@@ -2445,6 +2456,18 @@ internal sealed class SmtExprEncoder
             return named;
         if (node.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
             return (builtUnion, builtCase);
+        if (Hir is { } activeHir)
+        {
+            var symbol = node switch
+            {
+                BoundReference reference => reference.Symbol,
+                BoundPath path => path.Symbol,
+                _ => null,
+            };
+            if (symbol is BoundVariantSymbol { Owner: var symbolOwner, Name: var symbolCase }
+                && WrittenCases.UnionName(symbolOwner, activeHir) is { } symbolUnion)
+                return (symbolUnion, symbolCase);
+        }
         return node.WrittenPath is { Count: >= 2 } q && !env.ContainsKey(q[0])
             ? (q[^2], q[^1])
             : null;

@@ -102,14 +102,25 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         if (KindName(variant.SubjectKind) is { } kind)
             return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions and aliases only");
         var targetName = SimpleName(variant.TargetFqn);
-        var original = FunctionNamed(originalModule, targetName);
+        var originalHir = EngineModules.Bind(originalModule, allModules);
+        var original = originalHir.Declaration<BoundFunctionDecl>(targetName);
         if (original is null) return Refused($"no function `{targetName}` is declared in the original module");
-        var mutated = FunctionNamed(variant.Module, targetName);
+        var candidateHir = EngineModules.Bind(variant.Module, Substitute(allModules, originalModule, variant.Module));
+        var mutated = candidateHir.Declaration<BoundFunctionDecl>(targetName);
         if (mutated is null) return Refused($"no function `{targetName}` is declared in the variant module");
 
+        return CheckFunctions(originalModule, allModules, original, mutated);
+    }
+
+    private static EquivalenceAssessment CheckFunctions(
+        ModuleDecl originalModule,
+        IReadOnlyList<ModuleDecl> allModules,
+        BoundFunctionDecl original,
+        BoundFunctionDecl mutated)
+    {
         if (original.Kind != FunctionKind.Pure) return Refused("the target function is not pure");
         if (original.Body is null || mutated.Body is null) return Refused("the target function has no body");
-        if (original.Params.Count == 0) return Refused("the target function has no parameter to quantify");
+        if (original.Parameters.Length == 0) return Refused("the target function has no parameter to quantify");
         var edited = EditedCheck(original, mutated);
         if (edited is null && BodyRejects(original.Body))
             return Refused("the target function's body rejects; the equivalence check models its `check` preconditions, not a body's rejections");
@@ -124,14 +135,14 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         {
             subjectName = OriginalCheckName;
             candidateName = CandidateCheckName;
-            extra.Add(Predicate(original, OriginalCheckName, original.Checks[index].Condition));
-            extra.Add(Predicate(original, CandidateCheckName, mutated.Checks[index].Condition));
+            extra.Add(Predicate(original, OriginalCheckName, original.Checks[index].Condition.Syntax));
+            extra.Add(Predicate(original, CandidateCheckName, mutated.Checks[index].Condition.Syntax));
         }
         else
         {
-            subjectName = targetName;
+            subjectName = original.Name;
             candidateName = CandidateName;
-            extra.Add(mutated with
+            extra.Add(mutated.Written with
             {
                 Name = CandidateName,
                 VerifyBlocks = Array.Empty<VerifyBlock>(),
@@ -147,13 +158,13 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var enclosing = FunctionNamed(synthetic, subjectName);
         if (enclosing is null) return Refused("the synthesized target function cannot be resolved");
         var where = edited is { Index: var checkIndex }
-            ? Conjoin(FunctionNamed(synthetic, targetName)!.Checks.Take(checkIndex).Select(c => c.Condition).ToList(), location)
+            ? Conjoin(original.Checks.Take(checkIndex).Select(c => c.Condition.Syntax).ToList(), location)
             : null;
 
-        var bindings = original.Params
-            .Select(p => (ForallBinding)new ForallBinding(p.Name, p.Type, location))
+        var bindings = original.Parameters
+            .Select(p => (ForallBinding)new ForallBinding(p.Name, p.Type.Written, location))
             .ToList();
-        var arguments = original.Params
+        var arguments = original.Parameters
             .Select(p => (AstNode)new IdentifierExpr(p.Name, location))
             .ToList();
         var assertion = new VerifyAssertion(
@@ -184,15 +195,15 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             resolveRecordWitnesses: true, compareCalleeRejections: true);
 
         if (result.Outcome == ProofDischargeEngine.Outcome.Failed
-            && original.Params.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type, analysis))
-            && EquivalenceWitness.Values(original.Params.Select(p => (p.Name, Trulic.Compiler.Analysis.Binding.ScopeType.Of(p.Type))), analysis, result.Witness).Values is null)
+            && original.Parameters.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type.Written, analysis))
+            && EquivalenceWitness.Values(original.Parameters.Select(p => (p.Name, Trulic.Compiler.Analysis.Binding.ScopeType.Of(p.Type.Written))), analysis, result.Witness).Values is null)
             return Refused("the full exact Rational witness could not be read");
 
         return result.Outcome switch
         {
             ProofDischargeEngine.Outcome.Verified => EquivalenceAssessment.Proved(),
             ProofDischargeEngine.Outcome.Failed => Disproved(
-                FunctionNamed(synthetic, targetName)!, analysis, result.Witness),
+                enclosing, analysis, result.Witness),
             ProofDischargeEngine.Outcome.Refused => EquivalenceAssessment.Refused(
                 result.Reason == VerificationFailureReason.DefectFreedomUnproven
                     ? DiagnosticCodes.ProofRefusedDefectReachable
@@ -217,36 +228,20 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
     {
         var name = SimpleName(variant.TargetFqn);
-        var original = CheckOwners.Of(originalModule)
+        var originalHir = EngineModules.Bind(originalModule, allModules);
+        var candidateHir = EngineModules.Bind(variant.Module, Substitute(allModules, originalModule, variant.Module));
+        var original = BoundCheckOwner.Of(originalHir)
             .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
-        var candidate = CheckOwners.Of(variant.Module)
+        var candidate = BoundCheckOwner.Of(candidateHir)
             .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
         if (original is null || candidate is null)
             return Refused("the alias has no checked evaluation owner");
-        if (original.Checks.Count != candidate.Checks.Count
+        if (original.Checks.Length != candidate.Checks.Length
             || original.Checks.Zip(candidate.Checks, (left, right) =>
-                !SameText(left.Condition, right.Condition) || !SameText(left.RejectsExpr, right.RejectsExpr)).Count(changed => changed) != 1)
+                !SameText(left.Condition, right.Condition) || !SameText(left.Rejects, right.Rejects)).Count(changed => changed) != 1)
             return Refused("the alias variant does not edit one existing check");
 
-        FunctionDecl Project(CheckOwner owner) => EncodedOwner.Of(owner) with
-        {
-            Name = EquivalenceChecker.AliasProjectionName,
-            VerifyBlocks = Array.Empty<VerifyBlock>(),
-        };
-        var projected = originalModule with
-        {
-            Declarations = originalModule.Declarations.Concat(new AstNode[] { Project(original) }).ToArray(),
-        };
-        var changed = originalModule with
-        {
-            Declarations = originalModule.Declarations.Concat(new AstNode[] { Project(candidate) }).ToArray(),
-        };
-        var assessment = CheckCore(projected, Substitute(allModules, originalModule, projected), variant.WithModule(changed) with
-        {
-            TargetFqn = originalModule.Name + "." + EquivalenceChecker.AliasProjectionName,
-            SubjectKind = MutationSubjectKind.Function,
-        });
-        return assessment;
+        return CheckFunctions(originalModule, allModules, original.AsBoundFunction(), candidate.AsBoundFunction());
     }
 
     private static EquivalenceAssessment Disproved(
@@ -261,25 +256,27 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             with { Arguments = arguments, ArgumentsComplete = complete };
     }
 
-    internal static (int Index, bool ConditionChanged)? EditedCheck(FunctionDecl original, FunctionDecl mutated)
+    internal static (int Index, bool ConditionChanged)? EditedCheck(BoundFunctionDecl original, BoundFunctionDecl mutated)
     {
-        for (var i = 0; i < original.Checks.Count && i < mutated.Checks.Count; i++)
+        for (var i = 0; i < original.Checks.Length && i < mutated.Checks.Length; i++)
         {
             var condition = !SameText(original.Checks[i].Condition, mutated.Checks[i].Condition);
-            if (condition || !SameText(original.Checks[i].RejectsExpr, mutated.Checks[i].RejectsExpr))
+            if (condition || !SameText(original.Checks[i].Rejects, mutated.Checks[i].Rejects))
                 return (i, condition);
         }
         return null;
     }
 
-    private static bool SameText(AstNode a, AstNode b) =>
-        string.Equals(TrulicExpressionFormatter.Format(a), TrulicExpressionFormatter.Format(b), StringComparison.Ordinal);
+    private static bool SameText(BoundExpr a, BoundExpr b) =>
+        string.Equals(a.Spelling, b.Spelling, StringComparison.Ordinal);
 
-    private static FunctionDecl Predicate(FunctionDecl owner, string name, AstNode condition) =>
+    private static FunctionDecl Predicate(BoundFunctionDecl owner, string name, AstNode condition) =>
         new(
             FunctionKind.Pure,
             name,
-            owner.Params,
+            owner.Parameters.Select(p => p.Synthesized
+                ? new ParamDecl(p.Name, p.Type.Written, [], p.Location)
+                : p.Written).ToArray(),
             TypeRef.Simple("Boolean"),
             Rejects: null,
             Capabilities: owner.Capabilities,
@@ -299,8 +296,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         return result;
     }
 
-    private static bool BodyRejects(Block body) =>
-        RejectionSites.FindRejectStatements(body).Any();
+    private static bool BodyRejects(BoundBlock body) =>
+        HirWalk.DescendantsAndSelf(body).OfType<BoundReject>().Any();
 
     private static EquivalenceAssessment Refused(string cause) =>
         EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation, cause);

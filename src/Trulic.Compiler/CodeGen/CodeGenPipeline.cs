@@ -768,8 +768,9 @@ public static class CodeGenPipeline
                 {
                     var updated = ordered[idx];
                     var emitting = Analysis.IntentInferrer.InferEmits(updated, ordered, lookup);
-                    foreach (var declared in updated.Declarations.OfType<FunctionDecl>())
-                        updatedEmits[(updated.Name, declared.Name)] = emitting.ContainsKey(declared.Name);
+                    foreach (var entry in Analysis.ModuleVisibility.DeclaredNamesIn(updated))
+                        if (entry.Kind is null)
+                            updatedEmits[(updated.Name, entry.Name)] = emitting.ContainsKey(entry.Name);
                 }
                 calleeEmits = updatedEmits;
             }

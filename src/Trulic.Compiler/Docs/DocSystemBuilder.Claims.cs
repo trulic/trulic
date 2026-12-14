@@ -71,7 +71,7 @@ public static partial class DocSystemBuilder
     {
         var shown = DocRowDisclosure.Disclose(
             row, redaction?.Inputs(row), redaction?.Result == true, transitionRows,
-            scope.Analysis, scope.Context.RedactingTagNames, scope.Context.TaggedFields);
+            scope.Hir, scope.Context.RedactingTagNames, scope.Context.TaggedFields);
 
         var inputs = shown.From is null ? shown.Inputs : [shown.Inputs[0]];
         var written = inputs.Select(input => new DocRowInput(input.Label, Value(scope, input.Shown))).ToList();

@@ -1,21 +1,23 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
 internal static class MutationVariantGenerator
 {
     public static IReadOnlyList<MutationVariant> Generate(ModuleDecl module) =>
-        Generate(module, new[] { module });
+        Generate(module, [module]);
 
     /// <summary>The variants of the one module of <paramref name="source"/>, written as edits of its text.</summary>
     public static IReadOnlyList<MutationVariant> Generate(SourceModule source) =>
-        Generate(source.Module, new[] { source.Module }, source);
+        Generate(source.Module, [source.Module], source);
 
     /// <summary>The variants of <paramref name="module"/>. With <paramref name="source"/>, the text the module was
     /// parsed from, each variant is an edit of that text (<see cref="MutationTextEdit"/>) and parses its module when
@@ -26,64 +28,59 @@ internal static class MutationVariantGenerator
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
-        var asWritten = module;
-        (module, allModules) = Folded(module, allModules);
 
-        var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
+        var boundModule = HirBinder.Bind(module, allModules);
+        var analysis = boundModule.Analysis;
+        var builtOver = analysis.BuiltOver;
+        var moduleLookup = ModuleVisibility.BuildModuleLookup(builtOver);
         var ctx = new Context(
-            module,
-            allModules,
-            ModuleAnalysis.Build(module, allModules),
-            VariantDomains.BuildIndex(module, allModules, moduleLookup),
-            BoundNames.OfModule(module, allModules),
-            VisibleFunctionNames(module, allModules))
-        {
-            Source = source is null ? null : Written(asWritten, source),
-            WrittenModule = asWritten,
-        };
+            boundModule,
+            builtOver,
+            analysis,
+            VariantDomains.BuildIndex(analysis.Module, builtOver, moduleLookup),
+            BoundNames.OfModule(analysis.Module, builtOver),
+            VisibleFunctionNames(boundModule, builtOver),
+            source is null ? null : Written(boundModule, source));
 
-        for (var d = 0; d < module.Declarations.Count; d++)
+        foreach (var declaration in boundModule.Declarations)
         {
-            var declaration = module.Declarations[d];
             ctx.Declaration = declaration;
-            ctx.WrittenDeclaration = asWritten.Declarations.Count == module.Declarations.Count
-                ? asWritten.Declarations[d]
-                : declaration;
             ctx.SubjectKind = SubjectKindOf(declaration);
-            ctx.LocalNames = LocalNamesOf(ctx.Analysis, declaration);
-            var inherited = InheritedRoots(declaration);
-            foreach (var root in CodeRootEnumerator.Enumerate(module, declaration, allModules))
+            ctx.LocalNames = LocalNamesOf(declaration);
+
+            foreach (var root in EnumerateRoots(ctx, declaration))
             {
-                if (inherited.Contains(root.Node)) continue;
-                ctx.Part = MutationEditedPart.Of(declaration, root.Node);
-                IReadOnlyList<BinaryExpr> checkOperandDropSites = [];
+                ctx.Part = root.Part;
+                var rootNode = HirBinder.Unwrap(root.Node);
+                List<BoundBinary> checkOperandDropSites = [];
                 if (root.Kind == CodeRootKind.CheckCondition)
                 {
-                    AddSoleCheckDrop(ctx, root.Node, root.TargetFqn);
-                    checkOperandDropSites = CheckOperandDropSites(root.Node);
+                    AddSoleCheckDrop(ctx, rootNode, root.TargetFqn);
+                    checkOperandDropSites = CheckOperandDropSites(rootNode);
                 }
                 if (root.Kind == CodeRootKind.RejectionPayload
-                    && !DefinesAliasRejection(declaration, root.Node))
-                    AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
+                    && !DefinesAliasRejection(declaration, rootNode))
+                {
+                    AddRejectionSwaps(ctx, rootNode, boundModule.ScopeAt(rootNode), root.TargetFqn);
+                }
 
-                var sites = WrittenSites(
-                    HirReader.After.CollectMemberOperations(root, ctx.Analysis, node => IsCandidate(ctx, node)), root.Node);
+                var sites = CollectSites(ctx, rootNode);
                 if (sites.Count == 0)
                 {
                     AddCheckOperandDrops(ctx, checkOperandDropSites, root.TargetFqn);
                     continue;
                 }
 
-                ctx.Claimed = ClaimedValues(sites, root);
+                ctx.Claimed = ClaimedValues(sites, rootNode, root.Kind);
                 foreach (var site in sites)
                 {
-                    AddSiteVariants(ctx, site, root);
-                    if (site.Node is BinaryExpr binary
-                        && checkOperandDropSites.Any(candidate => ReferenceEquals(candidate, binary)))
+                    AddSiteVariants(ctx, site, root.TargetFqn);
+                    if (site is BoundBinary binary && ContainsBinary(checkOperandDropSites, binary))
                         AddCheckOperandDrops(ctx, binary, root.TargetFqn);
                 }
             }
-            if (declaration is FunctionDecl function)
+
+            if (declaration is BoundFunctionDecl function)
             {
                 ctx.Part = function.Body is null ? null : new MutationEditedPart.Body();
                 AddParameterTranspositions(ctx, function);
@@ -97,7 +94,7 @@ internal static class MutationVariantGenerator
 
     // The text of `module`. A text parsed apart from the module shares no node with it, so no site would find its
     // text and every variant would be lost; that is the caller's mistake, and it fails here.
-    private static MutationSource Written(ModuleDecl module, SourceModule source)
+    private static MutationSource Written(BoundModule module, SourceModule source)
     {
         var written = new MutationSource(source);
         return written.Holds(module)
@@ -108,434 +105,872 @@ internal static class MutationVariantGenerator
 
     // The parameters of a function and the names its body binds: the names that read as a value in the place of a
     // receiver. Elsewhere no name is known to, so a name moved there goes in parentheses.
-    private static HashSet<string> LocalNamesOf(ModuleAnalysis analysis, AstNode declaration)
+    private static HashSet<string> LocalNamesOf(BoundDecl declaration)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        if (declaration is not FunctionDecl function)
+        if (declaration is not BoundFunctionDecl function)
             return names;
-        foreach (var parameter in function.Params)
+        foreach (var parameter in function.Parameters)
             names.Add(parameter.Name);
         if (function.Body is { } body)
-            names.UnionWith(HirReader.After.BindersUnder(body, new Dictionary<string, string>(StringComparer.Ordinal), analysis));
+            CollectBinders(body, names);
         return names;
     }
 
-    private static bool PlainName(Context ctx, AstNode node) =>
-        node is IdentifierExpr { Name: var name } && ctx.LocalNames.Contains(name);
-
-    /// <summary><paramref name="module"/> and <paramref name="allModules"/> with each decorating block folded into the
-    /// block it decorates, as the analysis types them: a clause the block adds to a transition is mutated on the arrow
-    /// that holds it as written, and the edit reaches each copy the fold makes for the other arrows. A module already
-    /// folded stays as it is.</summary>
-    private static (ModuleDecl Module, IReadOnlyList<ModuleDecl> All) Folded(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    private static void CollectBinders(BoundNode root, HashSet<string> names)
     {
-        var index = -1;
-        for (var i = 0; i < allModules.Count && index < 0; i++)
-            if (ReferenceEquals(allModules[i], module))
-                index = i;
-        IReadOnlyList<ModuleDecl> program = index >= 0 ? allModules : [module, .. allModules];
-        var folded = TransitionDecoration.Expand(program, shareWrittenClauses: true);
-        if (ReferenceEquals(folded, program))
-            return (module, allModules);
-        return index >= 0 ? (folded[index], folded) : (folded[0], [.. folded.Skip(1)]);
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+        {
+            switch (node)
+            {
+                case BoundLet let:
+                    names.Add(let.Name);
+                    break;
+                case BoundLambda lambda:
+                    names.Add(lambda.Parameter);
+                    break;
+                case BoundBinderPattern binder:
+                    names.Add(binder.Name);
+                    break;
+                case BoundPattern pattern when !pattern.Binders.IsEmpty:
+                    foreach (var id in pattern.Binders)
+                        names.Add(id.Name);
+                    break;
+            }
+        }
     }
 
-    private static HashSet<AstNode> InheritedRoots(AstNode declaration)
+    private static bool PlainName(Context ctx, BoundExpr node) =>
+        HirBinder.Unwrap(node) is BoundReference { Name: var name } reference
+        && reference is not BoundFieldReference { WrittenWithSelf: true }
+        && ctx.LocalNames.Contains(name);
+
+    // ---- Code-root enumeration on Typed HIR -----------------------------------
+
+    private readonly record struct MutationRoot(
+        BoundExpr Node, CodeRootKind Kind, string TargetFqn, MutationEditedPart? Part);
+
+    private static List<MutationRoot> EnumerateRoots(Context ctx, BoundDecl declaration)
     {
-        var roots = new HashSet<AstNode>(ByReference.Instance);
-        var block = declaration switch
+        var roots = new List<MutationRoot>();
+        switch (declaration)
         {
-            ShapeDecl shape => shape.Transitions,
-            EntityDecl entity => entity.Transitions,
-            _ => null,
-        };
-        foreach (var entry in block?.Entries ?? [])
-        {
-            foreach (var arrow in entry.Arrows.Where(arrow => arrow.Inherited))
+            case BoundFunctionDecl fn:
             {
-                if (arrow.TargetVariant is { } target) roots.Add(target);
-                if (!arrow.ClauseCopy) continue;
-                foreach (var check in arrow.Checks)
-                {
-                    roots.Add(check.Condition);
-                    roots.Add(check.RejectsExpr);
-                }
-                foreach (var update in arrow.WithUpdates)
-                    roots.Add(update.Value);
+                var target = $"{ctx.ModuleName}.{fn.Name}";
+                if (fn.Body is { } body)
+                    roots.Add(new MutationRoot(body, CodeRootKind.FunctionBody, target, new MutationEditedPart.Body()));
+                AddCheckRoots(roots, fn.Checks, target);
+                break;
             }
+            case BoundRecordDecl record:
+            {
+                var target = $"{ctx.ModuleName}.{record.Name}";
+                AddCheckRoots(roots, record.Checks, target);
+                if (record.Transitions is { } transitions)
+                    AddTransitionRoots(roots, transitions, target);
+                break;
+            }
+            case BoundUnionDecl { Transitions: { } transitions } union:
+                AddTransitionRoots(roots, transitions, $"{ctx.ModuleName}.{union.Name}");
+                break;
+            case BoundTypeAliasDecl alias:
+                AddCheckRoots(roots, alias.Checks, $"{ctx.ModuleName}.{alias.Name}");
+                break;
         }
         return roots;
     }
 
-    private sealed class ByReference : IEqualityComparer<AstNode>
+    private static void AddCheckRoots(
+        List<MutationRoot> roots, ImmutableArray<BoundCheck> checks, string target)
     {
-        public static readonly ByReference Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
-
-    private static IReadOnlyList<BoundSite> WrittenSites(IReadOnlyList<BoundSite> sites, AstNode root)
-    {
-        if (sites.Count == 0 || ReferenceEquals(sites[0].Root, root)) return sites;
-        var written = new Dictionary<AstNode, AstNode>(ByReference.Instance);
-        var selfReads = new HashSet<AstNode>(ByReference.Instance);
-        foreach (var (node, rebuilt) in AstClone.Correspondence(root, sites[0].Root))
+        for (var i = 0; i < checks.Length; i++)
         {
-            if (node.GetType() == rebuilt.GetType())
-                written[rebuilt] = node;
-            else if (node is MemberAccessExpr { Object: IdentifierExpr { Name: "self" } })
-                selfReads.Add(rebuilt);
+            var part = new MutationEditedPart.Check(i);
+            roots.Add(new MutationRoot(checks[i].Condition, CodeRootKind.CheckCondition, target, part));
+            roots.Add(new MutationRoot(checks[i].Rejects, CodeRootKind.RejectionPayload, target, part));
         }
-        System.Diagnostics.Debug.Assert(
-            sites.All(site => written.ContainsKey(site.Node) || selfReads.Contains(site.Node)),
-            "WrittenSites dropped a site that is not a `self` read.");
-        return sites
-            .Where(site => written.ContainsKey(site.Node))
-            .Select(site => site with { Node = written[site.Node], Root = root })
-            .ToList();
     }
 
-    private static bool IsCandidate(Context ctx, AstNode node) =>
-        node is BinaryExpr or UnaryExpr or RoundedExpr or TableExpr or MatchExpr
-            or RejectStatement or Block or ConstructExpr or IfExpr or IfStatement { ElseBlock: not null }
-            or LiteralExpr { Kind: LiteralKind.Boolean }
-            or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
-            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } or IdentifierExpr }
-            || node is IdentifierExpr id && ctx.VariantNames.Contains(id.Name);
-
-    private static HashSet<AstNode> ClaimedValues(IReadOnlyList<BoundSite> sites, CodeRoot root)
+    private static void AddTransitionRoots(
+        List<MutationRoot> roots, BoundTransitions transitions, string target)
     {
-        var claimed = new HashSet<AstNode>(ByReference.Instance);
-        if (root.Kind is CodeRootKind.RejectionPayload or CodeRootKind.TransitionTarget) claimed.Add(root.Node);
-        if (root.Kind is CodeRootKind.TransitionGuard or CodeRootKind.CheckCondition
-            && root.Node is LiteralExpr { Kind: LiteralKind.Boolean })
-            claimed.Add(root.Node);
-        AddConditionLiterals(root.Node);
-        foreach (var site in sites)
+        if (transitions.InitRecord is { } initRecord)
         {
-            switch (site.Node)
+            foreach (var init in initRecord)
+                roots.Add(new MutationRoot(init.Value, CodeRootKind.TransitionInit, target, null));
+        }
+
+        if (transitions.Decorating)
+        {
+            var seenClauses = new HashSet<BoundNode>(SameSyntax.Instance);
+            foreach (var lent in transitions.Lent)
             {
-                case TableExpr table:
-                    foreach (var row in table.Rows)
+                if (!lent.Moves || lent.Clauses is not { ClauseCopy: false } clauses || !seenClauses.Add(clauses))
+                    continue;
+                foreach (var check in clauses.Checks)
+                {
+                    roots.Add(new MutationRoot(check.Condition, CodeRootKind.CheckCondition, target, null));
+                    roots.Add(new MutationRoot(check.Rejects, CodeRootKind.RejectionPayload, target, null));
+                }
+                foreach (var update in clauses.Updates)
+                    roots.Add(new MutationRoot(update.Value, CodeRootKind.TransitionWithUpdate, target, null));
+            }
+        }
+        else
+        {
+            foreach (var entry in transitions.Entries)
+                AddEntryRoots(roots, entry, target);
+        }
+
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+                AddEntryRoots(roots, fact, target);
+    }
+
+    private static void AddEntryRoots(
+        List<MutationRoot> roots, BoundTransitionEntry entry, string target)
+    {
+        foreach (var arrow in entry.Arrows)
+        {
+            if (arrow.Guard is { } guard)
+                roots.Add(new MutationRoot(guard, CodeRootKind.TransitionGuard, target, null));
+            var skipClauses = arrow.Inherited && arrow.ClauseCopy;
+            if (!skipClauses)
+            {
+                foreach (var check in arrow.Checks)
+                {
+                    roots.Add(new MutationRoot(check.Condition, CodeRootKind.CheckCondition, target, null));
+                    roots.Add(new MutationRoot(check.Rejects, CodeRootKind.RejectionPayload, target, null));
+                }
+            }
+            if (!arrow.Inherited && arrow.Target is { } arrowTarget)
+                roots.Add(new MutationRoot(arrowTarget, CodeRootKind.TransitionTarget, target, null));
+            if (!skipClauses)
+            {
+                foreach (var update in arrow.Updates)
+                    roots.Add(new MutationRoot(update.Value, CodeRootKind.TransitionWithUpdate, target, null));
+            }
+        }
+        if (entry.OtherwiseRejects is { } otherwise)
+            roots.Add(new MutationRoot(otherwise, CodeRootKind.RejectionPayload, target, null));
+    }
+
+    // ---- Site collection & claiming on Typed HIR ------------------------------
+
+    private static List<BoundNode> CollectSites(Context ctx, BoundExpr root)
+    {
+        var sites = new List<BoundNode>();
+        Visit(root);
+        return sites;
+
+        void Visit(BoundNode node)
+        {
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
+
+            if (IsCandidate(ctx, node))
+                sites.Add(node);
+
+            switch (node)
+            {
+                case BoundBlock block:
+                    foreach (var stmt in block.Statements)
+                        Visit(stmt);
+                    if (block.Result is { } result)
+                        Visit(result);
+                    break;
+                case BoundLet let:
+                    Visit(let.Value);
+                    break;
+                case BoundReturn ret:
+                    Visit(ret.Value);
+                    break;
+                case BoundReject reject:
+                    Visit(reject.Error);
+                    break;
+                case BoundEmit emit:
+                    Visit(emit.Event);
+                    break;
+                case BoundIf ifStmt:
+                    Visit(ifStmt.Condition);
+                    Visit(ifStmt.Then);
+                    if (ifStmt.Else is { } elseBlock)
+                        Visit(elseBlock);
+                    break;
+                case BoundExpressionStatement exprStmt:
+                    Visit(exprStmt.Expression);
+                    break;
+                case BoundBinary binary:
+                    Visit(binary.Left);
+                    Visit(binary.Right);
+                    break;
+                case BoundUnary unary:
+                    Visit(unary.Operand);
+                    break;
+                case BoundCall call:
+                    if (call.DottedTarget is null)
                     {
-                        claimed.Add(row.Result);
-                        foreach (var pattern in row.Patterns) AddSubtree(pattern);
+                        var callee = HirBinder.Unwrap(call.Callee);
+                        if (callee is BoundMemberAccess member)
+                            Visit(member.Object);
+                        else if (callee is not BoundFieldReference { WrittenWithSelf: true })
+                            Visit(callee);
+                    }
+                    foreach (var arg in call.Arguments)
+                        Visit(arg);
+                    break;
+                case BoundMemberAccess member:
+                    Visit(member.Object);
+                    break;
+                case BoundIndex index:
+                    Visit(index.Collection);
+                    Visit(index.Index);
+                    break;
+                case BoundFieldInit field:
+                    if (field.Key is { } key)
+                        Visit(key);
+                    Visit(field.Value);
+                    break;
+                case BoundIndexedFieldUpdate update:
+                    foreach (var seg in update.Segments)
+                        if (seg.Index is { } segIndex)
+                            Visit(segIndex);
+                    Visit(update.Value);
+                    break;
+                case BoundWith with:
+                    Visit(with.Base);
+                    foreach (var update in with.Updates)
+                        Visit(update);
+                    break;
+                case BoundMatch match:
+                    Visit(match.Subject);
+                    foreach (var arm in match.Arms)
+                    {
+                        if (arm.Guard is { } guard)
+                            Visit(guard);
+                        Visit(arm.Body);
                     }
                     break;
-                case MatchExpr match:
+                case BoundTable table:
+                    foreach (var input in table.Inputs)
+                        Visit(input);
+                    foreach (var row in table.Rows)
+                    {
+                        foreach (var pattern in row.Patterns)
+                            Visit(pattern);
+                        Visit(row.Result);
+                    }
+                    break;
+                case BoundRecord record:
+                    foreach (var field in record.Fields)
+                        Visit(field);
+                    break;
+                case BoundMap map:
+                    foreach (var entry in map.Entries)
+                        Visit(entry);
+                    break;
+                case BoundSome some:
+                    Visit(some.Value);
+                    break;
+                case BoundConditional conditional:
+                    Visit(conditional.Condition);
+                    Visit(conditional.Then);
+                    Visit(conditional.Else);
+                    break;
+                case BoundList list:
+                    foreach (var element in list.Elements)
+                        Visit(element);
+                    break;
+                case BoundLambda lambda:
+                    Visit(lambda.Body);
+                    break;
+                case BoundRounded rounded:
+                    Visit(rounded.Operand);
+                    if (rounded.Increment is { } increment)
+                        Visit(increment);
+                    break;
+                case BoundErrorExpr error:
+                    foreach (var child in error.Children)
+                        Visit(child);
+                    break;
+                case BoundComparisonPattern comparison:
+                    Visit(comparison.Operand);
+                    break;
+                case BoundAsPattern asPat:
+                    Visit(asPat.Inner);
+                    break;
+                case BoundSomePattern somePat:
+                    Visit(somePat.Value);
+                    break;
+                case BoundVariantPattern variantPat:
+                    foreach (var payload in variantPat.Payload)
+                        Visit(payload);
+                    break;
+                case BoundRecordPattern recordPat:
+                    foreach (var field in recordPat.Fields)
+                        Visit(field.Pattern);
+                    break;
+                case BoundLiteralPattern litPat:
+                    Visit(litPat.Value);
+                    break;
+                case BoundValuePattern valPat:
+                    Visit(valPat.Value);
+                    break;
+            }
+        }
+    }
+
+    private static bool IsCandidate(Context ctx, BoundNode node) => node switch
+    {
+        BoundBinary or BoundUnary or BoundRounded or BoundTable or BoundMatch
+            or BoundReject or BoundRecord or BoundConditional or BoundComparisonPattern => true,
+        BoundBlock { Form: BoundBlockForm.Block } => true,
+        BoundIf { Else: not null } => true,
+        BoundLiteral { Kind: LiteralKind.Boolean } => true,
+        BoundMemberAccess => true,
+        BoundPath { Parts.Length: >= 2 } => true,
+        BoundCall call => IsCandidateCall(call),
+        BoundFieldReference { WrittenWithSelf: true } => false,
+        BoundReference reference => ctx.VariantNames.Contains(reference.Name),
+        _ => false,
+    };
+
+    private static bool IsCandidateCall(BoundCall call)
+    {
+        if (call.DottedTarget is not null)
+            return true;
+        return HirBinder.Unwrap(call.Callee) switch
+        {
+            BoundFieldReference { WrittenWithSelf: true } => false,
+            BoundMemberAccess or BoundPath { Parts.Length: >= 2 } or BoundReference => true,
+            _ => false,
+        };
+    }
+
+    private static HashSet<BoundNode> ClaimedValues(
+        List<BoundNode> sites, BoundExpr root, CodeRootKind rootKind)
+    {
+        var claimed = new HashSet<BoundNode>(SameSyntax.Instance);
+        if (rootKind is CodeRootKind.RejectionPayload or CodeRootKind.TransitionTarget)
+            claimed.Add(root);
+        if (rootKind is CodeRootKind.TransitionGuard or CodeRootKind.CheckCondition
+            && root is BoundLiteral { Kind: LiteralKind.Boolean })
+            claimed.Add(root);
+
+        foreach (var desc in HirWalk.DescendantsAndSelf(root))
+        {
+            switch (desc)
+            {
+                case BoundIf { Condition: var stmtCond }
+                    when HirBinder.Unwrap(stmtCond) is BoundLiteral { Kind: LiteralKind.Boolean } stmtLit:
+                    claimed.Add(stmtLit);
+                    break;
+                case BoundConditional { Condition: var exprCond }
+                    when HirBinder.Unwrap(exprCond) is BoundLiteral { Kind: LiteralKind.Boolean } exprLit:
+                    claimed.Add(exprLit);
+                    break;
+                case BoundMatch match:
                     foreach (var arm in match.Arms)
-                        claimed.Add(arm.Body is ExprStatement wrapped ? wrapped.Expression : arm.Body);
+                        if (arm.Guard is { } guard
+                            && HirBinder.Unwrap(guard) is BoundLiteral { Kind: LiteralKind.Boolean } guardLit)
+                            claimed.Add(guardLit);
                     break;
-                case RejectStatement reject:
-                    claimed.Add(reject.Error);
+            }
+        }
+
+        foreach (var site in sites)
+        {
+            switch (site)
+            {
+                case BoundTable table:
+                    foreach (var row in table.Rows)
+                    {
+                        claimed.Add(HirBinder.Unwrap(row.Result));
+                        foreach (var pattern in row.Patterns)
+                            foreach (var desc in HirWalk.DescendantsAndSelf(pattern))
+                                claimed.Add(desc is BoundExpr e ? HirBinder.Unwrap(e) : desc);
+                    }
                     break;
-                case CallExpr call:
-                    claimed.Add(call.Target);
+                case BoundMatch match:
+                    foreach (var arm in match.Arms)
+                    {
+                        var body = HirBinder.Unwrap(arm.Body);
+                        claimed.Add(body is BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }
+                            ? HirBinder.Unwrap(expr)
+                            : body);
+                    }
                     break;
-                case BinaryExpr binary:
-                    if (binary.Left is LiteralExpr { Kind: LiteralKind.Boolean }) claimed.Add(binary.Left);
-                    if (binary.Right is LiteralExpr { Kind: LiteralKind.Boolean }) claimed.Add(binary.Right);
+                case BoundReject reject:
+                    claimed.Add(HirBinder.Unwrap(reject.Error));
                     break;
-                case UnaryExpr { Operand: LiteralExpr { Kind: LiteralKind.Boolean } } unary:
-                    claimed.Add(unary.Operand);
+                case BoundCall call:
+                    claimed.Add(HirBinder.Unwrap(call.Callee));
+                    break;
+                case BoundBinary binary:
+                    if (HirBinder.Unwrap(binary.Left) is BoundLiteral { Kind: LiteralKind.Boolean } leftLit)
+                        claimed.Add(leftLit);
+                    if (HirBinder.Unwrap(binary.Right) is BoundLiteral { Kind: LiteralKind.Boolean } rightLit)
+                        claimed.Add(rightLit);
+                    break;
+                case BoundUnary unary:
+                    if (HirBinder.Unwrap(unary.Operand) is BoundLiteral { Kind: LiteralKind.Boolean } opLit)
+                        claimed.Add(opLit);
                     break;
             }
         }
         return claimed;
-
-        void AddConditionLiterals(AstNode node)
-        {
-            switch (node)
-            {
-                case IfStatement { Condition: LiteralExpr { Kind: LiteralKind.Boolean } statementCondition }:
-                    claimed.Add(statementCondition);
-                    break;
-                case IfExpr { Condition: LiteralExpr { Kind: LiteralKind.Boolean } expressionCondition }:
-                    claimed.Add(expressionCondition);
-                    break;
-                case MatchExpr match:
-                    foreach (var arm in match.Arms)
-                        if (arm.Guard is LiteralExpr { Kind: LiteralKind.Boolean } guard)
-                            claimed.Add(guard);
-                    break;
-            }
-            foreach (var child in AstWalk.Children(node)) AddConditionLiterals(child);
-        }
-
-        void AddSubtree(AstNode node)
-        {
-            claimed.Add(node);
-            foreach (var child in AstWalk.Children(node)) AddSubtree(child);
-        }
     }
 
-    private static void AddSiteVariants(Context ctx, BoundSite site, CodeRoot root)
+    private static bool ContainsBinary(List<BoundBinary> candidates, BoundBinary target)
     {
-        switch (site.Node)
+        for (var i = 0; i < candidates.Count; i++)
+            if (ReferenceEquals(candidates[i].Syntax, target.Syntax))
+                return true;
+        return false;
+    }
+
+    private static void AddSiteVariants(Context ctx, BoundNode site, string targetFqn)
+    {
+        var scope = ctx.BoundModule.ScopeAt(site);
+        switch (site)
         {
-            case BinaryExpr bin:
-                AddBinaryOperatorSwap(ctx, bin, site.Scope, root.TargetFqn);
+            case BoundBinary bin:
+                AddBinaryOperatorSwap(ctx, bin, scope, targetFqn);
                 break;
-            case UnaryExpr una:
+            case BoundComparisonPattern comparison:
+                AddComparisonOperatorSwap(ctx, comparison, targetFqn);
+                break;
+            case BoundUnary una:
+            {
+                var operand = HirBinder.Unwrap(una.Operand);
                 // A negative numeric literal is a literal, and no literal is edited.
                 if (MutationOperatorSeam.IsNegation(una.Operator)
-                    || una.Operator == "-" && una.Operand is not LiteralExpr)
+                    || una.Operator == "-" && operand is not BoundLiteral)
                 {
-                    Emit(ctx, una, una.Operand, MutationOp.NegationRemoval, root.TargetFqn,
-                        TrulicExpressionFormatter.Format(una),
-                        TrulicExpressionFormatter.Format(una.Operand),
-                        edit: source => source.ReplaceWith(una, una.Operand));
+                    Emit(ctx, una, operand, MutationOp.NegationRemoval, targetFqn,
+                        AstShape.Format(una),
+                        AstShape.Format(operand),
+                        edit: source => source.ReplaceWith(una, operand));
                 }
                 break;
-            case RoundedExpr rounded:
-                if (MutationOperatorSeam.Rewrite(MutationOp.RoundingModeFlip, rounded.RoundingMode)
+            }
+            case BoundRounded rounded:
+                if (MutationOperatorSeam.Rewrite(MutationOp.RoundingModeFlip, rounded.Mode)
                     is { } flippedMode)
                 {
-                    Emit(ctx, rounded, rounded with { RoundingMode = flippedMode },
-                        MutationOp.RoundingModeFlip, root.TargetFqn, rounded.RoundingMode, flippedMode,
+                    Emit(ctx, rounded, rounded with { Syntax = Synthesis.NoSyntax, Synthesized = true, Mode = flippedMode },
+                        MutationOp.RoundingModeFlip, targetFqn, rounded.Mode, flippedMode,
                         edit: source => source.RoundingMode(rounded, flippedMode));
                 }
-                AddRoundingDigitSteps(ctx, rounded, root.TargetFqn);
+                AddRoundingDigitSteps(ctx, rounded, targetFqn);
                 break;
-            case TableExpr table:
-                AddTableCellFlips(ctx, table, site.Scope, root.TargetFqn);
+            case BoundTable table:
+                AddTableCellFlips(ctx, table, targetFqn);
                 break;
-            case MatchExpr match:
-                AddMatchArmResultSteps(ctx, match, site, root.TargetFqn);
-                AddArmGuardDeletions(ctx, match, root.TargetFqn);
+            case BoundMatch match:
+                AddMatchArmResultSteps(ctx, match, targetFqn);
+                AddArmGuardDeletions(ctx, match, targetFqn);
                 break;
-            case RejectStatement reject:
-                AddRejectionSwaps(ctx, reject.Error, site.Scope, root.TargetFqn);
+            case BoundReject reject:
+            {
+                var error = HirBinder.Unwrap(reject.Error);
+                AddRejectionSwaps(ctx, error, ctx.BoundModule.ScopeAt(error) ?? scope, targetFqn);
                 break;
-            case Block block:
-                AddIfGuardDeletions(ctx, block, root.TargetFqn);
+            }
+            case BoundBlock block:
+                AddIfGuardDeletions(ctx, block, targetFqn);
                 break;
-            case IfStatement branch:
-                AddConditionNegation(ctx, branch.Condition, root.TargetFqn);
+            case BoundIf branch:
+                AddConditionNegation(ctx, HirBinder.Unwrap(branch.Condition), targetFqn);
                 break;
-            case IfExpr branch:
-                AddConditionNegation(ctx, branch.Condition, root.TargetFqn);
+            case BoundConditional branch:
+                AddConditionNegation(ctx, HirBinder.Unwrap(branch.Condition), targetFqn);
                 break;
-            case LiteralExpr literal:
+            case BoundLiteral literal:
                 if (!ctx.Claimed.Contains(literal))
                     AddEnumerableValueStep(
-                        ctx, literal, site.Scope, root.TargetFqn, MutationOp.VariantValueStep);
+                        ctx, literal, scope, targetFqn, MutationOp.VariantValueStep);
                 break;
-            case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr or IdentifierExpr or ConstructExpr:
-                if (site.Node is not (IdentifierExpr or ConstructExpr))
-                    AddIntrinsicReplacement(ctx, site, root.TargetFqn);
-                if (site.Node is CallExpr call)
-                    AddArgumentTranspositions(ctx, call, root.TargetFqn);
-                if (!ctx.Claimed.Contains(site.Node))
-                    AddVariantStep(ctx, site.Node, site.Scope, root.TargetFqn, MutationOp.VariantValueStep);
+            case BoundMemberAccess or BoundPath or BoundCall or BoundReference or BoundRecord:
+            {
+                var expr = (BoundExpr)site;
+                if (expr is BoundMemberAccess or BoundPath or BoundCall)
+                    AddIntrinsicReplacement(ctx, expr, scope, targetFqn);
+                if (expr is BoundCall call)
+                    AddArgumentTranspositions(ctx, call, targetFqn);
+                if (!ctx.Claimed.Contains(expr))
+                    AddVariantStep(ctx, expr, scope, targetFqn, MutationOp.VariantValueStep);
                 break;
+            }
         }
     }
 
-    private static void AddIntrinsicReplacement(Context ctx, BoundSite site, string targetFqn)
+    // ---- Intrinsic replacements -----------------------------------------------
+
+    private readonly record struct ResolvedIntrinsic(
+        string MemberName,
+        BoundExpr ReceiverExpr,
+        AstNode ReceiverSyntaxForHash,
+        BoundType ReceiverType,
+        ImmutableArray<BoundExpr> Arguments,
+        bool Called);
+
+    private static ResolvedIntrinsic? ResolveIntrinsicTarget(
+        Context ctx, BoundExpr node, BoundScope? scope)
     {
-        var operation = IntrinsicOperations.Resolve(site, ctx.Analysis);
-        if (operation is { CollectionContract: not null, ResolvedCollectionReceiver.Element: { } element }
-            && IntrinsicCallSignatures.IsCollatedSort(operation.Member.MemberName, operation.Arguments.Count)
-            && site.Node is CallExpr call
-            && call.Arguments[0] is LambdaExpr selector
-            && HirReader.After.CollectionLambdaResult(selector, element, site, ctx.Analysis) is { } selectorResult
-            && ctx.Analysis.ResolveBaseType(selectorResult)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" }
-            && call.Arguments[1] is IdentifierExpr { Name: "Collation" }
-            && operation.ArgumentTypes[1] is { } capability
-            && ctx.Analysis.ResolveBaseType(capability)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Collation" })
+        var analysis = ctx.Analysis;
+        if (node is BoundCall call)
         {
-            var target = TrulicExpressionFormatter.Format(call.Target);
-            var selectorText = $"{selector.Parameter} => {TrulicExpressionFormatter.Format(selector.Body)}";
+            var callee = HirBinder.Unwrap(call.Callee);
+            if (call.DottedTarget is null && callee is BoundMemberAccess ma)
+            {
+                var receiverExpr = HirBinder.Unwrap(ma.Object);
+                var receiverType = call.ReceiverType ?? MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
+                if (receiverType is null) return null;
+                return new ResolvedIntrinsic(ma.Member, receiverExpr, receiverExpr.Syntax, receiverType, call.Arguments, Called: true);
+            }
+            if (call.WrittenCallPath is { Count: >= 2 } parts)
+            {
+                var memberName = parts[parts.Count - 1];
+                var prefixCount = parts.Count - 1;
+                var dotted = (QualifiedIdentifierExpr)((CallExpr)call.Syntax).Target;
+                var prefixSyntax = MemberCallAnalyzer.PrefixSyntax(dotted, prefixCount);
+                var receiverType = IntrinsicReceivers.DottedReceiverOf(dotted, analysis)
+                    ?? call.ReceiverType
+                    ?? (callee is BoundMemberAccess dma ? dma.Object.Type : null)
+                    ?? (callee is BoundPath { Symbol: BoundMemberSymbol { Owner: { } owner } } ? owner : null)
+                    ?? ctx.BoundModule.PathPrefixTypeOf(dotted, prefixCount)
+                    ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
+                if (receiverType is null) return null;
+                var receiverExpr = SynthesizeDottedPrefix(parts, prefixCount, receiverType);
+                return new ResolvedIntrinsic(memberName, receiverExpr, prefixSyntax, receiverType, call.Arguments, Called: true);
+            }
+            return null;
+        }
+
+        if (node is BoundMemberAccess access)
+        {
+            var receiverExpr = HirBinder.Unwrap(access.Object);
+            var receiverType = MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
+            if (receiverType is null) return null;
+            return new ResolvedIntrinsic(access.Member, receiverExpr, receiverExpr.Syntax, receiverType, ImmutableArray<BoundExpr>.Empty, Called: false);
+        }
+
+        if (node is BoundPath { Parts.Length: >= 2 } path)
+        {
+            var memberName = path.Parts[path.Parts.Length - 1];
+            var prefixCount = path.Parts.Length - 1;
+            var dotted = (QualifiedIdentifierExpr)path.Syntax;
+            var prefixSyntax = MemberCallAnalyzer.PrefixSyntax(dotted, prefixCount);
+            var receiverType = IntrinsicReceivers.DottedReceiverOf(dotted, analysis)
+                ?? (path.Symbol is BoundMemberSymbol { Owner: { } owner } ? owner : null)
+                ?? ctx.BoundModule.PathPrefixTypeOf(path, prefixCount)
+                ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
+            if (receiverType is null) return null;
+            var receiverExpr = SynthesizeDottedPrefix(path.Parts, prefixCount, receiverType);
+            return new ResolvedIntrinsic(memberName, receiverExpr, prefixSyntax, receiverType, ImmutableArray<BoundExpr>.Empty, Called: false);
+        }
+
+        return null;
+    }
+
+    private static BoundExpr SynthesizeDottedPrefix(
+        IReadOnlyList<string> parts, int prefixCount, BoundType receiverType) =>
+        prefixCount == 1
+            ? new BoundUnresolvedReference(Synthesis.NoSyntax, receiverType, parts[0]) { Synthesized = true }
+            : new BoundPath(Synthesis.NoSyntax, receiverType, [.. parts.Take(prefixCount)], null, null) { Synthesized = true };
+
+    private static void AddIntrinsicReplacement(
+        Context ctx, BoundExpr node, BoundScope? scope, string targetFqn)
+    {
+        if (ResolveIntrinsicTarget(ctx, node, scope) is not { } resolved)
+            return;
+
+        var analysis = ctx.Analysis;
+        var named = IntrinsicCallSignatures.Named(resolved.MemberName);
+        var collection = IntrinsicCallSignatures.CollectionOperation(resolved.MemberName);
+        if (named.Count == 0 && collection is null) return;
+        if (analysis.DeclaresMember(resolved.ReceiverType, resolved.MemberName)) return;
+
+        var signature = named.FirstOrDefault(candidate => candidate.Arity == resolved.Arguments.Length);
+        var resolvedReceiver = signature is null
+            ? null
+            : IntrinsicCallSignatures.ResolveReceiver(signature, resolved.ReceiverType, analysis);
+        var resolvedCollection = collection is null
+            ? null
+            : IntrinsicCallSignatures.ResolveCollectionReceiver(collection, resolved.ReceiverType, analysis);
+
+        if (collection is not null
+            && resolvedCollection?.Element is { } element
+            && IntrinsicCallSignatures.IsCollatedSort(resolved.MemberName, resolved.Arguments.Length)
+            && node is BoundCall sortCall
+            && HirBinder.Unwrap(sortCall.Arguments[0]) is BoundLambda selector
+            && LambdaResultType(selector, element, scope, ctx.BoundModule) is { } selectorResult
+            && analysis.ResolveBaseType(selectorResult)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" }
+            && HirBinder.Unwrap(sortCall.Arguments[1]) is BoundReference { WrittenName: "Collation" } capArg
+            && MemberCallAnalyzer.ReadType(capArg, scope, analysis) is { } capability
+            && analysis.ResolveBaseType(capability)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Collation" })
+        {
+            var targetText = AstShape.Format(HirBinder.Unwrap(sortCall.Callee));
+            var selectorText = $"{selector.Parameter} => {AstShape.Format(HirBinder.Unwrap(selector.Body))}";
             Emit(
-                ctx, call, call with { Arguments = [call.Arguments[0]] },
+                ctx, sortCall,
+                sortCall with { Syntax = Synthesis.NoSyntax, Synthesized = true, Arguments = [sortCall.Arguments[0]] },
                 MutationOp.CollationCapabilityElision, targetFqn,
-                $"{target}({selectorText}, {TrulicExpressionFormatter.Format(call.Arguments[1])})",
-                $"{target}({selectorText})",
-                edit: source => source.Written(call.Arguments[0]) is { } kept && source.Written(call.Arguments[1]) is { } dropped
-                    ? [new Syntax.Tree.TextChange(new Syntax.Tree.SourceSpan(kept.Span.End, dropped.Span.End - kept.Span.End), "")]
-                    : null);
+                $"{targetText}({selectorText}, {AstShape.Format(capArg)})",
+                $"{targetText}({selectorText})",
+                edit: source => source.ElideSecondArgument(HirBinder.Unwrap(sortCall.Arguments[0]), capArg));
             return;
         }
-        if (operation is not { IsAccepted: true, Signature: not null }) return;
-        var member = operation.Member;
-        var signature = operation.Signature;
 
-        Func<MutationSource, IReadOnlyList<Syntax.Tree.TextChange>?>? edit = signature.MutationKind switch
+        if (signature is null || !(resolved.Called || signature.AllowsProperty) || resolvedReceiver is null)
+            return;
+
+        var slots = IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver, analysis);
+        var argumentTypes = new BoundType?[resolved.Arguments.Length];
+        for (var i = 0; i < resolved.Arguments.Length; i++)
+            argumentTypes[i] = MemberCallAnalyzer.ReadType(resolved.Arguments[i], scope, analysis);
+        if (slots.Count != argumentTypes.Length)
+            return;
+        for (var i = 0; i < slots.Count; i++)
         {
-            IntrinsicMutationKind.ReplaceMember => source => source.Rename(site.Node, signature.MutationMember!),
-            IntrinsicMutationKind.ReplaceWithReceiver => source => source.Written(member.Object) is { } receiver
-                ? source.Replace(site.Node, WithValues(source, receiver, operation.AliasHops))
-                : null,
-            IntrinsicMutationKind.ReplaceWithHead => source => source.Rename(site.Node, "Head"),
-            IntrinsicMutationKind.ReverseResult => source => source.Node(site.Node) is { } written
-                ? source.Replace(site.Node, source.Postfix(written, member: true) + ".Reverse")
-                : null,
-            IntrinsicMutationKind.ReverseReceiver => source => source.Written(member.Object) is { } receiver
-                ? [new Syntax.Tree.TextChange(receiver.Span, source.Postfix(receiver, member: true) + ".Reverse")]
-                : null,
+            var slot = slots[i];
+            var value = argumentTypes[i];
+            if (slot is null || value is null) return;
+            var argSyntax = HirBinder.Unwrap(resolved.Arguments[i]).Syntax;
+            var conv = ConversionLattice.Spelling(
+                    analysis.Facts.ConversionChecked(argSyntax, value, slot)
+                    ?? ConversionLattice.Between(value, slot, analysis), value, slot, analysis)
+                ?? (IntrinsicCallSignatures.ConstantSpellsSlot(argSyntax, slot, analysis)
+                    ? ConversionLattice.Spelling(Conversion.None.Instance, slot, slot, analysis)
+                    : null);
+            if (conv is null) return;
+        }
+
+        var aliasHops = resolvedReceiver.AliasHops;
+        var receiverExpr = resolved.ReceiverExpr;
+
+        Func<MutationSource, IReadOnlyList<TextChange>?>? edit = signature.MutationKind switch
+        {
+            IntrinsicMutationKind.ReplaceMember => source => source.Rename(node, signature.MutationMember!),
+            IntrinsicMutationKind.ReplaceWithReceiver => source => source.ReplaceWithReceiver(node, receiverExpr, aliasHops),
+            IntrinsicMutationKind.ReplaceWithHead => source => source.Rename(node, "Head"),
+            IntrinsicMutationKind.ReverseResult => source => source.ReverseResult(node),
+            IntrinsicMutationKind.ReverseReceiver => source => source.ReverseReceiver(node, receiverExpr),
             IntrinsicMutationKind.ReplaceWithEquality
-                when site.Node is CallExpr { Arguments: [var other] }
-                     && operation.ArgumentTypes[0] is { } otherType
-                     && ctx.Analysis.ResolveBaseType(otherType) is { } otherBase =>
-                source => source.Written(member.Object) is { } left && source.Written(other) is { } right
-                    ? source.Replace(site.Node,
-                        $"({WithValues(source, left, operation.AliasHops, 3)} == {WithValues(source, right, otherBase.AliasHops, 3)})")
-                    : null,
+                when node is BoundCall { Arguments.Length: 1 } eqCall
+                     && argumentTypes[0] is { } otherType
+                     && analysis.ResolveBaseType(otherType) is { } otherBase =>
+                source => source.ReplaceWithEquality(node, receiverExpr, aliasHops, HirBinder.Unwrap(eqCall.Arguments[0]), otherBase.AliasHops),
             _ => null,
         };
-        AstNode? replacement = signature.MutationKind switch
+        BoundExpr? replacement = signature.MutationKind switch
         {
-            IntrinsicMutationKind.ReplaceMember => RenameMember(site.Node, signature.MutationMember!),
-            IntrinsicMutationKind.ReplaceWithReceiver =>
-                UnwrapReceiver(member.Object, operation.AliasHops),
-            IntrinsicMutationKind.ReplaceWithHead => RenameMember(site.Node, "Head"),
+            IntrinsicMutationKind.ReplaceMember => RenameMember(node, signature.MutationMember!),
+            IntrinsicMutationKind.ReplaceWithReceiver => UnwrapReceiver(receiverExpr, aliasHops),
+            IntrinsicMutationKind.ReplaceWithHead => RenameMember(node, "Head"),
             IntrinsicMutationKind.ReverseResult =>
-                new MemberAccessExpr(site.Node, "Reverse", site.Node.Location),
+                new BoundMemberAccess(Synthesis.NoSyntax, null, node, "Reverse", null) { Synthesized = true },
             IntrinsicMutationKind.ReverseReceiver
-                when site.Node is CallExpr joined && !ListBuilders.AlwaysEmpty(member.Object) =>
+                when node is BoundCall joined && (receiverExpr.Synthesized || !ListBuilders.AlwaysEmpty(receiverExpr.Syntax)) =>
                 joined with
                 {
-                    Target = new MemberAccessExpr(
-                        new MemberAccessExpr(member.Object, "Reverse", member.Object.Location),
-                        member.MemberName, member.Location),
+                    Syntax = Synthesis.NoSyntax,
+                    Synthesized = true,
+                    Callee = new BoundMemberAccess(
+                        Synthesis.NoSyntax, null,
+                        new BoundMemberAccess(Synthesis.NoSyntax, null, receiverExpr, "Reverse", null) { Synthesized = true },
+                        resolved.MemberName, null)
+                    {
+                        Synthesized = true,
+                    },
                 },
             IntrinsicMutationKind.ReplaceWithEquality
-                when site.Node is CallExpr { Arguments: [var other] }
-                     && operation.ArgumentTypes[0] is { } otherType
-                     && ctx.Analysis.ResolveBaseType(otherType) is { } otherBase =>
-                new BinaryExpr(
-                    UnwrapReceiver(member.Object, operation.AliasHops), "==",
-                    UnwrapReceiver(other, otherBase.AliasHops), site.Node.Location),
+                when node is BoundCall { Arguments.Length: 1 } eqCall
+                     && argumentTypes[0] is { } otherType
+                     && analysis.ResolveBaseType(otherType) is { } otherBase =>
+                new BoundBinary(
+                    Synthesis.NoSyntax, null,
+                    UnwrapReceiver(receiverExpr, aliasHops), "==",
+                    UnwrapReceiver(HirBinder.Unwrap(eqCall.Arguments[0]), otherBase.AliasHops))
+                {
+                    Synthesized = true,
+                },
             _ => null,
         };
         if (replacement is not null && edit is not null)
         {
             Emit(
                 ctx,
-                site.Node,
+                node,
                 replacement,
                 MutationOp.IntrinsicCallReplacement,
                 targetFqn,
-                TrulicExpressionFormatter.Format(site.Node),
-                TrulicExpressionFormatter.Format(replacement),
+                AstShape.Format(node),
+                AstShape.Format(replacement),
                 edit: edit);
         }
 
         if (signature.Name is "mod" or "rem"
-            && site.Node is CallExpr { Arguments: [var divisor] } remainderCall
-            && !string.Equals(
-                LogicHasher.NormalForm(member.Object), LogicHasher.NormalForm(divisor),
-                StringComparison.Ordinal))
+            && node is BoundCall { Arguments.Length: 1 } remainderCall)
         {
-            var transposed = remainderCall with
+            var divisor = HirBinder.Unwrap(remainderCall.Arguments[0]);
+            if (!string.Equals(
+                    LogicHasher.NormalForm(resolved.ReceiverSyntaxForHash),
+                    LogicHasher.NormalForm(divisor.Syntax),
+                    StringComparison.Ordinal))
             {
-                Target = new MemberAccessExpr(divisor, member.MemberName, member.Location),
-                Arguments = [member.Object],
-            };
-            Emit(
-                ctx,
-                remainderCall,
-                transposed,
-                MutationOp.ArgumentTransposition,
-                targetFqn,
-                TrulicExpressionFormatter.Format(remainderCall),
-                TrulicExpressionFormatter.Format(transposed),
-                edit: source => source.Swap(member.Object, divisor, firstIsReceiver: true, plainName: PlainName(ctx, divisor)));
+                var transposed = remainderCall with
+                {
+                    Syntax = Synthesis.NoSyntax,
+                    Synthesized = true,
+                    Callee = new BoundMemberAccess(Synthesis.NoSyntax, null, divisor, resolved.MemberName, null) { Synthesized = true },
+                    Arguments = [receiverExpr],
+                };
+                Emit(
+                    ctx,
+                    remainderCall,
+                    transposed,
+                    MutationOp.ArgumentTransposition,
+                    targetFqn,
+                    AstShape.Format(remainderCall),
+                    AstShape.Format(transposed),
+                    edit: source => source.SwapReceiverWithArgument(remainderCall, receiverExpr, divisor, PlainName(ctx, divisor)));
+            }
         }
     }
 
-    private static AstNode? RenameMember(AstNode node, string replacement) => node switch
+    private static BoundType? LambdaResultType(
+        BoundLambda lambda, BoundType parameterType, BoundScope? scope, BoundModule hir)
     {
-        MemberAccessExpr member => member with { MemberName = replacement },
-        QualifiedIdentifierExpr path => path with
-        {
-            Parts = [.. path.Parts.Take(path.Parts.Count - 1), replacement],
-        },
-        CallExpr call when RenameMember(call.Target, replacement) is { } target =>
-            call with { Target = target },
-        _ => null,
-    };
-
-    // The written receiver, read through `.Value` once for each alias it unwraps.
-    private static string WithValues(MutationSource source, Syntax.Tree.SyntaxNode written, int aliasHops, int precedence = 0)
-    {
-        if (aliasHops == 0)
-            return precedence == 0 ? source.Text(written) : source.Operand(written, precedence);
-        var text = source.Postfix(written, member: true);
-        for (var i = 0; i < aliasHops; i++)
-            text += ".Value";
-        return text;
+        if (HirBinder.Unwrap(lambda.Body).Type is { } known)
+            return known;
+        if (lambda.Syntax is not LambdaExpr written)
+            return null;
+        var lambdaScope = scope is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : MemberCallAnalyzer.ScopeNames(scope);
+        lambdaScope[lambda.Parameter] = HirReader.ScopeName(parameterType);
+        var lambdaTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        if (scope is not null)
+            foreach (var pair in scope.Types)
+                lambdaTypes[pair.Key] = pair.Value;
+        lambdaTypes.Remove(lambda.Parameter);
+        var lambdaBoundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        if (scope is not null)
+            foreach (var pair in scope.BoundTypes)
+                lambdaBoundTypes[pair.Key] = pair.Value;
+        lambdaBoundTypes[lambda.Parameter] = parameterType;
+        var binders = scope is null
+            ? new HashSet<string>(StringComparer.Ordinal) { lambda.Parameter }
+            : new HashSet<string>(scope.Binders, StringComparer.Ordinal) { lambda.Parameter };
+        return HirReader.After.Read(written.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, hir.Analysis, binders);
     }
 
-    private static AstNode UnwrapReceiver(AstNode receiver, int aliasHops)
+    private static BoundExpr? RenameMember(BoundExpr node, string replacement)
+    {
+        switch (node)
+        {
+            case BoundMemberAccess member:
+                if (member.WrittenPath is { Count: >= 2 } parts)
+                    return new BoundPath(Synthesis.NoSyntax, null, [.. parts.Take(parts.Count - 1), replacement], null, null) { Synthesized = true };
+                return new BoundMemberAccess(Synthesis.NoSyntax, null, HirBinder.Unwrap(member.Object), replacement, null) { Synthesized = true };
+            case BoundPath { Parts.Length: >= 2 } path:
+                return new BoundPath(Synthesis.NoSyntax, null, [.. path.Parts.Take(path.Parts.Length - 1), replacement], null, null) { Synthesized = true };
+            case BoundCall call:
+                if (call.WrittenCallPath is { Count: >= 2 } callParts)
+                {
+                    var renamedPath = new BoundPath(Synthesis.NoSyntax, null, [.. callParts.Take(callParts.Count - 1), replacement], null, null) { Synthesized = true };
+                    return call with { Syntax = Synthesis.NoSyntax, Synthesized = true, Callee = renamedPath };
+                }
+                return RenameMember(HirBinder.Unwrap(call.Callee), replacement) is { } target
+                    ? call with { Syntax = Synthesis.NoSyntax, Synthesized = true, Callee = target }
+                    : null;
+            default:
+                return null;
+        }
+    }
+
+    private static BoundExpr UnwrapReceiver(BoundExpr receiver, int aliasHops)
     {
         for (var i = 0; i < aliasHops; i++)
-            receiver = new MemberAccessExpr(receiver, "Value", receiver.Location);
+            receiver = new BoundMemberAccess(Synthesis.NoSyntax, null, receiver, "Value", null) { Synthesized = true };
         return receiver;
     }
 
     // ---- Operator swaps -------------------------------------------------------
 
-    private static void AddSoleCheckDrop(Context ctx, AstNode condition, string targetFqn)
+    private static void AddSoleCheckDrop(Context ctx, BoundExpr condition, string targetFqn)
     {
         if (ContainsBooleanConnective(condition)
-            || condition is LiteralExpr { Kind: LiteralKind.Boolean, RawValue: "true" })
+            || condition is BoundLiteral { Kind: LiteralKind.Boolean, Value: "true" })
             return;
-        var original = TrulicExpressionFormatter.Format(condition);
-        Emit(ctx, condition, new LiteralExpr(LiteralKind.Boolean, "true", condition.Location),
+        var original = AstShape.Format(condition);
+        var literalTrue = new BoundLiteral(Synthesis.NoSyntax, null, LiteralKind.Boolean, "true") { Synthesized = true };
+        Emit(ctx, condition, literalTrue,
             MutationOp.CheckOperandDrop, targetFqn, original, "true", removedOperand: original,
             edit: source => source.Replace(condition, "true"));
     }
 
-    private static bool ContainsBooleanConnective(AstNode node) =>
-        node is BinaryExpr binary && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap
-        || AstWalk.Children(node).Any(ContainsBooleanConnective);
-
-    private static List<BinaryExpr> CheckOperandDropSites(AstNode condition)
+    private static bool ContainsBooleanConnective(BoundNode root)
     {
-        var sites = new List<BinaryExpr>();
-        Walk(condition);
-        return sites;
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+            if (node is BoundBinary binary && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap)
+                return true;
+        return false;
+    }
 
-        void Walk(AstNode node)
-        {
-            if (node is BinaryExpr binary
-                && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap)
+    private static List<BoundBinary> CheckOperandDropSites(BoundExpr condition)
+    {
+        var sites = new List<BoundBinary>();
+        foreach (var node in HirWalk.DescendantsAndSelf(condition))
+            if (node is BoundBinary binary && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap)
                 sites.Add(binary);
-            foreach (var child in AstWalk.Children(node))
-                Walk(child);
-        }
+        return sites;
     }
 
     private static void AddCheckOperandDrops(
-        Context ctx, IReadOnlyList<BinaryExpr> sites, string targetFqn)
+        Context ctx, List<BoundBinary> sites, string targetFqn)
     {
         foreach (var site in sites)
             AddCheckOperandDrops(ctx, site, targetFqn);
     }
 
-    private static void AddCheckOperandDrops(Context ctx, BinaryExpr binary, string targetFqn)
+    private static void AddCheckOperandDrops(Context ctx, BoundBinary binary, string targetFqn)
     {
         if (ClassifyBinaryOperator(binary.Operator) != MutationOp.BooleanConnectiveSwap) return;
-        var original = TrulicExpressionFormatter.Format(binary);
-        var left = OperandText(binary.Left);
-        var right = OperandText(binary.Right);
-        Emit(ctx, binary, binary.Right, MutationOp.CheckOperandDrop, targetFqn,
-            original, TrulicExpressionFormatter.Format(binary.Right), removedOperand: $"{left} {binary.Operator}",
-            removedConnective: binary.Operator, edit: source => source.ReplaceWith(binary, binary.Right));
-        Emit(ctx, binary, binary.Left, MutationOp.CheckOperandDrop, targetFqn,
-            original, TrulicExpressionFormatter.Format(binary.Left), removedOperand: $"{binary.Operator} {right}",
-            removedConnective: binary.Operator, edit: source => source.ReplaceWith(binary, binary.Left));
+        var leftNode = HirBinder.Unwrap(binary.Left);
+        var rightNode = HirBinder.Unwrap(binary.Right);
+        var original = AstShape.Format(binary);
+        var left = OperandText(leftNode);
+        var right = OperandText(rightNode);
+        Emit(ctx, binary, rightNode, MutationOp.CheckOperandDrop, targetFqn,
+            original, AstShape.Format(rightNode), removedOperand: $"{left} {binary.Operator}",
+            removedConnective: binary.Operator, edit: source => source.ReplaceWith(binary, rightNode));
+        Emit(ctx, binary, leftNode, MutationOp.CheckOperandDrop, targetFqn,
+            original, AstShape.Format(leftNode), removedOperand: $"{binary.Operator} {right}",
+            removedConnective: binary.Operator, edit: source => source.ReplaceWith(binary, leftNode));
     }
 
-    private static string OperandText(AstNode operand) => operand is BinaryExpr binary
+    private static string OperandText(BoundExpr operand) => operand is BoundBinary binary
         && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap
-        ? $"({TrulicExpressionFormatter.Format(operand)})"
-        : TrulicExpressionFormatter.Format(operand);
+        ? $"({AstShape.Format(operand)})"
+        : AstShape.Format(operand);
+
+    private static void AddComparisonOperatorSwap(
+        Context ctx, BoundComparisonPattern comparison, string targetFqn)
+    {
+        var op = ClassifyBinaryOperator(comparison.Operator);
+        if (op is null) return;
+        if (MutationOperatorSeam.Rewrite(op.Value, comparison.Operator) is not { } replacement) return;
+        Emit(ctx, comparison, comparison with { Syntax = Synthesis.NoSyntax, Synthesized = true, Operator = replacement },
+            op.Value, targetFqn, comparison.Operator, replacement,
+            edit: source => source.ComparisonOperator(comparison, replacement));
+    }
 
     private static void AddBinaryOperatorSwap(
-        Context ctx, BinaryExpr bin, IReadOnlyDictionary<string, string> scope, string targetFqn)
+        Context ctx, BoundBinary bin, BoundScope? scope, string targetFqn)
     {
         var op = ClassifyBinaryOperator(bin.Operator);
         if (op is null) return;
@@ -544,8 +979,8 @@ internal static class MutationVariantGenerator
 
         if (op == MutationOp.ArithmeticSwap)
         {
-            var leftBase = HirReader.After.BaseTypeOf(bin.Left, scope, ctx.Analysis);
-            var rightBase = HirReader.After.BaseTypeOf(bin.Right, scope, ctx.Analysis);
+            var leftBase = BaseTypeOf(bin.Left, scope, ctx.Analysis);
+            var rightBase = BaseTypeOf(bin.Right, scope, ctx.Analysis);
             if (!SwapKeepsTheType(bin.Operator, replacement, leftBase, rightBase))
             {
                 if (MutationOperatorSeam.TypeKeepingFallback(op.Value, bin.Operator) is not { } fallback
@@ -555,8 +990,17 @@ internal static class MutationVariantGenerator
             }
         }
 
-        Emit(ctx, bin, bin with { Operator = replacement }, op.Value, targetFqn,
-            bin.Operator, replacement, edit: source => source.BinaryOperator(bin, replacement));
+        Emit(ctx, bin, bin with { Syntax = Synthesis.NoSyntax, Synthesized = true, Operator = replacement },
+            op.Value, targetFqn, bin.Operator, replacement,
+            edit: source => source.BinaryOperator(bin, replacement));
+    }
+
+    private static string? BaseTypeOf(BoundExpr operand, BoundScope? scope, ModuleAnalysis analysis)
+    {
+        var type = MemberCallAnalyzer.ReadType(operand, scope, analysis);
+        if (type is not null && analysis.ResolveBaseType(type)?.Base is { } resolved)
+            return resolved.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : resolved.Name.Head;
+        return null;
     }
 
     private static MutationOp? ClassifyBinaryOperator(string op) => op switch
@@ -586,44 +1030,47 @@ internal static class MutationVariantGenerator
     // ---- Decision-table cell flips --------------------------------------------
 
     private static void AddTableCellFlips(
-        Context ctx, TableExpr table, IReadOnlyDictionary<string, string> scope, string targetFqn)
+        Context ctx, BoundTable table, string targetFqn)
     {
         foreach (var row in table.Rows)
-            AddEnumerableValueStep(ctx, row.Result, scope, targetFqn, MutationOp.TableCellFlip);
+        {
+            var result = HirBinder.Unwrap(row.Result);
+            AddEnumerableValueStep(ctx, result, ctx.BoundModule.ScopeAt(result), targetFqn, MutationOp.TableCellFlip);
+        }
     }
 
     // ---- Match-arm result steps ------------------------------------------------
 
     private static void AddMatchArmResultSteps(
-        Context ctx, MatchExpr match, BoundSite site, string targetFqn)
+        Context ctx, BoundMatch match, string targetFqn)
     {
-        foreach (var branch in HirReader.After.BranchResults(
-            match, site.Scope, site.Types, site.BoundTypes, ctx.Analysis))
+        foreach (var arm in match.Arms)
         {
-            var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
-            AddEnumerableValueStep(
-                ctx, result, branch.Scope, targetFqn, MutationOp.MatchArmResultStep);
+            var body = HirBinder.Unwrap(arm.Body);
+            var result = body is BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }
+                ? HirBinder.Unwrap(expr)
+                : body;
+            var scope = ctx.BoundModule.ScopeAt(result) ?? ctx.BoundModule.ScopeAt(body);
+            AddEnumerableValueStep(ctx, result, scope, targetFqn, MutationOp.MatchArmResultStep);
         }
     }
 
     private static void AddEnumerableValueStep(
-        Context ctx, AstNode value, IReadOnlyDictionary<string, string> scope,
-        string targetFqn, MutationOp op)
+        Context ctx, BoundExpr value, BoundScope? scope, string targetFqn, MutationOp op)
     {
-        if (value is not LiteralExpr { Kind: LiteralKind.Boolean } literal)
+        if (value is not BoundLiteral { Kind: LiteralKind.Boolean } literal)
         {
-            if (value is QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr)
+            if (value is BoundPath or BoundReference or BoundCall or BoundRecord)
                 AddVariantStep(ctx, value, scope, targetFqn, op);
             return;
         }
-        var flipped = literal.RawValue == "true" ? "false" : "true";
-        Emit(ctx, literal, literal with { RawValue = flipped }, op, targetFqn,
-            literal.RawValue, flipped, edit: source => source.Replace(literal, flipped));
+        var flipped = literal.Value == "true" ? "false" : "true";
+        Emit(ctx, literal, literal with { Syntax = Synthesis.NoSyntax, Synthesized = true, Value = flipped },
+            op, targetFqn, literal.Value, flipped, edit: source => source.Replace(literal, flipped));
     }
 
     private static void AddVariantStep(
-        Context ctx, AstNode cell, IReadOnlyDictionary<string, string> scope, string targetFqn,
-        MutationOp op)
+        Context ctx, BoundExpr cell, BoundScope? scope, string targetFqn, MutationOp op)
     {
         var reference = ResolveVariantReference(ctx, cell, scope);
         if (reference is not { } r) return;
@@ -636,16 +1083,15 @@ internal static class MutationVariantGenerator
         if (index < 0 || order.Count < 2) return;
         var next = order[(index + 1) % order.Count];
 
-        var replacement = RenameVariant(cell, next);
-        if (replacement is null) return;
-        Emit(ctx, cell, replacement, op, targetFqn,
-            TrulicExpressionFormatter.Format(cell), TrulicExpressionFormatter.Format(replacement),
+        if (RenameVariant(cell, next) is not { } renamed) return;
+        Emit(ctx, cell, renamed.Intended, op, targetFqn,
+            AstShape.Format(cell), renamed.ReplacementText,
             edit: source => source.Rename(cell, next));
     }
 
     // ---- Rounding precision steps ----------------------------------------------
 
-    private static void AddRoundingDigitSteps(Context ctx, RoundedExpr rounded, string targetFqn)
+    private static void AddRoundingDigitSteps(Context ctx, BoundRounded rounded, string targetFqn)
     {
         if (rounded.Increment is null)
         {
@@ -653,166 +1099,184 @@ internal static class MutationVariantGenerator
             foreach (var step in new[] { (long)places - 1, (long)places + 1 })
             {
                 if (step is < 0 or > int.MaxValue) continue;
-                Emit(ctx, rounded, rounded with { DecimalPlaces = (int)step }, MutationOp.RoundingDigitStep,
-                    targetFqn, $"to {places}", $"to {step}", edit: source => source.RoundingPlaces(rounded, step));
+                Emit(ctx, rounded, rounded with { Syntax = Synthesis.NoSyntax, Synthesized = true, DecimalPlaces = (int)step },
+                    MutationOp.RoundingDigitStep, targetFqn, $"to {places}", $"to {step}",
+                    edit: source => source.RoundingPlaces(rounded, step));
             }
             return;
         }
 
-        if (rounded.Increment is not LiteralExpr literal) return;
+        if (HirBinder.Unwrap(rounded.Increment) is not BoundLiteral literal) return;
         foreach (var up in new[] { false, true })
         {
-            var stepped = IncrementLiteral(literal, up);
-            Emit(ctx, rounded, rounded with { Increment = stepped }, MutationOp.RoundingDigitStep,
-                targetFqn, $"by {literal.RawValue}", $"by {stepped.RawValue}",
-                edit: source => source.Replace(literal, stepped.RawValue));
+            var steppedText = IncrementLiteralText(literal.Value, up);
+            var stepped = new BoundLiteral(Synthesis.NoSyntax, null, LiteralKind.Decimal, steppedText) { Synthesized = true };
+            Emit(ctx, rounded, rounded with { Syntax = Synthesis.NoSyntax, Synthesized = true, Increment = stepped },
+                MutationOp.RoundingDigitStep, targetFqn, $"by {literal.Value}", $"by {steppedText}",
+                edit: source => source.Replace(literal, steppedText));
         }
     }
 
-    private static LiteralExpr IncrementLiteral(LiteralExpr written, bool up)
+    private static string IncrementLiteralText(string rawValue, bool up)
     {
-        var point = written.RawValue.IndexOf('.');
-        if (point < 0) point = written.RawValue.Length;
-        var digits = written.RawValue.Replace(".", "");
+        var point = rawValue.IndexOf('.');
+        if (point < 0) point = rawValue.Length;
+        var digits = rawValue.Replace(".", "");
         point += up ? 1 : -1;
         var text = point <= 0 ? "0." + new string('0', -point) + digits
             : point >= digits.Length ? digits + new string('0', point - digits.Length) + ".0"
             : digits.Insert(point, ".");
         text = text.TrimStart('0');
         if (text.StartsWith(".", StringComparison.Ordinal)) text = "0" + text;
-        return written with { Kind = LiteralKind.Decimal, RawValue = text };
+        return text;
     }
 
     // ---- Guard deletion --------------------------------------------------------
 
-    private static void AddIfGuardDeletions(Context ctx, Block block, string targetFqn)
+    private static void AddIfGuardDeletions(Context ctx, BoundBlock block, string targetFqn)
     {
-        for (var i = 0; i < block.Statements.Count; i++)
+        for (var i = 0; i < block.Statements.Length; i++)
         {
-            if (block.Statements[i] is not IfStatement { ElseBlock: null } guard) continue;
-            var statements = new List<AstNode>(block.Statements);
-            statements.RemoveAt(i);
-            Emit(ctx, block, block with { Statements = statements }, MutationOp.GuardDeletion, targetFqn,
-                $"if ({TrulicExpressionFormatter.Format(guard.Condition)}) {{ … }}", "(removed)",
+            if (block.Statements[i] is not BoundIf { Else: null } guard) continue;
+            var statements = block.Statements.RemoveAt(i);
+            Emit(ctx, block, block with { Syntax = Synthesis.NoSyntax, Synthesized = true, Statements = statements },
+                MutationOp.GuardDeletion, targetFqn,
+                $"if ({AstShape.Format(HirBinder.Unwrap(guard.Condition))}) {{ … }}", "(removed)",
                 guard.Location, guard.End, edit: source => source.Remove(block, guard));
         }
     }
 
-    private static void AddConditionNegation(Context ctx, AstNode condition, string targetFqn)
+    private static void AddConditionNegation(Context ctx, BoundExpr condition, string targetFqn)
     {
         if (HoldsAConditionEdit(condition)) return;
-        var negated = new UnaryExpr("!", condition, condition.Location);
+        var negated = new BoundUnary(Synthesis.NoSyntax, null, "!", condition) { Synthesized = true };
         Emit(ctx, condition, negated, MutationOp.ConditionNegation, targetFqn,
-            $"if ({TrulicExpressionFormatter.Format(condition)})",
-            $"if ({TrulicExpressionFormatter.Format(negated)})",
+            $"if ({AstShape.Format(condition)})",
+            $"if ({AstShape.Format(negated)})",
             edit: source => source.Negate(condition));
     }
 
-    private static bool HoldsAConditionEdit(AstNode node) =>
-        node is BinaryExpr binary
-            && ClassifyBinaryOperator(binary.Operator) is MutationOp.RelationalSwap or MutationOp.BooleanConnectiveSwap
-        || node is UnaryExpr unary && MutationOperatorSeam.IsNegation(unary.Operator)
-        || AstWalk.Children(node).Any(HoldsAConditionEdit);
-
-    private static void AddArmGuardDeletions(Context ctx, MatchExpr match, string targetFqn)
+    private static bool HoldsAConditionEdit(BoundNode root)
     {
-        for (var i = 0; i < match.Arms.Count; i++)
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
         {
-            if (match.Arms[i].Guard is not { } guard) continue;
-            var arms = new List<MatchArm>(match.Arms);
-            arms[i] = arms[i] with { Guard = null };
-            var pattern = TrulicExpressionFormatter.Format(match.Arms[i].Pattern);
+            if (node is BoundBinary binary
+                && ClassifyBinaryOperator(binary.Operator) is MutationOp.RelationalSwap or MutationOp.BooleanConnectiveSwap)
+                return true;
+            if (node is BoundUnary unary && MutationOperatorSeam.IsNegation(unary.Operator))
+                return true;
+        }
+        return false;
+    }
+
+    private static void AddArmGuardDeletions(Context ctx, BoundMatch match, string targetFqn)
+    {
+        for (var i = 0; i < match.Arms.Length; i++)
+        {
             var arm = match.Arms[i];
-            Emit(ctx, match, match with { Arms = arms }, MutationOp.GuardDeletion, targetFqn,
-                $"{pattern} when {TrulicExpressionFormatter.Format(guard)}", pattern,
+            if (arm.Guard is not { } guard) continue;
+            var arms = match.Arms.SetItem(i, arm with { Guard = null });
+            var pattern = AstShape.Format(arm.Pattern);
+            Emit(ctx, match, match with { Syntax = Synthesis.NoSyntax, Synthesized = true, Arms = arms },
+                MutationOp.GuardDeletion, targetFqn,
+                $"{pattern} when {AstShape.Format(HirBinder.Unwrap(guard))}", pattern,
                 edit: source => source.RemoveGuard(arm));
         }
     }
 
     // ---- Argument and parameter transposition ----------------------------------
 
-    private static void AddArgumentTranspositions(Context ctx, CallExpr call, string targetFqn)
+    private static void AddArgumentTranspositions(Context ctx, BoundCall call, string targetFqn)
     {
-        var receiver = call.Target as MemberAccessExpr;
-        (ModuleDecl Module, FunctionDecl Function)? resolved;
-        if (receiver is not null)
-        {
-            if (ctx.Analysis.ReceiverCallParameterSlots(receiver) is not { } slots) return;
-            resolved = ctx.AllModules
-                .SelectMany(m => m.Declarations.OfType<FunctionDecl>().Select(fn => (Module: m, Function: fn)))
-                .Where(c => c.Function.Params.Count == slots.Count
-                    && c.Function.Params.Count > 0 && ReferenceEquals(c.Function.Params[0], slots[0]))
-                .Select(c => ((ModuleDecl, FunctionDecl)?)c)
-                .FirstOrDefault();
-        }
-        else
-        {
-            if (ctx.Analysis.Facts.SymbolOf(call.Target) is not Symbol.Declaration declared) return;
-            resolved = FunctionNamed(ctx, declared.Module, declared.Name);
-        }
-        if (resolved is not var (calleeModule, callee)) return;
-        var calleeAnalysis = ctx.AnalysisOf(calleeModule);
+        if (call.DottedTarget is not null && call.IsReceiverCall)
+            return;
+        var calleeNode = HirBinder.Unwrap(call.Callee);
+        var receiver = call.DottedTarget is null ? calleeNode as BoundMemberAccess : null;
+        if (receiver is not null && !call.IsReceiverCall)
+            return;
+        if (call.Target is not BoundDeclarationSymbol declared)
+            return;
+        if (FunctionNamed(ctx, declared.Module, declared.Name) is not { } callee)
+            return;
 
-        var written = new List<AstNode>();
-        if (receiver is not null) written.Add(receiver.Object);
-        written.AddRange(call.Arguments);
-        if (written.Count < 2 || callee.Params.Count != written.Count) return;
+        var written = new List<BoundExpr>();
+        if (receiver is not null)
+            written.Add(HirBinder.Unwrap(receiver.Object));
+        foreach (var arg in call.Arguments)
+            written.Add(HirBinder.Unwrap(arg));
+        if (written.Count < 2 || callee.Parameters.Length != written.Count)
+            return;
 
         for (var i = 0; i + 1 < written.Count; i++)
         {
-            if (!TypeRef.StructurallyEquals(callee.Params[i].Type, callee.Params[i + 1].Type)) continue;
+            if (!TypeRef.StructurallyEquals(callee.Parameters[i].Type.Written, callee.Parameters[i + 1].Type.Written))
+                continue;
             if (string.Equals(
-                    LogicHasher.NormalForm(written[i]), LogicHasher.NormalForm(written[i + 1]),
+                    LogicHasher.NormalForm(written[i].Syntax), LogicHasher.NormalForm(written[i + 1].Syntax),
                     StringComparison.Ordinal))
                 continue;
             if (callee.Body is not null
                 && CallsNothing(written[i]) && CallsNothing(written[i + 1])
-                && !Shadows(calleeAnalysis, callee.Body, callee.Params[i].Name, callee.Params[i + 1].Name)
-                && ReadsSymmetrically(calleeAnalysis, CalleeLogic(callee), callee.Params[i].Name, callee.Params[i + 1].Name))
+                && !Shadows(callee.Body, callee.Parameters[i].Name, callee.Parameters[i + 1].Name)
+                && ReadsSymmetrically(CalleeLogic(callee), callee.Parameters[i].Name, callee.Parameters[i + 1].Name))
                 continue;
-            var swappedArguments = new List<AstNode>(written);
+
+            var swappedArguments = new List<BoundExpr>(written);
             (swappedArguments[i], swappedArguments[i + 1]) = (swappedArguments[i + 1], swappedArguments[i]);
             var swapped = receiver is null
-                ? call with { Arguments = swappedArguments }
+                ? call with
+                {
+                    Syntax = Synthesis.NoSyntax,
+                    Synthesized = true,
+                    Arguments = [.. swappedArguments],
+                }
                 : call with
                 {
-                    Target = receiver with { Object = swappedArguments[0] },
-                    Arguments = swappedArguments.Skip(1).ToList(),
+                    Syntax = Synthesis.NoSyntax,
+                    Synthesized = true,
+                    Callee = new BoundMemberAccess(Synthesis.NoSyntax, null, swappedArguments[0], receiver.Member, null) { Synthesized = true },
+                    Arguments = [.. swappedArguments.Skip(1)],
                 };
             var (first, second) = (written[i], written[i + 1]);
             var intoReceiver = receiver is not null && i == 0;
             Emit(ctx, call, swapped, MutationOp.ArgumentTransposition, targetFqn,
-                TrulicExpressionFormatter.Format(call), TrulicExpressionFormatter.Format(swapped),
+                AstShape.Format(call), AstShape.Format(swapped),
                 edit: source => source.Swap(first, second, intoReceiver, PlainName(ctx, second)));
         }
     }
 
-    private static (ModuleDecl Module, FunctionDecl Function)? FunctionNamed(Context ctx, string module, string name) =>
-        ctx.AllModules
-            .Where(m => string.Equals(m.Name, module, StringComparison.Ordinal))
-            .SelectMany(m => m.Declarations.OfType<FunctionDecl>().Select(fn => (Module: m, Function: fn)))
-            .Where(c => string.Equals(c.Function.Name, name, StringComparison.Ordinal))
-            .Select(c => ((ModuleDecl, FunctionDecl)?)c)
-            .FirstOrDefault();
+    private static BoundFunctionDecl? FunctionNamed(
+        Context ctx, string moduleName, string name)
+    {
+        foreach (var m in ctx.AllModules)
+        {
+            if (!string.Equals(m.Name, moduleName, StringComparison.Ordinal))
+                continue;
+            var bound = ctx.BoundModuleOf(m);
+            if (bound.Declaration<BoundFunctionDecl>(name) is { } fn)
+                return fn;
+        }
+        return null;
+    }
 
-    private static void AddParameterTranspositions(Context ctx, FunctionDecl function)
+    private static void AddParameterTranspositions(Context ctx, BoundFunctionDecl function)
     {
         if (function.Body is null) return;
-        for (var i = 0; i + 1 < function.Params.Count; i++)
+        for (var i = 0; i + 1 < function.Parameters.Length; i++)
         {
-            var first = function.Params[i];
-            var second = function.Params[i + 1];
-            if (!TypeRef.StructurallyEquals(first.Type, second.Type)) continue;
-            if (Shadows(ctx.Analysis, function.Body, first.Name, second.Name)) continue;
+            var first = function.Parameters[i];
+            var second = function.Parameters[i + 1];
+            if (!TypeRef.StructurallyEquals(first.Type.Written, second.Type.Written)) continue;
+            if (Shadows(function.Body, first.Name, second.Name)) continue;
 
-            var reads = new List<IdentifierExpr>();
-            CollectParameterReads(ctx.Analysis, function.Body, first.Name, second.Name, reads);
+            var reads = new List<BoundParameterReference>();
+            CollectParameterReads(function.Body, first.Name, second.Name, reads);
             if (reads.Count == 0) continue;
-            if (ReadsSymmetrically(ctx.Analysis, [function.Body], first.Name, second.Name)) continue;
+            if (ReadsSymmetrically([function.Body], first.Name, second.Name)) continue;
 
-            var type = first.Type.Format();
+            var type = first.Type.Spelling;
             var (firstName, secondName) = (first.Name, second.Name);
-            var (target, from, to) = ($"{ctx.Module.Name}.{function.Name}", first.Location, second.End ?? second.Location);
+            var (target, from, to) = ($"{ctx.ModuleName}.{function.Name}", first.Location, second.End ?? second.Location);
             var (original, swapped) = ($"({first.Name}: {type}, {second.Name}: {type})", $"({second.Name}: {type}, {first.Name}: {type})");
             if (ctx.Source is not { } source)
             {
@@ -825,82 +1289,138 @@ internal static class MutationVariantGenerator
             if (ctx.Part is null || renamed.Any(changes => changes is null))
                 continue;
             ctx.Results.Add(MutationVariant.Edited(
-                new MutationTextEdit(source, ctx.WrittenModule!, ctx.WrittenDeclaration!, ctx.Part, [.. renamed.SelectMany(changes => changes!)],
-                    [.. reads.Select(read => ((AstNode)read, (AstNode)(read with
+                new MutationTextEdit(
+                    source, ctx.WrittenModule, ctx.WrittenDeclaration, ctx.Part,
+                    [.. renamed.SelectMany(changes => changes!)],
+                    [.. reads.Select(read => ((BoundNode)read, (BoundNode)(new BoundUnresolvedReference(
+                        Synthesis.NoSyntax, null,
+                        string.Equals(read.Name, firstName, StringComparison.Ordinal) ? secondName : firstName)
                     {
-                        Name = string.Equals(read.Name, firstName, StringComparison.Ordinal) ? secondName : firstName,
+                        Synthesized = true,
                     })))]),
                 target, MutationOp.ParameterTransposition, from, to, original, swapped, ctx.SubjectKind));
         }
     }
 
-    private static bool Shadows(ModuleAnalysis analysis, Block body, string first, string second)
+    private static bool Shadows(BoundBlock body, string first, string second)
     {
-        var binders = HirReader.After.BindersUnder(
-            body, new Dictionary<string, string>(StringComparer.Ordinal), analysis);
+        var binders = new HashSet<string>(StringComparer.Ordinal);
+        CollectBinders(body, binders);
         return binders.Contains(first) || binders.Contains(second);
     }
 
-    private static List<AstNode> CalleeLogic(FunctionDecl callee)
+    private static List<BoundNode> CalleeLogic(BoundFunctionDecl callee)
     {
-        var logic = new List<AstNode> { callee.Body! };
+        var logic = new List<BoundNode> { callee.Body! };
         foreach (var check in callee.Checks)
         {
             logic.Add(check.Condition);
-            logic.Add(check.RejectsExpr);
+            logic.Add(check.Rejects);
         }
         return logic;
     }
 
-    private static bool ReadsSymmetrically(ModuleAnalysis analysis, IReadOnlyList<AstNode> logic, string first, string second)
+    private static bool ReadsSymmetrically(List<BoundNode> logic, string first, string second)
     {
-        var reads = new List<IdentifierExpr>();
-        foreach (var node in logic)
-            CollectParameterReads(analysis, node, first, second, reads);
-        var swapped = new HashSet<AstNode>(reads, ByReference.Instance);
+        var reads = new List<BoundParameterReference>();
+        var commutedBinaries = new Dictionary<AstNode, BoundBinary>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        var commutedEquals = new Dictionary<AstNode, (BoundExpr Receiver, BoundExpr Other)>(RejectionSites.ReferenceComparer<AstNode>.Instance);
 
-        string Form(bool swap) => string.Join("|", logic.Select(node => LogicHasher.NormalForm(node, (child, form) => child switch
+        foreach (var root in logic)
         {
-            IdentifierExpr read when swap && swapped.Contains(read) =>
-                form(read with { Name = string.Equals(read.Name, first, StringComparison.Ordinal) ? second : first }),
-            BinaryExpr binary when Commutes(analysis, binary) =>
-                $"Commuted{binary.Operator}[{string.Join(",", new[] { form(binary.Left), form(binary.Right) }.OrderBy(f => f, StringComparer.Ordinal))}]",
-            CallExpr { Target: MemberAccessExpr { MemberName: "equalsIgnoringCase" } member, Arguments: [var other] }
-                when CallsNothing(member.Object) && CallsNothing(other) =>
-                $"Commuted.equalsIgnoringCase[{string.Join(",", new[] { form(member.Object), form(other) }.OrderBy(f => f, StringComparer.Ordinal))}]",
-            _ => null,
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
+            {
+                if (node is BoundParameterReference read && !read.Synthesized
+                    && (string.Equals(read.Name, first, StringComparison.Ordinal)
+                        || string.Equals(read.Name, second, StringComparison.Ordinal)))
+                {
+                    reads.Add(read);
+                }
+                else if (node is BoundBinary binary && !binary.Synthesized && Commutes(binary))
+                {
+                    commutedBinaries[binary.Syntax] = binary;
+                }
+                else if (node is BoundCall { Arguments.Length: 1 } call
+                         && !call.Synthesized
+                         && call.DottedTarget is null
+                         && HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "equalsIgnoringCase" } member
+                         && CallsNothing(member.Object) && CallsNothing(call.Arguments[0]))
+                {
+                    commutedEquals[call.Syntax] = (HirBinder.Unwrap(member.Object), HirBinder.Unwrap(call.Arguments[0]));
+                }
+            }
+        }
+
+        var swappedReads = new Dictionary<AstNode, string>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        foreach (var read in reads)
+            swappedReads[read.Syntax] = read.Name;
+
+        string Form(bool swap) => string.Join("|", logic.Select(node => LogicHasher.NormalForm(node.Syntax, (child, form) =>
+        {
+            if (swappedReads.TryGetValue(child, out var name))
+            {
+                var spelled = swap
+                    ? (string.Equals(name, first, StringComparison.Ordinal) ? second : first)
+                    : name;
+                return $"SwappedParam[{spelled}]";
+            }
+            if (commutedBinaries.TryGetValue(child, out var binary))
+            {
+                var leftForm = form(HirBinder.Unwrap(binary.Left).Syntax);
+                var rightForm = form(HirBinder.Unwrap(binary.Right).Syntax);
+                var ordered = string.CompareOrdinal(leftForm, rightForm) <= 0
+                    ? $"{leftForm},{rightForm}"
+                    : $"{rightForm},{leftForm}";
+                return $"Commuted{binary.Operator}[{ordered}]";
+            }
+            if (commutedEquals.TryGetValue(child, out var pair))
+            {
+                var leftForm = form(pair.Receiver.Syntax);
+                var rightForm = form(pair.Other.Syntax);
+                var ordered = string.CompareOrdinal(leftForm, rightForm) <= 0
+                    ? $"{leftForm},{rightForm}"
+                    : $"{rightForm},{leftForm}";
+                return $"Commuted.equalsIgnoringCase[{ordered}]";
+            }
+            return null;
         })));
 
         return string.Equals(Form(swap: false), Form(swap: true), StringComparison.Ordinal);
     }
 
-    private static bool Commutes(ModuleAnalysis analysis, BinaryExpr binary) => binary.Operator switch
+    private static bool Commutes(BoundBinary binary) => binary.Operator switch
     {
         "==" or "!=" => CallsNothing(binary),
-        "+" or "*" => analysis.Facts.TypeOf(binary)?.Name.Format() is "Integer" or "Decimal" or "Rational" && CallsNothing(binary),
+        "+" or "*" => binary.Type?.Name.Format() is "Integer" or "Decimal" or "Rational" && CallsNothing(binary),
         _ => false,
     };
 
-    private static bool CallsNothing(AstNode node) =>
-        node is not CallExpr && AstWalk.Children(node).All(CallsNothing);
+    private static bool CallsNothing(BoundNode root)
+    {
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+            if (node is BoundCall)
+                return false;
+        return true;
+    }
 
     private static void CollectParameterReads(
-        ModuleAnalysis analysis, AstNode node, string first, string second, List<IdentifierExpr> reads)
+        BoundNode root, string first, string second, List<BoundParameterReference> reads)
     {
-        if (node is IdentifierExpr id
-            && analysis.Facts.SymbolOf(id) is Symbol.Parameter { Name: var name }
-            && (string.Equals(name, first, StringComparison.Ordinal) || string.Equals(name, second, StringComparison.Ordinal)))
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
         {
-            reads.Add(id);
+            if (node is BoundParameterReference read && !read.Synthesized
+                && (string.Equals(read.Name, first, StringComparison.Ordinal)
+                    || string.Equals(read.Name, second, StringComparison.Ordinal)))
+            {
+                reads.Add(read);
+            }
         }
-        foreach (var child in AstWalk.Children(node))
-            CollectParameterReads(analysis, child, first, second, reads);
     }
 
     // ---- Rejection-kind substitution ------------------------------------------
 
     private static void AddRejectionSwaps(
-        Context ctx, AstNode error, IReadOnlyDictionary<string, string> scope, string targetFqn)
+        Context ctx, BoundExpr error, BoundScope? scope, string targetFqn)
     {
         var reference = ResolveVariantReference(ctx, error, scope);
         if (reference is not { } r) return;
@@ -911,11 +1431,10 @@ internal static class MutationVariantGenerator
             if (!r.DeclaredNames.Contains(candidate.Name)) continue;
             if (!PayloadSignaturesMatch(r.Payload, candidate.Fields, r.Shape)) continue;
 
-            var replacement = RenameVariant(error, candidate.Name);
-            if (replacement is null) continue;
+            if (RenameVariant(error, candidate.Name) is not { } renamed) continue;
             var name = candidate.Name;
-            Emit(ctx, error, replacement, MutationOp.RejectionKindSwap, targetFqn,
-                TrulicExpressionFormatter.Format(error), TrulicExpressionFormatter.Format(replacement),
+            Emit(ctx, error, renamed.Intended, MutationOp.RejectionKindSwap, targetFqn,
+                AstShape.Format(error), renamed.ReplacementText,
                 edit: source => source.Rename(error, name));
         }
     }
@@ -948,7 +1467,7 @@ internal static class MutationVariantGenerator
     }
 
     private static VariantReference? ResolveVariantReference(
-        Context ctx, AstNode node, IReadOnlyDictionary<string, string> scope)
+        Context ctx, BoundExpr node, BoundScope? scope)
     {
         string? head;
         string? ownerName;
@@ -957,36 +1476,40 @@ internal static class MutationVariantGenerator
 
         switch (node)
         {
-            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
-                head = q.Parts[0];
-                ownerName = WrittenOwners.PatternUnionOwner(q, ctx.Analysis);
-                variantName = q.Parts[q.Parts.Count - 1];
+            case BoundPath { Parts.Length: >= 2 } path:
+                head = path.Parts[0];
+                ownerName = WrittenOwners.PatternUnionOwner(path.Syntax, ctx.Analysis);
+                variantName = path.Parts[path.Parts.Length - 1];
                 shape = ReferenceShape.ValueOnly;
                 break;
-            case IdentifierExpr id when !HirReader.IsWildcard(id):
+            case BoundFieldReference { WrittenWithSelf: true }:
+                return null;
+            case BoundReference id when !string.Equals(id.Name, "_", StringComparison.Ordinal):
                 head = id.Name;
                 ownerName = null;
                 variantName = id.Name;
                 shape = ReferenceShape.ValueOnly;
                 break;
-            case CallExpr { Target: IdentifierExpr id }:
-                head = id.Name;
+            case BoundCall call when call.WrittenCallPath is { Count: >= 2 } parts:
+                head = parts[0];
+                ownerName = WrittenOwners.PatternUnionOwner(call.Syntax, ctx.Analysis);
+                variantName = parts[parts.Count - 1];
+                shape = ReferenceShape.Positional;
+                break;
+            case BoundCall call when call.DottedTarget is null
+                                     && HirBinder.Unwrap(call.Callee) is BoundReference calleeRef
+                                     && calleeRef is not BoundFieldReference { WrittenWithSelf: true }:
+                head = calleeRef.Name;
                 ownerName = null;
-                variantName = id.Name;
+                variantName = calleeRef.Name;
                 shape = ReferenceShape.Positional;
                 break;
-            case CallExpr { Target: QualifiedIdentifierExpr qt } call when qt.Parts.Count >= 2:
-                head = qt.Parts[0];
-                ownerName = WrittenOwners.PatternUnionOwner(call, ctx.Analysis);
-                variantName = qt.Parts[qt.Parts.Count - 1];
-                shape = ReferenceShape.Positional;
-                break;
-            case ConstructExpr ctor:
+            case BoundRecord ctor:
             {
-                var parts = ctor.Type.Name.Split('.');
+                var parts = ctor.Written.Head.Split('.');
                 if (parts.Length < 2) return null; // a bare construction names a shape, not a variant
                 head = parts[0];
-                ownerName = WrittenOwners.PatternUnionOwner(ctor, ctx.Analysis);
+                ownerName = WrittenOwners.PatternUnionOwner(ctor.Syntax, ctx.Analysis);
                 variantName = parts[parts.Length - 1];
                 shape = ReferenceShape.Named;
                 break;
@@ -995,9 +1518,9 @@ internal static class MutationVariantGenerator
                 return null;
         }
 
-        if (WrittenOwners.PatternOwnerPrefix(node, ctx.Analysis) is not null) return null;
+        if (WrittenOwners.PatternOwnerPrefix(node.Syntax, ctx.Analysis) is not null) return null;
 
-        if (scope.ContainsKey(head)) return null;
+        if (scope is not null && MemberCallAnalyzer.HasInScope(scope, head)) return null;
         if (ctx.BoundNames.Contains(head)) return null;
         if (ownerName is null && ctx.VisibleFunctionNames.Contains(variantName)) return null;
 
@@ -1023,8 +1546,8 @@ internal static class MutationVariantGenerator
         return new VariantReference(domain, variantName, payload, shape, declared);
     }
 
-    private static bool DefinesAliasRejection(AstNode declaration, AstNode rejectsExpr) =>
-        declaration is TypeAliasDecl && RejectionForms.Resolve(rejectsExpr) is { Owner: null };
+    private static bool DefinesAliasRejection(BoundDecl declaration, BoundExpr rejectsExpr) =>
+        declaration is BoundTypeAliasDecl && RejectionForms.Resolve(rejectsExpr.Syntax) is { Owner: null };
 
     private static VariantDomain? SingleDomainNamed(Context ctx, string ownerName)
     {
@@ -1057,33 +1580,48 @@ internal static class MutationVariantGenerator
         foreach (var m in ctx.AllModules)
         {
             if (!string.Equals(m.Name, domain.DeclaringModule, StringComparison.Ordinal)) continue;
-            foreach (var decl in m.Declarations)
+            var bound = ctx.BoundModuleOf(m);
+            foreach (var decl in bound.Declarations)
             {
-                var variants = decl switch
+                if (domain.IsAliasRejection)
                 {
-                    UnionDecl u when string.Equals(u.Name, domain.Name, StringComparison.Ordinal)
-                        => u.Variants,
-                    EnumDecl en when string.Equals(en.Name, domain.Name, StringComparison.Ordinal)
-                        => en.Variants,
-                    ErrorDecl e when string.Equals(e.Name, domain.Name, StringComparison.Ordinal)
-                        => e.Variants,
-                    _ => null,
-                };
-                var checks = decl switch
+                    ImmutableArray<BoundCheck> checks = decl switch
+                    {
+                        BoundTypeAliasDecl alias when string.Equals(alias.Name, domain.Name, StringComparison.Ordinal) => alias.Checks,
+                        BoundRecordDecl record when record.Checks.Length > 0 && string.Equals(record.Name, domain.Name, StringComparison.Ordinal) => record.Checks,
+                        _ => default,
+                    };
+                    if (!checks.IsDefault)
+                    {
+                        var inlineNames = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var check in checks)
+                            if (check.RejectionForm is { Owner: null } form)
+                                inlineNames.Add(form.Variant);
+                        return inlineNames;
+                    }
+                }
+
+                switch (decl)
                 {
-                    TypeAliasDecl alias => (alias.Name, alias.Checks),
-                    _ => AliasRejectionKinds.CheckedRecordOf(decl) is { } record ? (record.Name, record.Checks) : default,
-                };
-                if (domain.IsAliasRejection && checks.Checks is not null
-                    && string.Equals(checks.Name, domain.Name, StringComparison.Ordinal))
-                    return [.. checks.Checks
-                        .Select(c => RejectionForms.Resolve(c.RejectsExpr))
-                        .Where(f => f is { Owner: null })
-                        .Select(f => f!.Value.Variant)];
-                if (variants is null) continue;
-                var names = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var v in variants) names.Add(v.Name);
-                return names;
+                    case BoundUnionDecl u when string.Equals(u.Name, domain.Name, StringComparison.Ordinal):
+                    {
+                        var names = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var v in u.Variants) names.Add(v.Name);
+                        return names;
+                    }
+                    case BoundEnumDecl en when string.Equals(en.Name, domain.Name, StringComparison.Ordinal):
+                    {
+                        var names = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var member in en.Members) names.Add(member.Name);
+                        return names;
+                    }
+                    case BoundErrorDecl e when string.Equals(e.Name, domain.Name, StringComparison.Ordinal):
+                    {
+                        var names = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var v in e.Variants) names.Add(v.Name);
+                        return names;
+                    }
+                }
             }
             return null;
         }
@@ -1122,31 +1660,67 @@ internal static class MutationVariantGenerator
         }
     }
 
-    private static AstNode? RenameVariant(AstNode node, string newName)
+    private readonly record struct RenamedVariant(BoundExpr Intended, string ReplacementText);
+
+    private static RenamedVariant? RenameVariant(BoundExpr node, string newName)
     {
         switch (node)
         {
-            case QualifiedIdentifierExpr q:
+            case BoundPath { Parts.Length: >= 2 } path:
             {
-                var parts = new List<string>(q.Parts);
-                parts[parts.Count - 1] = newName;
-                return q with { Parts = parts };
+                var intended = new BoundPath(
+                    Synthesis.NoSyntax, null, [.. path.Parts.Take(path.Parts.Length - 1), newName], null, null)
+                {
+                    Synthesized = true,
+                };
+                return new RenamedVariant(intended, AstShape.Format(intended));
             }
-            case IdentifierExpr id:
-                return id with { Name = newName };
-            case CallExpr { Target: IdentifierExpr id } call:
-                return call with { Target = id with { Name = newName } };
-            case CallExpr { Target: QualifiedIdentifierExpr qt } call:
+            case BoundReference when node is not BoundFieldReference { WrittenWithSelf: true }:
             {
-                var parts = new List<string>(qt.Parts);
-                parts[parts.Count - 1] = newName;
-                return call with { Target = qt with { Parts = parts } };
+                var intended = new BoundUnresolvedReference(Synthesis.NoSyntax, null, newName) { Synthesized = true };
+                return new RenamedVariant(intended, newName);
             }
-            case ConstructExpr ctor:
+            case BoundCall call when call.WrittenCallPath is { Count: >= 2 } parts:
             {
-                var parts = ctor.Type.Name.Split('.');
+                var callee = new BoundPath(
+                    Synthesis.NoSyntax, null, [.. parts.Take(parts.Count - 1), newName], null, null)
+                {
+                    Synthesized = true,
+                };
+                var intended = call with { Syntax = Synthesis.NoSyntax, Synthesized = true, Callee = callee };
+                return new RenamedVariant(intended, AstShape.Format(intended));
+            }
+            case BoundCall call when call.DottedTarget is null
+                                     && HirBinder.Unwrap(call.Callee) is BoundReference calleeRef
+                                     && calleeRef is not BoundFieldReference { WrittenWithSelf: true }:
+            {
+                var callee = new BoundUnresolvedReference(Synthesis.NoSyntax, null, newName) { Synthesized = true };
+                var intended = call with { Syntax = Synthesis.NoSyntax, Synthesized = true, Callee = callee };
+                return new RenamedVariant(intended, AstShape.Format(intended));
+            }
+            case BoundRecord ctor:
+            {
+                var originalTypeName = ctor.Written.Synthesized
+                    ? ctor.Written.Type?.Name ?? TypeName.Simple("")
+                    : TypeName.Of(ctor.Written.Written);
+                var parts = originalTypeName.Head.Split('.');
+                if (parts.Length < 2) return null;
                 parts[parts.Length - 1] = newName;
-                return ctor with { Type = ctor.Type with { Name = string.Join(".", parts) } };
+                var renamedTypeName = new TypeName(string.Join(".", parts), originalTypeName.Arguments);
+                var renamedBoundType = BoundType.Named(
+                    renamedTypeName, new BoundTypeIdentity.BuiltIn(renamedTypeName.Head), [], Synthesis.NoSyntax.Location);
+                var intended = ctor with
+                {
+                    Syntax = Synthesis.NoSyntax,
+                    Synthesized = true,
+                    Written = new BoundTypeRef(Synthesis.NoSyntax, renamedBoundType) { Synthesized = true },
+                };
+                var originalText = AstShape.Format(ctor);
+                var originalPrefix = originalTypeName.Format();
+                var replacementText = originalPrefix.Length > 0 && originalText.StartsWith(originalPrefix, StringComparison.Ordinal)
+                    ? renamedTypeName.Format() + originalText.Substring(originalPrefix.Length)
+                    : AstShape.Format(intended);
+                return new RenamedVariant(intended, replacementText);
             }
             default:
                 return null;
@@ -1155,27 +1729,27 @@ internal static class MutationVariantGenerator
 
     // ---- Arrow edits (#744) ---------------------------------------------------
 
-    private static void AddArrowEdits(Context ctx, AstNode declaration)
+    private static void AddArrowEdits(Context ctx, BoundDecl declaration)
     {
         var (name, transitions, stateUnion) = declaration switch
         {
-            UnionDecl { Transitions: { } t } union => (union.Name, t, union.Name),
-            ShapeDecl { Transitions: { } t } shape => (shape.Name, t, FieldTypeName(shape.Fields, t.TargetField)),
-            EntityDecl { Transitions: { } t } entity => (entity.Name, t, FieldTypeName(entity.Fields, t.TargetField)),
+            BoundUnionDecl { Transitions: { } t } union => (union.Name, t, union.Name),
+            BoundRecordDecl { Transitions: { } t } record => (record.Name, t, FieldTypeName(record.Fields, t.TargetField)),
             _ => (null, null, null),
         };
         if (name is null || transitions is null) return;
-        var targetFqn = $"{ctx.Module.Name}.{name}";
+        var targetFqn = $"{ctx.ModuleName}.{name}";
         var domain = stateUnion is null ? null : SingleDomainNamed(ctx, stateUnion);
 
         var cases = TransitionTargets.EnteredCasesOf(ctx.Analysis);
-        var chained = new HashSet<TransitionEntry>();
+        var chained = new HashSet<BoundTransitionEntry>();
         foreach (var entry in transitions.Entries)
-            if (TransitionChains.IsGuarded(entry) || entry.OtherwiseRejects is not null)
+            if (entry.Arrows.Any(arrow => arrow.Guard is not null) || entry.OtherwiseRejects is not null)
                 chained.Add(entry);
         foreach (var group in transitions.Handles)
             foreach (var fact in group.Facts)
-                if (TransitionFacts.ArrowsOf(group, fact.Name).Any(pair => pair.Arrow.Guard is not null))
+                if (group.Facts.Where(f => string.Equals(f.Name, fact.Name, StringComparison.Ordinal))
+                    .Any(f => f.Arrows.Any(arrow => arrow.Guard is not null)))
                     chained.Add(fact);
 
         // A fact's arrows (#744) are edited as a transition's are.
@@ -1183,35 +1757,37 @@ internal static class MutationVariantGenerator
         {
             // An inherited arrow (#744, Q5) is edited in its union's block.
             if (entry.Arrows.Any(arrow => arrow.Inherited)) continue;
-            for (var i = 0; i < entry.Arrows.Count; i++)
+            for (var i = 0; i < entry.Arrows.Length; i++)
             {
                 var arrow = entry.Arrows[i];
-                if (domain is not null && arrow.TargetVariant is { } target
-                    && (chained.Contains(entry) || !TransitionChains.IsPlain(arrow, cases: cases)))
-                    AddArrowTargetSwap(ctx, domain, arrow, target, targetFqn);
+                if (domain is not null && arrow.Target is { } target
+                    && (chained.Contains(entry) || !arrow.IsPlain(cases)))
+                    AddArrowTargetSwap(ctx, domain, arrow, HirBinder.Unwrap(target), targetFqn);
 
                 if (arrow.Guard is { } guard)
                 {
-                    var written = TrulicExpressionFormatter.Format(guard);
-                    Emit(ctx, arrow, arrow with { Guard = null }, MutationOp.ArrowGuardEdit, targetFqn,
-                        ArrowText(arrow), ArrowText(arrow with { Guard = null }),
-                        guard.Location, guard.End, edit: source => source.RemoveGuard(arrow));
-                    var negated = new UnaryExpr("!", guard, guard.Location);
-                    Emit(ctx, guard, negated, MutationOp.ArrowGuardEdit, targetFqn,
-                        $"when {written}", $"when {TrulicExpressionFormatter.Format(negated)}",
-                        edit: source => source.Negate(guard));
+                    var unwrappedGuard = HirBinder.Unwrap(guard);
+                    var written = AstShape.Format(unwrappedGuard);
+                    var withoutGuard = arrow with { Syntax = Synthesis.NoSyntax, Synthesized = true, Guard = null };
+                    Emit(ctx, arrow, withoutGuard, MutationOp.ArrowGuardEdit, targetFqn,
+                        ArrowText(arrow), ArrowText(withoutGuard),
+                        unwrappedGuard.Location, unwrappedGuard.End, edit: source => source.RemoveGuard(arrow));
+                    var negated = new BoundUnary(Synthesis.NoSyntax, null, "!", unwrappedGuard) { Synthesized = true };
+                    Emit(ctx, unwrappedGuard, negated, MutationOp.ArrowGuardEdit, targetFqn,
+                        $"when {written}", $"when {AstShape.Format(negated)}",
+                        edit: source => source.Negate(unwrappedGuard));
                 }
 
-                for (var j = i + 1; j < entry.Arrows.Count; j++)
+                for (var j = i + 1; j < entry.Arrows.Length; j++)
                 {
-                    if (!ShareASource(entry.Arrows[j], arrow))
-                        continue;
-                    if (TransitionChains.IsPlain(arrow, cases: cases) && TransitionChains.IsPlain(entry.Arrows[j], cases: cases))
-                        break;
-                    var arrows = new List<TransitionArrow>(entry.Arrows);
-                    (arrows[i], arrows[j]) = (arrows[j], arrows[i]);
                     var later = entry.Arrows[j];
-                    Emit(ctx, entry, entry with { Arrows = arrows }, MutationOp.ArrowReorder, targetFqn,
+                    if (!ShareASource(later, arrow))
+                        continue;
+                    if (arrow.IsPlain(cases) && later.IsPlain(cases))
+                        break;
+                    var swappedArrows = entry.Arrows.SetItem(i, later).SetItem(j, arrow);
+                    Emit(ctx, entry, entry with { Syntax = Synthesis.NoSyntax, Synthesized = true, Arrows = swappedArrows },
+                        MutationOp.ArrowReorder, targetFqn,
                         $"{ArrowText(arrow)}; {ArrowText(later)}",
                         $"{ArrowText(later)}; {ArrowText(arrow)}",
                         arrow.Location, later.End, edit: source => source.Swap(arrow, later));
@@ -1221,28 +1797,29 @@ internal static class MutationVariantGenerator
         }
     }
 
-    private static bool ShareASource(TransitionArrow a, TransitionArrow b) =>
+    private static bool ShareASource(BoundTransitionArrow a, BoundTransitionArrow b) =>
         a.FromAny || b.FromAny
             ? !a.FromInit && !b.FromInit
-            : TransitionChains.SourcesOf(a).Intersect(TransitionChains.SourcesOf(b)).Any();
+            : a.ChainSources.Intersect(b.ChainSources).Any();
 
-    private static string? FieldTypeName(IReadOnlyList<FieldDecl> fields, string? field)
+    private static string? FieldTypeName(ImmutableArray<BoundField> fields, string? field)
     {
         if (field is null) return null;
         foreach (var f in fields)
             if (string.Equals(f.Name, field, StringComparison.Ordinal))
-                return f.Type.TypeArgs.Count == 0 ? f.Type.Name : null;
+                return f.Type.Arity == 0 ? f.Type.Head : null;
         return null;
     }
 
     private static void AddArrowTargetSwap(
-        Context ctx, VariantDomain domain, TransitionArrow arrow, AstNode target, string targetFqn)
+        Context ctx, VariantDomain domain, BoundTransitionArrow arrow, BoundExpr target, string targetFqn)
     {
         var variantName = target switch
         {
-            IdentifierExpr id when !HirReader.IsWildcard(id) => id.Name,
-            QualifiedIdentifierExpr q when q.Parts.Count == 2
-                && string.Equals(q.Parts[0], domain.Name, StringComparison.Ordinal) => q.Parts[1],
+            BoundFieldReference { WrittenWithSelf: true } => null,
+            BoundReference id when !string.Equals(id.Name, "_", StringComparison.Ordinal) => id.Name,
+            BoundPath { Parts.Length: 2 } path
+                when string.Equals(path.Parts[0], domain.Name, StringComparison.Ordinal) => path.Parts[1],
             _ => null,
         };
         if (variantName is null || domain.PayloadOf(variantName) is not { Count: 0 }) return;
@@ -1256,44 +1833,45 @@ internal static class MutationVariantGenerator
         var index = order.IndexOf(variantName);
         if (index < 0 || order.Count < 2) return;
         var next = order[(index + 1) % order.Count];
-        var replacement = RenameVariant(target, next);
-        if (replacement is null) return;
-        Emit(ctx, target, replacement, MutationOp.ArrowTargetSwap, targetFqn,
-            ArrowText(arrow), ArrowText(arrow with { TargetVariant = replacement }),
+        if (RenameVariant(target, next) is not { } renamed) return;
+        Emit(ctx, target, renamed.Intended, MutationOp.ArrowTargetSwap, targetFqn,
+            ArrowText(arrow), ArrowText(arrow with { Target = renamed.Intended }),
             edit: source => source.Rename(target, next));
     }
 
-    private static string ArrowText(TransitionArrow arrow)
+    private static string ArrowText(BoundTransitionArrow arrow)
     {
-        var sources = string.Join(", ", TransitionChains.SourcesOf(arrow));
-        var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t)
-            : arrow.WithUpdates.Count > 0
-                ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
-                    $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"
+        var sources = arrow.Synthesized
+            ? (arrow.FromInit ? "init" : arrow.FromAny ? "_" : string.Join(", ", arrow.Sources))
+            : string.Join(", ", arrow.ChainSources);
+        var target = arrow.Target is { } t ? AstShape.Format(HirBinder.Unwrap(t))
+            : arrow.Updates.Length > 0
+                ? "with { " + string.Join(", ", arrow.Updates.Select(update =>
+                    $"{string.Join(".", update.Path)}: {AstShape.Format(HirBinder.Unwrap(update.Value))}")) + " }"
                 : "unchanged";
         return arrow.Guard is { } guard
-            ? $"{sources} => {target} when {TrulicExpressionFormatter.Format(guard)}"
+            ? $"{sources} => {target} when {AstShape.Format(HirBinder.Unwrap(guard))}"
             : $"{sources} => {target}";
     }
 
     // ---- Emission -------------------------------------------------------------
 
     private static void Emit(
-        Context ctx, AstNode target, AstNode intended, MutationOp op, string targetFqn,
-        string original, string replacementText, Func<MutationSource, IReadOnlyList<Syntax.Tree.TextChange>?> edit,
+        Context ctx, BoundNode target, BoundNode intended, MutationOp op, string targetFqn,
+        string original, string replacementText, Func<MutationSource, IReadOnlyList<TextChange>?> edit,
         string? removedOperand = null, string? removedConnective = null) =>
         Emit(ctx, target, intended, op, targetFqn, original, replacementText, target.Location, target.End, edit,
             removedOperand, removedConnective);
 
     /// <summary>Adds the variant that <paramref name="edit"/> writes as an edit of the module's text, in the part of
     /// the declaration that holds <paramref name="target"/>; its new parse must read <paramref name="intended"/> in
-    /// the place of <paramref name="target"/> (<see cref="MutationTextEdit.Intended"/>). A site whose edit is null, because the parser made it up
-    /// and it has no text of its own, gets no variant. Without the text, the variant names the mutation and has no
-    /// module (<see cref="MutationVariant.Unwritten"/>).</summary>
+    /// the place of <paramref name="target"/> (<see cref="MutationTextEdit.Intended"/>). A site whose edit is null,
+    /// because the parser made it up and it has no text of its own, gets no variant. Without the text, the variant
+    /// names the mutation and has no module (<see cref="MutationVariant.Unwritten"/>).</summary>
     private static void Emit(
-        Context ctx, AstNode target, AstNode intended, MutationOp op, string targetFqn,
+        Context ctx, BoundNode target, BoundNode intended, MutationOp op, string targetFqn,
         string original, string replacementText, SourceLocation location, SourceLocation? end,
-        Func<MutationSource, IReadOnlyList<Syntax.Tree.TextChange>?> edit,
+        Func<MutationSource, IReadOnlyList<TextChange>?> edit,
         string? removedOperand = null, string? removedConnective = null)
     {
         if (ctx.Source is not { } source)
@@ -1305,14 +1883,14 @@ internal static class MutationVariantGenerator
         if (edit(source) is not { } changes || PartOf(ctx, source, target, changes) is not { } part)
             return;
         ctx.Results.Add(MutationVariant.Edited(
-            new MutationTextEdit(source, ctx.WrittenModule!, ctx.WrittenDeclaration!, part, changes, [(target, intended)]),
+            new MutationTextEdit(source, ctx.WrittenModule, ctx.WrittenDeclaration, part, changes, [(target, intended)]),
             targetFqn, op, location, end, original, replacementText, ctx.SubjectKind, removedOperand, removedConnective));
     }
 
     /// <summary>The part of the declaration in hand that <paramref name="changes"/> edit: the part of the code root,
     /// or else, in a transition, the written node <paramref name="target"/> when its text holds every change.</summary>
     private static MutationEditedPart? PartOf(
-        Context ctx, MutationSource source, AstNode target, IReadOnlyList<Syntax.Tree.TextChange> changes)
+        Context ctx, MutationSource source, BoundNode target, IReadOnlyList<TextChange> changes)
     {
         if (ctx.Part is { } part)
             return part;
@@ -1332,17 +1910,27 @@ internal static class MutationVariantGenerator
         _ => MutationSubjectKind.Unknown,
     };
 
+    private static MutationSubjectKind SubjectKindOf(BoundDecl declaration) => declaration switch
+    {
+        BoundFunctionDecl => MutationSubjectKind.Function,
+        BoundTypeAliasDecl => MutationSubjectKind.TypeAlias,
+        BoundShapeDecl => MutationSubjectKind.Shape,
+        BoundEntityDecl => MutationSubjectKind.Entity,
+        BoundUnionDecl => MutationSubjectKind.Union,
+        _ => MutationSubjectKind.Unknown,
+    };
+
     private static HashSet<string> VisibleFunctionNames(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        BoundModule module, IReadOnlyList<ModuleDecl> allModules)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var decl in module.Declarations)
-            if (decl is FunctionDecl fn) names.Add(fn.Name);
+            if (decl is BoundFunctionDecl fn) names.Add(fn.Name);
         foreach (var import in module.Imports)
         {
             foreach (var m in allModules)
             {
-                if (!string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal)) continue;
+                if (!string.Equals(m.Name, import.Module, StringComparison.Ordinal)) continue;
                 foreach (var decl in m.Declarations)
                     if (decl is FunctionDecl fn) names.Add(fn.Name);
                 break;
@@ -1355,55 +1943,51 @@ internal static class MutationVariantGenerator
     {
         public MutationSubjectKind SubjectKind { get; set; }
 
-        public HashSet<AstNode> Claimed { get; set; } = new(ByReference.Instance);
+        public HashSet<BoundNode> Claimed { get; set; } = new(SameSyntax.Instance);
 
         /// <summary>The parameters and locals of the declaration in hand (<see cref="LocalNamesOf"/>).</summary>
         public HashSet<string> LocalNames { get; set; } = new(StringComparer.Ordinal);
 
-        /// <summary>The module as the caller passed it, which each variant edits: the clauses a decorating block adds
-        /// to a transition are edited where they are written, and the analysis of the variant folds them in.</summary>
-        public ModuleDecl? WrittenModule { get; init; }
-
-        /// <summary>The declaration of <see cref="WrittenModule"/> that <see cref="Declaration"/> folds.</summary>
-        public AstNode? WrittenDeclaration { get; set; }
-
         /// <summary>The text of the module, when the caller gave it.</summary>
-        public MutationSource? Source { get; init; }
+        public MutationSource? Source { get; }
 
-        public AstNode? Declaration { get; set; }
+        public BoundDecl? Declaration { get; set; }
+
+        public ModuleDecl WrittenModule => BoundModule.Syntax;
+
+        public AstNode WrittenDeclaration => Declaration!.Syntax;
+
+        public string ModuleName => BoundModule.Name;
 
         /// <summary>The part of <see cref="Declaration"/> that holds the code root of the sites in hand, or null
         /// when a text edit does not change it yet.</summary>
         public MutationEditedPart? Part { get; set; }
 
         public Context(
-            ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis,
-            VariantDomainIndex domains, ISet<string> boundNames, HashSet<string> visibleFunctionNames)
+            BoundModule boundModule, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis,
+            VariantDomainIndex domains, ISet<string> boundNames, HashSet<string> visibleFunctionNames,
+            MutationSource? source)
         {
-            Module = module;
+            BoundModule = boundModule;
             AllModules = allModules;
             Analysis = analysis;
             Domains = domains;
             BoundNames = boundNames;
             VisibleFunctionNames = visibleFunctionNames;
+            Source = source;
             foreach (var domain in domains.Domains)
                 foreach (var variant in domain.EffectiveVariants)
                     VariantNames.Add(variant.Name);
         }
 
-        public ModuleDecl Module { get; }
+        public BoundModule BoundModule { get; }
         public IReadOnlyList<ModuleDecl> AllModules { get; }
         public ModuleAnalysis Analysis { get; }
 
-        private readonly Dictionary<ModuleDecl, ModuleAnalysis> _imported = new(ByReference.Instance);
-
-        public ModuleAnalysis AnalysisOf(ModuleDecl module)
-        {
-            if (ReferenceEquals(module, Module)) return Analysis;
-            if (!_imported.TryGetValue(module, out var analysis))
-                _imported[module] = analysis = ModuleAnalysis.Build(module, AllModules);
-            return analysis;
-        }
+        public BoundModule BoundModuleOf(ModuleDecl module) =>
+            ReferenceEquals(module, BoundModule.Syntax) || ReferenceEquals(module, Analysis.Module)
+                ? BoundModule
+                : BoundModule.Declaring(module);
 
         public VariantDomainIndex Domains { get; }
         public ISet<string> BoundNames { get; }

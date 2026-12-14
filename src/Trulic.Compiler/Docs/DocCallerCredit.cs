@@ -5,10 +5,10 @@ public sealed record DocCallerCredit(string Summary, IReadOnlyList<string> Quote
     public Trulic.Compiler.Analysis.FunctionObligations? Obligations { get; init; }
 
     internal static Dictionary<string, Trulic.Compiler.Analysis.FunctionObligations> ObligationsOf(
-        Trulic.Compiler.Ast.ModuleDecl module, Trulic.Compiler.Analysis.ModuleAnalysis analysis,
+        Trulic.Compiler.Hir.BoundModule module,
         IReadOnlyDictionary<string, DocCallerCredit>? credit)
     {
-        var obligations = Trulic.Compiler.Analysis.ContractValidator.ObligationsOf(module, analysis)
+        var obligations = Trulic.Compiler.Analysis.ContractValidator.ObligationsOf(module)
             .ToDictionary(o => o.Function, StringComparer.Ordinal);
         foreach (var function in obligations.Keys.ToList())
             if (credit is not null && credit.TryGetValue($"{module.Name}.{function}", out var measured)

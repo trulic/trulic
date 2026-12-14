@@ -131,7 +131,9 @@ internal sealed class EquivalenceChecker(
                 EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
                     "Z3's input holds a value the interpreter cannot build") with { Witness = assessment.Witness },
                 pair, SamplingPremise.Disproof, cancellationToken);
-        var edited = SmtEquivalenceProver.EditedCheck(pair.Original, pair.Candidate)?.Index;
+        var edited = SmtEquivalenceProver.EditedCheck(
+            pair.OriginalHir.BindFunction(pair.Original),
+            pair.CandidateHir.BindFunction(pair.Candidate))?.Index;
         if (edited is { } index)
         {
             var predicate = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
@@ -323,18 +325,32 @@ internal sealed class EquivalenceChecker(
         var candidate = candidateScope.Single(module => module.Name == variant.Module.Name);
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
         {
-            var leftAlias = CheckOwners.Of(original)
+            var leftHir = EngineModules.Bind(original, originalScope);
+            var rightHir = EngineModules.Bind(candidate, candidateScope);
+            var leftAlias = BoundCheckOwner.Of(leftHir)
                 .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
-            var rightAlias = CheckOwners.Of(candidate)
+            var rightAlias = BoundCheckOwner.Of(rightHir)
                 .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
             if (leftAlias is null || rightAlias is null) return (null, false);
-            FunctionDecl Project(CheckOwner owner) => EncodedOwner.Of(owner) with
+            static FunctionDecl Project(BoundCheckOwner owner)
             {
-                Name = AliasProjectionName,
-                ReturnType = owner.Inputs[0].Type,
-                Body = new Block([], new IdentifierExpr(owner.Inputs[0].Name, owner.Location), owner.Location),
-                VerifyBlocks = Array.Empty<VerifyBlock>(),
-            };
+                var bound = owner.AsBoundFunction();
+                return new FunctionDecl(
+                    FunctionKind.Pure,
+                    AliasProjectionName,
+                    bound.Parameters.Select(parameter =>
+                        new ParamDecl(parameter.Name, parameter.Type.Written, [], parameter.Location)).ToArray(),
+                    bound.Parameters[0].Type.Written,
+                    Rejects: null,
+                    Capabilities: [],
+                    Checks: bound.Checks.Select(check => check.Written).ToArray(),
+                    VerifyBlocks: Array.Empty<VerifyBlock>(),
+                    Body: new Block([], new IdentifierExpr(bound.Parameters[0].Name, bound.Location), bound.Location),
+                    Doc: null,
+                    Fulfills: [],
+                    Location: bound.Location)
+                { Visibility = bound.Visibility };
+            }
             var leftProjection = Project(leftAlias);
             var rightProjection = Project(rightAlias);
             original = original with { Declarations = original.Declarations.Concat(new AstNode[] { leftProjection }).ToArray() };

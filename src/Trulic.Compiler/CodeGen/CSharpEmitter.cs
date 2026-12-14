@@ -204,9 +204,7 @@ public static class CSharpEmitter
             memberNames: prepared.MemberNames);
         session.Expressions.SetVariantOwnerCSharpNames(
             session.Expressions.BuildVariantOwnerCSharpNames(Analysis.VariantDomains.BuildIndex(module, allModules, lookupForNamespaces)));
-        session.Expressions.SetCalleeScope(
-            ModuleVisibility.VisibleDeclarations(module, allModules, lookupForNamespaces),
-            module, allModules, lookupForNamespaces);
+        session.Expressions.SetCalleeScope(prepared.Hir, allModules, lookupForNamespaces);
 
         var ns = EmitNamespaceResolver.Resolve(prepared.Hir, config);
         var emitContext = sharedEmitContext ?? EmitContext.Build(allModules);
@@ -262,9 +260,7 @@ public static class CSharpEmitter
         var variantModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         session.Expressions.SetVariantOwnerCSharpNames(
             session.Expressions.BuildVariantOwnerCSharpNames(Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces)));
-        session.Expressions.SetCalleeScope(
-            ModuleVisibility.VisibleDeclarations(module, allModules, lookupForNamespaces),
-            module, allModules, lookupForNamespaces);
+        session.Expressions.SetCalleeScope(prepared.Hir, allModules, lookupForNamespaces);
 
         var hir = prepared.Hir;
         var ns = EmitNamespaceResolver.Resolve(hir, config);

@@ -71,9 +71,16 @@ internal static class TransitionSurface
     }
 
     internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
-        string declName, IReadOnlyList<string> typeParams, TransitionsBlock block)
+        string declName, IReadOnlyList<string> typeParams, Hir.BoundTransitions block) =>
+        EmittedBlockMembers(declName, PlanOf(typeParams, block), block.Entries.Select(entry => entry.Name));
+
+    internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
+        string declName, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
+        EmittedBlockMembers(declName, PlanOf(typeParams, block), block.Entries.Select(entry => entry.Name));
+
+    private static Dictionary<string, string> EmittedBlockMembers(
+        string declName, BlockPlan plan, IEnumerable<string> entryNames)
     {
-        var plan = PlanOf(typeParams, block);
         var members = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             // A method named as its class is CS0542 (#1241).
@@ -95,11 +102,11 @@ internal static class TransitionSurface
         }
         if (plan.CommandReplay)
             members["Replay"] = "`Replay(commands)`";
-        foreach (var entry in block.Entries)
+        foreach (var entryName in entryNames)
         {
-            var question = TransitionOwnership.CanName(entry.Name);
+            var question = TransitionOwnership.CanName(entryName);
             if (!members.ContainsKey(question))
-                members[question] = $"`{question}`, the question of `{entry.Name}`";
+                members[question] = $"`{question}`, the question of `{entryName}`";
         }
         return members;
     }

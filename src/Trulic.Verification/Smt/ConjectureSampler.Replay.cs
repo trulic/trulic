@@ -33,6 +33,13 @@ public sealed partial class ConjectureSampler
         ForallBlock conjecture,
         FunctionDecl enclosingFunction,
         BoundModule hir,
+        IReadOnlyDictionary<string, object> assignment) =>
+        Replay(hir.BindForall(conjecture), hir.BindFunction(enclosingFunction), hir, assignment);
+
+    internal static ReplayResult Replay(
+        BoundForall conjecture,
+        BoundFunctionDecl enclosingFunction,
+        BoundModule hir,
         IReadOnlyDictionary<string, object> assignment)
     {
         if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)

@@ -3,10 +3,12 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
 
@@ -50,15 +52,16 @@ public static partial class DocSystemBuilder
         TrulicProjectConfig? config = null,
         DocRunFacts? run = null,
         ISet<string>? documented = null,
-        ISet<string>? linkable = null) =>
-        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run, documented, linkable);
+        ISet<string>? linkable = null,
+        IReadOnlyDictionary<ModuleDecl, SyntaxTree>? syntaxTrees = null) =>
+        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run, documented, linkable, syntaxTrees);
 
     internal static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         DocInferredTypes inferred,
         TrulicProjectConfig? config,
         DocRunFacts? run) =>
-        Build(modules, inferred, analysis: null, config, run, documented: null, linkable: null);
+        Build(modules, inferred, analysis: null, config, run, documented: null, linkable: null, syntaxTrees: null);
 
     private static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
@@ -67,12 +70,13 @@ public static partial class DocSystemBuilder
         TrulicProjectConfig? config,
         DocRunFacts? run,
         ISet<string>? documented,
-        ISet<string>? linkable)
+        ISet<string>? linkable,
+        IReadOnlyDictionary<ModuleDecl, SyntaxTree>? syntaxTrees)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
         var context = new Context(modules, inferred, DocOutcomeOwners.Complexities(analysed),
-            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts());
+            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts(), syntaxTrees);
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();
@@ -141,12 +145,15 @@ public static partial class DocSystemBuilder
     {
         private readonly IReadOnlyList<ModuleDecl> _modules;
         private readonly Dictionary<ModuleDecl, BoundModule> _hirOf;
+        private readonly IReadOnlyDictionary<ModuleDecl, SyntaxTree>? _syntaxTrees;
 
         public Context(
             IReadOnlyList<ModuleDecl> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
-            IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run)
+            IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run,
+            IReadOnlyDictionary<ModuleDecl, SyntaxTree>? syntaxTrees)
         {
             _modules = modules;
+            _syntaxTrees = syntaxTrees;
             _hirOf = new Dictionary<ModuleDecl, BoundModule>(ModuleIdentity.Instance);
             for (var i = 0; i < modules.Count; i++)
                 if (!_hirOf.ContainsKey(modules[i]))
@@ -189,6 +196,11 @@ public static partial class DocSystemBuilder
         /// modules when the build holds no such module.</summary>
         public BoundModule HirOfDeclaring(BoundTypeDeclaration declaration) => HirOf(declaration.Module);
 
+        /// <summary>The lossless syntax map for <paramref name="module"/>, or null when no syntax tree was supplied
+        /// for it.</summary>
+        public AstSyntaxMap? SyntaxMapOf(ModuleDecl module) =>
+            _syntaxTrees is not null && _syntaxTrees.TryGetValue(module, out var tree) ? tree.AstMap : null;
+
         private BoundModule HirOf(ModuleDecl module) =>
             _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBinder.Bind(module, _modules);
 
@@ -210,10 +222,67 @@ public static partial class DocSystemBuilder
 
     private sealed class ModuleScope(Context context, BoundModule hir)
     {
+        private AstSyntaxMap? _syntaxMap;
+        private bool _syntaxMapResolved;
+
         public Context Context { get; } = context;
         public BoundModule Hir { get; } = hir;
         public ModuleAnalysis Analysis => Hir.Analysis;
         public string Name => Hir.Name;
+
+        public AstSyntaxMap? SyntaxMap
+        {
+            get
+            {
+                if (!_syntaxMapResolved)
+                {
+                    _syntaxMap = Context.SyntaxMapOf(Hir.Syntax);
+                    _syntaxMapResolved = true;
+                }
+                return _syntaxMap;
+            }
+        }
+
+        public string FormatExpression(BoundNode node, ISet<AstNode>? redacted) =>
+            TryFormatSyntaxNode(node, FragmentKind.Expression, redacted)
+            ?? Formatter.FormatExpression(AstFragmentText.Expression(node.Syntax, redacted));
+
+        public string FormatPattern(BoundNode node, ISet<AstNode>? redacted) =>
+            TryFormatSyntaxNode(node, FragmentKind.Pattern, redacted)
+            ?? Formatter.FormatPattern(AstFragmentText.Pattern(node.Syntax, redacted));
+
+        public string FormatBlock(BoundNode node, ISet<AstNode>? redacted) =>
+            TryFormatSyntaxNode(node, FragmentKind.Block, redacted)
+            ?? Formatter.FormatBlock(AstFragmentText.Block((Block)node.Syntax, redacted));
+
+        public string FormatArmBody(BoundNode node, ISet<AstNode>? redacted) =>
+            TryFormatSyntaxNode(node, FragmentKind.ArmBody, redacted)
+            ?? Formatter.FormatArmBody(AstFragmentText.ArmBody(node.Syntax, redacted));
+
+        private string? TryFormatSyntaxNode(BoundNode node, FragmentKind kind, ISet<AstNode>? redacted)
+        {
+            if (SyntaxMap is not { } map || node.Synthesized)
+                return null;
+            var target = kind == FragmentKind.ArmBody
+                && node is BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }
+                && (map.NodeOf(node.Syntax) is null || map.IsDesugared(node.Syntax))
+                    ? expr.Syntax
+                    : node.Syntax;
+            if (map.NodeOf(target) is not { } syntax || map.IsDesugared(target))
+                return null;
+            HashSet<SyntaxNode>? redactedSyntax = null;
+            if (redacted is { Count: > 0 })
+            {
+                redactedSyntax = new HashSet<SyntaxNode>();
+                foreach (var item in redacted)
+                {
+                    if (map.NodeOf(item) is not { } itemSyntax || map.IsDesugared(item))
+                        return null;
+                    redactedSyntax.Add(itemSyntax);
+                }
+            }
+            return Formatter.FormatNode(syntax, kind, redacted: redactedSyntax);
+        }
 
         public Dictionary<BoundDecl, List<Diagnostic>> Diagnostics { get; } = new(SameSyntax.Instance);
 
@@ -268,7 +337,7 @@ public static partial class DocSystemBuilder
         }).ToList();
 
         var emitNamespace = EmitNamespaceResolver.Resolve(scope.Hir, context.Config);
-        var obligations = DocCallerCredit.ObligationsOf(module.Syntax, scope.Analysis, run.CallerCredit);
+        var obligations = DocCallerCredit.ObligationsOf(module, run.CallerCredit);
 
         var built = new DocModule(
             module.Name,

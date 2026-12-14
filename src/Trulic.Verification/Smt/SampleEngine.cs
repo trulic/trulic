@@ -22,6 +22,7 @@ internal sealed class SampleProgram
     private const int Kept = 16;
     private static readonly object Gate = new();
     private static readonly LinkedList<(ModuleDecl[] Modules, SampleProgram Program)> Recent = new();
+    private static readonly LinkedList<(ModuleDecl[] Modules, BoundFunctionDecl Extra, SampleProgram Program)> RecentExtra = new();
 
     private SampleProgram(CoreProgram program)
     {
@@ -64,6 +65,63 @@ internal sealed class SampleProgram
     /// <summary>The program a claim of <paramref name="hir"/> runs over: the modules its typed IR was built over, with
     /// <paramref name="function"/> in its module when no function of that name is there.</summary>
     public static SampleProgram For(BoundModule hir, FunctionDecl? function = null) => Of(ModulesFor(hir, function));
+
+    /// <summary>The program a claim of <paramref name="hir"/> runs over, lowering <paramref name="function"/> directly
+    /// as an extra function of <paramref name="hir"/> when it is synthesized or absent from its declarations.</summary>
+    public static SampleProgram For(BoundModule hir, BoundFunctionDecl function)
+    {
+        if (!function.Synthesized
+            && hir.DeclarationsOf<BoundFunctionDecl>().Any(each => string.Equals(each.Name, function.Name, StringComparison.Ordinal)))
+            return Of(ModulesFor(hir, (FunctionDecl?)null));
+        return OfExtra(hir, function);
+    }
+
+    private static SampleProgram OfExtra(BoundModule hir, BoundFunctionDecl function)
+    {
+        var syntaxKey = ModulesFor(hir, (FunctionDecl?)null).ToArray();
+        lock (Gate)
+        {
+            for (var node = RecentExtra.First; node is not null; node = node.Next)
+            {
+                if (!Same(node.Value.Modules, syntaxKey) || !ReferenceEquals(node.Value.Extra, function))
+                    continue;
+                RecentExtra.Remove(node);
+                RecentExtra.AddFirst(node);
+                return node.Value.Program;
+            }
+        }
+        var boundModules = BoundModulesFor(hir);
+        var built = new SampleProgram(CoreProgram.Build(boundModules, [(hir.Name, function)]));
+        lock (Gate)
+        {
+            RecentExtra.AddFirst((syntaxKey, function, built));
+            while (RecentExtra.Count > Kept)
+                RecentExtra.RemoveLast();
+        }
+        return built;
+    }
+
+    private static List<BoundModule> BoundModulesFor(BoundModule hir)
+    {
+        var syntaxModules = hir.Analysis.BuiltOver.Count > 0 ? hir.Analysis.BuiltOver : [hir.Syntax];
+        var result = new List<BoundModule>(syntaxModules.Count);
+        var hasSelf = false;
+        foreach (var module in syntaxModules)
+        {
+            if (string.Equals(module.Name, hir.Name, StringComparison.Ordinal))
+            {
+                result.Add(hir);
+                hasSelf = true;
+            }
+            else
+            {
+                result.Add(hir.Declaring(module));
+            }
+        }
+        if (!hasSelf)
+            result.Add(hir);
+        return result;
+    }
 
     internal static IReadOnlyList<ModuleDecl> ModulesFor(BoundModule hir, FunctionDecl? function = null)
     {
@@ -281,7 +339,7 @@ internal sealed class SampleCheckRejectedException : Exception
 
     public int Clause { get; }
 
-    public CheckClause Check => Function.Declared.Written.Checks[Clause];
+    public CheckClause Check => Function.Declared.Checks[Clause].Written;
 
     /// <summary>Evaluates the value the failed clause rejects with.</summary>
     public Func<object?> Rejection { get; }

@@ -165,7 +165,7 @@ internal sealed partial class CoreInterpreter
             }
 
             var result = InvokeBody(function, [.. arguments], capabilities);
-            var returnsResult = function.Declared.ReturnsResult;
+            var returnsResult = function.Declared.Synthesized ? function.Rejects : function.Declared.ReturnsResult;
             if (returnsResult)
             {
                 var outcome = ResultOf(result, row);
@@ -177,7 +177,9 @@ internal sealed partial class CoreInterpreter
                 result = OutcomeOf(result).Result;
 
             var verdict = new RowVerdict();
-            var subjectType = function.Module.Core.Source.SuccessTypeOf(function.Declared);
+            var subjectType = function.Declared.Synthesized
+                ? function.Declared.ReturnType.Type
+                : function.Module.Core.Source.SuccessTypeOf(function.Declared);
             // The emitted body returns its value converted to the declared type, as C# widens a Decimal it returns
             // as a Rational.
             result = SettleTo(result, subjectType, function.Module);

@@ -204,16 +204,28 @@ public static class TrulicCoverage
     {
         ArgumentNullException.ThrowIfNull(run);
         var credits = new List<ClaimCredit>();
+        List<BoundTransitionOwner>? transitions = null;
         foreach (var result in run.Results)
         {
             if (!VerificationStatePolicy.IsForall(result) || result.State != VerificationState.Verified) continue;
             var reached = run.ClaimOutcomes.GetValueOrDefault(VerifyRun.ClaimKey(result.TargetFunction, result.EntryName));
-            var transition = run.Modules.SelectMany(module => TransitionOwners.Of(module))
-                .FirstOrDefault(owner => owner.Command is not null && owner.Host == result.TargetFunction
-                    && owner.Block.ForallBlocks.Any(block =>
-                        VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
-                            owner.Host.Substring(owner.Host.LastIndexOf('.') + 1), block.Name) == result.EntryName
-                        && ReferenceEquals(TransitionClaims.EntryOf(block, owner.Block), owner.Command)));
+            if (transitions is null && run.Modules.Count > 0)
+            {
+                var semantic = run.Analysis;
+                var bound = semantic is not null
+                    && (semantic.Inputs ?? semantic.Modules) is { } semanticInputs
+                    && semanticInputs.Count == run.Modules.Count
+                    && semanticInputs.Select((m, idx) => ReferenceEquals(m, run.Modules[idx])).All(same => same)
+                        ? semantic.Hir
+                        : HirBinder.Bind(run.Modules);
+                transitions = bound.SelectMany(BoundTransitionOwner.Of).ToList();
+            }
+            var transition = transitions?.FirstOrDefault(owner =>
+                owner.Command is not null && owner.Host == result.TargetFunction
+                && owner.Block.Forall.Any(block =>
+                    VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
+                        owner.Host.Substring(owner.Host.LastIndexOf('.') + 1), block.Name) == result.EntryName
+                    && ReferenceEquals(TransitionClaims.EntryOf((ForallBlock)block.Syntax, owner.Block.Folded), owner.Command.Syntax)));
             if (transition is null)
             {
                 credits.Add(new ClaimCredit(result.TargetFunction, reached?.ToHashSet(), Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName });
@@ -223,14 +235,15 @@ public static class TrulicCoverage
             foreach (var key in reached ?? [])
                 foreach (var arrow in transition.Arrows)
                 {
+                    var arrowSite = transition.SiteOf(arrow).Location;
                     if (key.Kind == BranchSiteKind.If && key.OutcomeId == 1
-                        && arrow.Location == new SourceLocation(key.Line, key.Column))
-                        mapped.Add(OutcomeKey.At(arrow.Location, BranchSiteKind.Arrow, 0));
+                        && arrowSite == new SourceLocation(key.Line, key.Column))
+                        mapped.Add(OutcomeKey.At(arrowSite, BranchSiteKind.Arrow, 0));
                     if (arrow.Guard is { } guard) Map(guard, BranchSiteKind.Guard);
                     foreach (var check in arrow.Checks) Map(check.Condition, BranchSiteKind.Check);
-                    void Map(AstNode condition, BranchSiteKind kind)
+                    void Map(BoundExpr condition, BranchSiteKind kind)
                     {
-                        var compound = condition is BinaryExpr { Operator: "&&" or "||" };
+                        var compound = HirBinder.Unwrap(condition) is BoundBinary { Operator: "&&" or "||" };
                         var location = compound ? condition.Location : Smt.TransitionClaimFunctions.ConditionSite(condition);
                         if (location != new SourceLocation(key.Line, key.Column)) return;
                         if (key.Kind == (compound ? BranchSiteKind.Condition : BranchSiteKind.If))
@@ -344,7 +357,7 @@ public static class TrulicCoverage
                         });
                     continue;
                 }
-                var ends = fn.Body is { } body ? StatementEnds((Block)body.Syntax) : new Dictionary<int, int>();
+                var ends = fn.Body is { } body ? StatementEnds(body) : new Dictionary<int, int>();
                 var runs = (rowsByTarget.GetValueOrDefault(target) ?? [])
                     .Select(r => RowRun.Of(r.Row, r.Credited, target, ends, fn.Checks))
                     .OrderBy(r => r.Own ? 0 : 1)
@@ -415,13 +428,13 @@ public static class TrulicCoverage
                         entered.Count(r => r.Row.State == VerificationState.Failed),
                         entered.Count(r => r.Row.State == VerificationState.Unverified), 0, 0, false));
                 }
-                var roots = Trulic.Compiler.Analysis.Binding.CodeRootEnumerator.Enumerate(module, modules)
-                    .Where(root => root.Kind is Trulic.Compiler.Analysis.Binding.CodeRootKind.TransitionTarget
-                        or Trulic.Compiler.Analysis.Binding.CodeRootKind.TransitionWithUpdate).ToList();
                 foreach (var arrow in owner.Arrows)
                 {
-                    var values = roots.Where(root => ReferenceEquals(root.Node, arrow.Target?.Syntax)
-                        || arrow.Updates.Any(update => ReferenceEquals(update.Value.Syntax, root.Node))).Select(root => root.Node).ToList();
+                    var values = new List<BoundExpr>();
+                    if (!arrow.Inherited && arrow.Target is { } targetValue)
+                        values.Add(targetValue);
+                    foreach (var update in arrow.Updates)
+                        values.Add(update.Value);
                     var positions = values.Select(value => value.Location.Line).ToHashSet();
                     var selected = OutcomeKey.At(owner.SiteOf(arrow).Location, BranchSiteKind.Arrow, 0);
                     foreach (var value in values)
@@ -522,26 +535,36 @@ public static class TrulicCoverage
             ? own == clause && call.Exit is not null : call.ChecksReached > clause);
     }
 
-    internal static Dictionary<int, int> StatementEnds(Block body)
+    internal static Dictionary<int, int> StatementEnds(Block body) =>
+        StatementEnds(new UnboundHir(null).Block(body));
+
+    internal static Dictionary<int, int> StatementEnds(BoundBlock body)
     {
         var ends = new Dictionary<int, int>();
-        var statementMatches = new HashSet<MatchExpr>(ReferenceEqualityComparer.Instance);
-        Visit(body);
+        var statementMatches = new HashSet<BoundMatch>(ReferenceEqualityComparer.Instance);
+        Visit(body, statementArm: false);
         return ends;
 
         // The largest line a node inside `node` starts on.
-        int Visit(AstNode node)
+        int Visit(BoundNode node, bool statementArm)
         {
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
             var last = node.Location.Line;
-            var match = node as MatchExpr;
+            var block = node as BoundBlock;
+            var isBlock = block is { Form: BoundBlockForm.Block };
+            var match = node as BoundMatch;
             var armsAreStatements = match is not null && statementMatches.Contains(match);
-            foreach (var child in AstWalk.Children(node))
+            var arm = node as BoundMatchArm;
+            foreach (var child in HirWalk.Children(node))
             {
-                var statement = node is Block
-                    || (armsAreStatements && child is not Block && match!.Arms.Any(a => ReferenceEquals(a.Body, child)));
+                var unwrapped = child is BoundExpr childExpr ? HirBinder.Unwrap(childExpr) : child;
+                var statement = isBlock
+                    || (statementArm && arm is not null && ReferenceEquals(arm.Body, child)
+                        && unwrapped is not BoundBlock { Form: BoundBlockForm.Block });
                 if (statement)
-                    MarkStatementMatch(child, trailing: node is Block block && ReferenceEquals(child, block.TrailingExpr));
-                var end = Visit(child);
+                    MarkStatementMatch(unwrapped, trailing: isBlock && ReferenceEquals(child, block!.Result));
+                var end = Visit(child, statementArm: armsAreStatements && child is BoundMatchArm);
                 if (statement)
                     ends[child.Location.Line] = Math.Max(ends.GetValueOrDefault(child.Location.Line), end);
                 last = Math.Max(last, end);
@@ -549,14 +572,18 @@ public static class TrulicCoverage
             return last;
         }
 
-        void MarkStatementMatch(AstNode statement, bool trailing)
+        void MarkStatementMatch(BoundNode statement, bool trailing)
         {
             switch (statement)
             {
-                case MatchExpr m when !trailing || BlockReturnSemantics.IsStatementShaped(m):
+                case BoundMatch m when !trailing || BodyFlow.IsStatementShaped(m):
                     statementMatches.Add(m);
                     break;
-                case ExprStatement { Expression: MatchExpr m } when !trailing:
+                case BoundExpressionStatement { Expression: var expr } when !trailing && HirBinder.Unwrap(expr) is BoundMatch m:
+                    statementMatches.Add(m);
+                    break;
+                case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }
+                    when !trailing && HirBinder.Unwrap(expr) is BoundMatch m:
                     statementMatches.Add(m);
                     break;
             }
