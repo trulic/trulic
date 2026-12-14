@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -55,7 +56,25 @@ internal static class ExternContracts
         if (func.Kind != FunctionKind.Extern || !TryGetExternResultTypeArgs(func, out _, out var errorType))
             return null;
 
-        var spelling = errorType.Name;
+        return InjectedErrorForSpelling(externModule, errorType.Name, moduleByName);
+    }
+
+    internal static (string Module, string Name)? InjectedError(
+        ModuleDecl externModule, BoundFunctionDecl func, Func<string, ModuleDecl?> moduleByName)
+    {
+        if (externModule is null) throw new ArgumentNullException(nameof(externModule));
+        if (func is null) throw new ArgumentNullException(nameof(func));
+        if (moduleByName is null) throw new ArgumentNullException(nameof(moduleByName));
+        if (func.Kind != FunctionKind.Extern
+            || func.ReturnType is not { Head: "Result", Arity: 2 } returnType)
+            return null;
+
+        return InjectedErrorForSpelling(externModule, returnType.Arguments[1].Head, moduleByName);
+    }
+
+    private static (string Module, string Name)? InjectedErrorForSpelling(
+        ModuleDecl externModule, string spelling, Func<string, ModuleDecl?> moduleByName)
+    {
         var split = spelling.LastIndexOf('.');
         var name = split < 0 ? spelling : spelling[(split + 1)..];
         var qualifier = split < 0 ? null : spelling[..split];

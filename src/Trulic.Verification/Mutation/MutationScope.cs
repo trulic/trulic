@@ -166,7 +166,7 @@ internal sealed record MutationScope(
         var injects = Enumerable.Range(0, modules.Count)
             .Select(i => boundModules[i].DeclarationsOf<BoundFunctionDecl>()
                 .Select(f => ExternContracts.InjectedError(
-                    modules[i], f.Written, name => byName.TryGetValue(name, out var target) ? modules[target] : null))
+                    modules[i], f, name => byName.TryGetValue(name, out var target) ? modules[target] : null))
                 .OfType<(string Module, string Name)>()
                 .Select(target => target.Module)
                 .ToHashSet(StringComparer.Ordinal))

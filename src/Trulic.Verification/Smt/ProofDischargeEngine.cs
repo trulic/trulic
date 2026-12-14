@@ -114,9 +114,7 @@ public static class ProofDischargeEngine
                 Reason: refusal.RefusalKind.ReasonFor());
         }
 
-        var returnType = enclosingFunction.ReturnType.Type is { } boundReturn
-            ? ScopeType.Of(boundReturn)
-            : ScopeType.Of(enclosingFunction.ReturnType.Written);
+        var returnType = ScopeType.Of(enclosingFunction.ReturnType);
         var fractional = ConjectureSampler.UsesFractional(returnType, analysis)
             || proof.Bindings.Any(binding => hir.RangeOf(binding) is { } type
                 && ConjectureSampler.UsesFractional(type, analysis));

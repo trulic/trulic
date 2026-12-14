@@ -21,19 +21,18 @@ internal static class DecisionTableGenerator
         BoundModule hir)
     {
         var subjects = new List<ModuleVcSubject>();
-        var unbound = new UnboundHir(hir);
         foreach (var root in hir.CodeRoots())
         {
             if (root.Copy) continue;
             foreach (var site in hir.SitesIn(root, node =>
                 hir.Node(node) is { } existing
                     ? existing is BoundTable || existing is BoundExpr e && HirBinder.Unwrap(e) is BoundTable
-                    : HirBinder.Unwrap(unbound.Expression(node)) is BoundTable))
+                    : HirBinder.Unwrap(hir.Bind(node)) is BoundTable))
             {
-                var table = (BoundTable)HirBinder.Unwrap(unbound.Expression(site.Node));
+                var table = (BoundTable)HirBinder.Unwrap(hir.Bind(site.Node));
                 var lets = new Dictionary<string, BoundExpr>(site.Lets.Count, StringComparer.Ordinal);
                 foreach (var (name, initializer) in site.Lets)
-                    lets[name] = unbound.Expression(initializer);
+                    lets[name] = hir.Bind(initializer);
                 CollectTable(sourceFile, hir, site.Scope, root.ContextName, root.EntryScope ?? root.ContextName,
                     root.TargetFqn, root.SyntacticExhaustiveness, table, site.Guards, lets, subjects);
             }
@@ -773,7 +772,6 @@ internal static class DecisionTableGenerator
             // Where no `self` is in scope, a guard or a binding that reads `self.Field` reads the field `Field`.
             using var selfFields = scope.ContainsKey("self") ? null : _encoder.ReadingSelfFieldsAsFields();
             var selfAsField = selfFields is not null;
-            var unbound = new UnboundHir(_hir);
 
             var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var byLabel = new Dictionary<string, Column>(StringComparer.Ordinal);
@@ -785,10 +783,10 @@ internal static class DecisionTableGenerator
             var heads = new HashSet<string>(StringComparer.Ordinal);
             foreach (var g in guards)
             {
-                if (g.SubjectVar is null && g.RowPatterns is null) CollectHeads(unbound.Expression(g.Node), selfAsField, heads);
+                if (g.SubjectVar is null && g.RowPatterns is null) CollectHeads(_hir.Bind(g.Node), selfAsField, heads);
                 if (g.SubjectVar is { } subjectName) work.Push(subjectName);
                 foreach (var pair in g.RowPatterns ?? []) work.Push(pair.Var);
-                if (g.CompanionGuard is { } comp) CollectHeads(unbound.Expression(comp), selfAsField, heads);
+                if (g.CompanionGuard is { } comp) CollectHeads(_hir.Bind(comp), selfAsField, heads);
             }
             foreach (var name in heads) work.Push(name);
             while (work.Count > 0)
@@ -868,7 +866,7 @@ internal static class DecisionTableGenerator
                     foreach (var (var, pat) in rowPairs)
                     {
                         BoolExpr pe;
-                        try { pe = PathPattern(var, unbound.Pattern(pat), bindingEnv, byLabel, bind: false, out _); }
+                        try { pe = PathPattern(var, _hir.BindPattern(pat), bindingEnv, byLabel, bind: false, out _); }
                         catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { drop = true; break; }
                         conj = conj is null ? pe : _ctx.MkAnd(conj, pe);
                     }
@@ -881,13 +879,13 @@ internal static class DecisionTableGenerator
                 {
                     try
                     {
-                        var pattern = PathPattern(v, unbound.Pattern(g.Node), bindingEnv, byLabel, !g.Negated, out var patternEnv);
+                        var pattern = PathPattern(v, _hir.BindPattern(g.Node), bindingEnv, byLabel, !g.Negated, out var patternEnv);
                         if (g.CompanionGuard is { } companion)
                         {
                             var patternDepth = _encoder.PathDepth;
                             _encoder.PushPathGuard(pattern);
                             BoolExpr companionPredicate;
-                            try { companionPredicate = EncodeGuardBool(unbound.Expression(companion), patternEnv, byLabel); }
+                            try { companionPredicate = EncodeGuardBool(_hir.Bind(companion), patternEnv, byLabel); }
                             finally { _encoder.TrimPath(patternDepth); }
                             pattern = _ctx.MkAnd(pattern, companionPredicate);
                         }
@@ -896,7 +894,7 @@ internal static class DecisionTableGenerator
                     catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { _completeWitness = false; }
                     continue;
                 }
-                var guardExpr = unbound.Expression(g.Node);
+                var guardExpr = _hir.Bind(g.Node);
                 if (ReferencesAny(guardExpr, selfAsField, env.ContainsKey))
                 {
                     var pred = EncodeGuardBool(guardExpr, bindingEnv, byLabel); // may throw → Refused

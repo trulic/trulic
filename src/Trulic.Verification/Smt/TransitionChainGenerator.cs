@@ -133,7 +133,7 @@ internal static class TransitionChainGenerator
             states = [.. union.States];
         else if (block.TargetField is { } field
                  && fields.FirstOrDefault(f => f.Name == field) is { } governedField
-                 && hir.Analysis.EffectiveVariantsOf(hir.Analysis.BaseTypeName(governedField.Type.Written)) is { } variants)
+                 && hir.Analysis.EffectiveVariantsOf(governedField.Type.BaseTypeName(hir.Analysis)) is { } variants)
             states = [.. variants.Select(v => v.Name)];
         else
             return;

@@ -257,9 +257,8 @@ public static class CSharpEmitter
                 docCrefs,
                 chainTypes,
                 check => check.IdentityIn(module.Name, decl.Name, rejectionScope),
-                // HoldsItselfInline still reads the written alias (#1651).
                 boxValue: session.Expressions.TypeAnalysis is { } layout
-                    && SurfaceRulesAnalyzer.HoldsItselfInline(decl.Written, layout),
+                    && SurfaceRulesAnalyzer.HoldsItselfInline(decl, layout),
                 session);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
@@ -295,7 +294,7 @@ public static class CSharpEmitter
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
-                isTrait: type => emitContext.TraitNames.Contains(type.Head.Split('.')[^1]),
+                isTrait: head => emitContext.TraitNames.Contains(head.Split('.')[^1]),
                 statusColumn: statusColumn,
                 nestedMembers: commands.Members,
                 session: session));

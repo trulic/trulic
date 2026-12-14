@@ -25,14 +25,15 @@ internal sealed class RejectionConstructions
 
     public string? IdentityOf(BoundNode? node)
     {
-        if (node is BoundExpr expr)
-            node = HirBinder.Unwrap(expr);
-        if (node is not (BoundReference or BoundPath or BoundCall or BoundRecord or BoundMap)
-            || node.Synthesized
-            || RejectionForms.Resolve(node.Syntax) is not { } form)
+        if (node is not BoundExpr expr)
             return null;
-        if (form.Owner is null && node is not BoundRecord and not BoundMap)
-            return BareCaseOf(node) is { } bare
+        expr = HirBinder.Unwrap(expr);
+        if (expr is not (BoundReference or BoundPath or BoundCall or BoundRecord or BoundMap)
+            || expr.Synthesized
+            || RejectionForms.Resolve(expr) is not { } form)
+            return null;
+        if (form.Owner is null && expr is not BoundRecord and not BoundMap)
+            return BareCaseOf(expr) is { } bare
                 && RejectionHeads.Judge(form, _channels, _scope).Kind is { } kind && kind.Group.SameAs(bare.Union)
                 ? kind.Identity
                 : null;
@@ -47,7 +48,7 @@ internal sealed class RejectionConstructions
     {
         var unwrapped = HirBinder.Unwrap(rejectsValue);
         return !unwrapped.Synthesized
-            && RejectionForms.Resolve(unwrapped.Syntax) is { } form
+            && RejectionForms.Resolve(unwrapped) is { } form
             && RejectionHeads.Judge(form, _channels, _scope) is { Verdict: HeadVerdict.Resolved, Kind: { } kind }
                 ? kind.Identity
                 : null;

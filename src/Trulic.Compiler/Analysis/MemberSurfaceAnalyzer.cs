@@ -154,11 +154,10 @@ internal static class MemberSurfaceAnalyzer
                 ?? MemberCallAnalyzer.ReadType(obj, scope, analysis);
         }
         else if (target.WrittenPath is { Count: >= 2 } parts
-                 && target.Syntax is QualifiedIdentifierExpr dotted
                  && SegmentOf(target, parts, member, location) is var at and >= 1)
         {
             bound = (node is BoundCall c && at == parts.Count - 1 ? c.ReceiverType : null)
-                ?? PrefixType(target, dotted, at, scope, hir);
+                ?? PrefixType(target, parts, at, scope, hir);
         }
         return bound is not null ? analysis.ResolveBaseType(bound) : null;
     }
@@ -169,7 +168,7 @@ internal static class MemberSurfaceAnalyzer
         for (var index = 1; index < parts.Count; index++)
         {
             if (parts[index] != member) continue;
-            if (SegmentLocation(target, index) == location) return index;
+            if (SegmentLocation(target, parts, index) == location) return index;
             if (first < 0) first = index;
         }
         return first;
@@ -200,7 +199,7 @@ internal static class MemberSurfaceAnalyzer
             direct ? ImportSuggestions.IsUnimported(name.Head, module, symbols, allModules) : UnimportedName(name);
         bool MadeExpr(BoundExpr value) => value switch
         {
-            BoundRecord built => Unimported(built.Written.Written),
+            BoundRecord built => UnimportedName(built.Written.TypeName),
             BoundCall { Callee: var callee } when HirBinder.Unwrap(callee) is BoundReference { WrittenName: { } calleeName } =>
                 ImportSuggestions.IsUnimported(calleeName, module, symbols, allModules, ImportSuggestions.NameKind.Function),
             _ => false,
@@ -220,7 +219,7 @@ internal static class MemberSurfaceAnalyzer
             && string.Equals(owner.ModuleName, hir.Name, StringComparison.Ordinal)
             && hir.Declarations.Any(declaration => declaration is BoundRecordDecl record
                 && record.Name == owner.Name
-                && record.Fields.Any(f => f.Name == refused && Unimported(f.Type.Written))))
+                && record.Fields.Any(f => f.Name == refused && UnimportedName(f.Type.TypeName))))
             return true;
         var head = receiver.WrittenHead;
         return head is not null && scope is not null && Binding.ScopeType.In(head, scope.Types, scope.BoundTypes) switch
@@ -257,8 +256,8 @@ internal static class MemberSurfaceAnalyzer
             first = current;
             current = HirBinder.Unwrap(obj);
         }
-        if (current.WrittenPath is { Count: >= 2 })
-            return SegmentLocation(current, 1);
+        if (current.WrittenPath is { Count: >= 2 } parts)
+            return SegmentLocation(current, parts, 1);
         return first is null ? null : MemberLocation(first);
     }
 
@@ -288,9 +287,9 @@ internal static class MemberSurfaceAnalyzer
             ? (HirBinder.Unwrap(call.Callee), call.Arguments, true)
             : (node, ImmutableArray<BoundExpr>.Empty, false);
 
-        if (target.WrittenPath is { Count: >= 2 } parts && target.Syntax is QualifiedIdentifierExpr qualified)
+        if (target.WrittenPath is { Count: >= 2 } parts)
             return QualifiedRefusal(
-                target, qualified, parts, called, arguments, call, scope, hir, symbols, emitContext,
+                target, parts, called, arguments, call, scope, hir, symbols, emitContext,
                 temporalMembers, builtInNamesOwnedInCSharp, importedTypesByQualifier);
 
         if (target.WrittenMemberAccess is not (var obj, var memberName)) return null;
@@ -331,7 +330,6 @@ internal static class MemberSurfaceAnalyzer
 
     private static (string Member, SourceLocation Location)? QualifiedRefusal(
         BoundExpr target,
-        QualifiedIdentifierExpr path,
         IReadOnlyList<string> parts,
         bool called,
         ImmutableArray<BoundExpr> arguments,
@@ -368,20 +366,20 @@ internal static class MemberSurfaceAnalyzer
                 && !emitterOwnsHead)
             {
                 var offset = parts.Count - emittedParts.Count;
-                if (RenderedSuffixRefusal(target, path, emittedParts, offset, scope, hir) is { } rendered)
+                if (RenderedSuffixRefusal(target, parts, emittedParts, offset, scope, hir) is { } rendered)
                     return rendered;
                 return StaticRefusal(
-                    target, path, emittedParts, offset,
+                    target, parts, emittedParts, offset,
                     called, declaredStaticValue, analysis);
             }
-            firstValueCount = FirstValuePrefix(target, path, parts, scope, hir);
+            firstValueCount = FirstValuePrefix(target, parts, scope, hir);
             if (firstValueCount == 0) return null;
         }
 
         var mappedMemberCount = parts.Count
             - (called && symbols.ResolveFunction(parts[parts.Count - 1])?.Declaration is not FunctionDecl ? 1 : 0);
         if (MappedReceiverRefusal(
-                target, path, parts, scope, hir, temporalMembers, builtInNamesOwnedInCSharp, mappedMemberCount) is { } refusal)
+                target, parts, scope, hir, temporalMembers, builtInNamesOwnedInCSharp, mappedMemberCount) is { } refusal)
             return refusal;
         if (MemberCallAnalyzer.ReadType(target, scope, analysis) is not null)
             return null;
@@ -402,38 +400,37 @@ internal static class MemberSurfaceAnalyzer
                     return null;
                 var function = symbols.ResolveFunction(member)?.Declaration as FunctionDecl;
                 if (function is null) return null;
-                var receiver = PrefixType(target, path, count - 1, scope, hir) ?? call?.ReceiverType;
+                var receiver = PrefixType(target, parts, count - 1, scope, hir) ?? call?.ReceiverType;
                 return receiver is not null
                        && ResolvesFunction(function, arguments.Length, receiver, analysis, emitContext)
                     ? null
-                    : (member, SegmentLocation(target, count - 1));
+                    : (member, SegmentLocation(target, parts, count - 1));
             }
             if (IntrinsicMemberCalls.IsReserved(parts[count - 1]))
                 continue;
             if (parts.Take(count - 1).Skip(firstValueCount).Any(IntrinsicMemberCalls.IsReserved))
             {
-                if (PrefixType(target, path, count - 1, scope, hir) is null)
+                if (PrefixType(target, parts, count - 1, scope, hir) is null)
                     continue;
-                if (PrefixType(target, path, count, scope, hir) is null)
-                    return (parts[count - 1], SegmentLocation(target, count - 1));
+                if (PrefixType(target, parts, count, scope, hir) is null)
+                    return (parts[count - 1], SegmentLocation(target, parts, count - 1));
                 continue;
             }
-            if (PrefixTypeWithoutBoundTypes(target, path, count, scope, hir) is null)
-                return (parts[count - 1], SegmentLocation(target, count - 1));
+            if (PrefixTypeWithoutBoundTypes(target, parts, count, scope, hir) is null)
+                return (parts[count - 1], SegmentLocation(target, parts, count - 1));
         }
         return null;
     }
 
     private static int FirstValuePrefix(
         BoundExpr target,
-        QualifiedIdentifierExpr path,
         IReadOnlyList<string> parts,
         BoundScope? scope,
         BoundModule hir)
     {
         for (var count = 2; count <= parts.Count; count++)
         {
-            if (PrefixType(target, path, count, scope, hir) is not null)
+            if (PrefixType(target, parts, count, scope, hir) is not null)
                 return count;
         }
         return 0;
@@ -456,7 +453,6 @@ internal static class MemberSurfaceAnalyzer
 
     private static (string Member, SourceLocation Location)? MappedReceiverRefusal(
         BoundExpr target,
-        QualifiedIdentifierExpr path,
         IReadOnlyList<string> parts,
         BoundScope? scope,
         BoundModule hir,
@@ -472,7 +468,7 @@ internal static class MemberSurfaceAnalyzer
             if (temporalMembers.ContainsKey(new TemporalMembers.Site(
                     target.Location, target.End, index)))
                 continue;
-            var receiverType = PrefixType(target, path, index, scope, hir);
+            var receiverType = PrefixType(target, parts, index, scope, hir);
             if (parts[index] == "Value"
                 && receiverType is not null
                 && analysis.ResolveBaseType(receiverType) is { AliasHops: > 0 })
@@ -490,7 +486,7 @@ internal static class MemberSurfaceAnalyzer
             if (EmitterUsesMappedBuiltInOwner(
                     receiverType, analysis, builtInNamesOwnedInCSharp))
             {
-                return (parts[index], SegmentLocation(target, index));
+                return (parts[index], SegmentLocation(target, parts, index));
             }
         }
         return null;
@@ -526,7 +522,7 @@ internal static class MemberSurfaceAnalyzer
 
     private static (string Member, SourceLocation Location)? StaticRefusal(
         BoundExpr target,
-        QualifiedIdentifierExpr path,
+        IReadOnlyList<string> fullParts,
         IReadOnlyList<string> parts,
         int sourceOffset,
         bool called,
@@ -545,25 +541,25 @@ internal static class MemberSurfaceAnalyzer
         {
             if (parts.Count == 2
                 && (IntrinsicConstructorTable.IntrinsicConstructorNames.Contains((head, member))
-                    || analysis.CallReturnTypeRef(path) is not null))
+                    || analysis.CallReturnTypeRef(target.Syntax) is not null))
                 return null;
-            return (parts[parts.Count - 1], SegmentLocation(target, sourceOffset + parts.Count - 1));
+            return (parts[parts.Count - 1], SegmentLocation(target, fullParts, sourceOffset + parts.Count - 1));
         }
 
         var legalValue = IntrinsicConstructorTable.IntrinsicValueDenotes(head, member) is not null
             || BuiltInVariant(head, member);
         if (!legalValue)
-            return (member, SegmentLocation(target, sourceOffset + 1));
+            return (member, SegmentLocation(target, fullParts, sourceOffset + 1));
 
         for (var index = 2; index < parts.Count; index++)
             if (!IntrinsicMemberCalls.IsReserved(parts[index]))
-                return (parts[index], SegmentLocation(target, sourceOffset + index));
+                return (parts[index], SegmentLocation(target, fullParts, sourceOffset + index));
         return null;
     }
 
     private static (string Member, SourceLocation Location)? RenderedSuffixRefusal(
         BoundExpr target,
-        QualifiedIdentifierExpr path,
+        IReadOnlyList<string> fullParts,
         IReadOnlyList<string> parts,
         int sourceOffset,
         BoundScope? scope,
@@ -577,10 +573,10 @@ internal static class MemberSurfaceAnalyzer
         }
         for (var index = 3; index < parts.Count; index++)
         {
-            if (PrefixType(target, path, sourceOffset + index, scope, hir) is null) return null;
+            if (PrefixType(target, fullParts, sourceOffset + index, scope, hir) is null) return null;
             if (IntrinsicMemberCalls.IsReserved(parts[index])) continue;
-            if (PrefixType(target, path, sourceOffset + index + 1, scope, hir) is null)
-                return (parts[index], SegmentLocation(target, sourceOffset + index));
+            if (PrefixType(target, fullParts, sourceOffset + index + 1, scope, hir) is null)
+                return (parts[index], SegmentLocation(target, fullParts, sourceOffset + index));
         }
         return null;
     }
@@ -589,20 +585,20 @@ internal static class MemberSurfaceAnalyzer
         Binding.ScopeType.In(head, scope.Types, scope.BoundTypes);
 
     private static BoundType? PrefixType(
-        BoundExpr target, QualifiedIdentifierExpr path, int count, BoundScope? scope, BoundModule hir)
+        BoundExpr target, IReadOnlyList<string> parts, int count, BoundScope? scope, BoundModule hir)
     {
         if (hir.PathPrefixTypeAt(target, count) is { } known)
             return known;
-        var prefix = MemberCallAnalyzer.PrefixSyntax(path, count);
+        var prefix = MemberCallAnalyzer.PrefixSyntax(parts, target.Location, count);
         return MemberCallAnalyzer.FallbackRead(prefix, scope, hir.Analysis);
     }
 
     private static BoundType? PrefixTypeWithoutBoundTypes(
-        BoundExpr target, QualifiedIdentifierExpr path, int count, BoundScope? scope, BoundModule hir)
+        BoundExpr target, IReadOnlyList<string> parts, int count, BoundScope? scope, BoundModule hir)
     {
         if (hir.PathPrefixTypeAt(target, count) is { } known)
             return known;
-        var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
+        var prefix = new QualifiedIdentifierExpr([.. parts.Take(count)], target.Location);
         return scope is null
             ? HirReader.After.Read(prefix, MemberCallAnalyzer.EmptyScopeNames, MemberCallAnalyzer.EmptyTypes, null, hir.Analysis)
             : HirReader.After.Read(prefix, MemberCallAnalyzer.ScopeNames(scope), scope.Types, null, hir.Analysis);
@@ -623,10 +619,10 @@ internal static class MemberSurfaceAnalyzer
         var unwrapped = HirBinder.Unwrap(expr);
         if (unwrapped.WrittenMemberAccess is not null)
             return true;
-        if (unwrapped.WrittenPath is { Count: >= 2 } parts && unwrapped.Syntax is QualifiedIdentifierExpr dotted)
+        if (unwrapped.WrittenPath is { Count: >= 2 } parts)
         {
             var prefixCount = parts.Count - 1;
-            return PrefixType(unwrapped, dotted, prefixCount, scope, hir) is not null;
+            return PrefixType(unwrapped, parts, prefixCount, scope, hir) is not null;
         }
         return false;
     }
@@ -641,12 +637,11 @@ internal static class MemberSurfaceAnalyzer
             ? MemberSpellings.NameLocation(access)
             : member.Location;
 
-    private static SourceLocation SegmentLocation(BoundExpr path, int index) =>
+    internal static SourceLocation SegmentLocation(BoundExpr path, IReadOnlyList<string> parts, int index) =>
         path.WrittenPartSpan(index) is { } span
             ? span.Start
-            : path.Syntax is QualifiedIdentifierExpr dotted
-                ? MemberSpellings.NameLocation(dotted, index)
-                : path.Location;
+            : new(path.Location.Line,
+                path.Location.Column + parts.Take(index).Sum(part => part.Length + 1));
 
     private static bool ResolvesFunction(
         FunctionDecl function,

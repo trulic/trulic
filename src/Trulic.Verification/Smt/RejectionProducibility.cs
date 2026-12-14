@@ -4,6 +4,7 @@ using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -27,8 +28,8 @@ internal static class RejectionProducibility
         uint rlimitForTests = 0,
         System.Action<WitnessModel>? captureWitness = null)
     {
-        var hasUnknownValue = function.Checks.Where(check => !IsLiteralTrue(check.Condition)).Select(check => check.Rejects.Syntax)
-            .Concat(function.Body is null ? [] : HirWalk.DescendantsAndSelf(function.Body).OfType<BoundReject>().Select(reject => reject.Error.Syntax))
+        var hasUnknownValue = function.Checks.Where(check => !IsLiteralTrue(check.Condition)).Select(check => check.Rejects)
+            .Concat(function.Body is null ? [] : HirWalk.DescendantsAndSelf(function.Body).OfType<BoundReject>().Select(reject => reject.Error))
             .Any(head => RejectionHeads.ValueKinds(head, hir.Analysis).Any(kind => kind.SameAs(target)));
 
         var allCheckConds = new List<BoundExpr>(function.Checks.Length);
@@ -60,7 +61,7 @@ internal static class RejectionProducibility
         {
         foreach (var param in function.Parameters)
         {
-            var baseName = hir.Analysis.BaseTypeName(param.Type.Written);
+            var baseName = param.Type.BaseTypeName(hir.Analysis);
             var sort = SmtTypeMapping.SortFor(ctx, baseName);
             var c = ctx.MkConst(ctx.MkSymbol(param.Name), sort);
             exprEncoder.NoteInput(c, baseName);
@@ -122,7 +123,7 @@ internal static class RejectionProducibility
         BoundTypeRef type, Expr value, List<BoolExpr> assumptions)
     {
         var aliasEnv = new Dictionary<string, Expr>(System.StringComparer.Ordinal) { ["value"] = value };
-        foreach (var check in hir.Checks(hir.Analysis.AliasChecksOf(type.Written)))
+        foreach (var check in hir.Checks(ScopeType.Of(type).AliasChecks(hir.Analysis)))
             assumptions.Add(enc.EncodeBool(check.Condition, aliasEnv));
     }
 

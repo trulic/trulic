@@ -568,7 +568,7 @@ public static class DivisionGuardAnalyzer
                         return true;
                 }
                 if (slot is not null
-                    && IntrinsicCallAnalyzer.BranchArgumentMismatches(arg.Syntax, slot, analysis).Any())
+                    && IntrinsicCallAnalyzer.BranchArgumentMismatches(arg, slot, analysis).Any())
                     return true;
             }
             else if (argType is not null
@@ -750,9 +750,78 @@ public static class DivisionGuardAnalyzer
             return Formatter.FormatExpression(sb.ToString());
         }
 
-        if (!unwrapped.Synthesized && byName)
-            return Formatter.FormatExpression(TrulicExpressionFormatter.Format(SelfFieldReads.ByName(unwrapped.Syntax)));
+        if (byName && HasSelfPrefix(unwrapped))
+            return Formatter.FormatExpression(FormatWithoutSelf(unwrapped));
         return Formatter.FormatExpression(Mutation.AstShape.Format(unwrapped));
+    }
+
+    private static bool HasSelfPrefix(BoundExpr expr)
+    {
+        foreach (var node in HirWalk.DescendantsAndSelf(expr))
+        {
+            if (node is BoundFieldReference { WrittenWithSelf: true }
+                || node is BoundPath { Parts: ["self", _, ..] }
+                || (node is BoundMemberAccess member && HirBinder.Unwrap(member.Object) is BoundReference { Name: "self" }))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string FormatWithoutSelf(BoundExpr expr)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (!HasSelfPrefix(unwrapped))
+            return Mutation.AstShape.Format(unwrapped);
+        return unwrapped switch
+        {
+            BoundFieldReference { WrittenWithSelf: true } field => field.Name,
+            BoundPath { Parts: ["self", _, ..] } path => string.Join(".", path.Parts.Skip(1)),
+            BoundMemberAccess member when HirBinder.Unwrap(member.Object) is BoundReference { Name: "self" } => member.Member,
+            BoundConditional cond => $"if ({FormatWithoutSelf(cond.Condition)}) {{ {FormatWithoutSelf(cond.Then)} }} else {{ {FormatWithoutSelf(cond.Else)} }}",
+            _ => Mutation.AstShape.Format(StripSelf(unwrapped)),
+        };
+    }
+
+    private static BoundExpr StripSelf(BoundExpr expr)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (!HasSelfPrefix(unwrapped))
+            return unwrapped;
+        return unwrapped switch
+        {
+            BoundFieldReference { WrittenWithSelf: true } field =>
+                field with { WrittenWithSelf = false, SelfObject = null, Synthesized = true },
+            BoundPath { Parts: ["self", _, ..] } path =>
+                path with { Parts = path.Parts.RemoveAt(0), Synthesized = true },
+            BoundMemberAccess member when HirBinder.Unwrap(member.Object) is BoundReference { Name: "self" } =>
+                new BoundFieldReference(Synthesis.NoSyntax, member.Type, member.Member, member.Symbol, WrittenWithSelf: false) { Synthesized = true },
+            BoundMemberAccess member => member with { Object = StripSelf(member.Object), Synthesized = true },
+            BoundBinary bin => bin with { Left = StripSelf(bin.Left), Right = StripSelf(bin.Right), Synthesized = true },
+            BoundUnary unary => unary with { Operand = StripSelf(unary.Operand), Synthesized = true },
+            BoundCall call => call with
+            {
+                Callee = StripSelf(call.Callee),
+                Arguments = [.. call.Arguments.Select(StripSelf)],
+                Synthesized = true,
+            },
+            BoundIndex index => index with { Collection = StripSelf(index.Collection), Index = StripSelf(index.Index), Synthesized = true },
+            BoundRounded rounded => rounded with
+            {
+                Operand = StripSelf(rounded.Operand),
+                Increment = rounded.Increment is null ? null : StripSelf(rounded.Increment),
+                Synthesized = true,
+            },
+            BoundList list => list with { Elements = [.. list.Elements.Select(StripSelf)], Synthesized = true },
+            BoundSome some => some with { Value = StripSelf(some.Value), Synthesized = true },
+            BoundLambda lambda => lambda with { Body = StripSelf(lambda.Body), Synthesized = true },
+            BoundWith with => with with { Base = StripSelf(with.Base), Updates = [.. with.Updates.Select(StripSelf)], Synthesized = true },
+            BoundRecord record => record with { Fields = [.. record.Fields.Select(f => f with { Value = StripSelf(f.Value), Synthesized = true })], Synthesized = true },
+            BoundMap map => map with { Entries = [.. map.Entries.Select(e => e with { Key = e.Key is null ? null : StripSelf(e.Key), Value = StripSelf(e.Value), Synthesized = true })], Synthesized = true },
+            BoundFieldInit init => init with { Key = init.Key is null ? null : StripSelf(init.Key), Value = StripSelf(init.Value), Synthesized = true },
+            _ => unwrapped,
+        };
     }
 
     private static void CollectSelfPrefixes(SyntaxNode node, List<(int Start, int End)> prefixes)

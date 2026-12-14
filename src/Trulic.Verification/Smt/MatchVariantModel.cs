@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 
@@ -9,7 +8,7 @@ namespace Trulic.Verification.Smt;
 internal sealed class MatchVariantModel
 {
     private readonly ModuleAnalysis _analysis;
-    private readonly BoundModule? _hir;
+    private BoundModule? _hir;
 
     public MatchVariantModel(ModuleAnalysis analysis)
     {
@@ -56,15 +55,13 @@ internal sealed class MatchVariantModel
             ? _analysis.BaseTypeName(caseType)
             : null;
 
+    private BoundModule HirOf(BoundModule? hir) => hir ?? (_hir ??= HirBinder.BindOver(_analysis.Module, _analysis));
+
     public IReadOnlyList<BoundCheck> TypeCaseAliasChecks(string unionName, string caseName, BoundModule? hir = null)
     {
         if (CaseType(unionName, caseName) is not { } caseType)
             return Array.Empty<BoundCheck>();
-        var checks = _analysis.AliasChecksOf(caseType);
-        var bound = hir ?? _hir;
-        return bound is not null
-            ? bound.Checks(checks)
-            : [.. checks.Select(c => new BoundCheck(c, c.Label, new UnboundHir(null).Expression(c.Condition), new UnboundHir(null).Expression(c.RejectsExpr), c.Because))];
+        return HirOf(hir).Checks(_analysis.AliasChecksOf(caseType));
     }
 
     public IReadOnlyList<BoundCheck> PayloadAliasChecks(
@@ -72,10 +69,6 @@ internal sealed class MatchVariantModel
     {
         if (_analysis.VariantNamedFieldTypeRef(unionName, variantName, fieldName) is not { } declared)
             return Array.Empty<BoundCheck>();
-        var checks = _analysis.AliasChecksOf(declared);
-        var bound = hir ?? _hir;
-        return bound is not null
-            ? bound.Checks(checks)
-            : [.. checks.Select(c => new BoundCheck(c, c.Label, new UnboundHir(null).Expression(c.Condition), new UnboundHir(null).Expression(c.RejectsExpr), c.Because))];
+        return HirOf(hir).Checks(_analysis.AliasChecksOf(declared));
     }
 }

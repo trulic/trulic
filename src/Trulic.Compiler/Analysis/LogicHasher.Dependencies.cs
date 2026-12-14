@@ -15,7 +15,7 @@ public static partial class LogicHasher
 
     private sealed class SourceHashes : Dictionary<string, ulong>
     {
-        internal IReadOnlyList<ModuleDecl> Modules { get; }
+        internal ModuleDecl[] Modules { get; }
         internal ConcurrentDictionary<string, ModuleAnalysis> Analyses { get; } = new(StringComparer.Ordinal);
         internal ConcurrentDictionary<string, BoundModule> BoundModules { get; } = new(StringComparer.Ordinal);
 
@@ -25,15 +25,13 @@ public static partial class LogicHasher
         internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<BoundModule> modules)
             : base(values, StringComparer.Ordinal)
         {
-            var syntax = new ModuleDecl[modules.Count];
             for (var i = 0; i < modules.Count; i++)
             {
                 var bound = modules[i];
-                syntax[i] = bound.Syntax;
                 Analyses.TryAdd(bound.Name, bound.Analysis);
                 BoundModules.TryAdd(bound.Name, bound);
             }
-            Modules = syntax;
+            Modules = [];
         }
     }
 
@@ -57,6 +55,10 @@ public static partial class LogicHasher
     /// <summary>The bound module that declares <paramref name="self"/>, or null when none does.</summary>
     private static BoundModule? BoundFor(string self, SourceHashes hashes)
     {
+        if (hashes.Modules.Length == 0)
+            return hashes.BoundModules.Values
+                .Where(bound => self.StartsWith(bound.Name + ".", StringComparison.Ordinal))
+                .OrderByDescending(bound => bound.Name.Length).FirstOrDefault();
         var module = hashes.Modules.Where(module => self.StartsWith(module.Name + ".", StringComparison.Ordinal))
             .OrderByDescending(module => module.Name.Length).FirstOrDefault();
         if (module is null) return null;

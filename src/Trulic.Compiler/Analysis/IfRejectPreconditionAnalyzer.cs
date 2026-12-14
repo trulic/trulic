@@ -140,8 +140,7 @@ public static class IfRejectPreconditionAnalyzer
                 return null;
         }
         // A capability that heads a dotted name (`CauseId.Text`) is a read too.
-        if (!func.Capabilities.IsEmpty
-            && CapabilityReads.Under(ifs.Condition.Syntax, func.Capabilities, hir.Analysis).Any())
+        if (!func.Capabilities.IsEmpty && ReadsCapability(ifs.Condition, func.Capabilities))
             return null;
 
         var guardRoots = new HashSet<string>(conditionRoots, System.StringComparer.Ordinal);
@@ -180,7 +179,7 @@ public static class IfRejectPreconditionAnalyzer
             : unwrappedReject.WrittenName is { } name
                 ? lets.FirstOrDefault(let => let.Name == name)
                 : null;
-        if (!RejectionHeads.FitsCheckHead(initializer?.Value.Syntax ?? reject.Error.Syntax, func.Written, hir.Analysis)
+        if (!RejectionHeads.FitsCheckHead(initializer?.Value ?? reject.Error, func, hir.Analysis)
             || Refused(errors, toRemove, initializer is null ? null : reject.Error.Syntax))
             return null;
         if (lets.Count > 0)
@@ -267,7 +266,7 @@ public static class IfRejectPreconditionAnalyzer
         if (callee is not { Kind: FunctionKind.Pure, Checks.Count: 0, Capabilities.Count: 0,
                 Body: { Statements: [ReturnStatement returns], TrailingExpr: null } }
             || ExternContracts.GetEffectiveRejects(callee) is not null
-            || analysis.CallEmits(call.Callee.Syntax)
+            || (owner is not null && analysis.FunctionEmits(owner, callee.Name))
             || call.Arguments.Any(argument => !CanInlineInitializer(argument, hir, analyses, allowCalls: false))
             || call.Receiver is { } receiver
                 && !CanInlineInitializer(receiver, hir, analyses, allowCalls: false)
@@ -285,13 +284,13 @@ public static class IfRejectPreconditionAnalyzer
         System.Lazy<TemporalRejectionSites.Sites> conversions)
     {
         var analysis = hir.Analysis;
-        if ((call.Syntax is CallExpr written && conversions.Value.ByNode.ContainsKey(written))
-            || analysis.CallEmits(call.Callee.Syntax))
+        if (call.Syntax is CallExpr written && conversions.Value.ByNode.ContainsKey(written))
             return true;
-        var (callee, _) = GuardCallee(call, analysis);
-        return callee is not null && (ExternContracts.GetEffectiveRejects(callee) is not null
-            || BoundModule.SymbolOf(HirBinder.Unwrap(call.Callee)) is not BoundDeclarationSymbol
-                && analysis.CallEmits(new IdentifierExpr(callee.Name, call.Location)));
+        var (callee, owner) = GuardCallee(call, analysis);
+        if (callee is not null)
+            return ExternContracts.GetEffectiveRejects(callee) is not null
+                || (owner is not null && analysis.FunctionEmits(owner, callee.Name));
+        return analysis.CallEmits(call.Callee.Syntax);
     }
 
     private static (FunctionDecl? Function, string? Owner) GuardCallee(BoundCall call, ModuleAnalysis analysis)
@@ -457,6 +456,71 @@ public static class IfRejectPreconditionAnalyzer
         foreach (var current in HirWalk.DescendantsAndSelf(node))
             if (current is BoundCall { IsReceiverCall: true, Target: BoundDeclarationSymbol function })
                 yield return function.Name;
+    }
+
+    private static bool ReadsCapability(BoundExpr condition, System.Collections.Immutable.ImmutableArray<string> capabilities)
+    {
+        var capSet = new HashSet<string>(capabilities, System.StringComparer.Ordinal);
+        return Walk(condition, new HashSet<string>(System.StringComparer.Ordinal));
+
+        bool Walk(BoundNode node, HashSet<string> shadowed)
+        {
+            if (node is BoundCapabilityReference || node is BoundPath { Head: BoundCapabilitySymbol })
+                return true;
+            if (node.WrittenHead is { } head && capSet.Contains(head) && !shadowed.Contains(head))
+                return true;
+            switch (node)
+            {
+                case BoundLambda lambda:
+                {
+                    var inner = new HashSet<string>(shadowed, System.StringComparer.Ordinal) { lambda.Parameter };
+                    return Walk(lambda.Body, inner);
+                }
+                case BoundBlock block:
+                {
+                    var inner = new HashSet<string>(shadowed, System.StringComparer.Ordinal);
+                    foreach (var stmt in block.Statements)
+                    {
+                        if (Walk(stmt, inner))
+                            return true;
+                        if (stmt is BoundLet let)
+                            inner.Add(let.Name);
+                    }
+                    return block.Result is not null && Walk(block.Result, inner);
+                }
+                case BoundMatch match:
+                    if (Walk(match.Subject, shadowed))
+                        return true;
+                    foreach (var arm in match.Arms)
+                    {
+                        var inner = new HashSet<string>(shadowed, System.StringComparer.Ordinal);
+                        foreach (var binder in arm.Pattern.Binders)
+                            inner.Add(binder.Name);
+                        if ((arm.Guard is not null && Walk(arm.Guard, inner)) || Walk(arm.Body, inner))
+                            return true;
+                    }
+                    return false;
+                case BoundTable table:
+                    foreach (var input in table.Inputs)
+                        if (Walk(input, shadowed))
+                            return true;
+                    foreach (var row in table.Rows)
+                    {
+                        var inner = new HashSet<string>(shadowed, System.StringComparer.Ordinal);
+                        foreach (var pattern in row.Patterns)
+                            foreach (var binder in pattern.Binders)
+                                inner.Add(binder.Name);
+                        if (Walk(row.Result, inner))
+                            return true;
+                    }
+                    return false;
+                default:
+                    foreach (var child in HirWalk.EvaluatedChildren(node))
+                        if (Walk(child, shadowed))
+                            return true;
+                    return false;
+            }
+        }
     }
 
     private static IEnumerable<string> CollectIdentifiers(BoundNode node)

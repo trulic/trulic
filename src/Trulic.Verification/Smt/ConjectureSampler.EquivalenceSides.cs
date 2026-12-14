@@ -197,7 +197,7 @@ public sealed partial class ConjectureSampler
                 RejectionKind? kind;
                 if (_aliasOwner is not null && ReferenceEquals(owner, _function)
                     && declaringHir.Declaration<BoundTypeAliasDecl>(_aliasOwner) is { } alias)
-                    kind = AliasRejectionKinds.KindOf(check.Written, declaringHir.Name, alias.Written, scope);
+                    kind = AliasRejectionKinds.KindOf(check, declaringHir.Name, alias, scope);
                 else
                     kind = RejectionHeads.Judge(form, owner.ChannelsIn(scope.Domains), scope)
                         is { Verdict: HeadVerdict.Resolved, Kind: { } resolved } ? resolved : null;

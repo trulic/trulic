@@ -845,7 +845,7 @@ public sealed partial class ConjectureSampler
     };
 
     internal static bool UsesFractional(BoundTypeRef type, ModuleAnalysis analysis) =>
-        UsesFractional(type.Type is { } bound ? ScopeType.Of(bound) : ScopeType.Of(type.Written), analysis);
+        UsesFractional(ScopeType.Of(type), analysis);
 
     internal static bool UsesFractional(ScopeType type, ModuleAnalysis analysis)
     {

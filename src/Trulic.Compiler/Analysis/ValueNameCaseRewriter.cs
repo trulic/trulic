@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -80,20 +79,19 @@ public static class ValueNameCaseRewriter
 
             ISet<string>? cachedSubjectFields = null;
             ISet<string> GetSubjectFields() =>
-                cachedSubjectFields ??= SubjectMemberBindings.FieldNames(PredicateSubjectOf(declaration), analysis);
+                cachedSubjectFields ??= PredicateSubjectFieldNames(declaration, analysis);
 
             CollectReads(declaration, hir, activeSubjectFields: null, GetSubjectFields, valueHeads, renames, edits);
         }
         return edits;
     }
 
-    private static TypeRef? PredicateSubjectOf(BoundDecl declaration) => declaration switch
+    private static ISet<string> PredicateSubjectFieldNames(BoundDecl declaration, ModuleAnalysis analysis) => declaration switch
     {
-        BoundFunctionDecl fn => fn.SuccessType.Written,
-        BoundTypeAliasDecl alias => TypeRef.Simple(alias.Name, alias.Location),
-        BoundRecordDecl record => TypeRef.Simple(record.Name, record.Location),
-        BoundUnionDecl union => TypeRef.Simple(union.Name, union.Location),
-        _ => null,
+        BoundFunctionDecl fn => new HashSet<string>(fn.SuccessType.PredicateFieldTypes(analysis).Keys, StringComparer.Ordinal),
+        BoundTypeAliasDecl or BoundRecordDecl or BoundUnionDecl =>
+            SubjectMemberBindings.FieldNames(TypeName.Simple(declaration.Name).SpelledAt(declaration.Location), analysis),
+        _ => new HashSet<string>(StringComparer.Ordinal),
     };
 
     private static List<(string Name, SourceLocation Location)> DeclarationSites(BoundDecl declaration)

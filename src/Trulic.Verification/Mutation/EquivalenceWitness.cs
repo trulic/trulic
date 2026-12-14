@@ -166,7 +166,7 @@ internal static class EquivalenceWitness
         Literal(value, analysis.BindType(type), analysis);
 
     internal static string? Literal(object value, BoundTypeRef type, ModuleAnalysis analysis) =>
-        Literal(value, type.Type ?? analysis.BindType(type.Written), analysis);
+        Literal(value, type.Type ?? type.Bind(analysis), analysis);
 
     internal static string? Literal(object value, BoundType? type, ModuleAnalysis analysis)
     {

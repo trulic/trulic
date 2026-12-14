@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
 
 namespace Trulic.Compiler.Analysis;
@@ -151,9 +152,7 @@ internal static class MemberCallAnalyzer
             var prefixCount = path.Parts.Length - 1;
             receiver = call.ReceiverType
                 ?? hir.PathPrefixTypeOf(path, prefixCount)
-                ?? (path.Syntax is QualifiedIdentifierExpr dotted
-                    ? FallbackRead(PrefixSyntax(dotted, prefixCount), scope, analysis)
-                    : null);
+                ?? FallbackRead(PrefixSyntax(path.Parts, path.Location, prefixCount), scope, analysis);
         }
         else
         {
@@ -196,25 +195,22 @@ internal static class MemberCallAnalyzer
     private static void CheckEmittedCallArity(
         BoundCall call, BoundModule hir, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        if (call.Syntax is not CallExpr writtenCall) return;
+        if (call.Synthesized) return;
         var scope = hir.ScopeAt(call);
-        var isMemberAccess = writtenCall.Target is MemberAccessExpr;
-        var declared = writtenCall.Target switch
+        var callee = HirBinder.Unwrap(call.Callee);
+        var isMemberAccess = callee.WrittenMemberAccess is not null;
+        var declared = callee.Syntax switch
         {
-            IdentifierExpr or QualifiedIdentifierExpr => analysis.CallParameterSlots(writtenCall.Target, scope?.Binders),
+            IdentifierExpr or QualifiedIdentifierExpr => analysis.CallParameterSlots(callee.Syntax, scope?.Binders),
             MemberAccessExpr member => analysis.ReceiverCallParameterSlots(member),
             _ => null,
         };
         var written = call.Arguments.Length + (isMemberAccess ? 1 : 0);
         if (declared is null || declared.Count == written) return;
 
-        var name = writtenCall.Target switch
-        {
-            IdentifierExpr id => id.Name,
-            QualifiedIdentifierExpr path => path.Parts[path.Parts.Count - 1],
-            MemberAccessExpr member => member.MemberName,
-            _ => "",
-        };
+        var name = callee.WrittenName
+            ?? (callee.WrittenPath is { Count: > 0 } parts ? parts[parts.Count - 1] : null)
+            ?? (callee.WrittenMemberAccess is (_, var memberName) ? memberName : "");
         var message = $"'{name}' takes {ArgCount(declared.Count)}, and this call passes {written}.";
         if (isMemberAccess
             || (call.Arguments.Length > 0 && !(call.Location.Line < call.Arguments[0].Location.Line
@@ -230,7 +226,7 @@ internal static class MemberCallAnalyzer
         {
             var written = application.Arguments.Length;
             if (written < underTest.Parameters.Length
-                || (written > 0 && HirTyping.PositionalRowSlot(underTest.Written, written - 1) is null))
+                || written > underTest.Parameters.Length + underTest.Capabilities.Length)
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.FunctionCallArity,
                     $"'{underTest.Name}' takes {Takes(underTest)}, and this call passes {written}.",
@@ -281,9 +277,7 @@ internal static class MemberCallAnalyzer
             var name = path.Parts[path.Parts.Length - 1];
             if (!TemporalMembers.CallNames.Contains(name)) return null;
             var prefixCount = path.Parts.Length - 1;
-            var prefixSyntax = path.Syntax is QualifiedIdentifierExpr dotted
-                ? PrefixSyntax(dotted, prefixCount)
-                : path.Syntax;
+            var prefixSyntax = PrefixSyntax(path.Parts, path.Location, prefixCount);
             var receiverType = call.ReceiverType
                 ?? hir.PathPrefixTypeOf(path, prefixCount)
                 ?? FallbackRead(prefixSyntax, scope, analysis);
@@ -409,6 +403,11 @@ internal static class MemberCallAnalyzer
         count == 1
             ? new IdentifierExpr(path.Parts[0], path.Location)
             : path.Prefix(count);
+
+    internal static AstNode PrefixSyntax(IReadOnlyList<string> parts, SourceLocation location, int count) =>
+        count == 1
+            ? new IdentifierExpr(parts[0], location)
+            : new QualifiedIdentifierExpr([.. parts.Take(count)], location);
 
     internal static IEnumerable<BoundExpr> MemberOperations(BoundModule hir)
     {
@@ -752,10 +751,10 @@ internal static class MemberCallAnalyzer
 
     private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord, bool includeTaggedWith)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
+        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row) : null;
         foreach (var input in row.Inputs)
         {
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState)) continue;
+            if (fromState is not null && ReferenceEquals(input.Value, fromState)) continue;
             yield return input.Value;
         }
         var expected = row.Expectation;
@@ -780,12 +779,13 @@ internal static class MemberCallAnalyzer
     private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedRowRoots(
         BoundVerifyRow row, bool transitionRows, bool wholeRecord)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-        var transitionHead = transitionRows ? row.Written.TransitionHead() : null;
-        foreach (var input in row.Inputs)
+        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row) : null;
+        var hasTransitionHead = transitionRows && row.CalledTransition is not null;
+        for (var i = 0; i < row.Inputs.Length; i++)
         {
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState)) continue;
-            yield return (input.Value, transitionHead is not null && ReferenceEquals(input.Syntax, transitionHead));
+            var input = row.Inputs[i];
+            if (fromState is not null && ReferenceEquals(input.Value, fromState)) continue;
+            yield return (input.Value, hasTransitionHead && i == 0);
         }
         var expected = row.Expectation;
         if (expected.Equality is { } eq) yield return (eq, false);

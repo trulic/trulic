@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -19,6 +20,9 @@ internal abstract record ScopeType
 
     public static ScopeType Of(BoundType bound) => new Bound(bound);
 
+    public static ScopeType Of(BoundTypeRef type) =>
+        type.Type is { } bound ? new Bound(bound) : new Written(type.Written);
+
     public static implicit operator ScopeType(TypeRef written) => new Written(written);
 
     public static implicit operator ScopeType(BoundType bound) => new Bound(bound);
@@ -29,6 +33,14 @@ internal abstract record ScopeType
         Written written => analysis.BindType(written.Type),
         Bound bound => bound.Type,
         _ => null,
+    };
+
+    /// <summary>The alias checks on this type in <paramref name="analysis"/>.</summary>
+    public IReadOnlyList<CheckClause> AliasChecks(ModuleAnalysis analysis) => this switch
+    {
+        Written written => analysis.AliasChecksOf(written.Type),
+        Bound bound => analysis.AliasChecksOf(bound.Type),
+        _ => [],
     };
 
     /// <summary>The head of the type as it is spelled.</summary>

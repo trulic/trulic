@@ -66,21 +66,17 @@ internal static class ManifestSurface
         }
     }
 
-    internal sealed record ValueJudgement(string OwnerName, ExampleBlock? Example, SourceLocation At)
-    {
-        public string? ExampleName => Example?.Name;
-    }
+    internal sealed record ValueJudgement(string OwnerName, string? ExampleName, SourceLocation At);
 
     internal static IEnumerable<ValueJudgement> ValueJudgements(Hir.BoundModule module)
     {
         foreach (var record in module.DeclarationsOf<Hir.BoundRecordDecl>())
         {
-            // The run judgement still reads the written record, its examples and its seed (#1651).
-            foreach (var example in record.Examples.Select(example => (ExampleBlock)example.Syntax))
-                if (Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(record.Syntax, module.Syntax, example.Assignments, module.Analysis))
-                    yield return new ValueJudgement(record.Name, example, example.Location);
-            if (record.Transitions?.Written.InitRecord is { Count: > 0 } seed && record.TypeParameters.Length == 0
-                && Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(record.Syntax, module.Syntax, seed, module.Analysis))
+            foreach (var example in record.Examples)
+                if (SureLandingAnalyzer.NeedsRunJudgement(record, module, example.Fields))
+                    yield return new ValueJudgement(record.Name, example.Name, example.Location);
+            if (record.Transitions?.InitRecord is { Length: > 0 } seed && record.TypeParameters.Length == 0
+                && SureLandingAnalyzer.NeedsRunJudgement(record, module, seed))
                 yield return new ValueJudgement(record.Name, null, seed[0].Location);
         }
     }
@@ -126,7 +122,7 @@ internal static class ManifestSurface
                 continue;
             foreach (var example in examples)
                 if (Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(declaration, module, example.Assignments, Analysis()))
-                    yield return new ValueJudgement(name, example, example.Location);
+                    yield return new ValueJudgement(name, example.Name, example.Location);
             if (transitions?.InitRecord is { Count: > 0 } seed && typeParams.Count == 0
                 && Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(declaration, module, seed, Analysis()))
                 yield return new ValueJudgement(name, null, seed[0].Location);

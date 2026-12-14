@@ -17,13 +17,13 @@ public static class UnionEmitter
         bool isDomainEvent = false,
         ParserEmitter.Registry? parserRegistry = null,
         IReadOnlyDictionary<string, string>? docCrefs = null,
-        Func<TypeRef, bool>? isTrait = null,
+        Func<string, bool>? isTrait = null,
         bool statusColumn = false,
         string? nestedMembers = null)
     {
         var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
         return EmitUnion(session.Declared<BoundUnionDecl>(decl.Name), isDomainEvent, parserRegistry, docCrefs,
-            isTrait is null ? null : type => isTrait(type.Written), statusColumn, nestedMembers, session);
+            isTrait, statusColumn, nestedMembers, session);
     }
 
     internal static string EmitUnion(
@@ -31,7 +31,7 @@ public static class UnionEmitter
         bool isDomainEvent,
         ParserEmitter.Registry? parserRegistry,
         IReadOnlyDictionary<string, string>? docCrefs,
-        Func<BoundTypeRef, bool>? isTrait,
+        Func<string, bool>? isTrait,
         bool statusColumn,
         string? nestedMembers,
         CodeGenSession session)
@@ -141,7 +141,7 @@ public static class UnionEmitter
         string? parsers,
         string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
-        Func<BoundTypeRef, bool> isTrait,
+        Func<string, bool> isTrait,
         Func<string, string, string> fieldAttributes,
         string? converterAttribute)
     {
@@ -219,7 +219,7 @@ public static class UnionEmitter
                         writer.WriteLine("_value = value;");
                     }
                     writer.WriteLine();
-                    if (!isTrait(decl.TypeCases[i]))
+                    if (!isTrait(decl.TypeCases[i].Head))
                         writer.WriteLine($"public static implicit operator {self}({type} value) => new {self}(value);");
                     writer.WriteLine();
                 }

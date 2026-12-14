@@ -1,7 +1,7 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
-using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
 
@@ -96,43 +96,6 @@ internal sealed class DocTaggedFields
     public bool Redacts(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null) =>
         CollectRedacted(node, protectedArguments) is { Count: > 0 };
 
-    private void CollectWrittenPattern(AstNode node, ref HashSet<AstNode>? redacted)
-    {
-        switch (node)
-        {
-            case FieldAssignment field:
-                if (field.Key is not null)
-                    CollectWrittenPattern(field.Key, ref redacted);
-                if (!field.IsMapEntry && field.Path.Count > 0 && _names.Contains(field.Path[^1]))
-                    AddRedacted(ref redacted, field.Value);
-                else
-                    CollectWrittenPattern(field.Value, ref redacted);
-                return;
-            case CallExpr call:
-            {
-                var positions = VariantOf(call.Target) is { } variant && _positions.TryGetValue(variant, out var at) ? at : null;
-                CollectWrittenPattern(call.Target, ref redacted);
-                for (var i = 0; i < call.Arguments.Count; i++)
-                {
-                    var argument = call.Arguments[i];
-                    if (positions is not null && argument is not FieldAssignment && positions.Contains(i))
-                        AddRedacted(ref redacted, argument);
-                    else
-                        CollectWrittenPattern(argument, ref redacted);
-                }
-                return;
-            }
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.WrittenAssignments ?? ctor.Assignments)
-                    CollectWrittenPattern(assignment, ref redacted);
-                return;
-            default:
-                foreach (var child in AstWalk.Children(node))
-                    CollectWrittenPattern(child, ref redacted);
-                return;
-        }
-    }
-
     private void Collect(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments, ref HashSet<AstNode>? redacted)
     {
         switch (node)
@@ -149,10 +112,6 @@ internal sealed class DocTaggedFields
                     AddRedacted(ref redacted, field.Value.Syntax);
                 else
                     Collect(field.Value, protectedArguments, ref redacted);
-                return;
-            case BoundRecordPattern record when record.Syntax is ConstructExpr { WrittenAssignments: { } written }:
-                foreach (var assignment in written)
-                    CollectWrittenPattern(assignment, ref redacted);
                 return;
             case BoundRecordPatternField field:
                 if (field.Path.Length > 0 && _names.Contains(field.Path[field.Path.Length - 1]))
@@ -215,19 +174,20 @@ internal sealed class DocTaggedFields
 
     /// <summary><paramref name="value"/> as the formatter spells it with each value a page hides replaced, or null when
     /// the page hides the whole value.</summary>
-    public string? Disclosed(BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+    public string? Disclosed(
+        BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null, AstSyntaxMap? syntaxMap = null)
     {
         var redacted = CollectRedacted((BoundNode)value, protectedArguments);
-        return redacted is not null && redacted.Contains(value.Syntax)
+        return redacted is not null && (redacted.Contains(value.Syntax) || redacted.Contains(HirBinder.Unwrap(value).Syntax))
             ? null
-            : TrulicExpressionFormatter.Format(value.Syntax, redacted);
+            : DocBoundSpelling.Format(value, redacted, syntaxMap);
     }
 
     /// <summary><paramref name="tag"/> as the formatter spells it, with each argument a page hides replaced.</summary>
-    public string Spelled(BoundTag tag)
+    public string Spelled(BoundTag tag, AstSyntaxMap? syntaxMap = null)
     {
         var redacted = CollectRedacted((BoundNode)tag);
-        return TrulicExpressionFormatter.FormatTag(tag.Written, redacted);
+        return DocBoundSpelling.FormatTag(tag, redacted, syntaxMap);
     }
 
     private HashSet<int>? Hidden(BoundCall call, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments)
@@ -251,12 +211,4 @@ internal sealed class DocTaggedFields
             BoundMemberAccess member => member.Member,
             _ => null,
         };
-
-    private static string? VariantOf(AstNode target) => target switch
-    {
-        IdentifierExpr id => id.Name,
-        QualifiedIdentifierExpr q when q.Parts.Count > 0 => q.Parts[^1],
-        MemberAccessExpr member => member.MemberName,
-        _ => null,
-    };
 }

@@ -687,10 +687,10 @@ internal static class SurfaceRulesAnalyzer
         }
     }
 
-    internal static bool HoldsItselfInline(TypeAliasDecl alias, ModuleAnalysis analysis)
+    internal static bool HoldsItselfInline(BoundTypeAliasDecl alias, ModuleAnalysis analysis)
     {
-        if (analysis.BindType(TypeRef.Simple(alias.Name, alias.Location)) is not { } head
-            || analysis.BindType(alias.BaseType) is not { } start)
+        if (analysis.BindTypeNamed(alias.Name, alias.Location) is not { } head
+            || alias.Base.Bind(analysis) is not { } start)
             return false;
         return Reaches(start, held: false, new HashSet<BoundTypeIdentity> { head.Identity });
 

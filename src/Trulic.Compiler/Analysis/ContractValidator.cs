@@ -724,7 +724,11 @@ public sealed class ContractValidator
     }
 
     internal static IReadOnlyList<RejectionKind> RejectionsRequiringEvidence(
-        FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions) =>
+        RejectionsRequiringEvidence(new UnboundHir(null).Function(function), analysis, conversions);
+
+    internal static IReadOnlyList<RejectionKind> RejectionsRequiringEvidence(
+        BoundFunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
         var judged = ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true);
         return judged is null ? [] : judged.Raised.Concat(judged.HandedOn)
@@ -737,6 +741,11 @@ public sealed class ContractValidator
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, HashSet<CallExpr> skipped) =>
         ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true, skippedCalls: skipped)?.HandedOn ?? [];
 
+    internal static IReadOnlyList<RejectionKind> HandedOnRejections(
+        BoundFunctionDecl function, ModuleAnalysis analysis,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, HashSet<CallExpr> skipped) =>
+        ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true, skippedCalls: skipped)?.HandedOn ?? [];
+
     internal static IReadOnlyDictionary<CallExpr, TemporalMembers.Member> TemporalConversions(ModuleAnalysis analysis) =>
         TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
 
@@ -744,6 +753,37 @@ public sealed class ContractValidator
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>
         AliasEntryOnlyRejections(function, channels, analysis, conversions: null,
             new Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>(RejectionSites.ReferenceComparer<FunctionDecl>.Instance));
+
+    internal static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
+        BoundFunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>
+        AliasEntryOnlyRejections(function, channels, analysis, conversions: null,
+            new Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>(RejectionSites.ReferenceComparer<FunctionDecl>.Instance));
+
+    private static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
+        BoundFunctionDecl function, ChannelSet channels, ModuleAnalysis analysis,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member>? conversions,
+        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>> cache)
+    {
+        var key = function.Synthesized ? null : function.Syntax as FunctionDecl;
+        if (key is not null && cache.TryGetValue(key, out var known))
+            return known;
+        // Preserve the channel on a cycle until semantic analysis reports it.
+        if (key is not null)
+            cache.Add(key, []);
+        var entry = CheckCarriers.EntryRejections(function, channels, analysis, includeRecordChecks: false);
+        if (entry.Count == 0)
+            return entry;
+
+        conversions ??= TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
+        var judged = ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true, aliasEntryOnly: cache);
+        if (judged is null)
+            return [];
+        var body = judged.Raised.Concat(judged.HandedOn).ToList();
+        var result = entry.Where(kind => !body.Any(bodyKind => bodyKind.SameAs(kind))).ToList();
+        if (key is not null)
+            cache[key] = result;
+        return result;
+    }
 
     private static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis,
@@ -871,7 +911,7 @@ public sealed class ContractValidator
         return new SourceFix(lastLiveEnd is null ? "Remove the unused rejects clause" : "Remove dead rejection kinds", changes);
     }
 
-    private static string? MissingRejectionHelp(BoundFunctionDecl function, string kind, ModuleAnalysis analysis,
+    internal static string? MissingRejectionHelp(BoundFunctionDecl function, string kind, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions) =>
         MissingRejectionHelp(UnhandledInFunction(function, conversions, analysis).Conversions, kind, analysis);
 
