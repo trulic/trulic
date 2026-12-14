@@ -1297,7 +1297,7 @@ internal sealed class ManifestEmitSession
                 arguments.Add(Value(value));
             }
         }
-        foreach (var capability in transitions.Capabilities)
+        foreach (var capability in transitions.CapabilitiesInForce)
         {
             if (provided.Contains(capability) || ManifestSurface.CapabilityContextAccess(capability) is not { } run)
                 continue;

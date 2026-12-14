@@ -41,7 +41,7 @@ public static class CodeGenPipeline
 
         var branches = new BranchTableSession(collectTables: true, branchIdSessionActive: true);
         var sources = EmitProjectFiles(
-            Analysis.TransitionDecoration.Expand(modules), modulePaths, config, computeLogicHashes,
+            modules, modulePaths, config, computeLogicHashes,
             EmitMode.Verification, branches, isProductionEmit: false, keepAllCheckParameters: false);
         branchTables = branches.Tables;
         return sources;
@@ -80,7 +80,7 @@ public static class CodeGenPipeline
 
         var production = mode == EmitMode.Production;
         var branches = production ? null : new BranchTableSession(collectTables: false, branchIdSessionActive: true);
-        return EmitProjectFiles(Analysis.TransitionDecoration.Expand(modules), modulePaths, config,
+        return EmitProjectFiles(modules, modulePaths, config,
             computeLogicHashes: mode == EmitMode.Verification, mode, branches,
             isProductionEmit: production, keepAllCheckParameters: false, emitOnly);
     }
@@ -101,7 +101,7 @@ public static class CodeGenPipeline
                 nameof(modulePaths));
         }
 
-        return EmitProjectCore(Analysis.TransitionDecoration.Expand(modules), modulePaths, config, computeLogicHashes, mode);
+        return EmitProjectCore(modules, modulePaths, config, computeLogicHashes, mode);
     }
 
     internal static BaselineEmitState CreateBaselineEmitState(
@@ -161,7 +161,8 @@ public static class CodeGenPipeline
         bool Emits(int k) => emitOnly is null || emitOnly.Contains(orderedModules[k].Name);
 
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
-        var analyses = Analysis.ModuleAnalysisSet.Build(orderedModules);
+        var expanded = Analysis.TransitionDecoration.Expand(orderedModules, shareWrittenClauses: true);
+        var analyses = Analysis.ModuleAnalysisSet.Build(expanded).AnsweringFor(orderedModules);
         var eventUnionNames = Analysis.IntentInferrer.InferEventUnionNames(orderedModules, analyses.For, out _);
         var calleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(orderedModules);
         var emitManifests = mode != EmitMode.Production;
@@ -184,7 +185,7 @@ public static class CodeGenPipeline
                 var sourceFile = orderedPaths[k];
                 prepared[k] = CSharpEmitter.Prepare(
                     module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
-                    precomputedAnalysis: analyses.For(module));
+                    precomputedAnalysis: analyses.For(module), foldDecorations: true);
                 if (manifests is not null)
                     manifests[k] = new List<(string HintName, string SourceText)>(
                         ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, prepared[k]));
@@ -216,7 +217,7 @@ public static class CodeGenPipeline
                 var sourceFile = orderedPaths[k];
                 var prep = CSharpEmitter.Prepare(
                     module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
-                    precomputedAnalysis: analyses.For(module));
+                    precomputedAnalysis: analyses.For(module), foldDecorations: true);
 
                 foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit, keepAllCheckParameters))
                 {

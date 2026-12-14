@@ -350,14 +350,16 @@ internal sealed partial class HirBinder
         BindVerifyBlocks(block.VerifyBlocks), BindForallBlocks(block.ForallBlocks),
         block.WholeRecord, typed.Decorated, typed.Decorating)
     {
+        Folded = typed,
         CapabilitiesInForce = [.. typed.Capabilities],
-        Lent = typed.Decorating ? [.. typed.Entries.Select(folded => LentTransition(folded, entries))] : [],
+        Lent = typed.Decorating ? [.. typed.Entries.Select(folded => LentTransition(folded, typed, entries))] : [],
         StartState = block.InitState ?? (typed.Decorating ? typed.InitState : null),
     });
 
     /// <summary>A transition of the folded block, read with the clauses of the entry the decorating block writes for
     /// it or, in a module bound after its decorations were folded in, of the entry that holds them.</summary>
-    private BoundLentTransition LentTransition(TransitionEntry folded, ImmutableArray<BoundTransitionEntry> entries)
+    private BoundLentTransition LentTransition(
+        TransitionEntry folded, TransitionsBlock typed, ImmutableArray<BoundTransitionEntry> entries)
     {
         var decoration = entries.FirstOrDefault(entry => entry.Name == folded.Name && entry.Clauses is not null);
         var expanded = decoration is null
@@ -366,20 +368,42 @@ internal sealed partial class HirBinder
             : null;
         var at = decoration?.Syntax ?? folded;
         var parameters = ImmutableArray.CreateBuilder<BoundLentParameter>(folded.Params.Count);
+        var boundParams = ImmutableArray.CreateBuilder<BoundParameter>(folded.Params.Count);
         for (var i = 0; i < folded.Params.Count; i++)
         {
             var written = folded.Params[i];
             var own = i < folded.LentParameters ? null
                 : decoration?.Parameters.FirstOrDefault(parameter => parameter.Name == written.Name)
                   ?? (expanded is not null && i < expanded.Parameters.Length ? expanded.Parameters[i] : null);
-            parameters.Add(own is not null
-                ? new BoundLentParameter(own.Name, own.Type.Type, own)
-                : new BoundLentParameter(written.Name, _facts.TypeOf(written.Type) ?? _analysis.BindType(written.Type), null));
+            if (own is not null)
+            {
+                parameters.Add(new BoundLentParameter(own.Name, own.Type.Type, own));
+                boundParams.Add(own);
+            }
+            else
+            {
+                var boundType = _facts.TypeOf(written.Type) ?? _analysis.BindType(written.Type);
+                parameters.Add(new BoundLentParameter(written.Name, boundType, null));
+                boundParams.Add(new BoundParameter(written, written.Name, new BoundTypeRef(written.Type, boundType), BindTags(written.Tags)));
+            }
         }
+        var moves = folded.Arrows.Any(arrow => arrow.Inherited);
+        var site = moves && folded.Arrows.Count > 0
+            ? TransitionOwners.ProjectedArrow(typed, folded, folded.Arrows[0])
+            : null;
         return new BoundLentTransition(
             folded.Name, at.Location, at.End, folded.LentParameters, parameters.MoveToImmutable(),
             decoration?.Clauses ?? expanded?.Arrows.FirstOrDefault(arrow => arrow.Inherited),
-            folded.Arrows.Any(arrow => arrow.Inherited));
+            moves)
+        {
+            LentFrom = folded.LentFrom ?? -1,
+            OverloadName = TransitionChains.OverloadName(typed, folded),
+            ArrowSiteLocation = site?.Location ?? at.Location,
+            ArrowSiteEnd = site is not null ? site.End : at.End,
+            Doc = DocOf(folded.Doc),
+            Rationale = folded.StatedRationale,
+            BoundParameters = boundParams.MoveToImmutable(),
+        };
     }
 
     /// <summary>The block as the binder typed it: a decorating block folded into the block it decorates.</summary>

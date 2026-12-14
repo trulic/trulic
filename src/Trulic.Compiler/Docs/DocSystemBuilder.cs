@@ -129,16 +129,12 @@ public static partial class DocSystemBuilder
             .Select(d => new DocReferenceEdge(d.Target.Module, d.Target.Name, d.UsedBy, d.Target.Kind)),
     ];
 
-    /// <summary>The typed IR the pages read for <paramref name="modules"/>. A page shows a decorating block's
-    /// transitions from the block the analysis folded it into, so the IR is bound over the analysis' expanded modules
-    /// when <paramref name="modules"/> are the ones it analysed, and over <paramref name="modules"/> otherwise.</summary>
+    /// <summary>The typed IR the pages read for <paramref name="modules"/>.</summary>
     private static IReadOnlyList<BoundModule> HirOver(AnalysisResult analysis, IReadOnlyList<ModuleDecl> modules)
     {
         var inputs = analysis.Inputs ?? analysis.Modules;
         var analysed = inputs.Count == modules.Count && inputs.Select((module, i) => ReferenceEquals(module, modules[i])).All(same => same);
-        return analysed && analysis.Expanded is { } expanded && !ReferenceEquals(expanded, inputs)
-            ? HirBinder.Bind(expanded)
-            : analysed ? analysis.Hir : HirBinder.Bind(modules);
+        return analysed ? analysis.Hir : HirBinder.Bind(modules);
     }
 
     private sealed class Context

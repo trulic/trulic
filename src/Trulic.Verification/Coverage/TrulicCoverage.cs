@@ -279,7 +279,6 @@ public static class TrulicCoverage
         AnalysisResult? semantic = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        modules = TransitionDecoration.Expand(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(sites);
@@ -311,14 +310,20 @@ public static class TrulicCoverage
         int? Complexity(string target) => measured is null ? null : DocOutcomeOwners.ComplexityOf(measured, target);
 
         var coverage = new List<FunctionCoverage>();
+        var reuseSemanticHir = semantic is not null
+            && (semantic.Inputs ?? semantic.Modules) is { } semanticInputs
+            && semanticInputs.Count == modules.Count
+            && semanticInputs.Select((m, idx) => ReferenceEquals(m, modules[idx])).All(same => same);
+        var semanticHir = reuseSemanticHir ? semantic!.Hir : null;
         var precomputedAnalyses = semantic?.Analyses;
         for (int i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
-            var precomputed = precomputedAnalyses?.TryFor(module);
-            var hir = precomputed is not null
-                ? Trulic.Compiler.Hir.HirBinder.BindOver(module, precomputed)
-                : Smt.EngineModules.Bind(module, modules);
+            var hir = semanticHir is not null
+                ? semanticHir[i]
+                : precomputedAnalyses?.TryFor(module) is { } precomputed
+                    ? Trulic.Compiler.Hir.HirBinder.BindOver(module, precomputed)
+                    : Trulic.Compiler.Hir.HirBinder.Bind(module, modules);
             var analysis = hir.Analysis;
             var path = modulePaths[i];
             var owners = DocOutcomeOwners.Of(module, analysis).Select(owner => owner.Target).ToHashSet(StringComparer.Ordinal);

@@ -24,8 +24,8 @@ public static class CSharpEmitter
         string? sourceFile = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
         EmitCore(
-            allModules is null ? Analysis.TransitionDecoration.Expand([module])[0] : module,
-            allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
+            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
+            foldDecorations: allModules is null);
 
     internal sealed class PreparedModule
     {
@@ -46,6 +46,7 @@ public static class CSharpEmitter
         internal required CoreIr.CoreModule Core { get; init; }
         internal required IReadOnlyCollection<string> OwnedInCSharp { get; init; }
         internal required IReadOnlyCollection<string> MemberNames { get; init; }
+        internal bool FoldDecorations { get; init; }
     }
 
     private const int PreparedCachePerModule = 4;
@@ -56,6 +57,7 @@ public static class CSharpEmitter
         TrulicProjectConfig? Config,
         string? SourceFile,
         HashSet<string>? EventUnionNames,
+        bool FoldDecorations,
         PreparedModule Value);
 
     private static bool SameModuleRefs(ModuleDecl[] cached, IReadOnlyList<ModuleDecl>? current, ModuleDecl single)
@@ -79,7 +81,8 @@ public static class CSharpEmitter
         string? sourceFile,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
         bool skipDocCrefs = false,
-        ModuleAnalysis? precomputedAnalysis = null)
+        ModuleAnalysis? precomputedAnalysis = null,
+        bool foldDecorations = false)
     {
         if (!skipDocCrefs && PreparedCache.TryGetValue(module, out var cachedEntries))
         {
@@ -91,7 +94,8 @@ public static class CSharpEmitter
                     if (SameModuleRefs(entry.Scope, allModules, module)
                         && ReferenceEquals(entry.Config, config)
                         && string.Equals(entry.SourceFile, sourceFile, StringComparison.Ordinal)
-                        && ReferenceEquals(entry.EventUnionNames, eventUnionNames))
+                        && ReferenceEquals(entry.EventUnionNames, eventUnionNames)
+                        && entry.FoldDecorations == foldDecorations)
                     {
                         return entry.Value;
                     }
@@ -109,13 +113,19 @@ public static class CSharpEmitter
                 StringComparer.Ordinal);
         var source = module;
         var scope = allModules ?? [source];
-        var sourceAnalysis = precomputedAnalysis ?? Analysis.ModuleAnalysis.Build(source, scope);
+        ModuleAnalysis sourceAnalysis;
+        if (precomputedAnalysis is not null)
+        {
+            sourceAnalysis = precomputedAnalysis;
+        }
+        else
+        {
+            var view = Analysis.TransitionDecoration.Expand(
+                [source, .. scope.Where(other => !ReferenceEquals(other, source))], shareWrittenClauses: true);
+            sourceAnalysis = Analysis.ModuleAnalysis.Build(view[0], view);
+        }
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
-        var view = Analysis.TransitionDecoration.Expand(
-            [source, .. scope.Where(other => !ReferenceEquals(other, source))], shareWrittenClauses: true);
-        var hir = ReferenceEquals(view[0], source) && view.Count == scope.Count
-            ? Hir.HirBinder.BindOver(source, sourceAnalysis)
-            : Hir.HirBinder.BindOver(source, Analysis.ModuleAnalysis.Build(view[0], view));
+        var hir = Hir.HirBinder.BindOver(source, sourceAnalysis);
         var docCrefs = skipDocCrefs ? EmptyDocCrefs : XmlDocMarkdown.CrefsOf(hir, allModules, config);
         var core = CoreIr.CoreLowerer.Lower(hir);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
@@ -137,6 +147,7 @@ public static class CSharpEmitter
             Core = core,
             OwnedInCSharp = ownedInCSharp,
             MemberNames = memberNames,
+            FoldDecorations = foldDecorations,
         };
         if (!skipDocCrefs)
         {
@@ -144,7 +155,7 @@ public static class CSharpEmitter
             var entries = PreparedCache.GetValue(source, static _ => []);
             lock (entries)
             {
-                entries.Insert(0, new PreparedCacheEntry(scopeSnapshot, config, sourceFile, eventUnionNames, prepared));
+                entries.Insert(0, new PreparedCacheEntry(scopeSnapshot, config, sourceFile, eventUnionNames, foldDecorations, prepared));
                 if (entries.Count > PreparedCachePerModule)
                     entries.RemoveRange(PreparedCachePerModule, entries.Count - PreparedCachePerModule);
             }
@@ -219,8 +230,10 @@ public static class CSharpEmitter
         HashSet<string>? eventUnionNames,
         TrulicProjectConfig? config,
         string? sourceFile,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits) =>
-        EmitPreparedCore(Prepare(module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits),
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        bool foldDecorations = false) =>
+        EmitPreparedCore(Prepare(module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
+                foldDecorations: foldDecorations),
             branches: null, isProductionEmit: false, keepAllCheckParameters: false);
 
     private static IEnumerable<(string HintName, string SourceText)> EmitPreparedCore(
@@ -229,7 +242,7 @@ public static class CSharpEmitter
         bool isProductionEmit,
         bool keepAllCheckParameters)
     {
-        var session = new CodeGenSession(branches, isProductionEmit, keepAllCheckParameters);
+        var session = new CodeGenSession(branches, isProductionEmit, keepAllCheckParameters, prepared.FoldDecorations);
         var module = prepared.Module;
         var allModules = prepared.AllModules;
         var lookupForNamespaces = prepared.LookupForNamespaces;
@@ -463,7 +476,10 @@ public static class CSharpEmitter
                 // An error's case and a transition's command read their fields (#1374).
                 || errorFields.Any(f => UsesDateOrTime(f.Type))
                 || shapes.Select(s => s.Transitions).Concat(entities.Select(e => e.Transitions)).Concat(unions.Select(u => u.Transitions))
-                    .SelectMany(block => block?.Entries ?? []).SelectMany(entry => entry.Parameters).Any(p => UsesDateOrTime(p.Type));
+                    .SelectMany(block => block is null ? Enumerable.Empty<Hir.BoundParameter>()
+                        : block.Decorating ? block.Lent.SelectMany(lent => lent.BoundParameters)
+                        : block.Entries.SelectMany(entry => entry.Parameters))
+                    .Any(p => UsesDateOrTime(p.Type));
             yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass(usesDateOrTime)));
         }
     }

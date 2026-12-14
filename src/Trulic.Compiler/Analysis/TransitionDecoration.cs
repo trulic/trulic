@@ -351,11 +351,25 @@ public static class TransitionDecoration
             })]))]);
     }
 
+    private static bool AnyUnionWithTransitions(IReadOnlyList<ModuleDecl> modules)
+    {
+        for (var i = 0; i < modules.Count; i++)
+        {
+            var decls = modules[i].Declarations;
+            for (var j = 0; j < decls.Count; j++)
+                if (decls[j] is UnionDecl { Transitions: not null })
+                    return true;
+        }
+        return false;
+    }
+
     /// <summary>Folds each decorating block into the block it decorates. With <paramref name="shareWrittenClauses"/>,
     /// the first arrow an entry's clauses decorate holds the written clause nodes themselves rather than copies, so a
     /// typing pass over the result types the clauses as written.</summary>
     internal static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules, bool shareWrittenClauses)
     {
+        if (!AnyUnionWithTransitions(modules))
+            return modules;
         var analyses = new UnionAnalyses(modules);
         var replacements = new Dictionary<AstNode, AstNode>(ByReference.Instance);
         foreach (var folded in Fold(modules, analyses).Unions)

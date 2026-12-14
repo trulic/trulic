@@ -118,13 +118,17 @@ internal static class TransitionSurface
     }
 
     internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
-        Hir.BoundTransitionEntry entry, IReadOnlyList<string> capabilities)
+        Hir.BoundTransitionEntry entry, IReadOnlyList<string> capabilities) =>
+        EntryArguments(entry.IsCreation, entry.Parameters.Length, capabilities.Count);
+
+    internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
+        bool isCreation, int parameterCount, int capabilityCount)
     {
-        if (!entry.IsCreation)
+        if (!isCreation)
             yield return (EntryArgumentKind.State, 0);
-        for (var i = 0; i < entry.Parameters.Length; i++)
+        for (var i = 0; i < parameterCount; i++)
             yield return (EntryArgumentKind.Parameter, i);
-        for (var i = 0; i < capabilities.Count; i++)
+        for (var i = 0; i < capabilityCount; i++)
             yield return (EntryArgumentKind.Capability, i);
     }
 
@@ -137,7 +141,7 @@ internal static class TransitionSurface
     internal static string CommandField(Hir.BoundTransitionEntry entry, Hir.BoundParameter parameter) =>
         CommandField(entry.Name, parameter.Name);
 
-    private static string CommandField(string entry, string parameter)
+    internal static string CommandField(string entry, string parameter)
     {
         var pascal = CSharpSpelling.ToPascalCase(parameter);
         return string.Equals(pascal, entry, StringComparison.Ordinal)

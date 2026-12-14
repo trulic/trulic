@@ -12,15 +12,19 @@ internal sealed class CodeGenSession
     public CodeGenSession(
         BranchTableSession? branches = null,
         bool isProductionEmit = false,
-        bool keepAllCheckParameters = false)
+        bool keepAllCheckParameters = false,
+        bool foldDecorations = false)
     {
         Branches = branches ?? new BranchTableSession();
         IsProductionEmit = isProductionEmit;
         KeepAllCheckParameters = keepAllCheckParameters;
+        FoldDecorations = foldDecorations;
         Common = new CommonEmitContext(this);
         Expressions = new ExpressionEmitSession(this);
         Transitions = new TransitionEmitSession(this);
     }
+
+    internal bool FoldDecorations { get; }
 
     /// <summary>A session for an emitter called on its own: it lowers <paramref name="module"/>, read in
     /// <paramref name="modules"/> or alone, to the core IR.</summary>
