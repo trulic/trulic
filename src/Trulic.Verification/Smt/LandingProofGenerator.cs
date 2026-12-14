@@ -1641,9 +1641,6 @@ internal static partial class LandingProofGenerator
         return Placeholder.Replace(spelled, "…");
     }
 
-    internal static string Describe(AstNode node) =>
-        Describe(new UnboundHir(null).Expression(node));
-
     private static readonly System.Text.RegularExpressions.Regex Placeholder = new(
         "<[A-Z][A-Za-z]*(Expr|Statement|Decl|Block|Arm|Pattern|Clause|Row|Node)>",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);

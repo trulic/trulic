@@ -579,9 +579,6 @@ internal sealed class SmtExprEncoder
     internal BoundExpr Bind(AstNode node) =>
         Hir is { } hir ? hir.Owning(node).Bind(node) : new UnboundHir(null).Expression(node);
 
-    internal BoundPattern BindPattern(AstNode node) =>
-        Hir is { } hir ? hir.Owning(node).BindPattern(node) : new UnboundHir(null).Pattern(node);
-
     /// <summary>As <see cref="Encode(BoundExpr, IReadOnlyDictionary{string, Expr}, string?, bool)"/>, for a
     /// construct that is not yet read as typed IR.</summary>
     public Expr Encode(

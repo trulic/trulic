@@ -1,4 +1,5 @@
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Ast;
 
@@ -12,6 +13,35 @@ public record ModuleDecl(
 ) : AstNode(Location)
 {
     public IReadOnlyList<string> ImplPaths { get; init; } = Array.Empty<string>();
+
+    /// <summary>The lossless tree of the same parse, when this module came from the parser.</summary>
+    internal SyntaxTree? SyntaxTree { get; set; }
+
+    public virtual bool Equals(ModuleDecl? other) =>
+        ReferenceEquals(this, other)
+        || (other is not null
+            && base.Equals(other)
+            && EqualityComparer<string>.Default.Equals(Name, other.Name)
+            && EqualityComparer<IReadOnlyList<ImportDecl>>.Default.Equals(Imports, other.Imports)
+            && EqualityComparer<IReadOnlyList<AstNode>>.Default.Equals(Declarations, other.Declarations)
+            && EqualityComparer<RationaleBlock?>.Default.Equals(Rationale, other.Rationale)
+            && IsExtern == other.IsExtern
+            && EqualityComparer<IReadOnlyList<string>>.Default.Equals(ImplPaths, other.ImplPaths));
+
+    public override int GetHashCode()
+    {
+        unchecked
+        {
+            var hash = base.GetHashCode();
+            hash = (hash * -1521134295) + (Name is null ? 0 : EqualityComparer<string>.Default.GetHashCode(Name));
+            hash = (hash * -1521134295) + (Imports is null ? 0 : EqualityComparer<IReadOnlyList<ImportDecl>>.Default.GetHashCode(Imports));
+            hash = (hash * -1521134295) + (Declarations is null ? 0 : EqualityComparer<IReadOnlyList<AstNode>>.Default.GetHashCode(Declarations));
+            hash = (hash * -1521134295) + (Rationale is null ? 0 : EqualityComparer<RationaleBlock>.Default.GetHashCode(Rationale));
+            hash = (hash * -1521134295) + IsExtern.GetHashCode();
+            hash = (hash * -1521134295) + (ImplPaths is null ? 0 : EqualityComparer<IReadOnlyList<string>>.Default.GetHashCode(ImplPaths));
+            return hash;
+        }
+    }
 }
 
 public record ImportDecl(

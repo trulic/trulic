@@ -14,6 +14,7 @@ using Trulic.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax.Views;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 
 namespace Trulic.Lsp.Verification;
@@ -639,10 +640,21 @@ internal sealed class LiveMutationCoordinator : IDisposable
                         var externTargets = new HashSet<string>(StringComparer.Ordinal);
                         foreach (var m in snapshot.AnalyzedModules)
                         {
-                            foreach (var fn in m.Declarations.OfType<FunctionDecl>())
+                            if (m.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
                             {
-                                if (fn.Kind == FunctionKind.Extern)
-                                    externTargets.Add(m.Name + "." + fn.Name);
+                                foreach (var fn in syntax.Declarations.OfType<FunctionDeclarationSyntax>())
+                                {
+                                    if (fn.FunctionKind == FunctionKind.Extern && fn.Name is { } name)
+                                        externTargets.Add(m.Name + "." + name);
+                                }
+                            }
+                            else
+                            {
+                                foreach (var fn in HirBinder.Bind(m, [m]).DeclarationsOf<BoundFunctionDecl>())
+                                {
+                                    if (fn.Kind == FunctionKind.Extern)
+                                        externTargets.Add(m.Name + "." + fn.Name);
+                                }
                             }
                         }
 
@@ -1323,31 +1335,57 @@ internal sealed class LiveMutationCoordinator : IDisposable
         var module = workspace.GetDocumentModule(uri);
         if (module is null) return false;
 
-        foreach (var decl in module.Declarations)
+        if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
+        {
+            foreach (var decl in syntax.Declarations)
+            {
+                if (!string.Equals(SyntaxDeclName(decl), declarationName, StringComparison.Ordinal))
+                    continue;
+
+                switch (decl)
+                {
+                    case FunctionDeclarationSyntax fn:
+                        if (HasFailedRows(uri, declarationName, fn.VerifyBlocks, states))
+                            return true;
+                        break;
+                    case TypeAliasDeclarationSyntax alias:
+                        if (HasFailedRows(uri, declarationName, alias.VerifyBlocks, states, isAlias: true))
+                            return true;
+                        break;
+                    case RecordDeclarationSyntax record when record.Transitions is not null:
+                        if (HasFailedRows(uri, declarationName, record.Transitions.VerifyBlocks, states))
+                            return true;
+                        break;
+                    case UnionDeclarationSyntax union when union.Transitions is not null:
+                        if (HasFailedRows(uri, declarationName, union.Transitions.VerifyBlocks, states))
+                            return true;
+                        break;
+                }
+            }
+            return false;
+        }
+
+        foreach (var decl in HirBinder.Bind(module, [module]).Declarations)
         {
             if (!string.Equals(LogicHasher.DeclName(decl), declarationName, StringComparison.Ordinal))
                 continue;
 
             switch (decl)
             {
-                case FunctionDecl fn:
-                    if (HasFailedRows(uri, fn.Name, fn.VerifyBlocks, states))
+                case BoundFunctionDecl fn:
+                    if (HasFailedRows(uri, fn.Name, fn.Verify, states))
                         return true;
                     break;
-                case TypeAliasDecl alias:
-                    if (HasFailedRows(uri, alias.Name, alias.VerifyBlocks, states, isAlias: true))
+                case BoundTypeAliasDecl alias:
+                    if (HasFailedRows(uri, alias.Name, alias.Verify, states, isAlias: true))
                         return true;
                     break;
-                case ShapeDecl shape when shape.Transitions is not null:
-                    if (HasFailedRows(uri, shape.Name, shape.Transitions.VerifyBlocks, states))
+                case BoundRecordDecl record when record.Transitions is not null:
+                    if (HasFailedRows(uri, record.Name, record.Transitions.Verify, states))
                         return true;
                     break;
-                case EntityDecl entity when entity.Transitions is not null:
-                    if (HasFailedRows(uri, entity.Name, entity.Transitions.VerifyBlocks, states))
-                        return true;
-                    break;
-                case UnionDecl union when union.Transitions is not null:
-                    if (HasFailedRows(uri, union.Name, union.Transitions.VerifyBlocks, states))
+                case BoundUnionDecl union when union.Transitions is not null:
+                    if (HasFailedRows(uri, union.Name, union.Transitions.Verify, states))
                         return true;
                     break;
             }
@@ -1356,20 +1394,50 @@ internal sealed class LiveMutationCoordinator : IDisposable
         return false;
     }
 
+    private static string? SyntaxDeclName(DeclarationSyntax decl) => decl switch
+    {
+        FunctionDeclarationSyntax or RecordDeclarationSyntax or UnionDeclarationSyntax
+            or EnumDeclarationSyntax or ErrorDeclarationSyntax or TraitDeclarationSyntax
+            or TypeAliasDeclarationSyntax => decl.Name,
+        _ => null,
+    };
+
     private static bool HasFailedRows(
         string uri,
         string ownerName,
-        IReadOnlyList<VerifyBlock> blocks,
+        IReadOnlyList<VerifyBlockSyntax> blocks,
         VerificationStateStore states,
         bool isAlias = false)
     {
         foreach (var block in blocks)
         {
+            if (block.Name is not { } blockName) continue;
             for (var i = 0; i < block.Assertions.Count; i++)
             {
                 var entryName = isAlias
-                    ? VerifyEntryNaming.AliasEntryName(ownerName, block.Name, i, block.Assertions.Count)
-                    : VerifyEntryNaming.EntryName(ownerName, block.Name, i, block.Assertions.Count);
+                    ? VerifyEntryNaming.AliasEntryName(ownerName, blockName, i, block.Assertions.Count)
+                    : VerifyEntryNaming.EntryName(ownerName, blockName, i, block.Assertions.Count);
+                if (states.TryGet(uri, entryName)?.State == VerificationState.Failed)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasFailedRows(
+        string uri,
+        string ownerName,
+        System.Collections.Immutable.ImmutableArray<BoundVerify> blocks,
+        VerificationStateStore states,
+        bool isAlias = false)
+    {
+        foreach (var block in blocks)
+        {
+            for (var i = 0; i < block.Rows.Length; i++)
+            {
+                var entryName = isAlias
+                    ? VerifyEntryNaming.AliasEntryName(ownerName, block.Name, i, block.Rows.Length)
+                    : VerifyEntryNaming.EntryName(ownerName, block.Name, i, block.Rows.Length);
                 if (states.TryGet(uri, entryName)?.State == VerificationState.Failed)
                     return true;
             }
@@ -1416,9 +1484,12 @@ internal sealed class LiveMutationCoordinator : IDisposable
             var implFiles = LiveMutationPlanner.BoundImplFilesOf(scope.Modules, scope.ModulePaths);
             if (implFiles.Count == 0) continue;
 
-            foreach (var decl in modules[i].Declarations)
+            var declNames = modules[i].SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+                ? syntax.Declarations.Select(SyntaxDeclName)
+                : HirBinder.Bind(modules[i], [modules[i]]).Declarations.Select(LogicHasher.DeclName);
+            foreach (var name in declNames)
             {
-                if (LogicHasher.DeclName(decl) is not { } name) continue;
+                if (name is null) continue;
                 var target = modules[i].Name + "." + name;
                 foreach (var implPath in implFiles)
                 {

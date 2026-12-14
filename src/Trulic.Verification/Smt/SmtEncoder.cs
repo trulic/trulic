@@ -63,7 +63,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private int _bodyDepth;
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
-        : this(function, module, EngineModules.Bind(module)) { }
+        : this(BindFunction(function, module)) { }
 
     internal bool ResolveRecordWitnesses { get; init; }
 
@@ -71,10 +71,15 @@ internal sealed partial class SmtEncoder : IDisposable
 
     internal Action<IReadOnlyList<BoolExpr>>? AntecedentSink { get; init; }
 
-    internal SmtEncoder(FunctionDecl function, ModuleDecl module, BoundModule hir)
-        : this(hir.BindFunction(function), hir)
+    private SmtEncoder((BoundFunctionDecl Function, BoundModule Hir) bound)
+        : this(bound.Function, bound.Hir) { }
+
+    private static (BoundFunctionDecl Function, BoundModule Hir) BindFunction(FunctionDecl function, ModuleDecl module)
     {
+        ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(module);
+        var hir = EngineModules.Bind(module);
+        return (hir.BindFunction(function), hir);
     }
 
     internal SmtEncoder(BoundFunctionDecl function, BoundModule hir, IReadOnlyList<BoundFunctionDecl>? extraFunctions = null)
@@ -236,8 +241,6 @@ internal sealed partial class SmtEncoder : IDisposable
                 VerificationFailureReason.EncoderError);
         }
     }
-
-    internal DischargeResult FindDomainInput(ForallBlock proof) => FindDomainInput(_hir.BindForall(proof));
 
     internal DischargeResult FindDomainInput(BoundForall proof)
     {

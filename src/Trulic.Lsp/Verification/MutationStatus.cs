@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Mutation;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 // MutationRatchet, MutationVariantGenerator and LogicHasher take Ast modules (phase 3 of #1651).
@@ -73,9 +74,12 @@ internal static class MutationStatus
         var modules = workspace.GetAnalyzedScope(module.Name);
         var current = CurrentHashes(modules);
         var placed = new List<Placed>();
-        foreach (var declaration in module.Declarations)
+        var declarations = module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? syntax.Declarations.Select(d => (Name: SyntaxDeclName(d), Kind: SubjectKindOf(d)))
+            : HirBinder.Bind(module, [module]).Declarations.Select(d => (Name: LogicHasher.DeclName(d), Kind: SubjectKindOf(d)));
+        foreach (var (name, subjectKind) in declarations)
         {
-            if (LogicHasher.DeclName(declaration) is not { } name) continue;
+            if (name is null) continue;
             var target = module.Name + "." + name;
             if (!results.TryGetValue(target, out var result)) continue;
             if (!current.TryGetValue(target, out var now)
@@ -88,7 +92,7 @@ internal static class MutationStatus
                     || !Enum.TryParse<DiagnosticSeverity>(survivor.Severity, out var severity)
                     || !SitesOf(modules, module.Name).TryGetValue(
                         (target, survivor.Op, survivor.Edit, survivor.Occurrence), out var site)
-                    || site.SubjectKind != MutationVariantGenerator.SubjectKindOf(declaration))
+                    || site.SubjectKind != subjectKind)
                     continue;
                 placed.Add(new Placed(target, site.SubjectKind, survivor, new Diagnostic(
                     DiagnosticCodes.IndistinguishableMutationVariant,
@@ -99,6 +103,34 @@ internal static class MutationStatus
         }
         return placed;
     }
+
+    private static string? SyntaxDeclName(DeclarationSyntax decl) => decl switch
+    {
+        FunctionDeclarationSyntax or RecordDeclarationSyntax or UnionDeclarationSyntax
+            or EnumDeclarationSyntax or ErrorDeclarationSyntax or TraitDeclarationSyntax
+            or TypeAliasDeclarationSyntax => decl.Name,
+        _ => null,
+    };
+
+    private static MutationSubjectKind SubjectKindOf(DeclarationSyntax declaration) => declaration switch
+    {
+        FunctionDeclarationSyntax => MutationSubjectKind.Function,
+        TypeAliasDeclarationSyntax => MutationSubjectKind.TypeAlias,
+        ShapeDeclarationSyntax => MutationSubjectKind.Shape,
+        EntityDeclarationSyntax => MutationSubjectKind.Entity,
+        UnionDeclarationSyntax => MutationSubjectKind.Union,
+        _ => MutationSubjectKind.Unknown,
+    };
+
+    private static MutationSubjectKind SubjectKindOf(BoundDecl declaration) => declaration switch
+    {
+        BoundFunctionDecl => MutationSubjectKind.Function,
+        BoundTypeAliasDecl => MutationSubjectKind.TypeAlias,
+        BoundShapeDecl => MutationSubjectKind.Shape,
+        BoundEntityDecl => MutationSubjectKind.Entity,
+        BoundUnionDecl => MutationSubjectKind.Union,
+        _ => MutationSubjectKind.Unknown,
+    };
 
     private static IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)> SitesOf(
         IReadOnlyList<ModuleDecl> modules, string moduleName) =>

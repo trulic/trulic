@@ -225,7 +225,7 @@ public static class TrulicCoverage
                 && owner.Block.Forall.Any(block =>
                     VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
                         owner.Host.Substring(owner.Host.LastIndexOf('.') + 1), block.Name) == result.EntryName
-                    && ReferenceEquals(TransitionClaims.EntryOf((ForallBlock)block.Syntax, owner.Block.Folded), owner.Command.Syntax)));
+                    && ReferenceEquals(Smt.TransitionClaimFunctions.EntryOf(block, owner.Block), owner.Command)));
             if (transition is null)
             {
                 credits.Add(new ClaimCredit(result.TargetFunction, reached?.ToHashSet(), Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName });

@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Verification.Coverage;
@@ -160,7 +163,122 @@ public static class CallerRows
         var tagged = secrets.TaggedFields.CollectRedacted(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, at.Module, secrets.RedactingTagNames));
         var redacted = DocRowDisclosure.AddShownRedactions(at.Row, tagged, inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
         var owner = at.Function ? VerifyRowOwner.Function : at.TransitionRows ? VerifyRowOwner.Transitions : VerifyRowOwner.TypeAlias;
-        return Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(at.Row.Written, owner, redacted), owner);
+        return TryFormatVerifyRow(at.Module, at.Row, owner, redacted)
+            ?? FormatVerifyRowFallback(at.Module, at.Row, owner, redacted);
+    }
+
+    private static string? TryFormatVerifyRow(
+        BoundModule module, BoundVerifyRow row, VerifyRowOwner owner, HashSet<AstNode>? redacted)
+    {
+        if (module.Syntax.SyntaxTree?.AstMap is not { } map || row.Synthesized)
+            return null;
+        if (map.NodeOf(row.Syntax) is not { } syntax || map.IsDesugared(row.Syntax))
+            return null;
+        HashSet<SyntaxNode>? redactedSyntax = null;
+        if (redacted is { Count: > 0 })
+        {
+            redactedSyntax = new HashSet<SyntaxNode>();
+            foreach (var item in redacted)
+            {
+                if (map.NodeOf(item) is not { } itemSyntax || map.IsDesugared(item))
+                    return null;
+                redactedSyntax.Add(itemSyntax);
+            }
+        }
+        return Formatter.FormatVerifyRowNode(syntax, owner, redactedSyntax);
+    }
+
+    private static string FormatVerifyRowFallback(
+        BoundModule module, BoundVerifyRow row, VerifyRowOwner owner, HashSet<AstNode>? redacted)
+    {
+        var map = module.Syntax.SyntaxTree?.AstMap;
+        string FormatInput(BoundRowInput input) => HirBinder.Unwrap(input.Value) switch
+        {
+            BoundFieldInit { IsMapEntry: false } named =>
+                $"{string.Join(".", named.Path)}: {FormatFallbackExpr(named.Value, map, redacted)}",
+            _ => FormatFallbackExpr(input.Value, map, redacted),
+        };
+
+        string inputs;
+        if (owner != VerifyRowOwner.Transitions)
+        {
+            inputs = (row.SubjectExplicit ? "it(" : "(") + string.Join(", ", row.Inputs.Select(FormatInput)) + ")";
+        }
+        else
+        {
+            inputs = row.Inputs.Length > 0 ? FormatFallbackExpr(row.Inputs[0].Value, map, redacted) : "()";
+            if (row.HasFromState && row.Inputs.Length > 1)
+                inputs += " from " + FormatFallbackExpr(row.Inputs[1].Value, map, redacted);
+        }
+
+        var expected = row.Expectation;
+        string expectation;
+        if (expected.PatternItems is { } items)
+        {
+            var renderedItems = items.Select(item =>
+                item.Field is { } field
+                    ? $"{string.Join(".", field.Path)}: {FormatFallbackExpr(field.Value, map, redacted)}"
+                    : item.Predicate is { } predicate
+                        ? IsRedacted(predicate, redacted)
+                            ? DocRedaction.Placeholder
+                            : FormatFallbackExpr(predicate, map, redacted)
+                        : DocRedaction.Placeholder);
+            expectation = "is { " + string.Join(", ", renderedItems) + " }";
+        }
+        else if (expected.TaggedWith is { } tags)
+        {
+            expectation = "is " + FormatFallbackExpr(expected.Equality!, map, redacted)
+                + (expected.NotTagged ? " not" : "") + " tagged ["
+                + string.Join(", ", tags.Select(t => "@" + t.Name)) + "]";
+        }
+        else if (expected.Rejects is { } rejects)
+        {
+            expectation = "rejects " + FormatFallbackExpr(rejects, map, redacted);
+        }
+        else if (expected.Emits is { } emits)
+        {
+            expectation = "== " + FormatFallbackExpr(expected.Equality!, map, redacted)
+                + " emits [" + string.Join(", ", emits.Select(v => FormatFallbackExpr(v, map, redacted))) + "]";
+        }
+        else
+        {
+            var keyword = expected.SpelledIs
+                ? expected.Comparison == "!=" ? "is not" : "is"
+                : expected.Comparison;
+            expectation = $"{keyword} {FormatFallbackExpr(expected.Equality!, map, redacted)}";
+        }
+
+        return Formatter.FormatVerifyRow(inputs + " " + expectation, owner);
+    }
+
+    private static bool IsRedacted(BoundExpr expr, HashSet<AstNode>? redacted) =>
+        redacted is not null && (redacted.Contains(expr.Syntax) || redacted.Contains(HirBinder.Unwrap(expr).Syntax));
+
+    private static string FormatFallbackExpr(BoundExpr expr, AstSyntaxMap? map, HashSet<AstNode>? redacted)
+    {
+        if (IsRedacted(expr, redacted))
+            return DocRedaction.Placeholder;
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (map is not null && !unwrapped.Synthesized
+            && map.NodeOf(unwrapped.Syntax) is { } syntax && !map.IsDesugared(unwrapped.Syntax))
+        {
+            if (redacted is not { Count: > 0 })
+                return Formatter.FormatExpressionNode(syntax);
+            var redactedSyntax = new HashSet<SyntaxNode>();
+            var allMapped = true;
+            foreach (var item in redacted)
+            {
+                if (map.NodeOf(item) is { } itemSyntax && !map.IsDesugared(item))
+                    redactedSyntax.Add(itemSyntax);
+                else
+                    allMapped = false;
+            }
+            if (allMapped)
+                return Formatter.FormatExpressionNode(syntax, redacted: redactedSyntax);
+        }
+        return unwrapped.Synthesized
+            ? AstShape.Format(unwrapped)
+            : TrulicExpressionFormatter.Format(unwrapped.Syntax, redacted);
     }
 
     private static int IndexOf(IReadOnlyList<CallRecord> calls, CallRecord call)
@@ -249,22 +367,28 @@ public static class CallerRows
         var owner = target[(dot + 1)..];
         foreach (var module in modules.Where(m => m.Name == moduleName))
         {
-            foreach (var declaration in module.Declarations)
+            if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
             {
-                var (name, blocks) = declaration switch
+                foreach (var declaration in syntax.Declarations)
                 {
-                    FunctionDecl f when !row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (f.Name, f.VerifyBlocks),
-                    TypeAliasDecl a when row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (a.Name, a.VerifyBlocks),
-                    ShapeDecl { Transitions: { } t } s => (s.Name, t.VerifyBlocks),
-                    EntityDecl { Transitions: { } t } e => (e.Name, t.VerifyBlocks),
-                    UnionDecl { Transitions: { } t } u => (u.Name, t.VerifyBlocks),
-                    _ => (null, (IReadOnlyList<VerifyBlock>)[]),
-                };
-                if (name != owner) continue;
-                foreach (var block in blocks)
-                    foreach (var assertion in block.Assertions)
-                        if (assertion.Location.Line == row.Line && assertion.Location.Column == row.Column)
-                            return block.Name;
+                    var (name, blocks) = declaration switch
+                    {
+                        FunctionDeclarationSyntax f when !row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (f.Name, f.VerifyBlocks),
+                        TypeAliasDeclarationSyntax a when row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (a.Name, a.VerifyBlocks),
+                        RecordDeclarationSyntax { Transitions: { } t } r => (r.Name, t.VerifyBlocks),
+                        UnionDeclarationSyntax { Transitions: { } t } u => (u.Name, t.VerifyBlocks),
+                        _ => (null, (IReadOnlyList<VerifyBlockSyntax>)[]),
+                    };
+                    if (name != owner) continue;
+                    foreach (var block in blocks)
+                        foreach (var assertion in block.Assertions)
+                            if (assertion.Location.Line == row.Line && assertion.Location.Column == row.Column)
+                                return block.Name;
+                }
+            }
+            else if (Locate([HirBinder.Bind(module, modules)], row) is { } at)
+            {
+                return at.Block.Name;
             }
         }
         return null;

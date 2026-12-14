@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -11,22 +10,10 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class EntityIdentityAnalyzerTests
 {
-    private static SourceLocation Loc => new(1, 1);
-
-    private static FieldDecl Field(string name, string type, int line = 1) =>
-        new(name, TypeRef.Simple(type), [], null, null, new SourceLocation(line, 1));
-
-    private static FieldDecl OptionField(string name, string inner, int line = 1) =>
-        new(name, new TypeRef("Option", [TypeRef.Simple(inner)], new SourceLocation(line, 1)), [], null, null, new SourceLocation(line, 1));
-
-    private static FieldDecl ListField(string name, string inner, int line = 1) =>
-        new(name, new TypeRef("List", [TypeRef.Simple(inner)], new SourceLocation(line, 1)), [], null, null, new SourceLocation(line, 1));
-
-    private static EntityDecl Entity(string name, IReadOnlyList<string>? explicitIdentity, params FieldDecl[] fields) =>
-        new(name, [], [], fields, [], null, [], [], [], explicitIdentity, null, Loc);
-
-    private static ModuleDecl Module(params EntityDecl[] entities) =>
-        new("Test", [], entities, null, Loc);
+    private static IReadOnlyList<Diagnostic> Analyze(
+        string source,
+        out Dictionary<string, IReadOnlyList<string>> resolved) =>
+        EntityIdentityAnalyzer.Analyze(TrulicParser.Parse(source), out resolved);
 
     // =========================================================================
     // Happy path — conventional "Id"
@@ -35,10 +22,14 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void ConventionalId_ResolvesToId()
     {
-        var entity = Entity("Order", null, Field("Id", "Uuid"), Field("Status", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Order {
+              Id: Uuid
+              Status: String
+            }
+            """, out var resolved);
 
         Assert.Empty(diagnostics);
         Assert.True(resolved.ContainsKey("Order"));
@@ -48,10 +39,14 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void ConventionalEntityNameId_ResolvesToEntityNameId()
     {
-        var entity = Entity("Product", null, Field("ProductId", "Uuid"), Field("Name", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Product {
+              ProductId: Uuid
+              Name: String
+            }
+            """, out var resolved);
 
         Assert.Empty(diagnostics);
         Assert.Equal(["ProductId"], resolved["Product"]);
@@ -60,10 +55,14 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void ExplicitSingleField_UsedDirectly()
     {
-        var entity = Entity("Customer", ["Email"], Field("Email", "Email"), Field("Name", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Customer(Email) {
+              Email: Email
+              Name: String
+            }
+            """, out var resolved);
 
         Assert.Empty(diagnostics);
         Assert.Equal(["Email"], resolved["Customer"]);
@@ -72,13 +71,15 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void ExplicitCompositeKey_UsedDirectly()
     {
-        var entity = Entity("Enrollment", ["StudentId", "CourseId"],
-            Field("StudentId", "Uuid"),
-            Field("CourseId", "Uuid"),
-            Field("Grade", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Enrollment(StudentId, CourseId) {
+              StudentId: Uuid
+              CourseId: Uuid
+              Grade: String
+            }
+            """, out var resolved);
 
         Assert.Empty(diagnostics);
         Assert.Equal(["StudentId", "CourseId"], resolved["Enrollment"]);
@@ -88,10 +89,14 @@ public class EntityIdentityAnalyzerTests
     public void ExplicitClause_SameAsConvention_IsValid()
     {
         // Explicit clause selecting a conventionally-named field is always allowed.
-        var entity = Entity("Order", ["Id"], Field("Id", "Uuid"), Field("Status", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Order(Id) {
+              Id: Uuid
+              Status: String
+            }
+            """, out var resolved);
 
         Assert.Empty(diagnostics);
         Assert.Equal(["Id"], resolved["Order"]);
@@ -101,10 +106,13 @@ public class EntityIdentityAnalyzerTests
     public void GenericEntity_StripTypeParams_UsesBaseName()
     {
         // entity Page<T> — convention uses "Page" not "Page<T>"
-        var entity = new EntityDecl("Page", ["T"], [], [Field("PageId", "Uuid")], [], null, [], [], [], null, null, Loc);
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Page<T> {
+              PageId: Uuid
+            }
+            """, out var resolved);
 
         Assert.Empty(diagnostics);
         Assert.Equal(["PageId"], resolved["Page"]);
@@ -117,10 +125,14 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void AmbiguousConvention_EmitsTRULIC2031()
     {
-        var entity = Entity("Order", null, Field("Id", "Uuid"), Field("OrderId", "Uuid"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Order {
+              Id: Uuid
+              OrderId: Uuid
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -138,10 +150,14 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void NoIdentityField_NoCandidate_UsesBaseMessage()
     {
-        var entity = Entity("Product", null, Field("Name", "String"), Field("Price", "Decimal"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Product {
+              Name: String
+              Price: Decimal
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -151,7 +167,7 @@ public class EntityIdentityAnalyzerTests
             "entity 'Product' has no identity field. Identity is matched by exact field name: "
             + "declare 'Id' or 'ProductId', or specify it explicitly with 'entity Product(FieldName)'.",
             diag.Message);
-        Assert.Equal(1, diag.Location.Line);
+        Assert.Equal(3, diag.Location.Line);
         Assert.Equal(1, diag.Location.Column);
     }
 
@@ -160,12 +176,14 @@ public class EntityIdentityAnalyzerTests
     {
         // entity Enrollment { EnrollmentIdentifier: Uuid } — 'EnrollmentIdentifier'
         // is a substring near-miss for the exact convention 'EnrollmentId'.
-        var entity = Entity("Enrollment", null,
-            Field("EnrollmentIdentifier", "Uuid"),
-            Field("Grade", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Enrollment {
+              EnrollmentIdentifier: Uuid
+              Grade: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -176,28 +194,30 @@ public class EntityIdentityAnalyzerTests
             + "('Id' or 'EnrollmentId'). Field 'EnrollmentIdentifier' is a near-miss; declare it "
             + "explicitly with 'entity Enrollment(EnrollmentIdentifier)', or rename it.",
             diag.Message);
-        Assert.Equal(1, diag.Location.Line);
+        Assert.Equal(3, diag.Location.Line);
         Assert.Equal(1, diag.Location.Column);
     }
 
     [Fact]
-    public void NoIdentityField_CamelCaseCasingSlip_IsNearMiss()
+    public void NoIdentityField_TerminalIdSegment_IsNearMiss()
     {
-        // 'enrollmentId' — right shape, wrong case: a token-terminal 'Id' segment.
-        var entity = Entity("Enrollment", null,
-            Field("enrollmentId", "Uuid"),
-            Field("Grade", "String"));
-        var module = Module(entity);
+        // 'StudentId' — a token-terminal 'Id' segment that does not match 'EnrollmentId'.
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Enrollment {
+              StudentId: Uuid
+              Grade: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
         Assert.Equal(DiagnosticCodes.EntityNoIdentityField, diag.Code);
         Assert.Equal(
             "entity 'Enrollment' has no identity field. Identity is matched by exact field name "
-            + "('Id' or 'EnrollmentId'). Field 'enrollmentId' is a near-miss; declare it "
-            + "explicitly with 'entity Enrollment(enrollmentId)', or rename it.",
+            + "('Id' or 'EnrollmentId'). Field 'StudentId' is a near-miss; declare it "
+            + "explicitly with 'entity Enrollment(StudentId)', or rename it.",
             diag.Message);
     }
 
@@ -205,12 +225,14 @@ public class EntityIdentityAnalyzerTests
     public void NoIdentityField_AllCapsIdSuffix_IsNearMiss()
     {
         // 'UserID' — a token-terminal all-caps 'ID' segment; exact match is 'UserId'.
-        var entity = Entity("User", null,
-            Field("UserID", "Uuid"),
-            Field("Name", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity User {
+              UserID: Uuid
+              Name: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -227,13 +249,15 @@ public class EntityIdentityAnalyzerTests
     {
         // 'Valid', 'Grid', 'Middle' merely contain the letters "id" mid-word; none
         // is an identity token, so no near-miss is suggested — base message only.
-        var entity = Entity("Widget", null,
-            Field("Valid", "Boolean"),
-            Field("Grid", "String"),
-            Field("Middle", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Widget {
+              Valid: Boolean
+              Grid: String
+              Middle: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -249,13 +273,15 @@ public class EntityIdentityAnalyzerTests
     {
         // Duplicate field decls (reported separately by the type checker) must not
         // produce repeated entries in the near-miss list.
-        var entity = Entity("Enrollment", null,
-            Field("EnrollmentIdentifier", "Uuid"),
-            Field("EnrollmentIdentifier", "String"),
-            Field("Grade", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Enrollment {
+              EnrollmentIdentifier: Uuid
+              EnrollmentIdentifier: String
+              Grade: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -270,13 +296,15 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void NoIdentityField_MultipleNearMisses_ListsAllAndSuggestsFirst()
     {
-        var entity = Entity("Enrollment", null,
-            Field("EnrollmentIdentifier", "Uuid"),
-            Field("EnrollmentKey", "Uuid"),
-            Field("Grade", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Enrollment {
+              EnrollmentIdentifier: Uuid
+              EnrollmentKey: Uuid
+              Grade: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -294,11 +322,13 @@ public class EntityIdentityAnalyzerTests
     {
         // entity Page<T> { ... } — the suggested explicit-identity clause must
         // carry the type params ('entity Page<T>(...)'), or it isn't valid to paste.
-        var entity = new EntityDecl("Page", ["T"], [], [Field("Content", "String")],
-            [], null, [], [], [], null, null, Loc);
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Page<T> {
+              Content: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -312,11 +342,13 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void NoIdentityField_GenericEntity_NearMissSuggestionKeepsTypeParams()
     {
-        var entity = new EntityDecl("Page", ["T"], [], [Field("PageIdentifier", "Uuid")],
-            [], null, [], [], [], null, null, Loc);
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Page<T> {
+              PageIdentifier: Uuid
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -335,10 +367,14 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void ExplicitFieldNotFound_EmitsTRULIC2033()
     {
-        var entity = Entity("Customer", ["UserId"], Field("Email", "Email"), Field("Name", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Customer(UserId) {
+              Email: Email
+              Name: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -351,13 +387,13 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void ExplicitCompositePartiallyMissing_ReportsEachMissing()
     {
-        var entity = Entity("Enrollment", ["StudentId", "CourseId"],
-            Field("StudentId", "Uuid")
-            // CourseId is missing
-        );
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Enrollment(StudentId, CourseId) {
+              StudentId: Uuid
+            }
+            """, out _);
 
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.EntityIdentityFieldNotFound &&
@@ -371,10 +407,13 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void OptionalIdentityField_EmitsTRULIC2034()
     {
-        var entity = Entity("Order", null, OptionField("Id", "Uuid", 2));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Order {
+              Id: Option<Uuid>
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -382,20 +421,23 @@ public class EntityIdentityAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Contains("Order", diag.Message);
         Assert.Contains("Id", diag.Message);
-        Assert.Equal(2, diag.Location.Line);
+        Assert.Equal(4, diag.Location.Line);
     }
 
     [Fact]
     public void ExplicitOptionalIdentityField_EmitsTRULIC2034()
     {
-        var entity = Entity("Customer", ["Email"], OptionField("Email", "Email", 3));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Customer(Email) {
+              Email: Option<Email>
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.EntityOptionalIdentityField, diagnostics[0].Code);
-        Assert.Equal(3, diagnostics[0].Location.Line);
+        Assert.Equal(4, diagnostics[0].Location.Line);
     }
 
     // =========================================================================
@@ -405,10 +447,13 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void CollectionIdentityField_List_EmitsTRULIC2035()
     {
-        var entity = Entity("Order", null, ListField("Id", "Uuid", 4));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Order {
+              Id: List<Uuid>
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         var diag = diagnostics[0];
@@ -422,13 +467,13 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void CollectionIdentityField_Map_EmitsTRULIC2035()
     {
-        var id = new FieldDecl("Id",
-            new TypeRef("Map", [TypeRef.Simple("String"), TypeRef.Simple("Uuid")], Loc),
-            [], null, null, new SourceLocation(5, 1));
-        var entity = Entity("Order", null, id);
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Order {
+              Id: Map<String, Uuid>
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.EntityCollectionIdentityField, diagnostics[0].Code);
@@ -438,18 +483,17 @@ public class EntityIdentityAnalyzerTests
     // #399 case 3 — a generic (type-argument-bearing) type cannot be identity
     // =========================================================================
 
-    private static FieldDecl GenericField(string name, string outer, string inner, int line = 1) =>
-        new(name, new TypeRef(outer, [TypeRef.Simple(inner)], new SourceLocation(line, 1)),
-            [], null, null, new SourceLocation(line, 1));
-
     [Fact]
     public void GenericIdentityField_Wrapper_EmitsTRULIC2090()
     {
         // `Id: Wrapper<Uuid>` — a user generic envelope as identity.
-        var entity = Entity("Widget", null, GenericField("Id", "Wrapper", "Uuid", 4));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Widget {
+              Id: Wrapper<Uuid>
+            }
+            """, out var resolved);
 
         var diag = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.GenericIdentityField, diag.Code);
@@ -464,11 +508,14 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void ExplicitGenericIdentityField_EmitsTRULIC2090()
     {
-        var entity = Entity("Widget", ["Key"],
-            GenericField("Key", "Wrapper", "Uuid", 4), Field("Name", "String", 5));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Widget(Key) {
+              Key: Wrapper<Uuid>
+              Name: String
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.GenericIdentityField, diagnostics[0].Code);
@@ -479,12 +526,13 @@ public class EntityIdentityAnalyzerTests
     {
         // Any type-argument-bearing type that is not Option/List/Map — including
         // a two-arg envelope like Result — is rejected as generic identity.
-        var id = new FieldDecl("Id",
-            new TypeRef("Result", [TypeRef.Simple("Uuid"), TypeRef.Simple("String")], Loc),
-            [], null, null, new SourceLocation(4, 1));
-        var module = Module(Entity("Widget", null, id));
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Widget {
+              Id: Result<Uuid, String>
+            }
+            """, out _);
 
         Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.GenericIdentityField, diagnostics[0].Code);
@@ -495,12 +543,14 @@ public class EntityIdentityAnalyzerTests
     {
         // A bare type parameter (no type arguments) is scalar-like and permitted;
         // only type-argument-bearing types are rejected.
-        var entity = new EntityDecl("Widget", ["T"], [],
-            [Field("Id", "T", 4), Field("Name", "String", 5)],
-            [], null, [], [], [], null, null, Loc);
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Widget<T> {
+              Id: T
+              Name: String
+            }
+            """, out var resolved);
 
         Assert.Empty(diagnostics);
         Assert.Equal(["Id"], resolved["Widget"]);
@@ -513,11 +563,17 @@ public class EntityIdentityAnalyzerTests
     [Fact]
     public void MultipleEntities_EachAnalyzedIndependently()
     {
-        var order = Entity("Order", null, Field("Id", "Uuid"));
-        var product = Entity("Product", null, Field("Name", "String")); // no identity → error
-        var module = Module(order, product);
+        var diagnostics = Analyze("""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Order {
+              Id: Uuid
+            }
+
+            entity Product {
+              Name: String
+            }
+            """, out var resolved);
 
         Assert.True(resolved.ContainsKey("Order"));
         Assert.False(resolved.ContainsKey("Product"));
@@ -530,16 +586,19 @@ public class EntityIdentityAnalyzerTests
 
     [Theory]
     [InlineData("ID")]
-    [InlineData("id")]
+    [InlineData("OrderID")]
     [InlineData("Identifier")]
     [InlineData("ValidId")]      // substring — does not match convention for entity "Order"
-    [InlineData("HybridId")]    // "HybridId" does NOT match "OrderId"
+    [InlineData("HybridId")]     // "HybridId" does NOT match "OrderId"
     public void NonConventionalFieldName_ProducesNoIdentityError(string fieldName)
     {
-        var entity = Entity("Order", null, Field(fieldName, "Uuid"));
-        var module = Module(entity);
+        var diagnostics = Analyze($$"""
+            module Test
 
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+            entity Order {
+              {{fieldName}}: Uuid
+            }
+            """, out _);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.EntityNoIdentityField);
     }
@@ -554,14 +613,15 @@ public class EntityIdentityAnalyzerTests
         // decl.Fields.ToDictionary(...) throws on duplicate keys and would
         // terminate semantic analysis. The type
         // checker reports duplicates separately; this pass must not crash.
-        var entity = Entity("Customer", ["Email"],
-            Field("Email", "Email"),
-            Field("Email", "String"),
-            Field("Name", "String"));
-        var module = Module(entity);
+        var diagnostics = Analyze("""
+            module Test
 
-        // Must not throw ArgumentException.
-        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+            entity Customer(Email) {
+              Email: Email
+              Email: String
+              Name: String
+            }
+            """, out var resolved);
 
         // Explicit identity should still resolve to the first-declared Email.
         Assert.Equal(["Email"], resolved["Customer"]);

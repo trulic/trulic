@@ -36,16 +36,5 @@ internal static class FunctionSurface
                 yield return (FunctionArgumentKind.Capability, i);
     }
 
-    internal static IEnumerable<(FunctionArgumentKind Kind, int Index)> FunctionArguments(FunctionDecl decl)
-    {
-        for (var i = 0; i < decl.Params.Count; i++)
-            yield return (FunctionArgumentKind.Parameter, i);
-        if (decl.Kind == FunctionKind.Contextual)
-            for (var i = 0; i < decl.Capabilities.Count; i++)
-                yield return (FunctionArgumentKind.Capability, i);
-    }
-
-    internal static bool EmitsParameterlessMethod(FunctionDecl decl) => !FunctionArguments(decl).Any();
-
     internal static bool EmitsParameterlessMethod(Hir.BoundFunctionDecl decl) => !FunctionArguments(decl).Any();
 }

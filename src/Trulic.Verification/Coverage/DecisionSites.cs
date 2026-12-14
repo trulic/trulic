@@ -29,8 +29,6 @@ internal sealed class DecisionSites
         return (statement, Following.GetValueOrDefault(statement));
     }
 
-    public static DecisionSites Of(FunctionDecl fn) => Of(fn.Checks, fn.Body);
-
     public static DecisionSites Of(CheckOwner owner) => Of(owner.Checks, owner.Body);
 
     private static DecisionSites Of(IReadOnlyList<CheckClause> checks, Block? body)

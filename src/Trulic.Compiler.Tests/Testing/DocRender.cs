@@ -115,6 +115,23 @@ internal static class DocRender
             pages,
             mermaidScript);
 
+    /// <summary>The diagram of the block <paramref name="host"/> declares within <paramref name="module"/>.</summary>
+    public static MermaidRender Mermaid(ModuleDecl module, AstNode host)
+    {
+        var build = DocSystemBuilder.Build([module]);
+        var docs = build.System.Modules.Single();
+        var graph = host switch
+        {
+            UnionDecl union => docs.Unions.Single(u => u.Name == union.Name).TransitionGraph,
+            ShapeDecl shape => docs.Shapes.Single(s => s.Name == shape.Name).TransitionGraph,
+            EntityDecl entity => docs.Entities.Single(e => e.Name == entity.Name).TransitionGraph,
+            _ => throw new ArgumentException($"{host.GetType().Name} declares no transitions block.", nameof(host)),
+        };
+        return new MermaidRender(
+            graph is null ? "" : MermaidEmitter.Emit(graph),
+            [.. build.Diagnostics.Select(d => d.Diagnostic)]);
+    }
+
     /// <summary>The diagram of a union's own block.</summary>
     public static MermaidRender Mermaid(UnionDecl union) => Mermaid(union, union);
 
@@ -124,18 +141,7 @@ internal static class DocRender
     {
         AstNode[] declarations = ReferenceEquals(host, union) ? [union] : [union, host];
         var module = new ModuleDecl("Render", [], declarations, null, host.Location);
-        var build = DocSystemBuilder.Build([module]);
-        var docs = build.System.Modules.Single();
-        var graph = host switch
-        {
-            UnionDecl => docs.Unions.Single(u => u.Name == union.Name).TransitionGraph,
-            ShapeDecl shape => docs.Shapes.Single(s => s.Name == shape.Name).TransitionGraph,
-            EntityDecl entity => docs.Entities.Single(e => e.Name == entity.Name).TransitionGraph,
-            _ => throw new ArgumentException($"{host.GetType().Name} declares no transitions block.", nameof(host)),
-        };
-        return new MermaidRender(
-            graph is null ? "" : MermaidEmitter.Emit(graph),
-            [.. build.Diagnostics.Select(d => d.Diagnostic)]);
+        return Mermaid(module, host);
     }
 
     private static DocModule ModuleOf(DocSystem docs, string name) =>

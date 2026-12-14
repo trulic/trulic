@@ -7,16 +7,6 @@ internal static class DocRedaction
 {
     public const string Placeholder = "[redacted]";
 
-    public static HashSet<string> CollectRedactingTagNames(IReadOnlyList<ModuleDecl> modules)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal) { "Secret" };
-        foreach (var module in modules)
-            foreach (var tag in module.Declarations.OfType<TagDecl>())
-                if (tag.Blocks.Count > 0)
-                    names.Add(tag.Name);
-        return names;
-    }
-
     /// <summary>The tags whose values a page hides: <c>Secret</c> and each tag that blocks a target.</summary>
     public static HashSet<string> CollectRedactingTagNames(IEnumerable<BoundModule> modules)
     {

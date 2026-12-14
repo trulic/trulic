@@ -408,20 +408,21 @@ public class RefactoringSourceEditTests
     }
 
     [Fact]
-    public void Workspace_OpeningLoadingAndUpdatingADocument_BuildsNoTree()
+    public void Workspace_OpeningLoadingAndUpdatingADocument_ReusesOneTreePerVersion()
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///a.trulic", "module A\n", version: 1);
         workspace.LoadDiskDocument("file:///b.trulic", "module B\n");
 
-        Assert.False(workspace.HasSyntaxTree("file:///a.trulic"));
-        Assert.False(workspace.HasSyntaxTree("file:///b.trulic"));
-
-        workspace.GetSyntaxTree("file:///a.trulic");
         Assert.True(workspace.HasSyntaxTree("file:///a.trulic"));
+        Assert.True(workspace.HasSyntaxTree("file:///b.trulic"));
+
+        var first = workspace.GetSyntaxTree("file:///a.trulic");
+        Assert.Same(first, workspace.GetSyntaxTree("file:///a.trulic"));
 
         workspace.UpdateDocument("file:///a.trulic", "module A\n\ntype B: String\n", version: 2);
-        Assert.False(workspace.HasSyntaxTree("file:///a.trulic"));
+        Assert.True(workspace.HasSyntaxTree("file:///a.trulic"));
+        Assert.NotSame(first, workspace.GetSyntaxTree("file:///a.trulic"));
     }
 
     [Fact]

@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -17,10 +20,15 @@ internal static class SelfBinderAnalyzer
 {
     public const string Self = "self";
 
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module)
+    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module) =>
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? Analyze(syntax)
+            : [];
+
+    internal static IEnumerable<Diagnostic> Analyze(ModuleSyntax module)
     {
         HashSet<SourceLocation>? reported = null;
-        foreach (var site in ValueNameCase.Sites(module))
+        foreach (var site in CollectValueNameSites(module))
         {
             if (site.Name != Self)
                 continue;
@@ -38,27 +46,143 @@ internal static class SelfBinderAnalyzer
         }
     }
 
-    private static string Article(string kind) => "aeiou".Contains(kind[0]) ? "An" : "A";
+    internal static IReadOnlyList<ValueNameSite> CollectValueNameSites(ModuleSyntax module)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        var sites = new List<ValueNameSite>();
+        var seen = new HashSet<(string, int, int)>();
 
-    private static HashSet<SourceLocation> ReportedElsewhere(ModuleDecl module)
+        void Add(string kind, string? name, SourceLocation location, SourceLocation? nameEnd = null)
+        {
+            if (!string.IsNullOrEmpty(name) && name != "_" && seen.Add((name!, location.Line, location.Column)))
+                sites.Add(new ValueNameSite(kind, name!, location) { NameEnd = nameEnd });
+        }
+
+        foreach (var declaration in module.Declarations)
+        {
+            switch (declaration)
+            {
+                case FunctionDeclarationSyntax function:
+                    foreach (var parameter in function.Params)
+                        Add("parameter", parameter.Name, parameter.Location, parameter.NameToken?.EndLocation);
+                    foreach (var block in function.ForallBlocks)
+                        foreach (var binding in block.Bindings)
+                            Add("forall binding", binding.Name, binding.Location, binding.NameToken?.EndLocation);
+                    break;
+                case RecordDeclarationSyntax { Transitions: { } transitions }:
+                    AddTransitionParameters(transitions, Add);
+                    break;
+                case UnionDeclarationSyntax { Transitions: { } transitions }:
+                    AddTransitionParameters(transitions, Add);
+                    break;
+                case ProjectionDeclarationSyntax projection:
+                    foreach (var handler in projection.Handlers)
+                        Add("event binding", handler.BindingName, handler.Location);
+                    break;
+            }
+        }
+
+        foreach (var root in SyntaxWalk.WrittenRoots(module))
+            Walk(root, Add);
+
+        return sites
+            .OrderBy(s => s.Location.Line).ThenBy(s => s.Location.Column)
+            .ToList();
+    }
+
+    private static void AddTransitionParameters(
+        TransitionsBlockSyntax transitions,
+        Action<string, string?, SourceLocation, SourceLocation?> add)
+    {
+        foreach (var entry in transitions.Entries)
+            foreach (var parameter in entry.Params)
+                add("parameter", parameter.Name, parameter.Location, parameter.NameToken?.EndLocation);
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+                foreach (var binder in SyntaxPatternHelpers.BindingTokens(fact.HeadPattern))
+                    add("fact binding", binder.Value, binder.Location, null);
+        foreach (var entry in transitions.Entries)
+            foreach (var arrow in entry.Arrows)
+                foreach (var source in arrow.Sources)
+                    foreach (var binder in SyntaxPatternHelpers.BindingTokens(source))
+                        add("source binding", binder.Value, binder.Location, null);
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+                foreach (var arrow in fact.Arrows)
+                    foreach (var source in arrow.Sources)
+                        foreach (var binder in SyntaxPatternHelpers.BindingTokens(source))
+                            add("source binding", binder.Value, binder.Location, null);
+        foreach (var block in transitions.ForallBlocks)
+            foreach (var binding in block.Bindings)
+                add("forall binding", binding.Name, binding.Location, binding.NameToken?.EndLocation);
+    }
+
+    private static void Walk(SyntaxView view, Action<string, string?, SourceLocation, SourceLocation?> add)
+    {
+        switch (view)
+        {
+            case LetStatementSyntax let:
+                add("let binding", let.Name, let.Location, null);
+                break;
+            case LambdaExpressionSyntax lambda:
+                add("lambda parameter", lambda.Parameter, lambda.Location, null);
+                break;
+            case MatchExpressionSyntax match:
+                foreach (var arm in match.Arms)
+                    foreach (var binder in SyntaxPatternHelpers.BindingTokens(arm.Pattern))
+                        add("arm binding", binder.Value, binder.Location, null);
+                break;
+            case TableExpressionSyntax table:
+                foreach (var row in table.Rows)
+                    foreach (var pattern in row.Patterns)
+                        foreach (var binder in SyntaxPatternHelpers.BindingTokens(pattern))
+                            add("arm binding", binder.Value, binder.Location, null);
+                break;
+            // A case followed by a name outside an arm.
+            case BoundCasePatternSyntax { NameToken: { } token }:
+                add("arm binding", token.Value, token.Location, null);
+                break;
+        }
+        foreach (var child in SyntaxWalk.Children(view))
+            Walk(child, add);
+    }
+
+    private static string Article(string kind) => kind[0] is 'a' or 'e' or 'i' or 'o' or 'u' ? "An" : "A";
+
+    private static HashSet<SourceLocation> ReportedElsewhere(ModuleSyntax module)
     {
         var reported = new HashSet<SourceLocation>();
-        foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf).OfType<TransitionsBlock>())
+        foreach (var decl in module.Declarations)
         {
+            var block = decl switch
+            {
+                RecordDeclarationSyntax record => record.Transitions,
+                UnionDeclarationSyntax union => union.Transitions,
+                _ => null,
+            };
+            if (block is null)
+                continue;
             foreach (var entry in block.Entries)
             {
-                if (TransitionSurface.EntryArguments(entry, block.Capabilities)
-                    .Any(argument => argument.Kind == TransitionSurface.EntryArgumentKind.State))
+                if (!entry.IsCreation)
                     foreach (var parameter in entry.Params)
                         reported.Add(parameter.Location);
-            }
-            foreach (var entry in block.Entries.Concat(block.Handles.SelectMany(group => group.Facts)))
-            {
-                foreach (var binder in TransitionPatterns.Binders(entry.HeadPattern))
-                    reported.Add(binder.Location);
                 foreach (var arrow in entry.Arrows)
-                    foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
+                    foreach (var source in arrow.Sources)
+                        foreach (var binder in SyntaxPatternHelpers.BindingTokens(source))
+                            reported.Add(binder.Location);
+            }
+            foreach (var group in block.Handles)
+            {
+                foreach (var fact in group.Facts)
+                {
+                    foreach (var binder in SyntaxPatternHelpers.BindingTokens(fact.HeadPattern))
                         reported.Add(binder.Location);
+                    foreach (var arrow in fact.Arrows)
+                        foreach (var source in arrow.Sources)
+                            foreach (var binder in SyntaxPatternHelpers.BindingTokens(source))
+                                reported.Add(binder.Location);
+                }
             }
         }
         return reported;

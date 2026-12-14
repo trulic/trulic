@@ -1,7 +1,8 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
-using Trulic.Compiler.Naming;
 
 namespace Trulic.Lsp.Verification;
 
@@ -24,56 +25,166 @@ public static class VerifyCodeLensProvider
         ArgumentNullException.ThrowIfNull(store);
 
         var lenses = new List<VerifyCodeLens>();
-        foreach (var decl in module.Declarations)
+        if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
+        {
+            CollectSyntaxLenses(module.Name, syntax, sourceFile, store, lenses);
+            return lenses;
+        }
+
+        CollectBoundLenses(HirBinder.Bind(module, [module]), sourceFile, store, lenses);
+        return lenses;
+    }
+
+    private static void CollectSyntaxLenses(
+        string moduleName,
+        ModuleSyntax syntax,
+        string sourceFile,
+        VerificationStateStore store,
+        List<VerifyCodeLens> lenses)
+    {
+        foreach (var decl in syntax.Declarations)
         {
             switch (decl)
             {
-                case FunctionDecl fn when fn.VerifyBlocks.Count > 0
+                case FunctionDeclarationSyntax { Name: { } name } fn when fn.VerifyBlocks.Count > 0
                     || fn.ForallBlocks.Count > 0:
                     lenses.Add(new VerifyCodeLens(
-                        fn.Name, fn.Location.Line, fn.Location.Column,
-                        BuildTitle(fn, sourceFile, store), module.Name + "." + fn.Name));
+                        name, fn.Location.Line, fn.Location.Column,
+                        BuildTitle(name, fn.VerifyBlocks, fn.ForallBlocks, sourceFile, store),
+                        moduleName + "." + name));
                     break;
-                case TypeAliasDecl alias when alias.VerifyBlocks.Count > 0:
+                case TypeAliasDeclarationSyntax { Name: { } name } alias when alias.VerifyBlocks.Count > 0:
                     lenses.Add(new VerifyCodeLens(
-                        alias.Name, alias.Location.Line, alias.Location.Column,
-                        BuildTitle(alias, sourceFile, store), Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, alias.Name)));
+                        name, alias.Location.Line, alias.Location.Column,
+                        BuildTitle(name, alias.VerifyBlocks, sourceFile, store),
+                        CheckOwners.CheckTarget(moduleName, name)));
                     break;
             }
         }
 
-        foreach (var (_, host, transitions, _) in TransitionClaims.Blocks(module))
+        foreach (var decl in syntax.Declarations)
         {
+            var (host, transitions) = decl switch
+            {
+                RecordDeclarationSyntax r => (r.Name, r.Transitions),
+                UnionDeclarationSyntax u => (u.Name, u.Transitions),
+                _ => (null, null),
+            };
+            if (host is null || transitions is null) continue;
             foreach (var block in transitions.ForallBlocks)
+            {
+                if (block.Name is not { } blockName) continue;
                 lenses.Add(new VerifyCodeLens(
                     host, block.Location.Line, block.Location.Column,
                     BuildTitle([store.TryGet(
-                        sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, host, block.Name))]), module.Name + "." + host));
+                        sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, host, blockName))]),
+                    moduleName + "." + host));
+            }
         }
-        return lenses;
+    }
+
+    private static void CollectBoundLenses(
+        BoundModule bound,
+        string sourceFile,
+        VerificationStateStore store,
+        List<VerifyCodeLens> lenses)
+    {
+        foreach (var decl in bound.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn when fn.Verify.Length > 0 || fn.Forall.Length > 0:
+                    lenses.Add(new VerifyCodeLens(
+                        fn.Name, fn.Location.Line, fn.Location.Column,
+                        BuildTitle(fn, sourceFile, store),
+                        bound.Name + "." + fn.Name));
+                    break;
+                case BoundTypeAliasDecl alias when alias.Verify.Length > 0:
+                    lenses.Add(new VerifyCodeLens(
+                        alias.Name, alias.Location.Line, alias.Location.Column,
+                        BuildTitle(alias, sourceFile, store),
+                        CheckOwners.CheckTarget(bound.Name, alias.Name)));
+                    break;
+            }
+        }
+
+        foreach (var decl in bound.Declarations)
+        {
+            var transitions = decl switch
+            {
+                BoundRecordDecl r => r.Transitions,
+                BoundUnionDecl u => u.Transitions,
+                _ => null,
+            };
+            if (transitions is null) continue;
+            foreach (var block in transitions.Forall)
+            {
+                lenses.Add(new VerifyCodeLens(
+                    decl.Name, block.Location.Line, block.Location.Column,
+                    BuildTitle([store.TryGet(
+                        sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, decl.Name, block.Name))]),
+                    bound.Name + "." + decl.Name));
+            }
+        }
     }
 
     private static string BuildTitle(
-        TypeAliasDecl alias, string sourceFile, VerificationStateStore store)
+        string aliasName, IReadOnlyList<VerifyBlockSyntax> blocks, string sourceFile, VerificationStateStore store)
     {
-        var all = alias.VerifyBlocks
+        var all = blocks
+            .Where(v => v.Name is not null)
             .SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
                 .Select(i => store.TryGet(
                     sourceFile, VerifyEntryNaming.AliasEntryName(
-                        alias.Name, v.Name, i, v.Assertions.Count))))
+                        aliasName, v.Name!, i, v.Assertions.Count))))
             .ToList();
         return BuildTitle(all);
     }
 
     private static string BuildTitle(
-        FunctionDecl fn, string sourceFile, VerificationStateStore store)
+        string fnName,
+        IReadOnlyList<VerifyBlockSyntax> verifyBlocks,
+        IReadOnlyList<ForallBlockSyntax> forallBlocks,
+        string sourceFile,
+        VerificationStateStore store)
     {
-        var verifyResults = fn.VerifyBlocks
+        var verifyResults = verifyBlocks
+            .Where(v => v.Name is not null)
             .SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
                 .Select(i => store.TryGet(
-                    sourceFile, VerifyEntryNaming.EntryName(fn.Name, v.Name, i, v.Assertions.Count))))
+                    sourceFile, VerifyEntryNaming.EntryName(fnName, v.Name!, i, v.Assertions.Count))))
             .ToList();
-        var forallResults = fn.ForallBlocks
+        var forallResults = forallBlocks
+            .Where(b => b.Name is not null)
+            .Select(b => store.TryGet(
+                sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fnName, b.Name!)))
+            .ToList();
+
+        var all = verifyResults.Concat(forallResults).ToList();
+        return BuildTitle(all);
+    }
+
+    private static string BuildTitle(
+        BoundTypeAliasDecl alias, string sourceFile, VerificationStateStore store)
+    {
+        var all = alias.Verify
+            .SelectMany(v => Enumerable.Range(0, v.Rows.Length)
+                .Select(i => store.TryGet(
+                    sourceFile, VerifyEntryNaming.AliasEntryName(
+                        alias.Name, v.Name, i, v.Rows.Length))))
+            .ToList();
+        return BuildTitle(all);
+    }
+
+    private static string BuildTitle(
+        BoundFunctionDecl fn, string sourceFile, VerificationStateStore store)
+    {
+        var verifyResults = fn.Verify
+            .SelectMany(v => Enumerable.Range(0, v.Rows.Length)
+                .Select(i => store.TryGet(
+                    sourceFile, VerifyEntryNaming.EntryName(fn.Name, v.Name, i, v.Rows.Length))))
+            .ToList();
+        var forallResults = fn.Forall
             .Select(b => store.TryGet(
                 sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, b.Name)))
             .ToList();

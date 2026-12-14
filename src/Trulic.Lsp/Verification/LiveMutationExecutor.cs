@@ -9,6 +9,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
@@ -89,10 +90,24 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         var declaredTargets = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in baseline.Modules)
         {
-            foreach (var decl in module.Declarations)
+            if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
             {
-                if (LogicHasher.DeclName(decl) is { } declName)
-                    declaredTargets.Add(module.Name + "." + declName);
+                foreach (var decl in syntax.Declarations)
+                {
+                    if (decl is FunctionDeclarationSyntax or RecordDeclarationSyntax or UnionDeclarationSyntax
+                            or EnumDeclarationSyntax or ErrorDeclarationSyntax or TraitDeclarationSyntax
+                            or TypeAliasDeclarationSyntax
+                        && decl.Name is { } declName)
+                        declaredTargets.Add(module.Name + "." + declName);
+                }
+            }
+            else
+            {
+                foreach (var decl in HirBinder.Bind(module, [module]).Declarations)
+                {
+                    if (LogicHasher.DeclName(decl) is { } declName)
+                        declaredTargets.Add(module.Name + "." + declName);
+                }
             }
         }
 

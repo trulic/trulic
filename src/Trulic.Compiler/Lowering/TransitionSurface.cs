@@ -10,20 +10,6 @@ internal static class TransitionSurface
 {
     internal enum EntryArgumentKind { State, Parameter, Capability }
 
-    internal static UnionDecl? GovernedUnion(
-        IReadOnlyList<FieldDecl> fields,
-        TransitionsBlock? transitions,
-        ModuleDecl module,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
-    {
-        if (transitions?.TargetField is not { } field
-            || fields.FirstOrDefault(f => f.Name == field)?.Type.Name is not { } typeName)
-            return null;
-        var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
-        return VariantDomains.TypeDeclaringModule(module, simple, moduleLookup)?.Declarations
-            .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) as UnionDecl;
-    }
-
     /// <summary>The union the field a block of <paramref name="owner"/> moves holds, declared in
     /// <paramref name="module"/> or a module it sees; null when the block moves the whole record or the field holds no
     /// union.</summary>
@@ -140,15 +126,9 @@ internal static class TransitionSurface
     }
 
     internal static bool EmitsParameterlessMethod(
-        TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
-        typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
-
-    internal static bool EmitsParameterlessMethod(
         Hir.BoundTransitionEntry entry, IReadOnlyList<string> typeParams, Hir.BoundTransitions block) =>
         typeParams.Count == 0 && !EntryArguments(entry.IsCreation, entry.Parameters.Length,
             block.CapabilitiesInForce.Length > 0 ? block.CapabilitiesInForce.Length : block.Capabilities.Length).Any();
-
-    internal static string CommandField(TransitionEntry entry, ParamDecl parameter) => CommandField(entry.Name, parameter.Name);
 
     internal static string CommandField(Hir.BoundTransitionEntry entry, Hir.BoundParameter parameter) =>
         CommandField(entry.Name, parameter.Name);

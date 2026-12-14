@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -10,26 +11,37 @@ public static class ImportGraphAnalyzer
 {
     public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
     {
-        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var syntaxes = new List<ModuleSyntax>(modules.Count);
         foreach (var module in modules)
-            if (!byName.ContainsKey(module.Name))
-                byName[module.Name] = module;
+            if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
+                syntaxes.Add(syntax);
+        return Analyze(syntaxes);
+    }
+
+    internal static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleSyntax> modules)
+    {
+        var byName = new Dictionary<string, ModuleSyntax>(StringComparer.Ordinal);
+        foreach (var module in modules)
+            if (module.Name is { } name && !byName.ContainsKey(name))
+                byName[name] = module;
 
         var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var edgeImport = new Dictionary<(string From, string To), ImportDecl>();
-        foreach (var module in byName.Values)
+        var edgeImport = new Dictionary<(string From, string To), ImportSyntax>();
+        foreach (var entry in byName)
         {
+            var moduleName = entry.Key;
+            var module = entry.Value;
             var outgoing = new List<string>();
             foreach (var import in module.Imports)
             {
-                if (!byName.ContainsKey(import.ModulePath))
+                if (import.ModulePath is not { } path || !byName.ContainsKey(path))
                     continue; // unknown module -> TRULIC2009 owns it
-                outgoing.Add(import.ModulePath);
-                var key = (module.Name, import.ModulePath);
+                outgoing.Add(path);
+                var key = (moduleName, path);
                 if (!edgeImport.ContainsKey(key))
                     edgeImport[key] = import;
             }
-            edges[module.Name] = outgoing;
+            edges[moduleName] = outgoing;
         }
 
         var diagnostics = new List<ModuleDiagnostic>();

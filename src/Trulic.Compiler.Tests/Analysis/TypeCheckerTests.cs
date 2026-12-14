@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -7,52 +6,17 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TypeCheckerTests
 {
-    private static SourceLocation Loc => new(0, 0);
+    /// <summary>The whole analysis, for a rule the type checker hands to a
+    /// later phase (a `with` field name is FieldNameAnalyzer's, #1353).</summary>
+    private static IReadOnlyList<Diagnostic> AnalyzeParsed(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
-    private static ModuleDecl MakeModule(params AstNode[] decls) =>
-        new("Test.Module", Array.Empty<ImportDecl>(), decls, null, Loc);
-
-    private static ShapeDecl MakeShape(string name, params FieldDecl[] fields) =>
-        new(name, [], [], fields, [], null, [], [], [], null, Loc);
-
-    private static ShapeDecl MakeShapeWithTraits(string name, IReadOnlyList<TypeRef> traits, params FieldDecl[] fields) =>
-        new(name, [], traits, fields, [], null, [], [], [], null, Loc);
-
-    private static FieldDecl MakeField(string name, string typeName) =>
-        new(name, TypeRef.Simple(typeName), [], null, null, Loc);
-
-    private static FunctionDecl MakeFunction(
-        string name,
-        TypeRef returnType,
-        IReadOnlyList<ParamDecl>? parameters = null,
-        TypeRef? rejects = null,
-        IReadOnlyList<string>? capabilities = null,
-        FunctionKind kind = FunctionKind.Pure) =>
-        new(kind, name, parameters ?? [], returnType, rejects,
-            capabilities ?? [], [], [], EmptyBlock(), null, [], Loc);
-
-    private static Block EmptyBlock() =>
-        new([], null, Loc);
-
-    private static TraitDecl MakeTrait(string name, params FieldDecl[] fields) =>
-        new(name, fields, null, Loc);
-
-    private static ErrorDecl MakeError(string name, params UnionVariant[] variants) =>
-        new(name, variants, null, Loc);
-
-    private static UnionDecl MakeUnion(string name, params UnionVariant[] variants) =>
-        new(name, [], variants, null, Loc);
-
-    private static ParamDecl MakeParam(string name, string typeName) =>
-        new(name, TypeRef.Simple(typeName), [], Loc);
-
-    private IReadOnlyList<Diagnostic> CheckModule(params AstNode[] decls)
+    private static IReadOnlyList<Diagnostic> CheckParsed(string source)
     {
-        var module = MakeModule(decls);
-        var symbols = new SymbolTable("Test.Module");
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var checker = new TypeChecker(symbols);
-        return checker.Check(module);
+        return new TypeChecker(symbols).Check(module);
     }
 
     // =========================================================================
@@ -62,8 +26,13 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_WithDefinedFieldType_NoErrors()
     {
-        var diagnostics = CheckModule(
-            MakeShape("Address", MakeField("City", "String")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            shape Address {
+              City: String
+            }
+            """);
 
         Assert.Empty(diagnostics);
     }
@@ -71,8 +40,13 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_WithUndefinedFieldType_ProducesTRULIC2001()
     {
-        var diagnostics = CheckModule(
-            MakeShape("Order", MakeField("Data", "UnknownType")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            shape Order {
+              Data: UnknownType
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -80,8 +54,12 @@ public class TypeCheckerTests
     [Fact]
     public void Function_WithUndefinedReturnType_ProducesTRULIC2001()
     {
-        var diagnostics = CheckModule(
-            MakeFunction("Compute", TypeRef.Simple("NonExistent")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            pure Compute(): NonExistent {
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -89,9 +67,12 @@ public class TypeCheckerTests
     [Fact]
     public void Function_WithUndefinedParamType_ProducesTRULIC2001()
     {
-        var diagnostics = CheckModule(
-            MakeFunction("Process", TypeRef.Simple("String"),
-                parameters: [MakeParam("input", "MissingType")]));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            pure Process(input: MissingType): String {
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -99,9 +80,17 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_ReferencingAnotherDeclaredShape_NoErrors()
     {
-        var diagnostics = CheckModule(
-            MakeShape("Address", MakeField("Street", "String")),
-            MakeShape("Customer", MakeField("Home", "Address")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            shape Address {
+              Street: String
+            }
+
+            shape Customer {
+              Home: Address
+            }
+            """);
 
         Assert.Empty(diagnostics);
     }
@@ -113,13 +102,18 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_ImplementsTrait_HasAllFields_NoErrors()
     {
-        var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
-        var shape = MakeShapeWithTraits("Order",
-            [TypeRef.Simple("Identifiable")],
-            MakeField("Id", "Uuid"),
-            MakeField("Total", "Decimal"));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(trait, shape);
+            trait Identifiable {
+              Id: Uuid
+            }
+
+            shape Order : Identifiable {
+              Id: Uuid
+              Total: Decimal
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
     }
@@ -127,12 +121,17 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_ImplementsTrait_MissingField_ProducesTRULIC2005()
     {
-        var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
-        var shape = MakeShapeWithTraits("Order",
-            [TypeRef.Simple("Identifiable")],
-            MakeField("Total", "Decimal"));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(trait, shape);
+            trait Identifiable {
+              Id: Uuid
+            }
+
+            shape Order : Identifiable {
+              Total: Decimal
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
     }
@@ -140,12 +139,17 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_ImplementsTrait_FieldTypeMismatch_ProducesTRULIC2005()
     {
-        var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
-        var shape = MakeShapeWithTraits("Order",
-            [TypeRef.Simple("Identifiable")],
-            MakeField("Id", "String"));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(trait, shape);
+            trait Identifiable {
+              Id: Uuid
+            }
+
+            shape Order : Identifiable {
+              Id: String
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
     }
@@ -157,11 +161,14 @@ public class TypeCheckerTests
     [Fact]
     public void ContextualFunction_WithValidCapabilities_NoErrors()
     {
-        var func = MakeFunction("DoWork", TypeRef.Simple("String"),
-            capabilities: ["Moment", "CauseId"],
-            kind: FunctionKind.Contextual);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(func);
+            contextual DoWork(): String
+              using [Moment, CauseId]
+            {
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InvalidCapability);
     }
@@ -169,11 +176,14 @@ public class TypeCheckerTests
     [Fact]
     public void ContextualFunction_WithInvalidCapability_ProducesTRULIC2008()
     {
-        var func = MakeFunction("DoWork", TypeRef.Simple("String"),
-            capabilities: ["BadCap"],
-            kind: FunctionKind.Contextual);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(func);
+            contextual DoWork(): String
+              using [BadCap]
+            {
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InvalidCapability);
     }
@@ -185,11 +195,18 @@ public class TypeCheckerTests
     [Fact]
     public void Function_RejectsNonErrorDecl_ProducesTRULIC2004()
     {
-        var shape = MakeShape("NotAnError", MakeField("X", "String"));
-        var func = MakeFunction("Process", TypeRef.Simple("String"),
-            rejects: TypeRef.Simple("NotAnError"));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(shape, func);
+            shape NotAnError {
+              X: String
+            }
+
+            pure Process(): String
+              rejects NotAnError
+            {
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
     }
@@ -197,12 +214,18 @@ public class TypeCheckerTests
     [Fact]
     public void Function_RejectsErrorDecl_NoTypeMismatch()
     {
-        var error = MakeError("ProcessError",
-            new UnionVariant("Invalid", [MakeField("Reason", "String")], null, Loc));
-        var func = MakeFunction("Process", TypeRef.Simple("String"),
-            rejects: TypeRef.Simple("ProcessError"));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+            }
+
+            pure Process(): String
+              rejects ProcessError
+            {
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
     }
@@ -214,16 +237,19 @@ public class TypeCheckerTests
     [Fact]
     public void ShapeExample_WithValidFieldNames_NoErrors()
     {
-        var shape = new ShapeDecl(
-            "Order", [], [], [MakeField("Id", "Uuid"), MakeField("Total", "Decimal")],
-            [], null,
-            [new ExampleBlock("sample", [
-                new FieldAssignment(["Id"], new LiteralExpr(LiteralKind.String, "abc", Loc), Loc),
-                new FieldAssignment(["Total"], new LiteralExpr(LiteralKind.Decimal, "10.0", Loc), Loc)
-            ], Loc)],
-            [], [], null, Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(shape);
+            shape Order {
+              Id: Uuid
+              Total: Decimal
+
+              example Sample {
+                Id: "abc"
+                Total: 10.0
+              }
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
     }
@@ -231,15 +257,17 @@ public class TypeCheckerTests
     [Fact]
     public void ShapeExample_WithInvalidFieldName_ProducesError()
     {
-        var shape = new ShapeDecl(
-            "Order", [], [], [MakeField("Id", "Uuid")],
-            [], null,
-            [new ExampleBlock("sample", [
-                new FieldAssignment(["NonExistent"], new LiteralExpr(LiteralKind.String, "x", Loc), Loc)
-            ], Loc)],
-            [], [], null, Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(shape);
+            shape Order {
+              Id: Uuid
+
+              example Sample {
+                NonExistent: "x"
+              }
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
     }
@@ -251,24 +279,18 @@ public class TypeCheckerTests
     [Fact]
     public void WithExpression_OnShapeWithValidField_NoErrors()
     {
-        var shape = MakeShape("Point", MakeField("X", "Integer"), MakeField("Y", "Integer"));
-        var constructBase = new ConstructExpr(
-            TypeRef.Simple("Point"),
-            [new FieldAssignment(["X"], new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc)],
-            Loc);
-        var withExpr = new WithExpr(
-            constructBase,
-            [new FieldAssignment(["Y"], new LiteralExpr(LiteralKind.Integer, "2", Loc), Loc)],
-            Loc);
-        var body = new Block(
-            [new ReturnStatement(withExpr, Loc)],
-            null, Loc);
-        var func = new FunctionDecl(
-            FunctionKind.Pure, "UpdatePoint",
-            [MakeParam("p", "Point")],
-            TypeRef.Simple("Point"), null, [], [], [], body, null, [], Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(shape, func);
+            shape Point {
+              X: Integer
+              Y: Integer
+            }
+
+            pure UpdatePoint(p: Point): Point {
+              return Point { X: 1, Y: 0 } with { Y: 2 };
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
     }
@@ -293,16 +315,23 @@ public class TypeCheckerTests
     [Fact]
     public void Projection_ReferencingValidUnion_NoErrors()
     {
-        var union = MakeUnion("OrderEvent",
-            new UnionVariant("Created", [MakeField("Id", "Uuid")], null, Loc));
-        var projection = new ProjectionDecl(
-            "OrderView", TypeRef.Simple("OrderEvent"), null,
-            EmptyBlock(),
-            [new WhenHandler("Created", "e", EmptyBlock(), Loc)],
-            [],
-            Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(union, projection);
+            union OrderEvent {
+              Created(Id: Uuid)
+            }
+
+            projection OrderView handles OrderEvent {
+              init {
+                Count: 0
+              }
+
+              when Created(e) {
+                return state;
+              }
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -336,9 +365,14 @@ public class TypeCheckerTests
     [Fact]
     public void BuiltInError_InRejectsClause_NoErrors()
     {
-        var diagnostics = CheckModule(
-            MakeFunction("Divide", TypeRef.Simple("Decimal"),
-                rejects: TypeRef.Simple("ExternFault")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            pure Divide(): Decimal
+              rejects ExternFault
+            {
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
@@ -353,9 +387,14 @@ public class TypeCheckerTests
     [Fact]
     public void DivisionError_IsNoLongerBuiltIn_InRejectsClause_ProducesTRULIC2001()
     {
-        var diagnostics = CheckModule(
-            MakeFunction("Divide", TypeRef.Simple("Decimal"),
-                rejects: TypeRef.Simple("DivisionError")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            pure Divide(): Decimal
+              rejects DivisionError
+            {
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -367,8 +406,13 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_WithUndeclaredWeightField_IsUndefined()
     {
-        var diagnostics = CheckModule(
-            MakeShape("Package", MakeField("Mass", "Weight")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            shape Package {
+              Mass: Weight
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -376,8 +420,13 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_WithUndeclaredLengthField_IsUndefined()
     {
-        var diagnostics = CheckModule(
-            MakeShape("Route", MakeField("Distance", "Length")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            shape Route {
+              Distance: Length
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -385,8 +434,13 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_WithUndeclaredVolumeField_IsUndefined()
     {
-        var diagnostics = CheckModule(
-            MakeShape("Tank", MakeField("Capacity", "Volume")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            shape Tank {
+              Capacity: Volume
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -399,48 +453,55 @@ public class TypeCheckerTests
     public void GenericShape_UsedWithCorrectArity_NoErrors()
     {
         // Items is List<T>: a bare `List` is itself an arity error since #463.
-        var genericShape = new ShapeDecl(
-            "Page", ["T"], [],
-            [new FieldDecl("Items", new TypeRef("List", [TypeRef.Simple("T")], Loc), [], null, null, Loc)],
-            [], null, [], [], [], null, Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var consumer = MakeShape("Catalog",
-            new FieldDecl("Products", new TypeRef("Page", [TypeRef.Simple("String")], Loc), [], null, null, Loc));
+            shape Page<T> {
+              Items: List<T>
+            }
 
-        var diagnostics = CheckModule(genericShape, consumer);
+            shape Catalog {
+              Products: Page<String>
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
     }
 
     [Fact]
     public void GenericShape_UsedWithWrongArity_ProducesTRULIC2019()
     {
-        var genericShape = new ShapeDecl(
-            "Page", ["T"], [],
-            [MakeField("Items", "List")],
-            [], null, [], [], [], null, Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        // Page expects 1 type arg, but we provide 2
-        var consumer = MakeShape("Catalog",
-            new FieldDecl("Products",
-                new TypeRef("Page", [TypeRef.Simple("String"), TypeRef.Simple("Integer")], Loc),
-                [], null, null, Loc));
+            shape Page<T> {
+              Items: List<T>
+            }
 
-        var diagnostics = CheckModule(genericShape, consumer);
+            shape Catalog {
+              Products: Page<String, Integer>
+            }
+            """);
+
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
     }
 
     [Fact]
     public void GenericUnion_UsedWithCorrectArity_NoErrors()
     {
-        var genericUnion = new UnionDecl(
-            "AsyncState", ["T"],
-            [new UnionVariant("Idle", [], null, Loc), new UnionVariant("Loading", [], null, Loc)],
-            null, Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var consumer = MakeShape("View",
-            new FieldDecl("State", new TypeRef("AsyncState", [TypeRef.Simple("String")], Loc), [], null, null, Loc));
+            union AsyncState<T> {
+              Idle
+              Loading
+            }
 
-        var diagnostics = CheckModule(genericUnion, consumer);
+            shape View {
+              State: AsyncState<String>
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
     }
 
@@ -451,34 +512,23 @@ public class TypeCheckerTests
     [Fact]
     public void Function_CallsRejecter_WithoutRejectsContract_ProducesTRULIC2027()
     {
-        var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "ValidateOrder",
-            [MakeParam("order", "String")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        // Parent calls child but does NOT declare rejects
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("order", "String")],
-            TypeRef.Simple("String"),
-            null, // Missing rejects!
-            [], [], [],
-            new Block([
-                new LetStatement("validated", null,
-                    new CallExpr(
-                        new IdentifierExpr("ValidateOrder", Loc),
-                        [new IdentifierExpr("order", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            pure ValidateOrder(order: String): String
+              rejects OrderError
+            {
+            }
 
-        var diagnostics = CheckModule(error, child, parent);
+            pure ProcessOrder(order: String): String {
+              let validated = ValidateOrder(order);
+            }
+            """);
+
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection
             && d.Message.Contains("ValidateOrder")
@@ -488,30 +538,16 @@ public class TypeCheckerTests
     [Fact]
     public void Function_CallsBareExtern_WithoutRejects_ProducesTRULIC2027_ForExternFault()
     {
-        var child = new FunctionDecl(
-            FunctionKind.Extern, "Sha256",
-            [MakeParam("data", "Bytes")],
-            TypeRef.Simple("Bytes"),
-            null,
-            [], [], [], null, null, [], Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "Digest",
-            [MakeParam("data", "Bytes")],
-            TypeRef.Simple("Bytes"),
-            null,
-            [], [], [],
-            new Block([
-                new LetStatement("hashed", null,
-                    new CallExpr(
-                        new IdentifierExpr("Sha256", Loc),
-                        [new IdentifierExpr("data", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            extern Sha256(data: Bytes): Bytes
 
-        var diagnostics = CheckModule(child, parent);
+            pure Digest(data: Bytes): Bytes {
+              let hashed = Sha256(data);
+            }
+            """);
+
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection
             && d.Message.Contains("Sha256")
@@ -523,23 +559,14 @@ public class TypeCheckerTests
     {
         // Regression: the rejection call graph must skip unresolved callees
         // (e.g. typos) instead of dereferencing a null FunctionDecl.
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "Process",
-            [MakeParam("data", "String")],
-            TypeRef.Simple("String"),
-            null,
-            [], [], [],
-            new Block([
-                new LetStatement("result", null,
-                    new CallExpr(
-                        new IdentifierExpr("Missing", Loc),
-                        [new IdentifierExpr("data", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(parent);
+            pure Process(data: String): String {
+              let result = Missing(data);
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection
             || d.Code == DiagnosticCodes.IncompatibleRejection);
@@ -548,33 +575,25 @@ public class TypeCheckerTests
     [Fact]
     public void Function_CallsRejecter_WithSameRejectsType_NoErrors()
     {
-        var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "ValidateOrder",
-            [MakeParam("order", "String")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("order", "String")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"), // Same type — auto-propagation
-            [], [], [],
-            new Block([
-                new LetStatement("validated", null,
-                    new CallExpr(
-                        new IdentifierExpr("ValidateOrder", Loc),
-                        [new IdentifierExpr("order", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            pure ValidateOrder(order: String): String
+              rejects OrderError
+            {
+            }
 
-        var diagnostics = CheckModule(error, child, parent);
+            pure ProcessOrder(order: String): String
+              rejects OrderError
+            {
+              let validated = ValidateOrder(order);
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection
             || d.Code == DiagnosticCodes.IncompatibleRejection);
@@ -583,35 +602,29 @@ public class TypeCheckerTests
     [Fact]
     public void Function_CallsRejecter_WithDifferentRejectsType_ProducesTRULIC2028()
     {
-        var errorA = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
-        var errorB = MakeError("PaymentError",
-            new UnionVariant("Declined", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "ChargePayment",
-            [MakeParam("amount", "Integer")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("PaymentError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("amount", "Integer")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"), // Different type!
-            [], [], [],
-            new Block([
-                new LetStatement("result", null,
-                    new CallExpr(
-                        new IdentifierExpr("ChargePayment", Loc),
-                        [new IdentifierExpr("amount", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            error PaymentError {
+              Declined(Msg: String)
+            }
 
-        var diagnostics = CheckModule(errorA, errorB, child, parent);
+            pure ChargePayment(amount: Integer): String
+              rejects PaymentError
+            {
+            }
+
+            pure ProcessOrder(amount: Integer): String
+              rejects OrderError
+            {
+              let result = ChargePayment(amount);
+            }
+            """);
+
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.IncompatibleRejection
             && d.Message.Contains("ChargePayment")
@@ -621,45 +634,31 @@ public class TypeCheckerTests
     [Fact]
     public void Function_CallsRejecter_InMatchSubject_NoErrors()
     {
-        var errorA = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
-        var errorB = MakeError("PaymentError",
-            new UnionVariant("Declined", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "ChargePayment",
-            [MakeParam("amount", "Integer")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("PaymentError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        // Parent uses match to explicitly handle the rejection — no error
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("amount", "Integer")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"),
-            [], [], [],
-            new Block([
-                new LetStatement("result", null,
-                    new MatchExpr(
-                        new CallExpr(
-                            new IdentifierExpr("ChargePayment", Loc),
-                            [new IdentifierExpr("amount", Loc)],
-                            Loc),
-                        [
-                            new MatchArm(
-                                new IdentifierExpr("_", Loc),
-                                null,
-                                new LiteralExpr(LiteralKind.String, "ok", Loc),
-                                Loc)
-                        ],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            error PaymentError {
+              Declined(Msg: String)
+            }
 
-        var diagnostics = CheckModule(errorA, errorB, child, parent);
+            pure ChargePayment(amount: Integer): String
+              rejects PaymentError
+            {
+            }
+
+            pure ProcessOrder(amount: Integer): String
+              rejects OrderError
+            {
+              let result = match ChargePayment(amount) {
+                _ => "ok"
+              };
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection
             || d.Code == DiagnosticCodes.IncompatibleRejection);
@@ -671,42 +670,23 @@ public class TypeCheckerTests
         // The parent calls ValidateOrder (a rejecter) inside a lambda body
         // passed to `.map(...)`. The call-graph walker must traverse through
         // LambdaExpr.Body or the UnhandledRejection diagnostic will be missed.
-        var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "ValidateOrder",
-            [MakeParam("order", "String")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        // ProcessOrders(orders) { return orders.map(o => ValidateOrder(o)); }
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrders",
-            [MakeParam("orders", "String")],
-            TypeRef.Simple("String"),
-            null, // Missing rejects — should still be detected through the lambda
-            [], [], [],
-            new Block([
-                new ReturnStatement(
-                    new CallExpr(
-                        new MemberAccessExpr(
-                            new IdentifierExpr("orders", Loc),
-                            "map",
-                            Loc),
-                        [new LambdaExpr("o",
-                            new CallExpr(
-                                new IdentifierExpr("ValidateOrder", Loc),
-                                [new IdentifierExpr("o", Loc)],
-                                Loc),
-                            Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            pure ValidateOrder(order: String): String
+              rejects OrderError
+            {
+            }
 
-        var diagnostics = CheckModule(error, child, parent);
+            pure ProcessOrders(orders: String): String {
+              return orders.map(o => ValidateOrder(o));
+            }
+            """);
+
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection
             && d.Message.Contains("ValidateOrder"));
@@ -715,30 +695,17 @@ public class TypeCheckerTests
     [Fact]
     public void Function_CallsNonRejecter_NoErrors()
     {
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "FormatName",
-            [MakeParam("name", "String")],
-            TypeRef.Simple("String"),
-            null, // No rejects
-            [], [], [], EmptyBlock(), null, [], Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("name", "String")],
-            TypeRef.Simple("String"),
-            null,
-            [], [], [],
-            new Block([
-                new LetStatement("formatted", null,
-                    new CallExpr(
-                        new IdentifierExpr("FormatName", Loc),
-                        [new IdentifierExpr("name", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            pure FormatName(name: String): String {
+            }
 
-        var diagnostics = CheckModule(child, parent);
+            pure ProcessOrder(name: String): String {
+              let formatted = FormatName(name);
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection
             || d.Code == DiagnosticCodes.IncompatibleRejection);
@@ -750,49 +717,25 @@ public class TypeCheckerTests
         // When a rejecter is the subject of a `match` inside a lambda body,
         // FindMatchSubjectCallTargets must recognize it as "handled" so no
         // spurious UnhandledRejection fires.
-        var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "ValidateOrder",
-            [MakeParam("order", "String")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        // ProcessOrders(orders) { return orders.map(o => match ValidateOrder(o) { _ => "" }); }
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrders",
-            [MakeParam("orders", "String")],
-            TypeRef.Simple("String"),
-            null,
-            [], [], [],
-            new Block([
-                new ReturnStatement(
-                    new CallExpr(
-                        new MemberAccessExpr(
-                            new IdentifierExpr("orders", Loc),
-                            "map",
-                            Loc),
-                        [new LambdaExpr("o",
-                            new MatchExpr(
-                                new CallExpr(
-                                    new IdentifierExpr("ValidateOrder", Loc),
-                                    [new IdentifierExpr("o", Loc)],
-                                    Loc),
-                                [new MatchArm(
-                                    new IdentifierExpr("_", Loc),
-                                    null,
-                                    new LiteralExpr(LiteralKind.String, "", Loc),
-                                    Loc)],
-                                Loc),
-                            Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            pure ValidateOrder(order: String): String
+              rejects OrderError
+            {
+            }
 
-        var diagnostics = CheckModule(error, child, parent);
+            pure ProcessOrders(orders: String): String {
+              return orders.map(o => match ValidateOrder(o) {
+                _ => ""
+              });
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection);
     }
@@ -803,48 +746,25 @@ public class TypeCheckerTests
         // #468(a): match-handling must be tracked per call *site*, not by
         // callee name. One handled `match ValidateOrder(a)` must not suppress a
         // separate, genuinely unhandled `ValidateOrder(b)` in the same function.
-        var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "ValidateOrder",
-            [MakeParam("order", "String")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        // Parent has no rejects clause. First call is a match subject (handled);
-        // second is a bare let-binding (unhandled).
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("a", "String"), MakeParam("b", "String")],
-            TypeRef.Simple("String"),
-            null,
-            [], [], [],
-            new Block([
-                new LetStatement("handled", null,
-                    new MatchExpr(
-                        new CallExpr(
-                            new IdentifierExpr("ValidateOrder", Loc),
-                            [new IdentifierExpr("a", Loc)],
-                            Loc),
-                        [new MatchArm(
-                            new IdentifierExpr("_", Loc),
-                            null,
-                            new LiteralExpr(LiteralKind.String, "ok", Loc),
-                            Loc)],
-                        Loc),
-                    Loc),
-                new LetStatement("unhandled", null,
-                    new CallExpr(
-                        new IdentifierExpr("ValidateOrder", Loc),
-                        [new IdentifierExpr("b", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            pure ValidateOrder(order: String): String
+              rejects OrderError
+            {
+            }
 
-        var diagnostics = CheckModule(error, child, parent);
+            pure ProcessOrder(a: String, b: String): String {
+              let handled = match ValidateOrder(a) {
+                _ => "ok"
+              };
+              let unhandled = ValidateOrder(b);
+            }
+            """);
 
         // Exactly one unhandled-rejection diagnostic — for the second call.
         var unhandled = Assert.Single(diagnostics, d =>
@@ -859,48 +779,31 @@ public class TypeCheckerTests
         // Same per-site principle for the incompatible-type diagnostic: a
         // handled `match Charge(a)` must not mask an unhandled `Charge(b)`
         // whose rejection type differs from the caller's declared rejects.
-        var errorA = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
-        var errorB = MakeError("PaymentError",
-            new UnionVariant("Declined", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "Charge",
-            [MakeParam("amount", "Integer")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("PaymentError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("a", "Integer"), MakeParam("b", "Integer")],
-            TypeRef.Simple("String"),
-            TypeRef.Simple("OrderError"),
-            [], [], [],
-            new Block([
-                new LetStatement("handled", null,
-                    new MatchExpr(
-                        new CallExpr(
-                            new IdentifierExpr("Charge", Loc),
-                            [new IdentifierExpr("a", Loc)],
-                            Loc),
-                        [new MatchArm(
-                            new IdentifierExpr("_", Loc),
-                            null,
-                            new LiteralExpr(LiteralKind.String, "ok", Loc),
-                            Loc)],
-                        Loc),
-                    Loc),
-                new LetStatement("unhandled", null,
-                    new CallExpr(
-                        new IdentifierExpr("Charge", Loc),
-                        [new IdentifierExpr("b", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            error PaymentError {
+              Declined(Msg: String)
+            }
 
-        var diagnostics = CheckModule(errorA, errorB, child, parent);
+            pure Charge(amount: Integer): String
+              rejects PaymentError
+            {
+            }
+
+            pure ProcessOrder(a: Integer, b: Integer): String
+              rejects OrderError
+            {
+              let handled = match Charge(a) {
+                _ => "ok"
+              };
+              let unhandled = Charge(b);
+            }
+            """);
 
         var incompatible = Assert.Single(diagnostics, d =>
             d.Code == DiagnosticCodes.IncompatibleRejection);
@@ -913,37 +816,23 @@ public class TypeCheckerTests
     {
         // #468: the call-graph walk must reach every expression form,
         // including a rejecter reached only through an if-expression branch
-        // `if (x > 0) Risky(x) else 0`.
-        var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+        // `if (x > 0) { Risky(x) } else { 0 }`.
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "Risky",
-            [MakeParam("x", "Integer")],
-            TypeRef.Simple("Integer"),
-            TypeRef.Simple("OrderError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "Caller",
-            [MakeParam("x", "Integer")],
-            TypeRef.Simple("Integer"),
-            null,
-            [], [], [],
-            new Block([
-                new LetStatement("y", null,
-                    new IfExpr(
-                        new BinaryExpr(new IdentifierExpr("x", Loc), ">",
-                            new LiteralExpr(LiteralKind.Integer, "0", Loc), Loc),
-                        new CallExpr(new IdentifierExpr("Risky", Loc),
-                            [new IdentifierExpr("x", Loc)], Loc),
-                        new LiteralExpr(LiteralKind.Integer, "0", Loc),
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            pure Risky(x: Integer): Integer
+              rejects OrderError
+            {
+            }
 
-        var diagnostics = CheckModule(error, child, parent);
+            pure Caller(x: Integer): Integer {
+              let y = if (x > 0) { Risky(x) } else { 0 };
+            }
+            """);
 
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection && d.Message.Contains("Risky"));
@@ -954,33 +843,22 @@ public class TypeCheckerTests
     {
         // A second expression form (a list element) confirms the walk is
         // complete rather than special-cased to if-expressions.
-        var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "Risky",
-            [MakeParam("x", "Integer")],
-            TypeRef.Simple("Integer"),
-            TypeRef.Simple("OrderError"),
-            [], [], [], EmptyBlock(), null, [], Loc);
+            error OrderError {
+              TooMany(Msg: String)
+            }
 
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "Caller",
-            [MakeParam("x", "Integer")],
-            TypeRef.Simple("Integer"),
-            null,
-            [], [], [],
-            new Block([
-                new LetStatement("items", null,
-                    new ListExpr(
-                        [new CallExpr(new IdentifierExpr("Risky", Loc),
-                            [new IdentifierExpr("x", Loc)], Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
+            pure Risky(x: Integer): Integer
+              rejects OrderError
+            {
+            }
 
-        var diagnostics = CheckModule(error, child, parent);
+            pure Caller(x: Integer): Integer {
+              let items = [Risky(x)];
+            }
+            """);
 
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection && d.Message.Contains("Risky"));
@@ -1010,10 +888,14 @@ public class TypeCheckerTests
     [Fact]
     public void Shape_WithDuplicateFieldName_ProducesTRULIC2036()
     {
-        var diagnostics = CheckModule(
-            MakeShape("Order",
-                MakeField("Total", "Decimal"),
-                MakeField("Total", "Integer")));
+        var diagnostics = CheckParsed("""
+            module Test.Module
+
+            shape Order {
+              Total: Decimal
+              Total: Integer
+            }
+            """);
 
         var dup = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
         Assert.Contains("Shape", dup.Message);
@@ -1024,12 +906,14 @@ public class TypeCheckerTests
     [Fact]
     public void Entity_WithDuplicateFieldName_ProducesTRULIC2036()
     {
-        var entity = new EntityDecl(
-            "Product", [], [],
-            [MakeField("Id", "Uuid"), MakeField("Id", "String")],
-            [], null, [], [], [], null, null, Loc);
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(entity);
+            entity Product {
+              Id: Uuid
+              Id: String
+            }
+            """);
 
         var dup = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
         Assert.Contains("Entity", dup.Message);
@@ -1042,13 +926,18 @@ public class TypeCheckerTests
     {
         // Duplicate field names must surface as diagnostics rather than a
         // ToDictionary throw that terminates semantic analysis.
-        var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
-        var shape = MakeShapeWithTraits("Order",
-            [TypeRef.Simple("Identifiable")],
-            MakeField("Id", "Uuid"),
-            MakeField("Id", "String"));
+        var diagnostics = CheckParsed("""
+            module Test.Module
 
-        var diagnostics = CheckModule(trait, shape);
+            trait Identifiable {
+              Id: Uuid
+            }
+
+            shape Order : Identifiable {
+              Id: Uuid
+              Id: String
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
     }
@@ -1056,19 +945,6 @@ public class TypeCheckerTests
     // =========================================================================
     // #463 — built-in generic arity & type args on non-generic types
     // =========================================================================
-
-    /// <summary>The whole analysis, for a rule the type checker hands to a
-    /// later phase (a `with` field name is FieldNameAnalyzer's, #1353).</summary>
-    private static IReadOnlyList<Diagnostic> AnalyzeParsed(string source) =>
-        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
-
-    private static IReadOnlyList<Diagnostic> CheckParsed(string source)
-    {
-        var module = TrulicParser.Parse(source);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        return new TypeChecker(symbols).Check(module);
-    }
 
     [Theory]
     [InlineData("List", 1)]

@@ -70,9 +70,19 @@ public sealed partial class Parser
     /// <summary>The module of <paramref name="tokens"/>, lexed from <paramref name="source"/>, with the
     /// lossless tree of the same parse.</summary>
     internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
-        IReadOnlyList<Token> tokens, string source)
+        IReadOnlyList<Token> tokens, string source) =>
+        ParseModuleWithTree(tokens, source, authoringRules: true);
+
+    /// <summary>The module of <paramref name="tokens"/>, as <see cref="ParseModuleWithTree(IReadOnlyList{Token}, string)"/>,
+    /// without the authoring rules (<see cref="_authoringRules"/>): only the grammar can fail it.</summary>
+    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleByGrammarWithTree(
+        IReadOnlyList<Token> tokens, string source) =>
+        ParseModuleWithTree(tokens, source, authoringRules: false);
+
+    private static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
+        IReadOnlyList<Token> tokens, string source, bool authoringRules)
     {
-        var parser = new Parser(tokens, buildTree: true);
+        var parser = new Parser(tokens, buildTree: true, authoringRules: authoringRules);
         var cst = parser._cst!;
         cst.Open(SyntaxKind.SourceFile);
         var module = parser.ParseModuleOrNull();

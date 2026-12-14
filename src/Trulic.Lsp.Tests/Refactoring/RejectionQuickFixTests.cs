@@ -62,11 +62,11 @@ public class RejectionQuickFixTests
             Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(published) },
         };
         var handler = new TrulicCodeActionHandler(workspace);
-        Assert.False(workspace.HasSyntaxTree(Uri));
-
-        var first = await handler.Handle(request, CancellationToken.None);
         Assert.True(workspace.HasSyntaxTree(Uri));
         var tree = workspace.GetSyntaxTree(Uri);
+
+        var first = await handler.Handle(request, CancellationToken.None);
+        Assert.Same(tree, workspace.GetSyntaxTree(Uri));
         var second = await handler.Handle(request, CancellationToken.None);
 
         Assert.Same(tree, workspace.GetSyntaxTree(Uri));

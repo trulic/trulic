@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using Trulic.Compiler.Ast;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;

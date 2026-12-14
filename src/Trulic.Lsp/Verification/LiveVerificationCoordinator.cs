@@ -636,10 +636,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var edges = CallGraph.Build(closure).Edges;
         // Transition rows also reach functions referenced by guards and updates.
         var starts = bodied.ToDictionary(caller => caller, caller => (IEnumerable<string>)[caller], StringComparer.Ordinal);
-        var analyses = LogicHasher.ReferenceAnalyses(closure);
-        foreach (var module in analyses.Modules)
+        var boundModules = HirBinder.Bind(closure);
+        foreach (var module in boundModules)
         {
-            var analysis = analyses.For(module);
+            var analysis = module.Analysis;
             foreach (var (name, block, _) in IncrementalDriver.TransitionRowOwners(module))
             {
                 var references = LogicHasher.BoundReferences(block, analysis);
@@ -744,15 +744,16 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
         var judged = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimCredit>();
-        var targetCount = allModules ? modules.Count : 1;
+        var boundModules = HirBinder.Bind(modules);
+        var targetCount = allModules ? boundModules.Count : 1;
         for (var idx = 0; idx < targetCount; idx++)
         {
-            var module = modules[idx];
-            foreach (var fn in CheckOwners.Of(module))
+            var module = boundModules[idx];
+            foreach (var fn in BoundCheckOwner.Of(module))
             {
                 var target = fn.Target;
                 if (!fn.Evaluates || !current.TryGetValue(target, out var own)
-                    || own.FunctionFingerprint != DeadOutcomeRule.Fingerprint(fn))
+                    || own.FunctionFingerprint != DeadOutcomeRule.Fingerprint(fn.AsBoundFunction()))
                     continue;
                 var answered = true;
                 var credits = new List<ClaimCredit>();

@@ -35,8 +35,11 @@ public static class TrulicParser
         var lexResult = Lexer.Tokenize(source);
         if (lexResult.Diagnostics.Count > 0)
             return (null, lexResult.Diagnostics);
-        var (module, diagnostics) = Parsing.Parser.ParseModuleByGrammar(lexResult.Tokens);
-        return (diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ? null : module, diagnostics);
+        var (module, diagnostics, green) = Parsing.Parser.ParseModuleByGrammarWithTree(lexResult.Tokens, source);
+        var parsed = HasErrors(diagnostics) ? null : module;
+        if (parsed is not null)
+            parsed.SyntaxTree = new SyntaxTree(source, green, diagnostics) { Module = parsed };
+        return (parsed, diagnostics);
     }
 
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, LexResult Lex) TryParseWithLex(string source)
@@ -45,19 +48,12 @@ public static class TrulicParser
         if (lexResult.Diagnostics.Count > 0)
             return (null, lexResult.Diagnostics, lexResult);
 
-        var (module, diagnostics) = Parsing.Parser.ParseModule(lexResult.Tokens);
+        var (module, diagnostics, green) = Parsing.Parser.ParseModuleWithTree(lexResult.Tokens, source);
+        var parsed = HasErrors(diagnostics) ? null : module;
+        if (parsed is not null)
+            parsed.SyntaxTree = new SyntaxTree(source, green, diagnostics) { Module = parsed };
 
-        var hasErrors = false;
-        foreach (var diagnostic in diagnostics)
-        {
-            if (diagnostic.Severity == DiagnosticSeverity.Error)
-            {
-                hasErrors = true;
-                break;
-            }
-        }
-
-        return (hasErrors ? null : module, diagnostics, lexResult);
+        return (parsed, diagnostics, lexResult);
     }
 
     /// <summary>The lossless tree of <paramref name="source"/>, which exists for every input. The tokens
@@ -80,8 +76,21 @@ public static class TrulicParser
         if (lexResult.Diagnostics.Count > 0)
             return (null, lexResult.Diagnostics, new SyntaxTree(source, green, lexResult.Diagnostics));
 
-        var parsed = diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ? null : module;
-        return (parsed, diagnostics, new SyntaxTree(source, green, diagnostics) { Module = keepModule ? parsed : null });
+        var parsed = HasErrors(diagnostics) ? null : module;
+        var tree = new SyntaxTree(source, green, diagnostics) { Module = keepModule ? parsed : null };
+        if (keepModule && parsed is not null)
+            parsed.SyntaxTree = tree;
+        return (parsed, diagnostics, tree);
+    }
+
+    private static bool HasErrors(IReadOnlyList<Diagnostic> diagnostics)
+    {
+        for (var i = 0; i < diagnostics.Count; i++)
+        {
+            if (diagnostics[i].Severity == DiagnosticSeverity.Error)
+                return true;
+        }
+        return false;
     }
 
     public static AstNode ParseExpression(string source) =>

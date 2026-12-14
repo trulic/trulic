@@ -28,9 +28,7 @@ public sealed class SourceModule
 
     public string Text { get; }
 
-    /// <summary>The lossless tree of <see cref="Text"/>, built on the first read and then kept. A tree built here is
-    /// a second parse of the text and keeps no Ast, so take a node from an Ast location with
-    /// <see cref="SyntaxTree.FindNode"/> or <see cref="SyntaxTree.FindToken(SourceLocation)"/>.</summary>
+    /// <summary>The lossless tree of <see cref="Text"/>, built by the parse that produced this module.</summary>
     public SyntaxTree Tree
     {
         get
@@ -77,7 +75,7 @@ public sealed class SourceModule
         string text, string? path = null)
     {
         var (module, diagnostics, lex) = TrulicParser.TryParseWithLex(text);
-        return (module is null ? null : new SourceModule(text, module, diagnostics, path, tree: null), diagnostics, lex);
+        return (module is null ? null : new SourceModule(text, module, diagnostics, path, tree: module.SyntaxTree), diagnostics, lex);
     }
 
     /// <summary><see cref="TryParse"/> for a caller that reads every tree, such as the formatter: one parse builds

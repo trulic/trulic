@@ -11,6 +11,7 @@ using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using Obligation = Trulic.Compiler.Analysis.ObligationPolicy;
 
@@ -71,7 +72,7 @@ public static class OutcomeObligationRule
                 switch (Obligation.ObligationPolicyFunctions.JudgeRun(untaken.Count))
                 {
                     case Obligation.HappyPathObligation.Variants.UntakenOutcomes:
-                        var decisions = Decisions.Of(fn);
+                        var decisions = Decisions.Of(fn, module);
                         foreach (var key in untaken)
                         {
                             var (what, at) = decisions.Describe(key) is { } described
@@ -205,11 +206,14 @@ public static class OutcomeObligationRule
 
     private sealed class Decisions
     {
+        private readonly AstSyntaxMap? _syntaxMap;
         private readonly Dictionary<(SourceLocation, BranchSiteKind), BoundNode> _at = new();
 
-        public static Decisions Of(BoundCheckOwner fn)
+        private Decisions(AstSyntaxMap? syntaxMap) => _syntaxMap = syntaxMap;
+
+        public static Decisions Of(BoundCheckOwner fn, BoundModule hir)
         {
-            var decisions = new Decisions();
+            var decisions = new Decisions(hir.Syntax.SyntaxTree?.AstMap);
             foreach (var check in fn.Checks)
             {
                 decisions._at.TryAdd((check.Condition.Location, BranchSiteKind.Check), check.Condition);
@@ -269,10 +273,10 @@ public static class OutcomeObligationRule
                         : ($"else branch of {expression}", e.Else.Location);
                 case BoundMatch match when key.Kind == BranchSiteKind.Match && key.OutcomeId >= 0 && key.OutcomeId < match.Arms.Length:
                     var arm = match.Arms[key.OutcomeId];
-                    return ($"arm `{Formatter.FormatMatchArm(AstFragmentText.MatchArm((MatchArm)arm.Syntax))}`", arm.Location);
+                    return ($"arm `{FormatMatchArm(arm)}`", arm.Location);
                 case BoundTable table when key.Kind == BranchSiteKind.Table && key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Length:
                     var row = table.Rows[key.OutcomeId];
-                    return ($"table row `{Formatter.FormatTableRow(AstFragmentText.TableRow((TableRow)row.Syntax))}`", row.Location);
+                    return ($"table row `{FormatTableRow(row)}`", row.Location);
                 case BoundExpr guard when key.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check:
                     var leaves = GuardLeaves.Of(guard);
                     if (key.OutcomeId / 2 >= leaves.Count) return null;
@@ -284,9 +288,36 @@ public static class OutcomeObligationRule
             }
         }
 
-        private static string Condition(BoundExpr condition) => $"`if ({FormatExpr(condition)})`";
+        private string Condition(BoundExpr condition) => $"`if ({FormatExpr(condition)})`";
 
-        private static string FormatExpr(BoundExpr node)
+        private string FormatMatchArm(BoundMatchArm arm)
+        {
+            if (_syntaxMap is { } map && !arm.Synthesized
+                && map.NodeOf(arm.Syntax) is { } syntax && !map.IsDesugared(arm.Syntax))
+                return Formatter.FormatMatchArmNode(syntax);
+            var guard = arm.Guard is null ? "" : " when " + FormatExpr(arm.Guard);
+            if (arm.Body is BoundBlock { Form: BoundBlockForm.Block })
+                return $"{FormatPattern(arm.Pattern)}{guard} => {{ … }}";
+            return Formatter.FormatMatchArm($"{FormatPattern(arm.Pattern)}{guard} => {FormatExpr(arm.Body)}");
+        }
+
+        private string FormatTableRow(BoundTableRow row)
+        {
+            if (_syntaxMap is { } map && !row.Synthesized
+                && map.NodeOf(row.Syntax) is { } syntax && !map.IsDesugared(row.Syntax))
+                return Formatter.FormatTableRowNode(syntax);
+            return Formatter.FormatTableRow($"({string.Join(", ", row.Patterns.Select(FormatPattern))}) => {FormatExpr(row.Result)}");
+        }
+
+        private string FormatPattern(BoundPattern pattern)
+        {
+            if (_syntaxMap is { } map && !pattern.Synthesized
+                && map.NodeOf(pattern.Syntax) is { } syntax && !map.IsDesugared(pattern.Syntax))
+                return Formatter.FormatPatternNode(syntax);
+            return Formatter.FormatPattern(AstShape.Format(pattern));
+        }
+
+        private string FormatExpr(BoundExpr node)
         {
             if (IsSimpleScalarExpr(node))
             {
@@ -294,7 +325,11 @@ public static class OutcomeObligationRule
                 if (spelled.Length <= 80)
                     return spelled;
             }
-            return Formatter.FormatExpression(AstFragmentText.Expression(node.Syntax));
+            var unwrapped = HirBinder.Unwrap(node);
+            if (_syntaxMap is { } map && !unwrapped.Synthesized
+                && map.NodeOf(unwrapped.Syntax) is { } syntax && !map.IsDesugared(unwrapped.Syntax))
+                return Formatter.FormatExpressionNode(syntax);
+            return Formatter.FormatExpression(AstShape.Format(node));
         }
 
         private static bool IsSimpleScalarExpr(BoundExpr node) => HirBinder.Unwrap(node) switch

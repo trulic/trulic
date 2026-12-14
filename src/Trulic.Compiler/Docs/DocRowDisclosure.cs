@@ -105,41 +105,6 @@ internal static class DocRowDisclosure
     public static bool RedactsResult(BoundFunctionDecl? function, IReadOnlyCollection<string> redactingTagNames) =>
         function is not null && DocRedaction.ShouldRedact(function.ReturnTags, redactingTagNames);
 
-    /// <summary>The indexes of a row's inputs that bind a redacting parameter, by the slot each input binds into. A row
-    /// the typed IR does not hold binds no input to a parameter.</summary>
-    public static HashSet<int>? RedactedInputs(
-        FunctionDecl? function,
-        IReadOnlyCollection<string> redactingTagNames,
-        VerifyAssertion row,
-        BoundVerifyRow? bound) =>
-        Redacted(function, redactingTagNames, row,
-            input => bound?.SlotOf(input) is { Kind: BoundRowSlotKind.Parameter } slot ? slot.Name : null);
-
-    private static HashSet<int>? Redacted(
-        FunctionDecl? function,
-        IReadOnlyCollection<string> redactingTagNames,
-        VerifyAssertion row,
-        Func<AstNode, string?> parameterOf)
-    {
-        if (function is null)
-            return null;
-        var redacting = RedactingParameters(function, redactingTagNames);
-        if (redacting.Count == 0)
-            return null;
-        HashSet<int>? indexes = null;
-        for (var i = 0; i < row.Inputs.Count; i++)
-        {
-            if (parameterOf(row.Inputs[i]) is { } parameter && redacting.Contains(parameter))
-                (indexes ??= []).Add(i);
-        }
-        return indexes;
-    }
-
-    public static HashSet<string> RedactingParameters(FunctionDecl function, IReadOnlyCollection<string> redactingTagNames) =>
-        new(function.Params
-            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
-            .Select(parameter => parameter.Name), StringComparer.Ordinal);
-
     public static Func<BoundCall, IReadOnlyCollection<int>?> ProtectedArguments(
         BoundVerifyRow row, bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames)
     {
@@ -212,39 +177,7 @@ internal static class DocRowDisclosure
         return hidden;
     }
 
-    public static Func<CallExpr, IReadOnlyCollection<int>?> ProtectedArguments(
-        VerifyAssertion row, bool transitionRows, ModuleAnalysis analysis, IReadOnlyCollection<string> redactingTagNames)
-    {
-        var forms = new HashSet<AstNode>(
-            ExpressionRootEnumerator.RootsOf(row, transitionRows).Where(root => root.PayloadOnly).Select(root => root.Node),
-            RejectionSites.ReferenceComparer<AstNode>.Instance);
-        return call => forms.Contains(call) ? null : ProtectedArguments(call, analysis, redactingTagNames);
-    }
-
     public const int Receiver = -1;
-
-    public static List<int>? ProtectedArguments(CallExpr call, ModuleAnalysis analysis, IReadOnlyCollection<string> redactingTagNames)
-    {
-        var offset = call.Target is MemberAccessExpr ? 1 : 0;
-        var slots = call.Target is MemberAccessExpr member
-            ? analysis.DeclaredReceiverCallParameters(member) is { } withReceiver && withReceiver.Count == call.Arguments.Count + 1 ? withReceiver : null
-            : analysis.DeclaredCallParameters(call.Target);
-        if (slots is null)
-            return null;
-        bool Hides(ParamDecl? parameter) => parameter is not null && DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames);
-        var hidden = new List<int>();
-        if (offset == 1 && Hides(slots[0]))
-            hidden.Add(Receiver);
-        for (var i = 0; i < call.Arguments.Count; i++)
-        {
-            var parameter = call.Arguments[i] is FieldAssignment { Key: null, Path: [var name] }
-                ? slots.Skip(offset).FirstOrDefault(slot => slot?.Name == name)
-                : i + offset < slots.Count ? slots[i + offset] : null;
-            if (Hides(parameter))
-                hidden.Add(i);
-        }
-        return hidden;
-    }
 
     public static bool ReadsHiddenAt(BoundNode node, ISet<string> names, ISet<string> functions, DocTaggedFields? fields = null) =>
         node switch
@@ -265,24 +198,6 @@ internal static class DocRowDisclosure
                 },
             _ => false,
         };
-
-    public static bool ReadsHiddenAt(AstNode node, ISet<string> names, ISet<string> functions, DocTaggedFields? fields = null)
-    {
-        return node switch
-        {
-            IdentifierExpr id => names.Contains(id.Name),
-            QualifiedIdentifierExpr q => q.Parts.Count > 0
-                && (names.Contains(q.Parts[0]) || q.Parts.Skip(1).Any(part => fields?.Contains(part) == true)),
-            MemberAccessExpr member => fields?.Contains(member.MemberName) == true,
-            CallExpr { Target: IdentifierExpr callee } => functions.Contains(callee.Name),
-            CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 0 } qualified } => functions.Contains(qualified.Parts[^1]),
-            CallExpr { Target: MemberAccessExpr method } => functions.Contains(method.MemberName),
-            _ => false,
-        };
-    }
-
-    public static bool RedactsResult(FunctionDecl? function, IReadOnlyCollection<string> redactingTagNames) =>
-        function is not null && DocRedaction.ShouldRedact(function.ReturnTags, redactingTagNames);
 
     public static HashSet<AstNode>? AddShownRedactions(
         BoundVerifyRow row, HashSet<AstNode>? existing, IReadOnlyCollection<int>? inputs, bool result)
@@ -314,41 +229,6 @@ internal static class DocRowDisclosure
                         combined.Add(field.Value.Syntax);
                     else if (item.Predicate is { } predicate)
                         combined.Add(predicate.Syntax);
-                }
-            }
-        }
-        return combined;
-    }
-
-    public static HashSet<AstNode>? AddShownRedactions(
-        VerifyAssertion row, HashSet<AstNode>? existing, IReadOnlyCollection<int>? inputs, bool result)
-    {
-        if ((inputs is null || inputs.Count == 0) && !result)
-            return existing;
-        var combined = existing is null
-            ? new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance)
-            : new HashSet<AstNode>(existing, RejectionSites.ReferenceComparer<AstNode>.Instance);
-        if (inputs is not null)
-        {
-            for (var i = 0; i < row.Inputs.Count; i++)
-            {
-                if (!inputs.Contains(i)) continue;
-                combined.Add(row.Inputs[i] is FieldAssignment named ? named.Value : row.Inputs[i]);
-            }
-        }
-        if (result)
-        {
-            var expected = row.Expected;
-            if (expected.EqualityValue is { } value)
-                combined.Add(value);
-            if (expected.PatternItems is { } items)
-            {
-                foreach (var item in items)
-                {
-                    if (item.Field is { } field)
-                        combined.Add(field.Value);
-                    else if (item.Predicate is { } predicate)
-                        combined.Add(predicate);
                 }
             }
         }
