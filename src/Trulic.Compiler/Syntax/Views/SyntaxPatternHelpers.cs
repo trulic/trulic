@@ -60,13 +60,27 @@ public static class SyntaxPatternHelpers
                 foreach (var nested in BindingTokens(some.Value))
                     yield return nested;
                 break;
+            case SomeExpressionSyntax someExpr:
+                foreach (var nested in BindingTokens(someExpr.Value))
+                    yield return nested;
+                break;
             case CasePayloadPatternSyntax call:
                 foreach (var arg in call.Arguments)
                     foreach (var nested in BindingTokens(arg))
                         yield return nested;
                 break;
+            case CallExpressionSyntax callExpr:
+                foreach (var arg in callExpr.Arguments)
+                    foreach (var nested in BindingTokens(arg))
+                        yield return nested;
+                break;
             case RecordPatternSyntax record:
                 foreach (var field in record.Fields)
+                    foreach (var nested in BindingTokens(field.Value))
+                        yield return nested;
+                break;
+            case ConstructExpressionSyntax construct:
+                foreach (var field in construct.Assignments)
                     foreach (var nested in BindingTokens(field.Value))
                         yield return nested;
                 break;
@@ -81,8 +95,14 @@ public static class SyntaxPatternHelpers
 
     private static SyntaxView? Unwrap(SyntaxView? pattern)
     {
-        while (pattern is ParenthesizedPatternSyntax paren)
-            pattern = paren.Pattern;
-        return pattern;
+        while (true)
+        {
+            if (pattern is ParenthesizedPatternSyntax parenPat)
+                pattern = parenPat.Pattern;
+            else if (pattern is ParenthesizedExpressionSyntax parenExpr)
+                pattern = parenExpr.Expression;
+            else
+                return pattern;
+        }
     }
 }

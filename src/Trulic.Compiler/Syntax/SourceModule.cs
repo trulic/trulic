@@ -2,6 +2,7 @@ using System.Threading;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Syntax;
 
@@ -13,14 +14,23 @@ public sealed class SourceModule
 {
     private SyntaxTree? _tree;
 
-    private SourceModule(string text, ModuleDecl module, IReadOnlyList<Diagnostic> diagnostics, string? path, SyntaxTree? tree)
+    private SourceModule(
+        string text, ModuleDecl module, IReadOnlyList<Diagnostic> diagnostics, string? path, SyntaxTree? tree,
+        string name, IReadOnlyList<string> imports, IReadOnlyList<string> implPaths)
     {
         Text = text;
         Module = module;
         Diagnostics = diagnostics;
         Path = path;
-        Imports = module.Imports.Select(i => i.ModulePath).ToArray();
+        Name = name;
+        Imports = imports;
+        ImplPaths = implPaths;
         _tree = tree;
+    }
+
+    private SourceModule(string text, ModuleDecl module, IReadOnlyList<Diagnostic> diagnostics, string? path, SyntaxTree? tree)
+        : this(text, module, diagnostics, path, tree, module.Name, module.Imports.Select(i => i.ModulePath).ToArray(), module.ImplPaths)
+    {
     }
 
     /// <summary>The path of the source file, or null for a text with no local file.</summary>
@@ -43,17 +53,20 @@ public sealed class SourceModule
     /// <summary>Whether <see cref="Tree"/> is built.</summary>
     internal bool HasTree => Volatile.Read(ref _tree) is not null;
 
+    /// <summary>The typed view of the module in <see cref="Tree"/>, or null when the tree has none.</summary>
+    public ModuleSyntax? Syntax => ModuleSyntax.Of(Tree);
+
     /// <summary>The diagnostics of the parse. The parse had no error, so these are warnings.</summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
 
-    /// <summary>The name in the module header.</summary>
-    public string Name => Module.Name;
+    /// <summary>The module name (declared, or resolved by <see cref="WithResolvedIdentity"/>).</summary>
+    public string Name { get; }
 
     /// <summary>The names of the imported modules, in the order the imports are written.</summary>
     public IReadOnlyList<string> Imports { get; }
 
     /// <summary>The host implementation files that an extern module names, relative to its source file.</summary>
-    public IReadOnlyList<string> ImplPaths => Module.ImplPaths;
+    public IReadOnlyList<string> ImplPaths { get; }
 
     /// <summary>Where the module header starts.</summary>
     public SourceLocation Location => Module.Location;
@@ -61,6 +74,34 @@ public sealed class SourceModule
     /// <summary>The Ast of the same parse, for a reader that walks the declarations. It goes when <c>Ast/</c> goes
     /// (#1651).</summary>
     public ModuleDecl Module { get; }
+
+    /// <summary>Returns this module if <paramref name="name"/> and <paramref name="implPaths"/> match its current
+    /// identity; otherwise returns a new <see cref="SourceModule"/> carrying the resolved identity while sharing
+    /// the parsed text, tree, and <see cref="Module"/> without cloning <see cref="ModuleDecl"/>.</summary>
+    internal SourceModule WithResolvedIdentity(string name, IReadOnlyList<string> implPaths)
+    {
+        if (name is null)
+            throw new ArgumentNullException(nameof(name));
+        if (implPaths is null)
+            throw new ArgumentNullException(nameof(implPaths));
+        if (string.Equals(Name, name, StringComparison.Ordinal) && ImplPathsEqual(ImplPaths, implPaths))
+            return this;
+        return new SourceModule(Text, Module, Diagnostics, Path, Volatile.Read(ref _tree), name, Imports, implPaths);
+    }
+
+    private static bool ImplPathsEqual(IReadOnlyList<string> left, IReadOnlyList<string> right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left.Count != right.Count)
+            return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!string.Equals(left[i], right[i], StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
 
     /// <summary>The module of <paramref name="text"/> when it parses without errors, and the diagnostics of the
     /// parse, which are <see cref="TrulicParser.TryParse"/>'s.</summary>

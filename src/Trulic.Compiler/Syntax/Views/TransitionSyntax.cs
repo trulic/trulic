@@ -8,7 +8,12 @@ namespace Trulic.Compiler.Syntax.Views;
 /// later pass sets (<see cref="TransitionsBlock.Decorated"/>, the lent error union) have no syntax.</summary>
 public sealed class TransitionsBlockSyntax : SyntaxView
 {
+    private IReadOnlyList<string>? _capabilities;
     private IReadOnlyList<TransitionSyntax>? _entries;
+    private NeverClaimSyntax[]? _never;
+    private IReadOnlyList<VerifyBlockSyntax>? _verifyBlocks;
+    private IReadOnlyList<ForallBlockSyntax>? _forallBlocks;
+    private IReadOnlyList<FieldAssignmentSyntax>? _initRecord;
     private IReadOnlyList<FactGroupSyntax>? _handles;
 
     internal TransitionsBlockSyntax(SyntaxNode node) : base(node) { }
@@ -16,30 +21,92 @@ public sealed class TransitionsBlockSyntax : SyntaxView
     /// <summary>The state field after <c>on</c>, or null.</summary>
     public string? TargetField => Token(TokenKind.On) is null ? null : Token(TokenKind.TypeIdentifier)?.Value;
 
-    public IReadOnlyList<string> Capabilities => FunctionDeclarationSyntax.UsingCapabilities(Child(SyntaxKind.UsingClause));
+    public IReadOnlyList<string> Capabilities => _capabilities ??= FunctionDeclarationSyntax.UsingCapabilities(Child(SyntaxKind.UsingClause));
+
+    public SourceLocation? CapabilitiesClauseLocation => Child(SyntaxKind.UsingClause)?.Location;
 
     public IReadOnlyList<TransitionSyntax> Entries => _entries ??= Children<TransitionSyntax>(SyntaxKind.Transition);
 
     /// <summary>The <c>never</c> claims, also those of a retired <c>forbidden { … }</c> block.</summary>
     public IReadOnlyList<NeverClaimSyntax> Never =>
-        [.. Node.ChildNodes().SelectMany(n => n.Kind == SyntaxKind.NeverBlock ? n.ChildNodes(SyntaxKind.NeverClaim) : n.Kind == SyntaxKind.NeverClaim ? [n] : [])
+        _never ??= [.. Node.ChildNodes().SelectMany(n => n.Kind == SyntaxKind.NeverBlock ? n.ChildNodes(SyntaxKind.NeverClaim) : n.Kind == SyntaxKind.NeverClaim ? [n] : [])
             .Select(n => (NeverClaimSyntax)Of(n)!)];
 
-    public IReadOnlyList<VerifyBlockSyntax> VerifyBlocks => Children<VerifyBlockSyntax>(SyntaxKind.VerifyBlock);
+    public IReadOnlyList<VerifyBlockSyntax> VerifyBlocks => _verifyBlocks ??= Children<VerifyBlockSyntax>(SyntaxKind.VerifyBlock);
 
-    public IReadOnlyList<ForallBlockSyntax> ForallBlocks => Children<ForallBlockSyntax>(SyntaxKind.VerifyForallBlock);
+    public IReadOnlyList<ForallBlockSyntax> ForallBlocks => _forallBlocks ??= Children<ForallBlockSyntax>(SyntaxKind.VerifyForallBlock);
 
     /// <summary>The state after <c>init</c>, or null.</summary>
     public string? InitState => Child(SyntaxKind.InitState)?.ChildToken(TokenKind.TypeIdentifier)?.Value;
 
+    /// <summary>Where the <c>init</c> keyword starts, or null without an <c>init</c> clause.</summary>
+    public SourceLocation? InitLocation => (Child(SyntaxKind.InitState) ?? Child(SyntaxKind.InitRecord))?.Location;
+
     /// <summary>The fields of <c>init { … }</c>, or null.</summary>
     public IReadOnlyList<FieldAssignmentSyntax>? InitRecord =>
-        Child(SyntaxKind.InitRecord) is { } init ? ChildrenOf<FieldAssignmentSyntax>(init, SyntaxKind.FieldAssignment) : null;
+        _initRecord ??= Child(SyntaxKind.InitRecord) is { } init ? ChildrenOf<FieldAssignmentSyntax>(init, SyntaxKind.FieldAssignment) : null;
+
+    public string? StartState => StartStateOf(null);
+
+    internal SyntaxView? SeedValue() =>
+        TargetField is { } governed
+            ? InitRecord?.FirstOrDefault(a => a.Path.Count == 1 && string.Equals(a.Path[0], governed, StringComparison.Ordinal))?.Value
+            : null;
+
+    public string? StartStateOf(Func<SyntaxView, string?>? entered) =>
+        InitState ?? (SeedValue() is { } value ? entered?.Invoke(value) ?? SpelledCase(value) : null);
+
+    internal static string? SpelledCase(SyntaxView value) => value switch
+    {
+        NameExpressionSyntax { Name: { } name } => name,
+        QualifiedNameExpressionSyntax { Parts.Count: > 0 } qualified => qualified.Parts[qualified.Parts.Count - 1],
+        CallExpressionSyntax { Target: var callee and (NameExpressionSyntax or QualifiedNameExpressionSyntax) } => SpelledCase(callee),
+        ConstructExpressionSyntax { Type.Name: { } name } => name.Substring(name.LastIndexOf('.') + 1),
+        _ => null,
+    };
 
     public IReadOnlyList<FactGroupSyntax> Handles => _handles ??= Children<FactGroupSyntax>(SyntaxKind.FactGroup);
 
     /// <summary>Whether the block governs the whole record: no <c>on</c>, in a shape or an entity.</summary>
     public bool WholeRecord => TargetField is null && Node.Parent?.Kind != SyntaxKind.UnionDeclaration;
+
+    public TransitionSyntax? EntryNamed(string name)
+    {
+        TransitionSyntax? found = null;
+        foreach (var entry in Entries)
+        {
+            if (!string.Equals(entry.Name, name, StringComparison.Ordinal))
+                continue;
+            if (found is not null)
+                return null;
+            found = entry;
+        }
+        return found;
+    }
+
+    public TransitionSyntax? EntryCalledBy(CallExpressionSyntax call)
+    {
+        if (call.Target is not NameExpressionSyntax { Name: { } targetName })
+            return null;
+        var named = new List<TransitionSyntax>();
+        foreach (var entry in Entries)
+            if (string.Equals(entry.Name, targetName, StringComparison.Ordinal))
+                named.Add(entry);
+        if (named.Count <= 1)
+            return named.Count == 1 ? named[0] : null;
+
+        var positional = 0;
+        foreach (var argument in call.Arguments)
+            if (argument is not FieldAssignmentSyntax)
+                positional++;
+        static int Least(TransitionSyntax entry) => (entry.IsCreation ? 0 : 1) + entry.Params.Count;
+        var exact = named.FindAll(entry => Least(entry) == positional);
+        if (exact.Count > 0)
+            return exact.Count == 1 ? exact[0] : null;
+        var withCapabilities = named.FindAll(entry =>
+            positional > Least(entry) && positional <= Least(entry) + Capabilities.Count);
+        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
+    }
 }
 
 /// <summary><c>Name(params): From =&gt; To</c> or <c>Name { arrows }</c>. The Ast record is
@@ -75,6 +142,8 @@ public sealed class TransitionSyntax : SyntaxView
 
     public SourceLocation? OtherwiseLocation => Child(SyntaxKind.OtherwiseClause)?.Location;
 
+    public SourceLocation? OpeningBraceLocation => Token(TokenKind.LBrace)?.Location;
+
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
@@ -87,6 +156,9 @@ public sealed class FactSyntax : SyntaxView
 
     internal FactSyntax(SyntaxNode node) : base(node) { }
 
+    /// <summary>The state that <see cref="HeadPattern"/> names, matching <see cref="TransitionEntry.Name"/>.</summary>
+    public string? Name => TransitionArrowSyntax.StateNameOf(HeadPattern);
+
     /// <summary>The head pattern as written, such as <c>Captured</c> or <c>Captured c</c>.</summary>
     public SyntaxView? HeadPattern => ValueAt(0);
 
@@ -94,6 +166,8 @@ public sealed class FactSyntax : SyntaxView
     public string? Binding => HeadPattern is BoundCasePatternSyntax bound ? bound.Name : null;
 
     public IReadOnlyList<TransitionArrowSyntax> Arrows => _arrows ??= Children<TransitionArrowSyntax>(SyntaxKind.TransitionArrow);
+
+    public SourceLocation? OpeningBraceLocation => Token(TokenKind.LBrace)?.Location;
 
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
@@ -116,16 +190,42 @@ public sealed class FactGroupSyntax : SyntaxView
 /// its <see cref="TransitionArrow.SourcePatterns"/> are kept only when a source binds.</summary>
 public sealed class TransitionArrowSyntax : SyntaxView
 {
+    private IReadOnlyList<SyntaxView>? _sources;
+    private IReadOnlyList<string>? _sourceVariants;
     private IReadOnlyList<CheckClauseSyntax>? _checks;
     private IReadOnlyList<FieldAssignmentSyntax>? _withUpdates;
+    private IReadOnlyList<string>? _fulfills;
 
     internal TransitionArrowSyntax(SyntaxNode node) : base(node) { }
 
     /// <summary>The source patterns before <c>=&gt;</c>, without <c>init</c> and <c>_</c>.</summary>
     public IReadOnlyList<SyntaxView> Sources =>
-        Child(SyntaxKind.TransitionSourceList) is { } list
+        _sources ??= Child(SyntaxKind.TransitionSourceList) is { } list
             ? ListItems(list)
             : [.. BeforeArrow.Where(n => SyntaxViews.IsValue(n.Kind)).Select(Unwrapped).OfType<SyntaxView>()];
+
+    /// <summary>The state names of <see cref="Sources"/>, matching <see cref="TransitionArrow.SourceVariants"/>.</summary>
+    public IReadOnlyList<string> SourceVariants
+    {
+        get
+        {
+            if (_sourceVariants is not null)
+                return _sourceVariants;
+            var sources = Sources;
+            if (sources.Count == 0)
+                return _sourceVariants = [];
+            List<string>? names = null;
+            for (var i = 0; i < sources.Count; i++)
+            {
+                if (StateNameOf(sources[i]) is { } name)
+                {
+                    names ??= [];
+                    names.Add(name);
+                }
+            }
+            return _sourceVariants = names is null ? [] : names;
+        }
+    }
 
     public bool FromInit =>
         BeforeArrow.Any(n => n.Kind == SyntaxKind.InitState)
@@ -153,10 +253,32 @@ public sealed class TransitionArrowSyntax : SyntaxView
 
     public bool EmptyWith => With is { } with && with.ChildNode(SyntaxKind.FieldAssignment) is null;
 
-    public IReadOnlyList<string> Fulfills => FunctionDeclarationSyntax.FulfillsReferences(Child(SyntaxKind.FulfillsClause));
+    public IReadOnlyList<string> Fulfills => _fulfills ??= FunctionDeclarationSyntax.FulfillsReferences(Child(SyntaxKind.FulfillsClause));
 
     /// <summary>The reason after <c>because</c>, or null.</summary>
     public string? StatedRationale => FunctionDeclarationSyntax.BecauseText(Child(SyntaxKind.BecauseClause));
+
+    internal static string? StateNameOf(SyntaxView? pattern) => pattern switch
+    {
+        BoundCasePatternSyntax bound => bound.Case is WildcardPatternSyntax ? null : StateNameOf(bound.Case),
+        NamePatternSyntax { Name: { } name } => UppercaseName(name),
+        NameExpressionSyntax { Name: { } name } => UppercaseName(name),
+        CasePatternSyntax { Parts: { Count: > 0 } parts } => parts.Count == 1 ? UppercaseName(parts[0]) : parts[parts.Count - 1],
+        QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => parts[parts.Count - 1],
+        TypeCasePatternSyntax { Type: { } type } => type.UnqualifiedName(),
+        CasePayloadPatternSyntax
+        {
+            Target: NameExpressionSyntax or QualifiedNameExpressionSyntax
+                or CasePatternSyntax or TypeCasePatternSyntax,
+        } payload => StateNameOf(payload.Target),
+        CallExpressionSyntax { Target: NameExpressionSyntax or QualifiedNameExpressionSyntax } call => StateNameOf(call.Target),
+        RecordPatternSyntax { Type: { } type } => type.UnqualifiedName(),
+        ConstructExpressionSyntax { Type: { } type } => type.UnqualifiedName(),
+        ParenthesizedPatternSyntax parenthesized => StateNameOf(parenthesized.Pattern),
+        _ => null,
+    };
+
+    private static string? UppercaseName(string name) => name.Length > 0 && char.IsUpper(name[0]) ? name : null;
 
     private SyntaxNode? With => Child(SyntaxKind.ArrowWithClause);
 
@@ -169,11 +291,13 @@ public sealed class TransitionArrowSyntax : SyntaxView
 /// Ast ends the claim at the <c>}</c> of the block.</summary>
 public sealed class NeverClaimSyntax : SyntaxView
 {
+    private string[]? _sourceVariants;
+
     internal NeverClaimSyntax(SyntaxNode node) : base(node) { }
 
     /// <summary>The source states before <c>=&gt;</c>, without <c>init</c>.</summary>
     public IReadOnlyList<string> SourceVariants =>
-        [.. SourceTokens.Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value)];
+        _sourceVariants ??= [.. SourceTokens.Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value)];
 
     public bool FromInit =>
         Child(SyntaxKind.InitState) is not null || Child(SyntaxKind.TransitionSourceList)?.ChildNode(SyntaxKind.InitState) is not null;
@@ -182,6 +306,10 @@ public sealed class NeverClaimSyntax : SyntaxView
         Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Arrow).Skip(1).FirstOrDefault(t => t.Kind == TokenKind.TypeIdentifier)?.Value;
 
     public string? Because => Token(TokenKind.Because) is null ? null : Token(TokenKind.StringLiteral)?.Value;
+
+    /// <summary>Where the <c>never</c> or retired <c>forbidden</c> keyword starts.</summary>
+    public SourceLocation HeaderLocation =>
+        Node.Parent is { Kind: SyntaxKind.NeverBlock } block ? block.Location : Location;
 
     /// <summary>Whether the claim is <c>never ever</c>.</summary>
     public bool Ever => Node.ChildTokens().Skip(1).FirstOrDefault() is { Kind: TokenKind.Identifier, Text: "ever" };

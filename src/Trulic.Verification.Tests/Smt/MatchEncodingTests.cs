@@ -682,18 +682,16 @@ public class MatchEncodingTests
     [Fact]
     public void ArmsThatDoNotCloseTheDomain_Refuse()
     {
-        var location = new SourceLocation(1, 1);
-        var subject = new IdentifierExpr("n", location);
-        var openMatch = new MatchExpr(
-            subject,
-            [
-                new MatchArm(
-                    new LiteralExpr(LiteralKind.Integer, "0", location),
-                    new BinaryExpr(subject, ">", new LiteralExpr(LiteralKind.Integer, "0", location), location),
-                    new ExprStatement(new LiteralExpr(LiteralKind.Boolean, "true", location), location),
-                    location),
-            ],
-            location);
+        const string source =
+            "module Match.Open\n\n"
+            + "pure Check(n: Integer): Boolean {\n"
+            + "  return match n {\n"
+            + "    0 when n > 0 => true\n"
+            + "  };\n"
+            + "}\n";
+        var parsed = TrulicParser.Parse(source);
+        var openMatch = Assert.IsType<MatchExpr>(Assert.IsType<ReturnStatement>(
+            Assert.Single(parsed.Declarations.OfType<FunctionDecl>().Single().Body!.Statements)).Value);
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(ctx);
@@ -744,23 +742,17 @@ public class MatchEncodingTests
     [Fact]
     public void AUnionMatchWithNoVariantModel_Refuses()
     {
-        var location = new SourceLocation(1, 1);
-        var subject = new IdentifierExpr("g", location);
-        var unionMatch = new MatchExpr(
-            subject,
-            [
-                new MatchArm(
-                    new QualifiedIdentifierExpr(["Grade", "Variants", "Pass"], location),
-                    null,
-                    new ExprStatement(new LiteralExpr(LiteralKind.Boolean, "true", location), location),
-                    location),
-                new MatchArm(
-                    new IdentifierExpr("_", location),
-                    null,
-                    new ExprStatement(new LiteralExpr(LiteralKind.Boolean, "false", location), location),
-                    location),
-            ],
-            location);
+        const string source =
+            "module Match.NoVariantModel\n\n"
+            + "pure Check(g: Grade): Boolean {\n"
+            + "  return match g {\n"
+            + "    Grade.Variants.Pass => true\n"
+            + "    _ => false\n"
+            + "  };\n"
+            + "}\n";
+        var parsed = TrulicParser.Parse(source);
+        var unionMatch = Assert.IsType<MatchExpr>(Assert.IsType<ReturnStatement>(
+            Assert.Single(parsed.Declarations.OfType<FunctionDecl>().Single().Body!.Statements)).Value);
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         var encoder = new SmtExprEncoder(ctx);

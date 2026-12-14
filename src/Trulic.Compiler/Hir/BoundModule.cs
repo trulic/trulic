@@ -45,8 +45,7 @@ internal sealed partial class BoundModule
         _bySyntax = bySyntax;
         _slotted = slotted;
         _rootValues = rootValues;
-        _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)
-            .Select(let => new RedundantLetAnnotation(let.Location, let.TypeAnnotation!.Format()))]);
+        _redundantAnnotations = new(() => [.. HirInferredTypes.RedundantAnnotations(this)]);
         _scopes = new(() => BoundScopes.Of(Facts, analysis));
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
     }

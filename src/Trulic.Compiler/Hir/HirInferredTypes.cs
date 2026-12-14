@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -10,6 +11,22 @@ namespace Trulic.Compiler.Hir;
 internal static class HirInferredTypes
 {
     public static string Spell(BoundType type) => type.Name.Format();
+
+    public static IEnumerable<RedundantLetAnnotation> RedundantAnnotations(BoundModule module)
+    {
+        var analysis = module.Analysis;
+        var typed = analysis.Facts;
+        var holes = typed.Diagnostics.Count();
+        foreach (var let in module.AllNodes().OfType<BoundLet>()
+            .Where(l => !l.Synthesized && l.Annotation is not null && l.Type is not null)
+            .OrderBy(l => l.Location.Line).ThenBy(l => l.Location.Column))
+        {
+            var without = analysis.TypedWithout(let.Written);
+            if (without.TypeOf(let.Written) is { } inferred && ModuleAnalysis.SameType(inferred, let.Type!)
+                && without.Diagnostics.Count() <= holes)
+                yield return new RedundantLetAnnotation(let.Location, let.Annotation!.TypeName.Format());
+        }
+    }
 
     /// <summary>True when <paramref name="written"/> names its own type: a literal, a construction with all its type
     /// arguments, a case or example under a non-generic owner, or a list or <c>Some</c> of such values.</summary>

@@ -140,21 +140,7 @@ public static class DeadOutcomeRule
     }
 
     private static CheckOwner TransitionOwnerOf(string module, TransitionOutcomeFunctions.Projection projection) =>
-        CheckOwner.OfFunction(
-            module,
-            new FunctionDecl(
-                FunctionKind.Pure,
-                projection.Function.Name,
-                [],
-                TypeRef.Simple("Boolean"),
-                null,
-                [],
-                [],
-                [],
-                null,
-                null,
-                [],
-                projection.Function.Location));
+        CheckOwner.OfTransition(module, projection.Function.Name, projection.Function.Location);
 
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? DescribeTransition(
         TransitionOutcomeFunctions.Projection projection, CheckOwner written, BoundBlock? body, BoundDecisionSites sites, BoundDecisionSites emitted, HashSet<OutcomeKey> dead,

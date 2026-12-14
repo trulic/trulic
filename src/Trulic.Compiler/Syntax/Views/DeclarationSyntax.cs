@@ -8,6 +8,7 @@ namespace Trulic.Compiler.Syntax.Views;
 /// <see cref="ModuleDecl"/>.</summary>
 public sealed class ModuleSyntax : SyntaxView
 {
+    private string[]? _implPaths;
     private IReadOnlyList<ImportSyntax>? _imports;
     private IReadOnlyList<DeclarationSyntax>? _declarations;
 
@@ -22,7 +23,7 @@ public sealed class ModuleSyntax : SyntaxView
 
     /// <summary>The host files after <c>impl</c> in an extern module's header.</summary>
     public IReadOnlyList<string> ImplPaths =>
-        Header?.ChildNode(SyntaxKind.ImplClause) is { } clause
+        _implPaths ??= Header?.ChildNode(SyntaxKind.ImplClause) is { } clause
             ? [.. clause.ChildTokens(TokenKind.StringLiteral).Select(t => t.Value)]
             : [];
 
@@ -56,6 +57,8 @@ public sealed class ModuleSyntax : SyntaxView
 /// <summary><c>import Path as Alias { Types }</c>. The Ast record is <see cref="ImportDecl"/>.</summary>
 public sealed class ImportSyntax : SyntaxView
 {
+    private string[]? _typeList;
+
     internal ImportSyntax(SyntaxNode node) : base(node) { }
 
     public string? ModulePath => Dotted(Child(SyntaxKind.QualifiedName));
@@ -63,7 +66,7 @@ public sealed class ImportSyntax : SyntaxView
     public string? Alias => Token(TokenKind.As) is null ? null : Token(TokenKind.TypeIdentifier)?.Value;
 
     public IReadOnlyList<string> TypeList =>
-        Child(SyntaxKind.ImportList) is { } list ? [.. list.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)] : [];
+        _typeList ??= Child(SyntaxKind.ImportList) is { } list ? [.. list.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)] : [];
 }
 
 /// <summary><c>rationale { … }</c>. The Ast record is <see cref="RationaleBlock"/>.</summary>
@@ -103,15 +106,19 @@ public sealed class TypeAliasDeclarationSyntax : DeclarationSyntax
 /// <summary>A shape or an entity: a record with fields, checks, examples and transitions.</summary>
 public abstract class RecordDeclarationSyntax : DeclarationSyntax
 {
+    private IReadOnlyList<string>? _typeParams;
+    private IReadOnlyList<TypeReferenceSyntax>? _traitImpls;
     private IReadOnlyList<FieldDeclarationSyntax>? _fields;
     private IReadOnlyList<CheckClauseSyntax>? _checks;
+    private IReadOnlyList<ExampleBlockSyntax>? _examples;
+    private IReadOnlyList<ImplementBlockSyntax>? _implementBlocks;
 
     private protected RecordDeclarationSyntax(SyntaxNode node) : base(node) { }
 
-    public IReadOnlyList<string> TypeParams => TypeParameters(Node);
+    public IReadOnlyList<string> TypeParams => _typeParams ??= TypeParameters(Node);
 
     public IReadOnlyList<TypeReferenceSyntax> TraitImpls =>
-        Child(SyntaxKind.TraitList) is { } list ? ChildrenOf<TypeReferenceSyntax>(list, SyntaxKind.TypeReference) : [];
+        _traitImpls ??= Child(SyntaxKind.TraitList) is { } list ? ChildrenOf<TypeReferenceSyntax>(list, SyntaxKind.TypeReference) : [];
 
     public IReadOnlyList<FieldDeclarationSyntax> Fields => _fields ??= Children<FieldDeclarationSyntax>(SyntaxKind.FieldDeclaration);
 
@@ -119,9 +126,9 @@ public abstract class RecordDeclarationSyntax : DeclarationSyntax
 
     public TransitionsBlockSyntax? Transitions => Child<TransitionsBlockSyntax>(SyntaxKind.TransitionsBlock);
 
-    public IReadOnlyList<ExampleBlockSyntax> Examples => Children<ExampleBlockSyntax>(SyntaxKind.ExampleBlock);
+    public IReadOnlyList<ExampleBlockSyntax> Examples => _examples ??= Children<ExampleBlockSyntax>(SyntaxKind.ExampleBlock);
 
-    public IReadOnlyList<ImplementBlockSyntax> ImplementBlocks => Children<ImplementBlockSyntax>(SyntaxKind.ImplementBlock);
+    public IReadOnlyList<ImplementBlockSyntax> ImplementBlocks => _implementBlocks ??= Children<ImplementBlockSyntax>(SyntaxKind.ImplementBlock);
 
     internal static IReadOnlyList<string> TypeParameters(SyntaxNode node) =>
         node.ChildNode(SyntaxKind.TypeParameterList) is { } list
@@ -149,16 +156,18 @@ public sealed class EntityDeclarationSyntax : RecordDeclarationSyntax
 /// <see cref="UnionDecl"/>.</summary>
 public sealed class UnionDeclarationSyntax : DeclarationSyntax
 {
+    private IReadOnlyList<string>? _typeParams;
     private IReadOnlyList<UnionVariantSyntax>? _variants;
+    private IReadOnlyList<TypeReferenceSyntax>? _typeCases;
 
     internal UnionDeclarationSyntax(SyntaxNode node) : base(node) { }
 
-    public IReadOnlyList<string> TypeParams => RecordDeclarationSyntax.TypeParameters(Node);
+    public IReadOnlyList<string> TypeParams => _typeParams ??= RecordDeclarationSyntax.TypeParameters(Node);
 
     public IReadOnlyList<UnionVariantSyntax> Variants => _variants ??= Children<UnionVariantSyntax>(SyntaxKind.UnionVariant);
 
     public IReadOnlyList<TypeReferenceSyntax> TypeCases =>
-        Child(SyntaxKind.UnionTypeCases) is { } list ? ChildrenOf<TypeReferenceSyntax>(list, SyntaxKind.TypeReference) : [];
+        _typeCases ??= Child(SyntaxKind.UnionTypeCases) is { } list ? ChildrenOf<TypeReferenceSyntax>(list, SyntaxKind.TypeReference) : [];
 
     public TransitionsBlockSyntax? Transitions => Child<TransitionsBlockSyntax>(SyntaxKind.TransitionsBlock);
 }
@@ -198,7 +207,24 @@ public sealed class EnumDeclarationSyntax : DeclarationSyntax
 
     internal EnumDeclarationSyntax(SyntaxNode node) : base(node) { }
 
+    public const long MaxDiscriminant = int.MaxValue;
+
     public IReadOnlyList<EnumMemberSyntax> Members => _members ??= Children<EnumMemberSyntax>(SyntaxKind.EnumMember);
+
+    public IReadOnlyList<(EnumMemberSyntax Member, long Value)> EffectiveDiscriminants()
+    {
+        var members = Members;
+        var result = new List<(EnumMemberSyntax, long)>(members.Count);
+        long next = 0;
+        for (var i = 0; i < members.Count; i++)
+        {
+            var member = members[i];
+            var value = member.Discriminant ?? next;
+            next = value + 1;
+            result.Add((member, value));
+        }
+        return result;
+    }
 }
 
 /// <summary><c>Name = 2 as "alias"</c> in an enum. The Ast record is <see cref="EnumMember"/>.</summary>
@@ -219,6 +245,8 @@ public sealed class EnumMemberSyntax : SyntaxView
     /// <summary>The alias in Unicode normalization form C, as the Ast holds it.</summary>
     public string? Alias =>
         Child(SyntaxKind.EnumAlias)?.ChildToken(TokenKind.StringLiteral)?.Value.Normalize(System.Text.NormalizationForm.FormC);
+
+    public string? WireString => Alias ?? Name;
 
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
@@ -264,6 +292,8 @@ public sealed class ParameterSyntax : SyntaxView
 
     public string? Name => NameToken?.Value;
 
+    public SourceLocation? NameEnd => NameToken?.EndLocation;
+
     public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
     public IReadOnlyList<TagApplicationSyntax> Tags => _tags ??= Children<TagApplicationSyntax>(SyntaxKind.TagApplication);
@@ -274,9 +304,14 @@ public sealed class ParameterSyntax : SyntaxView
 public sealed class FunctionDeclarationSyntax : DeclarationSyntax
 {
     private IReadOnlyList<ParameterSyntax>? _params;
+    private IReadOnlyList<TagApplicationSyntax>? _returnTags;
+    private IReadOnlyList<TypeReferenceSyntax>? _rejectsChannels;
+    private TypeReferenceSyntax[]? _moreRejects;
+    private IReadOnlyList<string>? _capabilities;
     private IReadOnlyList<CheckClauseSyntax>? _checks;
     private IReadOnlyList<VerifyBlockSyntax>? _verifyBlocks;
     private IReadOnlyList<ForallBlockSyntax>? _forallBlocks;
+    private IReadOnlyList<string>? _fulfills;
 
     internal FunctionDeclarationSyntax(SyntaxNode node) : base(node) { }
 
@@ -294,6 +329,8 @@ public sealed class FunctionDeclarationSyntax : DeclarationSyntax
     {
         get
         {
+            if (_returnTags is not null)
+                return _returnTags;
             var children = Node.ChildrenArray;
             var afterParams = false;
             List<TagApplicationSyntax>? tags = null;
@@ -312,18 +349,42 @@ public sealed class FunctionDeclarationSyntax : DeclarationSyntax
                     tags.Add(tag);
                 }
             }
-            return tags is null ? [] : tags;
+            return _returnTags = tags is null ? [] : tags;
         }
     }
+
+    /// <summary>Every error channel declared after <c>rejects</c>, in written order.</summary>
+    public IReadOnlyList<TypeReferenceSyntax> RejectsChannels =>
+        _rejectsChannels ??= Child(SyntaxKind.RejectsClause) is { } clause
+            ? ChildrenOf<TypeReferenceSyntax>(clause, SyntaxKind.TypeReference)
+            : [];
 
     /// <summary>The first error channel after <c>rejects</c>, or null.</summary>
     public TypeReferenceSyntax? Rejects => RejectsChannels is { Count: > 0 } channels ? channels[0] : null;
 
     /// <summary>The error channels after the first, each after a <c>|</c>.</summary>
-    public IReadOnlyList<TypeReferenceSyntax> MoreRejects => RejectsChannels is { Count: > 1 } channels ? [.. channels.Skip(1)] : [];
+    public IReadOnlyList<TypeReferenceSyntax> MoreRejects
+    {
+        get
+        {
+            if (_moreRejects is not null)
+                return _moreRejects;
+            var channels = RejectsChannels;
+            if (channels.Count <= 1)
+                return _moreRejects = [];
+            var rest = new TypeReferenceSyntax[channels.Count - 1];
+            for (var i = 1; i < channels.Count; i++)
+                rest[i - 1] = channels[i];
+            return _moreRejects = rest;
+        }
+    }
+
+    public SourceLocation? RejectsClauseLocation => Child(SyntaxKind.RejectsClause)?.Location;
 
     /// <summary>The capabilities after <c>using</c>.</summary>
-    public IReadOnlyList<string> Capabilities => UsingCapabilities(Child(SyntaxKind.UsingClause));
+    public IReadOnlyList<string> Capabilities => _capabilities ??= UsingCapabilities(Child(SyntaxKind.UsingClause));
+
+    public SourceLocation? CapabilitiesClauseLocation => Child(SyntaxKind.UsingClause)?.Location;
 
     public IReadOnlyList<CheckClauseSyntax> Checks => _checks ??= Children<CheckClauseSyntax>(SyntaxKind.CheckClause);
 
@@ -334,15 +395,14 @@ public sealed class FunctionDeclarationSyntax : DeclarationSyntax
     /// <summary>The body, or null for an extern function.</summary>
     public BlockSyntax? Body => Child<BlockSyntax>(SyntaxKind.Block);
 
-    public IReadOnlyList<string> Fulfills => FulfillsReferences(Child(SyntaxKind.FulfillsClause));
+    public IReadOnlyList<string> Fulfills => _fulfills ??= FulfillsReferences(Child(SyntaxKind.FulfillsClause));
+
+    public SourceLocation? FulfillsClauseLocation => Child(SyntaxKind.FulfillsClause)?.Location;
 
     /// <summary>The reason after <c>because</c> on an extern function, or null.</summary>
     public string? Because => BecauseText(Child(SyntaxKind.BecauseClause));
 
-    private IReadOnlyList<TypeReferenceSyntax> RejectsChannels =>
-        Child(SyntaxKind.RejectsClause) is { } clause
-            ? ChildrenOf<TypeReferenceSyntax>(clause, SyntaxKind.TypeReference)
-            : [];
+    public SourceLocation? BecauseClauseLocation => Child(SyntaxKind.BecauseClause)?.Location;
 
     internal static IReadOnlyList<ParameterSyntax> Parameters(SyntaxNode node) =>
         node.ChildNode(SyntaxKind.ParameterList) is { } list
@@ -362,6 +422,7 @@ public sealed class FunctionDeclarationSyntax : DeclarationSyntax
 /// <see cref="TagDecl"/>.</summary>
 public sealed class TagDeclarationSyntax : DeclarationSyntax
 {
+    private string[]? _blocks;
     private IReadOnlyList<FieldDeclarationSyntax>? _fields;
 
     internal TagDeclarationSyntax(SyntaxNode node) : base(node) { }
@@ -369,7 +430,7 @@ public sealed class TagDeclarationSyntax : DeclarationSyntax
     public bool Propagates => Token(TokenKind.Propagates) is not null;
 
     /// <summary>The capabilities after <c>blocks</c>.</summary>
-    public IReadOnlyList<string> Blocks => [.. Node.ChildTokens(TokenKind.TypeIdentifier).Skip(1).Select(t => t.Value)];
+    public IReadOnlyList<string> Blocks => _blocks ??= [.. Node.ChildTokens(TokenKind.TypeIdentifier).Skip(1).Select(t => t.Value)];
 
     public IReadOnlyList<FieldDeclarationSyntax> Fields => _fields ??= Children<FieldDeclarationSyntax>(SyntaxKind.FieldDeclaration);
 }
@@ -377,13 +438,15 @@ public sealed class TagDeclarationSyntax : DeclarationSyntax
 /// <summary><c>@Name(Args)</c>. The Ast record is <see cref="TagApplication"/>.</summary>
 public sealed class TagApplicationSyntax : SyntaxView
 {
+    private FieldAssignmentSyntax[]? _args;
+
     internal TagApplicationSyntax(SyntaxNode node) : base(node) { }
 
     public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
 
     public string? Name => NameToken?.Value;
 
-    public IReadOnlyList<FieldAssignmentSyntax> Args => [.. ItemsOf(SyntaxKind.TagArgumentList).OfType<FieldAssignmentSyntax>()];
+    public IReadOnlyList<FieldAssignmentSyntax> Args => _args ??= [.. ItemsOf(SyntaxKind.TagArgumentList).OfType<FieldAssignmentSyntax>()];
 }
 
 /// <summary><c>check "label" condition rejects error because "reason"</c>. The Ast record is
@@ -399,38 +462,55 @@ public sealed class CheckClauseSyntax : SyntaxView
     public SyntaxView? RejectsExpr => ValueAfter(TokenKind.Rejects);
 
     public string? Because => FunctionDeclarationSyntax.BecauseText(Child(SyntaxKind.BecauseClause));
+
+    public SourceLocation? BecauseClauseLocation => Child(SyntaxKind.BecauseClause)?.Location;
 }
 
 /// <summary><c>implement Trait { mappings }</c>. The Ast record is <see cref="ImplementBlock"/>.</summary>
 public sealed class ImplementBlockSyntax : SyntaxView
 {
+    private IReadOnlyList<FieldAliasMappingSyntax>? _mappings;
+
     internal ImplementBlockSyntax(SyntaxNode node) : base(node) { }
 
-    public string? TraitName => Token(TokenKind.TypeIdentifier)?.Value;
+    public SyntaxToken? TraitNameToken => Token(TokenKind.TypeIdentifier);
 
-    public IReadOnlyList<FieldAliasMappingSyntax> Mappings => Children<FieldAliasMappingSyntax>(SyntaxKind.FieldAliasMapping);
+    public string? TraitName => TraitNameToken?.Value;
+
+    public IReadOnlyList<FieldAliasMappingSyntax> Mappings => _mappings ??= Children<FieldAliasMappingSyntax>(SyntaxKind.FieldAliasMapping);
 }
 
 /// <summary><c>TraitField = Source.Path</c>. The Ast record is <see cref="FieldAliasMapping"/>.</summary>
 public sealed class FieldAliasMappingSyntax : SyntaxView
 {
+    private IReadOnlyList<SyntaxToken>? _sourcePathTokens;
+    private IReadOnlyList<string>? _sourcePath;
+
     internal FieldAliasMappingSyntax(SyntaxNode node) : base(node) { }
 
-    public string? TraitField => AsName(Node.FirstToken())?.Value;
+    public SyntaxToken? TraitFieldToken => AsName(Node.FirstToken());
 
-    public IReadOnlyList<string> SourcePath => Names(Child(SyntaxKind.FieldPath));
+    public string? TraitField => TraitFieldToken?.Value;
+
+    public IReadOnlyList<SyntaxToken> SourcePathTokens => _sourcePathTokens ??= NameTokens(Child(SyntaxKind.FieldPath));
+
+    public IReadOnlyList<string> SourcePath => _sourcePath ??= Names(Child(SyntaxKind.FieldPath));
 }
 
 /// <summary><c>example Name: Type { fields }</c>. The Ast record is <see cref="ExampleBlock"/>.</summary>
 public sealed class ExampleBlockSyntax : SyntaxView
 {
+    private IReadOnlyList<FieldAssignmentSyntax>? _assignments;
+
     internal ExampleBlockSyntax(SyntaxNode node) : base(node) { }
 
-    public string? Name => Token(TokenKind.TypeIdentifier)?.Value;
+    public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
+
+    public string? Name => NameToken?.Value;
 
     public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
-    public IReadOnlyList<FieldAssignmentSyntax> Assignments => Children<FieldAssignmentSyntax>(SyntaxKind.FieldAssignment);
+    public IReadOnlyList<FieldAssignmentSyntax> Assignments => _assignments ??= Children<FieldAssignmentSyntax>(SyntaxKind.FieldAssignment);
 
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
@@ -439,6 +519,10 @@ public sealed class ExampleBlockSyntax : SyntaxView
 /// <see cref="ProjectionDecl"/>.</summary>
 public sealed class ProjectionDeclarationSyntax : DeclarationSyntax
 {
+    private IReadOnlyList<FieldAssignmentSyntax>? _init;
+    private IReadOnlyList<WhenHandlerSyntax>? _handlers;
+    private IReadOnlyList<VerifyBlockSyntax>? _verifyBlocks;
+
     internal ProjectionDeclarationSyntax(SyntaxNode node) : base(node) { }
 
     public TypeReferenceSyntax? EventUnion => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
@@ -446,14 +530,20 @@ public sealed class ProjectionDeclarationSyntax : DeclarationSyntax
     public TypeReferenceSyntax? Rejects =>
         Token(TokenKind.Rejects) is null ? null : Children<TypeReferenceSyntax>(SyntaxKind.TypeReference).Skip(1).FirstOrDefault();
 
+    public SourceLocation? RejectsClauseLocation => Token(TokenKind.Rejects)?.Location;
+
     /// <summary>The fields of <c>init { … }</c>. The Ast's <see cref="ProjectionDecl.InitBlock"/> is a
     /// made-up block that builds a made-up <c>_Init</c> record from them.</summary>
     public IReadOnlyList<FieldAssignmentSyntax> Init =>
-        Child(SyntaxKind.ProjectionInit) is { } init ? ChildrenOf<FieldAssignmentSyntax>(init, SyntaxKind.FieldAssignment) : [];
+        _init ??= Child(SyntaxKind.ProjectionInit) is { } init ? ChildrenOf<FieldAssignmentSyntax>(init, SyntaxKind.FieldAssignment) : [];
 
-    public IReadOnlyList<WhenHandlerSyntax> Handlers => Children<WhenHandlerSyntax>(SyntaxKind.WhenHandler);
+    public SourceLocation? InitLocation => Child(SyntaxKind.ProjectionInit)?.Location;
 
-    public IReadOnlyList<VerifyBlockSyntax> VerifyBlocks => Children<VerifyBlockSyntax>(SyntaxKind.VerifyBlock);
+    public SourceLocation? InitEnd => Child(SyntaxKind.ProjectionInit)?.EndLocation;
+
+    public IReadOnlyList<WhenHandlerSyntax> Handlers => _handlers ??= Children<WhenHandlerSyntax>(SyntaxKind.WhenHandler);
+
+    public IReadOnlyList<VerifyBlockSyntax> VerifyBlocks => _verifyBlocks ??= Children<VerifyBlockSyntax>(SyntaxKind.VerifyBlock);
 }
 
 /// <summary><c>when Variant(binding) { … }</c> in a projection. The Ast record is
@@ -462,9 +552,13 @@ public sealed class WhenHandlerSyntax : SyntaxView
 {
     internal WhenHandlerSyntax(SyntaxNode node) : base(node) { }
 
-    public string? EventVariantName => Token(TokenKind.TypeIdentifier)?.Value;
+    public SyntaxToken? EventVariantNameToken => Token(TokenKind.TypeIdentifier);
 
-    public string? BindingName => Token(TokenKind.Identifier)?.Value;
+    public string? EventVariantName => EventVariantNameToken?.Value;
+
+    public SyntaxToken? BindingNameToken => Token(TokenKind.Identifier);
+
+    public string? BindingName => BindingNameToken?.Value;
 
     public BlockSyntax? Body => Child<BlockSyntax>(SyntaxKind.Block);
 }
