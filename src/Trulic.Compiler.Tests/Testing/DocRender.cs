@@ -132,18 +132,6 @@ internal static class DocRender
             [.. build.Diagnostics.Select(d => d.Diagnostic)]);
     }
 
-    /// <summary>The diagram of a union's own block.</summary>
-    public static MermaidRender Mermaid(UnionDecl union) => Mermaid(union, union);
-
-    /// <summary>The diagram of the block <paramref name="host"/> declares,
-    /// over <paramref name="union"/>: the two built as one module.</summary>
-    public static MermaidRender Mermaid(AstNode host, UnionDecl union)
-    {
-        AstNode[] declarations = ReferenceEquals(host, union) ? [union] : [union, host];
-        var module = new ModuleDecl("Render", [], declarations, null, host.Location);
-        return Mermaid(module, host);
-    }
-
     private static DocModule ModuleOf(DocSystem docs, string name) =>
         docs.Modules.FirstOrDefault(m => m.Name == name)
         ?? throw new ArgumentException($"No module '{name}' in the model.", nameof(name));

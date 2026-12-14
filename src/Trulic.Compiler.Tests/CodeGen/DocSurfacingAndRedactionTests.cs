@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.CodeGen;
@@ -742,7 +743,7 @@ public class DocSurfacingAndRedactionTests
             {
                 var module = TrulicParser.Parse("module Test.Census\ntag Secret propagates blocks [Logging]\n" + declaration);
                 Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-                Assert.True(DocTaggedFields.Of([module], ["Secret"]).Contains("Pin"), kind.Name);
+                Assert.True(DocTaggedFields.Of(HirBinder.Bind([module]), ["Secret"]).Contains("Pin"), kind.Name);
                 routes++;
             }
         }

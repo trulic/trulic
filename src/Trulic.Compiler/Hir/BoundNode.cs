@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
@@ -149,7 +150,44 @@ internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode
         ];
 
     /// <summary>The name of the case the type is where a union lists it.</summary>
-    public string CaseName => UnionCases.NameOf(Written);
+    public string CaseName => Synthesized
+        ? Type is { } bound ? UnionCases.NameOf(bound.Name) : ""
+        : UnionCases.NameOf(Written);
+
+    /// <summary>The type's spelling as a <see cref="Analysis.TypeName"/>: its written spelling, or its bound type's
+    /// name when synthesized.</summary>
+    public TypeName TypeName => Synthesized
+        ? Type?.Name ?? TypeName.Simple("")
+        : TypeName.Of(Written);
+
+    /// <summary>This type as a <see cref="ScopeType"/>: its written type node, or its bound type when synthesized;
+    /// null for a synthesized type with no bound type.</summary>
+    public ScopeType? AsScopeType => Synthesized
+        ? Type is { } bound ? ScopeType.Of(bound) : null
+        : ScopeType.Of(Written);
+
+    /// <summary>The type this reference binds to in <paramref name="analysis"/>: its <see cref="Type"/> when
+    /// synthesized, else bound from its written type.</summary>
+    public BoundType? Bind(ModuleAnalysis analysis) =>
+        Synthesized ? Type : analysis.BindType(Written);
+
+    /// <summary>The type this reference binds to where <paramref name="moduleName"/> reads it, or its
+    /// <see cref="Type"/> when synthesized.</summary>
+    public BoundType? BindIn(ModuleAnalysis analysis, string? moduleName) =>
+        Synthesized ? Type : analysis.BindTypeIn(Written, moduleName);
+
+    /// <summary>The resolved base type name of this reference in <paramref name="analysis"/>.</summary>
+    public string BaseTypeName(ModuleAnalysis analysis) =>
+        Synthesized
+            ? Type is { } bound ? analysis.BaseTypeName(bound) : ""
+            : analysis.BaseTypeName(Written);
+
+    /// <summary>The members a predicate over this type reads by name, each at its type.</summary>
+    public IReadOnlyDictionary<string, ScopeType> PredicateFieldTypes(ModuleAnalysis analysis) =>
+        SubjectMemberBindings.FieldTypes(Synthesized ? Type?.Name.SpelledAt(Location) : Written, analysis);
+
+    /// <summary>Whether this type reference and <paramref name="other"/> spell the same type structure.</summary>
+    public bool StructurallyEquals(BoundTypeRef other) => TypeName.Equals(other.TypeName);
 
     /// <summary>Every name the written type mentions: its head and, in order, the names of its type arguments.</summary>
     public IEnumerable<string> WrittenNames => Synthesized

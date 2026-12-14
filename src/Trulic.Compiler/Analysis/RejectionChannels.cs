@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -13,6 +15,12 @@ internal static class AliasRejectionKinds
 
     public static string? CheckIdentity(
         AstNode rejectsExpr, string module, string alias, RejectionScope scope) =>
+        RejectionForms.Resolve(rejectsExpr) is { Owner: null } form
+            ? IdentityOf(module, alias, form.Variant)
+            : RejectionForms.IdentityOf(rejectsExpr, scope);
+
+    public static string? CheckIdentity(
+        BoundExpr rejectsExpr, string module, string alias, RejectionScope scope) =>
         RejectionForms.Resolve(rejectsExpr) is { Owner: null } form
             ? IdentityOf(module, alias, form.Variant)
             : RejectionForms.IdentityOf(rejectsExpr, scope);
@@ -32,6 +40,36 @@ internal static class AliasRejectionKinds
         return form.Variant;
     }
 
+    public static string? RowIdentity(
+        BoundExpr rowValue,
+        IReadOnlyList<(string Module, TypeAliasDecl Alias)> chain,
+        RejectionScope scope)
+    {
+        if (RejectionForms.Resolve(rowValue) is not { Owner: null } form)
+            return RejectionForms.IdentityOf(rowValue, scope);
+        foreach (var (module, alias) in chain)
+            foreach (var check in alias.Checks)
+                if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } declared
+                    && string.Equals(declared.Variant, form.Variant, StringComparison.Ordinal))
+                    return IdentityOf(module, alias.Name, form.Variant);
+        return form.Variant;
+    }
+
+    public static string? RowIdentity(
+        BoundExpr rowValue,
+        IReadOnlyList<(string Module, BoundTypeAliasDecl Alias)> chain,
+        RejectionScope scope)
+    {
+        if (RejectionForms.Resolve(rowValue) is not { Owner: null } form)
+            return RejectionForms.IdentityOf(rowValue, scope);
+        foreach (var (module, alias) in chain)
+            foreach (var check in alias.Checks)
+                if (RejectionForms.Resolve(check.Rejects) is { Owner: null } declared
+                    && string.Equals(declared.Variant, form.Variant, StringComparison.Ordinal))
+                    return IdentityOf(module, alias.Name, form.Variant);
+        return form.Variant;
+    }
+
     public static IReadOnlyList<(string Module, TypeAliasDecl Alias)> ChainOf(
         TypeAliasDecl alias, ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -39,6 +77,19 @@ internal static class AliasRejectionKinds
         foreach (var declaration in analysis.AliasDeclarationsOf(alias.BaseType))
             if (declaration.Declaration is TypeAliasDecl further)
                 chain.Add((declaration.Module.Name, further));
+        return chain;
+    }
+
+    public static IReadOnlyList<(string Module, BoundTypeAliasDecl Alias)> ChainOf(
+        BoundTypeAliasDecl alias, BoundModule module)
+    {
+        var chain = new List<(string, BoundTypeAliasDecl)> { (module.Name, alias) };
+        if (!alias.Base.Synthesized)
+        {
+            foreach (var declaration in module.Analysis.AliasDeclarationsOf(alias.Base.Written))
+                if (module.Declaring(declaration.Module).Node(declaration.Declaration) is BoundTypeAliasDecl further)
+                    chain.Add((declaration.Module.Name, further));
+        }
         return chain;
     }
 
@@ -52,6 +103,40 @@ internal static class AliasRejectionKinds
         foreach (var check in alias.Checks)
         {
             if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+                return null;
+            var owner = form.Owner is null
+                ? DomainOf(aliasModule.Name, alias)
+                : RejectionForms.WrittenOwner(form, scope);
+            if (owner is not { IsError: true })
+                return null;
+            var at = owners.FindIndex(entry => entry.Domain.SameAs(owner));
+            if (at < 0)
+            {
+                owners.Add((owner, new HashSet<string>(StringComparer.Ordinal)));
+                at = owners.Count - 1;
+            }
+            owners[at].Named.Add(form.Variant);
+        }
+        return owners
+            .Select(entry => entry.Domain.EffectiveVariants.All(v => entry.Named.Contains(v.Name))
+                ? entry.Domain
+                : entry.Domain with
+                {
+                    EffectiveVariants = entry.Domain.EffectiveVariants.Where(v => entry.Named.Contains(v.Name)).ToList(),
+                })
+            .ToList();
+    }
+
+    public static IReadOnlyList<VariantDomain>? HandledOwners(
+        BoundTypeAliasDecl alias, BoundModule aliasModule)
+    {
+        if (alias.Checks.Length == 0)
+            return null;
+        var scope = RejectionChannels.ScopeOf(aliasModule.Syntax, aliasModule.Analysis);
+        var owners = new List<(VariantDomain Domain, HashSet<string> Named)>();
+        foreach (var check in alias.Checks)
+        {
+            if (RejectionForms.Resolve(check.Rejects) is not { } form)
                 return null;
             var owner = form.Owner is null
                 ? DomainOf(aliasModule.Name, alias)
@@ -96,9 +181,6 @@ internal static class AliasRejectionKinds
         return (owners, unnamed);
     }
 
-    public static bool IsInline(CheckClause check) =>
-        RejectionForms.Resolve(check.RejectsExpr) is { Owner: null };
-
     public static (string Kind, string Name, IReadOnlyList<CheckClause> Checks, IReadOnlyList<FieldDecl> Fields)?
         CheckedRecordOf(AstNode declaration) => declaration switch
         {
@@ -107,8 +189,22 @@ internal static class AliasRejectionKinds
             _ => null,
         };
 
+    public static (string Kind, string Name, ImmutableArray<BoundCheck> Checks, ImmutableArray<BoundField> Fields)?
+        CheckedRecordOf(BoundDecl declaration) => declaration switch
+        {
+            BoundShapeDecl { Checks.Length: > 0 } shape => ("shape", shape.Name, shape.Checks, shape.Fields),
+            BoundEntityDecl { Checks.Length: > 0 } entity => ("entity", entity.Name, entity.Checks, entity.Fields),
+            _ => null,
+        };
+
     public static VariantDomain? DomainOf(string declaringModule, TypeAliasDecl alias) =>
         DomainOf(declaringModule, alias.Name, alias.Checks);
+
+    public static VariantDomain? DomainOf(string declaringModule, BoundTypeAliasDecl alias) =>
+        DomainOf(declaringModule, alias.Name, alias.Checks);
+
+    public static VariantDomain? DomainOf(string declaringModule, BoundRecordDecl record) =>
+        DomainOf(declaringModule, record.Name, record.Checks);
 
     public static VariantDomain? DomainOf(string declaringModule, string owner, IReadOnlyList<CheckClause> checks)
     {
@@ -120,6 +216,26 @@ internal static class AliasRejectionKinds
             if (variants.Any(v => string.Equals(v.Name, form.Variant, StringComparison.Ordinal)))
                 continue;
             variants.Add(new UnionVariant(form.Variant, [], null, check.RejectsExpr.Location));
+        }
+        return variants.Count == 0
+            ? null
+            : new VariantDomain(owner, IsError: true, variants)
+            {
+                DeclaringModule = declaringModule,
+                IsAliasRejection = true,
+            };
+    }
+
+    public static VariantDomain? DomainOf(string declaringModule, string owner, IReadOnlyList<BoundCheck> checks)
+    {
+        var variants = new List<UnionVariant>();
+        foreach (var check in checks)
+        {
+            if (RejectionForms.Resolve(check.Rejects) is not { Owner: null } form)
+                continue;
+            if (variants.Any(v => string.Equals(v.Name, form.Variant, StringComparison.Ordinal)))
+                continue;
+            variants.Add(new UnionVariant(form.Variant, [], null, check.Rejects.Location));
         }
         return variants.Count == 0
             ? null
@@ -143,16 +259,66 @@ internal static class AliasRejectionKinds
             ? literal.RawValue
             : null);
 
+    public static string? MessageOf(BoundCheck check) =>
+        check.Because
+        ?? (HirBinder.Unwrap(check.Rejects) is BoundCall { Arguments.Length: > 0 } call
+            && HirBinder.Unwrap(call.Arguments[0]) is BoundLiteral { Kind: LiteralKind.String, Value: var text }
+                ? text
+                : null);
+
     public static RejectionKind? KindOf(
         CheckClause check, string declaringModule, TypeAliasDecl alias, RejectionScope ownerScope) =>
         KindOf(check.RejectsExpr, declaringModule, alias.Name, alias.Checks, ownerScope);
+
+    public static RejectionKind? KindOf(
+        BoundCheck check, string declaringModule, BoundTypeAliasDecl alias, RejectionScope ownerScope) =>
+        KindOf(check.Rejects, declaringModule, alias.Name, alias.Checks, ownerScope);
+
+    public static RejectionKind? KindOf(
+        BoundCheck check, string declaringModule, BoundRecordDecl record, RejectionScope ownerScope) =>
+        KindOf(check.Rejects, declaringModule, record.Name, record.Checks, ownerScope);
 
     public static RejectionKind? KindOf(
         CheckClause check, string declaringModule, CheckedType type, RejectionScope ownerScope) =>
         KindOf(check.RejectsExpr, declaringModule, type.Name, type.Checks, ownerScope);
 
     public static RejectionKind? KindOf(
+        BoundCheck check, string declaringModule, CheckedType type, RejectionScope ownerScope) =>
+        KindOf(check.Rejects, declaringModule, type, ownerScope);
+
+    public static RejectionKind? KindOf(
+        BoundExpr head, string declaringModule, CheckedType type, RejectionScope ownerScope)
+    {
+        if (!head.Synthesized)
+            return KindOf(head.Syntax, declaringModule, type.Name, type.Checks, ownerScope);
+        if (RejectionForms.Resolve(head) is not { } form)
+            return null;
+        if (form.Owner is null)
+        {
+            var own = DomainOf(declaringModule, type.Name, type.Checks);
+            return own?.Variant(form.Variant) is { } inline ? new RejectionKind(own, inline) : null;
+        }
+        var target = RejectionForms.ResolveTarget(head, form.OwnerType, ownerScope);
+        return target is { Domain: { } domain, Member: { } member } ? new RejectionKind(domain, member) : null;
+    }
+
+    public static RejectionKind? KindOf(
         AstNode head, string declaringModule, string owner, IReadOnlyList<CheckClause> checks,
+        RejectionScope ownerScope)
+    {
+        if (RejectionForms.Resolve(head) is not { } form)
+            return null;
+        if (form.Owner is null)
+        {
+            var own = DomainOf(declaringModule, owner, checks);
+            return own?.Variant(form.Variant) is { } inline ? new RejectionKind(own, inline) : null;
+        }
+        var target = RejectionForms.ResolveTarget(head, form.OwnerType, ownerScope);
+        return target is { Domain: { } domain, Member: { } member } ? new RejectionKind(domain, member) : null;
+    }
+
+    public static RejectionKind? KindOf(
+        BoundExpr head, string declaringModule, string owner, IReadOnlyList<BoundCheck> checks,
         RejectionScope ownerScope)
     {
         if (RejectionForms.Resolve(head) is not { } form)
@@ -390,6 +556,23 @@ internal static class RejectionHeads
         return kind is { Group.IsAliasRejection: true } ? kind : null;
     }
 
+    public static RejectionKind? OwnedRejectionAt(BoundExpr head, RejectionHeadSite site, RejectionScope scope)
+    {
+        if (!head.Synthesized)
+            return OwnedRejectionAt(head.Syntax, site, scope);
+        if (RejectionForms.Resolve(head) is not { } form)
+            return null;
+        var kind = site switch
+        {
+            { OwnType: { } own } => AliasRejectionKinds.KindOf(head, site.OwnModule!, own, scope),
+            { Channels: { IsEmpty: false } channels } => Judge(form, channels, scope) is { Verdict: HeadVerdict.Resolved } judged ? judged.Kind : null,
+            { BareFunctions: { } functions } => UnclosedHead(head, functions) is { } unclosed
+                && JudgeUnclosed(unclosed, scope) is { Verdict: HeadVerdict.Resolved } judged ? judged.Kind : null,
+            _ => null,
+        };
+        return kind is { Group.IsAliasRejection: true } ? kind : null;
+    }
+
     public static IEnumerable<(AstNode Head, RejectionForm Form)> UnclosedHeads(
         FunctionDecl function, ModuleAnalysis analysis)
     {
@@ -401,8 +584,44 @@ internal static class RejectionHeads
                     yield return (leaf, form);
     }
 
+    public static IEnumerable<(AstNode Head, RejectionForm Form)> UnclosedHeads(
+        BoundFunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (function.EffectiveRejects is not null)
+            yield break;
+        if (!function.Synthesized)
+        {
+            foreach (var head in UnclosedHeads(function.Written, analysis))
+                yield return head;
+            yield break;
+        }
+        foreach (var check in function.Checks)
+        {
+            if (!check.Rejects.Synthesized)
+            {
+                foreach (var leaf in Binding.ResultFlow.Leaves(check.Rejects.Syntax))
+                    if (analysis.ClauseFreeReject(leaf).Form is { } form)
+                        yield return (leaf, form);
+            }
+            else if (ReadClauseFreeReject(check.Rejects, analysis).Form is { } form)
+            {
+                yield return (check.Rejects.Syntax, form);
+            }
+        }
+    }
+
     public static ClauseFreeRejectReading ReadClauseFreeReject(AstNode head, ModuleAnalysis analysis)
     {
+        if (ReadsValue(head, analysis)
+            || UnclosedHead(head, analysis.BareFunctionNames) is not { } form)
+            return ClauseFreeRejectReading.Value;
+        return new ClauseFreeRejectReading(form, JudgeUnclosed(form, analysis.RejectionScope));
+    }
+
+    public static ClauseFreeRejectReading ReadClauseFreeReject(BoundExpr head, ModuleAnalysis analysis)
+    {
+        if (!head.Synthesized)
+            return analysis.ClauseFreeReject(head.Syntax);
         if (ReadsValue(head, analysis)
             || UnclosedHead(head, analysis.BareFunctionNames) is not { } form)
             return ClauseFreeRejectReading.Value;
@@ -425,6 +644,34 @@ internal static class RejectionHeads
         return new ChannelSet(entries);
     }
 
+    internal static ChannelSet ThrowingCheckKinds(BoundFunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (function.EffectiveRejects is not null)
+            return ChannelSet.Empty;
+        if (!function.Synthesized)
+            return ThrowingCheckKinds(function.Written, analysis);
+        var entries = new List<ChannelEntry>();
+        foreach (var check in function.Checks)
+        {
+            if (!check.Rejects.Synthesized)
+            {
+                foreach (var head in Binding.ResultFlow.Leaves(check.Rejects.Syntax))
+                {
+                    if (analysis.ClauseFreeReject(head).Judged is
+                        { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } kind })
+                        entries.Add(new ChannelEntry(TypeRef.Simple(kind.Spelling), kind.Group, kind.Variant, ChannelProblem.None, []));
+                    else if (analysis.Facts.TypeOf(head) is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
+                        entries.Add(new ChannelEntry(TypeRef.Simple(error.Name), error, null, ChannelProblem.None, []));
+                }
+            }
+            else if (check.Rejects.Type is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
+            {
+                entries.Add(new ChannelEntry(TypeRef.Simple(error.Name), error, null, ChannelProblem.None, []));
+            }
+        }
+        return new ChannelSet(entries);
+    }
+
     internal static bool RefusesForeignOwnedRow(RejectionTarget target, bool isFunction) =>
         ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(
             isFunction, target.Kind == RejectionTargetKind.ForeignOwner, target.Domain?.IsAliasRejection == true);
@@ -434,12 +681,34 @@ internal static class RejectionHeads
         || analysis.Facts.SymbolOf(head) is Binding.Symbol.Example or Binding.Symbol.Member { ExampleOwner: not null }
         || head is CallExpr call && analysis.Facts.SymbolOf(call.Target) is Binding.Symbol.Declaration;
 
+    internal static bool ReadsValue(BoundExpr head, ModuleAnalysis analysis)
+    {
+        var unwrapped = HirBinder.Unwrap(head);
+        if (!unwrapped.Synthesized)
+            return ReadsValue(unwrapped.Syntax, analysis);
+        return RejectionForms.ReadsSynthesizedValue(unwrapped)
+            || BoundModule.SymbolOf(unwrapped) is BoundExampleSymbol or BoundMemberSymbol { ExampleOwner: not null }
+            || unwrapped is BoundCall call && BoundModule.SymbolOf(HirBinder.Unwrap(call.Callee)) is BoundDeclarationSymbol;
+    }
+
     internal static bool HasBoundValueSource(AstNode head, ModuleAnalysis analysis) =>
         ReadsValue(head, analysis)
         && (head is not CallExpr call || analysis.Facts.SymbolOf(call.Target) is not null);
 
+    internal static bool HasBoundValueSource(BoundExpr head, ModuleAnalysis analysis)
+    {
+        var unwrapped = HirBinder.Unwrap(head);
+        if (!unwrapped.Synthesized)
+            return HasBoundValueSource(unwrapped.Syntax, analysis);
+        return ReadsValue(unwrapped, analysis)
+            && (unwrapped is not BoundCall call || BoundModule.SymbolOf(HirBinder.Unwrap(call.Callee)) is not null);
+    }
+
     internal static bool RefusesParameterCheckHead(AstNode head, FunctionDecl function) =>
         head is IdentifierExpr identifier && function.Params.Any(parameter => parameter.Name == identifier.Name);
+
+    internal static bool RefusesParameterCheckHead(BoundExpr head, BoundFunctionDecl function) =>
+        head.WrittenName is { } name && function.Parameters.Any(parameter => parameter.Name == name);
 
     internal static bool FitsCheckHead(AstNode head, FunctionDecl function, ModuleAnalysis analysis)
     {
@@ -465,6 +734,9 @@ internal static class RejectionHeads
         return hasResult;
     }
 
+    internal static bool FitsCheckHead(BoundExpr head, BoundFunctionDecl function, ModuleAnalysis analysis) =>
+        !head.Synthesized && !function.Synthesized && FitsCheckHead(head.Syntax, function.Written, analysis);
+
     internal static RejectionKind? BareCallClash(AstNode head, FunctionDecl function, ModuleAnalysis analysis)
     {
         if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
@@ -472,6 +744,17 @@ internal static class RejectionHeads
             return null;
         var judged = Judge(new RejectionForm(name, null, null, null),
             RejectionChannels.Of(function, analysis.RejectionDomains), analysis.RejectionScope);
+        return judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null);
+    }
+
+    internal static RejectionKind? BareCallClash(BoundExpr head, BoundFunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (HirBinder.Unwrap(head) is not BoundCall call
+            || HirBinder.Unwrap(call.Callee) is not BoundReference { WrittenName: { } name }
+            || !analysis.BareFunctionNames.Contains(name))
+            return null;
+        var judged = Judge(new RejectionForm(name, null, null, null),
+            function.ChannelsIn(analysis.RejectionDomains), analysis.RejectionScope);
         return judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null);
     }
 
@@ -515,7 +798,21 @@ internal static class RejectionHeads
         }
     }
 
+    internal static string? UncarriedValueType(
+        BoundExpr head, BoundFunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>
+        !head.Synthesized && !function.Synthesized
+            ? UncarriedValueType(head.Syntax, function.Written, channels, analysis)
+            : null;
+
     internal static bool ContainsLocation(AstNode head, SourceLocation location)
+    {
+        var at = (location.Line, location.Column);
+        return location == head.Location
+            || head.End is { } end && at.CompareTo((head.Location.Line, head.Location.Column)) >= 0
+                && at.CompareTo((end.Line, end.Column)) < 0;
+    }
+
+    internal static bool ContainsLocation(BoundNode head, SourceLocation location)
     {
         var at = (location.Line, location.Column);
         return location == head.Location
@@ -526,9 +823,20 @@ internal static class RejectionHeads
     internal static IReadOnlyList<RejectionKind> ValueKinds(AstNode head, ModuleAnalysis analysis) =>
         HasBoundValueSource(head, analysis) ? ComputedValueKinds(head, analysis) : [];
 
+    internal static IReadOnlyList<RejectionKind> ValueKinds(BoundExpr head, ModuleAnalysis analysis) =>
+        HasBoundValueSource(head, analysis) ? ComputedValueKinds(head, analysis) : [];
+
     internal static IReadOnlyList<RejectionKind> ComputedValueKinds(AstNode head, ModuleAnalysis analysis)
     {
         if (analysis.Facts.TypeOf(head) is not { } type)
+            return [];
+        var kinds = ErrorKinds(type, analysis, out var error);
+        return error?.DeclaringModule is { } module && module != VariantDomains.BuiltInModule ? kinds : [];
+    }
+
+    internal static IReadOnlyList<RejectionKind> ComputedValueKinds(BoundExpr head, ModuleAnalysis analysis)
+    {
+        if ((!head.Synthesized ? analysis.Facts.TypeOf(head.Syntax) : head.Type) is not { } type)
             return [];
         var kinds = ErrorKinds(type, analysis, out var error);
         return error?.DeclaringModule is { } module && module != VariantDomains.BuiltInModule ? kinds : [];
@@ -549,6 +857,15 @@ internal static class RejectionHeads
     {
         if (RejectionForms.Resolve(head) is not { } form
             || (form.Owner is null && head is CallExpr && bareFunctionNames.Contains(form.Variant)))
+            return null;
+        return form;
+    }
+
+    public static RejectionForm? UnclosedHead(BoundExpr head, ISet<string> bareFunctionNames)
+    {
+        var unwrapped = HirBinder.Unwrap(head);
+        if (RejectionForms.Resolve(unwrapped) is not { } form
+            || (form.Owner is null && unwrapped is BoundCall && bareFunctionNames.Contains(form.Variant)))
             return null;
         return form;
     }
@@ -578,6 +895,18 @@ internal static class RejectionChannels
         var entries = new List<ChannelEntry> { Resolve(first, index) };
         foreach (var more in fn.MoreRejects)
             entries.Add(Resolve(more, index));
+        return new ChannelSet(entries);
+    }
+
+    public static ChannelSet Of(BoundFunctionDecl fn, VariantDomainIndex index)
+    {
+        if (!fn.Synthesized)
+            return Of(fn.Written, index);
+        if (fn.Rejects.Length == 0)
+            return ChannelSet.Empty;
+        var entries = new List<ChannelEntry>(fn.Rejects.Length);
+        foreach (var channel in fn.Rejects)
+            entries.Add(Resolve(channel.TypeName.SpelledAt(channel.Location), index));
         return new ChannelSet(entries);
     }
 
@@ -652,6 +981,16 @@ internal static class RejectionChannels
     public static IReadOnlyList<RejectionKind> AcceptedAt(
         ChannelSet channels, TypeAliasDecl alias, ModuleDecl aliasModule, ModuleAnalysis analysis) =>
         AcceptedAt(channels, CheckedType.Of(alias), aliasModule, analysis);
+
+    public static IReadOnlyList<RejectionKind> AcceptedAt(
+        ChannelSet channels, BoundTypeAliasDecl alias, BoundModule aliasModule) =>
+        AcceptedAt(channels, CheckedType.Of(alias), aliasModule.Syntax, aliasModule.Analysis);
+
+    public static IReadOnlyList<RejectionKind> AcceptedAt(
+        ChannelSet channels, BoundRecordDecl record, BoundModule recordModule) =>
+        CheckedType.OfRecord(record) is { } checkedRecord
+            ? AcceptedAt(channels, checkedRecord, recordModule.Syntax, recordModule.Analysis)
+            : [];
 
     public static IReadOnlyList<RejectionKind> AcceptedAt(
         ChannelSet channels, CheckedType type, ModuleDecl typeModule, ModuleAnalysis analysis)

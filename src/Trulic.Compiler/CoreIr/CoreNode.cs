@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -10,8 +9,6 @@ namespace Trulic.Compiler.CoreIr;
 internal readonly record struct CoreOrigin(SourceLocation Location, SourceLocation? End)
 {
     public static CoreOrigin Of(BoundNode node) => new(node.Location, node.End);
-
-    public static CoreOrigin Of(AstNode node) => new(node.Location, node.End);
 }
 
 /// <summary>A node of the lowered core IR: the explicit, construct-free form of a typed IR node that a C# emitter

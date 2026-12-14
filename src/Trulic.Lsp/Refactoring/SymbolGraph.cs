@@ -423,7 +423,7 @@ internal sealed class DocumentSymbolWalker
             var previousSubjectType = _predicateSubjectTypeRef;
             _predicateSubjectTypeRef = subjectType;
             var rowChannels = channels.IsEmpty && function.Checks.Length > 0
-                ? RejectionHeads.ThrowingCheckKinds(function.Written, _analysis)
+                ? function.ThrowingCheckKindsIn(_analysis)
                 : channels;
             foreach (var verify in function.Verify)
                 WalkVerify(verify, subjectType.Head, rowChannels);
@@ -464,7 +464,7 @@ internal sealed class DocumentSymbolWalker
             unionTypeName = fields.FirstOrDefault(f => f.Name == targetField)?.Type.Head;
         }
 
-        if (transitions.InitState is { } init && transitions.Written.InitLocation is { } initLocation)
+        if (transitions.InitState is { } init && transitions.InitLocation is { } initLocation)
             WalkVariantNames([init], unionTypeName, initLocation);
 
         if (transitions.InitRecord is { } seed)
@@ -844,8 +844,8 @@ internal sealed class DocumentSymbolWalker
         foreach (var binding in bindings)
         {
             locals[binding.Name] = inferredType?.Invoke(binding)?.Bind(_analysis);
-            if (binding.Written.Type is { } writtenType)
-                WalkTypeRef(new BoundTypeRef(writtenType, binding.Type));
+            if (binding.WrittenType is { } writtenType)
+                WalkTypeRef(writtenType);
         }
 
         var wasInVerify = _inVerify;
@@ -925,16 +925,15 @@ internal sealed class DocumentSymbolWalker
     {
         RejectionForm? form;
         VariantDomain? owner;
-        var headSyntax = head.Syntax;
         if (isCheck && channels.IsEmpty)
         {
-            var reading = _analysis.ClauseFreeReject(headSyntax);
+            var reading = RejectionHeads.ReadClauseFreeReject(head, _analysis);
             form = reading.Form;
             owner = reading.Judged is { Verdict: HeadVerdict.Resolved, Kind: { } kind } ? kind.Group : null;
         }
         else
         {
-            var target = RejectionForms.ResolveTarget(headSyntax, channels, _analysis.RejectionScope);
+            var target = RejectionForms.ResolveTarget(head, channels, _analysis.RejectionScope);
             form = target.Kind == RejectionTargetKind.NoForm ? null : target.Form;
             owner = target.IsResolved ? target.Domain : null;
         }
@@ -2193,7 +2192,7 @@ internal sealed class DocumentSymbolWalker
     };
 
     private static ScopeType? ForallTypeOf(BoundForallBinding binding) =>
-        binding.Declared ?? (binding.Written.Type is { } written ? ScopeType.Of(written) : null);
+        binding.DeclaredOrWritten;
 
     private BoundType? ReturnTypeOf(SymbolEntry? function) =>
         BoundDeclOf(function) is BoundFunctionDecl fn
@@ -2223,7 +2222,7 @@ internal sealed class DocumentSymbolWalker
             return new Dictionary<string, ScopeType>(StringComparer.Ordinal);
         var members = _predicateSubjectTypeRef is { } whole && whole.Head == typeName
             ? new Dictionary<string, ScopeType>(
-                SubjectMemberBindings.FieldTypes(whole.Written, _analysis), StringComparer.Ordinal)
+                whole.PredicateFieldTypes(_analysis), StringComparer.Ordinal)
             : PredicateFieldTypes(typeName, location);
         var fields = BoundDeclOf(_table.ResolveType(typeName, includeErrorTypes: true)) switch
         {
@@ -2234,8 +2233,8 @@ internal sealed class DocumentSymbolWalker
         };
         if (!fields.IsDefault)
             foreach (var field in fields)
-                if (!members.ContainsKey(field.Name))
-                    members[field.Name] = ScopeType.Of(field.Type.Written);
+                if (!members.ContainsKey(field.Name) && field.Type.AsScopeType is { } fieldType)
+                    members[field.Name] = fieldType;
         return members;
     }
 
@@ -2258,9 +2257,10 @@ internal sealed class DocumentSymbolWalker
             foreach (var group in recordFields.GroupBy(field => field.Name, StringComparer.Ordinal).Where(g => g.Count() == 1))
             {
                 var field = group.Single();
-                members[group.Key] = _analysis.MemberTypeOf(bound, group.Key) is { } member
-                    ? ScopeType.Of(member)
-                    : ScopeType.Of(field.Type.Written);
+                if ((_analysis.MemberTypeOf(bound, group.Key) is { } member
+                        ? ScopeType.Of(member)
+                        : field.Type.AsScopeType) is { } fieldType)
+                    members[group.Key] = fieldType;
             }
         }
         if (!isRecord)
@@ -2282,7 +2282,7 @@ internal sealed class DocumentSymbolWalker
         {
             return _analysis.CaseTypeOf(union, variantName, _injectionScope) is { } held
                    && ResolvedBoundDecl(held) is { Decl: BoundRecordDecl record, Module: var recModule }
-                ? [.. record.Fields.Select(f => (f.Name, _analysis.BindTypeIn(f.Type.Written, recModule.Name)))]
+                ? [.. record.Fields.Select(f => (f.Name, f.Type.BindIn(_analysis, recModule.Name)))]
                 : null;
         }
         var declaringModuleName = _analysis.DeclaringModuleOf(union)?.Name;
@@ -2296,7 +2296,7 @@ internal sealed class DocumentSymbolWalker
             };
             if (!variants.IsDefault
                 && variants.FirstOrDefault(v => string.Equals(v.Name, variantName, StringComparison.Ordinal)) is { } found)
-                return [.. found.Fields.Select(f => (f.Name, _analysis.BindTypeIn(f.Type.Written, declaringModuleName)))];
+                return [.. found.Fields.Select(f => (f.Name, f.Type.BindIn(_analysis, declaringModuleName)))];
         }
         return domain.PayloadOf(variantName) is { } payload
             ? [.. payload.Select(f => (f.Name, _analysis.BindTypeIn(f.Type, declaringModuleName)))]

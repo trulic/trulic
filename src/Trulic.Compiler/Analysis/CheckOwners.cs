@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -97,4 +98,20 @@ public static class CheckOwners
             else if (CheckOwner.OfType(module.Name, declaration) is { } owner) yield return owner;
         }
     }
+
+    /// <summary>Each function of <paramref name="module"/>, and each type alias, shape and entity with checks, in
+    /// declaration order, read from typed IR.</summary>
+    internal static IEnumerable<BoundCheckOwner> Of(BoundModule module) => BoundCheckOwner.Of(module);
+
+    /// <summary>The check owner for <paramref name="declaration"/> in <paramref name="module"/>, or null when it is
+    /// neither a function nor a type with checks.</summary>
+    internal static BoundCheckOwner? OfDeclaration(string module, BoundDecl declaration) =>
+        declaration is BoundFunctionDecl function
+            ? BoundCheckOwner.OfFunction(module, function)
+            : BoundCheckOwner.OfType(module, declaration);
+
+    /// <summary>The outcome owner key of <paramref name="declaration"/> in <paramref name="module"/>:
+    /// <c>Module.Function</c> or <c>check:Module.Type</c>.</summary>
+    internal static string TargetOf(string module, BoundDecl declaration) =>
+        declaration is BoundFunctionDecl ? module + "." + declaration.Name : CheckTarget(module, declaration.Name);
 }

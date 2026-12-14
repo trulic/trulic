@@ -165,10 +165,20 @@ public static class RetiredFactBindings
         : Retired.TryGetValue(head, out var name) ? name
         : null;
 
+    /// <summary>The name a retired fact head <c>Case(x)</c> binds the whole value to, <c>x</c>, when
+    /// <paramref name="head"/> is one.</summary>
+    internal static string? WholeBinderOf(BoundPattern? head, ModuleAnalysis? analysis = null) =>
+        head is null ? null : WholeBinderOf(head.Syntax, analysis)?.Name;
+
     /// <summary>The name <paramref name="fact"/> binds its whole value to: its <c>Case x</c>, or a retired
     /// <c>Case(x)</c>'s <c>x</c>.</summary>
     internal static string? BindingOf(TransitionEntry fact, ModuleAnalysis? analysis = null) =>
         fact.Binding ?? WholeBinderOf(fact.HeadPattern, analysis)?.Name;
+
+    /// <summary>The name <paramref name="fact"/> binds its whole value to: its <c>Case x</c>, or a retired
+    /// <c>Case(x)</c>'s <c>x</c>.</summary>
+    internal static string? BindingOf(BoundTransitionEntry fact, ModuleAnalysis? analysis = null) =>
+        fact.Binding ?? WholeBinderOf(fact.HeadPattern, analysis);
 
     private static Diagnostic Diagnostic(CallExpr head, string caseName, IdentifierExpr name, UnionDecl union)
     {

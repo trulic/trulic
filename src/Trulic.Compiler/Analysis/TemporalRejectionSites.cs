@@ -1,7 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -78,6 +82,11 @@ internal static class TemporalRejectionSites
     internal static bool RulesOut(TemporalMembers.Member member, CallExpr call, BoundFacts typed) =>
         call.Arguments.Count > 0 && NarrowingConstructor(member, call.Arguments[0], typed) is not null;
 
+    /// <summary>Whether the argument of <paramref name="call"/> names a constructor that rules out every kind
+    /// <paramref name="member"/> rejects with.</summary>
+    internal static bool RulesOut(TemporalMembers.Member member, BoundCall call, BoundFacts typed) =>
+        call.Arguments.Length > 0 && NarrowingConstructor(member, call.Arguments[0], typed) is not null;
+
     internal static AstNode InitializerOf(AstNode argument, BoundFacts typed)
     {
         while (argument is IdentifierExpr && typed.LetReadBy(argument) is { } binding)
@@ -127,6 +136,52 @@ internal static class TemporalRejectionSites
         if (!TemporalRejectionPolicy.TemporalRejectionPolicyFunctions.RulesOutRejection(member.Rejects!, name, zeroMonthCounts))
             return null;
         return zeroMonthCounts ? name + "(0, 0, …)" : name;
+    }
+
+    private static string? NarrowingConstructor(TemporalMembers.Member member, BoundExpr argument, BoundFacts typed)
+    {
+        var unwrapped = HirBinder.Unwrap(argument);
+        if (!unwrapped.Synthesized)
+            return NarrowingConstructor(member, unwrapped.Syntax, typed);
+
+        var constructor = unwrapped is BoundCall invocation ? HirBinder.Unwrap(invocation.Callee) : unwrapped;
+        var builtIn = unwrapped is BoundCall invoked
+            ? invoked.Target as BoundIntrinsicSymbol ?? BoundModule.SymbolOf(constructor) as BoundIntrinsicSymbol
+            : BoundModule.SymbolOf(constructor) as BoundIntrinsicSymbol;
+        if (builtIn is not { Name: var name }
+            || constructor is not BoundPath { Parts.Length: 2 } path
+            || BuiltInConstructors.Named(path.Parts[0], path.Parts[1]) is not { } entry
+            || (unwrapped is BoundCall call ? entry.IsValue || entry.Arity != call.Arguments.Length : !entry.IsValue))
+            return null;
+
+        var zeroMonthCounts = unwrapped is BoundCall { Arguments.Length: 3 } durationCall
+            && IsZeroWholeLiteral(durationCall.Arguments[0])
+            && IsZeroWholeLiteral(durationCall.Arguments[1]);
+        if (!TemporalRejectionPolicy.TemporalRejectionPolicyFunctions.RulesOutRejection(member.Rejects!, name, zeroMonthCounts))
+            return null;
+        return zeroMonthCounts ? name + "(0, 0, …)" : name;
+    }
+
+    private static bool IsZeroWholeLiteral(BoundExpr expr)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (!unwrapped.Synthesized)
+            return WholeNumberConstants.TryLiteral(unwrapped.Syntax, out var value) && value.IsZero;
+        if (unwrapped is BoundBlock { Statements.Length: 0, Result: { } inner })
+            return IsZeroWholeLiteral(inner);
+        if (unwrapped is BoundUnary { Operator: "-", Operand: BoundLiteral negative })
+            return IsZeroWholeLiteral(negative);
+        if (unwrapped is BoundLiteral { Kind: LiteralKind.HexByte, Value: var hex })
+        {
+            var hexMagnitude = hex.TrimStart('+', '-');
+            return hexMagnitude.Length >= 3
+                && hexMagnitude.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                && BigInteger.TryParse("0" + hexMagnitude.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var parsedHex)
+                && parsedHex.IsZero;
+        }
+        return unwrapped is BoundLiteral { Kind: LiteralKind.Integer, Value: var raw }
+            && BigInteger.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed)
+            && parsed.IsZero;
     }
 
     public static IEnumerable<(CallExpr Call, TemporalMembers.Member Member)> Under(

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -75,7 +76,15 @@ internal static class RejectionForms
     /// <summary>The rejection <paramref name="check"/> of <paramref name="owner"/> names, as a diagnostic writes it
     /// (<c>Owner.Kind</c>), or null when the check names none.</summary>
     public static string? Spelling(CheckClause check, string owner) =>
-        Resolve(check.RejectsExpr) is not { } form
+        Spelling(Resolve(check.RejectsExpr), owner);
+
+    /// <summary>The rejection <paramref name="check"/> of <paramref name="owner"/> names, as a diagnostic writes it
+    /// (<c>Owner.Kind</c>), or null when the check names none.</summary>
+    public static string? Spelling(BoundCheck check, string owner) =>
+        Spelling(Resolve(check.Rejects), owner);
+
+    private static string? Spelling(RejectionForm? resolved, string owner) =>
+        resolved is not { } form
             ? null
             : form.Owner is null
                 ? $"{owner}.{form.Variant}"
@@ -114,7 +123,50 @@ internal static class RejectionForms
         }
     }
 
+    public static RejectionForm? Resolve(BoundExpr expr)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (!unwrapped.Synthesized)
+            return Resolve(unwrapped.Syntax);
+
+        switch (unwrapped)
+        {
+            case BoundFieldReference { WrittenWithSelf: true, SelfObject: null } selfField:
+                return new RejectionForm(selfField.Name, "self", null, null);
+
+            case BoundReference { SelfObject: null } id:
+                return new RejectionForm(id.Name, null, null, null);
+
+            case BoundPath { Parts.Length: > 0 } path:
+                return new RejectionForm(
+                    path.Parts[path.Parts.Length - 1],
+                    OwnerOf(path.Parts),
+                    null,
+                    null);
+
+            case BoundCall call
+                when HirBinder.Unwrap(call.Callee) is BoundReference { SelfObject: null } or BoundPath
+                && Resolve(call.Callee) is { } target:
+                return target with { PositionalPayload = call.Arguments.Select(argument => argument.Syntax).ToArray() };
+
+            case BoundRecord { Written.Head.Length: > 0 } record:
+                {
+                    var parts = record.Written.Head.Split('.');
+                    return new RejectionForm(
+                        parts[parts.Length - 1],
+                        OwnerOf(parts),
+                        null,
+                        record.Fields.Select(field => field.Syntax).OfType<FieldAssignment>().ToArray());
+                }
+
+            default:
+                return null;
+        }
+    }
+
     public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
+
+    public static string? VariantOf(BoundExpr expr) => Resolve(expr)?.Variant;
 
     /// <summary>The kind and the owner that <see cref="Resolve"/> reads from the written rejection
     /// <paramref name="node"/>; null when it reads none.</summary>
@@ -144,9 +196,15 @@ internal static class RejectionForms
         return payload;
     }
 
-    public static string? IdentityOf(AstNode node, RejectionScope scope)
+    public static string? IdentityOf(AstNode node, RejectionScope scope) =>
+        IdentityOfForm(Resolve(node), scope);
+
+    public static string? IdentityOf(BoundExpr expr, RejectionScope scope) =>
+        IdentityOfForm(Resolve(expr), scope);
+
+    private static string? IdentityOfForm(RejectionForm? resolved, RejectionScope scope)
     {
-        if (Resolve(node) is not { } form)
+        if (resolved is not { } form)
             return null;
         if (form.Owner is null)
             return form.Variant;
@@ -156,16 +214,23 @@ internal static class RejectionForms
             : $"{owner.DeclaringModule}.{owner.Name}.{form.Variant}";
     }
 
-    public static string? QualifiedVariantOf(AstNode node) =>
-        node is ConstructExpr || Resolve(node)?.Owner is not null
-            ? VariantOf(node)
-            : null;
-
     public static RejectionForm? ResolveNamed(AstNode node) =>
         Resolve(node) ?? (node is CallExpr call ? ResolveNamed(call.Target) : null);
 
+    public static RejectionForm? ResolveNamed(BoundExpr expr)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        return Resolve(unwrapped) ?? (unwrapped is BoundCall call ? ResolveNamed(call.Callee) : null);
+    }
+
     public static bool IsMalformedApplication(AstNode node) =>
         node is CallExpr call && Resolve(call) is null && NamesAMember(call.Target);
+
+    public static bool IsMalformedApplication(BoundExpr expr)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        return unwrapped is BoundCall call && Resolve(call) is null && NamesAMember(call.Callee);
+    }
 
     private static bool NamesAMember(AstNode node) => node switch
     {
@@ -174,10 +239,32 @@ internal static class RejectionForms
         _ => false,
     };
 
-    public static RejectionTarget ResolveTarget(
-        AstNode node, string? declaredChannel, RejectionScope scope)
+    private static bool NamesAMember(BoundExpr expr) => HirBinder.Unwrap(expr) switch
     {
-        if (Resolve(node) is not { } form)
+        BoundReference { SelfObject: null } or BoundPath => true,
+        BoundMemberAccess { WrittenPath.Count: > 0 } => true,
+        BoundCall call => NamesAMember(call.Callee),
+        _ => false,
+    };
+
+    public static RejectionTarget ResolveTarget(
+        AstNode node, string? declaredChannel, RejectionScope scope) =>
+        ResolveTargetForm(Resolve(node), declaredChannel, scope);
+
+    public static RejectionTarget ResolveTarget(
+        BoundExpr expr, string? declaredChannel, RejectionScope scope) =>
+        ResolveTargetForm(Resolve(expr), declaredChannel, scope);
+
+    public static RejectionTarget ResolveTarget(AstNode node, ChannelSet channels, RejectionScope scope) =>
+        ResolveTargetForm(Resolve(node), channels, scope);
+
+    public static RejectionTarget ResolveTarget(BoundExpr expr, ChannelSet channels, RejectionScope scope) =>
+        ResolveTargetForm(Resolve(expr), channels, scope);
+
+    private static RejectionTarget ResolveTargetForm(
+        RejectionForm? resolved, string? declaredChannel, RejectionScope scope)
+    {
+        if (resolved is not { } form)
             return new RejectionTarget(RejectionTargetKind.NoForm, default, null, null);
         var channels = declaredChannel is null ? null : RejectionHeads.SingleChannel(declaredChannel, scope.Domains);
         if (channels is null)
@@ -185,9 +272,10 @@ internal static class RejectionForms
         return TargetOf(RejectionHeads.Judge(form, channels, scope), channels);
     }
 
-    public static RejectionTarget ResolveTarget(AstNode node, ChannelSet channels, RejectionScope scope)
+    private static RejectionTarget ResolveTargetForm(
+        RejectionForm? resolved, ChannelSet channels, RejectionScope scope)
     {
-        if (Resolve(node) is not { } form)
+        if (resolved is not { } form)
             return new RejectionTarget(RejectionTargetKind.NoForm, default, null, null);
         if (channels.Groups.Count == 0)
             return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
@@ -231,13 +319,41 @@ internal static class RejectionForms
     internal static (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check, ModuleAnalysis analysis) =>
         TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Facts)
             ? null
-            : Resolve(check.RejectsExpr) switch
-            {
-                { Owner: null } inline => (inline, string.Empty),
-                { } form when WrittenOwner(form, analysis.RejectionScope) is { } owner
-                    => (form, OwnerKey(owner.DeclaringModule, owner.Name)),
-                _ => null,
-            };
+            : DeclaredOwnerOfForm(Resolve(check.RejectsExpr), analysis);
+
+    internal static (RejectionForm Form, string Owner)? DeclaredOwner(BoundCheck check, ModuleAnalysis analysis) =>
+        (check.Rejects.Synthesized
+            ? ReadsSynthesizedValue(check.Rejects)
+            : TransitionRejections.ReadsAValue(check.Rejects.Syntax, analysis.Facts))
+            ? null
+            : DeclaredOwnerOfForm(Resolve(check.Rejects), analysis);
+
+    private static (RejectionForm Form, string Owner)? DeclaredOwnerOfForm(RejectionForm? resolved, ModuleAnalysis analysis) =>
+        resolved switch
+        {
+            { Owner: null } inline => (inline, string.Empty),
+            { } form when WrittenOwner(form, analysis.RejectionScope) is { } owner
+                => (form, OwnerKey(owner.DeclaringModule, owner.Name)),
+            _ => null,
+        };
+
+    internal static bool ReadsSynthesizedValue(BoundExpr expr) => HirBinder.Unwrap(expr) switch
+    {
+        BoundCall call => ReadsSynthesizedValue(call.Callee),
+        BoundMemberAccess => true,
+        BoundFieldReference => true,
+        BoundPath { Head: { } head, Parts.Length: > 0 } path => IsValueSymbol(head, path.Parts[0]),
+        BoundReference { Symbol: { } symbol, Name: var name } => IsValueSymbol(symbol, name),
+        _ => false,
+    };
+
+    private static bool IsValueSymbol(BoundSymbol symbol, string name) => symbol switch
+    {
+        BoundFieldSymbol => true,
+        BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol
+            or BoundPatternBinderSymbol or BoundForallBinderSymbol => name.Length > 0 && char.IsLower(name[0]),
+        _ => false,
+    };
 
     internal static string OwnerKey(string? module, string name) => $"{module}.{name}";
 

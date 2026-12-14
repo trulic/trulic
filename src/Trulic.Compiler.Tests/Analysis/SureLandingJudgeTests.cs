@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -32,7 +32,7 @@ public class SureLandingJudgeTests
 
     private const string SureFailure = "TRULIC2173";
 
-    private sealed record Judged(CoreJudge Judge, ModuleDecl Module, TypeAliasDecl Alias, AstNode Value, ModuleAnalysis Analysis);
+    private sealed record Judged(CoreJudge Judge, BoundModule Module, BoundTypeAliasDecl Alias, BoundExpr Value);
 
     /// <summary>A module with the alias <c>Subject</c> over <paramref name="baseType"/>, checked by
     /// <paramref name="check"/>, and a function that returns <paramref name="value"/> as the base.</summary>
@@ -54,10 +54,10 @@ public class SureLandingJudgeTests
               return {{value}};
             }
             """);
-        var analysis = ModuleAnalysis.Build(module);
-        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "C");
-        var returned = function.Body!.TrailingExpr ?? ((ReturnStatement)function.Body.Statements.Single()).Value;
-        return new(CoreJudge.For(analysis), module, module.Declarations.OfType<TypeAliasDecl>().Single(), returned!, analysis);
+        var bound = HirBinder.Bind([module])[0];
+        var function = bound.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == "C");
+        var returned = function.Body!.Result ?? ((BoundReturn)function.Body.Statements.Single()).Value;
+        return new(CoreJudge.For(bound.Analysis), bound, bound.DeclarationsOf<BoundTypeAliasDecl>().Single(), returned);
     }
 
     /// <summary>Whether the constant passes every check (true), fails one (false), or the judge gives no answer (null).</summary>
@@ -97,7 +97,7 @@ public class SureLandingJudgeTests
     public void AnAcceptedConstant_IsTheFirstCandidateEveryCheckAccepts(string baseType, string check, string expected)
     {
         var subject = Subject(baseType, check);
-        Assert.Equal(expected, SureLandingAnalyzer.AcceptedConstant(subject.Alias, subject.Analysis));
+        Assert.Equal(expected, SureLandingAnalyzer.AcceptedConstant(subject.Alias, subject.Module.Analysis));
     }
 
     [Theory]
@@ -117,7 +117,7 @@ public class SureLandingJudgeTests
     public void NoAcceptedConstant_WhereTheJudgeFindsNone(string baseType, string check)
     {
         var subject = Subject(baseType, check);
-        Assert.Null(SureLandingAnalyzer.AcceptedConstant(subject.Alias, subject.Analysis));
+        Assert.Null(SureLandingAnalyzer.AcceptedConstant(subject.Alias, subject.Module.Analysis));
     }
 
     /// <summary>
@@ -624,16 +624,16 @@ public class SureLandingJudgeTests
     public void APassingValue_IsDecided(string declarations)
     {
         var module = TrulicParser.Parse("module Judge.Passes\n\n" + declarations);
-        var analysis = ModuleAnalysis.Build(module);
+        var bound = HirBinder.Bind([module])[0];
         Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Code == SureFailure));
-        var function = module.Declarations.OfType<FunctionDecl>().Single();
-        var returned = ((ReturnStatement)function.Body!.Statements.Single()).Value!;
-        var type = function.ReturnType.Name switch
+        var function = bound.DeclarationsOf<BoundFunctionDecl>().Single();
+        var returned = ((BoundReturn)function.Body!.Statements.Single()).Value;
+        var type = function.ReturnType.Head switch
         {
-            _ when module.Declarations.OfType<UnionDecl>().Any() => CheckedType.Of(module.Declarations.OfType<TypeAliasDecl>().First()),
-            var name when module.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(a => a.Name == name) is { } alias => CheckedType.Of(alias),
-            var name => CheckedType.OfRecord(module.Declarations.Single(d => d is ShapeDecl shape && shape.Name == name))!,
+            _ when bound.DeclarationsOf<BoundUnionDecl>().Any() => bound.DeclarationsOf<BoundTypeAliasDecl>().First().Checked,
+            var name when bound.DeclarationsOf<BoundTypeAliasDecl>().FirstOrDefault(a => a.Name == name) is { } alias => alias.Checked,
+            var name => bound.DeclarationsOf<BoundShapeDecl>().Single(shape => shape.Name == name).Checked!,
         };
-        Assert.True(SureLandingAnalyzer.Decides(returned, type, module, analysis));
+        Assert.True(SureLandingAnalyzer.Decides(returned, type, bound));
     }
 }

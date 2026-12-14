@@ -20,6 +20,17 @@ internal static class TransitionPatterns
         _ => null,
     };
 
+    public static string? StateName(BoundPattern? pattern) => pattern switch
+    {
+        null => null,
+        BoundAsPattern @as => @as.Inner is BoundWildcardPattern ? null : StateName(@as.Inner),
+        BoundVariantPattern { Variant.Length: > 0 } variant => variant.Variant,
+        BoundEnumPattern { Member.Length: > 0 } @enum => @enum.Member,
+        BoundTypeCasePattern typeCase => typeCase.CaseType.CaseName,
+        BoundRecordPattern { Head: { } head } => head.CaseName,
+        _ => StateName(pattern.Syntax),
+    };
+
     /// <summary>The state <see cref="StateName(AstNode)"/> gives for the written pattern <paramref name="pattern"/>.</summary>
     public static string? StateName(Syntax.Views.SyntaxView? pattern) => pattern switch
     {
@@ -69,9 +80,22 @@ internal static class TransitionPatterns
 
     public static bool Binds(AstNode? pattern) => Binders(pattern).Count > 0;
 
+    public static bool Binds(BoundPattern? pattern) => pattern is not null && !pattern.Binders.IsEmpty;
+
+    public static bool Binds(Syntax.Views.SyntaxView? pattern) => BoundNames(pattern).Count > 0;
+
+    public static IReadOnlyList<string> BoundNames(BoundPattern? pattern) =>
+        pattern is null || pattern.Binders.IsEmpty ? [] : [.. pattern.Binders.Select(binder => binder.Name)];
+
     public static AstNode? SourceAt(TransitionArrow arrow, int index) =>
         arrow.SourcePatterns is { } written && index < written.Count && written[index] is not IdentifierExpr
             ? written[index]
+            : null;
+
+    public static BoundPattern? SourceAt(BoundTransitionArrow arrow, int index) =>
+        !arrow.SourcePatterns.IsEmpty && index < arrow.SourcePatterns.Length
+        && arrow.SourcePatterns[index].WrittenName is null
+            ? arrow.SourcePatterns[index]
             : null;
 
     public static AstNode? SourceFor(TransitionArrow arrow, string state)
@@ -82,13 +106,27 @@ internal static class TransitionPatterns
         return null;
     }
 
-    public static IReadOnlyList<IdentifierExpr> SourceBinders(TransitionArrow arrow) =>
+    public static BoundPattern? SourceFor(BoundTransitionArrow arrow, string state)
+    {
+        for (var i = 0; i < arrow.Sources.Length; i++)
+            if (arrow.Sources[i] == state)
+                return SourceAt(arrow, i);
+        return null;
+    }
+
+    private static IReadOnlyList<IdentifierExpr> SourceBinders(TransitionArrow arrow) =>
         arrow.SourcePatterns is { } written
             ? written.Select(Binders).FirstOrDefault(binders => binders.Count > 0) ?? []
             : [];
 
     public static IReadOnlyList<IdentifierExpr> BindersAt(TransitionEntry entry, TransitionArrow arrow) =>
         [.. Binders(entry.HeadPattern), .. SourceBinders(arrow)];
+
+    public static IReadOnlyList<string> BindersAt(BoundTransitionEntry entry, BoundTransitionArrow arrow) =>
+        [
+            .. BoundNames(entry.HeadPattern),
+            .. arrow.SourcePatterns.Select(BoundNames).FirstOrDefault(names => names.Count > 0) ?? [],
+        ];
 
     /// <summary>The names <see cref="BindersAt(TransitionEntry, TransitionArrow)"/> gives for the entry and the arrow
     /// as written: the binders of a fact's head, then those of the first source that binds.</summary>
@@ -168,7 +206,7 @@ internal static class TransitionPatterns
         return (unionType?.Name ?? unionName, unionType);
     }
 
-    public static List<(string Name, string? TypeName, TypeRef? Type)> BinderScope(
+    private static List<(string Name, string? TypeName, TypeRef? Type)> BinderScope(
         AstNode? pattern, string unionName, UnionDecl? union,
         Func<string, IReadOnlyList<FieldDecl>?>? fieldsOf = null,
         Func<TypeRef, IReadOnlyList<FieldDecl>?>? instantiatedFieldsOf = null)
@@ -286,31 +324,6 @@ internal static class TransitionPatterns
         return scope;
     }
 
-    public static IEnumerable<AstNode> AllPatterns(AstNode declaration)
-    {
-        var transitions = declaration switch
-        {
-            ShapeDecl shape => shape.Transitions,
-            EntityDecl entity => entity.Transitions,
-            UnionDecl union => union.Transitions,
-            _ => null,
-        };
-        if (transitions is null)
-            yield break;
-        var entries = transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts));
-        foreach (var entry in entries)
-        {
-            // A retired head `Case(x)` reads as `Case x`, which applies no payload.
-            if (entry.HeadPattern is { } head && head is not IdentifierExpr)
-                yield return head is CallExpr call && RetiredFactBindings.WholeBinderOf(call) is not null ? call.Target : head;
-            foreach (var arrow in entry.Arrows)
-                if (!arrow.Inherited && arrow.SourcePatterns is { } sources)
-                    foreach (var source in sources)
-                        if (source is not IdentifierExpr)
-                            yield return source;
-        }
-    }
-
     public static IEnumerable<(HandlesGroup Group, TransitionEntry Fact)> Facts(ModuleDecl module) =>
         module.Declarations
             .Select(declaration => declaration switch
@@ -321,5 +334,19 @@ internal static class TransitionPatterns
                 _ => null,
             })
             .SelectMany(block => block?.Handles ?? [])
+            .SelectMany(group => group.Facts.Select(fact => (group, fact)));
+
+    public static IEnumerable<(BoundHandlesGroup Group, BoundTransitionEntry Fact)> Facts(BoundModule module) =>
+        module.Declarations
+            .Select(TransitionOwnership.BlockOf)
+            .OfType<BoundTransitions>()
+            .SelectMany(block => block.Handles)
+            .SelectMany(group => group.Facts.Select(fact => (group, fact)));
+
+    public static IEnumerable<(Syntax.Views.FactGroupSyntax Group, Syntax.Views.FactSyntax Fact)> Facts(Syntax.Views.ModuleSyntax module) =>
+        module.Declarations
+            .Select(TransitionOwnership.BlockOf)
+            .OfType<Syntax.Views.TransitionsBlockSyntax>()
+            .SelectMany(block => block.Handles)
             .SelectMany(group => group.Facts.Select(fact => (group, fact)));
 }

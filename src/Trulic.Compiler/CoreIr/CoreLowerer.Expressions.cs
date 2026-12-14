@@ -493,10 +493,9 @@ internal sealed partial class CoreLowerer
     {
         if (owner?.Identity is not BoundTypeIdentity.BuiltIn { Name: var receiver }
             || TemporalMembers.Of(receiver, name) is not { Rejects: { } error } member
-            || member.Arity != call.Arguments.Length
-            || call.Syntax is not CallExpr written)
+            || member.Arity != call.Arguments.Length)
             return null;
-        var failure = TemporalRejectionSites.RulesOut(member, written, _module.Facts) ? CoreCheckFailure.None
+        var failure = TemporalRejectionSites.RulesOut(member, call, _module.Facts) ? CoreCheckFailure.None
             : ReferenceEquals(_scope.HandlingSubject, call.Syntax) ? CoreCheckFailure.Handled
             : _scope.Channels is not null && _scope.LambdaDepth == 0 ? CoreCheckFailure.RejectsToCaller
             : CoreCheckFailure.Throws;
