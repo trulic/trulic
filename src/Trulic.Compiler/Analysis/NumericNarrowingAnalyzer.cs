@@ -220,12 +220,12 @@ public static class NumericNarrowingAnalyzer
                     break;
 
                 case BoundRecordDecl { Transitions: { } recordTransitions } record:
-                    foreach (var root in TransitionClaimRoots(recordTransitions, TypeRef.Simple(record.Name, record.Location)))
+                    foreach (var root in TransitionClaimRoots(recordTransitions, record.Name))
                         yield return root;
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions } union:
-                    foreach (var root in TransitionClaimRoots(unionTransitions, TypeRef.Simple(union.Name, union.Location)))
+                    foreach (var root in TransitionClaimRoots(unionTransitions, union.Name))
                         yield return root;
                     break;
             }
@@ -244,17 +244,124 @@ public static class NumericNarrowingAnalyzer
         return scope;
     }
 
-    private static IEnumerable<WalkRoot> TransitionClaimRoots(BoundTransitions transitions, TypeRef host)
+    private static IEnumerable<WalkRoot> TransitionClaimRoots(BoundTransitions transitions, string hostName)
     {
         foreach (var block in transitions.Forall)
         {
-            var (scope, _) = TransitionClaims.Scope((ForallBlock)block.Syntax, transitions, host);
+            var scope = TransitionClaimScope(block, transitions, hostName);
             if (block.Where is { } where)
                 yield return new WalkRoot(where, scope, Lowered: false);
             foreach (var root in RowRoots(block.Rows, scope, transitionRows: true, transitions.WholeRecord, lowered: false))
                 yield return root;
         }
     }
+
+    private static Dictionary<string, string> TransitionClaimScope(
+        BoundForall block, BoundTransitions transitions, string hostName)
+    {
+        ImmutableArray<BoundParameter>? parameters = null;
+        if (transitions.Decorating)
+        {
+            var capabilities = transitions.CapabilitiesInForce.IsDefaultOrEmpty
+                ? transitions.Capabilities
+                : transitions.CapabilitiesInForce;
+            BoundLentTransition? found = null;
+            foreach (var row in block.Rows)
+            {
+                if (row.Inputs.Length != 1 || row.CalledTransition is not { } name
+                    || UnwrapExpr(row.Inputs[0].Value) is not BoundCall call)
+                {
+                    continue;
+                }
+                var lent = MatchTransition(
+                    transitions.Lent, name, call, capabilities.Length,
+                    static t => t.Name, static t => 1 + t.Parameters.Length);
+                if (lent is null || (found is not null && !ReferenceEquals(found, lent)))
+                {
+                    found = null;
+                    break;
+                }
+                found = lent;
+            }
+            if (found is not null)
+                parameters = found.BoundParameters;
+        }
+        else
+        {
+            BoundTransitionEntry? found = null;
+            foreach (var row in block.Rows)
+            {
+                if (row.Inputs.Length != 1 || row.CalledTransition is not { } name
+                    || UnwrapExpr(row.Inputs[0].Value) is not BoundCall call)
+                {
+                    continue;
+                }
+                var entry = MatchTransition(
+                    transitions.Entries, name, call, transitions.Capabilities.Length,
+                    static e => e.Name, static e => (e.IsCreation ? 0 : 1) + e.Parameters.Length);
+                if (entry is null || (found is not null && !ReferenceEquals(found, entry)))
+                {
+                    found = null;
+                    break;
+                }
+                found = entry;
+            }
+            if (found is not null)
+                parameters = found.Parameters;
+        }
+
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var binding in block.Bindings)
+        {
+            BoundParameter? matching = null;
+            if (parameters is { } paramList)
+            {
+                foreach (var p in paramList)
+                {
+                    if (string.Equals(p.Name, binding.Name, StringComparison.Ordinal))
+                    {
+                        matching = p;
+                        break;
+                    }
+                }
+            }
+            var declared = binding.WrittenType?.Head
+                ?? matching?.Type.Head
+                ?? (string.Equals(binding.Name, TransitionClaims.StateBinding, StringComparison.Ordinal) ? hostName : null);
+            scope[binding.Name] = declared ?? "";
+        }
+        return scope;
+    }
+
+    private static T? MatchTransition<T>(
+        ImmutableArray<T> candidates,
+        string name,
+        BoundCall call,
+        int capabilityCount,
+        Func<T, string> nameOf,
+        Func<T, int> leastOf) where T : class
+    {
+        var named = new List<T>();
+        foreach (var candidate in candidates)
+            if (string.Equals(nameOf(candidate), name, StringComparison.Ordinal))
+                named.Add(candidate);
+        if (named.Count <= 1)
+            return named.Count == 1 ? named[0] : null;
+
+        var positional = 0;
+        foreach (var argument in call.Arguments)
+            if (UnwrapExpr(argument) is not BoundFieldInit)
+                positional++;
+
+        var exact = named.FindAll(c => leastOf(c) == positional);
+        if (exact.Count > 0)
+            return exact.Count == 1 ? exact[0] : null;
+        var withCapabilities = named.FindAll(c =>
+            positional > leastOf(c) && positional <= leastOf(c) + capabilityCount);
+        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
+    }
+
+    private static TypeRef Spelled(BoundTypeRef type) => type.TypeName.SpelledAt(type.Location);
 
     private static IEnumerable<WalkRoot> NonClaimRoots(BoundModule hir)
     {
@@ -586,7 +693,7 @@ public static class NumericNarrowingAnalyzer
         switch (UnwrapExpr(rejected))
         {
             case BoundRecord construct
-                when (NamedSlots(analysis.ConstructFieldSlots(construct.Written.Written))
+                when (NamedSlots(analysis.ConstructFieldSlots(Spelled(construct.Written)))
                       ?? (construct.Type is { } owner
                           ? NamedSlots(analysis.VariantDomainOf(owner, analysis.VariantInjectionScope())
                               ?.PayloadOf(TailOf(construct.Written.Head)))
@@ -1041,8 +1148,64 @@ public static class NumericNarrowingAnalyzer
                 "-" => left - right,
                 _ => left * right,
             },
-        var other => WholeNumberConstants.Fold(other.Syntax),
+        var other => FoldWholeNumber(other),
     };
+
+    private static bool TryWholeNumberLiteral(BoundExpr node, out System.Numerics.BigInteger value)
+    {
+        value = default;
+        var unwrapped = UnwrapExpr(node);
+        if (unwrapped is BoundUnary { Operator: "-", Operand: var operand }
+            && UnwrapExpr(operand) is BoundLiteral literal
+            && TryWholeNumberLiteral(literal, out var magnitude))
+        {
+            value = -magnitude;
+            return true;
+        }
+        if (unwrapped is BoundLiteral { Kind: LiteralKind.HexByte, Value: var hex })
+        {
+            var hexMagnitude = hex.TrimStart('+', '-');
+            if (hexMagnitude.Length < 3 || !hexMagnitude.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                || !System.Numerics.BigInteger.TryParse(
+                    "0" + hexMagnitude.Substring(2),
+                    System.Globalization.NumberStyles.HexNumber,
+                    System.Globalization.CultureInfo.InvariantCulture, out value))
+                return false;
+            if (hex.StartsWith("-", StringComparison.Ordinal)) value = -value;
+            return true;
+        }
+        return unwrapped is BoundLiteral { Kind: LiteralKind.Integer, Value: var raw }
+            && System.Numerics.BigInteger.TryParse(
+                raw, System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out value);
+    }
+
+    private static System.Numerics.BigInteger? FoldWholeNumber(BoundExpr node) =>
+        TryWholeNumberLiteral(node, out var literal) ? literal : UnwrapExpr(node) switch
+        {
+            BoundUnary { Operator: "-", Operand: var negated } => -FoldWholeNumber(negated),
+            BoundBinary { Operator: "+" or "-" or "*" } binary
+                when FoldWholeNumber(binary.Left) is { } left && FoldWholeNumber(binary.Right) is { } right
+                => binary.Operator switch
+                {
+                    "+" => left + right,
+                    "-" => left - right,
+                    _ => left * right,
+                },
+            _ => null,
+        };
+
+    private static bool IsWholeNumberArithmetic(BoundExpr node) =>
+        FoldWholeNumber(node) is not null
+        && UnwrapExpr(node) switch
+        {
+            BoundBinary => true,
+            BoundUnary unary => UnwrapExpr(unary.Operand) is not BoundLiteral,
+            _ => false,
+        };
+
+    private static bool AllResultsFoldWholeNumber(BoundExpr value) =>
+        BranchLeaves(value).All(leaf => FoldWholeNumber(leaf) is not null);
 
     private static bool IsByteArithmetic(BoundExpr node) =>
         FoldByte(node) is not null
@@ -1115,7 +1278,7 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Surface != Surface.Executable)
             return;
         var leaves = BranchLeaves(body).ToList();
-        if (!leaves.All(leaf => WholeNumberConstants.Fold(leaf.Syntax) is not null))
+        if (!leaves.All(leaf => FoldWholeNumber(leaf) is not null))
             return;
         foreach (var leaf in leaves)
         {
@@ -1130,15 +1293,15 @@ public static class NumericNarrowingAnalyzer
     {
         if (ctx.Surface != Surface.Executable)
             return;
-        var (constant, other) = WholeNumberConstants.Fold(UnwrapExpr(operation.Left).Syntax) is not null
+        var (constant, other) = FoldWholeNumber(UnwrapExpr(operation.Left)) is not null
             ? (operation.Left, operation.Right)
             : (operation.Right, operation.Left);
         var unwrappedConstant = UnwrapExpr(constant);
-        if (WholeNumberConstants.Fold(unwrappedConstant.Syntax) is null
-            || WholeNumberConstants.Fold(UnwrapExpr(other).Syntax) is not null)
+        if (FoldWholeNumber(unwrappedConstant) is null
+            || FoldWholeNumber(UnwrapExpr(other)) is not null)
             return;
         // Plain literals belong to IntegerRangeAnalyzer.
-        if (operation.Operator is not ("+" or "-" or "*") && !WholeNumberConstants.IsArithmetic(unwrappedConstant.Syntax))
+        if (operation.Operator is not ("+" or "-" or "*") && !IsWholeNumberArithmetic(unwrappedConstant))
             return;
         if (ReadType(other, ctx) is not { } otherType
             || ctx.Analysis.ResolveBaseType(otherType)?.Base.Identity is not
@@ -1158,15 +1321,16 @@ public static class NumericNarrowingAnalyzer
     {
         var unwrappedConstant = UnwrapExpr(constant);
         var unwrappedAt = UnwrapExpr(at);
-        if (width == "Integer" && !WholeNumberConstants.IsArithmetic(unwrappedConstant.Syntax))
+        if (width == "Integer" && !IsWholeNumberArithmetic(unwrappedConstant))
             return;
-        if (WholeNumberConstants.Fold(unwrappedConstant.Syntax) is not { } value || HostRangeOf(width) is not var (lo, hi))
+        if (FoldWholeNumber(unwrappedConstant) is not { } value || HostRangeOf(width) is not var (lo, hi))
             return;
         if (value >= lo && value <= hi)
             return;
         var spelled = unwrappedAt.Spelling;
-        var folded = WholeNumberConstants.IsArithmetic(unwrappedConstant.Syntax) ? $" (its value is {value})" : string.Empty;
-        var remedy = WholeNumberConstants.IsArithmetic(unwrappedConstant.Syntax)
+        var isArithmetic = IsWholeNumberArithmetic(unwrappedConstant);
+        var folded = isArithmetic ? $" (its value is {value})" : string.Empty;
+        var remedy = isArithmetic
             ? "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly"
             : "Write a value in that range, or use a `Rational` destination";
         ctx.Diagnostics.Add(new Diagnostic(
@@ -1319,7 +1483,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var example in examples)
         {
             var exampleFields = example.Type is { } spelled && spelled.Head == name
-                ? NamedSlots(ctx.Analysis.ConstructFieldSlots(spelled.Written)) ?? writtenFields
+                ? NamedSlots(ctx.Analysis.ConstructFieldSlots(Spelled(spelled))) ?? writtenFields
                 : writtenFields;
             foreach (var assignment in example.Fields)
                 CheckFieldAssignment(assignment, exampleFields, ctx);
@@ -1539,11 +1703,12 @@ public static class NumericNarrowingAnalyzer
             case BoundRecord construct:
             {
                 var typeName = construct.Written.Head;
-                var resolvedConstruct = ctx.Analysis.ConstructType(construct.Written.Written);
+                var writtenType = Spelled(construct.Written);
+                var resolvedConstruct = ctx.Analysis.ConstructType(writtenType);
                 var constructDeclaration = resolvedConstruct is null
                     ? null
                     : ctx.Analysis.DeclarationOf(resolvedConstruct);
-                var declFields = ctx.Analysis.ConstructFieldSlots(construct.Written.Written);
+                var declFields = ctx.Analysis.ConstructFieldSlots(writtenType);
                 string? caseOwner = null;
                 var errorCase = false;
                 var literalsOnly = false;
@@ -1764,7 +1929,7 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Surface != Surface.Executable || TypedByAUse(list, ctx))
             return;
         if (ctx.InferredLetLeaves.TryGetValue(list, out var initializer)
-            && !ReferenceEquals(initializer.Syntax, list.Syntax)
+            && !SameSyntax.Instance.Equals(initializer, list)
             && ASiblingTypesAsAList(initializer, ctx))
         {
             return;
@@ -2088,7 +2253,7 @@ public static class NumericNarrowingAnalyzer
         var callee = UnwrapExpr(call.Callee);
         if (callee.WrittenPath is not { Count: >= 2 } parts)
             return null;
-        if (WrittenOwners.PatternOwnerSpelling(callee.Syntax, analysis) is not { } owner)
+        if (OwnerSpellingOf(parts, analysis) is not { } owner)
             return null;
 
         var scope = ctx.TypeScope;
@@ -2106,6 +2271,16 @@ public static class NumericNarrowingAnalyzer
             payloads.Add(declared is null ? null : (declared, scope.MemberTypeMeansTheSame(owner, declared.Name)));
         }
         return any ? payloads : null;
+    }
+
+    private static string? OwnerSpellingOf(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
+    {
+        if (parts.Count < 2)
+            return null;
+        var index = parts[parts.Count - 2] == "Variants" && analysis?.ReadsTheHolder(parts) != false
+            ? parts.Count >= 3 ? parts.Count - 3 : -1
+            : parts.Count - 2;
+        return index < 0 ? null : string.Join(".", parts.Take(index + 1));
     }
 
     private static void CheckDeclaredSlot(BoundExpr value, ScopeType declared, bool meansTheSame, Context ctx, string source)
@@ -2904,7 +3079,7 @@ public static class NumericNarrowingAnalyzer
         {
             return null;
         }
-        if (WholeNumberConstants.AllResultsFold(bound.Syntax))
+        if (AllResultsFoldWholeNumber(bound))
             return "Integer";
         string? widest = null;
         foreach (var leaf in BranchLeaves(bound))
@@ -2919,7 +3094,7 @@ public static class NumericNarrowingAnalyzer
 
         string? LeafType(BoundExpr leaf)
         {
-            if (WholeNumberConstants.Fold(leaf.Syntax) is not null)
+            if (FoldWholeNumber(leaf) is not null)
                 return "Integer";
             // Division and rounding retain the shared table's Rational type.
             if (HoldsDivisionOrRounding(leaf))

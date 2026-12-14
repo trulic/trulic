@@ -315,21 +315,21 @@ public static class VariantConstructionAnalyzer
             Named(pattern) is { } found && UnionCases.TypeOf(found.Variant) is not null ? found : null;
 
         private PayloadCase? Named(BoundRecordPattern pattern) =>
-            pattern.Head is { } head && _analysis.Facts.TypeOf(head.Syntax) is { } owner
-                ? CaseOf(owner, RejectionForms.LastSegment(head.Head))
+            pattern.Head is { Type: { } typed } head
+                ? CaseOf(_analysis.UnionOfCase(typed) ?? typed, RejectionForms.LastSegment(head.Head))
                 : null;
 
         public PayloadCase? Of(BoundCall call) =>
             !call.IsReceiverCall
             && BoundModule.SymbolOf(HirBinder.Unwrap(call.Callee)) is BoundVariantSymbol variant
-            && !IsOpaqueValidationError(call.Callee.Syntax)
+            && !IsOpaqueValidationError(variant)
                 ? CaseOf(variant.Owner, variant.Name)
                 : null;
 
         public PayloadCase? Of(BoundVariantPattern pattern) =>
             pattern.Head is { } head
             && BoundModule.SymbolOf(HirBinder.Unwrap(head)) is BoundVariantSymbol variant
-            && !IsOpaqueValidationError(head.Syntax)
+            && !IsOpaqueValidationError(variant)
                 ? CaseOf(variant.Owner, variant.Name)
                 : null;
 
@@ -340,11 +340,8 @@ public static class VariantConstructionAnalyzer
                 ? found
                 : null;
 
-        private bool IsOpaqueValidationError(AstNode target) =>
-            _analysis.Facts.SymbolOf(target) is Binding.Symbol.Variant
-            {
-                Owner.Identity: BoundTypeIdentity.BuiltIn { Name: "ValidationError" },
-            };
+        private static bool IsOpaqueValidationError(BoundVariantSymbol variant) =>
+            variant.Owner.Identity is BoundTypeIdentity.BuiltIn { Name: "ValidationError" };
 
         /// <summary>The case <paramref name="name"/> of the declared union,
         /// error or enum <paramref name="owner"/> names, through its aliases;
@@ -524,8 +521,8 @@ public static class VariantConstructionAnalyzer
         {
             if (!repairs.TryGetValue(site.Call, out var brace))
                 continue;
-            var text = Written(brace, site.Call, site.IsPattern, binders, map);
-            var expected = $"{brace.Type.Name}|{(binders.TryGetValue(site.Call, out var binder) ? binder.Name.Name : "")}|"
+            var text = Written(brace, site, binders, map);
+            var expected = $"{brace.Type.Name}|{(binders.TryGetValue(site.Call, out var binder) ? binder : "")}|"
                 + string.Join(",", brace.Assignments.Select(field => field.Path[0]));
             if (Shape(text, site.IsPattern) == expected)
                 written[site.Call] = text;
@@ -533,17 +530,15 @@ public static class VariantConstructionAnalyzer
         // A place holds every call written there, and a decorating clause's
         // copies there can name cases of other fields or arities.
         var calls = WalkNodes(hir)
-            .Select(node => node switch
+            .Where(node => node switch
             {
-                BoundCall { Syntax: CallExpr call } => call,
-                BoundVariantPattern { Head: not null, Syntax: CallExpr call } => call,
-                BoundEnumPattern { Syntax: CallExpr call } => call,
-                _ => null,
+                BoundCall call => call.FormName == nameof(CallExpr) && HirBinder.Unwrap(call.Callee).IsWrittenName,
+                BoundVariantPattern { Head: { } head } => HirBinder.Unwrap(head).IsWrittenName,
+                BoundEnumPattern en => en.FormName == nameof(CallExpr),
+                _ => false,
             })
-            .Where(call => call is { Target: IdentifierExpr or QualifiedIdentifierExpr })
-            .Select(call => call!)
-            .Distinct(RejectionSites.ReferenceComparer<CallExpr>.Instance)
-            .GroupBy(call => call.Location)
+            .Distinct(SameSyntax.Instance)
+            .GroupBy(node => node.Location)
             .ToDictionary(place => place.Key, place => place.Count());
         foreach (var place in sites.GroupBy(site => site.Call.Location))
             if (place.Any(site => !written.ContainsKey(site.Call))
@@ -863,50 +858,58 @@ public static class VariantConstructionAnalyzer
     /// and a pattern prints as one.</summary>
     private static string Written(
         ConstructExpr brace,
-        CallExpr call,
-        bool isPattern,
-        Dictionary<AstNode, BindingPattern> binders,
+        PositionalSite site,
+        Dictionary<AstNode, string> binders,
         Syntax.Tree.AstSyntaxMap? map)
     {
-        var fields = string.Join(", ", brace.Assignments.Select(field =>
-            $"{string.Join(".", field.Path)}: {FormatFieldValue(field.Value, isPattern, map)}"));
-        var hasBinder = binders.TryGetValue(call, out var binder);
+        var fields = string.Join(", ", brace.Assignments.Select((field, index) =>
+            $"{string.Join(".", field.Path)}: {FormatFieldValue(BoundArg(site.Node, index)!, site.IsPattern, map)}"));
+        var hasBinder = binders.TryGetValue(site.Call, out var binder);
         var head = hasBinder
-            ? $"{brace.Type.Format()} {binder!.Name.Name}"
+            ? $"{brace.Type.Format()} {binder}"
             : brace.Type.Format();
         var raw = $"{head} {{ {fields} }}";
-        return hasBinder || isPattern
+        return hasBinder || site.IsPattern
             ? Formatting.Formatter.FormatPattern(raw)
             : Formatting.Formatter.FormatExpression(raw);
+
+        static BoundNode? BoundArg(BoundNode node, int index) => node switch
+        {
+            BoundCall call when (uint)index < (uint)call.Arguments.Length => call.Arguments[index],
+            BoundVariantPattern pattern when (uint)index < (uint)pattern.Payload.Length => pattern.Payload[index],
+            _ => null,
+        };
     }
 
-    private static string FormatFieldValue(AstNode value, bool isPattern, Syntax.Tree.AstSyntaxMap? map)
+    private static string FormatFieldValue(BoundNode value, bool isPattern, Syntax.Tree.AstSyntaxMap? map)
     {
-        if (map is not null && map.NodeOf(value) is { } syntax && !map.IsDesugared(value))
+        var unwrapped = value is BoundExpr expr ? HirBinder.Unwrap(expr) : value;
+        if (map is not null && !unwrapped.Synthesized && map.NodeOf(unwrapped.Syntax) is { } syntax && !map.IsDesugared(unwrapped.Syntax))
             return isPattern
                 ? Formatting.Formatter.FormatPatternNode(syntax)
                 : Formatting.Formatter.FormatExpressionNode(syntax);
-        if (isPattern && ComparisonPatterns.AsLeadingOperatorPattern(value) is { } leading)
+        if (isPattern && unwrapped is BoundComparisonPattern { Subject.WrittenName: "_" } leading)
         {
-            var operand = TrulicExpressionFormatter.Format(leading.Operand);
-            if (leading.Operand is not (IdentifierExpr or QualifiedIdentifierExpr or ConstructExpr or ItExpr
-                or LiteralExpr { Kind: not LiteralKind.None }))
+            var inner = HirBinder.Unwrap(leading.Operand);
+            var operand = Docs.DocBoundSpelling.Format(inner, map: map);
+            if (!inner.IsWrittenName
+                && inner is not (BoundRecord or BoundMap or BoundIt or BoundLiteral { Kind: not LiteralKind.None }))
             {
                 operand = $"({operand})";
             }
             return $"{leading.Operator} {operand}";
         }
-        return TrulicExpressionFormatter.Format(value);
+        return Docs.DocBoundSpelling.Format(unwrapped, map: map);
     }
 
     /// <summary>Each positional case a whole-case binder names
     /// (<c>Rect rect(w, h)</c>), with its binder.</summary>
-    private static Dictionary<AstNode, BindingPattern> WholeCaseBinders(BoundModule hir)
+    private static Dictionary<AstNode, string> WholeCaseBinders(BoundModule hir)
     {
-        var binders = new Dictionary<AstNode, BindingPattern>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        var binders = new Dictionary<AstNode, string>(RejectionSites.ReferenceComparer<AstNode>.Instance);
         foreach (var node in WalkNodes(hir))
-            if (node is BoundAsPattern { Inner: BoundVariantPattern { Head: not null } inner, Syntax: BindingPattern written })
-                binders[inner.Syntax] = written;
+            if (node is BoundAsPattern { Inner: BoundVariantPattern { Head: not null } inner } asPattern)
+                binders[inner.Syntax] = asPattern.Name;
         return binders;
     }
 
@@ -951,7 +954,7 @@ public static class VariantConstructionAnalyzer
             for (var i = 0; i < entry.Parameters.Length; i++)
                 destination.Add(entry.Parameters[i]);
             if (entry.HeadPattern is not null
-                && RetiredFactBindings.WholeBinderOf(entry.HeadPattern.Syntax, analysis) is null)
+                && RetiredFactBindings.WholeBinderOf(entry.HeadPattern, analysis) is null)
                 destination.Add(entry.HeadPattern);
             for (var i = 0; i < entry.Arrows.Length; i++)
                 destination.Add(entry.Arrows[i]);

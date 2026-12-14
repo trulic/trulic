@@ -665,7 +665,9 @@ public static class UndefinedReferenceAnalyzer
         BoundModule hir, ModuleAnalysis analysis, Context context)
     {
         var builtInHeads = BuiltInHeadedQualifiedNames.Collect(analysis.Module, analysis);
-        var qualifiers = ImportBindings.ModuleQualifiers(hir.Syntax);
+        var qualifiers = new HashSet<string>(StringComparer.Ordinal) { hir.Name };
+        foreach (var import in hir.Imports)
+            qualifiers.UnionWith(import.Qualifiers);
         var captured = new HashSet<(string, string)>(
             TransitionAnalyzer.CapturingParameters(analysis.Module, analysis).Select(p => (p.Name, p.Type.Name)));
         foreach (var root in EmittedRoots(hir))
@@ -868,8 +870,9 @@ public static class UndefinedReferenceAnalyzer
                         RefuseMemberACaseLacks(pathNode, parts, analysis.Facts.CaseMemberLackOf(pathNode.Location), context, reported);
                         continue;
                     }
-                    var slot = analysis.Facts.PatternSlotOf(pathNode.Syntax)
-                        ?? (ReferenceEquals(pathNode.Syntax, headNode.Syntax) ? subject : null);
+                    var slot = (pathNode is BoundPattern boundPattern ? boundPattern.Slot : null)
+                        ?? analysis.Facts.PatternSlotOf(pathNode.Syntax)
+                        ?? (SameSyntax.Instance.Equals(pathNode, headNode) ? subject : null);
                     RefuseEnumHolder(pathNode, parts, slot, inPattern: true, analysis, context, reported);
                     if (BoundModule.SymbolOf(pathNode) is not BoundVariantSymbol)
                         RefuseMemberACaseLacks(pathNode, parts, analysis.CaseMemberReadOf(parts)?.Lacks, context, reported);
@@ -995,12 +998,15 @@ public static class UndefinedReferenceAnalyzer
     private static Diagnostic? TwoReadings(
         BoundExpr callee, IReadOnlyList<string> parts, BoundScope scope, ModuleAnalysis analysis)
     {
-        var (head, member) = (parts[0], parts[parts.Count - 1]);
+        if (parts.Count != 2) return null;
+        var (head, member) = (parts[0], parts[1]);
         if (!scope.Binders.Contains(head)) return null;
-        if (callee.Syntax is not QualifiedIdentifierExpr target) return null;
-        var reading = ColorColorCalls.TwoReadings(
-            target, ScopeType.In(head, scope.Types, scope.BoundTypes), analysis);
-        if (reading == ColorColorCalls.StaticMember.None) return null;
+        var headType = ScopeType.In(head, scope.Types, scope.BoundTypes);
+        if (headType is null) return null;
+        var reading = ColorColorCalls.StaticReading(head, member, headType, analysis);
+        if (reading == ColorColorCalls.StaticMember.None
+            || !ColorColorCalls.FunctionReading(member, headType, analysis))
+            return null;
 
         var staticReading = reading switch
         {
@@ -1215,12 +1221,7 @@ public static class UndefinedReferenceAnalyzer
         if (transitions is null)
             return;
 
-        var hostMembers = ReceiverResolution.MembersResolvingOn(
-            TypeRef.Simple(hostName, transitions.Location),
-            hostTraits.Select(t => t.Written).ToList(),
-            fields.Select(f => f.Written).ToList(),
-            context.Symbols.AllFunctions.Select(f => f.Declaration).OfType<FunctionDecl>(),
-            context.EmitContext);
+        var hostMembers = HostMembers(hostName, hostTraits, fields, context);
 
         context.SelfMembers = null;
         if (transitions.InitRecord is { } initRecord)
@@ -1330,6 +1331,31 @@ public static class UndefinedReferenceAnalyzer
                 });
             }
         }
+    }
+
+    private static Dictionary<string, ReceiverResolution.ReceiverMember> HostMembers(
+        string hostName,
+        ImmutableArray<BoundTypeRef> hostTraits,
+        ImmutableArray<BoundField> fields,
+        Context context)
+    {
+        var receiverType = TypeName.Simple(hostName);
+        var traitRefs = new List<TypeRef>(hostTraits.Length);
+        foreach (var trait in hostTraits)
+            traitRefs.Add(trait.TypeName.SpelledAt(trait.Location));
+
+        var members = new Dictionary<string, ReceiverResolution.ReceiverMember>(StringComparer.Ordinal);
+        foreach (var field in fields)
+            members[field.Name] = AddMember(members, field.Name, ReceiverResolution.ReceiverMember.Field);
+        foreach (var entry in context.Symbols.AllFunctions)
+            if (entry.Declaration is FunctionDecl function
+                && ReceiverResolution.ResolvesOnReceiver(function, receiverType, traitRefs, context.EmitContext))
+                members[function.Name] = AddMember(members, function.Name, ReceiverResolution.ReceiverMember.Function);
+        return members;
+
+        static ReceiverResolution.ReceiverMember AddMember(
+            Dictionary<string, ReceiverResolution.ReceiverMember> map, string name, ReceiverResolution.ReceiverMember kind) =>
+            map.TryGetValue(name, out var existing) ? existing | kind : kind;
     }
 
     private static void WalkTransitionArrow(

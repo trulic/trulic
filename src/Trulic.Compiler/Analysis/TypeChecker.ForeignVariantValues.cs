@@ -273,10 +273,10 @@ public sealed partial class TypeChecker
 
         if (transitions.Decorating)
         {
-            var seenClauses = new HashSet<AstNode>(NodeIdentityComparer.Instance);
+            var seenClauses = new HashSet<BoundNode>(SameSyntax.Instance);
             foreach (var lent in transitions.Lent)
             {
-                if (lent.Clauses is not { } clauses || !seenClauses.Add(clauses.Syntax))
+                if (lent.Clauses is not { } clauses || !seenClauses.Add(clauses))
                     continue;
                 var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
                 foreach (var param in lent.BoundParameters)
@@ -294,14 +294,11 @@ public sealed partial class TypeChecker
                 foreach (var arrow in entry.Arrows)
                 {
                     var scope = entryScope;
-                    var sourcePatterns = arrow.SourcePatterns.Length > 0
-                        ? arrow.SourcePatterns.Select(p => p.Syntax).ToList()
-                        : null;
-                    if (TransitionPatterns.ArrowScope(entry.HeadPattern?.Syntax, null, sourcePatterns,
+                    if (BoundArrowScope(entry.HeadPattern, groupUnion: null, arrow.SourcePatterns,
                             transitions.WholeRecord ? null : stateType, UnionNamed, FieldsOf) is { Count: > 0 } bound)
                     {
                         scope = new Dictionary<string, string>(entryScope, StringComparer.Ordinal);
-                        foreach (var (binder, typeName, _) in bound)
+                        foreach (var (binder, typeName) in bound)
                         {
                             if (typeName is null) scope.Remove(binder);
                             else scope[binder] = typeName;
@@ -315,24 +312,21 @@ public sealed partial class TypeChecker
 
         foreach (var group in transitions.Handles)
         {
-            var writtenGroup = (HandlesGroup)group.Syntax;
+            var groupUnion = group.Union.Head;
             foreach (var fact in group.Facts)
             {
                 var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
                 if (fact.Binding is { } binding)
                     entryScope[binding] = TransitionPatterns.HeldBy(
-                        group.Union.Head, UnionNamed(group.Union.Head), fact.Name).TypeName;
+                        groupUnion, UnionNamed(groupUnion), fact.Name).TypeName;
                 foreach (var arrow in fact.Arrows)
                 {
                     var scope = entryScope;
-                    var sourcePatterns = arrow.SourcePatterns.Length > 0
-                        ? arrow.SourcePatterns.Select(p => p.Syntax).ToList()
-                        : null;
-                    if (TransitionPatterns.ArrowScope(fact.HeadPattern?.Syntax, writtenGroup, sourcePatterns,
+                    if (BoundArrowScope(fact.HeadPattern, groupUnion, arrow.SourcePatterns,
                             transitions.WholeRecord ? null : stateType, UnionNamed, FieldsOf) is { Count: > 0 } bound)
                     {
                         scope = new Dictionary<string, string>(entryScope, StringComparer.Ordinal);
-                        foreach (var (binder, typeName, _) in bound)
+                        foreach (var (binder, typeName) in bound)
                         {
                             if (typeName is null) scope.Remove(binder);
                             else scope[binder] = typeName;
@@ -343,6 +337,220 @@ public sealed partial class TypeChecker
                 }
             }
         }
+    }
+
+    private static List<(string Name, string? TypeName)> BoundArrowScope(
+        BoundPattern? head,
+        string? groupUnion,
+        ImmutableArray<BoundPattern> sources,
+        TypeRef? stateUnion,
+        Func<string, UnionDecl?> unionNamed,
+        Func<string, IReadOnlyList<FieldDecl>?> fieldsOf)
+    {
+        var scope = new List<(string Name, string? TypeName)>();
+        if (groupUnion is not null && head is not null and not BoundAsPattern)
+            AddBinderScope(head, groupUnion, unionNamed(groupUnion), fieldsOf, scope);
+        if (stateUnion is not null && !sources.IsDefaultOrEmpty)
+        {
+            foreach (var source in sources)
+            {
+                if (TransitionPatterns.Binds(source))
+                {
+                    AddBinderScope(source, stateUnion.Name, unionNamed(stateUnion.Name), fieldsOf, scope);
+                    break;
+                }
+            }
+        }
+        return scope;
+    }
+
+    private static void AddBinderScope(
+        BoundPattern pattern,
+        string unionName,
+        UnionDecl? union,
+        Func<string, IReadOnlyList<FieldDecl>?> fieldsOf,
+        List<(string Name, string? TypeName)> scope)
+    {
+        var caseName = TransitionPatterns.StateName(pattern);
+        var typeCase = caseName is null || union is null
+            ? null
+            : union.TypeCases.FirstOrDefault(t => string.Equals(UnionCases.NameOf(t), caseName, StringComparison.Ordinal));
+        var inline = caseName is null || union is null
+            ? null
+            : union.Variants.FirstOrDefault(v => string.Equals(v.Name, caseName, StringComparison.Ordinal));
+        IReadOnlyList<FieldDecl>? fields = inline?.Fields
+            ?? (typeCase is not null ? fieldsOf(typeCase.Name) : null);
+
+        switch (pattern)
+        {
+            case BoundAsPattern binding:
+                AddBinderScope(binding.Inner, unionName, union, fieldsOf, scope);
+                if (caseName is null)
+                    scope.Add((binding.Name, null));
+                else
+                    scope.Add((binding.Name, TransitionPatterns.HeldBy(unionName, union, caseName).TypeName));
+                break;
+            case BoundVariantPattern variant when typeCase is not null:
+                if (variant.Payload.Length == 1 && variant.Payload[0] is BoundBinderPattern only)
+                    scope.Add((only.Name, typeCase.Name));
+                else
+                    foreach (var argument in variant.Payload)
+                        if (argument is BoundBinderPattern binder)
+                            scope.Add((binder.Name, null));
+                break;
+            case BoundVariantPattern variant:
+                for (var i = 0; i < variant.Payload.Length; i++)
+                    if (variant.Payload[i] is BoundBinderPattern binder)
+                        scope.Add((binder.Name, fields is not null && i < fields.Count ? fields[i].Type.Name : null));
+                break;
+            case BoundRecordPattern construct:
+                foreach (var field in construct.Fields)
+                    if (field.Path.Length == 1 && field.Pattern is BoundBinderPattern binder)
+                        scope.Add((binder.Name, fields?.FirstOrDefault(f => string.Equals(f.Name, field.Path[0], StringComparison.Ordinal))?.Type.Name));
+                break;
+        }
+    }
+
+    private static Dictionary<string, string> TransitionClaimScope(
+        BoundForall block, BoundTransitions transitions, string hostName)
+    {
+        ImmutableArray<BoundParameter>? parameters = null;
+        if (transitions.Decorating)
+        {
+            var capabilities = transitions.CapabilitiesInForce.IsDefaultOrEmpty
+                ? transitions.Capabilities
+                : transitions.CapabilitiesInForce;
+            BoundLentTransition? found = null;
+            foreach (var row in block.Rows)
+            {
+                if (row.Inputs.Length != 1 || row.CalledTransition is not { } name
+                    || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
+                {
+                    continue;
+                }
+                var lent = MatchTransition(
+                    transitions.Lent, name, call, capabilities.Length,
+                    static t => t.Name, static t => 1 + t.Parameters.Length);
+                if (lent is null || (found is not null && !ReferenceEquals(found, lent)))
+                {
+                    found = null;
+                    break;
+                }
+                found = lent;
+            }
+            if (found is not null)
+                parameters = found.BoundParameters;
+        }
+        else
+        {
+            BoundTransitionEntry? found = null;
+            foreach (var row in block.Rows)
+            {
+                if (row.Inputs.Length != 1 || row.CalledTransition is not { } name
+                    || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
+                {
+                    continue;
+                }
+                var entry = MatchTransition(
+                    transitions.Entries, name, call, transitions.Capabilities.Length,
+                    static e => e.Name, static e => (e.IsCreation ? 0 : 1) + e.Parameters.Length);
+                if (entry is null || (found is not null && !ReferenceEquals(found, entry)))
+                {
+                    found = null;
+                    break;
+                }
+                found = entry;
+            }
+            if (found is not null)
+                parameters = found.Parameters;
+        }
+
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var binding in block.Bindings)
+        {
+            BoundParameter? matching = null;
+            if (parameters is { } paramList)
+            {
+                foreach (var p in paramList)
+                {
+                    if (string.Equals(p.Name, binding.Name, StringComparison.Ordinal))
+                    {
+                        matching = p;
+                        break;
+                    }
+                }
+            }
+            var declared = binding.WrittenType?.Head
+                ?? matching?.Type.Head
+                ?? (string.Equals(binding.Name, TransitionClaims.StateBinding, StringComparison.Ordinal) ? hostName : null);
+            scope[binding.Name] = declared ?? "";
+        }
+        return scope;
+    }
+
+    private static T? MatchTransition<T>(
+        ImmutableArray<T> candidates,
+        string name,
+        BoundCall call,
+        int capabilityCount,
+        Func<T, string> nameOf,
+        Func<T, int> leastOf) where T : class
+    {
+        var named = new List<T>();
+        foreach (var candidate in candidates)
+            if (string.Equals(nameOf(candidate), name, StringComparison.Ordinal))
+                named.Add(candidate);
+        if (named.Count <= 1)
+            return named.Count == 1 ? named[0] : null;
+
+        var positional = 0;
+        foreach (var argument in call.Arguments)
+            if (HirBinder.Unwrap(argument) is not BoundFieldInit)
+                positional++;
+
+        var exact = named.FindAll(c => leastOf(c) == positional);
+        if (exact.Count > 0)
+            return exact.Count == 1 ? exact[0] : null;
+        var withCapabilities = named.FindAll(c =>
+            positional > leastOf(c) && positional <= leastOf(c) + capabilityCount);
+        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
+    }
+
+    private static (string Owner, string Variant)? QualifiedVariantOf(BoundExpr value, ModuleAnalysis? analysis)
+    {
+        var unwrapped = HirBinder.Unwrap(value);
+        switch (unwrapped)
+        {
+            case BoundCall call:
+                return QualifiedVariantOf(call.Callee, analysis);
+            case BoundRecord construct:
+            {
+                var parts = construct.Written.Head.Split('.');
+                if (OwnerSpellingOf(parts, analysis) is not { } owner)
+                    return null;
+                var variant = construct.Written.Arity > 0
+                    ? construct.Written.CaseName
+                    : parts[parts.Length - 1];
+                return (owner, variant);
+            }
+            default:
+            {
+                if (unwrapped.WrittenPath is not { Count: >= 2 } parts
+                    || OwnerSpellingOf(parts, analysis) is not { } owner)
+                    return null;
+                return (owner, parts[parts.Count - 1]);
+            }
+        }
+    }
+
+    private static string? OwnerSpellingOf(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
+    {
+        if (parts.Count < 2)
+            return null;
+        var index = parts[parts.Count - 2] == "Variants" && analysis?.ReadsTheHolder(parts) != false
+            ? parts.Count >= 3 ? parts.Count - 3 : -1
+            : parts.Count - 2;
+        return index < 0 ? null : string.Join(".", parts.Take(index + 1));
     }
 
     private static Dictionary<string, string> FunctionClaimScope(BoundForall block, BoundFunctionDecl fn)
@@ -463,12 +671,11 @@ public sealed partial class TypeChecker
 
         var analysis = hir.Analysis;
         // A claim row (#744) sees what its claim binds, as a function's does.
-        var host = TypeRef.Simple(declName);
         var blocks = transitions.Verify
             .Select(block => (block.Rows, Scope: EmptyScope))
             .Concat(transitions.Forall.Select(block => (
                 block.Rows,
-                Scope: TransitionClaims.Scope((ForallBlock)block.Syntax, transitions, host).Scope)));
+                Scope: TransitionClaimScope(block, transitions, declName))));
         foreach (var (rows, emptyScope) in blocks)
         {
             foreach (var row in rows)
@@ -668,9 +875,7 @@ public sealed partial class TypeChecker
             return;
         }
 
-        var ownerName = WrittenOwners.PatternOwnerSpelling(construct.Syntax, analysis);
-        var variantName = MatchArmSubsumption.VariantName(construct.Syntax);
-        if (ownerName is null || variantName is null)
+        if (QualifiedVariantOf(construct, analysis) is not var (ownerName, variantName))
             return;
         var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
         var variant = owner?.Variant(variantName);
@@ -747,9 +952,8 @@ public sealed partial class TypeChecker
             return;
         }
 
-        var ownerName = WrittenOwners.PatternOwnerSpelling(call.Syntax, analysis);
-        var variantName = MatchArmSubsumption.VariantName(call.Syntax);
-        if (ownerName is null || variantName is null || RootIsInScope(call.Callee, scope))
+        if (QualifiedVariantOf(call, analysis) is not var (ownerName, variantName)
+            || RootIsInScope(call.Callee, scope))
             return;
         var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
         var variant = owner?.Variant(variantName);
@@ -1023,9 +1227,7 @@ public sealed partial class TypeChecker
         if (required is null)
             return;
 
-        var variantName = MatchArmSubsumption.VariantName(unwrapped.Syntax);
-        var ownerName = WrittenOwners.PatternOwnerSpelling(unwrapped.Syntax, _activeAnalysis);
-        if (variantName is null || ownerName is null)
+        if (QualifiedVariantOf(unwrapped, _activeAnalysis) is not var (ownerName, variantName))
             return;
         if (RootDeclines(unwrapped, scope, boundNames))
             return;
