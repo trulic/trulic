@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
@@ -20,7 +19,7 @@ public sealed partial class ConjectureSampler
         private readonly Lazy<EquivalenceSide> _candidate;
 
         public EvaluatedSides(
-            FunctionDecl original, FunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
+            BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
             string? aliasOwner, CancellationToken cancellationToken)
         {
             _original = new EquivalenceSide(original, originalHir, aliasOwner, cancellationToken);
@@ -46,14 +45,14 @@ public sealed partial class ConjectureSampler
     /// and the value one of its checks gives.</summary>
     private sealed class EquivalenceSide
     {
-        private readonly FunctionDecl _function;
+        private readonly BoundFunctionDecl _function;
         private readonly BoundModule _hir;
         private readonly string? _aliasOwner;
         private readonly CancellationToken _cancellationToken;
         private readonly SampleProgram _program;
         private readonly CoreProgramFunction _core;
 
-        public EquivalenceSide(FunctionDecl function, BoundModule hir, string? aliasOwner, CancellationToken cancellationToken)
+        public EquivalenceSide(BoundFunctionDecl function, BoundModule hir, string? aliasOwner, CancellationToken cancellationToken)
         {
             _function = function;
             _hir = hir;
@@ -119,23 +118,28 @@ public sealed partial class ConjectureSampler
                             return new(SubjectOutcomeKind.Unknown, "an emitted event");
                         result = emitted.Result;
                     }
-                    result = run.Evaluator.Settle(result, _core.Module.Analysis.BindType(
-                        ExternContracts.ReturnsResult(_function) ? ExternContracts.GetSuccessType(_function) : _function.ReturnType), _core.Module);
+                    var expectedType = _function.Synthesized ? _function.ReturnType.Type : _hir.SuccessTypeOf(_function);
+                    result = run.Evaluator.Settle(result, expectedType, _core.Module);
                     return new(SubjectOutcomeKind.Returned, SampleValues.FromEvaluator(result, _program.Program)!);
                 }
                 catch (SampleCheckRejectedException rejected)
                 {
-                    return Rejection(SyntaxOf(rejected.Function), rejected.Check, rejected.Rejection);
+                    var owner = string.Equals(rejected.Function.Target, _core.Target, StringComparison.Ordinal)
+                        ? _function
+                        : rejected.Function.Declared;
+                    return Rejection(owner, rejected.Function.Module.Core.Source, rejected.Check, rejected.Rejection);
                 }
                 catch (SampleLandingRejectedException landing)
                 {
-                    return Rejection(landing.Failure.Function is { } carrier ? SyntaxOf(carrier) : _function,
-                        landing.Failure.Check.Written, () => RejectionOf(landing.Failure.Thrown));
+                    var (owner, declaring) = landing.Failure.Function is { } carrier
+                        ? (string.Equals(carrier.Target, _core.Target, StringComparison.Ordinal) ? _function : carrier.Declared, carrier.Module.Core.Source)
+                        : (_function, _hir);
+                    return Rejection(owner, declaring, landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown));
                 }
                 catch (Exception threw) when (run.LandingOf(threw) is { } landing)
                 {
                     return landing.OutsideBodies
-                        ? Rejection(_function, landing.Failure.Check.Written, () => RejectionOf(landing.Failure.Thrown))
+                        ? Rejection(_function, _hir, landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown))
                         : FailedObservation(LandingThrewException.Of(landing));
                 }
                 catch (Exception exception)
@@ -167,7 +171,7 @@ public sealed partial class ConjectureSampler
         private SubjectOutcome Rejected(object? error)
         {
             if (SampleValues.IdentityOf(error) is not { } identity
-                || RejectionKindOf(_function, _hir.Analysis, _aliasOwner, identity) is not { } kind
+                || RejectionKindOf(_function, _hir, _aliasOwner, identity) is not { } kind
                 || SampleValues.FromEvaluator(error, _program.Program) is not VariantValue carried)
                 return new(SubjectOutcomeKind.Unknown, "a rejection this side's channels do not name");
             return new(SubjectOutcomeKind.Rejected, new VariantValue(kind.Identity, carried.Variant, carried.Payload ?? []));
@@ -180,36 +184,22 @@ public sealed partial class ConjectureSampler
             _ => null,
         };
 
-        /// <summary>The function <paramref name="function"/> as the typed IR of this side reads it.</summary>
-        private FunctionDecl SyntaxOf(CoreProgramFunction function)
-        {
-            if (string.Equals(function.Target, _core.Target, StringComparison.Ordinal))
-                return _function;
-            return _hir.Analysis.VisibleModules
-                .Where(module => string.Equals(module.Name, function.Module.Name, StringComparison.Ordinal))
-                .SelectMany(module => module.Declarations.OfType<FunctionDecl>())
-                .FirstOrDefault(each => string.Equals(each.Name, function.Declared.Name, StringComparison.Ordinal))
-                ?? function.Declared.Written;
-        }
-
         /// <summary>The rejection of <paramref name="owner"/>'s failed <paramref name="check"/>: its kind as the typed
         /// IR resolves it, with the payload <paramref name="rejection"/> evaluates.</summary>
-        private SubjectOutcome Rejection(FunctionDecl owner, CheckClause check, Func<object?> rejection)
+        private SubjectOutcome Rejection(BoundFunctionDecl owner, BoundModule declaringHir, BoundCheck check, Func<object?> rejection)
         {
             try
             {
                 var analysis = _hir.Analysis;
-                if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+                if (check.RejectionForm is not { } form)
                     return new(SubjectOutcomeKind.Unknown, "unresolved rejection");
-                var declaring = analysis.VisibleModules.FirstOrDefault(module =>
-                    module.Declarations.OfType<FunctionDecl>().Any(function => ReferenceEquals(function, owner))) ?? analysis.Module;
-                var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
+                var scope = RejectionScope.For(declaringHir.Syntax, analysis.VisibleModules.ToList());
                 RejectionKind? kind;
                 if (_aliasOwner is not null && ReferenceEquals(owner, _function)
-                    && declaring.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == _aliasOwner) is { } alias)
-                    kind = AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope);
+                    && declaringHir.Declaration<BoundTypeAliasDecl>(_aliasOwner) is { } alias)
+                    kind = AliasRejectionKinds.KindOf(check.Written, declaringHir.Name, alias.Written, scope);
                 else
-                    kind = RejectionHeads.Judge(form, RejectionChannels.Of(owner, scope.Domains), scope)
+                    kind = RejectionHeads.Judge(form, owner.ChannelsIn(scope.Domains), scope)
                         is { Verdict: HeadVerdict.Resolved, Kind: { } resolved } ? resolved : null;
                 if (kind is null)
                     return new(SubjectOutcomeKind.Unknown, "ambiguous rejection identity");

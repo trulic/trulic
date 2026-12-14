@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 
@@ -15,26 +15,22 @@ namespace Trulic.Verification.Smt;
 internal static partial class LandingProofGenerator
 {
     private static IEnumerable<ModuleVcSubject> SeedSubjects(
-        ModuleDecl module, string sourceFile, BoundModule hir)
+        string sourceFile, BoundModule hir)
     {
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in hir.Declarations)
         {
-            var (name, typeParams, transitions) = declaration switch
-            {
-                ShapeDecl shape => (shape.Name, shape.TypeParams, shape.Transitions),
-                EntityDecl entity => (entity.Name, entity.TypeParams, entity.Transitions),
-                _ => (null, null, null),
-            };
-            if (name is null || typeParams is not { Count: > 0 }
-                || transitions?.InitRecord is not { Count: > 0 } seed
-                || CheckedType.OfRecord(declaration) is not { } record
-                || !SureLandingAnalyzer.NeedsRunJudgement(declaration, module, seed, hir.Analysis))
+            if (declaration is not BoundRecordDecl
+                {
+                    TypeParameters.Length: > 0,
+                    Transitions.InitRecord: { Length: > 0 } seed,
+                } record
+                || record.Checked is null
+                || !SureLandingAnalyzer.NeedsRunJudgement(record, hir, seed))
                 continue;
             var at = seed[0].Location;
-            var target = $"{module.Name}.{name}";
-            var owner = declaration;
+            var target = $"{hir.Name}.{record.Name}";
             var proved = new Lazy<string?>(
-                () => ProveSeed(module, owner, record, seed, hir),
+                () => ProveSeed(record, seed, hir),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
             yield return new ModuleVcSubject(
                 EntryName: $"vc.seed.{target}",
@@ -85,10 +81,10 @@ internal static partial class LandingProofGenerator
         $"`{owner}` is generic, so no `Initial` builds its seed, and the build cannot read it";
 
     private static string? ProveSeed(
-        ModuleDecl module, AstNode owner, CheckedType record, IReadOnlyList<FieldAssignment> seed,
+        BoundRecordDecl record, ImmutableArray<BoundFieldInit> seed,
         BoundModule hir)
     {
-        var roots = CodeRootEnumerator.Enumerate(module, owner, hir.Analysis.BuiltOver)
+        var roots = CodeRootEnumerator.Enumerate(hir.Syntax, record.Syntax, hir.Analysis.BuiltOver)
             .Where(r => r.Kind == CodeRootKind.TransitionInit)
             .Take(1)
             .ToList();
@@ -99,7 +95,7 @@ internal static partial class LandingProofGenerator
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var sites = RootSites.Collect(root, hir);
-            return new RootProof(ctx, root, sites, hir, module).ProveSeed(record, seed);
+            return new RootProof(ctx, root, sites, hir).ProveSeed(record, seed);
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or EncoderResourceException))
         {
@@ -109,7 +105,7 @@ internal static partial class LandingProofGenerator
 
     private sealed partial class RootProof
     {
-        public string? ProveSeed(CheckedType record, IReadOnlyList<FieldAssignment> seed)
+        public string? ProveSeed(BoundRecordDecl record, ImmutableArray<BoundFieldInit> seed)
         {
             var definitionMark = _encoder.OverflowObligations.Count;
             var facts = new List<BoolExpr>(_baseFacts);
@@ -120,7 +116,7 @@ internal static partial class LandingProofGenerator
             {
                 foreach (var assignment in seed)
                 {
-                    if (assignment.Path.Count != 1)
+                    if (assignment.Path.Length != 1)
                     {
                         unread.TryAdd(assignment.Path[0], $"the nested field `{string.Join(".", assignment.Path)}`");
                         continue;
@@ -142,7 +138,7 @@ internal static partial class LandingProofGenerator
             foreach (var check in record.Checks)
             {
                 var read = new HashSet<string>(StringComparer.Ordinal);
-                FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
+                CollectEvaluatedHeads(check.Condition, read);
                 read.IntersectWith(fieldNames);
                 if (read.FirstOrDefault(unread.ContainsKey) is { } lost)
                     return $"Z3 does not read {unread[lost]}";

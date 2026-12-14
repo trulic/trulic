@@ -1,10 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -16,17 +17,26 @@ namespace Trulic.Verification.Smt;
 internal static class DecisionTableGenerator
 {
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        ModuleDecl module,
         string sourceFile,
         BoundModule hir)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module, hir.Analysis.BuiltOver))
+        var unbound = new UnboundHir(hir);
+        foreach (var root in hir.CodeRoots())
         {
             if (root.Copy) continue;
-            foreach (var site in hir.SitesIn(root, static n => n is TableExpr))
+            foreach (var site in hir.SitesIn(root, node =>
+                hir.Node(node) is { } existing
+                    ? existing is BoundTable || existing is BoundExpr e && HirBinder.Unwrap(e) is BoundTable
+                    : HirBinder.Unwrap(unbound.Expression(node)) is BoundTable))
+            {
+                var table = (BoundTable)HirBinder.Unwrap(unbound.Expression(site.Node));
+                var lets = new Dictionary<string, BoundExpr>(site.Lets.Count, StringComparer.Ordinal);
+                foreach (var (name, initializer) in site.Lets)
+                    lets[name] = unbound.Expression(initializer);
                 CollectTable(sourceFile, hir, site.Scope, root.ContextName, root.EntryScope ?? root.ContextName,
-                    root.TargetFqn, root.SyntacticExhaustiveness, (TableExpr)site.Node, site.Guards, site.Lets, subjects);
+                    root.TargetFqn, root.SyntacticExhaustiveness, table, site.Guards, lets, subjects);
+            }
         }
         return subjects;
     }
@@ -39,9 +49,9 @@ internal static class DecisionTableGenerator
         string named,
         string targetFqn,
         bool syntacticExhaustiveness,
-        TableExpr table,
+        BoundTable table,
         IReadOnlyList<PathGuard> guards,
-        IReadOnlyDictionary<string, AstNode> lets,
+        IReadOnlyDictionary<string, BoundExpr> lets,
         List<ModuleVcSubject> subjects)
     {
         ModuleVcSubject Coverage() => new(
@@ -68,14 +78,16 @@ internal static class DecisionTableGenerator
                 Discharge: (s, _) => PostWildcardUnreachable(s, context, rowIndex));
         }
 
+        var liveCount = hir.LiveRows(table).Count;
+        var closingRow = liveCount < table.Rows.Length ? liveCount - 1 : -1;
+
         if (PlanColumns(table, scope, hir) is not { } columns)
         {
             if (!HasAllWildcardRow(table))
                 subjects.Add(Coverage()); // discharge → Refused (unencodable columns)
-            var closingRow = MatchArmSubsumption.ClosingRowIndex(table, hir.Analysis);
             if (closingRow >= 0 && !syntacticExhaustiveness)
             {
-                for (var i = closingRow + 1; i < table.Rows.Count; i++)
+                for (var i = closingRow + 1; i < table.Rows.Length; i++)
                     subjects.Add(PostWildcardUnreachableSubject(i));
             }
             return;
@@ -87,8 +99,8 @@ internal static class DecisionTableGenerator
         if (!(booleanOnly && syntacticExhaustiveness))
             subjects.Add(Coverage());
 
-        var postWildcardFloor = syntacticExhaustiveness ? -1 : MatchArmSubsumption.ClosingRowIndex(table, hir.Analysis);
-        for (var i = 0; i < table.Rows.Count; i++)
+        var postWildcardFloor = syntacticExhaustiveness ? -1 : closingRow;
+        for (var i = 0; i < table.Rows.Length; i++)
         {
             if (postWildcardFloor >= 0 && i > postWildcardFloor)
             {
@@ -114,9 +126,9 @@ internal static class DecisionTableGenerator
         BoundModule hir,
         IReadOnlyDictionary<string, string> scope,
         string context,
-        TableExpr table,
+        BoundTable table,
         IReadOnlyList<PathGuard> guards,
-        IReadOnlyDictionary<string, AstNode> lets,
+        IReadOnlyDictionary<string, BoundExpr> lets,
         List<Diagnostic> diagnostics)
     {
         try
@@ -302,10 +314,10 @@ internal static class DecisionTableGenerator
         BoundModule hir,
         IReadOnlyDictionary<string, string> scope,
         string context,
-        TableExpr table,
+        BoundTable table,
         int rowIndex,
         IReadOnlyList<PathGuard> guards,
-        IReadOnlyDictionary<string, AstNode> lets,
+        IReadOnlyDictionary<string, BoundExpr> lets,
         List<Diagnostic> diagnostics)
     {
         try
@@ -427,18 +439,18 @@ internal static class DecisionTableGenerator
     }
 
     private static List<Column>? PlanColumns(
-        TableExpr table, IReadOnlyDictionary<string, string> scope, BoundModule hir)
+        BoundTable table, IReadOnlyDictionary<string, string> scope, BoundModule hir)
     {
         // A row with the wrong arity is malformed AST — refuse the table.
         foreach (var row in table.Rows)
         {
-            if (row.Patterns.Count != table.InputVars.Count) return null;
+            if (row.Patterns.Length != table.Inputs.Length) return null;
         }
 
-        var columns = new List<Column>(table.InputVars.Count);
-        for (var j = 0; j < table.InputVars.Count; j++)
+        var columns = new List<Column>(table.Inputs.Length);
+        for (var j = 0; j < table.Inputs.Length; j++)
         {
-            var input = table.InputVars[j];
+            var input = table.Inputs[j];
             var (declaredType, label) = ResolveColumn(input, scope, hir);
             if (declaredType is null) return null;
             var baseType = hir.Analysis.BaseTypeName(declaredType);
@@ -450,8 +462,8 @@ internal static class DecisionTableGenerator
     }
 
     private static (string? DeclaredType, string Label) ResolveColumn(
-        AstNode input, IReadOnlyDictionary<string, string> scope, BoundModule hir)
-        => hir.TableColumn(input, scope);
+        BoundExpr input, IReadOnlyDictionary<string, string> scope, BoundModule hir)
+        => hir.TableColumn(input.Syntax, scope);
 
     private static ColKind? ClassifyColumn(string baseType) =>
         SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(baseType) switch
@@ -463,19 +475,19 @@ internal static class DecisionTableGenerator
             _ => null,
         };
 
-    private static bool HasAllWildcardRow(TableExpr table) =>
+    private static bool HasAllWildcardRow(BoundTable table) =>
         FirstAllWildcardRowIndex(table) >= 0;
 
-    private static int FirstAllWildcardRowIndex(TableExpr table)
+    private static int FirstAllWildcardRowIndex(BoundTable table)
     {
-        for (var i = 0; i < table.Rows.Count; i++)
+        for (var i = 0; i < table.Rows.Length; i++)
         {
             var row = table.Rows[i];
-            if (row.Patterns.Count != table.InputVars.Count) continue;
+            if (row.Patterns.Length != table.Inputs.Length) continue;
             var allWild = true;
             foreach (var p in row.Patterns)
             {
-                if (!PatternSyntax.IsWildcard(p)) { allWild = false; break; }
+                if (p is not BoundWildcardPattern) { allWild = false; break; }
             }
             if (allWild) return i;
         }
@@ -525,12 +537,12 @@ internal static class DecisionTableGenerator
                 withMemberChecks: false);
         }
 
-        private IReadOnlyDictionary<string, AstNode> _lets = new Dictionary<string, AstNode>();
+        private IReadOnlyDictionary<string, BoundExpr> _lets = new Dictionary<string, BoundExpr>();
 
-        public void Bind(IReadOnlyList<Column> columns, IReadOnlyDictionary<string, AstNode> lets)
+        public void Bind(IReadOnlyList<Column> columns, IReadOnlyDictionary<string, BoundExpr> lets)
         {
             _lets = lets;
-            var byInput = new Dictionary<string, Column>(System.StringComparer.Ordinal);
+            var byInput = new Dictionary<string, Column>(StringComparer.Ordinal);
             foreach (var c in columns)
             {
                 if (byInput.TryGetValue(c.Label, out var prior))
@@ -562,7 +574,7 @@ internal static class DecisionTableGenerator
             {
                 if (_lets.ContainsKey(c.Label)) continue;
                 var env = new Dictionary<string, Expr> { ["value"] = c.Const! };
-                foreach (var clause in _hir.Analysis.CollectInheritedChecks(c.DeclaredType))
+                foreach (var clause in _hir.Checks(_hir.Analysis.CollectInheritedChecks(c.DeclaredType)))
                 {
                     into.Add(c.Kind == ColKind.StringHybrid
                         ? EncodeStringRefinement(clause.Condition, c)
@@ -611,33 +623,34 @@ internal static class DecisionTableGenerator
             }
         }
 
-        private static (string Subject, bool OnLeft)? LengthProjection(BinaryExpr b) =>
+        private static (string Subject, bool OnLeft)? LengthProjection(BoundBinary b) =>
             LengthReceiver(b.Left) is { } left ? (left, true)
             : LengthReceiver(b.Right) is { } right ? (right, false)
             : null;
 
-        private static string? LengthReceiver(AstNode node) => node switch
+        private static string? LengthReceiver(BoundExpr node) => HirBinder.Unwrap(node) switch
         {
-            MemberAccessExpr { MemberName: "Length", Object: IdentifierExpr id } => id.Name,
-            QualifiedIdentifierExpr { Parts.Count: 2 } q
-                when string.Equals(q.Parts[1], "Length", System.StringComparison.Ordinal) => q.Parts[0],
+            BoundMemberAccess { Member: "Length", Object: var obj } when HirBinder.Unwrap(obj).WrittenName is { } name => name,
+            BoundPath { Parts.Length: 2 } q
+                when string.Equals(q.Parts[1], "Length", StringComparison.Ordinal) => q.Parts[0],
+            BoundFieldReference { WrittenWithSelf: true, Name: "Length" } => "self",
             _ => null,
         };
 
-        private BoolExpr? LengthComparison(BinaryExpr b, Column col, bool projectionOnLeft)
+        private BoolExpr? LengthComparison(BoundBinary b, Column col, bool projectionOnLeft)
         {
             if (b.Operator is not ("==" or "!=" or "<" or "<=" or ">" or ">=")) return null;
 
             var op = b.Operator;
-            var other = projectionOnLeft ? b.Right : b.Left;
+            var other = HirBinder.Unwrap(projectionOnLeft ? b.Right : b.Left);
             if (!projectionOnLeft)
             {
                 // The projection sits on the right, so the ordering flips with it.
                 op = op switch { "<" => ">", "<=" => ">=", ">" => "<", ">=" => "<=", _ => op };
             }
 
-            if (other is not LiteralExpr { Kind: LiteralKind.Integer } lit
-                || !long.TryParse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
+            if (other is not BoundLiteral { Kind: LiteralKind.Integer } lit
+                || !long.TryParse(lit.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
             {
                 return null;
             }
@@ -655,40 +668,42 @@ internal static class DecisionTableGenerator
             };
         }
 
-        private BoolExpr? LengthRefinement(BinaryExpr b, Column col)
+        private BoolExpr? LengthRefinement(BoundBinary b, Column col)
         {
             if (LengthProjection(b) is not { } projection) return null;
-            if (!string.Equals(projection.Subject, "value", System.StringComparison.Ordinal)) return null;
+            if (!string.Equals(projection.Subject, "value", StringComparison.Ordinal)) return null;
             return LengthComparison(b, col, projection.OnLeft);
         }
 
-        private BoolExpr EncodeStringRefinement(AstNode node, Column col)
+        private BoolExpr EncodeStringRefinement(BoundExpr node, Column col)
         {
-            switch (node)
+            switch (HirBinder.Unwrap(node))
             {
-                case BinaryExpr { Operator: "&&" } b:
+                case BoundBinary { Operator: "&&" } b:
                     return _ctx.MkAnd(EncodeStringRefinement(b.Left, col), EncodeStringRefinement(b.Right, col));
-                case BinaryExpr { Operator: "||" } b:
+                case BoundBinary { Operator: "||" } b:
                     return _ctx.MkOr(EncodeStringRefinement(b.Left, col), EncodeStringRefinement(b.Right, col));
-                case BinaryExpr cmp when LengthRefinement(cmp, col) is { } length:
+                case BoundBinary cmp when LengthRefinement(cmp, col) is { } length:
                     return length;
-                case BinaryExpr { Operator: "==" or "!=" } b:
+                case BoundBinary { Operator: "==" or "!=" } b:
                 {
                     var literal = StringEqualityLiteral(b.Left, b.Right, col);
                     var eq = _ctx.MkEq(col.Const!, _ctx.MkInt(col.StringId(literal)));
                     return b.Operator == "==" ? eq : _ctx.MkNot(eq);
                 }
-                case UnaryExpr { Operator: "!" } u:
+                case BoundUnary { Operator: "!" } u:
                     return _ctx.MkNot(EncodeStringRefinement(u.Operand, col));
                 default:
                     throw StringRefinementUnmodelled(col);
             }
         }
 
-        private static string StringEqualityLiteral(AstNode left, AstNode right, Column col)
+        private static string StringEqualityLiteral(BoundExpr left, BoundExpr right, Column col)
         {
-            if (IsValueRef(left) && right is LiteralExpr { Kind: LiteralKind.String } rs) return rs.RawValue;
-            if (IsValueRef(right) && left is LiteralExpr { Kind: LiteralKind.String } ls) return ls.RawValue;
+            var l = HirBinder.Unwrap(left);
+            var r = HirBinder.Unwrap(right);
+            if (IsValueRef(l) && r is BoundLiteral { Kind: LiteralKind.String } rs) return rs.Value;
+            if (IsValueRef(r) && l is BoundLiteral { Kind: LiteralKind.String } ls) return ls.Value;
             throw StringRefinementUnmodelled(col);
         }
 
@@ -698,31 +713,82 @@ internal static class DecisionTableGenerator
                 "integer literal, are what it models; format, `matches`, `startsWith`, ordering, " +
                 "cross-column and non-literal comparisons are not)");
 
-        private static bool IsValueRef(AstNode node) => node is IdentifierExpr { Name: "value" };
+        private static bool IsValueRef(BoundExpr node) => node.WrittenName == "value";
+
+        private static void CollectHeads(BoundNode? root, bool selfAsField, HashSet<string> into)
+        {
+            if (root is null) return;
+            var pending = new Stack<BoundNode>();
+            var scratch = new List<BoundNode>(8);
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                if (node is BoundExpr expr)
+                    node = HirBinder.Unwrap(expr);
+                if (selfAsField)
+                {
+                    if (node is BoundFieldReference { WrittenWithSelf: true } sf) { into.Add(sf.Name); continue; }
+                    if (node is BoundPath { Parts.Length: >= 2 } sp && sp.Parts[0] == "self") { into.Add(sp.Parts[1]); continue; }
+                    if (node is BoundMemberAccess { Object: var obj, Member: var m } && HirBinder.Unwrap(obj).WrittenName == "self") { into.Add(m); continue; }
+                }
+                else if (node is BoundFieldReference { WrittenWithSelf: true })
+                {
+                    into.Add("self");
+                    continue;
+                }
+                switch (node)
+                {
+                    case BoundReference reference:
+                        into.Add(reference.Name);
+                        continue;
+                    case BoundBinderPattern binder:
+                        into.Add(binder.Name);
+                        continue;
+                    case BoundPath { Parts.Length: > 0 } path:
+                        into.Add(path.Parts[0]);
+                        continue;
+                }
+                scratch.Clear();
+                HirWalk.AppendChildren(node, scratch);
+                for (var i = scratch.Count - 1; i >= 0; i--)
+                    pending.Push(scratch[i]);
+            }
+        }
+
+        private static bool ReferencesAny(BoundNode? root, bool selfAsField, Func<string, bool> predicate)
+        {
+            var heads = new HashSet<string>(StringComparer.Ordinal);
+            CollectHeads(root, selfAsField, heads);
+            foreach (var head in heads)
+                if (predicate(head)) return true;
+            return false;
+        }
 
         public void CollectGuards(
             IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards,
-            IReadOnlyDictionary<string, AstNode> lets, IReadOnlyDictionary<string, string> scope,
+            IReadOnlyDictionary<string, BoundExpr> lets, IReadOnlyDictionary<string, string> scope,
             List<BoolExpr> into)
         {
             // Where no `self` is in scope, a guard or a binding that reads `self.Field` reads the field `Field`.
             using var selfFields = scope.ContainsKey("self") ? null : _encoder.ReadingSelfFieldsAsFields();
-            Action<AstNode?, ISet<string>> collectHeads = selfFields is null ? FreeIdentifiers.CollectHeads : SelfFieldReads.CollectHeads;
+            var selfAsField = selfFields is not null;
+            var unbound = new UnboundHir(_hir);
 
-            var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
-            var byLabel = new Dictionary<string, Column>(System.StringComparer.Ordinal);
+            var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
+            var byLabel = new Dictionary<string, Column>(StringComparer.Ordinal);
             foreach (var c in columns) { env[c.Label] = c.Const!; byLabel[c.Label] = c; }
-            var bindingEnv = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
-            var referenced = new HashSet<string>(System.StringComparer.Ordinal);
+            var bindingEnv = new Dictionary<string, Expr>(env, StringComparer.Ordinal);
+            var referenced = new HashSet<string>(StringComparer.Ordinal);
             var work = new Stack<string>();
             foreach (var c in columns) work.Push(c.Label);
-            var heads = new HashSet<string>(System.StringComparer.Ordinal);
+            var heads = new HashSet<string>(StringComparer.Ordinal);
             foreach (var g in guards)
             {
-                if (g.SubjectVar is null && g.RowPatterns is null) collectHeads(g.Node, heads);
+                if (g.SubjectVar is null && g.RowPatterns is null) CollectHeads(unbound.Expression(g.Node), selfAsField, heads);
                 if (g.SubjectVar is { } subjectName) work.Push(subjectName);
                 foreach (var pair in g.RowPatterns ?? []) work.Push(pair.Var);
-                if (g.CompanionGuard is { } comp) collectHeads(comp, heads);
+                if (g.CompanionGuard is { } comp) CollectHeads(unbound.Expression(comp), selfAsField, heads);
             }
             foreach (var name in heads) work.Push(name);
             while (work.Count > 0)
@@ -731,7 +797,7 @@ internal static class DecisionTableGenerator
                 if (!referenced.Add(name)) continue;
                 if (!lets.TryGetValue(name, out var init)) continue;
                 heads.Clear();
-                collectHeads(init, heads);
+                CollectHeads(init, selfAsField, heads);
                 foreach (var head in heads) work.Push(head);
             }
             foreach (var name in referenced)
@@ -748,7 +814,7 @@ internal static class DecisionTableGenerator
                 }
                 _encoder.NoteInput(bindConst, baseType);
                 var checkEnv = new Dictionary<string, Expr> { ["value"] = bindConst };
-                foreach (var clause in _hir.Analysis.CollectInheritedChecks(type))
+                foreach (var clause in _hir.Checks(_hir.Analysis.CollectInheritedChecks(type)))
                     into.Add(_encoder.EncodeBool(clause.Condition, checkEnv)); // may throw → Refused
             }
 
@@ -765,7 +831,7 @@ internal static class DecisionTableGenerator
                     Initializer(name, initializer);
                 }
             }
-            void Initializer(string name, AstNode initializer)
+            void Initializer(string name, BoundExpr initializer)
             {
                 if (!bindingEnv.TryGetValue(name, out var nameConst)) return;
                 var isColumn = byLabel.ContainsKey(name);
@@ -802,7 +868,7 @@ internal static class DecisionTableGenerator
                     foreach (var (var, pat) in rowPairs)
                     {
                         BoolExpr pe;
-                        try { pe = PathPattern(var, pat, bindingEnv, byLabel, bind: false, out _); }
+                        try { pe = PathPattern(var, unbound.Pattern(pat), bindingEnv, byLabel, bind: false, out _); }
                         catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { drop = true; break; }
                         conj = conj is null ? pe : _ctx.MkAnd(conj, pe);
                     }
@@ -815,13 +881,13 @@ internal static class DecisionTableGenerator
                 {
                     try
                     {
-                        var pattern = PathPattern(v, g.Node, bindingEnv, byLabel, !g.Negated, out var patternEnv);
+                        var pattern = PathPattern(v, unbound.Pattern(g.Node), bindingEnv, byLabel, !g.Negated, out var patternEnv);
                         if (g.CompanionGuard is { } companion)
                         {
                             var patternDepth = _encoder.PathDepth;
                             _encoder.PushPathGuard(pattern);
                             BoolExpr companionPredicate;
-                            try { companionPredicate = EncodeGuardBool(companion, patternEnv, byLabel); }
+                            try { companionPredicate = EncodeGuardBool(unbound.Expression(companion), patternEnv, byLabel); }
                             finally { _encoder.TrimPath(patternDepth); }
                             pattern = _ctx.MkAnd(pattern, companionPredicate);
                         }
@@ -830,15 +896,16 @@ internal static class DecisionTableGenerator
                     catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { _completeWitness = false; }
                     continue;
                 }
-                if (selfFields is null ? FreeIdentifiers.ReferencesAny(g.Node, env.ContainsKey) : SelfFieldReads.ReferencesAny(g.Node, env.ContainsKey))
+                var guardExpr = unbound.Expression(g.Node);
+                if (ReferencesAny(guardExpr, selfAsField, env.ContainsKey))
                 {
-                    var pred = EncodeGuardBool(g.Node, bindingEnv, byLabel); // may throw → Refused
+                    var pred = EncodeGuardBool(guardExpr, bindingEnv, byLabel); // may throw → Refused
                     into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
                 }
                 else
                 {
                     BoolExpr pred;
-                    try { pred = EncodeGuardBool(g.Node, bindingEnv, byLabel); }
+                    try { pred = EncodeGuardBool(guardExpr, bindingEnv, byLabel); }
                     catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { _completeWitness = false; continue; }
                     into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
                 }
@@ -851,10 +918,10 @@ internal static class DecisionTableGenerator
             InitializersBefore(null);
         }
 
-        private BoolExpr PathPattern(string name, AstNode pattern, Dictionary<string, Expr> env,
+        private BoolExpr PathPattern(string name, BoundPattern pattern, Dictionary<string, Expr> env,
             Dictionary<string, Column> columns, bool bind, out Dictionary<string, Expr> bindings)
         {
-            bindings = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
+            bindings = new Dictionary<string, Expr>(env, StringComparer.Ordinal);
             if (columns.TryGetValue(name, out var column)) return EncodePattern(column, pattern);
             if (!env.TryGetValue(name, out var subject))
                 throw new EncoderUnknownException($"path subject `{name}` has no encoded input");
@@ -872,11 +939,12 @@ internal static class DecisionTableGenerator
         }
 
         private BoolExpr EncodeGuardBool(
-            AstNode node, IReadOnlyDictionary<string, Expr> env, Dictionary<string, Column> byLabel)
+            BoundExpr node, IReadOnlyDictionary<string, Expr> env, Dictionary<string, Column> byLabel)
         {
-            switch (node)
+            var unwrapped = HirBinder.Unwrap(node);
+            switch (unwrapped)
             {
-                case BinaryExpr { Operator: "&&" or "||" } b:
+                case BoundBinary { Operator: "&&" or "||" } b:
                 {
                     var left = EncodeGuardBool(b.Left, env, byLabel);
                     var isAnd = b.Operator == "&&";
@@ -886,23 +954,23 @@ internal static class DecisionTableGenerator
                     finally { _encoder.PopPathGuard(); }
                     return isAnd ? _ctx.MkAnd(left, right) : _ctx.MkOr(left, right);
                 }
-                case UnaryExpr { Operator: "!" } u:
+                case BoundUnary { Operator: "!" } u:
                     return _ctx.MkNot(EncodeGuardBool(u.Operand, env, byLabel));
-                case BinaryExpr cmp when LengthGuard(cmp, byLabel) is { } length:
+                case BoundBinary cmp when LengthGuard(cmp, byLabel) is { } length:
                     return length;
-                case BinaryExpr { Operator: "==" or "!=" } b when TouchesAnyStringColumn(b, byLabel):
+                case BoundBinary { Operator: "==" or "!=" } b when TouchesAnyStringColumn(b, byLabel):
                 {
                     var (col, literal) = StringGuardEquality(b, byLabel);
                     var eq = _ctx.MkEq(col.Const!, _ctx.MkInt(col.StringId(literal)));
                     return b.Operator == "==" ? eq : _ctx.MkNot(eq);
                 }
                 default:
-                    if (TouchesAnyStringColumn(node, byLabel)) throw StringGuardUnmodelled();
-                    return _encoder.EncodeBool(node, env); // may throw → Refused
+                    if (TouchesAnyStringColumn(unwrapped, byLabel)) throw StringGuardUnmodelled();
+                    return _encoder.EncodeBool(unwrapped, env); // may throw → Refused
             }
         }
 
-        private BoolExpr? LengthGuard(BinaryExpr b, Dictionary<string, Column> byLabel)
+        private BoolExpr? LengthGuard(BoundBinary b, Dictionary<string, Column> byLabel)
         {
             if (LengthProjection(b) is not { } projection) return null;
             if (!byLabel.TryGetValue(projection.Subject, out var col)) return null;
@@ -911,22 +979,24 @@ internal static class DecisionTableGenerator
         }
 
         private static (Column Col, string Literal) StringGuardEquality(
-            BinaryExpr b, Dictionary<string, Column> byLabel)
+            BoundBinary b, Dictionary<string, Column> byLabel)
         {
-            if (StringColumn(b.Left, byLabel) is { } lcol && b.Right is LiteralExpr { Kind: LiteralKind.String } rs)
-                return (lcol, rs.RawValue);
-            if (StringColumn(b.Right, byLabel) is { } rcol && b.Left is LiteralExpr { Kind: LiteralKind.String } ls)
-                return (rcol, ls.RawValue);
+            var left = HirBinder.Unwrap(b.Left);
+            var right = HirBinder.Unwrap(b.Right);
+            if (StringColumn(left, byLabel) is { } lcol && right is BoundLiteral { Kind: LiteralKind.String } rs)
+                return (lcol, rs.Value);
+            if (StringColumn(right, byLabel) is { } rcol && left is BoundLiteral { Kind: LiteralKind.String } ls)
+                return (rcol, ls.Value);
             throw StringGuardUnmodelled();
         }
 
-        private static bool TouchesAnyStringColumn(AstNode node, Dictionary<string, Column> byLabel) =>
-            FreeIdentifiers.ReferencesAny(node,
+        private static bool TouchesAnyStringColumn(BoundNode node, Dictionary<string, Column> byLabel) =>
+            ReferencesAny(node, selfAsField: false,
                 n => byLabel.TryGetValue(n, out var c) && c.Kind == ColKind.StringHybrid);
 
         // The StringHybrid column a bare identifier names, or null.
-        private static Column? StringColumn(AstNode node, Dictionary<string, Column> byLabel) =>
-            node is IdentifierExpr id && byLabel.TryGetValue(id.Name, out var c) && c.Kind == ColKind.StringHybrid
+        private static Column? StringColumn(BoundExpr node, Dictionary<string, Column> byLabel) =>
+            node.WrittenName is { } name && byLabel.TryGetValue(name, out var c) && c.Kind == ColKind.StringHybrid
                 ? c
                 : null;
 
@@ -936,15 +1006,15 @@ internal static class DecisionTableGenerator
                 "literal; format, `matches`, `startsWith`, ordering, and cross-column comparisons " +
                 "are not modelled");
 
-        public BoolExpr Coverage(TableExpr table, IReadOnlyList<Column> columns)
+        public BoolExpr Coverage(BoundTable table, IReadOnlyList<Column> columns)
         {
-            var disjuncts = new List<BoolExpr>(table.Rows.Count);
+            var disjuncts = new List<BoolExpr>(table.Rows.Length);
             foreach (var row in table.Rows)
                 disjuncts.Add(RowConstraint(row, columns));
             return disjuncts.Count == 1 ? disjuncts[0] : _ctx.MkOr(disjuncts.ToArray());
         }
 
-        public BoolExpr RowConstraint(TableRow row, IReadOnlyList<Column> columns)
+        public BoolExpr RowConstraint(BoundTableRow row, IReadOnlyList<Column> columns)
         {
             var conj = new List<BoolExpr>(columns.Count);
             for (var j = 0; j < columns.Count; j++)
@@ -957,50 +1027,55 @@ internal static class DecisionTableGenerator
             return conj.Count == 1 ? conj[0] : _ctx.MkAnd(conj.ToArray());
         }
 
-        private BoolExpr EncodePattern(Column col, AstNode pattern)
+        private BoolExpr EncodePattern(Column col, BoundPattern pattern)
         {
-            if (PatternSyntax.IsWildcard(pattern)) return _ctx.MkTrue();
+            if (pattern is BoundWildcardPattern) return _ctx.MkTrue();
 
             if (col.Kind == ColKind.Bool)
             {
-                if (pattern is LiteralExpr { Kind: LiteralKind.Boolean } bl)
+                if (pattern is BoundLiteralPattern { Value: var bv } && HirBinder.Unwrap(bv) is BoundLiteral { Kind: LiteralKind.Boolean } bl)
                     return _ctx.MkEq((BoolExpr)col.Const!, (BoolExpr)_encoder.Encode(bl, _empty));
                 throw new EncoderUnknownException(
                     $"non-Boolean pattern on Boolean column `{col.Label}` is not encoded");
             }
 
-            if (ComparisonPatterns.IsLeadingOperatorPattern(pattern))
+            if (pattern is BoundComparisonPattern { Subject.WrittenName: "_" } comparison)
             {
                 if (col.Kind == ColKind.StringHybrid)
                 {
                     throw new EncoderUnknownException(
                         $"comparison predicate on String column `{col.Label}` is not encoded");
                 }
-                var b = (BinaryExpr)pattern;
-                var threshold = Coerce(col, _encoder.Encode(b.Right, _empty));
+                var threshold = Coerce(col, _encoder.Encode(comparison.Operand, _empty));
                 var lhs = (ArithExpr)col.Const!;
-                return b.Operator switch
+                return comparison.Operator switch
                 {
                     "<" => _ctx.MkLt(lhs, threshold),
                     "<=" => _ctx.MkLe(lhs, threshold),
                     ">" => _ctx.MkGt(lhs, threshold),
                     ">=" => _ctx.MkGe(lhs, threshold),
-                    _ => throw new EncoderUnknownException($"relational operator `{b.Operator}` is not encoded"),
+                    _ => throw new EncoderUnknownException($"relational operator `{comparison.Operator}` is not encoded"),
                 };
             }
 
             if (col.Kind == ColKind.StringHybrid)
             {
-                if (pattern is LiteralExpr { Kind: LiteralKind.String } s)
+                if (pattern is BoundLiteralPattern { Value: var sv } && HirBinder.Unwrap(sv) is BoundLiteral { Kind: LiteralKind.String } s)
                 {
-                    var idExpr = _ctx.MkInt(col.StringId(s.RawValue));
+                    var idExpr = _ctx.MkInt(col.StringId(s.Value));
                     return _ctx.MkEq(col.Const!, idExpr);
                 }
                 throw new EncoderUnknownException(
                     $"non-string pattern on String column `{col.Label}` is not encoded");
             }
 
-            var value = Coerce(col, _encoder.Encode(pattern, _empty));
+            var patternExpr = pattern switch
+            {
+                BoundLiteralPattern lit => lit.Value,
+                BoundValuePattern val => val.Value,
+                _ => _hir.ValueOf(pattern),
+            };
+            var value = Coerce(col, _encoder.Encode(patternExpr, _empty));
             return _ctx.MkEq(col.Const!, value);
         }
 

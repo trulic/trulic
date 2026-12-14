@@ -8,6 +8,7 @@ using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
@@ -18,25 +19,26 @@ namespace Trulic.Verification.Smt;
 internal static partial class LandingProofGenerator
 {
     internal sealed record Owed(
-        AstNode Node,
-        AstNode Value,
+        BoundNode BoundNode,
+        BoundExpr Value,
         CheckedType Type,
         ModuleDecl Declaring,
-        IReadOnlyList<CheckClause> Checks,
+        IReadOnlyList<BoundCheck> Checks,
         bool InLambda,
-        FunctionDecl? Function,
+        BoundFunctionDecl? Function,
         int Ordinal,
         bool Carried = false,
         bool Restated = false,
         bool Rebuilt = false)
     {
+        public AstNode Node => BoundNode.Syntax;
+
         public bool KeepsThrow => InLambda || Rebuilt;
     }
 
     internal sealed record Outcome(VerificationResult Result, Diagnostic? Diagnostic);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        ModuleDecl module,
         string sourceFile,
         BoundModule hir,
         LandingProofCache? cache = null,
@@ -45,32 +47,40 @@ internal static partial class LandingProofGenerator
         ModuleDecl? unstrippedModule = null)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module, hir.Analysis.BuiltOver))
+        foreach (var root in hir.CodeRoots())
         {
             if (rootFilter is not null && !rootFilter(root.TargetFqn))
                 continue;
             foreach (var site in hir.SitesIn(root, node => LandingSites.StoredContainerLandingsAt(node, hir.Analysis).Count > 0))
-            foreach (var (alias, declaring) in LandingSites.StoredContainerLandingsAt(site.Node, hir.Analysis))
             {
-                var landing = new Owed(site.Node, site.Node, CheckedType.Of(alias), declaring,
-                    alias.Checks, false, null, 0);
-                var entry = EntryName(root, landing) + ".container";
-                subjects.Add(new ModuleVcSubject(entry, sourceFile, site.Node.Location.Line,
-                    site.Node.Location.Column, root.TargetFqn, ModuleVcClaim.AliasLanding, VcTier.Fast,
-                    (subject, ctx) =>
-                    {
-                        var outcome = Report(landing, sourceFile, root.TargetFqn, VerificationState.Refused,
-                            VerificationFailureReason.RefusedOperator,
-                            $"implicit stored-container landing into `{alias.Name}` requires an element proof the encoder cannot express",
-                            "construct each checked element explicitly, proving its checks or handling its rejection before storing the container");
-                        if (outcome.Diagnostic is { } diagnostic) ctx.Diagnostics.Add(diagnostic);
-                        return outcome.Result with { EntryName = subject.EntryName };
-                    }));
+                var boundSiteNode = hir.Bind(site.Node);
+                foreach (var (alias, declaring) in LandingSites.StoredContainerLandingsAt(site.Node, hir.Analysis))
+                {
+                    IReadOnlyList<BoundCheck> boundChecks =
+                        hir.Declaring(declaring).Declaration<BoundTypeAliasDecl>(alias.Name) is { } boundAlias
+                            ? boundAlias.Checks
+                            : hir.Checks(alias.Checks);
+                    var landing = new Owed(boundSiteNode, boundSiteNode, CheckedType.Of(alias), declaring,
+                        boundChecks, false, null, 0);
+                    var entry = EntryName(root, landing) + ".container";
+                    subjects.Add(new ModuleVcSubject(entry, sourceFile, boundSiteNode.Location.Line,
+                        boundSiteNode.Location.Column, root.TargetFqn, ModuleVcClaim.AliasLanding, VcTier.Fast,
+                        (subject, ctx) =>
+                        {
+                            var outcome = Report(landing, sourceFile, root.TargetFqn, VerificationState.Refused,
+                                VerificationFailureReason.RefusedOperator,
+                                $"implicit stored-container landing into `{alias.Name}` requires an element proof the encoder cannot express",
+                                "construct each checked element explicitly, proving its checks or handling its rejection before storing the container");
+                            if (outcome.Diagnostic is { } diagnostic) ctx.Diagnostics.Add(diagnostic);
+                            return outcome.Result with { EntryName = subject.EntryName };
+                        }));
+                }
             }
             var function = root.Kind is CodeRootKind.FunctionBody or CodeRootKind.CheckCondition
-                ? module.Declarations.OfType<FunctionDecl>().FirstOrDefault(f =>
-                    string.Equals($"{module.Name}.{f.Name}", root.TargetFqn, StringComparison.Ordinal)
-                    && (ReferenceEquals(f.Body, root.Node) || f.Checks.Any(c => ReferenceEquals(c.Condition, root.Node))))
+                ? hir.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f =>
+                    string.Equals($"{hir.Name}.{f.Name}", root.TargetFqn, StringComparison.Ordinal)
+                    && ((f.Body is not null && ReferenceEquals(f.Body.Syntax, root.Node))
+                        || f.Checks.Any(c => ReferenceEquals(c.Condition.Syntax, root.Node))))
                 : null;
             var sites = RootSites.Collect(root, hir);
             var owed = OwedIn(sites, function, hir);
@@ -90,7 +100,7 @@ internal static partial class LandingProofGenerator
                     Tier: VcTier.Fast,
                     Discharge: (subject, ctx) =>
                     {
-                        var outcomes = ProveRoot(root, sites, owed, hir, sourceFile, module, proveOnly: true, unstrippedModule: unstrippedModule);
+                        var outcomes = ProveRoot(root, sites, owed, hir, sourceFile, proveOnly: true, unstrippedModule: unstrippedModule);
                         var chosen = outcomes[0];
                         for (var idx = 0; idx < outcomes.Count; idx++)
                         {
@@ -105,15 +115,15 @@ internal static partial class LandingProofGenerator
                 continue;
             }
             var proved = new Lazy<IReadOnlyList<Outcome>>(
-                () => ProveRoot(root, sites, owed, hir, sourceFile, module, proveOnly),
+                () => ProveRoot(root, sites, owed, hir, sourceFile, proveOnly),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
             for (var index = 0; index < owed.Count; index++)
             {
                 var landing = owed[index].Landing;
                 var at = index;
                 var entry = EntryName(root, landing);
-                var key = cache?.KeyFor(module.Name, root.TargetFqn, landing);
-                var hit = key is { } k ? cache!.TryGet(module.Name, k) : null;
+                var key = cache?.KeyFor(hir.Name, root.TargetFqn, landing);
+                var hit = key is { } k ? cache!.TryGet(hir.Name, k) : null;
                 subjects.Add(new ModuleVcSubject(
                     EntryName: entry,
                     SourceFile: sourceFile,
@@ -133,7 +143,7 @@ internal static partial class LandingProofGenerator
                         {
                             outcome = proved.Value[at];
                             if (key is { } put)
-                                cache!.Put(module.Name, put, outcome.Result);
+                                cache!.Put(hir.Name, put, outcome.Result);
                         }
                         if (outcome.Diagnostic is { } diagnostic)
                             ctx.Diagnostics.Add(diagnostic);
@@ -143,9 +153,9 @@ internal static partial class LandingProofGenerator
         }
         // A generic owner's seed, which no row run reads (plan H).
         if (rootFilter is null)
-            subjects.AddRange(SeedSubjects(module, sourceFile, hir));
+            subjects.AddRange(SeedSubjects(sourceFile, hir));
         else
-            subjects.AddRange(SeedSubjects(module, sourceFile, hir).Where(s => rootFilter(s.TargetFunction)));
+            subjects.AddRange(SeedSubjects(sourceFile, hir).Where(s => rootFilter(s.TargetFunction)));
         return subjects;
     }
 
@@ -153,23 +163,24 @@ internal static partial class LandingProofGenerator
         $"vc.landing.{root.ContextName}.{landing.Type.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}";
 
     private static List<(Owed Landing, LandingSite Site)> OwedIn(
-        RootSites sites, FunctionDecl? function, BoundModule hir)
+        RootSites sites, BoundFunctionDecl? function, BoundModule hir)
     {
         var owed = new List<(Owed Landing, LandingSite Site)>();
-        var channels = function is null ? ChannelSet.Empty : RejectionChannels.Of(function, hir.Analysis.RejectionDomains);
+        var channels = function is null ? ChannelSet.Empty : function.ChannelsIn(hir.Analysis.RejectionDomains);
         foreach (var site in sites.Landings)
         {
             foreach (var (type, declaring) in site.Types)
             {
-                if (owed.Any(o => !o.Landing.Rebuilt && ReferenceEquals(o.Landing.Node, site.Known) && o.Landing.Type.Equals(type)))
+                if (owed.Any(o => !o.Landing.Rebuilt && SameSyntax.Instance.Equals(o.Landing.BoundNode, site.Known) && o.Landing.Type.Equals(type)))
                     continue;
                 var value = ValueOf(site.Known, type, hir);
-                var reached = ValueOf(site.Site.Node, type, site.Known, hir);
-                if (ResultFlow.Leaves(reached).All(leaf => JudgedWithoutZ3(leaf, type, hir)))
+                var reached = ValueOf(site.SiteNode, type, site.Known, hir);
+                if (ResultFlowLeaves(reached).All(leaf => JudgedWithoutZ3(leaf, type, hir)))
                     continue;
                 var holding = RestatedGuards.HoldingNodes(site.Site.Guards);
-                var open = type.Checks
-                    .Where(check => !Restates(type, value, check, holding, SameName(hir, declaring), hir))
+                var typeChecks = hir.Checks(type.Checks);
+                var open = typeChecks
+                    .Where(check => !Restates(type, value, check, holding, SameName(hir, declaring)))
                     .ToList();
                 if (open.Count == 0)
                 {
@@ -180,7 +191,7 @@ internal static partial class LandingProofGenerator
                 var accepted = site.InLambda ? [] : RejectionChannels.AcceptedAt(channels, type, declaring, hir.Analysis);
                 var scope = RejectionScope.For(declaring, hir.Analysis.VisibleModules.ToList());
                 var checks = open
-                    .Where(check => AliasRejectionKinds.KindOf(check, declaring.Name, type, scope) is not { } kind
+                    .Where(check => AliasRejectionKinds.KindOf(check.Written, declaring.Name, type, scope) is not { } kind
                         || !accepted.Any(k => k.SameAs(kind)))
                     .ToList();
                 if (checks.Count == 0)
@@ -193,15 +204,16 @@ internal static partial class LandingProofGenerator
             }
             foreach (var rebuilt in site.Rebuilt)
             {
-                if (owed.Any(o => o.Landing.Rebuilt && ReferenceEquals(o.Landing.Node, site.Known)
-                        && o.Landing.Value.Location == rebuilt.Value.Location && o.Landing.Type.Equals(rebuilt.Record))
-                    || JudgedWithoutZ3(rebuilt.Value, rebuilt.Record, hir))
+                var rebuiltValue = hir.Bind(rebuilt.Value);
+                if (owed.Any(o => o.Landing.Rebuilt && SameSyntax.Instance.Equals(o.Landing.BoundNode, site.Known)
+                        && o.Landing.Value.Location == rebuiltValue.Location && o.Landing.Type.Equals(rebuilt.Record))
+                    || JudgedWithoutZ3(rebuiltValue, rebuilt.Record, hir))
                     continue;
                 var holding = RestatedGuards.HoldingNodes(site.Site.Guards);
-                var open = rebuilt.Record.Checks
-                    .Where(check => !Restates(rebuilt.Record, rebuilt.Value, check, holding, SameName(hir, rebuilt.Declaring), hir))
+                var open = hir.Checks(rebuilt.Record.Checks)
+                    .Where(check => !Restates(rebuilt.Record, rebuiltValue, check, holding, SameName(hir, rebuilt.Declaring)))
                     .ToList();
-                owed.Add((new Owed(site.Known, rebuilt.Value, rebuilt.Record, rebuilt.Declaring, open, site.InLambda, function,
+                owed.Add((new Owed(site.Known, rebuiltValue, rebuilt.Record, rebuilt.Declaring, open, site.InLambda, function,
                     owed.Count, Restated: open.Count == 0, Rebuilt: true), site));
             }
         }
@@ -209,19 +221,27 @@ internal static partial class LandingProofGenerator
     }
 
     internal static bool Restates(
-        CheckedType type, AstNode value, CheckClause check, IReadOnlyDictionary<string, List<AstNode>> holding,
-        Func<AstNode, AstNode, bool> sameName, BoundModule? hir = null)
+        CheckedType type, BoundExpr value, BoundCheck check, IReadOnlyDictionary<string, List<AstNode>> holding,
+        Func<AstNode, AstNode, bool> sameName)
     {
-        var bindings = CheckBindings(type, value, hir);
+        var bindings = CheckBindings(type, value);
         return RestatedGuards.Restates(check.Condition, bindings, holding, UnboundFields(type, bindings), sameName);
     }
+
+    private static BoundSymbol? PathHeadOf(BoundNode? node) => node switch
+    {
+        BoundPath path => path.Head,
+        BoundFieldReference field => field.PathHead,
+        BoundMemberAccess { Object: var receiver } when HirBinder.Unwrap(receiver) is var unwrapped =>
+            PathHeadOf(unwrapped) ?? BoundModule.SymbolOf(unwrapped),
+        _ => null,
+    };
 
     private static Func<AstNode, AstNode, bool> SameName(BoundModule hir, ModuleDecl declaring) =>
         (_, guard) =>
         {
-            var symbol = guard is QualifiedIdentifierExpr path
-                ? hir.SymbolOf(path) ?? hir.PathHeadOf(path)
-                : hir.SymbolOf(guard);
+            var bound = hir.Node(guard);
+            var symbol = BoundModule.SymbolOf(bound) ?? PathHeadOf(bound);
             var local = symbol is BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
                 or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol or BoundMemberSymbol;
             if (string.Equals(hir.Analysis.Module.Name, declaring.Name, StringComparison.Ordinal))
@@ -238,69 +258,209 @@ internal static partial class LandingProofGenerator
     internal static IReadOnlySet<string> UnboundFields(CheckedType type, IReadOnlyDictionary<string, BoundExpr> bindings) =>
         type.Fields.Select(f => f.Name).Where(name => !bindings.ContainsKey(name)).ToHashSet(StringComparer.Ordinal);
 
-    internal static Dictionary<string, BoundExpr> CheckBindings(CheckedType type, AstNode value, BoundModule? hir = null)
+    internal static Dictionary<string, BoundExpr> CheckBindings(CheckedType type, BoundExpr value)
     {
-        BoundExpr Bind(AstNode node) => hir is not null ? hir.Bind(node) : new UnboundHir(null).Expression(node);
-
         var bindings = new Dictionary<string, BoundExpr>(StringComparer.Ordinal);
         if (!type.IsRecord)
         {
-            bindings["value"] = Bind(value);
+            bindings["value"] = value;
             return bindings;
         }
-        var (assignments, copied) = value switch
+        var unwrapped = HirBinder.Unwrap(value);
+        IReadOnlyList<BoundFieldInit> assignments;
+        BoundExpr? copied;
+        IEnumerable<BoundExpr> allUpdates;
+        switch (unwrapped)
         {
-            ConstructExpr construct => (construct.Assignments, (AstNode?)null),
-            WithExpr with => (with.Assignments.OfType<FieldAssignment>().ToList(), with.Base),
-            _ => ((IReadOnlyList<FieldAssignment>)[], null),
-        };
+            case BoundRecord record:
+                assignments = record.Fields;
+                copied = null;
+                allUpdates = record.Fields;
+                break;
+            case BoundWith with:
+                assignments = with.Updates.Select(HirBinder.Unwrap).OfType<BoundFieldInit>().ToList();
+                copied = with.Base;
+                allUpdates = with.Updates;
+                break;
+            default:
+                assignments = [];
+                copied = null;
+                allUpdates = [];
+                break;
+        }
         // An indexed path rebuilds its field as a nested one does.
-        var rebuilt = RestatedGuards.RebuiltFields(value is WithExpr all ? all.Assignments : assignments);
+        var rebuilt = RestatedGuards.RebuiltFields(allUpdates);
         foreach (var field in type.Fields)
         {
             if (rebuilt.Contains(field.Name))
                 continue;
-            if (assignments.FirstOrDefault(a => a.Path.Count == 1 && string.Equals(a.Path[0], field.Name, StringComparison.Ordinal)) is { } set)
-                bindings[field.Name] = Bind(set.Value);
+            if (assignments.FirstOrDefault(a => a.Path.Length == 1 && string.Equals(a.Path[0], field.Name, StringComparison.Ordinal)) is { } set)
+                bindings[field.Name] = set.Value;
             else if (copied is not null)
-                bindings[field.Name] = copied switch
-                {
-                    IdentifierExpr name => new BoundPath(Synthesis.NoSyntax, null, [name.Name, field.Name], null, null)
+            {
+                var copiedUnwrapped = HirBinder.Unwrap(copied);
+                bindings[field.Name] = copiedUnwrapped.WrittenName is { } name
+                    ? new BoundPath(Synthesis.NoSyntax, null, [name, field.Name], null, null)
                     {
                         Synthesized = true,
                         SynthesizedAt = copied.Location,
-                    },
-                    QualifiedIdentifierExpr dotted => new BoundPath(Synthesis.NoSyntax, null, [.. dotted.Parts, field.Name], null, null)
-                    {
-                        Synthesized = true,
-                        SynthesizedAt = copied.Location,
-                    },
-                    _ => new BoundMemberAccess(Synthesis.NoSyntax, null, Bind(copied), field.Name, null)
-                    {
-                        Synthesized = true,
-                        SynthesizedAt = copied.Location,
-                    },
-                };
+                    }
+                    : copiedUnwrapped.WrittenPath is { } dotted
+                        ? new BoundPath(Synthesis.NoSyntax, null, [.. dotted, field.Name], null, null)
+                        {
+                            Synthesized = true,
+                            SynthesizedAt = copied.Location,
+                        }
+                        : new BoundMemberAccess(Synthesis.NoSyntax, null, copied, field.Name, null)
+                        {
+                            Synthesized = true,
+                            SynthesizedAt = copied.Location,
+                        };
+            }
         }
         return bindings;
     }
 
-    private static AstNode ValueOf(AstNode node, CheckedType type, BoundModule hir) =>
+    private static BoundExpr ValueOf(BoundExpr node, CheckedType type, BoundModule hir) =>
         ValueOf(node, type, node, hir);
 
-    private static AstNode ValueOf(AstNode node, CheckedType type, AstNode known, BoundModule hir) =>
+    private static BoundExpr ValueOf(BoundExpr node, CheckedType type, BoundNode known, BoundModule hir) =>
         type.Alias is { } alias
-            && LandingSites.AliasCalled(known, hir.Analysis) is { } called && ReferenceEquals(called.Alias, alias)
-            && node is CallExpr { Arguments.Count: 1 } call
+            && LandingSites.AliasCalled(known.Syntax, hir.Analysis) is { } called && ReferenceEquals(called.Alias, alias)
+            && HirBinder.Unwrap(node) is BoundCall { Arguments.Length: 1 } call
             ? call.Arguments[0]
             : node;
 
-    private static bool JudgedWithoutZ3(AstNode value, CheckedType type, BoundModule hir) =>
-        SureLandingAnalyzer.Decides(value, type, hir.Syntax, hir.Analysis);
+    private static IEnumerable<BoundExpr> ResultFlowLeaves(BoundExpr value)
+    {
+        var unwrapped = HirBinder.Unwrap(value);
+        switch (unwrapped)
+        {
+            case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner }:
+                foreach (var leaf in ResultFlowLeaves(inner))
+                    yield return leaf;
+                yield break;
+            case BoundConditional conditional:
+                foreach (var leaf in ResultFlowLeaves(conditional.Then))
+                    yield return leaf;
+                foreach (var leaf in ResultFlowLeaves(conditional.Else))
+                    yield return leaf;
+                yield break;
+            case BoundMatch match:
+                foreach (var arm in match.Arms)
+                    foreach (var leaf in ResultFlowLeaves(arm.Body))
+                        yield return leaf;
+                yield break;
+            case BoundTable table:
+                foreach (var row in table.Rows)
+                    foreach (var leaf in ResultFlowLeaves(row.Result))
+                        yield return leaf;
+                yield break;
+            case BoundBlock { Form: BoundBlockForm.Block, Result: { } trailing }:
+                foreach (var leaf in ResultFlowLeaves(trailing))
+                    yield return leaf;
+                yield break;
+            case BoundBlock { Form: BoundBlockForm.Block }:
+                yield break;
+            default:
+                yield return value;
+                yield break;
+        }
+    }
+
+    private static bool JudgedWithoutZ3(BoundExpr value, CheckedType type, BoundModule hir) =>
+        SureLandingAnalyzer.Decides(value, type, hir);
+
+    private static void CollectEvaluatedHeads(BoundNode? root, HashSet<string> into)
+    {
+        if (root is null) return;
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
+            switch (node)
+            {
+                case BoundFieldReference { WrittenWithSelf: true }:
+                    into.Add("self");
+                    continue;
+                case BoundReference reference:
+                    into.Add(reference.Name);
+                    continue;
+                case BoundPath { Parts.Length: > 0 } path:
+                    into.Add(path.Parts[0]);
+                    continue;
+            }
+            scratch.Clear();
+            HirWalk.AppendEvaluatedChildren(node, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
+        }
+    }
+
+    private static bool ReferencesName(BoundNode? root, string name)
+    {
+        if (root is null) return false;
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
+            switch (node)
+            {
+                case BoundFieldReference { WrittenWithSelf: true }:
+                    if (string.Equals("self", name, StringComparison.Ordinal)) return true;
+                    continue;
+                case BoundReference reference:
+                    if (string.Equals(reference.Name, name, StringComparison.Ordinal)) return true;
+                    continue;
+                case BoundBinderPattern binder:
+                    if (string.Equals(binder.Name, name, StringComparison.Ordinal)) return true;
+                    continue;
+                case BoundPath { Parts.Length: > 0 } path:
+                    if (string.Equals(path.Parts[0], name, StringComparison.Ordinal)) return true;
+                    continue;
+            }
+            scratch.Clear();
+            HirWalk.AppendChildren(node, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
+        }
+        return false;
+    }
+
+    private static List<string> BoundPatternNames(BoundPattern pattern)
+    {
+        var names = new List<string>();
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(pattern);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is BoundBinderPattern binder)
+            {
+                names.Add(binder.Name);
+                continue;
+            }
+            scratch.Clear();
+            HirWalk.AppendChildren(node, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
+        }
+        return names;
+    }
 
     private sealed record LandingSite(
         BoundSite Site,
-        AstNode Known,
+        BoundExpr SiteNode,
+        BoundExpr Known,
         IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> Types,
         bool InLambda,
         int Order)
@@ -311,26 +471,29 @@ internal static partial class LandingProofGenerator
     private sealed class RootSites
     {
         private readonly BoundModule _hir;
+        private readonly UnboundHir _unbound;
 
-        private readonly Dictionary<(Type, SourceLocation, SourceLocation?), AstNode>? _known;
-        private readonly HashSet<AstNode> _handled = new(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<AstNode> _results = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<AstNode, HashSet<AstNode>> _within = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<(string, SourceLocation, SourceLocation?), BoundNode>? _known;
+        private readonly HashSet<BoundNode> _handled = new(SameSyntax.Instance);
+        private readonly HashSet<BoundNode> _results = new(SameSyntax.Instance);
+        private readonly Dictionary<BoundNode, HashSet<BoundNode>> _within = new(SameSyntax.Instance);
 
         public CodeRoot Root { get; }
         public List<LandingSite> Landings { get; } = new();
-        public Dictionary<AstNode, (BoundSite Site, int Order)> ByNode { get; } = new(ReferenceEqualityComparer.Instance);
+        public Dictionary<BoundNode, (BoundSite Site, int Order)> ByNode { get; } = new(SameSyntax.Instance);
 
-        public List<(LambdaExpr Lambda, CallExpr? Call)> Lambdas { get; } = new();
+        public List<(BoundLambda Lambda, BoundCall? Call)> Lambdas { get; } = new();
 
         private RootSites(CodeRoot root, BoundModule hir)
         {
             Root = root;
             _hir = hir;
-            if (!root.Scope.ContainsKey("self") && FreeIdentifiers.ReferencesName(root.Node, "self"))
+            _unbound = new UnboundHir(hir);
+            var rootNode = _unbound.Expression(root.Node);
+            if (!root.Scope.ContainsKey("self") && ReferencesName(rootNode, "self"))
             {
-                _known = new Dictionary<(Type, SourceLocation, SourceLocation?), AstNode>();
-                Index(root.Node);
+                _known = new Dictionary<(string, SourceLocation, SourceLocation?), BoundNode>();
+                Index(rootNode);
             }
         }
 
@@ -342,51 +505,58 @@ internal static partial class LandingProofGenerator
             for (var order = 0; order < collected.Count; order++)
             {
                 var site = collected[order];
-                if (!sites.ByNode.ContainsKey(site.Node))
-                    sites.ByNode[site.Node] = (site, order);
-                switch (site.Node)
+                var boundSiteNode = sites._unbound.Expression(site.Node);
+                var unwrapped = HirBinder.Unwrap(boundSiteNode);
+                if (!sites.ByNode.ContainsKey(boundSiteNode))
+                    sites.ByNode[boundSiteNode] = (site, order);
+                switch (unwrapped)
                 {
-                    case CallExpr call when call.Arguments.Any(a => a is LambdaExpr):
-                        foreach (var lambda in call.Arguments.OfType<LambdaExpr>())
-                            sites.Lambdas.Add((lambda, call));
+                    case BoundCall call when call.Arguments.Any(a => HirBinder.Unwrap(a) is BoundLambda):
+                        foreach (var arg in call.Arguments)
+                            if (HirBinder.Unwrap(arg) is BoundLambda lambda)
+                                sites.Lambdas.Add((lambda, call));
                         break;
-                    case LambdaExpr lambda:
+                    case BoundLambda lambda:
                         sites.Lambdas.Add((lambda, null));
                         break;
                 }
-                if (sites._handled.Contains(site.Node))
+                if (sites._handled.Contains(unwrapped))
                     continue;
-                var types = LandingSites.TypesAt(sites.Known(site.Node), hir.Analysis);
+                var known = sites.KnownExpr(boundSiteNode);
+                var types = LandingSites.TypesAt(known.Syntax, hir.Analysis);
                 var rebuilt = ReferenceEquals(site.Node, root.Node) && sites._arrowRebuilt.Count > 0
                     ? sites._arrowRebuilt
-                    : LandingSites.RebuiltAt(sites.Known(site.Node), hir.Analysis);
+                    : LandingSites.RebuiltAt(known.Syntax, hir.Analysis);
                 if (types.Count == 0 && rebuilt.Count == 0)
                     continue;
-                var inLambda = sites.Lambdas.Any(l => sites.Within(site.Node, l.Lambda));
-                sites.Landings.Add(new LandingSite(site, sites.Known(site.Node), types, inLambda, order) { Rebuilt = rebuilt });
+                var inLambda = sites.Lambdas.Any(l => sites.Within(boundSiteNode, l.Lambda));
+                sites.Landings.Add(new LandingSite(site, boundSiteNode, known, types, inLambda, order) { Rebuilt = rebuilt });
             }
             return sites;
         }
 
-        private bool Select(AstNode node)
+        private bool Select(AstNode raw)
         {
-            if (node is MatchExpr { Subject: CallExpr subject }
-                && Known(subject) is CallExpr known
-                && LandingSites.IsHandledAliasCall(known, _hir.Analysis))
-                _handled.Add(subject);
-            if (node is LambdaExpr || (node is CallExpr call && call.Arguments.Any(a => a is LambdaExpr)))
+            var bound = _unbound.Expression(raw);
+            var node = HirBinder.Unwrap(bound);
+            if (node is BoundMatch { Subject: var subject }
+                && HirBinder.Unwrap(subject) is BoundCall subjectCall
+                && LandingSites.IsHandledMatch(Known(node).Syntax, _hir.Analysis))
+                _handled.Add(subjectCall);
+            if (node is BoundLambda || (node is BoundCall call && call.Arguments.Any(a => HirBinder.Unwrap(a) is BoundLambda)))
                 return true;
-            if (_results.Contains(node))
+            if (_results.Contains(bound))
                 return true;
             if (_handled.Contains(node))
                 return false;
-            var landings = LandingSites.TypesAt(Known(node), _hir.Analysis);
+            var known = Known(bound);
+            var landings = LandingSites.TypesAt(known.Syntax, _hir.Analysis);
             if (landings.Count == 0)
-                return (ReferenceEquals(node, Root.Node) && _arrowRebuilt.Count > 0)
-                    || (Known(node) is WithExpr with && LandingSites.RebuiltAt(with, _hir.Analysis).Count > 0);
+                return (ReferenceEquals(raw, Root.Node) && _arrowRebuilt.Count > 0)
+                    || (known is BoundExpr ke && HirBinder.Unwrap(ke) is BoundWith && LandingSites.RebuiltAt(known.Syntax, _hir.Analysis).Count > 0);
             foreach (var (type, _) in landings)
-                foreach (var leaf in ResultFlow.Leaves(ValueOf(node, type, Known(node), _hir)))
-                    if (!ReferenceEquals(leaf, node))
+                foreach (var leaf in ResultFlowLeaves(ValueOf(bound, type, known, _hir)))
+                    if (!SameSyntax.Instance.Equals(leaf, bound))
                         _results.Add(leaf);
             return true;
         }
@@ -403,61 +573,83 @@ internal static partial class LandingProofGenerator
             return [];
         }
 
-        public AstNode Known(AstNode node) =>
-            _known is not null && _known.TryGetValue((node.GetType(), node.Location, node.End), out var known)
+        public BoundNode Known(BoundNode node) =>
+            _known is not null && _known.TryGetValue((node.FormName, node.Location, node.End), out var known)
                 ? known
                 : node;
 
-        private void Index(AstNode node)
+        public BoundExpr KnownExpr(BoundExpr node) =>
+            Known(node) as BoundExpr ?? node;
+
+        private void Index(BoundNode root)
         {
-            _known!.TryAdd((node.GetType(), node.Location, node.End), node);
-            foreach (var child in AstWalk.Children(node))
-                Index(child);
+            var pending = new Stack<BoundNode>();
+            var scratch = new List<BoundNode>(8);
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                if (node is BoundExpr expr)
+                    node = HirBinder.Unwrap(expr);
+                _known!.TryAdd((node.FormName, node.Location, node.End), node);
+                scratch.Clear();
+                HirWalk.AppendChildren(node, scratch);
+                for (var i = scratch.Count - 1; i >= 0; i--)
+                    pending.Push(scratch[i]);
+            }
         }
 
-        public bool Within(AstNode node, AstNode container)
+        public bool Within(BoundNode node, BoundNode container)
         {
             if (!_within.TryGetValue(container, out var inside))
             {
-                inside = new HashSet<AstNode>(ReferenceEqualityComparer.Instance);
-                Gather(container, inside);
+                inside = new HashSet<BoundNode>(SameSyntax.Instance);
+                var pending = new Stack<BoundNode>();
+                var scratch = new List<BoundNode>(8);
+                pending.Push(container);
+                while (pending.Count > 0)
+                {
+                    var current = pending.Pop();
+                    inside.Add(current);
+                    scratch.Clear();
+                    HirWalk.AppendChildren(current, scratch);
+                    for (var i = scratch.Count - 1; i >= 0; i--)
+                        pending.Push(scratch[i]);
+                }
                 _within[container] = inside;
             }
             return inside.Contains(node);
-
-            static void Gather(AstNode at, HashSet<AstNode> into)
-            {
-                into.Add(at);
-                foreach (var child in AstWalk.Children(at))
-                    Gather(child, into);
-            }
         }
     }
 
     private static List<Outcome> ProveRoot(
         CodeRoot root, RootSites sites, IReadOnlyList<(Owed Landing, LandingSite Site)> owed,
-        BoundModule hir, string sourceFile, ModuleDecl module, bool proveOnly = false,
+        BoundModule hir, string sourceFile, bool proveOnly = false,
         ModuleDecl? unstrippedModule = null)
     {
         if (proveOnly && root.Kind == CodeRootKind.FunctionBody)
         {
-            FunctionDecl? targetFn = null;
-            List<(CheckedType Type, AstNode Node)>? nonTrivial = null;
+            BoundFunctionDecl? targetFn = null;
+            List<(CheckedType Type, BoundNode Node)>? nonTrivial = null;
             for (var i = 0; i < owed.Count; i++)
             {
                 var landing = owed[i].Landing;
                 if (landing.Restated || landing.Carried) continue;
                 targetFn ??= landing.Function;
-                nonTrivial ??= new List<(CheckedType, AstNode)>(owed.Count);
-                nonTrivial.Add((landing.Type, landing.Node));
+                nonTrivial ??= new List<(CheckedType, BoundNode)>(owed.Count);
+                nonTrivial.Add((landing.Type, landing.BoundNode));
             }
             if (targetFn is not null && nonTrivial is { Count: > 0 })
             {
-                var verifySource = targetFn.VerifyBlocks.Count > 0
+                var verifySource = targetFn.Verify.Length > 0
                     ? targetFn
-                    : unstrippedModule?.Declarations.OfType<FunctionDecl>()
-                        .FirstOrDefault(f => string.Equals(f.Name, targetFn.Name, StringComparison.Ordinal));
-                if (verifySource is { VerifyBlocks.Count: > 0 }
+                    : unstrippedModule is null
+                        ? null
+                        : EngineModules.Bind(
+                            unstrippedModule,
+                            [.. hir.Analysis.BuiltOver.Where(other => !string.Equals(other.Name, unstrippedModule.Name, StringComparison.Ordinal))])
+                            .Declaration<BoundFunctionDecl>(targetFn.Name);
+                if (verifySource is { Verify.Length: > 0 }
                     && ConjectureSampler.TryPreFalsifyLanding(targetFn, verifySource, hir, nonTrivial))
                 {
                     var falsified = new List<Outcome>(owed.Count);
@@ -475,7 +667,7 @@ internal static partial class LandingProofGenerator
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-            var proof = new RootProof(ctx, root, sites, hir, module, proveOnly);
+            var proof = new RootProof(ctx, root, sites, hir, proveOnly);
             if (!proveOnly)
                 return owed.Select(o => proof.Prove(o.Landing, o.Site, sourceFile)).ToList();
 
@@ -532,6 +724,7 @@ internal static partial class LandingProofGenerator
         private readonly CodeRoot _root;
         private readonly RootSites _sites;
         private readonly BoundModule _hir;
+        private readonly UnboundHir _unbound;
         private readonly SmtExprEncoder _encoder;
         private readonly bool _proveOnly;
         private readonly List<BoolExpr> _baseFacts = new();
@@ -539,19 +732,20 @@ internal static partial class LandingProofGenerator
         private readonly ISet<string> _rebound;
 
         private readonly Dictionary<string, (Expr Term, List<BoolExpr> Facts)?> _inputs = new(StringComparer.Ordinal);
-        private readonly Dictionary<AstNode, (Expr Term, List<BoolExpr> Facts)?> _lets = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<AstNode, SiteReading> _readings = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<BoundNode, (Expr Term, List<BoolExpr> Facts)?> _lets = new(SameSyntax.Instance);
+        private readonly Dictionary<BoundNode, SiteReading> _readings = new(SameSyntax.Instance);
         private int _fresh;
 
-        public RootProof(Context ctx, CodeRoot root, RootSites sites, BoundModule hir, ModuleDecl module, bool proveOnly = false)
+        public RootProof(Context ctx, CodeRoot root, RootSites sites, BoundModule hir, bool proveOnly = false)
         {
             _ctx = ctx;
             _root = root;
             _sites = sites;
             _hir = hir;
+            _unbound = new UnboundHir(hir);
             _proveOnly = proveOnly;
             _rebound = hir.BindersUnder(root.Node, root.Scope);
-            _encoder = SmtEncoder.ForModuleVc(ctx, hir, roundingIn: module);
+            _encoder = SmtEncoder.ForModuleVc(ctx, hir);
         }
 
         public Outcome Prove(Owed landing, LandingSite site, string sourceFile)
@@ -559,9 +753,9 @@ internal static partial class LandingProofGenerator
             // A rebuilt record is read off the `with` that rebuilds it.
             if (landing.Rebuilt)
                 return ProveAt(landing, landing.Value, site.Site, site.Order, landing.Value, sourceFile);
-            var value = ValueOf(site.Site.Node, landing.Type, site.Known, _hir);
-            var leaves = ResultFlow.Leaves(value).ToList();
-            if (leaves.Count == 1 && ReferenceEquals(leaves[0], value))
+            var value = ValueOf(site.SiteNode, landing.Type, site.Known, _hir);
+            var leaves = ResultFlowLeaves(value).ToList();
+            if (leaves.Count == 1 && SameSyntax.Instance.Equals(leaves[0], value))
                 return ProveAt(landing, landing.Value, site.Site, site.Order, value, sourceFile);
 
             Outcome? proved = null;
@@ -569,7 +763,7 @@ internal static partial class LandingProofGenerator
             {
                 if (JudgedWithoutZ3(leaf, landing.Type, _hir))
                     continue;
-                var shown = _sites.Known(leaf);
+                var shown = _sites.KnownExpr(leaf);
                 var outcome = _sites.ByNode.TryGetValue(leaf, out var at)
                     ? ProveAt(landing, shown, at.Site, at.Order, leaf, sourceFile)
                     : CannotProve(landing, shown, sourceFile, _root.TargetFqn, Unreadable(shown, "it is not reached"),
@@ -582,15 +776,26 @@ internal static partial class LandingProofGenerator
                 Result(landing, sourceFile, _root.TargetFqn, VerificationState.Verified, null, null), null);
         }
 
-        internal static bool ContainsRounded(AstNode node)
+        internal static bool ContainsRounded(BoundNode root)
         {
-            if (node is RoundedExpr) return true;
-            foreach (var child in AstWalk.Children(node))
-                if (ContainsRounded(child)) return true;
+            var pending = new Stack<BoundNode>();
+            var scratch = new List<BoundNode>(8);
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                if (node is BoundExpr expr)
+                    node = HirBinder.Unwrap(expr);
+                if (node is BoundRounded) return true;
+                scratch.Clear();
+                HirWalk.AppendChildren(node, scratch);
+                for (var i = scratch.Count - 1; i >= 0; i--)
+                    pending.Push(scratch[i]);
+            }
             return false;
         }
 
-        private Outcome ProveAt(Owed landing, AstNode shown, BoundSite site, int order, AstNode value, string sourceFile)
+        private Outcome ProveAt(Owed landing, BoundExpr shown, BoundSite site, int order, BoundExpr value, string sourceFile)
         {
             var target = _root.TargetFqn;
             var definitionMark = _encoder.OverflowObligations.Count;
@@ -616,7 +821,7 @@ internal static partial class LandingProofGenerator
             foreach (var earlier in EarlierLandings(site, order))
                 facts.AddRange(earlier);
             BoolExpr? owedHolds;
-            List<(CheckClause Check, BoolExpr Holds)> owedChecks;
+            List<(BoundCheck Check, BoolExpr Holds)> owedChecks;
             try
             {
                 if (landing.Carried)
@@ -662,7 +867,7 @@ internal static partial class LandingProofGenerator
             var keptReads = _proveOnly
                 ? null
                 : landing.Type.IsRecord
-                    ? CheckBindings(landing.Type, value, _hir).ToDictionary(
+                    ? CheckBindings(landing.Type, value).ToDictionary(
                         binding => binding.Key, binding => FieldReadTerms([binding.Value], reading.Env), StringComparer.Ordinal)
                     : new Dictionary<string, List<(string Spelled, Expr Term)>>(StringComparer.Ordinal);
             Expr[] evaluationArray;
@@ -701,13 +906,13 @@ internal static partial class LandingProofGenerator
                     var failing = owedChecks.FirstOrDefault(c => model.Eval(c.Holds) == "false");
                     var check = failing.Check ?? landing.Checks[0];
                     var bindings = inputs!
-                        .Where(input => FreeIdentifiers.ReferencesName(shown, input.Name))
+                        .Where(input => ReferencesName(shown, input.Name))
                         .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
                         .Where(input => Z3Values.IsLiteral(input.Value))
                         .Select(input => $"{input.Name} = {input.Value}")
                         .ToList();
                     var read = new HashSet<string>(StringComparer.Ordinal);
-                    FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
+                    CollectEvaluatedHeads(check.Condition, read);
                     foreach (var field in landing.Type.Fields.Where(f => read.Contains(f.Name)))
                         if (keptReads!.TryGetValue(field.Name, out var reads))
                             foreach (var (spelled, readTerm) in reads)
@@ -731,14 +936,14 @@ internal static partial class LandingProofGenerator
         }
 
         private Outcome FailsOnEveryPath(
-            Owed landing, AstNode shown, SiteReading reading, Expr term, List<BoolExpr> facts, string sourceFile)
+            Owed landing, BoundExpr shown, SiteReading reading, Expr term, List<BoolExpr> facts, string sourceFile)
         {
             var target = _root.TargetFqn;
             var passes = new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
             if (reading.Unread.Count > 0)
                 return passes;
             var env = CheckEnv(landing.Type, term);
-            var checks = landing.Type.Checks.Select(check => (Check: check, Holds: _encoder.EncodeBool(check.Condition, env))).ToList();
+            var checks = _hir.Checks(landing.Type.Checks).Select(check => (Check: check, Holds: _encoder.EncodeBool(check.Condition, env))).ToList();
             facts.AddRange(StandingAxioms());
             using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
             foreach (var fact in facts)
@@ -761,6 +966,7 @@ internal static partial class LandingProofGenerator
 
         private IEnumerable<IEnumerable<BoolExpr>> EarlierLandings(BoundSite site, int order)
         {
+            var siteNode = _unbound.Expression(site.Node);
             foreach (var earlier in _sites.Landings)
             {
                 if (ReferenceEquals(earlier.Site.Node, site.Node)
@@ -768,13 +974,13 @@ internal static partial class LandingProofGenerator
                     || earlier.Site.UnrecordedCondition
                     || !IsPrefix(earlier.Site.Guards, site.Guards))
                     continue;
-                var inside = _sites.Within(earlier.Site.Node, site.Node);
-                if (!inside && (earlier.Order >= order || _sites.Within(site.Node, earlier.Site.Node)))
+                var inside = _sites.Within(earlier.SiteNode, siteNode);
+                if (!inside && (earlier.Order >= order || _sites.Within(siteNode, earlier.SiteNode)))
                     continue;
                 var facts = new List<BoolExpr>();
                 foreach (var (type, _) in earlier.Types)
                 {
-                    var value = ValueOf(earlier.Site.Node, type, earlier.Known, _hir);
+                    var value = ValueOf(earlier.SiteNode, type, earlier.Known, _hir);
                     var reading = Read(earlier.Site, value);
                     if (reading.Term is not { } term)
                         continue;
@@ -810,7 +1016,7 @@ internal static partial class LandingProofGenerator
             return true;
         }
 
-        private SiteReading Read(BoundSite site, AstNode value)
+        private SiteReading Read(BoundSite site, BoundExpr value)
         {
             if (_readings.TryGetValue(value, out var known))
                 return known;
@@ -818,19 +1024,20 @@ internal static partial class LandingProofGenerator
             _readings[value] = reading;
 
             var names = new HashSet<string>(StringComparer.Ordinal);
-            FreeIdentifiers.CollectEvaluatedHeads(value, names);
+            CollectEvaluatedHeads(value, names);
             foreach (var guard in site.Guards)
                 GuardNames(guard, names);
-            var lets = new List<(string Name, AstNode Initializer)>();
+            var lets = new List<(string Name, BoundExpr Initializer)>();
             var pending = new Queue<string>(names);
             while (pending.Count > 0)
             {
                 var name = pending.Dequeue();
                 if (!site.Lets.TryGetValue(name, out var initializer) || lets.Any(l => l.Name == name))
                     continue;
-                lets.Add((name, initializer));
+                var boundInitializer = _unbound.Expression(initializer);
+                lets.Add((name, boundInitializer));
                 var reads = new HashSet<string>(StringComparer.Ordinal);
-                FreeIdentifiers.CollectEvaluatedHeads(initializer, reads);
+                CollectEvaluatedHeads(boundInitializer, reads);
                 foreach (var read in reads)
                     if (names.Add(read))
                         pending.Enqueue(read);
@@ -885,9 +1092,10 @@ internal static partial class LandingProofGenerator
 
             if (site.UnrecordedCondition)
                 reading.Unread.Add("the condition that leads here");
+            var siteNode = _unbound.Expression(site.Node);
             foreach (var (lambda, call) in _sites.Lambdas)
             {
-                if (!_sites.Within(site.Node, lambda) || call is null || ListProvenance(call) is not { } opaque)
+                if (!_sites.Within(siteNode, lambda) || call is null || ListProvenance(call) is not { } opaque)
                     continue;
                 reading.Unread.Add($"what `{Describe(opaque)}` holds beyond its element type");
             }
@@ -895,11 +1103,12 @@ internal static partial class LandingProofGenerator
             {
                 if (guard.SubjectVar is not { } subject || guard.Negated)
                     continue;
-                var bound = PatternSyntax.BoundNames(guard.Node);
+                var boundPattern = _unbound.Pattern(guard.Node);
+                var bound = BoundPatternNames(boundPattern);
                 var read = new HashSet<string>(StringComparer.Ordinal);
-                FreeIdentifiers.CollectEvaluatedHeads(value, read);
+                CollectEvaluatedHeads(value, read);
                 if (bound.Any(name => read.Contains(name) && !site.BindingInitializers.ContainsKey(name)))
-                    reading.Unread.Add($"what `{Describe(guard.Node)}` binds from `{subject}`");
+                    reading.Unread.Add($"what `{Describe(boundPattern)}` binds from `{subject}`");
             }
             return reading;
         }
@@ -910,26 +1119,27 @@ internal static partial class LandingProofGenerator
                 _encoder.EnsureDefined(facts.Concat(earlier), start, end);
         }
 
-        private static void GuardNames(PathGuard guard, HashSet<string> into)
+        private void GuardNames(PathGuard guard, HashSet<string> into)
         {
             if (guard.RowPatterns is { } pairs)
             {
                 foreach (var (name, pattern) in pairs)
                 {
                     into.Add(name);
-                    FreeIdentifiers.CollectEvaluatedHeads(pattern, into);
+                    CollectEvaluatedHeads(_unbound.Pattern(pattern), into);
                 }
                 return;
             }
             if (guard.SubjectVar is { } subject)
             {
                 into.Add(subject);
-                if (ComparisonPatterns.IsLeadingOperatorPattern(guard.Node))
-                    FreeIdentifiers.CollectEvaluatedHeads(((BinaryExpr)guard.Node).Right, into);
-                FreeIdentifiers.CollectEvaluatedHeads(guard.CompanionGuard, into);
+                if (_unbound.Pattern(guard.Node) is BoundComparisonPattern { Subject.WrittenName: "_" } cmp)
+                    CollectEvaluatedHeads(cmp.Operand, into);
+                if (guard.CompanionGuard is { } companion)
+                    CollectEvaluatedHeads(_unbound.Expression(companion), into);
                 return;
             }
-            FreeIdentifiers.CollectEvaluatedHeads(guard.Node, into);
+            CollectEvaluatedHeads(_unbound.Expression(guard.Node), into);
         }
 
         private BoolExpr ReadGuard(PathGuard guard, Dictionary<string, Expr> env)
@@ -939,7 +1149,7 @@ internal static partial class LandingProofGenerator
             {
                 var all = new List<BoolExpr>();
                 foreach (var (name, pattern) in pairs)
-                    all.Add(Matches(Subject(name, env), pattern, env));
+                    all.Add(Matches(Subject(name, env), _unbound.Pattern(pattern), env));
                 holds = all.Count switch
                 {
                     0 => _ctx.MkTrue(),
@@ -949,13 +1159,13 @@ internal static partial class LandingProofGenerator
             }
             else if (guard.SubjectVar is { } subject)
             {
-                holds = Matches(Subject(subject, env), guard.Node, env);
+                holds = Matches(Subject(subject, env), _unbound.Pattern(guard.Node), env);
                 if (guard.CompanionGuard is { } companion)
                 {
                     _encoder.PushPathGuard(holds);
                     try
                     {
-                        holds = _ctx.MkAnd(holds, _encoder.EncodeBool(companion, env));
+                        holds = _ctx.MkAnd(holds, _encoder.EncodeBool(_unbound.Expression(companion), env));
                     }
                     finally
                     {
@@ -965,7 +1175,7 @@ internal static partial class LandingProofGenerator
             }
             else
             {
-                holds = _encoder.EncodeBool(guard.Node, env);
+                holds = _encoder.EncodeBool(_unbound.Expression(guard.Node), env);
             }
             return guard.Negated ? _ctx.MkNot(holds) : holds;
         }
@@ -975,14 +1185,13 @@ internal static partial class LandingProofGenerator
                 ? subject
                 : throw new EncoderUnknownException($"`{name}` has no type the gate reads");
 
-        private BoolExpr Matches(Expr subject, AstNode pattern, Dictionary<string, Expr> env)
+        private BoolExpr Matches(Expr subject, BoundPattern pattern, Dictionary<string, Expr> env)
         {
-            if (PatternSyntax.IsWildcard(pattern))
+            if (pattern is BoundWildcardPattern)
                 return _ctx.MkTrue();
-            if (ComparisonPatterns.IsLeadingOperatorPattern(pattern))
+            if (pattern is BoundComparisonPattern { Subject.WrittenName: "_" } comparison)
             {
-                var comparison = (BinaryExpr)pattern;
-                if (subject is not ArithExpr left || _encoder.Encode(comparison.Right, env) is not ArithExpr right)
+                if (subject is not ArithExpr left || _encoder.Encode(comparison.Operand, env) is not ArithExpr right)
                     throw new EncoderUnknownException($"the comparison `{Describe(pattern)}` compares no numbers");
                 (left, right) = SameSort(left, right);
                 return comparison.Operator switch
@@ -994,15 +1203,17 @@ internal static partial class LandingProofGenerator
                     _ => throw new EncoderUnknownException($"the comparison `{Describe(pattern)}`"),
                 };
             }
-            if (pattern is LiteralExpr { Kind: LiteralKind.String } text && subject.Sort is UninterpretedSort)
-                return _ctx.MkEq(subject, StringTerm(subject.Sort, text.RawValue));
+            if (pattern is BoundLiteralPattern { Value: var lv }
+                && HirBinder.Unwrap(lv) is BoundLiteral { Kind: LiteralKind.String } text
+                && subject.Sort is UninterpretedSort)
+                return _ctx.MkEq(subject, StringTerm(subject.Sort, text.Value));
             try
             {
                 return _encoder.SubjectMatches(pattern, subject);
             }
             catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
-                var spelled = _encoder.Encode(pattern, env);
+                var spelled = _encoder.Encode(_hir.ValueOf(pattern), env);
                 return Equal(subject, spelled);
             }
         }
@@ -1043,26 +1254,6 @@ internal static partial class LandingProofGenerator
         }
 
         private bool TryEncode(
-            AstNode node, Dictionary<string, Expr> env, string? expected, out Expr? term, out string? failure,
-            bool beforeCase = false)
-        {
-            var depth = _encoder.PathDepth;
-            try
-            {
-                term = _encoder.Encode(node, env, expected, beforeCase);
-                failure = null;
-                return true;
-            }
-            catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
-            {
-                _encoder.TrimPath(depth);
-                term = null;
-                failure = Unreadable(node, ex);
-                return false;
-            }
-        }
-
-        private bool TryEncode(
             BoundExpr node, Dictionary<string, Expr> env, string? expected, out Expr? term, out string? failure,
             bool beforeCase = false)
         {
@@ -1079,7 +1270,7 @@ internal static partial class LandingProofGenerator
                 term = null;
                 failure = node.Synthesized && node.WrittenPath is { } path
                     ? $"`{string.Join(".", path)}` ({ex.Message})"
-                    : Unreadable(node.Syntax, ex);
+                    : Unreadable(node, ex);
                 return false;
             }
         }
@@ -1089,98 +1280,70 @@ internal static partial class LandingProofGenerator
         {
             var found = new List<(string Spelled, Expr Term)>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var node in nodes)
-                Collect(node);
-            return found;
-
-            void Collect(BoundNode node)
+            var pending = new Stack<BoundNode>();
+            var scratch = new List<BoundNode>(8);
+            foreach (var root in nodes)
             {
-                if (node is BoundExpr expr)
-                    node = HirBinder.Unwrap(expr);
-                (string Head, string Field)? at = null;
-                if (node is BoundExpr boundExpr)
+                pending.Push(root);
+                while (pending.Count > 0)
                 {
-                    if (boundExpr.WrittenPath is { Count: 2 } dotted)
-                        at = (dotted[0], dotted[1]);
-                    else if (boundExpr.WrittenMemberAccess is (var receiver, var field)
-                        && HirBinder.Unwrap(receiver).WrittenName is { } head)
-                        at = (head, field);
-                }
-                if (at is { } read && read.Head != "self" && env.TryGetValue(read.Head, out var headTerm))
-                {
-                    if (seen.Add($"{read.Head}.{read.Field}"))
+                    var node = pending.Pop();
+                    if (node is BoundExpr expr)
+                        node = HirBinder.Unwrap(expr);
+                    (string Head, string Field)? at = null;
+                    if (node is BoundExpr boundExpr)
                     {
-                        var depth = _encoder.PathDepth;
-                        try
-                        {
-                            found.Add(($"{read.Head}.{read.Field}", _encoder.Project(headTerm, read.Field)));
-                        }
-                        catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
-                        {
-                            _encoder.TrimPath(depth);
-                        }
+                        if (boundExpr.WrittenPath is { Count: 2 } dotted)
+                            at = (dotted[0], dotted[1]);
+                        else if (boundExpr.WrittenMemberAccess is (var receiver, var field)
+                            && HirBinder.Unwrap(receiver).WrittenName is { } head)
+                            at = (head, field);
                     }
-                    return;
+                    if (at is { } read && read.Head != "self" && env.TryGetValue(read.Head, out var headTerm))
+                    {
+                        if (seen.Add($"{read.Head}.{read.Field}"))
+                        {
+                            var depth = _encoder.PathDepth;
+                            try
+                            {
+                                found.Add(($"{read.Head}.{read.Field}", _encoder.Project(headTerm, read.Field)));
+                            }
+                            catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
+                            {
+                                _encoder.TrimPath(depth);
+                            }
+                        }
+                        continue;
+                    }
+                    if (node.WrittenPath is not null)
+                        continue;
+                    scratch.Clear();
+                    HirWalk.AppendChildren(node, scratch);
+                    for (var i = scratch.Count - 1; i >= 0; i--)
+                        pending.Push(scratch[i]);
                 }
-                if (node.WrittenPath is not null)
-                    return;
-                foreach (var child in HirWalk.Children(node))
-                    Collect(child);
             }
+            return found;
         }
 
-        private List<(string Spelled, Expr Term)> FieldReadTerms(
-            IEnumerable<AstNode> nodes, Dictionary<string, Expr> env)
-        {
-            var found = new List<(string Spelled, Expr Term)>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var node in nodes)
-                Collect(node);
-            return found;
-
-            void Collect(AstNode node)
-            {
-                (string Head, string Field)? at = node switch
-                {
-                    QualifiedIdentifierExpr { Parts.Count: 2 } dotted => (dotted.Parts[0], dotted.Parts[1]),
-                    MemberAccessExpr { Object: IdentifierExpr receiver } member => (receiver.Name, member.MemberName),
-                    _ => null,
-                };
-                if (at is { } read && read.Head != "self" && env.TryGetValue(read.Head, out var head))
-                {
-                    if (seen.Add($"{read.Head}.{read.Field}"))
-                    {
-                        var depth = _encoder.PathDepth;
-                        try
-                        {
-                            found.Add(($"{read.Head}.{read.Field}", _encoder.Project(head, read.Field)));
-                        }
-                        catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
-                        {
-                            _encoder.TrimPath(depth);
-                        }
-                    }
-                    return;
-                }
-                foreach (var child in AstWalk.Children(node))
-                    Collect(child);
-            }
-        }
-
-        private static string GuardUnread(PathGuard guard, Exception ex) =>
+        private string GuardUnread(PathGuard guard, Exception ex) =>
             guard.RowPatterns is not null
                 ? $"the rows above this one ({ex.Message})"
                 : guard.SubjectVar is { } subject
-                    ? $"whether `{subject}` matches `{Describe(guard.Node)}` ({ex.Message})"
-                    : $"the condition `{Describe(guard.Node)}` that leads here ({ex.Message})";
+                    ? $"whether `{subject}` matches `{Describe(_unbound.Pattern(guard.Node))}` ({ex.Message})"
+                    : $"the condition `{Describe(_unbound.Expression(guard.Node))}` that leads here ({ex.Message})";
 
-        private AstNode? ListProvenance(CallExpr call)
+        private BoundExpr? ListProvenance(BoundCall call)
         {
-            var sources = new List<AstNode>();
-            if (call.Target is MemberAccessExpr member)
-                sources.Add(member.Object);
-            sources.AddRange(call.Arguments.Where(a => a is not LambdaExpr));
-            return sources.FirstOrDefault(source => !(source is IdentifierExpr id && IsInput(id.Name)));
+            var sources = new List<BoundExpr>();
+            if (call.Receiver is { } receiver)
+                sources.Add(receiver);
+            else if (HirBinder.Unwrap(call.Callee).WrittenMemberAccess is var (obj, _))
+                sources.Add(obj);
+            foreach (var arg in call.Arguments)
+                if (HirBinder.Unwrap(arg) is not BoundLambda)
+                    sources.Add(arg);
+            return sources.FirstOrDefault(source => !(HirBinder.Unwrap(source).WrittenName is { } name && IsInput(name)));
         }
 
         private bool IsInput(string name) =>
@@ -1206,8 +1369,9 @@ internal static partial class LandingProofGenerator
             var bound = BoundAt(site, name);
             if (site.BindingInitializers.TryGetValue(name, out var initializer))
             {
-                if (!_lets.TryGetValue(initializer, out var let))
-                    _lets[initializer] = let = Bind(name, type, bound);
+                var boundInitializer = _unbound.Expression(initializer);
+                if (!_lets.TryGetValue(boundInitializer, out var let))
+                    _lets[boundInitializer] = let = Bind(name, type, bound);
                 return let;
             }
             if (IsInput(name) && !site.Lets.ContainsKey(name))
@@ -1221,6 +1385,11 @@ internal static partial class LandingProofGenerator
 
         private static BoundType? BoundAt(BoundSite site, string name) =>
             site.BoundTypes.TryGetValue(name, out var bound) ? bound : null;
+
+        private string BaseTypeName(BoundTypeRef type) =>
+            type.Synthesized
+                ? (type.Type is { } bound ? BaseTypeName(ScopeType.Of(bound)) : BaseTypeName(type.Head))
+                : BaseTypeName(ScopeType.Of(type.Written));
 
         private string BaseTypeName(InputType type, BoundType? bound) =>
             bound is not null && _hir.Analysis.ResolveBaseType(bound)?.Base.Identity is { } identity
@@ -1283,7 +1452,7 @@ internal static partial class LandingProofGenerator
             _encoder.SeedIntWidth(input, SmtExprEncoder.WidthForBaseType(baseName));
             if (_encoder.RepresentableRange(input, baseName) is { } range)
                 facts.Add(range);
-            foreach (var check in bound is null ? [] : _hir.Analysis.AliasChecksOf(bound))
+            foreach (var check in bound is null ? [] : _hir.Checks(_hir.Analysis.AliasChecksOf(bound)))
             {
                 var depth = _encoder.PathDepth;
                 try
@@ -1300,7 +1469,7 @@ internal static partial class LandingProofGenerator
             }
             if ((bound is null ? null : _hir.Analysis.RecordOf(bound)) is { } record)
             {
-                foreach (var check in record.Checks)
+                foreach (var check in _hir.Checks(record.Checks))
                 {
                     var depth = _encoder.PathDepth;
                     try
@@ -1411,7 +1580,7 @@ internal static partial class LandingProofGenerator
         private BoolExpr AllChecks(CheckedType type, Expr term)
         {
             var env = CheckEnv(type, term);
-            var holds = type.Checks.Select(check => _encoder.EncodeBool(check.Condition, env)).ToArray();
+            var holds = _hir.Checks(type.Checks).Select(check => _encoder.EncodeBool(check.Condition, env)).ToArray();
             return holds.Length == 1 ? holds[0] : _ctx.MkAnd(holds);
         }
 
@@ -1428,16 +1597,17 @@ internal static partial class LandingProofGenerator
             return env;
         }
 
-        private (BoolExpr Holds, List<(CheckClause, BoolExpr)> Checks) OwedCondition(Owed landing, Expr term)
+        private (BoolExpr Holds, List<(BoundCheck, BoolExpr)> Checks) OwedCondition(Owed landing, Expr term)
         {
             var env = CheckEnv(landing.Type, term);
             var passed = new List<BoolExpr>();
             var owed = new List<BoolExpr>();
-            var checks = new List<(CheckClause, BoolExpr)>();
-            foreach (var check in landing.Type.Checks)
+            var checks = new List<(BoundCheck, BoolExpr)>();
+            var owedSet = new HashSet<BoundNode>(landing.Checks, SameSyntax.Instance);
+            foreach (var check in _hir.Checks(landing.Type.Checks))
             {
                 var holds = _encoder.EncodeBool(check.Condition, env);
-                if (landing.Checks.Contains(check))
+                if (owedSet.Contains(check))
                 {
                     owed.Add(passed.Count == 0 ? holds : _ctx.MkImplies(_ctx.MkAnd(passed.ToArray()), holds));
                     checks.Add((check, holds));
@@ -1449,40 +1619,46 @@ internal static partial class LandingProofGenerator
 
     }
 
-    internal static string Describe(AstNode node)
+    internal static string Describe(BoundNode node)
     {
+        if (node is BoundExpr expr)
+            node = HirBinder.Unwrap(expr);
         var spelled = node switch
         {
-            ExprStatement statement => Describe(statement.Expression),
-            MatchExpr match => $"match {Describe(match.Subject)} {{ "
+            BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner } => Describe(inner),
+            BoundMatch match => $"match {Describe(match.Subject)} {{ "
                 + string.Join("  ", match.Arms.Select(arm =>
                     $"{Describe(arm.Pattern)}{(arm.Guard is null ? "" : $" when {Describe(arm.Guard)}")} => {Describe(arm.Body)}"))
                 + " }",
-            IfExpr conditional =>
-                $"if ({Describe(conditional.Condition)}) {Describe(conditional.ThenBranch)} else {Describe(conditional.ElseBranch)}",
-            TableExpr table => $"table ({string.Join(", ", table.InputVars.Select(Describe))}) {{ … }}",
-            Block { Statements.Count: 0, TrailingExpr: { } trailing } => $"{{ {Describe(trailing)} }}",
-            Block => "{ … }",
-            _ => TrulicExpressionFormatter.Format(node),
+            BoundConditional conditional =>
+                $"if ({Describe(conditional.Condition)}) {Describe(conditional.Then)} else {Describe(conditional.Else)}",
+            BoundTable table => $"table ({string.Join(", ", table.Inputs.Select(Describe))}) {{ … }}",
+            BoundBlock { Form: BoundBlockForm.Block, Statements.Length: 0, Result: { } trailing } => $"{{ {Describe(trailing)} }}",
+            BoundBlock { Form: BoundBlockForm.Block } => "{ … }",
+            BoundBlock { Form: BoundBlockForm.Statement, Statements: [var only] } => Describe(only),
+            _ => AstShape.Format(node),
         };
         return Placeholder.Replace(spelled, "…");
     }
+
+    internal static string Describe(AstNode node) =>
+        Describe(new UnboundHir(null).Expression(node));
 
     private static readonly System.Text.RegularExpressions.Regex Placeholder = new(
         "<[A-Z][A-Za-z]*(Expr|Statement|Decl|Block|Arm|Pattern|Clause|Row|Node)>",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    private static string Unreadable(AstNode node, Exception ex) => Unreadable(node, ex.Message);
+    private static string Unreadable(BoundNode node, Exception ex) => Unreadable(node, ex.Message);
 
-    private static string Unreadable(AstNode node, string reason) => $"`{Describe(node)}` ({reason})";
+    private static string Unreadable(BoundNode node, string reason) => $"`{Describe(node)}` ({reason})";
 
     private static string Unreadable(string alias, Exception ex) =>
         $"the checks of {alias} ({ex.Message})";
 
     private static Outcome Counterexample(
-        Owed landing, AstNode shown, string sourceFile, string target, string value, IReadOnlyList<string> bindings, CheckClause check)
+        Owed landing, BoundExpr shown, string sourceFile, string target, string value, IReadOnlyList<string> bindings, BoundCheck check)
     {
-        var rejection = RejectionForms.Spelling(check, landing.Type.Name);
+        var rejection = RejectionForms.Spelling(check.Written, landing.Type.Name);
         var spelled = Describe(shown);
         var found = landing.Type.IsRecord && bindings.Count > 0
             ? $"Z3 found that for {string.Join(", ", bindings)} it fails"
@@ -1490,7 +1666,7 @@ internal static partial class LandingProofGenerator
             ? bindings.Count == 0
                 ? "Z3 found a value of it, which fails"
                 : $"Z3 found that for {string.Join(", ", bindings)} it has a value, which fails"
-            : shown is IdentifierExpr || bindings.Count == 0
+            : HirBinder.Unwrap(shown).WrittenName is not null || bindings.Count == 0
             ? $"Z3 found it can be {value}, which fails"
             : $"Z3 found that for {string.Join(", ", bindings)} it is {value}, which fails";
         var message =
@@ -1503,7 +1679,7 @@ internal static partial class LandingProofGenerator
     }
 
     private static Outcome CannotProve(
-        Owed landing, AstNode shown, string sourceFile, string target, string unread,
+        Owed landing, BoundExpr shown, string sourceFile, string target, string unread,
         VerificationState state, VerificationFailureReason reason)
     {
         var message =
@@ -1515,9 +1691,9 @@ internal static partial class LandingProofGenerator
     private static string RebuiltBy(Owed landing) =>
         landing.Rebuilt ? ", which the `with` rebuilds," : "";
 
-    private static Outcome SureFailure(Owed landing, AstNode shown, string sourceFile, string target, CheckClause check)
+    private static Outcome SureFailure(Owed landing, BoundExpr shown, string sourceFile, string target, BoundCheck check)
     {
-        var rejection = RejectionForms.Spelling(check, landing.Type.Name);
+        var rejection = RejectionForms.Spelling(check.Written, landing.Type.Name);
         var message =
             $"`{Describe(shown)}` is never a valid {landing.Type.Name}: it fails "
             + $"`{Describe(check.Condition)}`"
@@ -1579,7 +1755,7 @@ internal static partial class LandingProofGenerator
     {
         if (reason != SureFailureReason)
             return Remedies(landing);
-        var rejection = RejectionForms.Spelling(landing.Checks[0], landing.Type.Name);
+        var rejection = RejectionForms.Spelling(landing.Checks[0].Written, landing.Type.Name);
         return rejection is null
             ? "land a value the checks accept."
             : $"write `reject {rejection}` where the code means to reject, or land a value the checks accept.";
@@ -1592,11 +1768,11 @@ internal static partial class LandingProofGenerator
         var alias = landing.Type.Name;
         var value = Describe(landing.Value);
         var check = landing.Checks[0];
-        var rejection = RejectionForms.Spelling(check, alias);
+        var rejection = RejectionForms.Spelling(check.Written, alias);
         var remedies = new List<string>
         {
-            landing.Value is IdentifierExpr id
-                ? $"take `{id.Name}` as a `{alias}` parameter, so the caller lands it"
+            HirBinder.Unwrap(landing.Value).WrittenName is { } idName
+                ? $"take `{idName}` as a `{alias}` parameter, so the caller lands it"
                 : $"take the value as a `{alias}` parameter, so the caller lands it",
             $"guard the landing with `if ({Describe(check.Condition).Replace("value", value)}) {{ … }}`",
             rejection is null
@@ -1608,15 +1784,15 @@ internal static partial class LandingProofGenerator
         return "Remedies, in order: " + string.Join("; ", remedies.Select((r, i) => $"{i + 1}) {r}")) + ".";
     }
 
-    private static string RecordRemedies(Owed landing, CheckClause? failing = null)
+    private static string RecordRemedies(Owed landing, BoundCheck? failing = null)
     {
         var record = landing.Type.Name;
         var check = failing ?? landing.Checks[0];
-        var rejection = RejectionForms.Spelling(check, record);
+        var rejection = RejectionForms.Spelling(check.Written, record);
         var remedies = new List<string>();
         var bindings = CheckBindings(landing.Type, landing.Value);
         var spelled = RestatedGuards.Spelled(check.Condition, bindings, UnboundFields(landing.Type, bindings));
-        if (landing.Rebuilt && landing.Node is not WithExpr)
+        if (landing.Rebuilt && (landing.BoundNode is not BoundExpr be || HirBinder.Unwrap(be) is not BoundWith))
         {
             var condition = spelled ?? $"<a condition under which `{Describe(check.Condition)}` holds of the rebuilt {record}>";
             remedies.Add($"guard the arrow with `when {condition}`");

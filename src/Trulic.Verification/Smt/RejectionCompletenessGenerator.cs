@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -13,14 +14,13 @@ namespace Trulic.Verification.Smt;
 internal static class RejectionCompletenessGenerator
 {
     public static void Run(
-        ModuleDecl module, string sourceFile, BoundModule hir,
+        string sourceFile, BoundModule hir,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
         List<VerificationResult> results, List<Diagnostic> diagnostics,
         IReadOnlySet<string>? witnessedVariants = null) =>
-        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, hir), verifiedProofs, results, diagnostics, witnessedVariants);
+        ModuleVcSubject.RunAll(CollectSubjects(sourceFile, hir), verifiedProofs, results, diagnostics, witnessedVariants);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        ModuleDecl module,
         string sourceFile,
         BoundModule hir)
     {
@@ -29,10 +29,10 @@ internal static class RejectionCompletenessGenerator
         var conversions = new System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>>(
             () => ContractValidator.TemporalConversions(hir.Analysis));
 
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             // An extern's channel is its host's, which no body produces.
-            if (decl is not FunctionDecl { Rejects: not null } fn) continue;
+            if (decl is not BoundFunctionDecl { Rejects.Length: > 0 } fn) continue;
             var constructions = RejectionConstructions.For(fn, hir.Analysis.RejectionScope, hir);
             var family = new List<(ModuleVcSubject Subject, string Identity)>();
             foreach (var entry in constructions.Channels.Entries)
@@ -40,8 +40,8 @@ internal static class RejectionCompletenessGenerator
                 if (entry is { Member: null, Group: { IsError: true, IsAliasRejection: false } whole }
                     && DeclaredVariants(whole, hir) is { } variants)
                 {
-                    var at = whole.DeclaringModule == module.Name ? null : entry.Written.Location;
-                    CollectFunction(module, sourceFile, fn, whole, entry.Written.Name, variants, at, constructions, hir, conversions, family);
+                    var at = whole.DeclaringModule == hir.Name ? null : entry.Written.Location;
+                    CollectFunction(sourceFile, fn, whole, entry.Written.Name, variants, at, constructions, hir, conversions, family);
                 }
             }
 
@@ -62,12 +62,11 @@ internal static class RejectionCompletenessGenerator
     }
 
     private static void CollectFunction(
-        ModuleDecl module,
         string sourceFile,
-        FunctionDecl fn,
+        BoundFunctionDecl fn,
         VariantDomain error,
         string written,
-        IReadOnlyList<UnionVariant> variants,
+        ImmutableArray<BoundVariant> variants,
         SourceLocation? at,
         RejectionConstructions constructions,
         BoundModule hir,
@@ -76,44 +75,42 @@ internal static class RejectionCompletenessGenerator
     {
         var constructed = new HashSet<string>(System.StringComparer.Ordinal);
         var shapeEntityNames = new HashSet<string>(System.StringComparer.Ordinal);
-        var skippedRoots = new List<AstNode>();
-        foreach (var d in module.Declarations)
-            switch (d)
-            {
-                case ShapeDecl s: shapeEntityNames.Add(s.Name); break;
-                case EntityDecl e: shapeEntityNames.Add(e.Name); break;
-            }
+        var skippedRoots = new List<BoundNode>();
+        var scratch = new List<BoundNode>(16);
+        foreach (var d in hir.Declarations)
+            if (d is BoundRecordDecl record)
+                shapeEntityNames.Add(record.Name);
         foreach (var clause in fn.Checks)
         {
             if (TryAsBooleanLiteral(clause.Condition) == true)
             {
-                skippedRoots.Add(clause.RejectsExpr);
+                skippedRoots.Add(clause.Rejects);
                 continue;
             }
-            foreach (var kind in RejectionHeads.ValueKinds(clause.RejectsExpr, hir.Analysis))
+            foreach (var kind in RejectionHeads.ValueKinds(clause.Rejects.Syntax, hir.Analysis))
                 constructed.Add(kind.Identity);
-            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+            CollectConstructions(clause.Rejects, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
         }
         if (fn.Body is not null)
         {
-            foreach (var head in RejectionSites.FindRejectStatements(fn.Body).Select(r => r.Error))
-                foreach (var kind in RejectionHeads.ValueKinds(head, hir.Analysis))
+            foreach (var reject in HirWalk.DescendantsAndSelf(fn.Body).OfType<BoundReject>())
+                foreach (var kind in RejectionHeads.ValueKinds(reject.Error.Syntax, hir.Analysis))
                     constructed.Add(kind.Identity);
-            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
         }
 
-        var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, hir.Analysis);
+        var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn.Written, constructions.Channels, hir.Analysis);
         var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(() =>
         {
             var skippedCalls = RejectionSites.NewCallSiteSet();
-            skippedCalls.UnionWith(skippedRoots.SelectMany(root => RejectionSites.FindCallSites(root, hir.Analysis)).Select(site => site.Call));
-            return ContractValidator.HandedOnRejections(fn, hir.Analysis, conversions.Value, skippedCalls);
+            skippedCalls.UnionWith(skippedRoots.SelectMany(root => RejectionSites.FindCallSites(root.Syntax, hir.Analysis)).Select(site => site.Call));
+            return ContractValidator.HandedOnRejections(fn.Written, hir.Analysis, conversions.Value, skippedCalls);
         });
 
-        var target = $"{module.Name}.{fn.Name}";
+        var target = $"{hir.Name}.{fn.Name}";
         foreach (var variant in variants)
         {
-            var kind = new RejectionKind(error, variant);
+            var kind = new RejectionKind(error, variant.Written);
             var spelled = $"{written}.{variant.Name}";
             if (hostOnly.Any(entry => entry.SameAs(kind)))
                 continue;
@@ -128,14 +125,13 @@ internal static class RejectionCompletenessGenerator
                 Claim: ModuleVcClaim.RejectionCompleteness,
                 Tier: hasSite ? VcTier.Fast : VcTier.Instant,
                 Discharge: (s, ctx) => DischargeVariant(
-                    s, module, fn, kind, spelled, hir, hasSite, handedOn, ctx)), kind.Identity));
+                    s, fn, kind, spelled, hir, hasSite, handedOn, ctx)), kind.Identity));
         }
     }
 
     private static VerificationResult DischargeVariant(
         ModuleVcSubject subject,
-        ModuleDecl module,
-        FunctionDecl fn,
+        BoundFunctionDecl fn,
         RejectionKind kind,
         string spelled,
         BoundModule hir,
@@ -149,7 +145,7 @@ internal static class RejectionCompletenessGenerator
         WitnessModel? symbolicWitness = null;
         var producibility = (hasWitness || !hasSite)
             ? RejectionProducibility.Verdict.Dead
-            : RejectionProducibility.Check(module, fn, kind, hir, captureWitness: witness => symbolicWitness = witness);
+            : RejectionProducibility.Check(fn, kind, hir, captureWitness: witness => symbolicWitness = witness);
 
         var isHandedOn = !hasWitness && !hasSite && handedOn.Value.Any(entry => entry.SameAs(kind));
         var discharge = VerificationPolicyFunctions.RejectionVerdict(
@@ -195,95 +191,125 @@ internal static class RejectionCompletenessGenerator
         _ => (VcTier.Fast, VerificationFailureReason.RejectionProducibilityUnknown, null),
     };
 
-    private static IReadOnlyList<UnionVariant>? DeclaredVariants(VariantDomain error, BoundModule hir)
+    private static ImmutableArray<BoundVariant>? DeclaredVariants(VariantDomain error, BoundModule hir)
     {
         if (error.DeclaringModule is not { } name || hir.Analysis.ModuleNamed(name) is not { } declaring)
             return null;
-        foreach (var decl in declaring.Declarations)
-            if (decl is ErrorDecl declared && declared.Name == error.Name)
-                return declared.Variants;
-        return null;
+        return hir.Declaring(declaring).Declaration<BoundErrorDecl>(error.Name)?.Variants;
     }
 
     private static void CollectConstructions(
-        AstNode? node,
+        BoundNode? node,
         RejectionConstructions constructions,
         IReadOnlySet<string> shapeEntityNames,
         HashSet<string> constructed,
-        List<AstNode> skippedRoots,
-        BoundModule hir)
+        List<BoundNode> skippedRoots,
+        BoundModule hir,
+        List<BoundNode> scratch)
     {
         if (node is null)
             return;
+        if (node is BoundExpr expr)
+            node = HirBinder.Unwrap(expr);
 
-        if ((node is QualifiedIdentifierExpr { Parts.Count: >= 2 } or IdentifierExpr
-                || node is ConstructExpr construct
-                    && (construct.Type.Name.Contains('.') || !shapeEntityNames.Contains(construct.Type.Name)))
+        if ((node is BoundPath { Parts.Length: >= 2 } or BoundReference
+                || node is BoundRecord record
+                    && (record.Written.Head.Contains('.') || !shapeEntityNames.Contains(record.Written.Head)))
             && constructions.IdentityOf(node) is { } identity)
         {
             constructed.Add(identity);
         }
 
-        if (node is IfStatement statement)
+        if (node is BoundIf statement)
         {
-            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
             var constant = TryAsBooleanLiteral(statement.Condition);
             if (constant != false)
-                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+                CollectConstructions(statement.Then, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
             else
-                skippedRoots.Add(statement.ThenBlock);
-            if (statement.ElseBlock is { } elseBlock)
+                skippedRoots.Add(statement.Then);
+            if (statement.Else is { } elseBlock)
             {
                 if (constant != true)
-                    CollectConstructions(elseBlock, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+                    CollectConstructions(elseBlock, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
                 else
                     skippedRoots.Add(elseBlock);
             }
             return;
         }
 
-        if (node is Block block)
+        if (node is BoundBlock block)
         {
+            if (block.Form == BoundBlockForm.Statement && block.Statements is [var only])
+            {
+                CollectConstructions(only, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
+                return;
+            }
+            if (block.Form == BoundBlockForm.ExpressionStatement)
+            {
+                CollectConstructions(block.Result, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
+                return;
+            }
             var exited = false;
             foreach (var item in block.Statements)
             {
-                CollectConstructions(item, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+                CollectConstructions(item, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
                 if (exited)
                     skippedRoots.Add(item);
                 else
-                    exited = BodyFlow.FallOff(item, hir.Analysis, literalConditions: true) is null;
+                    exited = BodyFlow.FallOff(item, hir, literalConditions: true) is null;
             }
-            CollectConstructions(block.TrailingExpr, constructions, shapeEntityNames, constructed, skippedRoots, hir);
-            if (exited && block.TrailingExpr is { } trailing)
+            CollectConstructions(block.Result, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
+            if (exited && block.Result is { } trailing)
                 skippedRoots.Add(trailing);
             return;
         }
 
-        if (node is IfExpr expression)
+        if (node is BoundConditional expression)
         {
-            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
             var constant = TryAsBooleanLiteral(expression.Condition);
             if (constant != false)
-                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+                CollectConstructions(expression.Then, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
             if (constant != true)
-                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+                CollectConstructions(expression.Else, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
             return;
         }
 
-        IEnumerable<AstNode> children = node switch
+        if (node is BoundRounded rounded)
         {
-            MatchExpr => AstWalk.EvaluatedChildren(node),
-            RoundedExpr rounded => [rounded.Operand],
-            FieldAssignment field => [field.Value],
-            BindingPattern or IndexedFieldAssignment => [],
-            _ => AstWalk.Children(node),
-        };
-        foreach (var child in children)
-            CollectConstructions(child, constructions, shapeEntityNames, constructed, skippedRoots, hir);
+            CollectConstructions(rounded.Operand, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
+            return;
+        }
+
+        if (node is BoundFieldInit field)
+        {
+            CollectConstructions(field.Value, constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
+            return;
+        }
+
+        if (node is BoundPattern or BoundIndexedFieldUpdate or BoundTypeRef or BoundTag)
+            return;
+
+        var start = scratch.Count;
+        if (node is BoundMatch)
+            HirWalk.AppendEvaluatedChildren(node, scratch);
+        else
+            HirWalk.AppendChildren(node, scratch);
+        var count = scratch.Count - start;
+        try
+        {
+            for (var i = 0; i < count; i++)
+                CollectConstructions(scratch[start + i], constructions, shapeEntityNames, constructed, skippedRoots, hir, scratch);
+        }
+        finally
+        {
+            scratch.RemoveRange(start, count);
+        }
     }
 
-    private static bool? TryAsBooleanLiteral(AstNode? node) =>
-        node is LiteralExpr { Kind: LiteralKind.Boolean } literal
-            ? literal.RawValue is "true"
+    private static bool? TryAsBooleanLiteral(BoundExpr? node) =>
+        node is not null && HirBinder.Unwrap(node) is BoundLiteral { Kind: LiteralKind.Boolean } literal
+            ? literal.Value is "true"
             : null;
 }

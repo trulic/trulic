@@ -7,6 +7,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 
@@ -45,39 +46,42 @@ internal static class EquivalenceWitness
     {
         if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
             return null;
-        if (analysis.DeclarationOf(resolved.Base)?.Declaration is (ShapeDecl or EntityDecl) and var declaration)
+        if (analysis.DeclarationOf(resolved.Base) is { } found
+            && HirBinder.BindOver(found.Module, analysis.InModule(found.Module)).Node(found.Declaration) is BoundRecordDecl record)
         {
             if (witness.Kind != WitnessKind.Shape || witness.Fields is null) return null;
-            var (name, fields) = declaration switch
-            {
-                ShapeDecl shape => (shape.Name, shape.Fields),
-                EntityDecl entity => (entity.Name, entity.Fields),
-                _ => throw new InvalidOperationException(),
-            };
             var values = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var field in fields)
+            foreach (var field in record.Fields)
             {
                 if (!witness.Fields.TryGetValue(field.Name, out var read)) return null;
                 if (Value(read, analysis.MemberTypeOf(resolved.Base, field.Name), analysis) is not { } value) return null;
                 values[field.Name] = value;
             }
-            return new ConjectureSampler.RecordValue(name, values, ConjectureSampler.EqualityFieldsOf(declaration));
+            return new ConjectureSampler.RecordValue(record.Name, values, ConjectureSampler.EqualityFieldsOf(record));
         }
         return witness.Kind == WitnessKind.Primitive && resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
             ? Read(witness.PrimitiveValue, builtIn.Name)
             : null;
     }
 
-    public static string Describe(FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
+    internal static string Describe(BoundFunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
         string.Join(", ", NamedValues(function, analysis, arguments).Select(value => $"{value.Name} = {value.Display}"));
 
     internal static IReadOnlyList<EquivalenceNamedValue> NamedValues(
+        BoundFunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
+        NamedValues(function.Parameters.Select(parameter => parameter.Name), arguments);
+
+    internal static IReadOnlyList<EquivalenceNamedValue> NamedValues(
         FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
-        function.Params.Select(parameter =>
+        NamedValues(function.Params.Select(parameter => parameter.Name), arguments);
+
+    private static EquivalenceNamedValue[] NamedValues(
+        IEnumerable<string> parameterNames, IReadOnlyDictionary<string, object> arguments) =>
+        parameterNames.Select(name =>
         {
-            if (!arguments.TryGetValue(parameter.Name, out var value))
-                return new EquivalenceNamedValue(parameter.Name, "<missing value>");
-            return new EquivalenceNamedValue(parameter.Name, Display(value));
+            if (!arguments.TryGetValue(name, out var value))
+                return new EquivalenceNamedValue(name, "<missing value>");
+            return new EquivalenceNamedValue(name, Display(value));
         }).ToArray();
 
     internal static string Observed(
@@ -161,7 +165,10 @@ internal static class EquivalenceWitness
     internal static string? Literal(object value, TypeRef type, ModuleAnalysis analysis) =>
         Literal(value, analysis.BindType(type), analysis);
 
-    private static string? Literal(object value, BoundType? type, ModuleAnalysis analysis)
+    internal static string? Literal(object value, BoundTypeRef type, ModuleAnalysis analysis) =>
+        Literal(value, type.Type ?? analysis.BindType(type.Written), analysis);
+
+    internal static string? Literal(object value, BoundType? type, ModuleAnalysis analysis)
     {
         if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
             return null;

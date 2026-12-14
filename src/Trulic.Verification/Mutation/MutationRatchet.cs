@@ -8,6 +8,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
@@ -53,18 +54,17 @@ internal static class MutationRatchet
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private static Dictionary<(int Line, int Column), int> Places(CheckOwner declaration)
+    private static Dictionary<(int Line, int Column), int> Places(BoundCheckOwner declaration)
     {
         var places = new Dictionary<(int, int), int>();
         if (declaration.Body is null) return places;
-        Visit(declaration.Body);
-        return places;
-
-        void Visit(AstNode node)
+        foreach (var node in HirWalk.DescendantsAndSelf(declaration.Body))
         {
+            if (node.Synthesized || node is BoundConversion or BoundLanding or BoundPresentRead)
+                continue;
             places.TryAdd((node.Location.Line, node.Location.Column), places.Count);
-            foreach (var child in AstWalk.Children(node)) Visit(child);
         }
+        return places;
     }
 
     public static IReadOnlyDictionary<string, Entry> Current(
@@ -75,7 +75,7 @@ internal static class MutationRatchet
         var logic = LogicHasher.ComputeTargetHashes(modules);
         var rows = LogicHasher.ComputeRowHashes(modules);
         var current = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        var declarations = modules.SelectMany(CheckOwners.Of)
+        var declarations = HirBinder.Bind(modules).SelectMany(BoundCheckOwner.Of)
             .ToLookup(owner => CheckOwners.DeclarationTarget(owner.Target), StringComparer.Ordinal);
         foreach (var (target, hash) in logic)
         {
@@ -92,7 +92,7 @@ internal static class MutationRatchet
         return current;
     }
 
-    private static ulong WithUntaken(ulong rowsHash, IReadOnlySet<Coverage.OutcomeKey> untaken, CheckOwner? declaration)
+    private static ulong WithUntaken(ulong rowsHash, IReadOnlySet<Coverage.OutcomeKey> untaken, BoundCheckOwner? declaration)
     {
         var places = declaration is null ? new Dictionary<(int, int), int>() : Places(declaration);
         var start = declaration?.Location.Line ?? 0;

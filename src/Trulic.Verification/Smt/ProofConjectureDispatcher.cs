@@ -14,16 +14,15 @@ namespace Trulic.Verification.Smt;
 
 public static class ProofConjectureDispatcher
 {
-    private static bool HasForallBlocks(ModuleDecl module)
+    private static bool HasForallBlocks(BoundModule module)
     {
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
-                case FunctionDecl { ForallBlocks.Count: > 0 }:
-                case UnionDecl { Transitions.ForallBlocks.Count: > 0 }:
-                case ShapeDecl { Transitions.ForallBlocks.Count: > 0 }:
-                case EntityDecl { Transitions.ForallBlocks.Count: > 0 }:
+                case BoundFunctionDecl { Forall.Length: > 0 }:
+                case BoundUnionDecl { Transitions.Forall.Length: > 0 }:
+                case BoundRecordDecl { Transitions.Forall.Length: > 0 }:
                     return true;
             }
         }
@@ -85,6 +84,19 @@ public static class ProofConjectureDispatcher
             modules, modulePaths, cache, targetHashes, limitToModules,
             collectProofEvidence, verifiedProofQuerySink, maxParallelSmt, skipTargets, cancellationToken);
 
+    internal static Output RunForTarget(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        string moduleName,
+        string targetName,
+        IReadOnlyDictionary<string, ulong>? targetHashes = null,
+        CancellationToken cancellationToken = default)
+        => RunCore(
+            modules, modulePaths, cache: null, targetHashes,
+            limitToModules: new HashSet<string>(StringComparer.Ordinal) { moduleName },
+            collectProofEvidence: false, verifiedProofQuerySink: null, maxParallelSmt: 1,
+            skipTargets: null, cancellationToken, limitToTarget: $"{moduleName}.{targetName}");
+
     private static Output RunCore(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
@@ -95,13 +107,15 @@ public static class ProofConjectureDispatcher
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         int maxParallelSmt,
         IReadOnlySet<string>? skipTargets,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? limitToTarget = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
+        var boundModules = HirBinder.Bind(modules);
         var anyForall = false;
-        for (int i = 0; i < modules.Count; i++)
+        for (int i = 0; i < boundModules.Count; i++)
         {
-            if ((limitToModules is null || limitToModules.Contains(modules[i].Name)) && HasForallBlocks(modules[i]))
+            if ((limitToModules is null || limitToModules.Contains(modules[i].Name)) && HasForallBlocks(boundModules[i]))
             {
                 anyForall = true;
                 break;
@@ -125,15 +139,15 @@ public static class ProofConjectureDispatcher
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
 
         var evidenceLocationFingerprint = collectProofEvidence
-            ? EvidenceLocationFingerprint.Compute(modules)
+            ? EvidenceLocationFingerprint.Compute(boundModules)
             : (ulong?)null;
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
         ulong ClaimKey(string moduleName, BoundDecl declaration, string owner, BoundForall block) =>
             declaration is BoundFunctionDecl function
-                ? ProofClaimKeys.For(moduleName, function.Written, (ForallBlock)block.Syntax, targetHashes)
-                : ProofClaimKeys.For(moduleName, owner, (ForallBlock)block.Syntax, targetHashes);
+                ? ProofClaimKeys.For(moduleName, function, block, targetHashes)
+                : ProofClaimKeys.For(moduleName, owner, block, targetHashes);
 
         var work = new List<ClaimWork>();
         var moduleKeys = new List<(string Name, HashSet<ulong> Keys)>();
@@ -143,13 +157,12 @@ public static class ProofConjectureDispatcher
             cancellationToken.ThrowIfCancellationRequested();
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
-            if (!HasForallBlocks(modules[i]))
+            if (!HasForallBlocks(boundModules[i]))
             {
                 moduleKeys.Add((modules[i].Name, new HashSet<ulong>(0)));
                 continue;
             }
             var hir = ProofClaimKeys.Bind(modules, i);
-            var module = hir.Syntax;
             var sourceFile = modulePaths[i];
 
             var moduleClaimKeys = new HashSet<ulong>();
@@ -178,10 +191,12 @@ public static class ProofConjectureDispatcher
                 foreach (var (owner, source, claimFn, claimBlock, refusal) in claims)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    var targetFunction = $"{hir.Name}.{owner}";
+                    if (limitToTarget is not null && !string.Equals(targetFunction, limitToTarget, StringComparison.Ordinal))
+                        continue;
                     var entryName = VerifyEntryNaming.ClaimEntryName(
                         RuntimeClaimKind.Forall, owner, source.Name);
-                    var targetFunction = $"{module.Name}.{owner}";
-                    var claimKey = ClaimKey(module.Name, decl, owner, source);
+                    var claimKey = ClaimKey(hir.Name, decl, owner, source);
                     moduleClaimKeys.Add(claimKey);
                     if (skipTargets?.Contains(targetFunction) == true)
                     {
@@ -194,7 +209,7 @@ public static class ProofConjectureDispatcher
                     CachedClaim? hit = null;
                     if (verifiedProofQuerySink is null
                         && cache is not null
-                        && cache.TryGetClaim(module.Name, claimKey, out var cached)
+                        && cache.TryGetClaim(hir.Name, claimKey, out var cached)
                         && (!collectProofEvidence
                             || cached.SampledCases is not null
                             || (cached.ProofEvidence is not null
@@ -203,13 +218,13 @@ public static class ProofConjectureDispatcher
                         hit = cached;
                     }
 
-                    var capturedModule = module;
+                    var capturedModuleName = hir.Name;
                     var capturedFn = claimFn;
                     var capturedBlock = claimBlock;
                     var capturedSource = source;
                     var seed = targetHashes is not null
                         ? claimKey
-                        : SeedFor(module.Name, owner, source.Name);
+                        : SeedFor(hir.Name, owner, source.Name);
                     Func<ClaimSlot> discharge = capturedFn is null || capturedBlock is null
                         ? () => new ClaimSlot(
                             new VerificationResult(
@@ -230,7 +245,7 @@ public static class ProofConjectureDispatcher
                     work.Add(new ClaimWork(
                         capturedFn,
                         hir,
-                        capturedModule.Name,
+                        capturedModuleName,
                         claimKey,
                         capturedSource.Name,
                         owner,
@@ -244,7 +259,7 @@ public static class ProofConjectureDispatcher
                 }
             }
 
-            moduleKeys.Add((module.Name, moduleClaimKeys));
+            moduleKeys.Add((hir.Name, moduleClaimKeys));
         }
 
         var slots = new ClaimSlot[work.Count];

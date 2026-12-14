@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.ExceptionServices;
@@ -10,6 +11,7 @@ using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Smt;
 using Policy = Trulic.Verification.MutationPolicy;
@@ -745,90 +747,153 @@ internal sealed class MutationRunner : IMutationRunner
     {
         if (baseMod.IsExtern || varMod.IsExtern
             || !string.Equals(baseMod.Name, varMod.Name, StringComparison.Ordinal)
-            || baseMod.Imports.Count != varMod.Imports.Count
-            || baseMod.ImplPaths.Count != varMod.ImplPaths.Count
-            || baseMod.Declarations.Count != varMod.Declarations.Count)
+            || baseMod.ImplPaths.Count != varMod.ImplPaths.Count)
             return false;
-        for (var i = 0; i < baseMod.Imports.Count; i++)
-            if (!Equals(baseMod.Imports[i], varMod.Imports[i])) return false;
         for (var i = 0; i < baseMod.ImplPaths.Count; i++)
             if (!string.Equals(baseMod.ImplPaths[i], varMod.ImplPaths[i], StringComparison.Ordinal)) return false;
 
-        var changed = -1;
-        for (var d = 0; d < baseMod.Declarations.Count; d++)
+        var baseHir = HirBinder.Bind(baseMod, [baseMod]);
+        var varHir = HirBinder.Bind(varMod, [varMod]);
+        if (baseHir.Imports.Length != varHir.Imports.Length
+            || baseHir.Declarations.Length != varHir.Declarations.Length)
+            return false;
+        for (var i = 0; i < baseHir.Imports.Length; i++)
         {
-            if (ReferenceEquals(baseMod.Declarations[d], varMod.Declarations[d])) continue;
-            if (changed >= 0) return false;
-            changed = d;
+            var bi = baseHir.Imports[i];
+            var vi = varHir.Imports[i];
+            if (!string.Equals(bi.Module, vi.Module, StringComparison.Ordinal)
+                || !string.Equals(bi.Alias, vi.Alias, StringComparison.Ordinal)
+                || !bi.Types.SequenceEqual(vi.Types, StringComparer.Ordinal))
+                return false;
         }
-        if (changed < 0) return true;
 
-        return (baseMod.Declarations[changed], varMod.Declarations[changed]) switch
+        for (var d = 0; d < baseHir.Declarations.Length; d++)
         {
-            (FunctionDecl a, FunctionDecl b) =>
-                string.Equals(a.Name, b.Name, StringComparison.Ordinal)
-                && a.Kind == b.Kind
-                && a.Visibility == b.Visibility
-                && Equals(a.ReturnType, b.ReturnType)
-                && Equals(a.Rejects, b.Rejects)
-                && a.MoreRejects.SequenceEqual(b.MoreRejects)
-                && a.Params.SequenceEqual(b.Params)
-                && a.Capabilities.SequenceEqual(b.Capabilities, StringComparer.Ordinal)
-                && a.ReturnTags.SequenceEqual(b.ReturnTags)
-                && a.Fulfills.SequenceEqual(b.Fulfills, StringComparer.Ordinal)
-                && string.Equals(a.Because, b.Because, StringComparison.Ordinal)
-                && ContainsEmitNode(a) == ContainsEmitNode(b),
-            (TypeAliasDecl a, TypeAliasDecl b) =>
-                string.Equals(a.Name, b.Name, StringComparison.Ordinal)
-                && a.Visibility == b.Visibility
-                && Equals(a.BaseType, b.BaseType)
-                && SameCheckRejections(a.Checks, b.Checks),
-            (ShapeDecl a, ShapeDecl b) =>
-                string.Equals(a.Name, b.Name, StringComparison.Ordinal)
-                && a.Visibility == b.Visibility
-                && a.Fields.SequenceEqual(b.Fields)
-                && a.TypeParams.SequenceEqual(b.TypeParams, StringComparer.Ordinal)
-                && a.TraitImpls.SequenceEqual(b.TraitImpls)
-                && a.Tags.SequenceEqual(b.Tags)
-                && SameCheckRejections(a.Checks, b.Checks)
-                && SameTransitionInterface(a.Transitions, b.Transitions),
-            (EntityDecl a, EntityDecl b) =>
-                string.Equals(a.Name, b.Name, StringComparison.Ordinal)
-                && a.Visibility == b.Visibility
-                && a.Fields.SequenceEqual(b.Fields)
-                && a.TypeParams.SequenceEqual(b.TypeParams, StringComparer.Ordinal)
-                && a.TraitImpls.SequenceEqual(b.TraitImpls)
-                && a.Tags.SequenceEqual(b.Tags)
-                && SameCheckRejections(a.Checks, b.Checks)
-                && SameTransitionInterface(a.Transitions, b.Transitions),
-            (UnionDecl a, UnionDecl b) =>
-                string.Equals(a.Name, b.Name, StringComparison.Ordinal)
-                && a.Visibility == b.Visibility
-                && a.Variants.SequenceEqual(b.Variants)
-                && a.TypeParams.SequenceEqual(b.TypeParams, StringComparer.Ordinal)
-                && a.TypeCases.SequenceEqual(b.TypeCases)
-                && SameTransitionInterface(a.Transitions, b.Transitions),
-            _ => false,
-        };
-    }
-
-    private static bool ContainsEmitNode(AstNode node)
-    {
-        if (node is EmitStatement) return true;
-        foreach (var child in AstWalk.Children(node))
-            if (ContainsEmitNode(child)) return true;
-        return false;
-    }
-
-    private static bool SameCheckRejections(IReadOnlyList<CheckClause> a, IReadOnlyList<CheckClause> b)
-    {
-        if (a.Count != b.Count) return false;
-        for (var i = 0; i < a.Count; i++)
-            if (!Equals(a[i].RejectsExpr, b[i].RejectsExpr)) return false;
+            if (ReferenceEquals(baseHir.Declarations[d].Syntax, varHir.Declarations[d].Syntax)) continue;
+            if (!SameDeclarationInterface(baseHir.Declarations[d], varHir.Declarations[d])) return false;
+        }
         return true;
     }
 
-    private static bool SameTransitionInterface(TransitionsBlock? a, TransitionsBlock? b)
+    private static bool SameDeclarationInterface(BoundDecl left, BoundDecl right) => (left, right) switch
+    {
+        (BoundFunctionDecl a, BoundFunctionDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Kind == b.Kind
+            && a.Visibility == b.Visibility
+            && SameTypeRef(a.ReturnType, b.ReturnType)
+            && SameTypeRefs(a.Rejects, b.Rejects)
+            && SameParameters(a.Parameters, b.Parameters)
+            && a.Capabilities.SequenceEqual(b.Capabilities, StringComparer.Ordinal)
+            && SameTags(a.ReturnTags, b.ReturnTags)
+            && a.Fulfills.SequenceEqual(b.Fulfills, StringComparer.Ordinal)
+            && string.Equals(a.Because, b.Because, StringComparison.Ordinal)
+            && ContainsEmitNode(a) == ContainsEmitNode(b),
+        (BoundTypeAliasDecl a, BoundTypeAliasDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Visibility == b.Visibility
+            && SameTypeRef(a.Base, b.Base)
+            && SameCheckRejections(a.Checks, b.Checks),
+        (BoundShapeDecl a, BoundShapeDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Visibility == b.Visibility
+            && SameFields(a.Fields, b.Fields)
+            && a.TypeParameters.SequenceEqual(b.TypeParameters, StringComparer.Ordinal)
+            && SameTypeRefs(a.Traits, b.Traits)
+            && SameTags(a.Tags, b.Tags)
+            && SameCheckRejections(a.Checks, b.Checks)
+            && SameTransitionInterface(a.Transitions, b.Transitions),
+        (BoundEntityDecl a, BoundEntityDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Visibility == b.Visibility
+            && SameFields(a.Fields, b.Fields)
+            && a.TypeParameters.SequenceEqual(b.TypeParameters, StringComparer.Ordinal)
+            && a.Identity.SequenceEqual(b.Identity, StringComparer.Ordinal)
+            && SameTypeRefs(a.Traits, b.Traits)
+            && SameTags(a.Tags, b.Tags)
+            && SameCheckRejections(a.Checks, b.Checks)
+            && SameTransitionInterface(a.Transitions, b.Transitions),
+        (BoundUnionDecl a, BoundUnionDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Visibility == b.Visibility
+            && SameVariants(a.Variants, b.Variants)
+            && a.TypeParameters.SequenceEqual(b.TypeParameters, StringComparer.Ordinal)
+            && SameTypeRefs(a.TypeCases, b.TypeCases)
+            && SameTransitionInterface(a.Transitions, b.Transitions),
+        (BoundErrorDecl a, BoundErrorDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Visibility == b.Visibility
+            && SameVariants(a.Variants, b.Variants),
+        (BoundEnumDecl a, BoundEnumDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Visibility == b.Visibility
+            && a.Members.Length == b.Members.Length
+            && a.Members.Zip(b.Members, (x, y) =>
+                string.Equals(x.Name, y.Name, StringComparison.Ordinal)
+                && x.Value == y.Value
+                && string.Equals(x.Alias, y.Alias, StringComparison.Ordinal)).All(same => same),
+        (BoundTraitDecl a, BoundTraitDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Visibility == b.Visibility
+            && SameFields(a.Fields, b.Fields),
+        (BoundTagDecl a, BoundTagDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && a.Propagates == b.Propagates
+            && a.Blocks.SequenceEqual(b.Blocks, StringComparer.Ordinal)
+            && SameFields(a.Fields, b.Fields),
+        (BoundProjectionDecl a, BoundProjectionDecl b) =>
+            string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && SameTypeRef(a.EventUnion, b.EventUnion)
+            && ((a.Rejects is null && b.Rejects is null)
+                || (a.Rejects is not null && b.Rejects is not null && SameTypeRef(a.Rejects, b.Rejects))),
+        _ => false,
+    };
+
+    private static bool SameTypeRef(BoundTypeRef a, BoundTypeRef b) =>
+        string.Equals(a.Spelling, b.Spelling, StringComparison.Ordinal);
+
+    private static bool SameTypeRefs(ImmutableArray<BoundTypeRef> a, ImmutableArray<BoundTypeRef> b) =>
+        a.Length == b.Length && a.Zip(b, SameTypeRef).All(same => same);
+
+    private static bool SameExpr(BoundExpr? a, BoundExpr? b) =>
+        AstShape.BoundDifference(a, b) is null;
+
+    private static bool SameTags(ImmutableArray<BoundTag> a, ImmutableArray<BoundTag> b) =>
+        a.Length == b.Length && a.Zip(b, (x, y) =>
+            string.Equals(x.Name, y.Name, StringComparison.Ordinal)
+            && x.Arguments.Length == y.Arguments.Length
+            && x.Arguments.Zip(y.Arguments, SameExpr).All(same => same)).All(same => same);
+
+    private static bool SameParameters(ImmutableArray<BoundParameter> a, ImmutableArray<BoundParameter> b) =>
+        a.Length == b.Length && a.Zip(b, (x, y) =>
+            string.Equals(x.Name, y.Name, StringComparison.Ordinal)
+            && SameTypeRef(x.Type, y.Type)
+            && SameTags(x.Tags, y.Tags)).All(same => same);
+
+    private static bool SameFields(ImmutableArray<BoundField> a, ImmutableArray<BoundField> b) =>
+        a.Length == b.Length && a.Zip(b, (x, y) =>
+            string.Equals(x.Name, y.Name, StringComparison.Ordinal)
+            && SameTypeRef(x.Type, y.Type)
+            && SameTags(x.Tags, y.Tags)
+            && SameExpr(x.Default, y.Default)).All(same => same);
+
+    private static bool SameVariants(ImmutableArray<BoundVariant> a, ImmutableArray<BoundVariant> b) =>
+        a.Length == b.Length && a.Zip(b, (x, y) =>
+            string.Equals(x.Name, y.Name, StringComparison.Ordinal)
+            && SameFields(x.Fields, y.Fields)).All(same => same);
+
+    private static bool ContainsEmitNode(BoundNode node) =>
+        HirWalk.DescendantsAndSelf(node).OfType<BoundEmit>().Any();
+
+    private static bool SameCheckRejections(ImmutableArray<BoundCheck> a, ImmutableArray<BoundCheck> b)
+    {
+        if (a.Length != b.Length) return false;
+        for (var i = 0; i < a.Length; i++)
+            if (!SameExpr(a[i].Rejects, b[i].Rejects)) return false;
+        return true;
+    }
+
+    private static bool SameTransitionInterface(BoundTransitions? a, BoundTransitions? b)
     {
         if (ReferenceEquals(a, b)) return true;
         if (a is null || b is null) return false;
@@ -836,38 +901,37 @@ internal sealed class MutationRunner : IMutationRunner
             || !a.Capabilities.SequenceEqual(b.Capabilities, StringComparer.Ordinal)
             || !string.Equals(a.InitState, b.InitState, StringComparison.Ordinal)
             || a.WholeRecord != b.WholeRecord
-            || !string.Equals(a.LentErrorUnion, b.LentErrorUnion, StringComparison.Ordinal)
-            || !string.Equals(a.LentErrorModule, b.LentErrorModule, StringComparison.Ordinal)
-            || a.Handles.Count != b.Handles.Count
+            || a.Decorated != b.Decorated
+            || a.Decorating != b.Decorating
+            || a.Handles.Length != b.Handles.Length
             || !SameTransitionEntries(a.Entries, b.Entries))
             return false;
-        for (var i = 0; i < a.Handles.Count; i++)
+        for (var i = 0; i < a.Handles.Length; i++)
         {
-            if (!Equals(a.Handles[i].Union, b.Handles[i].Union)
+            if (!SameTypeRef(a.Handles[i].Union, b.Handles[i].Union)
                 || !SameTransitionEntries(a.Handles[i].Facts, b.Handles[i].Facts))
                 return false;
         }
         return true;
     }
 
-    private static bool SameTransitionEntries(IReadOnlyList<TransitionEntry> a, IReadOnlyList<TransitionEntry> b)
+    private static bool SameTransitionEntries(ImmutableArray<BoundTransitionEntry> a, ImmutableArray<BoundTransitionEntry> b)
     {
-        if (a.Count != b.Count) return false;
-        for (var i = 0; i < a.Count; i++)
+        if (a.Length != b.Length) return false;
+        for (var i = 0; i < a.Length; i++)
         {
             var ea = a[i];
             var eb = b[i];
             if (!string.Equals(ea.Name, eb.Name, StringComparison.Ordinal)
-                || !ea.Params.SequenceEqual(eb.Params)
-                || ea.EmptyParens != eb.EmptyParens
+                || !SameParameters(ea.Parameters, eb.Parameters)
                 || ea.IsCreation != eb.IsCreation
-                || !Equals(ea.OtherwiseRejects, eb.OtherwiseRejects)
-                || ea.Arrows.Count != eb.Arrows.Count)
+                || !SameExpr(ea.OtherwiseRejects, eb.OtherwiseRejects)
+                || ea.Arrows.Length != eb.Arrows.Length)
                 return false;
             if ((ea.Clauses is null) != (eb.Clauses is null)) return false;
             if (ea.Clauses is not null && !SameCheckRejections(ea.Clauses.Checks, eb.Clauses!.Checks))
                 return false;
-            for (var j = 0; j < ea.Arrows.Count; j++)
+            for (var j = 0; j < ea.Arrows.Length; j++)
             {
                 var aa = ea.Arrows[j];
                 var ab = eb.Arrows[j];
@@ -1352,54 +1416,17 @@ internal sealed class MutationRunner : IMutationRunner
         IReadOnlyList<ModuleDecl> substituted,
         int moduleIndex,
         string targetName,
-        CancellationToken cancellationToken)
-    {
-        var scoped = new List<ModuleDecl>(substituted.Count);
-        for (var i = 0; i < substituted.Count; i++)
-        {
-            scoped.Add(i == moduleIndex
-                ? ScopeForallClaimsToTarget(substituted[i], targetName)
-                : substituted[i]);
-        }
-
-        return ProofConjectureDispatcher.Run(
-            scoped, baseline.ModulePaths, cache: null, targetHashes: baseline.TargetHashes,
-            limitToModules: new HashSet<string>(StringComparer.Ordinal)
-            {
-                substituted[moduleIndex].Name,
-            },
+        CancellationToken cancellationToken) =>
+        ProofConjectureDispatcher.RunForTarget(
+            substituted, baseline.ModulePaths,
+            substituted[moduleIndex].Name, targetName,
+            targetHashes: baseline.TargetHashes,
             cancellationToken: cancellationToken);
-    }
 
     private static VerificationState RerunVerdict(VerificationResult baseline, VerificationResult rerun) =>
         VerificationStatePolicy.IsProven(baseline) && rerun.SampledCases is not null
             ? VerificationState.Refused
             : rerun.State;
-
-    private static ModuleDecl ScopeForallClaimsToTarget(ModuleDecl module, string targetName)
-    {
-        var declarations = new List<AstNode>(module.Declarations.Count);
-        foreach (var decl in module.Declarations)
-        {
-            declarations.Add(decl switch
-            {
-                FunctionDecl fn => fn with { ForallBlocks = Keep(fn.Name, fn.ForallBlocks) },
-                UnionDecl { Transitions: { } block } union => union with { Transitions = Scope(union.Name, block) },
-                ShapeDecl { Transitions: { } block } shape => shape with { Transitions = Scope(shape.Name, block) },
-                EntityDecl { Transitions: { } block } entity => entity with { Transitions = Scope(entity.Name, block) },
-                _ => decl,
-            });
-        }
-        return module with { Declarations = declarations };
-
-        IReadOnlyList<ForallBlock> Keep(string name, IReadOnlyList<ForallBlock> blocks) =>
-            string.Equals(name, targetName, StringComparison.Ordinal) ? blocks : Array.Empty<ForallBlock>();
-
-        TransitionsBlock Scope(string host, TransitionsBlock block) =>
-            block.ForallBlocks.Count == 0 || string.Equals(host, targetName, StringComparison.Ordinal)
-                ? block
-                : block with { ForallBlocks = Array.Empty<ForallBlock>() };
-    }
 
     private static MutationVariantResult Finish(
         MutationVariant variant,
@@ -1435,46 +1462,36 @@ internal sealed class MutationRunner : IMutationRunner
 
     private static bool HasAnyRoundingCheck(IReadOnlyList<ModuleDecl> modules)
     {
-        for (var i = 0; i < modules.Count; i++)
+        foreach (var module in HirBinder.Bind(modules))
         {
-            var decls = modules[i].Declarations;
-            for (var d = 0; d < decls.Count; d++)
+            foreach (var decl in module.Declarations)
             {
-                var checks = decls[d] switch
+                var checks = decl switch
                 {
-                    TypeAliasDecl a => a.Checks,
-                    ShapeDecl s => s.Checks,
-                    EntityDecl e => e.Checks,
-                    _ => null,
+                    BoundTypeAliasDecl a => a.Checks,
+                    BoundRecordDecl r => r.Checks,
+                    _ => ImmutableArray<BoundCheck>.Empty,
                 };
-                if (checks is null) continue;
-                for (var c = 0; c < checks.Count; c++)
+                for (var c = 0; c < checks.Length; c++)
                     if (ContainsRoundedNode(checks[c].Condition)) return true;
             }
         }
         return false;
     }
 
-    private static bool ContainsRoundedNode(AstNode node)
-    {
-        if (node is RoundedExpr) return true;
-        foreach (var child in AstWalk.Children(node))
-            if (ContainsRoundedNode(child)) return true;
-        return false;
-    }
+    private static bool ContainsRoundedNode(BoundNode node) =>
+        HirWalk.DescendantsAndSelf(node).OfType<BoundRounded>().Any();
 
     private static bool HasAnyCheckedType(IReadOnlyList<ModuleDecl> modules)
     {
-        for (var i = 0; i < modules.Count; i++)
+        foreach (var module in HirBinder.Bind(modules))
         {
-            var decls = modules[i].Declarations;
-            for (var d = 0; d < decls.Count; d++)
+            foreach (var decl in module.Declarations)
             {
-                switch (decls[d])
+                switch (decl)
                 {
-                    case TypeAliasDecl { Checks.Count: > 0 }:
-                    case ShapeDecl { Checks.Count: > 0 }:
-                    case EntityDecl { Checks.Count: > 0 }:
+                    case BoundTypeAliasDecl { Checks.Length: > 0 }:
+                    case BoundRecordDecl { Checks.Length: > 0 }:
                         return true;
                 }
             }
@@ -1491,10 +1508,12 @@ internal sealed class MutationRunner : IMutationRunner
             return true;
         var target = variant.TargetFqn;
         bool Named(string name) => string.Equals($"{variant.Module.Name}.{name}", target, StringComparison.Ordinal);
-        var typeTarget = variant.Module.Declarations.Any(declaration => declaration switch
+        var variantHir = HirBinder.Bind(variant.Module, [variant.Module]);
+        var typeTarget = variantHir.Declarations.Any(declaration => declaration switch
         {
-            TypeAliasDecl alias => Named(alias.Name),
-            _ => AliasRejectionKinds.CheckedRecordOf(declaration) is { } record && Named(record.Name),
+            BoundTypeAliasDecl alias => Named(alias.Name),
+            BoundRecordDecl { Checks.Length: > 0 } record => Named(record.Name),
+            _ => false,
         });
         var judged = new HashSet<string>(StringComparer.Ordinal) { variant.Module.Name };
         if (typeTarget)

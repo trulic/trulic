@@ -370,19 +370,10 @@ internal static class FieldNameAnalyzer
             _ => false,
         };
 
-    internal static bool SameIndex(AstNode? a, AstNode? b) => (a, b) switch
-    {
-        (null, null) => true,
-        (LiteralExpr x, LiteralExpr y) => x.Kind == y.Kind && x.RawValue == y.RawValue,
-        (IdentifierExpr x, IdentifierExpr y) => x.Name == y.Name,
-        (QualifiedIdentifierExpr x, QualifiedIdentifierExpr y) => x.HeadTypeArguments.Count == 0
-            && y.HeadTypeArguments.Count == 0 && x.Parts.SequenceEqual(y.Parts, StringComparer.Ordinal),
-        (MemberAccessExpr x, MemberAccessExpr y) => x.MemberName == y.MemberName && SameIndex(x.Object, y.Object),
-        (UnaryExpr x, UnaryExpr y) => x.Operator == y.Operator && SameIndex(x.Operand, y.Operand),
-        (BinaryExpr x, BinaryExpr y) => x.Operator == y.Operator && SameIndex(x.Left, y.Left) && SameIndex(x.Right, y.Right),
-        (IndexExpr x, IndexExpr y) => SameIndex(x.Collection, y.Collection) && SameIndex(x.Index, y.Index),
-        _ => false,
-    };
+    internal static bool SameIndex(AstNode? a, AstNode? b) =>
+        SameIndex(
+            a is null ? null : new UnboundHir(null).Expression(a),
+            b is null ? null : new UnboundHir(null).Expression(b));
 
     private static string Spelled(IEnumerable<Segment> path) =>
         string.Join(".", path.Select(segment => segment.Index is null

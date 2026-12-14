@@ -418,18 +418,19 @@ public static class UndefinedReferenceAnalyzer
         bool transitionRows = false,
         bool valueReferencesOnly = false)
     {
-        var head = transitionRows && valueReferencesOnly ? row.Written.TransitionHead() : null;
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-        foreach (var input in row.Inputs)
+        var hasTransitionHead = transitionRows && valueReferencesOnly && row.CalledTransition is not null;
+        var skipFromState = wholeRecord && row.HasFromState;
+        for (var i = 0; i < row.Inputs.Length; i++)
         {
-            if (head is not null && ReferenceEquals(input.Syntax, head))
+            var input = row.Inputs[i];
+            if (hasTransitionHead && i == 0)
             {
                 if (HirBinder.Unwrap(input.Value) is BoundCall headCall)
                     foreach (var argument in headCall.Arguments)
                         yield return argument;
                 continue;
             }
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+            if (skipFromState && i == 1)
                 continue;
             yield return input.Value;
         }
@@ -577,18 +578,19 @@ public static class UndefinedReferenceAnalyzer
     {
         foreach (var row in rows)
         {
-            var head = transitionRows ? row.Written.TransitionHead() : null;
-            var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-            foreach (var input in row.Inputs)
+            var hasTransitionHead = transitionRows && row.CalledTransition is not null;
+            var skipFromState = wholeRecord && row.HasFromState;
+            for (var i = 0; i < row.Inputs.Length; i++)
             {
-                if (head is not null && ReferenceEquals(input.Syntax, head))
+                var input = row.Inputs[i];
+                if (hasTransitionHead && i == 0)
                 {
                     if (HirBinder.Unwrap(input.Value) is BoundCall headCall)
                         foreach (var argument in headCall.Arguments)
                             yield return new ValueRoot(argument, scopeNames);
                     continue;
                 }
-                if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                if (skipFromState && i == 1)
                     continue;
                 yield return new ValueRoot(input.Value, scopeNames);
             }
@@ -1024,8 +1026,8 @@ public static class UndefinedReferenceAnalyzer
     private static SourceLocation SegmentLocation(BoundNode path, int index) =>
         path.WrittenPartSpan(index) is { } span
             ? span.Start
-            : path.Syntax is QualifiedIdentifierExpr dotted
-                ? MemberSpellings.NameLocation(dotted, index)
+            : path.WrittenPath is { } parts && index < parts.Count
+                ? new(path.Location.Line, path.Location.Column + parts.Take(index).Sum(part => part.Length + 1))
                 : path.Location;
 
     private static SourceLocation MemberLocation(BoundExpr member) =>
@@ -1946,7 +1948,7 @@ public static class UndefinedReferenceAnalyzer
         {
             case BoundVariantPattern { Head: null, Payload.IsEmpty: true } variant
                 when variant.WrittenName is { } name && name != "_"
-                     && !HirReader.IsValueName(name)
+                     && name.Length > 0 && char.IsUpper(name[0])
                      && !context.VariantNames.Contains(name)
                      && !context.IsFunction(name)
                      && !context.IsTypeName(name):
@@ -1954,7 +1956,7 @@ public static class UndefinedReferenceAnalyzer
                 break;
             case BoundEnumPattern @enum
                 when @enum.WrittenName is { } name && name != "_"
-                     && !HirReader.IsValueName(name)
+                     && name.Length > 0 && char.IsUpper(name[0])
                      && !context.VariantNames.Contains(name)
                      && !context.IsFunction(name)
                      && !context.IsTypeName(name):

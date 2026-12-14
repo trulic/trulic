@@ -6,6 +6,7 @@ using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
@@ -254,7 +255,7 @@ public sealed partial class ConjectureSampler
                     var thrown = (LandingThrewException)verdict.Escape!;
                     var validation = new ThrownValidation(
                         thrown.Type.Name,
-                        thrown.Check.RejectsExpr is not null ? TrulicExpressionFormatter.Format(thrown.Check.RejectsExpr) : thrown.Type.Name,
+                        AstShape.Format(thrown.Check.Rejects),
                         thrown.Check.Label);
                     return new Result(Outcome.Failed,
                         $"counter-example at case {caseIdx}: {thrown.Message}; "
@@ -307,10 +308,10 @@ public sealed partial class ConjectureSampler
             var baseName = analysis.BaseTypeName(range);
             var rangeType = SafeBind(range, analysis);
             if (!Generators.ContainsKey(baseName) && baseName != "String"
-                && rangeType is not null && RecordDeclarationOf(rangeType, analysis) is not null)
+                && rangeType is not null && RecordDeclarationOf(rangeType, hir) is not null)
             {
                 var built = rangeType is { } boundType
-                    ? GenFor(boundType, analysis, depth: 0)
+                    ? GenFor(boundType, hir, depth: 0)
                     : (Gen: null, WhyNot: "for which no generator exists yet");
                 if (built.Gen is null)
                 {
@@ -335,7 +336,7 @@ public sealed partial class ConjectureSampler
                     seed, 0, Decline.BindingDomain));
             }
             bindings.Add(new DrawnBinding(
-                b.Name, baseName, rangeType is null ? [] : analysis.AliasChecksOf(rangeType)));
+                b.Name, baseName, rangeType is null ? [] : hir.Checks(analysis.AliasChecksOf(rangeType))));
         }
         return (bindings, null);
     }
@@ -450,7 +451,7 @@ public sealed partial class ConjectureSampler
     internal static IReadOnlyList<string> GeneratedTypeNames => Generators.Keys.ToList();
 
     internal static IReadOnlyList<object> BoundariesFor(
-        string typeName, IReadOnlyList<CheckClause>? aliasChecks = null)
+        string typeName, IReadOnlyList<BoundCheck>? aliasChecks = null)
     {
         if (!Generators.TryGetValue(typeName, out var generator))
             return System.Array.Empty<object>();
@@ -502,7 +503,7 @@ public sealed partial class ConjectureSampler
     }
 
     private static IEnumerable<decimal> AliasBoundLiterals(
-        IReadOnlyList<CheckClause> checks, NumericDomain domain)
+        IReadOnlyList<BoundCheck> checks, NumericDomain domain)
     {
         foreach (var check in checks)
         {
@@ -515,9 +516,10 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static decimal? SignedNumeral(AstNode node)
+    private static decimal? SignedNumeral(BoundNode node)
     {
-        if (node is UnaryExpr unary && unary.Operand is LiteralExpr inner)
+        var current = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+        if (current is BoundUnary unary && HirBinder.Unwrap(unary.Operand) is BoundLiteral inner)
         {
             var value = Numeral(inner);
             return unary.Operator switch
@@ -527,22 +529,23 @@ public sealed partial class ConjectureSampler
                 _ => null,
             };
         }
-        return node is LiteralExpr literal ? Numeral(literal) : null;
+        return current is BoundLiteral literal ? Numeral(literal) : null;
     }
 
-    private static decimal? Numeral(LiteralExpr literal)
+    private static decimal? Numeral(BoundLiteral literal)
     {
         if (literal.Kind is not (LiteralKind.Integer or LiteralKind.Decimal)) return null;
-        try { return Trulic.Runtime.Rational.ParseExact(literal.RawValue).ToDecimalExact(); }
+        try { return Trulic.Runtime.Rational.ParseExact(literal.Value).ToDecimalExact(); }
         catch (Exception exception) when (exception is FormatException or InvalidOperationException or OverflowException)
         { return null; }
     }
 
-    private static IEnumerable<AstNode> SelfAndDescendants(AstNode root)
+    private static IEnumerable<BoundNode> SelfAndDescendants(BoundNode root)
     {
-        yield return root;
-        if (root is UnaryExpr { Operand: LiteralExpr }) yield break;
-        foreach (var child in AstWalk.Children(root))
+        var current = root is BoundExpr expr ? HirBinder.Unwrap(expr) : root;
+        yield return current;
+        if (current is BoundUnary { Operand: var operand } && HirBinder.Unwrap(operand) is BoundLiteral) yield break;
+        foreach (var child in HirWalk.Children(current))
         {
             foreach (var node in SelfAndDescendants(child)) yield return node;
         }
@@ -629,7 +632,7 @@ public sealed partial class ConjectureSampler
             : FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
     private sealed record DrawnBinding(
-        string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks, ValueGen? Record = null);
+        string Name, string TypeName, IReadOnlyList<BoundCheck> AliasChecks, ValueGen? Record = null);
 
     private abstract record ValueGen
     {
@@ -640,7 +643,7 @@ public sealed partial class ConjectureSampler
     }
 
     private sealed record ScalarGen(
-        string BaseType, IReadOnlyList<CheckClause> AliasChecks, List<object> Boundaries) : ValueGen
+        string BaseType, IReadOnlyList<BoundCheck> AliasChecks, List<object> Boundaries) : ValueGen
     {
         public override bool HasChecks => AliasChecks.Count > 0;
     }
@@ -653,9 +656,9 @@ public sealed partial class ConjectureSampler
     private sealed record RecordGen(
         string TypeName,
         IReadOnlyList<(string Name, ValueGen Gen)> Fields,
-        IReadOnlyList<CheckClause> Checks,
+        IReadOnlyList<BoundCheck> Checks,
         IReadOnlyList<string> EqualityFields,
-        IReadOnlyList<CheckClause> AliasChecks) : ValueGen
+        IReadOnlyList<BoundCheck> AliasChecks) : ValueGen
     {
         public override bool HasChecks => Checks.Count > 0 || AliasChecks.Count > 0 || Fields.Any(f => f.Gen.HasChecks);
     }
@@ -680,81 +683,76 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static AstNode? RecordDeclarationOf(BoundType type, ModuleAnalysis analysis) =>
-        analysis.ResolvedDeclarationOf(type)?.Declaration is (ShapeDecl or EntityDecl) and var declaration
-            ? declaration
+    private static BoundRecordDecl? RecordDeclarationOf(BoundType type, BoundModule hir) =>
+        hir.Analysis.ResolvedDeclarationOf(type) is { } found
+            ? hir.Declaring(found.Module).Node(found.Declaration) as BoundRecordDecl
             : null;
 
-    internal static IReadOnlyList<string> EqualityFieldsOf(AstNode declaration) => declaration switch
+    internal static IReadOnlyList<string> EqualityFieldsOf(BoundRecordDecl declaration) => declaration switch
     {
-        EntityDecl entity => EntityIdentityAnalyzer.IdentityFieldsOf(entity),
-        ShapeDecl shape => shape.Fields.Select(f => f.Name).ToList(),
+        BoundEntityDecl entity => entity.Identity,
+        BoundShapeDecl shape => [.. shape.Fields.Select(f => f.Name)],
         _ => [],
     };
 
-    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, ModuleAnalysis analysis, int depth, IReadOnlyList<LiteralExpr>? equivalenceLiterals = null)
+    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, BoundModule hir, int depth, IReadOnlyList<BoundLiteral>? equivalenceLiterals = null)
     {
-        var built = GenForType(type, analysis, depth, equivalenceLiterals);
+        var built = GenForType(type, hir, depth, equivalenceLiterals);
         return built.Gen is { } gen ? (gen with { Type = type }, null) : built;
     }
 
-    private static (ValueGen? Gen, string? WhyNot) GenForType(BoundType type, ModuleAnalysis analysis, int depth, IReadOnlyList<LiteralExpr>? equivalenceLiterals)
+    private static (ValueGen? Gen, string? WhyNot) GenForType(BoundType type, BoundModule hir, int depth, IReadOnlyList<BoundLiteral>? equivalenceLiterals)
     {
+        var analysis = hir.Analysis;
         if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
         {
             var elementType = type.TypeArguments[0];
-            if (RecordDeclarationOf(elementType, analysis) is not null && depth >= MaxRecordDepth)
+            if (RecordDeclarationOf(elementType, hir) is not null && depth >= MaxRecordDepth)
                 return (new ListGen(null) { Type = type }, null);
-            var element = GenFor(elementType, analysis, depth, equivalenceLiterals);
+            var element = GenFor(elementType, hir, depth, equivalenceLiterals);
             return element.Gen is null ? element : (new ListGen(element.Gen), null);
         }
         if (analysis.ResolveBaseType(type) is not { } resolved)
             return (null, "for which no generator exists yet");
         var baseName = resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : null;
         if (baseName == "String" && equivalenceLiterals is not null)
-            return (new FiniteGen(StringBoundaries(equivalenceLiterals), analysis.AliasChecksOf(type), FillStrings: true), null);
+            return (new FiniteGen(StringBoundaries(equivalenceLiterals), hir.Checks(analysis.AliasChecksOf(type)), FillStrings: true), null);
         if (equivalenceLiterals is not null && baseName is null
             && analysis.EffectiveVariantsOf(resolved.Base.Name.Head) is { Count: > 0 } variants
             && variants.All(variant => variant.IsPayloadFree))
-            return (new FiniteGen(variants.Select(variant => (object)new VariantValue(resolved.Base.Name.Head, variant.Name)).ToArray(), analysis.AliasChecksOf(type)), null);
+            return (new FiniteGen(variants.Select(variant => (object)new VariantValue(resolved.Base.Name.Head, variant.Name)).ToArray(), hir.Checks(analysis.AliasChecksOf(type))), null);
         if (baseName == "String")
             return (null, "which is a raw `String`, not in the day-one generator set (#279)");
         if (baseName is not null && Generators.ContainsKey(baseName))
         {
-            var aliasChecks = analysis.AliasChecksOf(type);
+            var aliasChecks = hir.Checks(analysis.AliasChecksOf(type));
             return (new ScalarGen(baseName, aliasChecks, EquivalenceBoundaries(baseName, aliasChecks, equivalenceLiterals)), null);
         }
-        var declaration = RecordDeclarationOf(type, analysis);
-        var (fields, checks, typeParams, name) = declaration switch
-        {
-            ShapeDecl shape => (shape.Fields, shape.Checks, shape.TypeParams, shape.Name),
-            EntityDecl entity => (entity.Fields, entity.Checks, entity.TypeParams, entity.Name),
-            _ => (null, null, null, null),
-        };
-        if (declaration is null || fields is null || checks is null || typeParams is null || name is null)
+        var declaration = RecordDeclarationOf(type, hir);
+        if (declaration is null)
             return (null, "for which no generator exists yet");
         if (depth >= MaxRecordDepth)
             return (null, $"which nests records deeper than {MaxRecordDepth}, past which the sampler draws none");
-        if (typeParams.Count != resolved.Base.TypeArguments.Count)
-            return (null, $"which names `{name}` without its {typeParams.Count} type argument(s)");
+        if (declaration.TypeParameters.Length != resolved.Base.TypeArguments.Count)
+            return (null, $"which names `{declaration.Name}` without its {declaration.TypeParameters.Length} type argument(s)");
 
         var drawnFields = new List<(string, ValueGen)>();
-        foreach (var field in fields)
+        foreach (var field in declaration.Fields)
         {
             var fieldType = analysis.MemberTypeOf(resolved.Base, field.Name);
             var fieldGen = fieldType is null
                 ? (null, "for which no generator exists yet")
-                : GenFor(fieldType, analysis, depth + 1, equivalenceLiterals);
+                : GenFor(fieldType, hir, depth + 1, equivalenceLiterals);
             if (fieldGen.Gen is null)
             {
                 return (null,
-                    $"whose field `{field.Name}` is of type `{fieldType?.Name.Format() ?? field.Type.Format()}`, {fieldGen.WhyNot}");
+                    $"whose field `{field.Name}` is of type `{fieldType?.Name.Format() ?? field.Type.Spelling}`, {fieldGen.WhyNot}");
             }
-            if (fieldGen.Gen is ScalarGen scalar && checks.Count > 0)
-                fieldGen = (scalar with { Boundaries = EquivalenceBoundaries(scalar.BaseType, [.. scalar.AliasChecks, .. checks], equivalenceLiterals) }, null);
+            if (fieldGen.Gen is ScalarGen scalar && declaration.Checks.Length > 0)
+                fieldGen = (scalar with { Boundaries = EquivalenceBoundaries(scalar.BaseType, [.. scalar.AliasChecks, .. declaration.Checks], equivalenceLiterals) }, null);
             drawnFields.Add((field.Name, fieldGen.Gen!));
         }
-        return (new RecordGen(name, drawnFields, checks, EqualityFieldsOf(declaration), analysis.AliasChecksOf(type)), null);
+        return (new RecordGen(declaration.Name, drawnFields, declaration.Checks, EqualityFieldsOf(declaration), hir.Checks(analysis.AliasChecksOf(type))), null);
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
@@ -846,8 +844,8 @@ public sealed partial class ConjectureSampler
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",
     };
 
-    internal static bool UsesFractional(TypeRef type, ModuleAnalysis analysis) =>
-        UsesFractional(ScopeType.Of(type), analysis);
+    internal static bool UsesFractional(BoundTypeRef type, ModuleAnalysis analysis) =>
+        UsesFractional(type.Type is { } bound ? ScopeType.Of(bound) : ScopeType.Of(type.Written), analysis);
 
     internal static bool UsesFractional(ScopeType type, ModuleAnalysis analysis)
     {
@@ -858,13 +856,10 @@ public sealed partial class ConjectureSampler
             if (resolved.Identity is BoundTypeIdentity.BuiltIn { Name: "Rational" or "Decimal" }) return true;
             if (!seen.Add(resolved.Identity + ":" + resolved.Name.Format())) return false;
             if (resolved.TypeArguments.Any(Walk)) return true;
-            var fields = analysis.DeclarationOf(resolved)?.Declaration switch
-            {
-                ShapeDecl shape => shape.Fields,
-                EntityDecl entity => entity.Fields,
-                _ => null,
-            };
-            return fields is not null && fields.Any(field => analysis.MemberTypeOf(resolved, field.Name) is { } child && Walk(child));
+            if (analysis.DeclarationOf(resolved) is not { } found) return false;
+            var boundDecl = HirBinder.BindOver(found.Module, analysis.InModule(found.Module)).Node(found.Declaration);
+            return boundDecl is BoundRecordDecl record
+                && record.Fields.Any(field => analysis.MemberTypeOf(resolved, field.Name) is { } child && Walk(child));
         }
         return type.Bind(analysis) is { } bound && Walk(bound);
     }
@@ -872,8 +867,8 @@ public sealed partial class ConjectureSampler
 
 internal sealed class LandingThrewException : Exception
 {
-    public LandingThrewException(CheckedType type, CheckClause check, object value)
-        : base($"`{ConjectureSampler.Show(value)}` lands as a {type.Name} and fails `{TrulicExpressionFormatter.Format(check.Condition)}`, "
+    public LandingThrewException(CheckedType type, BoundCheck check, object value)
+        : base($"`{ConjectureSampler.Show(value)}` lands as a {type.Name} and fails `{AstShape.Format(check.Condition)}`, "
             + "and the function does not carry that rejection, so the host throws")
     {
         Type = type;
@@ -882,9 +877,9 @@ internal sealed class LandingThrewException : Exception
 
     public CheckedType Type { get; }
 
-    public CheckClause Check { get; }
+    public BoundCheck Check { get; }
 
     /// <summary>The landing <paramref name="landing"/> failed in a body that does not carry it.</summary>
     internal static LandingThrewException Of(SampleLanding landing) =>
-        new(landing.Failure.Type, landing.Failure.Check.Written, SampleValues.FromEvaluator(landing.Failure.Value) ?? "");
+        new(landing.Failure.Type, landing.Failure.Check, SampleValues.FromEvaluator(landing.Failure.Value) ?? "");
 }

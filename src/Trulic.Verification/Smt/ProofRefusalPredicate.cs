@@ -299,7 +299,7 @@ public static class ProofRefusalPredicate
         /// <summary>The name of the function the subject <c>it</c> of a row applies, or null when it applies none.</summary>
         private string? SubjectApplied(BoundIt subject) =>
             subject.Applied is BoundDeclarationSymbol { Name: var name } ? name
-                : subject.Syntax is ItExpr written ? _hir.SubjectReadByName(written) : null;
+                : _hir.SubjectReadByName(subject);
 
         /// <summary>The first refusal a call of the function <paramref name="name"/> at <paramref name="at"/> meets:
         /// <paramref name="call"/> is the call, or null for a bare <c>it</c> that applies a function taking no

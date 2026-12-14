@@ -8,6 +8,7 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
@@ -42,26 +43,25 @@ public static class RowSuggestion
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
-            var asked = RowOwners(modules[i])
-                .Where(owner => owner.Evaluates && untaken.ContainsKey(owner.Target))
-                .Select(owner => owner.Target)
-                .ToHashSet(StringComparer.Ordinal);
-            if (asked.Count == 0) continue;
+            var functionPrefix = name + ".";
+            var aliasPrefix = "check:" + name + ".";
+            if (!untaken.Keys.Any(key => key.StartsWith(functionPrefix, StringComparison.Ordinal)
+                || key.StartsWith(aliasPrefix, StringComparison.Ordinal)))
+                continue;
             var hir = ProofClaimKeys.Bind(modules, i);
-            var module = hir.Syntax;
             var analysis = hir.Analysis;
-            var functions = RowOwners(module)
-                .Where(owner => owner.Evaluates && asked.Contains(owner.Target))
+            var functions = RowOwners(hir)
+                .Where(owner => owner.Evaluates && untaken.ContainsKey(owner.Target))
                 .GroupBy(owner => owner.Target, StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single());
             foreach (var fn in functions)
             {
                 var target = fn.Target;
-                if (fn.Function is { Capabilities.Count: > 0 }) continue;
+                if (fn.Function is { Capabilities.Length: > 0 }) continue;
                 var keys = untaken[target];
                 IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, OutcomeReachability.ModelInput>> found;
-                try { found = OutcomeReachability.InputsReaching(BoundCheckOwner.Of(hir, fn).AsBoundFunction(), hir, externTaint, keys); }
+                try { found = OutcomeReachability.InputsReaching(fn.AsBoundFunction(), hir, externTaint, keys); }
                 catch (EncoderResourceException exception)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -77,14 +77,16 @@ public static class RowSuggestion
     }
 
     private static (string Inputs, string Row)? Spell(
-        CheckOwner fn, ModuleAnalysis analysis, OutcomeKey key,
+        BoundCheckOwner fn, ModuleAnalysis analysis, OutcomeKey key,
         IReadOnlyDictionary<string, OutcomeReachability.ModelInput> values)
     {
         var literals = new List<string>();
         foreach (var parameter in fn.Inputs)
         {
             if (!values.TryGetValue(parameter.Name, out var input)) return null;
-            var baseType = analysis.BaseTypeName(parameter.Type);
+            var baseType = parameter.Type.Type is { } boundType
+                ? analysis.BaseTypeName(boundType)
+                : analysis.BaseTypeName(parameter.Type.Spelling);
             if (input.Variant is { } variant)
             {
                 literals.Add($"{baseType}.{variant}");
@@ -101,7 +103,7 @@ public static class RowSuggestion
         }
         var inputs = string.Join(", ", fn.Inputs.Select((p, i) => $"{p.Name} = {literals[i]}"));
         var assertion = key is { Kind: BranchSiteKind.Check, OutcomeId: 0 }
-            && fn.Function is { } function && ExternContracts.GetEffectiveRejects(function) is null
+            && fn.Function is { EffectiveRejects: null }
             && fn.Checks.Any(check => check.Condition.Location == new SourceLocation(key.Line, key.Column)
                 && GuardLeaves.Of(check.Condition).Count == 1)
             ? "rejects"
@@ -134,39 +136,55 @@ public static class RowSuggestion
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(rows);
+        var node = tree.FindNode(function.Location, kind: SyntaxKind.FunctionDeclaration)
+            ?? tree.FindNode(function.Location, kind: SyntaxKind.TypeAliasDeclaration);
+        return node is not null && SyntaxView.Of(node) is DeclarationSyntax declaration
+            ? Plan(tree, declaration, rows, options)
+            : null;
+    }
+
+    internal static TextChange? Plan(
+        SyntaxTree tree, DeclarationSyntax declaration, IReadOnlyList<string> rows,
+        Compiler.Formatting.FormattingOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(rows);
         if (rows.Count == 0) return null;
         var unit = (options ?? Compiler.Formatting.FormattingOptions.Default).IndentUnit;
         var nl = tree.Lines.LineBreak;
-        if (BlocksOf(function) is { Count: > 0 } blocks && blocks[0] is var block)
+        if (BlocksOf(declaration) is { Count: > 0 } blocks && blocks[0] is var block)
         {
-            if (tree.FindNode(block.Location, kind: SyntaxKind.VerifyBlock) is not { } node
-                || node.LastToken() is not { Kind: TokenKind.RBrace } close
+            var node = block.Node;
+            if (node.LastToken() is not { Kind: TokenKind.RBrace } close
                 || !SyntaxEdits.StartsLine(close)) return null;
-            var indent = block.Assertions.Count > 0 && tree.FindToken(block.Assertions[^1].Location) is { } lastRow
+            var indent = block.Assertions.Count > 0 && block.Assertions[^1].Node.FirstToken() is { } lastRow
                 ? SyntaxEdits.Indentation(lastRow)
                 : SyntaxEdits.Indentation(node.ChildToken(TokenKind.Verify)!) + unit;
             return TextChange.Insert(SyntaxEdits.LineStart(close), string.Concat(rows.Select(r => $"{indent}{r}{nl}")));
         }
-        if (function is TypeAliasDecl alias)
+        if (declaration is TypeAliasDeclarationSyntax alias)
         {
             if (alias.Checks.Count == 0
-                || tree.FindNode(alias.Checks[^1].Location, kind: SyntaxKind.CheckClause)?.LastToken() is not { } last
+                || alias.Checks[^1].Node.LastToken() is not { } last
                 || !SyntaxEdits.EndsLine(last)
                 || last.TrailingTrivia.Any(t => t.Kind is SyntaxTriviaKind.BlockComment or SyntaxTriviaKind.SkippedText)
-                || tree.FindToken(alias.Location) is not { } aliasToken) return null;
+                || (alias.Node.ChildToken(TokenKind.Type) ?? alias.Node.FirstToken()) is not { } aliasToken) return null;
             var indent = SyntaxEdits.Indentation(aliasToken);
             return TextChange.Insert(last.FullSpan.End,
                 $"{nl}{indent}{unit}verify \"{alias.Name}\" {{{nl}"
                     + string.Concat(rows.Select(row => $"{indent}{unit}{unit}{row}{nl}"))
                     + $"{indent}{unit}}}");
         }
-        if (function is not FunctionDecl { Body: { } body } fn
-            || tree.FindNode(body.Location, kind: SyntaxKind.Block) is not { } bodyNode
-            || !SyntaxEdits.StartsLine(bodyNode)
-            || tree.FindToken(function.Location) is not { } functionToken) return null;
+        if (declaration is not FunctionDeclarationSyntax { Body: { } body } fn
+            || !SyntaxEdits.StartsLine(body.Node)
+            || (fn.Node.ChildToken(TokenKind.Pure)
+                ?? fn.Node.ChildToken(TokenKind.Contextual)
+                ?? fn.Node.ChildToken(TokenKind.Extern)
+                ?? fn.Node.FirstToken()) is not { } functionToken) return null;
         var outer = SyntaxEdits.Indentation(functionToken);
         return TextChange.Insert(
-            SyntaxEdits.LineStart(bodyNode),
+            SyntaxEdits.LineStart(body.Node),
             $"{outer}{unit}verify \"{fn.Name}\" {{{nl}"
                 + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}{nl}"))
                 + $"{outer}{unit}}}{nl}");
@@ -182,13 +200,13 @@ public static class RowSuggestion
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(module);
-        if (Only(module, function) is not { } fn) return null;
+        if (Only(tree, function) is not { } fn) return null;
         if (Plan(tree, fn, rows, options) is { } insertion) return (tree.Text, insertion, false);
         // The caller keeps the text outside the verify block: with a block, format only the block.
         if ((BlocksOf(fn) is { Count: > 0 } blocks ? WithFormattedBlock(tree, blocks[0], options)
                 : Compiler.Formatting.Formatter.Format(tree, options).Output) is { } formatted
-            && TrulicParser.TryParseWithTree(formatted) is ({ } reformatted, _, var formattedTree)
-            && Only(reformatted, function) is { } again
+            && TrulicParser.TryParseWithTree(formatted) is ({ }, _, var formattedTree)
+            && Only(formattedTree, function) is { } again
             && Plan(formattedTree, again, rows, options) is { } planned)
             return (formatted, planned, true);
         return null;
@@ -196,32 +214,34 @@ public static class RowSuggestion
 
     /// <summary>The text of <paramref name="tree"/> with the text of <paramref name="block"/>, from its <c>verify</c>
     /// keyword on, formatted; null when the formatter cannot write the block with each of its comments.</summary>
-    private static string? WithFormattedBlock(SyntaxTree tree, VerifyBlock block, Compiler.Formatting.FormattingOptions? options)
+    private static string? WithFormattedBlock(SyntaxTree tree, VerifyBlockSyntax block, Compiler.Formatting.FormattingOptions? options)
     {
         var source = tree.Text;
-        var node = tree.FindNode(block.Location, kind: SyntaxKind.VerifyBlock);
-        if (node is null || Compiler.Formatting.Formatter.FormatVerifyBlock(tree, node, options, tree.Lines.LineBreak) is not { } text)
+        var node = block.Node;
+        if (Compiler.Formatting.Formatter.FormatVerifyBlock(tree, node, options, tree.Lines.LineBreak) is not { } text)
             return null;
         var start = node.ChildToken(TokenKind.Verify)!.Span.Start;
         return source[..start] + text + source[node.Span.End..];
     }
 
-    private static IEnumerable<CheckOwner> RowOwners(ModuleDecl module) =>
-        CheckOwners.Of(module).Where(owner => owner.Declaration is FunctionDecl or TypeAliasDecl);
+    private static IEnumerable<BoundCheckOwner> RowOwners(BoundModule hir) =>
+        BoundCheckOwner.Of(hir).Where(owner => owner.Declaration is BoundFunctionDecl or BoundTypeAliasDecl);
 
-    private static AstNode? Only(ModuleDecl module, string name)
+    private static DeclarationSyntax? Only(SyntaxTree tree, string name)
     {
+        if (ModuleSyntax.Of(tree) is not { } module)
+            return null;
         var named = module.Declarations.Where(declaration => declaration switch {
-            FunctionDecl function => function.Name == name,
-            TypeAliasDecl alias => "check:" + alias.Name == name,
+            FunctionDeclarationSyntax function => function.Name == name,
+            TypeAliasDeclarationSyntax alias => "check:" + alias.Name == name,
             _ => false,
         }).Take(2).ToList();
         return named.Count == 1 ? named[0] : null;
     }
 
-    private static IReadOnlyList<VerifyBlock> BlocksOf(AstNode owner) => owner switch {
-        FunctionDecl function => function.VerifyBlocks,
-        TypeAliasDecl alias => alias.VerifyBlocks,
+    private static IReadOnlyList<VerifyBlockSyntax> BlocksOf(DeclarationSyntax owner) => owner switch {
+        FunctionDeclarationSyntax function => function.VerifyBlocks,
+        TypeAliasDeclarationSyntax alias => alias.VerifyBlocks,
         _ => [],
     };
 
@@ -277,12 +297,12 @@ public static class RowSuggestion
                 .ToList();
             if (byFunction.Count == 0) continue;
             var output = sources[i];
-            var insertions = Plans(trees[i], parsed[i].Module!, byFunction, options);
+            var insertions = Plans(trees[i], byFunction, options);
             if (insertions.Count < byFunction.Count
                 && Compiler.Formatting.Formatter.Format(trees[i], options).Output is { } formatted
-                && TrulicParser.TryParseWithTree(formatted) is ({ } reformatted, _, var formattedTree))
+                && TrulicParser.TryParseWithTree(formatted) is ({ }, _, var formattedTree))
             {
-                var again = Plans(formattedTree, reformatted, byFunction, options);
+                var again = Plans(formattedTree, byFunction, options);
                 if (again.Count > insertions.Count)
                     (output, insertions) = (formatted, again);
             }
@@ -293,14 +313,14 @@ public static class RowSuggestion
     }
 
     private static List<TextChange> Plans(
-        SyntaxTree tree, ModuleDecl module,
+        SyntaxTree tree,
         IReadOnlyList<(string Function, IReadOnlyList<string> Rows)> byFunction,
         Compiler.Formatting.FormattingOptions options)
     {
         var insertions = new List<TextChange>();
         foreach (var (function, rows) in byFunction)
         {
-            if (Only(module, function) is { } owner && Plan(tree, owner, rows, options) is { } insertion)
+            if (Only(tree, function) is { } owner && Plan(tree, owner, rows, options) is { } insertion)
                 insertions.Add(insertion);
         }
         return insertions;

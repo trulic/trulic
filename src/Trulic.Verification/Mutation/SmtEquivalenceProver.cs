@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
@@ -105,16 +107,19 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var originalHir = EngineModules.Bind(originalModule, allModules);
         var original = originalHir.Declaration<BoundFunctionDecl>(targetName);
         if (original is null) return Refused($"no function `{targetName}` is declared in the original module");
-        var candidateHir = EngineModules.Bind(variant.Module, Substitute(allModules, originalModule, variant.Module));
+        var candidateModules = Substitute(allModules, originalModule, variant.Module);
+        var candidateHir = EngineModules.Bind(variant.Module, candidateModules);
         var mutated = candidateHir.Declaration<BoundFunctionDecl>(targetName);
         if (mutated is null) return Refused($"no function `{targetName}` is declared in the variant module");
 
-        return CheckFunctions(originalModule, allModules, original, mutated);
+        return CheckFunctions(originalHir, candidateHir, allModules, candidateModules, original, mutated);
     }
 
     private static EquivalenceAssessment CheckFunctions(
-        ModuleDecl originalModule,
-        IReadOnlyList<ModuleDecl> allModules,
+        BoundModule originalHir,
+        BoundModule candidateHir,
+        IReadOnlyList<ModuleDecl> originalModules,
+        IReadOnlyList<ModuleDecl> candidateModules,
         BoundFunctionDecl original,
         BoundFunctionDecl mutated)
     {
@@ -128,75 +133,101 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             return Refused("the variant changes the error a check rejects with; the equivalence check decides where a check passes, not which error it names");
 
         var location = original.Location;
-        var extra = new List<AstNode>();
-        string subjectName;
+        BoundFunctionDecl enclosing;
+        BoundFunctionDecl candidate;
         string candidateName;
         if (edited is { Index: var index })
         {
-            subjectName = OriginalCheckName;
+            enclosing = Predicate(original, OriginalCheckName, original.Checks[index].Condition);
+            candidate = Predicate(mutated, CandidateCheckName, mutated.Checks[index].Condition);
             candidateName = CandidateCheckName;
-            extra.Add(Predicate(original, OriginalCheckName, original.Checks[index].Condition.Syntax));
-            extra.Add(Predicate(original, CandidateCheckName, mutated.Checks[index].Condition.Syntax));
         }
         else
         {
-            subjectName = original.Name;
-            candidateName = CandidateName;
-            extra.Add(mutated.Written with
+            enclosing = original;
+            candidate = mutated with
             {
                 Name = CandidateName,
-                VerifyBlocks = Array.Empty<VerifyBlock>(),
-                ForallBlocks = Array.Empty<ForallBlock>(),
-                Fulfills = Array.Empty<string>(),
-            });
+                Verify = [],
+                Forall = [],
+                Fulfills = [],
+            };
+            candidateName = CandidateName;
         }
 
-        var declarations = new List<AstNode>(originalModule.Declarations);
-        declarations.AddRange(extra);
-        var synthetic = originalModule with { Declarations = declarations };
+        var candidateTaint = ExternTaintAnalyzer.Analyze(candidateModules);
+        if (ProofRefusalPredicate.Check(null, [], edited is null ? mutated : candidate, candidateHir, candidateTaint) is { } candidateRefusal)
+        {
+            return candidateRefusal.RefusalKind == ProofRefusalPredicate.Kind.ExternTaint
+                ? EquivalenceAssessment.Refused(DiagnosticCodes.ProofTaintedByExtern, candidateRefusal.Reason)
+                : EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation, candidateRefusal.Reason);
+        }
 
-        var enclosing = FunctionNamed(synthetic, subjectName);
-        if (enclosing is null) return Refused("the synthesized target function cannot be resolved");
         var where = edited is { Index: var checkIndex }
-            ? Conjoin(original.Checks.Take(checkIndex).Select(c => c.Condition.Syntax).ToList(), location)
+            ? Conjoin([.. original.Checks.Take(checkIndex).Select(c => c.Condition)], location)
             : null;
 
         var bindings = original.Parameters
-            .Select(p => (ForallBinding)new ForallBinding(p.Name, p.Type.Written, location))
-            .ToList();
+            .Select(p => new BoundForallBinding(Synthesis.NoSyntax, p.Name, ScopeTypeOf(p.Type), p.Type.Type, false)
+            {
+                Synthesized = true,
+                SynthesizedAt = location,
+            })
+            .ToImmutableArray();
         var arguments = original.Parameters
-            .Select(p => (AstNode)new IdentifierExpr(p.Name, location))
-            .ToList();
-        var assertion = new VerifyAssertion(
-            Inputs: arguments,
-            Expected: new VerifyExpectation(
-                EqualityValue: new CallExpr(
-                    new IdentifierExpr(candidateName, location), arguments, location),
-                PatternItems: null,
-                RejectsValue: null,
-                EmitsValues: null,
-                TaggedWith: null,
-                Location: location),
-            Location: location);
-        var proof = new ForallBlock(
-            Name: "equivalence",
-            Bindings: bindings,
-            Where: where,
-            Assertions: new[] { assertion },
-            Fulfills: Array.Empty<string>(),
-            Location: location);
+            .Select(p => (BoundExpr)new BoundBinderReference(
+                Synthesis.NoSyntax, p.Type.Type, p.Name, null)
+            {
+                Synthesized = true,
+                SynthesizedAt = location,
+            })
+            .ToImmutableArray();
+        var slots = original.Parameters
+            .Select(p => new BoundRowSlot(p.Name, BoundRowSlotKind.Parameter, null, p.Type.Type))
+            .ToImmutableArray();
+        var inputs = original.Parameters
+            .Select((p, i) => new BoundRowInput(Synthesis.NoSyntax, arguments[i], slots[i])
+            {
+                Synthesized = true,
+                SynthesizedAt = location,
+            })
+            .ToImmutableArray();
+        var calleeSymbol = new BoundDeclarationSymbol(originalHir.Name, candidateName);
+        var callee = new BoundFunctionReference(Synthesis.NoSyntax, null, candidateName, calleeSymbol)
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+        var call = new BoundCall(Synthesis.NoSyntax, enclosing.ReturnType.Type, callee, arguments, calleeSymbol, null, null)
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+        var expectation = new BoundExpectation(Synthesis.NoSyntax, call, "==", null, null, null, null, false)
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+        var row = new BoundVerifyRow(Synthesis.NoSyntax, inputs, slots, expectation, SubjectExplicit: false, StartsFromState: false)
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+        var proof = new BoundForall(Synthesis.NoSyntax, "equivalence", bindings, where, [row], [])
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
 
-        var dischargeModules = Substitute(allModules, originalModule, synthetic);
-        var hir = EngineModules.Bind(synthetic, dischargeModules);
-        var analysis = hir.Analysis;
-        var externTaint = ExternTaintAnalyzer.Analyze(dischargeModules);
+        var analysis = originalHir.Analysis;
+        var externTaint = ExternTaintAnalyzer.Analyze(originalModules);
         var result = ProofDischargeEngine.Discharge(
-            proof, enclosing, hir, externTaint,
-            resolveRecordWitnesses: true, compareCalleeRejections: true);
+            proof, enclosing, originalHir, externTaint,
+            resolveRecordWitnesses: true, compareCalleeRejections: true, extraFunctions: [candidate]);
 
         if (result.Outcome == ProofDischargeEngine.Outcome.Failed
-            && original.Parameters.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type.Written, analysis))
-            && EquivalenceWitness.Values(original.Parameters.Select(p => (p.Name, Trulic.Compiler.Analysis.Binding.ScopeType.Of(p.Type.Written))), analysis, result.Witness).Values is null)
+            && original.Parameters.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type, analysis))
+            && EquivalenceWitness.Values(original.Parameters.Select(p => (p.Name, ScopeTypeOf(p.Type))), analysis, result.Witness).Values is null)
             return Refused("the full exact Rational witness could not be read");
 
         return result.Outcome switch
@@ -229,7 +260,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     {
         var name = SimpleName(variant.TargetFqn);
         var originalHir = EngineModules.Bind(originalModule, allModules);
-        var candidateHir = EngineModules.Bind(variant.Module, Substitute(allModules, originalModule, variant.Module));
+        var candidateModules = Substitute(allModules, originalModule, variant.Module);
+        var candidateHir = EngineModules.Bind(variant.Module, candidateModules);
         var original = BoundCheckOwner.Of(originalHir)
             .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
         var candidate = BoundCheckOwner.Of(candidateHir)
@@ -241,16 +273,16 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 !SameText(left.Condition, right.Condition) || !SameText(left.Rejects, right.Rejects)).Count(changed => changed) != 1)
             return Refused("the alias variant does not edit one existing check");
 
-        return CheckFunctions(originalModule, allModules, original.AsBoundFunction(), candidate.AsBoundFunction());
+        return CheckFunctions(originalHir, candidateHir, allModules, candidateModules, original.AsBoundFunction(), candidate.AsBoundFunction());
     }
 
     private static EquivalenceAssessment Disproved(
-        FunctionDecl original,
+        BoundFunctionDecl original,
         ModuleAnalysis analysis,
         WitnessModel? witness)
     {
         var (arguments, complete) = EquivalenceWitness.Values(
-            original.Params.Select(p => (p.Name, Trulic.Compiler.Analysis.Binding.ScopeType.Of(p.Type))), analysis, witness);
+            original.Parameters.Select(p => (p.Name, ScopeTypeOf(p.Type))), analysis, witness);
         if (arguments is null) return EquivalenceAssessment.Disproved();
         return EquivalenceAssessment.Disproved(EquivalenceWitness.Describe(original, analysis, arguments))
             with { Arguments = arguments, ArgumentsComplete = complete };
@@ -270,29 +302,57 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static bool SameText(BoundExpr a, BoundExpr b) =>
         string.Equals(a.Spelling, b.Spelling, StringComparison.Ordinal);
 
-    private static FunctionDecl Predicate(BoundFunctionDecl owner, string name, AstNode condition) =>
-        new(
-            FunctionKind.Pure,
-            name,
-            owner.Parameters.Select(p => p.Synthesized
-                ? new ParamDecl(p.Name, p.Type.Written, [], p.Location)
-                : p.Written).ToArray(),
-            TypeRef.Simple("Boolean"),
-            Rejects: null,
-            Capabilities: owner.Capabilities,
-            Checks: Array.Empty<CheckClause>(),
-            VerifyBlocks: Array.Empty<VerifyBlock>(),
-            Body: new Block(Array.Empty<AstNode>(), condition, owner.Location),
-            Doc: null,
-            Fulfills: Array.Empty<string>(),
-            Location: owner.Location);
+    private static ScopeType ScopeTypeOf(BoundTypeRef type) =>
+        type.Type is { } bound ? ScopeType.Of(bound) : ScopeType.Of(type.Written);
 
-    private static AstNode? Conjoin(List<AstNode> conditions, SourceLocation location)
+    private static BoundFunctionDecl Predicate(BoundFunctionDecl owner, string name, BoundExpr condition)
     {
-        if (conditions.Count == 0) return null;
+        var boolType = BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], owner.Location);
+        return new BoundFunctionDecl(
+            Synthesis.NoSyntax,
+            name,
+            owner.Visibility,
+            null,
+            FunctionKind.Pure,
+            owner.Parameters,
+            new BoundTypeRef(Synthesis.NoSyntax, boolType)
+            {
+                Synthesized = true,
+                SynthesizedAt = owner.Location,
+            },
+            [],
+            [],
+            owner.Capabilities,
+            [],
+            [],
+            [],
+            new BoundBlock(Synthesis.NoSyntax, boolType, [], condition)
+            {
+                Synthesized = true,
+                SynthesizedAt = owner.Location,
+                SynthesizedForm = BoundBlockForm.Block,
+            },
+            [],
+            null)
+        {
+            Synthesized = true,
+            SynthesizedAt = owner.Location,
+        };
+    }
+
+    private static BoundExpr? Conjoin(ImmutableArray<BoundExpr> conditions, SourceLocation location)
+    {
+        if (conditions.IsEmpty) return null;
+        var boolType = BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], location);
         var result = conditions[0];
-        for (var i = 1; i < conditions.Count; i++)
-            result = new BinaryExpr(result, "&&", conditions[i], location);
+        for (var i = 1; i < conditions.Length; i++)
+        {
+            result = new BoundBinary(Synthesis.NoSyntax, boolType, result, "&&", conditions[i])
+            {
+                Synthesized = true,
+                SynthesizedAt = location,
+            };
+        }
         return result;
     }
 
@@ -319,10 +379,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         MutationSubjectKind.Union => "a union",
         _ => null,
     };
-
-    private static FunctionDecl? FunctionNamed(ModuleDecl module, string name) =>
-        module.Declarations.OfType<FunctionDecl>()
-            .FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.Ordinal));
 
     private static string SimpleName(string qualified)
     {

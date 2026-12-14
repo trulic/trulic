@@ -1,10 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.VerificationPolicy;
@@ -15,45 +16,45 @@ namespace Trulic.Verification.Smt;
 internal static class TransitionChainGenerator
 {
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        ModuleDecl module, string sourceFile, BoundModule hir)
+        string sourceFile, BoundModule hir)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in hir.Declarations)
         {
             var (host, kind, fields, checks, block) = declaration switch
             {
-                ShapeDecl s => (s.Name, "shape", s.Fields, s.Checks, s.Transitions),
-                EntityDecl e => (e.Name, "entity", e.Fields, e.Checks, e.Transitions),
-                UnionDecl u => (u.Name, "union", (IReadOnlyList<FieldDecl>)[], (IReadOnlyList<CheckClause>)[], u.Transitions),
-                _ => (null, null, null, null, null),
+                BoundShapeDecl s => (s.Name, "shape", s.Fields, s.Checks, s.Transitions),
+                BoundEntityDecl e => (e.Name, "entity", e.Fields, e.Checks, e.Transitions),
+                BoundUnionDecl u => (u.Name, "union", ImmutableArray<BoundField>.Empty, ImmutableArray<BoundCheck>.Empty, u.Transitions),
+                _ => (null, null, ImmutableArray<BoundField>.Empty, ImmutableArray<BoundCheck>.Empty, null),
             };
             if (host is null || block is null) continue;
             foreach (var entry in block.Entries)
             {
-                if (!TransitionChains.IsGuarded(entry) || entry.Arrows.Any(arrow => arrow.Inherited)) continue;
-                var inputs = Inputs(fields!, entry);
-                var shadowed = entry.Params.Select(p => p.Name).ToHashSet(System.StringComparer.Ordinal);
-                var invariants = checks!
+                if (!entry.Arrows.Any(arrow => arrow.Guard is not null) || entry.Arrows.Any(arrow => arrow.Inherited)) continue;
+                var inputs = Inputs(fields, entry);
+                var shadowed = entry.Parameters.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+                var invariants = checks
                     .Where(check => !Names(check.Condition).Any(shadowed.Contains))
                     .Select(check => check.Condition)
                     .ToList();
                 var governed = block.TargetField is { } field && !shadowed.Contains(field)
-                    && fields!.Any(f => f.Name == field)
+                    && fields.Any(f => f.Name == field)
                     ? field
                     : null;
-                var name = TransitionChains.OverloadName(block, entry);
-                var target = TransitionChains.ChainOwner($"{module.Name}.{host}", block, entry);
+                var name = block.OverloadName(entry);
+                var target = $"{hir.Name}.{host}.{name}";
                 var context = $"transition '{entry.Name}' in {kind} '{host}'";
                 var uncertified = new UncertifiedOnce(entry, context);
-                foreach (var source in TransitionChains.Sources(entry))
+                foreach (var source in Sources(entry))
                 {
-                    var chain = TransitionChains.Chain(entry, source)
-                        .Where(arrow => !TransitionChains.ArmShadowed(entry, arrow, source))
+                    var chain = entry.Chain(source)
+                        .Where(arrow => !entry.ArmShadowed(arrow, source))
                         .ToList();
                     if (chain.All(arrow => arrow.Guard is null)) continue;
                     var from = source == TransitionChains.Init ? "`init`" : $"'{source}'";
                     var (chainInputs, bindingsOf, sourceEvents) = SourceBindings(
-                        hir, inputs, chain, source, kind == "union" ? host : null, governed, block, fields!);
+                        hir, inputs, chain, source, kind == "union" ? host : null, governed, block, fields);
                     var hostFacts = new HostFacts(
                         invariants, source == TransitionChains.Init ? null : governed, source)
                     {
@@ -84,12 +85,13 @@ internal static class TransitionChainGenerator
                     }
                     if (entry.OtherwiseRejects is not { } otherwise || chain.Any(arrow => arrow.Guard is null))
                         continue;
-                    var rejects = TrulicExpressionFormatter.Format(otherwise);
+                    var rejects = AstShape.Format(otherwise);
+                    var otherwiseSite = BoundTransitions.OtherwiseSite(entry)?.Location ?? otherwise.Location;
                     subjects.Add(new ModuleVcSubject(
                         EntryName: $"vc.fallthrough.{host}.{name}.{source}",
                         SourceFile: sourceFile,
-                        Line: (entry.OtherwiseLocation ?? otherwise.Location).Line,
-                        Column: (entry.OtherwiseLocation ?? otherwise.Location).Column,
+                        Line: otherwiseSite.Line,
+                        Column: otherwiseSite.Column,
                         TargetFunction: target,
                         Claim: ModuleVcClaim.TransitionFallthrough,
                         Tier: VcTier.Fast,
@@ -103,52 +105,65 @@ internal static class TransitionChainGenerator
                                 + "for every input one of its arrows' guards holds")));
                 }
             }
-            CollectFactChains(subjects, module, sourceFile, hir, declaration, host, kind!, fields!, checks!, block);
+            CollectFactChains(subjects, sourceFile, hir, declaration, host, kind!, fields, checks, block);
         }
         return subjects;
     }
 
-    private static void CollectFactChains(
-        List<ModuleVcSubject> subjects, ModuleDecl module, string sourceFile, BoundModule hir,
-        AstNode declaration, string host, string kind, IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks, TransitionsBlock block)
+    private static List<string> Sources(BoundTransitionEntry entry)
     {
-        if (block.Handles.Count == 0) return;
+        var sources = new List<string>();
+        foreach (var arrow in entry.Arrows)
+            foreach (var source in arrow.ChainSources)
+                if (!sources.Contains(source))
+                    sources.Add(source);
+        return sources;
+    }
+
+    private static void CollectFactChains(
+        List<ModuleVcSubject> subjects, string sourceFile, BoundModule hir,
+        BoundDecl declaration, string host, string kind, ImmutableArray<BoundField> fields,
+        ImmutableArray<BoundCheck> checks, BoundTransitions block)
+    {
+        if (block.Handles.Length == 0) return;
         IReadOnlyList<string?> states;
         if (block.WholeRecord)
             states = [null];
-        else if (declaration is UnionDecl union)
-            states = [.. TransitionFacts.StatesOf(union)];
+        else if (declaration is BoundUnionDecl union)
+            states = [.. union.States];
         else if (block.TargetField is { } field
                  && fields.FirstOrDefault(f => f.Name == field) is { } governedField
-                 && hir.Analysis.EffectiveVariantsOf(hir.Analysis.BaseTypeName(governedField.Type)) is { } variants)
+                 && hir.Analysis.EffectiveVariantsOf(hir.Analysis.BaseTypeName(governedField.Type.Written)) is { } variants)
             states = [.. variants.Select(v => v.Name)];
         else
             return;
 
         foreach (var group in block.Handles)
         {
-            foreach (var variant in TransitionFacts.VariantsNamed(group))
+            foreach (var variant in group.VariantsNamed)
             {
-                var arrows = TransitionFacts.ArrowsOf(group, variant);
+                var arrows = group.Facts
+                    .Where(fact => string.Equals(fact.Name, variant, StringComparison.Ordinal))
+                    .SelectMany(fact => fact.Arrows.Select(arrow => (Fact: fact, Arrow: arrow)))
+                    .ToList();
                 if (arrows.All(pair => pair.Arrow.Guard is null) || arrows.Any(pair => pair.Arrow.Inherited)) continue;
                 var member = arrows[0].Fact;
-                var factUnion = hir.Analysis.BaseTypeName(group.Union.Name);
+                var factUnion = hir.Analysis.BaseTypeName(group.Union.Head);
                 var factVariants = hir.Analysis.EffectiveVariantsOf(factUnion);
-                var headBindingsOf = new Dictionary<TransitionArrow, IReadOnlyList<CaseBinding>>(ReferenceEqualityComparer.Instance);
+                var headBindingsOf = new Dictionary<BoundTransitionArrow, IReadOnlyList<CaseBinding>>(ReferenceEqualityComparer.Instance);
                 foreach (var pair in arrows)
                 {
-                    var head = pair.Fact.HeadPattern is { } written && written is not BindingPattern && TransitionPatterns.Binds(written)
+                    var head = pair.Fact.HeadPattern is { } written && written is not BoundAsPattern && written.Binders.Length > 0
                         ? written
                         : null;
-                    var own = CaseBindingOf(hir, FactInput, factUnion, variant, pair.Fact.Binding, head, factVariants);
+                    var own = CaseBindingOf(FactInput, factUnion, variant, pair.Fact.Binding, head, factVariants);
                     headBindingsOf[pair.Arrow] = own.Names.Count > 0 ? [own] : [];
                 }
                 var bindings = headBindingsOf.Values.SelectMany(own => own).SelectMany(own => own.Names)
-                    .ToHashSet(System.StringComparer.Ordinal);
-                var inputs = new Dictionary<string, string>(System.StringComparer.Ordinal);
-                foreach (var f in fields) inputs[f.Name] = f.Type.Name;
-                if (bindings.Count > 0) inputs[FactInput] = group.Union.Name;
+                    .ToHashSet(StringComparer.Ordinal);
+                var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var f in fields) inputs[f.Name] = f.Type.Head;
+                if (bindings.Count > 0) inputs[FactInput] = group.Union.Head;
                 var inputList = inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
                 var invariants = checks
                     .Where(check => !Names(check.Condition).Any(bindings.Contains))
@@ -158,25 +173,25 @@ internal static class TransitionChainGenerator
                     && fields.Any(f => f.Name == targetField)
                     ? targetField
                     : null;
-                var target = TransitionChains.FactChainOwner($"{module.Name}.{host}", group, variant);
-                var context = $"fact '{variant}' of `{group.Union.Name}` in {kind} '{host}'";
+                var target = $"{hir.Name}.{host}.{group.Union.Head}.{variant}";
+                var context = $"fact '{variant}' of `{group.Union.Head}` in {kind} '{host}'";
                 var uncertified = new UncertifiedOnce(member, context);
                 foreach (var state in states)
                 {
                     var chain = arrows
                         .Select(pair => pair.Arrow)
-                        .Where(arrow => TransitionFacts.Leaves(arrow, state)
-                            && !TransitionChains.FactArmShadowed(group, variant, arrow, state))
+                        .Where(arrow => (arrow.FromAny || (state is not null && arrow.Sources.Contains(state, StringComparer.Ordinal)))
+                            && !group.FactArmShadowed(variant, arrow, state))
                         .ToList();
                     if (chain.All(arrow => arrow.Guard is null)) continue;
                     var source = state ?? TransitionChains.Any;
                     var from = state is null ? "`_`" : $"'{state}'";
                     var (chainInputs, sourceBindingsOf, sourceEvents) = SourceBindings(
-                        hir, inputList, chain, source, declaration is UnionDecl ? host : null,
+                        hir, inputList, chain, source, declaration is BoundUnionDecl ? host : null,
                         state is null ? null : governed, block, fields);
                     var hostFacts = new HostFacts(invariants, state is null ? null : governed, source)
                     {
-                        Events = [.. bindings.Count > 0 ? [(FactInput, variant)] : System.Array.Empty<(string, string)>(),
+                        Events = [.. bindings.Count > 0 ? [(FactInput, variant)] : Array.Empty<(string, string)>(),
                             .. sourceEvents],
                         BindingsOf = arrow => [
                             .. headBindingsOf.TryGetValue(arrow, out var own) ? own : [],
@@ -187,7 +202,7 @@ internal static class TransitionChainGenerator
                         var index = i;
                         var arrow = chain[i];
                         subjects.Add(new ModuleVcSubject(
-                            EntryName: $"vc.arrow.{host}.{group.Union.Name}.{variant}.{source}.{index}",
+                            EntryName: $"vc.arrow.{host}.{group.Union.Head}.{variant}.{source}.{index}",
                             SourceFile: sourceFile,
                             Line: arrow.Location.Line,
                             Column: arrow.Location.Column,
@@ -210,19 +225,19 @@ internal static class TransitionChainGenerator
     }
 
     private static List<(string Name, string TypeName)> Inputs(
-        IReadOnlyList<FieldDecl> fields, TransitionEntry entry)
+        ImmutableArray<BoundField> fields, BoundTransitionEntry entry)
     {
-        var inputs = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        foreach (var field in fields) inputs[field.Name] = field.Type.Name;
-        foreach (var parameter in entry.Params) inputs[parameter.Name] = parameter.Type.Name;
+        var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in fields) inputs[field.Name] = field.Type.Head;
+        foreach (var parameter in entry.Parameters) inputs[parameter.Name] = parameter.Type.Head;
         return inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
     }
 
-    private sealed record HostFacts(IReadOnlyList<AstNode> Invariants, string? GovernedField, string Source)
+    private sealed record HostFacts(IReadOnlyList<BoundExpr> Invariants, string? GovernedField, string Source)
     {
         public IReadOnlyList<(string Input, string Variant)> Events { get; init; } = [];
 
-        public System.Func<TransitionArrow, IReadOnlyList<CaseBinding>> BindingsOf { get; init; } = _ => [];
+        public Func<BoundTransitionArrow, IReadOnlyList<CaseBinding>> BindingsOf { get; init; } = _ => [];
     }
 
     private sealed record CaseBinding(
@@ -238,38 +253,62 @@ internal static class TransitionChainGenerator
                 })
                 .Select(node => node.WrittenName)
                 .OfType<string>()
-                .Where(name => name != "_" && PatternSyntax.IsValueName(name))];
+                .Where(name => name != "_" && HirNames.IsValueName(name))];
     }
 
     private const string FactInput = "__fact";
 
     private const string SourceInput = "__source";
 
+    private static BoundPattern? SourceFor(BoundTransitionArrow arrow, string state)
+    {
+        for (var i = 0; i < arrow.Sources.Length; i++)
+            if (arrow.Sources[i] == state
+                && i < arrow.SourcePatterns.Length
+                && arrow.SourcePatterns[i].WrittenName is null)
+                return arrow.SourcePatterns[i];
+        return null;
+    }
+
+    private static string? StateName(BoundPattern pattern) => pattern switch
+    {
+        BoundAsPattern binding => binding.Inner is BoundWildcardPattern ? null : StateName(binding.Inner),
+        BoundVariantPattern variant => variant.Variant,
+        BoundEnumPattern member => member.Member,
+        BoundTypeCasePattern typeCase => typeCase.CaseType.CaseName,
+        BoundRecordPattern { Head: { } head } => head.CaseName,
+        _ => null,
+    };
+
+    private static bool IsBinderPattern(BoundPattern pattern) =>
+        pattern is BoundBinderPattern
+        || (pattern.WrittenName is { } name && name != "_" && HirNames.IsValueName(name));
+
     private static (List<(string Name, string TypeName)> Inputs,
-        System.Func<TransitionArrow, IReadOnlyList<CaseBinding>> BindingsOf,
+        Func<BoundTransitionArrow, IReadOnlyList<CaseBinding>> BindingsOf,
         IReadOnlyList<(string Input, string Variant)> Events)
         SourceBindings(
-            BoundModule hir, IReadOnlyList<(string Name, string TypeName)> inputs, IReadOnlyList<TransitionArrow> chain,
-            string source, string? unionHost, string? governed, TransitionsBlock block, IReadOnlyList<FieldDecl> fields)
+            BoundModule hir, IReadOnlyList<(string Name, string TypeName)> inputs, IReadOnlyList<BoundTransitionArrow> chain,
+            string source, string? unionHost, string? governed, BoundTransitions block, ImmutableArray<BoundField> fields)
     {
         var written = chain
-            .Select(arrow => TransitionPatterns.SourceFor(arrow, source))
-            .OfType<AstNode>()
-            .Where(TransitionPatterns.Binds)
+            .Select(arrow => SourceFor(arrow, source))
+            .OfType<BoundPattern>()
+            .Where(pattern => pattern.Binders.Length > 0)
             .ToList();
-        static IReadOnlyList<CaseBinding> None(TransitionArrow arrow) => [];
+        static IReadOnlyList<CaseBinding> None(BoundTransitionArrow arrow) => [];
         if (written.Count == 0)
             return ([.. inputs], None, []);
-        var stateType = unionHost ?? (block.TargetField is { } field ? fields.FirstOrDefault(f => f.Name == field)?.Type.Name : null);
+        var stateType = unionHost ?? (block.TargetField is { } field ? fields.FirstOrDefault(f => f.Name == field)?.Type.Head : null);
         var baseName = unionHost is not null ? SourceInput : governed;
         if (stateType is null || baseName is null)
             return ([.. inputs], None, []);
         var stateUnion = hir.Analysis.BaseTypeName(stateType);
         var variants = hir.Analysis.EffectiveVariantsOf(stateUnion);
-        IReadOnlyList<CaseBinding> BindingsOf(TransitionArrow arrow) =>
-            TransitionPatterns.SourceFor(arrow, source) is { } pattern && TransitionPatterns.Binds(pattern)
-                ? [CaseBindingOf(hir, baseName, stateUnion, TransitionPatterns.StateName(pattern),
-                    pattern is BindingPattern binding ? binding.Name.Name : null, PatternSyntax.CaseOf(pattern), variants)]
+        IReadOnlyList<CaseBinding> BindingsOf(BoundTransitionArrow arrow) =>
+            SourceFor(arrow, source) is { Binders.Length: > 0 } pattern
+                ? [CaseBindingOf(baseName, stateUnion, StateName(pattern),
+                    pattern is BoundAsPattern binding ? binding.Name : null, pattern.Case, variants)]
                 : [];
         if (unionHost is null)
             return ([.. inputs], BindingsOf, []);
@@ -277,24 +316,24 @@ internal static class TransitionChainGenerator
     }
 
     private static CaseBinding CaseBindingOf(
-        BoundModule hir, string input, string union, string? caseName, string? whole, AstNode? shape,
+        string input, string union, string? caseName, string? whole, BoundPattern? shape,
         IReadOnlyList<EffectiveVariant>? variants)
     {
         var typeCase = variants?.FirstOrDefault(v => v.Name == caseName) is { Holds: not null };
         IReadOnlyList<BoundNode> payload = shape switch
         {
-            CallExpr call when !typeCase && call.Arguments.Any(PatternSyntax.IsBinder) =>
-                [.. call.Arguments.Select(argument => PatternSyntax.IsBinder(argument)
-                    ? hir.Owning(argument).BindPayloadItem(argument)
-                    : (BoundNode)new BoundUnresolvedReference(Synthesis.NoSyntax, null, "_")
+            BoundVariantPattern variant when !typeCase && variant.Payload.Any(IsBinderPattern) =>
+                [.. variant.Payload.Select(argument => IsBinderPattern(argument)
+                    ? (BoundNode)argument
+                    : new BoundUnresolvedReference(Synthesis.NoSyntax, null, "_")
                     {
                         Synthesized = true,
                         SynthesizedAt = argument.Location,
                     })],
-            ConstructExpr construct =>
-                [.. construct.Assignments
-                    .Where(assignment => assignment.Path.Count == 1 && PatternSyntax.IsBinder(assignment.Value))
-                    .Select(assignment => hir.Owning(assignment).BindPayloadItem(assignment))],
+            BoundRecordPattern record =>
+                [.. record.Fields
+                    .Where(field => field.Path.Length == 1 && IsBinderPattern(field.Pattern))
+                    .Select(field => (BoundNode)field)],
             _ => [],
         };
         return new CaseBinding(input, union, caseName, whole, payload);
@@ -305,12 +344,12 @@ internal static class TransitionChainGenerator
         BoundModule hir,
         IReadOnlyList<(string Name, string TypeName)> inputs,
         HostFacts host,
-        IReadOnlyList<TransitionArrow> priors,
-        TransitionArrow? current,
+        IReadOnlyList<BoundTransitionArrow> priors,
+        BoundTransitionArrow? current,
         List<Diagnostic> diagnostics,
         UncertifiedOnce uncertified,
-        System.Func<string, WitnessModel, string?> onSat,
-        System.Func<string> onUnsat)
+        Func<string, WitnessModel, string?> onSat,
+        Func<string> onUnsat)
     {
         try
         {
@@ -320,7 +359,7 @@ internal static class TransitionChainGenerator
             var legalInputs = new List<BoolExpr>();
             void Assume(BoolExpr fact) { solver.Assert(fact); legalInputs.Add(fact); }
 
-            var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
+            var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var consts = new List<(string Name, string TypeName, Expr Const, IReadOnlyList<EffectiveVariant>? Variants)>();
             foreach (var (name, typeName) in inputs)
             {
@@ -331,7 +370,7 @@ internal static class TransitionChainGenerator
                 env[name] = term;
                 consts.Add((name, baseType, term, variants));
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
-                foreach (var clause in hir.Analysis.CollectInheritedChecks(typeName))
+                foreach (var clause in hir.Checks(hir.Analysis.CollectInheritedChecks(typeName)))
                     Assume(encoder.EncodeBool(clause.Condition, valueEnv));
                 if (encoder.RepresentableRange(term, baseType) is { } range)
                     Assume(range);
@@ -355,19 +394,19 @@ internal static class TransitionChainGenerator
                         encoder.RecogniserFor(bound.Const, bound.TypeName, variant), bound.Const));
                 }
             }
-            Dictionary<string, Expr> EnvFor(TransitionArrow arrow)
+            Dictionary<string, Expr> EnvFor(BoundTransitionArrow arrow)
             {
-                var bound = new Dictionary<string, Expr?>(System.StringComparer.Ordinal);
+                var bound = new Dictionary<string, Expr?>(StringComparer.Ordinal);
                 foreach (var binding in host.BindingsOf(arrow))
                 {
-                    var read = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
+                    var read = new Dictionary<string, Expr>(StringComparer.Ordinal);
                     encoder.BindCase(env[binding.Input], binding.Union, binding.Case, binding.Whole, binding.Payload, read);
                     foreach (var (name, value) in read)
                         bound[name] = bound.TryGetValue(name, out var known)
                             ? known is not null && known.Equals(value) ? known : null
                             : value;
                 }
-                var own = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
+                var own = new Dictionary<string, Expr>(env, StringComparer.Ordinal);
                 foreach (var (name, value) in bound)
                     if (value is not null)
                         own[name] = value;
@@ -378,7 +417,7 @@ internal static class TransitionChainGenerator
                 Assume(Encode(encoder, invariant, env));
 
             var earlier = new List<BoolExpr>(legalInputs);
-            BoolExpr OnReachedPath(AstNode predicate, Dictionary<string, Expr> bindings)
+            BoolExpr OnReachedPath(BoundExpr predicate, Dictionary<string, Expr> bindings)
             {
                 var depth = encoder.PathDepth;
                 encoder.PushPathGuard(ctx.MkAnd(earlier.ToArray()));
@@ -400,8 +439,8 @@ internal static class TransitionChainGenerator
                     c => c.Variants!.ToDictionary(
                         v => v.Name,
                         v => encoder.CaseReadings(c.Const, c.TypeName, v),
-                        System.StringComparer.Ordinal),
-                    System.StringComparer.Ordinal);
+                        StringComparer.Ordinal),
+                    StringComparer.Ordinal);
             foreach (var axiom in encoder.DomainAxioms)
                 solver.Assert(axiom);
 
@@ -417,8 +456,8 @@ internal static class TransitionChainGenerator
                 case Status.SATISFIABLE:
                 {
                     // The witness names the inputs the guards read, nothing else.
-                    var read = priors.Select(p => p.Guard!).Append(guard).OfType<AstNode>()
-                        .SelectMany(Names).ToHashSet(System.StringComparer.Ordinal);
+                    var read = priors.Select(p => p.Guard!).Append(guard).OfType<BoundExpr>()
+                        .SelectMany(Names).ToHashSet(StringComparer.Ordinal);
                     var (witness, rendered) = Witness(encoder, solver.Model, consts.Where(c => read.Contains(c.Name)).ToList(), readings);
                     var message = onSat(rendered, witness);
                     return Result(subject, VerificationState.Verified, message, reason: null,
@@ -439,7 +478,7 @@ internal static class TransitionChainGenerator
             return Result(subject, VerificationState.Refused,
                 $"refused by the guarded-chain encoder: {ex.Message}", ModuleVcGenerator.RefusalReasonFor(ex));
         }
-        catch (System.Exception ex)
+        catch (Exception ex)
         {
             if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
@@ -452,30 +491,44 @@ internal static class TransitionChainGenerator
 
     /// <summary>The guard <paramref name="guard"/>, encoded over <paramref name="env"/>, which binds the host's fields
     /// by name: a read of <c>self.Field</c> in it reads the field <c>Field</c>.</summary>
-    private static BoolExpr Encode(SmtExprEncoder encoder, AstNode guard, Dictionary<string, Expr> env)
+    private static BoolExpr Encode(SmtExprEncoder encoder, BoundExpr guard, Dictionary<string, Expr> env)
     {
         using var selfFields = encoder.ReadingSelfFieldsAsFields();
         return encoder.EncodeBool(guard, env);
     }
 
-    private static IEnumerable<string> Names(AstNode node)
+    private static IEnumerable<string> Names(BoundNode root)
     {
-        switch (node)
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(root);
+        while (pending.Count > 0)
         {
-            case IdentifierExpr id:
-                yield return id.Name;
-                break;
-            case QualifiedIdentifierExpr q:
-                yield return q.Parts[0];
-                if (q.Parts.Count >= 2 && q.Parts[0] == "self") yield return q.Parts[1];
-                break;
-            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } m:
-                yield return m.MemberName;
-                break;
+            var node = pending.Pop();
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
+            switch (node)
+            {
+                case BoundFieldReference field:
+                    if (field.WrittenWithSelf) yield return "self";
+                    yield return field.Name;
+                    break;
+                case BoundReference reference:
+                    yield return reference.Name;
+                    break;
+                case BoundPath { Parts.Length: > 0 } q:
+                    yield return q.Parts[0];
+                    if (q.Parts.Length >= 2 && q.Parts[0] == "self") yield return q.Parts[1];
+                    break;
+                case BoundMemberAccess { Object: var obj, Member: var member } when HirBinder.Unwrap(obj).WrittenName == "self":
+                    yield return member;
+                    break;
+            }
+            scratch.Clear();
+            HirWalk.AppendChildren(node, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
         }
-        foreach (var child in AstWalk.Children(node))
-            foreach (var name in Names(child))
-                yield return name;
     }
 
     private static (WitnessModel Model, string Rendered) Witness(
@@ -484,14 +537,14 @@ internal static class TransitionChainGenerator
         IReadOnlyList<(string Name, string TypeName, Expr Const, IReadOnlyList<EffectiveVariant>? Variants)> consts,
         Dictionary<string, Dictionary<string, IReadOnlyList<(string? Field, Expr Value)>>> readings)
     {
-        var fields = new Dictionary<string, WitnessModel>(System.StringComparer.Ordinal);
+        var fields = new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
         var parts = new List<string>();
         foreach (var (name, typeName, term, variants) in consts)
         {
             string? value = variants is not null
                 ? encoder.VariantInModel(model, term, typeName, variants)
                 : Z3Values.Render(model.Eval(term));
-            if (value is null || value.StartsWith("__", System.StringComparison.Ordinal) || value.Contains('!'))
+            if (value is null || value.StartsWith("__", StringComparison.Ordinal) || value.Contains('!'))
                 continue;
             if (variants is not null)
             {
@@ -522,7 +575,7 @@ internal static class TransitionChainGenerator
             Witness: witness,
             Tier: VcTier.Fast);
 
-    private sealed class UncertifiedOnce(TransitionEntry entry, string context)
+    private sealed class UncertifiedOnce(BoundTransitionEntry entry, string context)
     {
         private int _reported;
 

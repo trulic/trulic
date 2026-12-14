@@ -4,7 +4,6 @@ using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -22,21 +21,19 @@ internal static class RejectionProducibility
     }
 
     internal static Verdict Check(
-        ModuleDecl module,
-        FunctionDecl fn,
+        BoundFunctionDecl function,
         RejectionKind target,
         BoundModule hir,
         uint rlimitForTests = 0,
         System.Action<WitnessModel>? captureWitness = null)
     {
-        var function = hir.FunctionOf(fn);
         var hasUnknownValue = function.Checks.Where(check => !IsLiteralTrue(check.Condition)).Select(check => check.Rejects.Syntax)
-            .Concat(fn.Body is null ? [] : RejectionSites.FindRejectStatements(fn.Body).Select(reject => reject.Error))
+            .Concat(function.Body is null ? [] : HirWalk.DescendantsAndSelf(function.Body).OfType<BoundReject>().Select(reject => reject.Error.Syntax))
             .Any(head => RejectionHeads.ValueKinds(head, hir.Analysis).Any(kind => kind.SameAs(target)));
 
         var allCheckConds = new List<BoundExpr>(function.Checks.Length);
         var targetCheckIndices = new List<int>();
-        var constructions = RejectionConstructions.For(fn, hir.Analysis.RejectionScope, hir);
+        var constructions = RejectionConstructions.For(function, hir.Analysis.RejectionScope, hir);
         bool Constructs(BoundNode? node) => constructions.IdentityOf(node) == target.Identity;
         for (var i = 0; i < function.Checks.Length; i++)
         {
@@ -177,15 +174,10 @@ internal static class RejectionProducibility
 
     private static bool IsLiteralTrue(BoundExpr node) => TryAsBooleanLiteral(node) == true;
 
-    private static bool? TryAsBooleanLiteral(BoundExpr? node)
-    {
-        if (node is null || HirBinder.Unwrap(node) is not BoundLiteral { Kind: LiteralKind.Boolean } literal)
-            return null;
-        // The walk read a constant condition off a literal as written; a bound literal comes from one alone.
-        System.Diagnostics.Debug.Assert(literal.Synthesized || literal.Syntax is LiteralExpr,
-            "a Boolean literal of the typed IR comes from a written literal");
-        return literal.Value is "true";
-    }
+    private static bool? TryAsBooleanLiteral(BoundExpr? node) =>
+        node is not null && HirBinder.Unwrap(node) is BoundLiteral { Kind: LiteralKind.Boolean } literal
+            ? literal.Value is "true"
+            : null;
 
     private readonly record struct GuardTerm(BoundExpr Condition, bool Polarity);
 

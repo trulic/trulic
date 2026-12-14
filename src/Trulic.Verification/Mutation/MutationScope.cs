@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
@@ -161,10 +162,11 @@ internal sealed record MutationScope(
         }
         AddImports();
 
+        var boundModules = HirBinder.Bind(modules);
         var injects = Enumerable.Range(0, modules.Count)
-            .Select(i => modules[i].Declarations.OfType<FunctionDecl>()
+            .Select(i => boundModules[i].DeclarationsOf<BoundFunctionDecl>()
                 .Select(f => ExternContracts.InjectedError(
-                    modules[i], f, name => byName.TryGetValue(name, out var target) ? modules[target] : null))
+                    modules[i], f.Written, name => byName.TryGetValue(name, out var target) ? modules[target] : null))
                 .OfType<(string Module, string Name)>()
                 .Select(target => target.Module)
                 .ToHashSet(StringComparer.Ordinal))

@@ -6,6 +6,8 @@ using System.Text;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -199,11 +201,87 @@ public static partial class LogicHasher
         return Form(node);
     }
 
+    /// <summary>The Logic Hash of the lossless CST <paramref name="node"/>, ignoring trivia, layout, doc comments,
+    /// <c>because</c>, <c>rationale</c>, <c>fulfills</c>, and visibility.</summary>
+    public static ulong SyntaxNodeHash(SyntaxNode node)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        return HashText(SyntaxNormalForm(node));
+    }
+
+    /// <summary>The canonical text <see cref="SyntaxNodeHash"/> hashes.</summary>
+    internal static string SyntaxNormalForm(SyntaxNode node)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        var sb = new StringBuilder(256);
+        WriteSyntaxNode(node, new LogicText(sb));
+        return sb.ToString();
+    }
+
+    private static void WriteSyntaxNode(SyntaxNode node, LogicText output)
+    {
+        output.Open(node.Kind.ToString());
+        var children = node.ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
+        {
+            switch (children[i])
+            {
+                case SyntaxNode child:
+                    if (child.Kind is SyntaxKind.DocComment or SyntaxKind.Rationale
+                        or SyntaxKind.BecauseClause or SyntaxKind.FulfillsClause)
+                        continue;
+                    WriteSyntaxNode(child, output);
+                    break;
+                case SyntaxToken token:
+                    if (token.Kind is TokenKind.Newline or TokenKind.Eof
+                        or TokenKind.Public or TokenKind.Private or TokenKind.DocComment)
+                        continue;
+                    if (token.Kind == TokenKind.Comma && IsTrailingComma(children, i))
+                        continue;
+                    output.Number((long)token.Kind);
+                    output.Text(token.Value);
+                    break;
+            }
+        }
+        output.Close();
+    }
+
+    private static bool IsTrailingComma(SyntaxElement[] children, int commaIndex)
+    {
+        for (var j = commaIndex + 1; j < children.Length; j++)
+        {
+            if (children[j] is SyntaxNode)
+                return false;
+            if (children[j] is SyntaxToken next)
+            {
+                if (next.Kind is TokenKind.Newline or TokenKind.DocComment)
+                    continue;
+                return next.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace;
+            }
+        }
+        return false;
+    }
+
     private static ulong HashText(string text) => XxHash64(Encoding.UTF8.GetBytes(text));
 
     public static ulong FoldReferencedDependencies(
         ulong seed,
         AstNode block,
+        string self,
+        IReadOnlyDictionary<string, ulong>? targetHashes)
+    {
+        if (block is null) throw new ArgumentNullException(nameof(block));
+        if (targetHashes is null) return seed;
+
+        if (targetHashes is SourceHashes source)
+            return FoldBoundReferences(seed, block, self, source);
+
+        throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
+    }
+
+    internal static ulong FoldReferencedDependencies(
+        ulong seed,
+        BoundNode block,
         string self,
         IReadOnlyDictionary<string, ulong>? targetHashes)
     {
@@ -263,6 +341,16 @@ public static partial class LogicHasher
             references = union;
         }
         return references.Count == 0 ? Array.Empty<string>() : references.ToArray();
+    }
+
+    /// <summary>The typed HIR of each declaration of <paramref name="module"/> that has a Logic Hash, with its name.</summary>
+    private static List<(BoundDecl Bound, string Name)> NamedDeclarations(BoundModule module)
+    {
+        var result = new List<(BoundDecl, string)>(module.Declarations.Length);
+        foreach (var declaration in module.Declarations)
+            if (DeclName(declaration) is { } name)
+                result.Add((declaration, name));
+        return result;
     }
 
     /// <summary>The typed HIR of each declaration of <paramref name="module"/> that has a Logic Hash, with its name.</summary>
@@ -351,6 +439,67 @@ public static partial class LogicHasher
     public static IReadOnlyDictionary<string, ulong> ComputeRowHashes(IReadOnlyList<ModuleDecl> modules) =>
         GetOrComputeCached(RowHashCache, modules, ComputeRowHashesCore);
 
+    internal static IReadOnlyDictionary<string, ulong> ComputeBoundTargetHashes(
+        IReadOnlyList<BoundModule> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        var (ownHash, refs) = BuildBoundReferenceGraphCore(modules, specified: false);
+        return new SourceHashes(TransitiveHashes(ownHash, refs), modules);
+    }
+
+    internal static IReadOnlyDictionary<string, ulong> ComputeBoundSpecifiedHashes(
+        IReadOnlyList<BoundModule> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        var (ownHash, refs) = BuildBoundReferenceGraphCore(modules, specified: true);
+        return new SourceHashes(TransitiveHashes(ownHash, refs), modules);
+    }
+
+    internal static IReadOnlyDictionary<string, ulong> ComputeBoundRowHashes(IReadOnlyList<BoundModule> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        var (ownHash, refs) = BuildBoundReferenceGraphCore(modules, specified: false);
+        var targetHashes = TransitiveHashes(ownHash, refs);
+
+        var specification = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            var analysis = module.Analysis;
+            foreach (var (bound, name) in NamedDeclarations(module))
+                RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification);
+        }
+        return AssembleRowHashes(ownHash, refs, specification);
+    }
+
+    internal static (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
+        ComputeBoundTargetAndSpecifiedHashes(IReadOnlyList<BoundModule> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        var perModule = new DeclContribution[modules.Count][];
+        for (var i = 0; i < modules.Count; i++)
+            perModule[i] = ComputeModuleContributions(modules[i], includeLogic: true, includeSpecified: true);
+        var (ownHash, refs) = AssembleReferenceGraph(perModule, specified: false);
+        var (specifiedOwnHash, specifiedRefs) = AssembleReferenceGraph(perModule, specified: true);
+        return (new SourceHashes(TransitiveHashes(ownHash, refs), modules),
+            new SourceHashes(TransitiveHashes(specifiedOwnHash, specifiedRefs), modules));
+    }
+
+    internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
+        BuildBoundReferenceGraph(IReadOnlyList<BoundModule> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        return BuildBoundReferenceGraphCore(modules, specified: false);
+    }
+
+    private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
+        BuildBoundReferenceGraphCore(IReadOnlyList<BoundModule> modules, bool specified)
+    {
+        var perModule = new DeclContribution[modules.Count][];
+        for (var i = 0; i < modules.Count; i++)
+            perModule[i] = ComputeModuleContributions(modules[i], includeLogic: !specified, includeSpecified: specified);
+        return AssembleReferenceGraph(perModule, specified);
+    }
+
     private static IReadOnlyDictionary<string, ulong> ComputeRowHashesCore(IReadOnlyList<ModuleDecl> modules)
     {
         var written = Written(modules);
@@ -362,23 +511,40 @@ public static partial class LogicHasher
         {
             var analysis = ModuleAnalysis.Build(module, written);
             foreach (var (bound, name) in NamedDeclarations(module, analysis))
-            {
-                var qualified = module.Name + "." + name;
-                var tokens = new HashSet<string>(StringComparer.Ordinal);
-                var h = specification.TryGetValue(qualified, out var earlier) ? earlier : 0UL;
-                var any = false;
-                foreach (var block in HirForm.SpecificationBlocks(bound))
-                {
-                    var text = new StringBuilder(256);
-                    new HirForm(analysis, text, tokens).Node(block);
-                    h = Combine(h, HashText(text.ToString()));
-                    any = true;
-                }
-                if (any)
-                    specification[qualified] = FoldQualified(h, tokens, qualified, targetHashes);
-            }
+                RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification);
         }
 
+        return AssembleRowHashes(ownHash, refs, specification);
+    }
+
+    private static void RecordDeclarationRowHashes(
+        string moduleName,
+        string name,
+        BoundDecl bound,
+        ModuleAnalysis analysis,
+        Dictionary<string, ulong> targetHashes,
+        Dictionary<string, ulong> specification)
+    {
+        var qualified = moduleName + "." + name;
+        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        var h = specification.TryGetValue(qualified, out var earlier) ? earlier : 0UL;
+        var any = false;
+        foreach (var block in HirForm.SpecificationBlocks(bound))
+        {
+            var text = new StringBuilder(256);
+            new HirForm(analysis, text, tokens).Node(block);
+            h = Combine(h, HashText(text.ToString()));
+            any = true;
+        }
+        if (any)
+            specification[qualified] = FoldQualified(h, tokens, qualified, targetHashes);
+    }
+
+    private static Dictionary<string, ulong> AssembleRowHashes(
+        Dictionary<string, ulong> ownHash,
+        Dictionary<string, HashSet<string>> refs,
+        Dictionary<string, ulong> specification)
+    {
         var judges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var judge in specification.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
@@ -671,6 +837,23 @@ public static partial class LogicHasher
             return false;
         }
 
+        internal bool ModuleTransitivelyReferences(BoundModule module, string targetFqn)
+        {
+            if (_logicGraph is null) return true;
+            if (!_logicGraph.IndexOf.TryGetValue(targetFqn, out var targetIdx)) return true;
+            var prefix = module.Name + ".";
+            for (var d = 0; d < module.Declarations.Length; d++)
+            {
+                var name = DeclName(module.Declarations[d]);
+                if (name is null) continue;
+                var fqn = prefix + name;
+                if (string.Equals(fqn, targetFqn, StringComparison.Ordinal)) return true;
+                if (!_logicGraph.IndexOf.TryGetValue(fqn, out var rootIdx)) return true;
+                if (Reaches(_logicGraph, rootIdx, targetIdx)) return true;
+            }
+            return false;
+        }
+
         internal bool ModuleTransitivelyReferences(ModuleDecl module, string targetFqn)
         {
             if (_logicGraph is null) return true;
@@ -777,8 +960,7 @@ public static partial class LogicHasher
                     || !Equals(baseFn.Rejects, candidateFn.Rejects)
                     || !baseFn.MoreRejects.SequenceEqual(candidateFn.MoreRejects)
                     || !SemanticAnalyzer.ParamsAreSameTypePermutation(baseFn.Params, candidateFn.Params, out paramsPermuted)
-                    || !baseFn.Capabilities.SequenceEqual(candidateFn.Capabilities, StringComparer.Ordinal)
-                    || ContainsEmitStatementNode(candidateFn))
+                    || !baseFn.Capabilities.SequenceEqual(candidateFn.Capabilities, StringComparer.Ordinal))
                     return false;
                 reuseBaselineFunctionSpec = !paramsPermuted
                     && ReferenceEquals(baseFn.VerifyBlocks, candidateFn.VerifyBlocks)
@@ -878,6 +1060,8 @@ public static partial class LogicHasher
             string specification;
             HashSet<string>? specificationReferences;
             var changed = HirBinder.BindDeclarationsOver(skelMod, analysis, [changedDecl])[0];
+            if (changed is BoundFunctionDecl { Body: { } changedBody } && ContainsEmitStatement(changedBody))
+                return false;
             if (reuseBaselineFunctionSpec)
             {
                 var cachedSpec = GetFunctionSpec(moduleIndex, changedDeclIdx);
@@ -972,13 +1156,8 @@ public static partial class LogicHasher
             return true;
         }
 
-        private static bool ContainsEmitStatementNode(AstNode node)
-        {
-            if (node is EmitStatement) return true;
-            foreach (var child in AstWalk.Children(node))
-                if (ContainsEmitStatementNode(child)) return true;
-            return false;
-        }
+        private static bool ContainsEmitStatement(BoundNode node) =>
+            HirWalk.DescendantsAndSelf(node).Any(static n => n is BoundEmit);
 
         private static AstNode StripDeclarationForHashing(AstNode decl) => decl switch
         {
@@ -1080,6 +1259,29 @@ public static partial class LogicHasher
             _nonAggregates = nonAggregates;
         }
 
+        internal static TypeDeclSignature Of(BoundModule module)
+        {
+            var aggregates = new HashSet<string>(StringComparer.Ordinal);
+            var nonAggregates = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var decl in module.Declarations)
+            {
+                switch (decl)
+                {
+                    case BoundRecordDecl r: aggregates.Add(r.Name); break;
+                    case BoundUnionDecl u: nonAggregates.Add(u.Name); break;
+                    case BoundEnumDecl en: nonAggregates.Add(en.Name); break;
+                    case BoundErrorDecl er: nonAggregates.Add(er.Name); break;
+                    case BoundTraitDecl t: nonAggregates.Add(t.Name); break;
+                    case BoundTypeAliasDecl a: nonAggregates.Add(a.Name); break;
+                }
+            }
+            var aggArr = aggregates.ToArray();
+            var nonAggArr = nonAggregates.ToArray();
+            Array.Sort(aggArr, StringComparer.Ordinal);
+            Array.Sort(nonAggArr, StringComparer.Ordinal);
+            return new TypeDeclSignature(aggArr, nonAggArr);
+        }
+
         internal static TypeDeclSignature Of(ModuleDecl module)
         {
             var aggregates = new HashSet<string>(StringComparer.Ordinal);
@@ -1149,6 +1351,14 @@ public static partial class LogicHasher
         modules?.ToList() ?? throw new ArgumentNullException(nameof(modules));
 
     private static DeclContribution[] ComputeModuleContributions(
+        BoundModule module,
+        bool includeLogic,
+        bool includeSpecified) =>
+        ComputeContributions(
+            module.Name, NamedDeclarations(module), module.Analysis, ImportFingerprint(module),
+            includeLogic, includeSpecified);
+
+    private static DeclContribution[] ComputeModuleContributions(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> modules,
         bool includeLogic,
@@ -1164,8 +1374,19 @@ public static partial class LogicHasher
     {
         analysis = ModuleAnalysis.Build(module, modules);
         // Imports are source inputs even when their present bindings agree.
-        var importFingerprint = ImportFingerprint(module);
-        var named = NamedDeclarations(module, analysis);
+        return ComputeContributions(
+            module.Name, NamedDeclarations(module, analysis), analysis, ImportFingerprint(module),
+            includeLogic, includeSpecified);
+    }
+
+    private static DeclContribution[] ComputeContributions(
+        string moduleName,
+        List<(BoundDecl Bound, string Name)> named,
+        ModuleAnalysis analysis,
+        ulong importFingerprint,
+        bool includeLogic,
+        bool includeSpecified)
+    {
         var contributions = new DeclContribution[named.Count];
         for (var i = 0; i < named.Count; i++)
         {
@@ -1187,7 +1408,7 @@ public static partial class LogicHasher
                 specifiedTokens = Tokens(form.LogicReferences, form.SpecificationReferences);
             }
 
-            contributions[i] = new DeclContribution(module.Name + "." + name, logicHash, logicTokens, specifiedHash, specifiedTokens);
+            contributions[i] = new DeclContribution(moduleName + "." + name, logicHash, logicTokens, specifiedHash, specifiedTokens);
         }
 
         return contributions;
@@ -1424,6 +1645,23 @@ public static partial class LogicHasher
         return c;
     }
 
+    private static ulong ImportFingerprint(BoundModule module)
+    {
+        var entries = module.Imports
+            .Select(i =>
+            {
+                var alias = string.IsNullOrEmpty(i.Alias)
+                    ? i.Module.Split('.').Last()
+                    : i.Alias!;
+                var types = i.Types.Length == 0
+                    ? ""
+                    : "(" + string.Join(",", i.Types.OrderBy(t => t, StringComparer.Ordinal)) + ")";
+                return $"{alias}=>{i.Module}{types}";
+            })
+            .OrderBy(s => s, StringComparer.Ordinal);
+        return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
+    }
+
     private static ulong ImportFingerprint(ModuleDecl module)
     {
         var entries = module.Imports
@@ -1440,6 +1678,13 @@ public static partial class LogicHasher
             .OrderBy(s => s, StringComparer.Ordinal);
         return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
     }
+
+    internal static string? DeclName(BoundDecl decl) => decl switch
+    {
+        BoundFunctionDecl or BoundShapeDecl or BoundEntityDecl or BoundUnionDecl
+            or BoundEnumDecl or BoundErrorDecl or BoundTraitDecl or BoundTypeAliasDecl => decl.Name,
+        _ => null,
+    };
 
     internal static string? DeclName(AstNode decl) => decl switch
     {

@@ -5,6 +5,7 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -305,15 +306,17 @@ public static class DeadOutcomeRemoval
         _ => false,
     };
 
-    internal static bool CannotFail(AstNode condition) => condition switch
+    internal static bool CannotFail(BoundExpr condition) => HirBinder.Unwrap(condition) switch
     {
-        LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr => true,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr } => true,
-        UnaryExpr { Operator: "!" } not => CannotFail(not.Operand),
-        BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" } binary =>
+        BoundLiteral or BoundReference { SelfObject: null } or BoundPath => true,
+        BoundUnary { Operator: "-", Operand: var operand } when HirBinder.Unwrap(operand) is BoundLiteral => true,
+        BoundUnary { Operator: "!" } not => CannotFail(not.Operand),
+        BoundBinary { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" } binary =>
             CannotFail(binary.Left) && CannotFail(binary.Right),
         _ => false,
     };
+
+    internal static bool CannotFail(AstNode condition) => CannotFail(new UnboundHir(null).Expression(condition));
 
     /// <summary><paramref name="text"/> with each line after the first moved left by the columns between the
     /// <c>if</c> and the first statement of <paramref name="live"/>, when that statement starts a line.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -8,6 +9,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Internal;
 using Trulic.Compiler.Lowering;
@@ -97,8 +99,8 @@ internal sealed class MutationOracleIndex
     {
         if (variant.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.TypeAlias
                 or MutationSubjectKind.Shape or MutationSubjectKind.Entity)
-            || !variant.Module.Declarations.Any(declaration =>
-                MutationVariantGenerator.SubjectKindOf(declaration) == variant.SubjectKind
+            || !HirBinder.Bind(variant.Module, [variant.Module]).Declarations.Any(declaration =>
+                SubjectKindOf(declaration) == variant.SubjectKind
                 && $"{variant.Module.Name}.{LogicHasher.DeclName(declaration)}" == variant.TargetFqn)
             || !_branchTables.TryGetValue(OutcomeTarget(variant), out var sites))
             return Array.Empty<(int, int)>();
@@ -176,6 +178,7 @@ internal sealed class MutationOracleIndex
         if (!baseline.Modules.Any(m => m.ImplPaths.Count > 0))
             return;
 
+        var boundModules = HirBinder.Bind(baseline.Modules);
         var hostNames = MutationScope.HostNamesOf(baseline.Modules, baseline.ModulePaths);
         for (var i = 0; i < baseline.Modules.Count; i++)
         {
@@ -264,7 +267,7 @@ internal sealed class MutationOracleIndex
             var targetDecls = new List<(string Name, string Fqn)>();
             foreach (var targetModuleIdx in hostNames[i])
             {
-                var targetModule = baseline.Modules[targetModuleIdx];
+                var targetModule = boundModules[targetModuleIdx];
                 foreach (var decl in targetModule.Declarations)
                 {
                     if (LogicHasher.DeclName(decl) is { } name)
@@ -273,7 +276,7 @@ internal sealed class MutationOracleIndex
             }
             if (targetDecls.Count == 0) continue;
 
-            foreach (var fn in hostModule.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in boundModules[i].DeclarationsOf<BoundFunctionDecl>())
             {
                 if (fn.Kind != FunctionKind.Extern) continue;
                 var implMethodName = fn.Name + "__Impl";
@@ -347,7 +350,17 @@ internal sealed class MutationOracleIndex
         return closure;
     }
 
-    private sealed record IndexedAssertion(VerifyAssertion Assertion, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
+    private static MutationSubjectKind SubjectKindOf(BoundDecl decl) => decl switch
+    {
+        BoundFunctionDecl => MutationSubjectKind.Function,
+        BoundTypeAliasDecl => MutationSubjectKind.TypeAlias,
+        BoundShapeDecl => MutationSubjectKind.Shape,
+        BoundEntityDecl => MutationSubjectKind.Entity,
+        BoundUnionDecl => MutationSubjectKind.Union,
+        _ => MutationSubjectKind.Unknown,
+    };
+
+    private sealed record IndexedAssertion(BoundVerifyRow Assertion, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
 
     private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ModuleDecl> modules)
     {
@@ -356,24 +369,25 @@ internal sealed class MutationOracleIndex
         foreach (var module in analyses.Modules)
         {
             var analysis = analyses.For(module);
-            foreach (var decl in module.Declarations)
+            var hir = HirBinder.BindOver(module, analysis);
+            foreach (var decl in hir.Declarations)
             {
                 switch (decl)
                 {
-                    case FunctionDecl fn:
-                        Add(index, $"{module.Name}.{fn.Name}", fn.VerifyBlocks, MutationSubjectKind.Function, analysis);
+                    case BoundFunctionDecl fn:
+                        Add(index, $"{hir.Name}.{fn.Name}", fn.Verify, MutationSubjectKind.Function, analysis);
                         break;
-                    case TypeAliasDecl alias:
-                        Add(index, CheckOwners.CheckTarget(module.Name, alias.Name), alias.VerifyBlocks, MutationSubjectKind.TypeAlias, analysis);
+                    case BoundTypeAliasDecl alias:
+                        Add(index, CheckOwners.CheckTarget(hir.Name, alias.Name), alias.Verify, MutationSubjectKind.TypeAlias, analysis);
                         break;
-                    case ShapeDecl shape when shape.Transitions is not null:
-                        Add(index, $"{module.Name}.{shape.Name}", shape.Transitions.VerifyBlocks, MutationSubjectKind.Shape, analysis);
+                    case BoundShapeDecl shape when shape.Transitions is not null:
+                        Add(index, $"{hir.Name}.{shape.Name}", shape.Transitions.Verify, MutationSubjectKind.Shape, analysis);
                         break;
-                    case EntityDecl entity when entity.Transitions is not null:
-                        Add(index, $"{module.Name}.{entity.Name}", entity.Transitions.VerifyBlocks, MutationSubjectKind.Entity, analysis);
+                    case BoundEntityDecl entity when entity.Transitions is not null:
+                        Add(index, $"{hir.Name}.{entity.Name}", entity.Transitions.Verify, MutationSubjectKind.Entity, analysis);
                         break;
-                    case UnionDecl union when union.Transitions is not null:
-                        Add(index, $"{module.Name}.{union.Name}", union.Transitions.VerifyBlocks, MutationSubjectKind.Union, analysis);
+                    case BoundUnionDecl union when union.Transitions is not null:
+                        Add(index, $"{hir.Name}.{union.Name}", union.Transitions.Verify, MutationSubjectKind.Union, analysis);
                         break;
                 }
             }
@@ -382,11 +396,11 @@ internal sealed class MutationOracleIndex
     }
 
     private static void Add(
-        Dictionary<RowKey, IndexedAssertion> index, string target, IReadOnlyList<VerifyBlock> blocks,
+        Dictionary<RowKey, IndexedAssertion> index, string target, ImmutableArray<BoundVerify> blocks,
         MutationSubjectKind subjectKind, ModuleAnalysis analysis)
     {
         foreach (var block in blocks)
-            foreach (var assertion in block.Assertions)
+            foreach (var assertion in block.Rows)
                 index[new RowKey(target, assertion.Location.Line, assertion.Location.Column)] =
                     new IndexedAssertion(assertion, subjectKind, analysis);
     }

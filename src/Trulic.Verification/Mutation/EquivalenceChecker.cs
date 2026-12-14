@@ -131,9 +131,7 @@ internal sealed class EquivalenceChecker(
                 EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
                     "Z3's input holds a value the interpreter cannot build") with { Witness = assessment.Witness },
                 pair, SamplingPremise.Disproof, cancellationToken);
-        var edited = SmtEquivalenceProver.EditedCheck(
-            pair.OriginalHir.BindFunction(pair.Original),
-            pair.CandidateHir.BindFunction(pair.Candidate))?.Index;
+        var edited = SmtEquivalenceProver.EditedCheck(pair.Original, pair.Candidate)?.Index;
         if (edited is { } index)
         {
             var predicate = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
@@ -149,7 +147,7 @@ internal sealed class EquivalenceChecker(
             if (predicate.Kind == ConjectureSampler.ReplayKind.OutsideDomain && assessment.ArgumentsComplete)
                 return Disputed("that input is outside the function's checks when run");
             if (predicate.Kind != ConjectureSampler.ReplayKind.Falsified)
-                return SampleAfterProverOutcome(Refused(assessment, pair.Original.Params.Any(parameter =>
+                return SampleAfterProverOutcome(Refused(assessment, pair.Original.Parameters.Any(parameter =>
                         ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalHir.Analysis))
                     ? $"the full exact Rational witness could not be validated: {predicate.Detail}"
                     : $"not cross-checked: {predicate.Detail}"), pair, SamplingPremise.Disproof, cancellationToken);
@@ -174,7 +172,7 @@ internal sealed class EquivalenceChecker(
                     Witness = assessment.Witness,
                 };
         if (whole.Kind != ConjectureSampler.ReplayKind.Held)
-            return SampleAfterProverOutcome(Refused(assessment, edited is null && pair.Original.Params.Any(parameter =>
+            return SampleAfterProverOutcome(Refused(assessment, edited is null && pair.Original.Parameters.Any(parameter =>
                     ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalHir.Analysis))
                 ? $"the full exact Rational witness could not be validated: {whole.Detail}"
                 : $"not cross-checked: {whole.Detail}"), pair, SamplingPremise.Disproof, cancellationToken);
@@ -267,7 +265,7 @@ internal sealed class EquivalenceChecker(
         var original = compared.Original!.Value;
         var candidate = compared.Candidate!.Value;
         var candidateKind = candidate.Value is ConjectureSampler.VariantValue rejected
-            ? ConjectureSampler.RejectionKindOf(pair.Candidate, pair.CandidateHir.Analysis, pair.AliasOwner, rejected.Union)
+            ? ConjectureSampler.RejectionKindOf(pair.Candidate, pair.CandidateHir, pair.AliasOwner, rejected.Union)
             : null;
         return new EquivalenceObservation(
             Outcome(original.Kind), Outcome(candidate.Kind),
@@ -289,12 +287,15 @@ internal sealed class EquivalenceChecker(
 
     private static Dictionary<string, object>? ReadableAliasDifference(Pair pair)
     {
-        if (pair.Original.Params is not [var parameter]
-            || pair.OriginalHir.Analysis.BaseTypeName(parameter.Type) != "Decimal") return null;
+        if (pair.Original.Parameters is not [var parameter]) return null;
+        var baseType = parameter.Type.Type is { } boundType
+            ? pair.OriginalHir.Analysis.BaseTypeName(boundType)
+            : pair.OriginalHir.Analysis.BaseTypeName(parameter.Type.Spelling);
+        if (baseType != "Decimal") return null;
         foreach (var literal in pair.Literals)
         {
             if (literal.Kind != LiteralKind.Decimal
-                || !decimal.TryParse(literal.RawValue, System.Globalization.NumberStyles.Number,
+                || !decimal.TryParse(literal.Value, System.Globalization.NumberStyles.Number,
                     System.Globalization.CultureInfo.InvariantCulture, out var boundary)) continue;
             foreach (var value in new[] { boundary - 0.1m, boundary + 0.1m })
             {
@@ -323,54 +324,56 @@ internal sealed class EquivalenceChecker(
         var name = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
         var original = originalScope.Single(module => module.Name == originalModule.Name);
         var candidate = candidateScope.Single(module => module.Name == variant.Module.Name);
+        var originalHir = EngineModules.Bind(original, originalScope);
+        var candidateHir = EngineModules.Bind(candidate, candidateScope);
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
         {
-            var leftHir = EngineModules.Bind(original, originalScope);
-            var rightHir = EngineModules.Bind(candidate, candidateScope);
-            var leftAlias = BoundCheckOwner.Of(leftHir)
+            var leftAlias = BoundCheckOwner.Of(originalHir)
                 .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
-            var rightAlias = BoundCheckOwner.Of(rightHir)
+            var rightAlias = BoundCheckOwner.Of(candidateHir)
                 .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
             if (leftAlias is null || rightAlias is null) return (null, false);
-            static FunctionDecl Project(BoundCheckOwner owner)
+            static BoundFunctionDecl Project(BoundCheckOwner owner)
             {
                 var bound = owner.AsBoundFunction();
-                return new FunctionDecl(
-                    FunctionKind.Pure,
-                    AliasProjectionName,
-                    bound.Parameters.Select(parameter =>
-                        new ParamDecl(parameter.Name, parameter.Type.Written, [], parameter.Location)).ToArray(),
-                    bound.Parameters[0].Type.Written,
-                    Rejects: null,
-                    Capabilities: [],
-                    Checks: bound.Checks.Select(check => check.Written).ToArray(),
-                    VerifyBlocks: Array.Empty<VerifyBlock>(),
-                    Body: new Block([], new IdentifierExpr(bound.Parameters[0].Name, bound.Location), bound.Location),
-                    Doc: null,
-                    Fulfills: [],
-                    Location: bound.Location)
-                { Visibility = bound.Visibility };
+                var parameter = bound.Parameters[0];
+                var body = new BoundBlock(
+                    Synthesis.NoSyntax,
+                    parameter.Type.Type,
+                    [],
+                    new BoundParameterReference(
+                        Synthesis.NoSyntax, parameter.Type.Type, parameter.Name, new BoundParameterSymbol(parameter.Name))
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = bound.Location,
+                    })
+                {
+                    Synthesized = true,
+                    SynthesizedAt = bound.Location,
+                    SynthesizedForm = BoundBlockForm.Block,
+                };
+                return bound with
+                {
+                    Name = AliasProjectionName,
+                    ReturnType = parameter.Type,
+                    Verify = [],
+                    Forall = [],
+                    Body = body,
+                };
             }
             var leftProjection = Project(leftAlias);
             var rightProjection = Project(rightAlias);
-            original = original with { Declarations = original.Declarations.Concat(new AstNode[] { leftProjection }).ToArray() };
-            candidate = candidate with { Declarations = candidate.Declarations.Concat(new AstNode[] { rightProjection }).ToArray() };
-            originalScope = originalScope.Select(module => module.Name == original.Name ? original : module).ToArray();
-            candidateScope = candidateScope.Select(module => module.Name == candidate.Name ? candidate : module).ToArray();
-            var originalAliasHir = EngineModules.Bind(original, originalScope);
-            var candidateAliasHir = EngineModules.Bind(candidate, candidateScope);
             var aliasLiterals = leftProjection.Checks.SelectMany(check => Walk(check.Condition))
                 .Concat(rightProjection.Checks.SelectMany(check => Walk(check.Condition))).ToArray();
-            return (new Pair(leftProjection, rightProjection, originalAliasHir, candidateAliasHir, aliasLiterals,
+            return (new Pair(leftProjection, rightProjection, originalHir, candidateHir, aliasLiterals,
                 AliasOwner: name), false);
         }
-        var originalHir = EngineModules.Bind(original, originalScope);
-        var candidateHir = EngineModules.Bind(candidate, candidateScope);
-        var left = original.Declarations.OfType<FunctionDecl>().SingleOrDefault(function => function.Name == name);
-        var right = candidate.Declarations.OfType<FunctionDecl>().SingleOrDefault(function => function.Name == name);
+        var left = originalHir.Declaration<BoundFunctionDecl>(name);
+        var right = candidateHir.Declaration<BoundFunctionDecl>(name);
         if (left is null || right is null || left.Kind != FunctionKind.Pure || right.Kind != FunctionKind.Pure
-            || left.Body is null || right.Body is null || left.Params.Count == 0) return (null, false);
-        var literals = Literals(originalScope, variant.TargetFqn).Concat(Literals(candidateScope, variant.TargetFqn)).ToArray();
+            || left.Body is null || right.Body is null || left.Parameters.Length == 0) return (null, false);
+        var literals = Literals(originalHir, originalScope, variant.TargetFqn)
+            .Concat(Literals(candidateHir, candidateScope, variant.TargetFqn)).ToArray();
         return (new Pair(left, right, originalHir, candidateHir, literals, AliasOwner: null), false);
     }
 
@@ -380,8 +383,8 @@ internal sealed class EquivalenceChecker(
             pair.Literals, (ulong)Policy.EquivalenceSampling.Seed, (int)Policy.EquivalenceSampling.Cases, cancellationToken,
             aliasOwner: pair.AliasOwner);
 
-    private sealed record Pair(FunctionDecl Original, FunctionDecl Candidate, BoundModule OriginalHir,
-        BoundModule CandidateHir, IReadOnlyList<LiteralExpr> Literals, string? AliasOwner);
+    private sealed record Pair(BoundFunctionDecl Original, BoundFunctionDecl Candidate, BoundModule OriginalHir,
+        BoundModule CandidateHir, IReadOnlyList<BoundLiteral> Literals, string? AliasOwner);
 
     internal static ModuleDecl[] ImportClosureOf(ModuleDecl root, IReadOnlyList<ModuleDecl> allModules)
     {
@@ -404,7 +407,7 @@ internal sealed class EquivalenceChecker(
         return allModules.Where(m => closureNames.Contains(m.Name)).ToArray();
     }
 
-    private static IEnumerable<LiteralExpr> Literals(IReadOnlyList<ModuleDecl> modules, string target)
+    private static IEnumerable<BoundLiteral> Literals(BoundModule rootHir, ModuleDecl[] modules, string target)
     {
         var graph = CallGraph.Build(modules);
         var reached = new HashSet<string>(StringComparer.Ordinal);
@@ -415,19 +418,24 @@ internal sealed class EquivalenceChecker(
         }
         Visit(target);
         foreach (var module in modules.OrderBy(module => module.Name, StringComparer.Ordinal))
-        foreach (var declaration in module.Declarations)
         {
-            var name = declaration is FunctionDecl function ? module.Name + "." + function.Name : null;
-            if (name is null || !reached.Contains(name)) continue;
-            foreach (var root in CodeRootEnumerator.Enumerate(module, declaration, modules))
-            foreach (var literal in Walk(root.Node)) yield return literal;
+            var hir = string.Equals(module.Name, rootHir.Name, StringComparison.Ordinal)
+                ? rootHir
+                : rootHir.Declaring(module);
+            foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
+            {
+                if (!reached.Contains(hir.Name + "." + function.Name)) continue;
+                foreach (var check in function.Checks)
+                {
+                    foreach (var literal in Walk(check.Condition)) yield return literal;
+                    foreach (var literal in Walk(check.Rejects)) yield return literal;
+                }
+                if (function.Body is { } body)
+                    foreach (var literal in Walk(body)) yield return literal;
+            }
         }
     }
 
-    private static IEnumerable<LiteralExpr> Walk(AstNode node)
-    {
-        if (node is LiteralExpr literal) yield return literal;
-        foreach (var child in AstWalk.Children(node))
-        foreach (var nested in Walk(child)) yield return nested;
-    }
+    private static IEnumerable<BoundLiteral> Walk(BoundNode node) =>
+        HirWalk.DescendantsAndSelf(node).OfType<BoundLiteral>();
 }

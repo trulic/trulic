@@ -57,10 +57,9 @@ public class SmtCacheAndPreFalsifyTests
         var parsed = TrulicParser.Parse(source);
         var analyzed = SemanticAnalyzer.Analyze([parsed]);
         var hir = analyzed.Hir[0];
-        var mod = hir.Syntax;
-        var fn = mod.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Half");
-        var cents = mod.Declarations.OfType<TypeAliasDecl>().Single(a => a.Name == "Cents");
-        var retStmt = fn.Body!.Statements.OfType<ReturnStatement>().Single();
+        var fn = hir.Declaration<Trulic.Compiler.Hir.BoundFunctionDecl>("Half")!;
+        var cents = hir.Syntax.Declarations.OfType<TypeAliasDecl>().Single(a => a.Name == "Cents");
+        var retStmt = fn.Body!.Statements.OfType<Trulic.Compiler.Hir.BoundReturn>().Single();
         return ConjectureSampler.TryPreFalsifyLanding(
             fn, fn, hir, [(CheckedType.Of(cents), retStmt.Value)]);
     }

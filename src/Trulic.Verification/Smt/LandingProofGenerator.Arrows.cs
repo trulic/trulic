@@ -6,7 +6,6 @@ using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -16,9 +15,8 @@ namespace Trulic.Verification.Smt;
 internal static partial class LandingProofGenerator
 {
     internal sealed record ArrowObligation(
-        ModuleDecl Module,
-        CheckedType Host,
-        TransitionArrow Arrow,
+        BoundRecordDecl Host,
+        BoundTransitionArrow Arrow,
         string Name,
         string? TargetField,
         bool IsFact,
@@ -56,7 +54,7 @@ internal static partial class LandingProofGenerator
             var found = hir.SitesIn(root,
                 at => at.GetType() == node.GetType() && at.Location == node.Location && at.End == node.End);
             var site = found.Count > 0 ? found[0] : default;
-            var proof = new RootProof(ctx, root, sites, hir, arrow.Module, proveOnly);
+            var proof = new RootProof(ctx, root, sites, hir, proveOnly);
             ArrowCheckAnswer? firstFailure = null;
             foreach (var index in owed)
             {
@@ -115,32 +113,33 @@ internal static partial class LandingProofGenerator
 
     private static CodeRoot? ArrowRoot(ArrowObligation arrow, BoundModule hir)
     {
-        var values = arrow.Arrow.WithUpdates.Select(u => u.Value).ToList();
-        foreach (var root in CodeRootEnumerator.Enumerate(arrow.Module, arrow.Host.Declaration, hir.Analysis.BuiltOver))
+        var values = arrow.Arrow.Updates.Select(u => u.Value.Syntax).ToList();
+        var targetSyntax = arrow.Arrow.Target?.Syntax;
+        foreach (var root in CodeRootEnumerator.Enumerate(hir.Syntax, arrow.Host.Syntax, hir.Analysis.BuiltOver))
         {
             if (root.Kind == CodeRootKind.TransitionWithUpdate && values.Any(v => ReferenceEquals(v, root.Node)))
                 return root;
-            if (root.Kind == CodeRootKind.TransitionTarget && ReferenceEquals(root.Node, arrow.Arrow.TargetVariant))
+            if (root.Kind == CodeRootKind.TransitionTarget && targetSyntax is not null && ReferenceEquals(root.Node, targetSyntax))
                 return root;
         }
         return null;
     }
 
-    private static SourceLocation ArrowLocation(TransitionArrow arrow) =>
-        arrow.WithUpdates.Count > 0 ? arrow.WithUpdates[0].Location
-        : arrow.TargetVariant?.Location ?? arrow.Location;
+    private static SourceLocation ArrowLocation(BoundTransitionArrow arrow) =>
+        arrow.Updates.Length > 0 ? arrow.Updates[0].Location
+        : arrow.Target?.Location ?? arrow.Location;
 
     private static string ShownText(ArrowObligation arrow)
     {
-        var updates = arrow.Arrow.WithUpdates;
-        if (updates.Count > 0)
+        var updates = arrow.Arrow.Updates;
+        if (updates.Length > 0)
             return "with { " + string.Join(", ", updates.Select(u => $"{string.Join(".", u.Path)}: {Written(u.Value)}")) + " }";
-        return arrow.Arrow.TargetVariant is { } target ? $"=> {Written(target)}" : "=> unchanged";
+        return arrow.Arrow.Target is { } target ? $"=> {Written(target)}" : "=> unchanged";
     }
 
     private static string Owner(ArrowObligation arrow) => $"`{arrow.Name}`'s";
 
-    private static string Written(AstNode node) => Written(Describe(node));
+    private static string Written(BoundNode node) => Written(Describe(node));
 
     private static string Written(string spelled) => Spelling.Replace(SelfRead.Replace(spelled, ""), ".");
 
@@ -148,42 +147,65 @@ internal static partial class LandingProofGenerator
     private static readonly System.Text.RegularExpressions.Regex Spelling = new(
         @"\.Variants\.(?=[A-Za-z_])", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    private static bool ReadsField(AstNode node, string field) => node switch
+    private static bool ReadsField(BoundNode root, string field)
     {
-        IdentifierExpr id => id.Name == field,
-        QualifiedIdentifierExpr dotted => dotted.Parts.Count > 1 && dotted.Parts[0] == "self" && dotted.Parts[1] == field
-            || dotted.Parts[0] == field,
-        MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } member when member.MemberName == field => true,
-        _ => AstWalk.Children(node).Any(child => ReadsField(child, field)),
-    };
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
+            switch (node)
+            {
+                case BoundFieldReference f when f.Name == field:
+                    return true;
+                case BoundReference r when r.Name == field:
+                    return true;
+                case BoundPath { Parts.Length: > 0 } dotted
+                    when (dotted.Parts.Length > 1 && dotted.Parts[0] == "self" && dotted.Parts[1] == field)
+                        || dotted.Parts[0] == field:
+                    return true;
+                case BoundMemberAccess { Object: var obj, Member: var member }
+                    when member == field && HirBinder.Unwrap(obj).WrittenName == "self":
+                    return true;
+            }
+            scratch.Clear();
+            HirWalk.AppendChildren(node, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
+        }
+        return false;
+    }
 
     private static readonly System.Text.RegularExpressions.Regex SelfRead = new(
         @"\bself\.(?=[A-Za-z_])", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    private static Dictionary<string, AstNode> ArrowBindings(ArrowObligation arrow)
+    private static Dictionary<string, BoundExpr> ArrowBindings(ArrowObligation arrow)
     {
-        var bindings = new Dictionary<string, AstNode>(StringComparer.Ordinal);
-        foreach (var update in arrow.Arrow.WithUpdates)
-            if (update.Path.Count == 1)
+        var bindings = new Dictionary<string, BoundExpr>(StringComparer.Ordinal);
+        foreach (var update in arrow.Arrow.Updates)
+            if (update.Path.Length == 1)
                 bindings[update.Path[0]] = update.Value;
-        if (arrow.TargetField is { } governed && arrow.Arrow.TargetVariant is { } target && !arrow.Arrow.Inherited)
+        if (arrow.TargetField is { } governed && arrow.Arrow.Target is { } target && !arrow.Arrow.Inherited)
             bindings[governed] = target;
         return bindings;
     }
 
     private static HashSet<string> ArrowUnbound(ArrowObligation arrow)
     {
-        var unbound = RestatedGuards.RebuiltFields(arrow.Arrow.WithUpdates);
+        var unbound = RestatedGuards.RebuiltFields(arrow.Arrow.Updates);
         if (arrow.TargetField is { } governed && arrow.Arrow.Inherited && !arrow.Arrow.IsUnchanged)
             unbound.Add(governed);
         return unbound;
     }
 
     private static ArrowCheckAnswer Unproven(
-        ArrowObligation arrow, CheckClause check, string message, VerificationState state, VerificationFailureReason reason) =>
+        ArrowObligation arrow, BoundCheck check, string message, VerificationState state, VerificationFailureReason reason) =>
         new(state, reason, message, ArrowRemedies(arrow, check));
 
-    internal static string ArrowRemedies(ArrowObligation arrow, CheckClause check)
+    internal static string ArrowRemedies(ArrowObligation arrow, BoundCheck check)
     {
         var spelled = RestatedGuards.Spelled(check.Condition, ArrowBindings(arrow), ArrowUnbound(arrow)) is { } bound
             ? Written(bound)
@@ -210,7 +232,7 @@ internal static partial class LandingProofGenerator
 
     private sealed partial class RootProof
     {
-        public ArrowCheckAnswer ProveArrowCheck(ArrowObligation arrow, BoundSite site, CheckClause check)
+        public ArrowCheckAnswer ProveArrowCheck(ArrowObligation arrow, BoundSite site, BoundCheck check)
         {
             var host = arrow.Host;
             var fieldNames = host.Fields.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
@@ -219,7 +241,7 @@ internal static partial class LandingProofGenerator
             var unbound = ArrowUnbound(arrow);
 
             var read = new HashSet<string>(StringComparer.Ordinal);
-            FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
+            CollectEvaluatedHeads(check.Condition, read);
             read.IntersectWith(fieldNames);
             var holding = RestatedGuards.HoldingConditions(site.Guards).Select(Written).ToHashSet(StringComparer.Ordinal);
             var restates = read.All(field => bindings.ContainsKey(field) || hostFields.Contains(field) && !unbound.Contains(field))
@@ -284,9 +306,9 @@ internal static partial class LandingProofGenerator
             _encoder.PathFactRecorded = facts.Add;
             try
             {
-                foreach (var update in arrow.Arrow.WithUpdates)
+                foreach (var update in arrow.Arrow.Updates)
                 {
-                    if (update.Path.Count != 1)
+                    if (update.Path.Length != 1)
                     {
                         unread.TryAdd(update.Path[0], $"the nested update `{string.Join(".", update.Path)}`");
                         continue;
@@ -299,7 +321,7 @@ internal static partial class LandingProofGenerator
                 }
                 if (arrow.TargetField is { } governed && read.Contains(governed))
                 {
-                    if (arrow.Arrow.Inherited || arrow.Arrow.TargetVariant is not { } target)
+                    if (arrow.Arrow.Inherited || arrow.Arrow.Target is not { } target)
                     {
                         if (!arrow.Arrow.IsUnchanged)
                             unread[governed] = "the state an inherited arrow enters";
@@ -351,8 +373,8 @@ internal static partial class LandingProofGenerator
                     .ToList();
             var shownNodes = _proveOnly
                 ? null
-                : arrow.Arrow.WithUpdates.Select(u => u.Value)
-                    .Concat(arrow.Arrow.TargetVariant is { } shownTarget ? [shownTarget] : Array.Empty<AstNode>())
+                : arrow.Arrow.Updates.Select(u => u.Value)
+                    .Concat(arrow.Arrow.Target is { } shownTarget ? [shownTarget] : Array.Empty<BoundExpr>())
                     .ToList();
             var fieldReads = _proveOnly ? null : FieldReadTerms(shownNodes!, reading.Env);
             Expr[] evaluationArray;
@@ -388,7 +410,7 @@ internal static partial class LandingProofGenerator
                     var model = SmallModel(solver, evaluations!, inputs!, found);
                     var shownInputs = inputs!
                         .Where(input => read.Contains(input.Name) && fieldNames.Contains(input.Name)
-                            || shownNodes!.Any(node => FreeIdentifiers.ReferencesName(node, input.Name)
+                            || shownNodes!.Any(node => ReferencesName(node, input.Name)
                                 || (fieldNames.Contains(input.Name) && ReadsField(node, input.Name))))
                         .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
                         .Where(input => Z3Values.IsLiteral(input.Value))
@@ -398,7 +420,7 @@ internal static partial class LandingProofGenerator
                         .Select(read => (read.Spelled, Value: Z3Values.Render(model.Eval(read.Term))))
                         .Where(read => Z3Values.IsLiteral(read.Value))
                         .Select(read => $"{read.Spelled} = {read.Value}"));
-                    var rejection = RejectionForms.Spelling(check, host.Name);
+                    var rejection = RejectionForms.Spelling(check.Written, host.Name);
                     var found2 = shownInputs.Count > 0
                         ? $"Z3 found that for {string.Join(", ", shownInputs)} it fails"
                         : "Z3 found a state for which it fails";
@@ -426,29 +448,30 @@ internal static partial class LandingProofGenerator
         private (Expr Term, List<BoolExpr> Facts)? _self;
         private bool _selfBound;
 
-        private (Expr Term, List<BoolExpr> Facts)? Self(CheckedType host)
+        private (Expr Term, List<BoolExpr> Facts)? Self(BoundRecordDecl host)
         {
             if (!_selfBound)
             {
                 _selfBound = true;
-                _self = BindNamed("self", host.Name, host.Declaration.Location);
+                _self = BindNamed("self", host.Name, host.Location);
             }
             return _self;
         }
 
-        private BoundExpr StateValue(AstNode target, TypeRef? type)
+        private BoundExpr StateValue(BoundExpr target, BoundTypeRef? type)
         {
-            if (type is not null && target is IdentifierExpr { Name: var name }
-                && _hir.Analysis.EffectiveVariantsOf(type.Name) is { } variants
+            var unwrapped = HirBinder.Unwrap(target);
+            if (type is not null && unwrapped.WrittenName is { } name
+                && _hir.Analysis.EffectiveVariantsOf(type.Head) is { } variants
                 && variants.Any(v => v.Name == name && v.IsPayloadFree))
             {
-                return new BoundPath(Synthesis.NoSyntax, null, [type.Name, "Variants", name], null, null)
+                return new BoundPath(Synthesis.NoSyntax, null, [type.Head, "Variants", name], null, null)
                 {
                     Synthesized = true,
                     SynthesizedAt = target.Location,
                 };
             }
-            return _encoder.Bind(target);
+            return target;
         }
 
         private SiteReading ReadArrow(
@@ -457,10 +480,10 @@ internal static partial class LandingProofGenerator
             var reading = new SiteReading();
             reading.Env["self"] = self;
             var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var update in arrow.Arrow.WithUpdates)
-                FreeIdentifiers.CollectEvaluatedHeads(update.Value, names);
-            if (arrow.Arrow.TargetVariant is { } target && !arrow.Arrow.Inherited)
-                FreeIdentifiers.CollectEvaluatedHeads(target, names);
+            foreach (var update in arrow.Arrow.Updates)
+                CollectEvaluatedHeads(update.Value, names);
+            if (arrow.Arrow.Target is { } target && !arrow.Arrow.Inherited)
+                CollectEvaluatedHeads(target, names);
             foreach (var guard in site.Guards)
                 GuardNames(guard, names);
             names.Remove("self");

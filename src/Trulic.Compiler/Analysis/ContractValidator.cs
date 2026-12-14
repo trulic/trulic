@@ -273,7 +273,7 @@ public sealed class ContractValidator
     /// caller already holds.</summary>
     internal static IReadOnlyList<FunctionObligations> ObligationsOf(ModuleDecl module, ModuleAnalysis analysis) =>
         module.Declarations.OfType<FunctionDecl>().Any(f => f.Body is not null)
-            ? ObligationsOf(module, analysis, TemporalRejectionSites.Collect(module, analysis).ByNode)
+            ? ObligationsOf(HirBinder.BindOver(module, analysis))
             : [];
 
     internal static IReadOnlyList<FunctionObligations> ObligationsOf(
@@ -309,38 +309,6 @@ public sealed class ContractValidator
         }).ToList();
     }
 
-    internal static IReadOnlyList<FunctionObligations> ObligationsOf(
-        ModuleDecl module, ModuleAnalysis analysis, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
-    {
-        var functions = module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null);
-        return functions.Select(func =>
-        {
-            var (happyPathCount, verifiedRejections) = TallyRows(func);
-            var required = (int)ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(func.Visibility.IsImportable());
-            // A clause that lists channels counts kinds, a landing's included (#751).
-            if (ChannelObligationsOf(func, analysis, conversions) is { } judged)
-            {
-                var raised = judged.Raised.OrderBy(k => k.Spelling, StringComparer.Ordinal).ToList();
-                return new FunctionObligations(
-                    func.Name,
-                    happyPathCount,
-                    required,
-                    raised.Select(k => k.Spelling).ToList(),
-                    raised.Where(k => !judged.Demonstrated.Any(d => d.SameAs(k))).Select(k => k.Spelling).ToList());
-            }
-            var used = func.Rejects is null
-                ? []
-                : RejectionUsesOf(func, conversions, analysis).Select(u => u.Variant)
-                    .Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal).ToList();
-            return new FunctionObligations(
-                func.Name,
-                happyPathCount,
-                required,
-                used,
-                used.Where(v => !verifiedRejections.Contains(v)).ToList());
-        }).ToList();
-    }
-
     private static (int HappyPaths, HashSet<string> Demonstrated) TallyRows(BoundFunctionDecl func)
     {
         var happyPathCount = 0;
@@ -353,31 +321,6 @@ public sealed class ContractValidator
                 if (row.Expectation.Rejects is { } rejects)
                 {
                     var variantName = ExtractVariantName(rejects.Syntax);
-                    if (variantName is not null)
-                        verifiedRejections.Add(variantName);
-                }
-                else
-                {
-                    // No rejects expectation means this is a happy-path assertion
-                    happyPathCount++;
-                }
-            }
-        }
-        return (happyPathCount, verifiedRejections);
-    }
-
-    private static (int HappyPaths, HashSet<string> Demonstrated) TallyRows(FunctionDecl func)
-    {
-        var happyPathCount = 0;
-        var verifiedRejections = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var verify in func.VerifyBlocks)
-        {
-            foreach (var assertion in verify.Assertions)
-            {
-                if (assertion.Expected.RejectsValue is not null)
-                {
-                    var variantName = ExtractVariantName(assertion.Expected.RejectsValue);
                     if (variantName is not null)
                         verifiedRejections.Add(variantName);
                 }
@@ -422,45 +365,6 @@ public sealed class ContractValidator
         {
             if (Binding.ResultFlow.Branches(head)
                 && (analysis.Facts.TypeOf(head) is null || RejectionHeads.UncarriedValueType(head, func.Written, channels, analysis) is not null))
-                return;
-            foreach (var leaf in Binding.ResultFlow.LiveLeaves(head, analysis))
-            {
-                if (DescribeRejectionUse(leaf, location, analysis) is { } use)
-                {
-                    if (ReferenceEquals(leaf, head)
-                        || JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope).Verdict == HeadVerdict.Resolved)
-                        uses.Add(use);
-                    continue;
-                }
-                // Flat bound sources have their qualified kinds counted in ChannelObligationsOf.
-                if (ReferenceEquals(leaf, head) && RejectionHeads.HasBoundValueSource(leaf, analysis))
-                    continue;
-                foreach (var kind in RejectionHeads.ComputedValueKinds(leaf, analysis))
-                    if (channels.Carries(kind))
-                        uses.Add(new RejectionUse(kind.Variant.Name, null, leaf.Location, kind));
-            }
-        }
-    }
-
-    private static List<RejectionUse> RejectionUsesOf(
-        FunctionDecl func, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis analysis)
-    {
-        var uses = new List<RejectionUse>();
-        var channels = RejectionChannels.Of(func, analysis.RejectionDomains);
-        if (func.Body is { } body)
-            foreach (var reject in RejectionSites.FindRejectStatements(body))
-                AddHead(reject.Error, reject.Location);
-        foreach (var check in func.Checks)
-            AddHead(check.RejectsExpr, check.RejectsExpr.Location);
-        foreach (var (call, member) in RejectionSites.UnhandledInFunction(func, conversions, analysis).Conversions)
-            foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
-                uses.Add(new RejectionUse(kind, member.Rejects, call.Location));
-        return uses;
-
-        void AddHead(AstNode head, SourceLocation location)
-        {
-            if (Binding.ResultFlow.Branches(head)
-                && (analysis.Facts.TypeOf(head) is null || RejectionHeads.UncarriedValueType(head, func, channels, analysis) is not null))
                 return;
             foreach (var leaf in Binding.ResultFlow.LiveLeaves(head, analysis))
             {
@@ -658,7 +562,9 @@ public sealed class ContractValidator
 
     private static ChannelObligations? ChannelObligationsOf(
         BoundFunctionDecl func, ModuleAnalysis analysis,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false)
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false,
+        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null,
+        HashSet<CallExpr>? skippedCalls = null)
     {
         if (func.EffectiveRejects is null)
             return null;
@@ -709,7 +615,7 @@ public sealed class ContractValidator
         foreach (var kind in landed.Concat(valueKinds))
             AddKind(raised, kind);
 
-        var handedOn = CollectHandedOn(func.Written, channels, index, analysis, conversions, aliasEntryOnly: null, skippedCalls: null);
+        var handedOn = CollectHandedOn(func.Written, channels, index, analysis, conversions, aliasEntryOnly, skippedCalls);
 
         var demonstrated = new List<RejectionKind>();
         foreach (var verify in func.Verify)
@@ -738,81 +644,9 @@ public sealed class ContractValidator
         FunctionDecl func, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false,
         Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null,
-        HashSet<CallExpr>? skippedCalls = null)
-    {
-        if (ExternContracts.GetEffectiveRejects(func) is null)
-            return null;
-        var index = analysis.RejectionDomains;
-        var channels = RejectionChannels.Of(func, index);
-        if (channels.HasProblem || channels.Groups.Count == 0)
-            return null;
-        var landed = LandingSites.InFunction(func, analysis)
-            .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
-            .ToList();
-        var heads = RejectionSites.HeadsOf(func).ToList();
-        var branchResults = new List<AstNode>();
-        foreach (var head in heads)
-            if (ResultFlow.Branches(head) && analysis.Facts.TypeOf(head) is not null
-                && RejectionHeads.UncarriedValueType(head, func, channels, analysis) is null)
-                branchResults.AddRange(ResultFlow.LiveLeaves(head, analysis));
-        var valueKinds = heads.Where(head => !ResultFlow.Branches(head)).Concat(branchResults)
-            .SelectMany(head => RejectionHeads.ValueKinds(head, analysis))
-            .Where(kind => channels.Kinds.Any(k => k.SameAs(kind))).ToList();
-        foreach (var result in branchResults)
-            if (!RejectionHeads.ReadsValue(result, analysis) && RejectionForms.Resolve(result) is { } form
-                && RejectionHeads.Judge(form, channels, analysis.RejectionScope) is { Verdict: HeadVerdict.Resolved, Kind: { } kind })
-                valueKinds.Add(kind);
-        if (!includeSingleOwner && !channels.ListsChannels && landed.Count == 0 && valueKinds.Count == 0)
-            return null;
-
-        var raised = new List<RejectionKind>();
-        var outside = new List<(string, SourceLocation)>();
-        var ambiguous = new List<(string, IReadOnlyList<RejectionKind>, SourceLocation)>();
-        var unknownOwners = new List<(RejectionForm, SourceLocation)>();
-        foreach (var use in RejectionUsesOf(func, conversions, analysis))
-        {
-            if (use.CarriedKind is { } carried)
-            {
-                AddKind(raised, carried);
-                continue;
-            }
-            var judged = JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope);
-            if (judged.Verdict == HeadVerdict.Resolved)
-                AddKind(raised, judged.Kind!);
-            else if (judged.Verdict == HeadVerdict.Ambiguous)
-                ambiguous.Add((use.Variant, judged.Candidates, use.Location));
-            else if (judged.Verdict == HeadVerdict.UnknownOwner)
-                unknownOwners.Add((judged.Form, use.Location));
-            else
-                outside.Add((use.Union is null ? use.Variant : $"{use.Union}.{use.Variant}", use.Location));
-        }
-        foreach (var kind in landed.Concat(valueKinds))
-            AddKind(raised, kind);
-
-        var handedOn = CollectHandedOn(func, channels, index, analysis, conversions, aliasEntryOnly, skippedCalls);
-
-        var demonstrated = new List<RejectionKind>();
-        foreach (var verify in func.VerifyBlocks)
-            foreach (var assertion in verify.Assertions)
-            {
-                if (assertion.Expected.RejectsValue is not { } value
-                    || RejectionForms.Resolve(value) is not { } form)
-                    continue;
-                var shown = JudgeIn(channels, form.Variant, form.Owner, analysis.RejectionScope);
-                if (shown.Verdict == HeadVerdict.Resolved)
-                    AddKind(demonstrated, shown.Kind!);
-                else if (shown.Verdict == HeadVerdict.Ambiguous)
-                    ambiguous.Add((form.Variant, shown.Candidates, value.Location));
-            }
-
-        return new ChannelObligations(channels, raised, handedOn, demonstrated, outside, ambiguous, unknownOwners);
-
-        static void AddKind(List<RejectionKind> into, RejectionKind kind)
-        {
-            if (!into.Any(k => k.SameAs(kind)))
-                into.Add(kind);
-        }
-    }
+        HashSet<CallExpr>? skippedCalls = null) =>
+        ChannelObligationsOf(
+            new UnboundHir(null).Function(func), analysis, conversions, includeSingleOwner, aliasEntryOnly, skippedCalls);
 
     private static List<RejectionKind> CollectHandedOn(
         FunctionDecl func, ChannelSet channels, VariantDomainIndex index, ModuleAnalysis analysis,

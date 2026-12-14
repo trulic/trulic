@@ -31,8 +31,6 @@ public static class RejectionRowAnalyzer
     internal static IEnumerable<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, ModuleAnalysis? analysis)
     {
-        if (!HasRejectionRows(module))
-            return [];
         var hir = analysis is not null
             ? HirBinder.BindOver(module, analysis)
             : HirBinder.Bind(module, scopeModules);
@@ -317,7 +315,11 @@ public static class RejectionRowAnalyzer
     }
 
     private static IEnumerable<Diagnostic> SlotDiagnostics(
-        AstNode value, FieldDecl field, string owner, string member, NumericNarrowingAnalyzer.VisibleAliases aliases)
+        AstNode value, FieldDecl field, string owner, string member, NumericNarrowingAnalyzer.VisibleAliases aliases) =>
+        SlotDiagnostics(new UnboundHir(null).Expression(value), field, owner, member, aliases);
+
+    private static IEnumerable<Diagnostic> SlotDiagnostics(
+        BoundExpr value, FieldDecl field, string owner, string member, NumericNarrowingAnalyzer.VisibleAliases aliases)
     {
         var slot = field.Type.Name;
         if (!NumericNarrowingAnalyzer.IsTheBuiltInItself(slot, aliases)
@@ -343,55 +345,15 @@ public static class RejectionRowAnalyzer
             value.Location);
     }
 
-    private static string? WrittenClass(AstNode value) => value switch
+    private static string? WrittenClass(BoundExpr value) => HirBinder.Unwrap(value) switch
     {
-        UnaryExpr { Operator: "-" } negated => WrittenClass(negated.Operand),
-        LiteralExpr { Kind: LiteralKind.String } => "String",
-        LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
-        LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
-        LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
+        BoundUnary { Operator: "-" } negated => WrittenClass(negated.Operand),
+        BoundLiteral { Kind: LiteralKind.String } => "String",
+        BoundLiteral { Kind: LiteralKind.Boolean } => "Boolean",
+        BoundLiteral { Kind: LiteralKind.Integer } => "Integer",
+        BoundLiteral { Kind: LiteralKind.Decimal } => "Decimal",
         _ => null,
     };
-
-    private static bool HasRejectionRows(ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            switch (decl)
-            {
-                case FunctionDecl fn:
-                    foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
-                        if (assertion.Expected.RejectsValue is not null)
-                            return true;
-                    break;
-                case TypeAliasDecl alias:
-                    foreach (var block in alias.VerifyBlocks)
-                        foreach (var assertion in block.Assertions)
-                            if (assertion.Expected.RejectsValue is not null)
-                                return true;
-                    break;
-                case ShapeDecl { Transitions: { VerifyBlocks.Count: > 0 } st }:
-                    if (HasTransitionRejectionRows(st)) return true;
-                    break;
-                case EntityDecl { Transitions: { VerifyBlocks.Count: > 0 } et }:
-                    if (HasTransitionRejectionRows(et)) return true;
-                    break;
-                case UnionDecl { Transitions: { VerifyBlocks.Count: > 0 } ut }:
-                    if (HasTransitionRejectionRows(ut)) return true;
-                    break;
-            }
-        }
-        return false;
-    }
-
-    private static bool HasTransitionRejectionRows(TransitionsBlock block)
-    {
-        foreach (var vb in block.VerifyBlocks)
-            foreach (var assertion in vb.Assertions)
-                if (assertion.Expected.RejectsValue is not null)
-                    return true;
-        return false;
-    }
 
     private static bool HasRejectionRows(BoundModule hir)
     {

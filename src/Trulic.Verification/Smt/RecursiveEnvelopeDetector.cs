@@ -1,30 +1,30 @@
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Smt;
 
 internal static class RecursiveEnvelopeDetector
 {
-    public static IReadOnlySet<string> Collect(ModuleDecl module)
+    public static IReadOnlySet<string> Collect(BoundModule hir)
     {
         var declNames = new HashSet<string>(System.StringComparer.Ordinal);
-        var fieldsByName = new Dictionary<string, IReadOnlyList<FieldDecl>>(System.StringComparer.Ordinal);
-        var casesByName = new Dictionary<string, IReadOnlyList<TypeRef>>(System.StringComparer.Ordinal);
-        foreach (var decl in module.Declarations)
+        var fieldsByName = new Dictionary<string, IReadOnlyList<BoundField>>(System.StringComparer.Ordinal);
+        var casesByName = new Dictionary<string, IReadOnlyList<BoundTypeRef>>(System.StringComparer.Ordinal);
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case ShapeDecl s:
+                case BoundShapeDecl s:
                     declNames.Add(s.Name);
                     fieldsByName[s.Name] = s.Fields;
                     break;
-                case EntityDecl e:
+                case BoundEntityDecl e:
                     declNames.Add(e.Name);
                     fieldsByName[e.Name] = e.Fields;
                     break;
-                case UnionDecl u:
+                case BoundUnionDecl u:
                     declNames.Add(u.Name);
-                    var variantFields = new List<FieldDecl>();
+                    var variantFields = new List<BoundField>();
                     foreach (var variant in u.Variants)
                         variantFields.AddRange(variant.Fields);
                     fieldsByName[u.Name] = variantFields;
@@ -49,12 +49,11 @@ internal static class RecursiveEnvelopeDetector
     }
 
     private static void CollectDeclaredTypeNames(
-        TypeRef type, HashSet<string> declNames, HashSet<string> sink)
+        BoundTypeRef type, HashSet<string> declNames, HashSet<string> sink)
     {
-        if (declNames.Contains(type.Name))
-            sink.Add(type.Name);
-        foreach (var arg in type.TypeArgs)
-            CollectDeclaredTypeNames(arg, declNames, sink);
+        foreach (var name in type.WrittenNames)
+            if (declNames.Contains(name))
+                sink.Add(name);
     }
 
     private static HashSet<string> CycleMembers(Dictionary<string, List<string>> edges)

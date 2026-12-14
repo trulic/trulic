@@ -3,10 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
-using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -25,9 +24,18 @@ public static class ValueNameCaseRewriter
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
         var unchanged = sources.Select(s => new RewriteResult(s, 0)).ToList();
-        if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
-            return unchanged;
+        var parsed = new SourceModule[sources.Count];
+        var trees = new SyntaxTree[sources.Count];
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var (sourceModule, _, tree) = SourceModule.TryParseWithTree(sources[i]);
+            if (sourceModule is null)
+                return unchanged;
+            parsed[i] = sourceModule;
+            trees[i] = tree;
+        }
 
+        var modules = parsed.Select(m => m.Module).ToList();
         // Nothing to rename: skip the analysis, which is the expensive part.
         var flagged = modules
             .Select(m => ValueNameCase.Sites(m).Where(s => !ValueNameCase.IsValueName(s.Name)).ToList())
@@ -35,26 +43,24 @@ public static class ValueNameCaseRewriter
         if (flagged.All(f => f.Count == 0))
             return unchanged;
 
-        // The analysis keeps one rewritten module per source, in order.
-        var analyses = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects).Analyses!;
+        var boundModules = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects).Hir;
         return sources
             .Select((source, i) => flagged[i].Count == 0
                 ? unchanged[i]
-                : Apply(source, Edits(modules[i], analyses.Modules[i], analyses.For(analyses.Modules[i]))))
+                : Apply(source, trees[i], Edits(boundModules[i])))
             .ToList();
     }
 
-    private static List<(SourceLocation At, string From, string To)> Edits(
-        ModuleDecl original, ModuleDecl rewritten, ModuleAnalysis analysis)
+    private static List<(SourceLocation At, string From, string To)> Edits(BoundModule hir)
     {
+        var analysis = hir.Analysis;
         var edits = new List<(SourceLocation, string, string)>();
         var valueHeads = new HashSet<SourceLocation>(
-            ValueHeadedQualifiedNames.Collect(rewritten, analysis).Select(site => site.Location));
-        List<ExpressionRoot>? moduleRoots = null;
-        for (var d = 0; d < original.Declarations.Count && d < rewritten.Declarations.Count; d++)
+            ValueHeadedQualifiedNames.Collect(analysis.Module, analysis).Select(site => site.Location));
+
+        foreach (var declaration in hir.Declarations)
         {
-            var declaration = original with { Declarations = [original.Declarations[d]] };
-            var sites = ValueNameCase.Sites(declaration);
+            var sites = DeclarationSites(declaration);
             var taken = new HashSet<string>(sites.Select(s => s.Name), StringComparer.Ordinal);
             var renames = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var site in sites.Where(s => !ValueNameCase.IsValueName(s.Name)))
@@ -71,67 +77,186 @@ public static class ValueNameCaseRewriter
             foreach (var site in sites)
                 if (renames.TryGetValue(site.Name, out var to))
                     edits.Add((site.Location, site.Name, to));
-            foreach (var root in DeclarationRoots(moduleRoots ??= ExpressionRootEnumerator.Enumerate(rewritten, analysis.BuiltOver).ToList(),
-                         rewritten, rewritten.Declarations[d]))
-                Reads(root.Node, analysis.Facts, root.Scope,
-                    SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis), valueHeads, renames, edits);
+
+            ISet<string>? cachedSubjectFields = null;
+            ISet<string> GetSubjectFields() =>
+                cachedSubjectFields ??= SubjectMemberBindings.FieldNames(PredicateSubjectOf(declaration), analysis);
+
+            CollectReads(declaration, hir, activeSubjectFields: null, GetSubjectFields, valueHeads, renames, edits);
         }
         return edits;
     }
 
-    internal static IEnumerable<ExpressionRoot> DeclarationRoots(ModuleDecl module, AstNode declaration, IReadOnlyList<ModuleDecl> modules) =>
-        DeclarationRoots(ExpressionRootEnumerator.Enumerate(module, modules).ToList(), module, declaration);
-
-    private static IEnumerable<ExpressionRoot> DeclarationRoots(
-        IReadOnlyList<ExpressionRoot> moduleRoots, ModuleDecl module, AstNode declaration)
+    private static TypeRef? PredicateSubjectOf(BoundDecl declaration) => declaration switch
     {
-        var mine = new HashSet<AstNode>(
-            ExpressionRootEnumerator.Enumerate(module with { Declarations = [declaration] }).Select(root => root.Node),
-            ByReference.Instance);
-        return moduleRoots.Where(root => mine.Contains(root.Node));
-    }
+        BoundFunctionDecl fn => fn.SuccessType.Written,
+        BoundTypeAliasDecl alias => TypeRef.Simple(alias.Name, alias.Location),
+        BoundRecordDecl record => TypeRef.Simple(record.Name, record.Location),
+        BoundUnionDecl union => TypeRef.Simple(union.Name, union.Location),
+        _ => null,
+    };
 
-    private sealed class ByReference : IEqualityComparer<AstNode>
+    private static List<(string Name, SourceLocation Location)> DeclarationSites(BoundDecl declaration)
     {
-        public static readonly ByReference Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
+        var sites = new List<(string Name, SourceLocation Location)>();
+        var seen = new HashSet<(string, int, int)>();
 
-    private static void Reads(
-        AstNode node, BoundFacts typed, IReadOnlyDictionary<string, string> scope,
-        ISet<string> subjectFields, HashSet<SourceLocation> valueHeads, IReadOnlyDictionary<string, string> renames,
-        List<(SourceLocation, string, string)> edits)
-    {
-        switch (node)
+        void Add(string name, SourceLocation location)
         {
-            case IdentifierExpr id
-                when renames.TryGetValue(id.Name, out var to) && IsValue(typed.SymbolOf(id), id.Name, scope):
-                edits.Add((id.Location, id.Name, to));
+            if (name.Length > 0 && name != "_" && seen.Add((name, location.Line, location.Column)))
+                sites.Add((name, location));
+        }
+
+        switch (declaration)
+        {
+            case BoundFunctionDecl function:
+                foreach (var parameter in function.Parameters)
+                    Add(parameter.Name, parameter.Location);
+                foreach (var block in function.Forall)
+                    foreach (var binding in block.Bindings)
+                        Add(binding.Name, binding.Location);
                 break;
-            case QualifiedIdentifierExpr path
-                when renames.TryGetValue(path.Parts[0], out var to)
-                     && typed.SymbolOf(path) is Symbol.Member
-                     && valueHeads.Contains(path.Location)
-                     && !subjectFields.Contains(path.Parts[0]):
-                edits.Add((path.Location, path.Parts[0], to));
+            case BoundRecordDecl { Transitions: { } transitions }:
+                AddTransitionSites(transitions, Add);
+                break;
+            case BoundUnionDecl { Transitions: { } transitions }:
+                AddTransitionSites(transitions, Add);
+                break;
+            case BoundProjectionDecl projection:
+                foreach (var handler in projection.Handlers)
+                    Add(handler.Binding, handler.Location);
                 break;
         }
-        foreach (var child in AstWalk.Children(node))
-            Reads(child, typed, scope, subjectFields, valueHeads, renames, edits);
+
+        WalkSites(declaration, Add);
+        sites.Sort(static (a, b) =>
+        {
+            var line = a.Location.Line.CompareTo(b.Location.Line);
+            return line != 0 ? line : a.Location.Column.CompareTo(b.Location.Column);
+        });
+        return sites;
     }
 
-    private static bool IsValue(Symbol? symbol, string name, IReadOnlyDictionary<string, string> scope) =>
-        symbol is Symbol.LambdaParam or Symbol.ForallBinder or Symbol.Let or Symbol.ArmBinder
-        || symbol is Symbol.Parameter && scope.ContainsKey(name);
-
-    private static RewriteResult Apply(string source, IEnumerable<(SourceLocation At, string From, string To)> edits)
+    private static void AddTransitionSites(BoundTransitions transitions, Action<string, SourceLocation> add)
     {
-        var tree = SyntaxTree.Parse(source);
+        foreach (var entry in transitions.Entries)
+            foreach (var parameter in entry.Parameters)
+                add(parameter.Name, parameter.Location);
+        foreach (var group in transitions.Handles)
+        {
+            foreach (var fact in group.Facts)
+            {
+                if (fact.HeadPattern is { } head)
+                    foreach (var binder in head.Binders)
+                        add(binder.Name, binder.Location);
+                else if (fact.Binding is { } binding)
+                    add(binding, fact.Location);
+            }
+        }
+        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+            foreach (var arrow in entry.Arrows)
+                if (!arrow.Inherited)
+                    foreach (var source in arrow.SourcePatterns)
+                        foreach (var binder in source.Binders)
+                            add(binder.Name, binder.Location);
+        foreach (var block in transitions.Forall)
+            foreach (var binding in block.Bindings)
+                add(binding.Name, binding.Location);
+    }
+
+    private static void WalkSites(BoundNode node, Action<string, SourceLocation> add)
+    {
+        if (node is BoundTransitionArrow { Inherited: true })
+            return;
+
+        switch (node)
+        {
+            case BoundLet let:
+                add(let.Name, let.Location);
+                break;
+            case BoundLambda lambda:
+                add(lambda.Parameter, lambda.Location);
+                break;
+            case BoundMatch match:
+                foreach (var arm in match.Arms)
+                    foreach (var binder in arm.Pattern.Binders)
+                        add(binder.Name, binder.Location);
+                break;
+            case BoundTable table:
+                foreach (var row in table.Rows)
+                    foreach (var pattern in row.Patterns)
+                        foreach (var binder in pattern.Binders)
+                            add(binder.Name, binder.Location);
+                break;
+            case BoundAsPattern @as:
+                add(@as.Binder.Name, @as.Binder.Location);
+                break;
+        }
+
+        foreach (var child in HirWalk.Children(node))
+            WalkSites(child, add);
+    }
+
+    private static void CollectReads(
+        BoundNode node,
+        BoundModule hir,
+        ISet<string>? activeSubjectFields,
+        Func<ISet<string>> getDeclarationSubjectFields,
+        HashSet<SourceLocation> valueHeads,
+        Dictionary<string, string> renames,
+        List<(SourceLocation, string, string)> edits)
+    {
+        if (node is BoundTransitionArrow { Inherited: true })
+            return;
+
+        switch (node)
+        {
+            case BoundReference reference
+                when !reference.Synthesized && reference.WrittenName is { } name
+                     && renames.TryGetValue(name, out var to)
+                     && IsValue(reference.Symbol, name, hir.ScopeAt(reference)):
+                edits.Add((reference.Location, name, to));
+                break;
+            case BoundPath path
+                when path.Parts.Length > 0
+                     && renames.TryGetValue(path.Parts[0], out var to)
+                     && path.Symbol is BoundMemberSymbol
+                     && valueHeads.Contains(path.Location)
+                     && !(activeSubjectFields?.Contains(path.Parts[0]) == true):
+                edits.Add((path.Location, path.Parts[0], to));
+                break;
+            case BoundMemberAccess member when member.WrittenPath is { Count: > 0 } parts:
+                if (renames.TryGetValue(parts[0], out var memberTo)
+                    && member.Symbol is BoundMemberSymbol
+                    && valueHeads.Contains(member.Location)
+                    && !(activeSubjectFields?.Contains(parts[0]) == true))
+                {
+                    edits.Add((member.Location, parts[0], memberTo));
+                }
+                return;
+            case BoundExpectationItem item:
+                if (item.Field is not null)
+                    CollectReads(item.Field, hir, activeSubjectFields, getDeclarationSubjectFields, valueHeads, renames, edits);
+                if (item.Predicate is not null)
+                    CollectReads(item.Predicate, hir, getDeclarationSubjectFields(), getDeclarationSubjectFields, valueHeads, renames, edits);
+                return;
+        }
+
+        foreach (var child in HirWalk.Children(node))
+            CollectReads(child, hir, activeSubjectFields, getDeclarationSubjectFields, valueHeads, renames, edits);
+    }
+
+    private static bool IsValue(BoundSymbol? symbol, string name, BoundScope? scope) =>
+        symbol is BoundLambdaParameterSymbol or BoundForallBinderSymbol or BoundLocalSymbol or BoundPatternBinderSymbol
+        || (symbol is BoundParameterSymbol && scope is not null
+            && (scope.Types.ContainsKey(name) || scope.BoundTypes.ContainsKey(name) || scope.Binders.Contains(name)));
+
+    private static RewriteResult Apply(string source, SyntaxTree tree, List<(SourceLocation At, string From, string To)> edits)
+    {
         var changes = new SortedDictionary<int, TextChange>();
         foreach (var (at, from, to) in edits)
         {
-            if (tree.FindToken(at) is { } token && Syntax.TrulicIdentifier.Canonicalize(token.Text) == from)
+            if (tree.FindToken(at) is { } token && TrulicIdentifier.Canonicalize(token.Text) == from)
                 changes[token.Span.Start] = SyntaxEdits.Replace(token, to);
         }
         return changes.Count == 0

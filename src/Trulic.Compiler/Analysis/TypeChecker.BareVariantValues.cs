@@ -27,53 +27,6 @@ public sealed partial class TypeChecker
     private List<VariantDomain>? _visibleDomains;
     private Dictionary<string, FunctionDecl>? _bareModuleFunctions;
 
-    internal static bool HasBareVariantCandidate(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> scope,
-        IReadOnlyDictionary<string, ModuleDecl>? lookup,
-        ModuleAnalysis? baseAnalysis = null)
-    {
-        var slotted = SlottedBareRejections(module);
-        if (slotted.Count > 0)
-            return true;
-        HashSet<string> BuildVariantNames()
-        {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            var ownDomains = baseAnalysis is not null
-                ? baseAnalysis.RejectionDomains.Domains
-                : VariantDomains.BuildIndex(module, scope, lookup).Domains;
-            foreach (var domain in ownDomains
-                         .Concat(VariantDomains.BuildIndex(ImportClosure(module, scope, lookup), module).Domains))
-                foreach (var variant in domain.EffectiveVariants)
-                    names.Add(variant.Name);
-            return names;
-        }
-        var variantNames = baseAnalysis is not null
-            ? baseAnalysis.GetOrAddBareVariantCandidateNames(BuildVariantNames)
-            : BuildVariantNames();
-        if (variantNames.Count == 0)
-            return false;
-
-        var heads = HeadLocations(module);
-        bool Visit(AstNode node)
-        {
-            if (BareVariantSpelling(node) is { } name
-                && variantNames.Contains(name)
-                && (!heads.Contains(node.Location) || slotted.Contains(node.Location)))
-            {
-                return true;
-            }
-            foreach (var child in AstWalk.EvaluatedChildren(node))
-                if (Visit(child))
-                    return true;
-            return false;
-        }
-        foreach (var root in BareVariantRoots(module))
-            if (Visit(root.Node))
-                return true;
-        return false;
-    }
-
     private static List<ModuleDecl> ImportClosure(
         ModuleDecl module, IReadOnlyList<ModuleDecl> scope, IReadOnlyDictionary<string, ModuleDecl>? lookup)
     {

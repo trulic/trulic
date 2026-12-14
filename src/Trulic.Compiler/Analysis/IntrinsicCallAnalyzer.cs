@@ -220,11 +220,6 @@ public static class IntrinsicCallAnalyzer
         return $"`{member}` must be called with parentheses{takes}.";
     }
 
-    private static bool IsCandidateAst(AstNode node) => node is
-        MemberAccessExpr
-        or QualifiedIdentifierExpr { Parts.Count: >= 2 }
-        or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
-
     private static void Check(
         BoundExpr node,
         BoundScope? scope,
@@ -427,59 +422,34 @@ public static class IntrinsicCallAnalyzer
         return (memberName, baseType, kind.Name, expected);
     }
 
-    private static (CallExpr Call, MemberAccessExpr Member, BoundType Base, string Kind, IReadOnlyList<IntrinsicArgument> Expected)?
-        KeyedRowSite(BoundSite site, ModuleAnalysis analysis)
-    {
-        if (site.Node is not CallExpr call) return null;
-        var member = HirReader.After.ResolveMemberPath(call.Target, site.Scope, site.Types, site.BoundTypes, analysis);
-        if (member is null || !IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
-        var receiver = HirReader.After.Read(
-            member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        if (receiver is null
-            || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
-            || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member.MemberName) is not { } expected
-            || IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
-        {
-            return null;
-        }
-        return (call, member, baseType, kind.Name, expected);
-    }
-
-    internal static IReadOnlyList<(AstNode Argument, BoundType Slot, string Member)> ArgumentSlots(
-        BoundSite site, ModuleAnalysis analysis)
-    {
-        if (KeyedRowSite(site, analysis) is not (var call, var member, var baseType, var kind, var expected)
-            || expected.Count != call.Arguments.Count)
-        {
-            return [];
-        }
-        var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
-        var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
-            ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
-            : ((BoundType?)null, (BoundType?)null);
-        var slots = new List<(AstNode, BoundType, string)>();
-        for (var i = 0; i < expected.Count; i++)
-        {
-            if (IntrinsicCallSignatures.ArgumentSlot(
-                    expected[i], element, mapKey, mapValue, analysis, call.Location) is { } slot)
-            {
-                slots.Add((call.Arguments[i], slot, member.MemberName));
-            }
-        }
-        return slots;
-    }
-
     internal static IEnumerable<(LiteralExpr Literal, string TypeName)> TargetTypedArgumentLiterals(
         ModuleDecl module, ModuleAnalysis analysis)
     {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidateAst))
-        foreach (var (argument, slot, _) in ArgumentSlots(site, analysis))
+        var hir = HirBinder.BindOver(module, analysis);
+        foreach (var node in MemberCallAnalyzer.MemberOperations(hir))
         {
-            if (argument is LiteralExpr literal
-                && IntrinsicCallSignatures.StringLiteralScalarAt(argument, slot, analysis) is { } scalar)
+            var scope = hir.ScopeAt(node);
+            if (node is not BoundCall call
+                || KeyedRow(call, scope, hir) is not (_, var baseType, var kind, var expected)
+                || expected.Count != call.Arguments.Length)
             {
-                yield return (literal, scalar);
+                continue;
+            }
+            var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
+            var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
+                ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
+                : ((BoundType?)null, (BoundType?)null);
+            for (var i = 0; i < expected.Count; i++)
+            {
+                if (IntrinsicCallSignatures.ArgumentSlot(
+                        expected[i], element, mapKey, mapValue, analysis, call.Location) is not { } slot)
+                    continue;
+                var arg = HirBinder.Unwrap(call.Arguments[i]);
+                if (arg.Syntax is LiteralExpr literal
+                    && IntrinsicCallSignatures.StringLiteralScalarAt(literal, slot, analysis) is { } scalar)
+                {
+                    yield return (literal, scalar);
+                }
             }
         }
     }
