@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -18,12 +19,37 @@ public static class IntentInferrer
         var result = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
+            if (TryModuleSyntax(module) is { } syntax)
+            {
+                var syntaxEmits = EmitStatementsOf(syntax);
+                if (syntaxEmits.Count == 0) continue;
+                var analysis = analysisOf(module);
+                if (TryMappedEmitEvents(module, syntaxEmits) is { } mappedEvents)
+                {
+                    foreach (var eventNode in mappedEvents)
+                    {
+                        if (EmittedUnion(eventNode, analysis) is { } union)
+                            result.Add(QualifiedName(union));
+                        else
+                            complete = false;
+                    }
+                    continue;
+                }
+                foreach (var emit in EmitStatementsOf(module))
+                {
+                    if (EmittedUnion(emit.Event, analysis) is { } union)
+                        result.Add(QualifiedName(union));
+                    else
+                        complete = false;
+                }
+                continue;
+            }
             var emits = EmitStatementsOf(module).ToList();
             if (emits.Count == 0) continue;
-            var analysis = analysisOf(module);
+            var moduleAnalysis = analysisOf(module);
             foreach (var emit in emits)
             {
-                if (EmittedUnion(emit.Event, analysis) is { } union)
+                if (EmittedUnion(emit.Event, moduleAnalysis) is { } union)
                     result.Add(QualifiedName(union));
                 else
                     complete = false;
@@ -52,8 +78,42 @@ public static class IntentInferrer
         return found;
     }
 
+    private static List<EmitStatementSyntax> EmitStatementsOf(ModuleSyntax module)
+    {
+        var found = new List<EmitStatementSyntax>();
+        foreach (var function in module.Declarations.OfType<FunctionDeclarationSyntax>())
+            if (function.Body is not null)
+                CollectEmits(function.Body, found);
+        return found;
+    }
+
+    private static List<AstNode>? TryMappedEmitEvents(ModuleDecl module, List<EmitStatementSyntax> emits)
+    {
+        if (module.SyntaxTree?.AstMap is not { } map)
+            return null;
+        var events = new List<AstNode>(emits.Count);
+        for (var i = 0; i < emits.Count; i++)
+        {
+            if (emits[i].Event is not { } eventView || map.AstOf(eventView.Node) is not { } eventAst)
+                return null;
+            events.Add(eventAst);
+        }
+        return events;
+    }
+
+    private static bool HoldsACall(SyntaxView view) =>
+        view is CallExpressionSyntax || SyntaxWalk.EvaluatedChildren(view).Any(HoldsACall);
+
     private static bool HoldsACall(AstNode node) =>
         node is CallExpr || AstWalk.EvaluatedChildren(node).Any(HoldsACall);
+
+    private static void CollectEmits(SyntaxView view, List<EmitStatementSyntax> found)
+    {
+        if (view is EmitStatementSyntax emit)
+            found.Add(emit);
+        foreach (var child in SyntaxWalk.EvaluatedChildren(view))
+            CollectEmits(child, found);
+    }
 
     private static void CollectEmits(AstNode node, List<EmitStatement> found)
     {
@@ -139,8 +199,7 @@ public static class IntentInferrer
         public LookupScope(IReadOnlyDictionary<string, ModuleDecl> lookup)
         {
             _lookup = lookup;
-            Externs = [.. lookup.Where(entry => entry.Value.Declarations.Any(
-                declaration => declaration is FunctionDecl { Kind: FunctionKind.Extern }))];
+            Externs = [.. lookup.Where(entry => HasExternFunction(entry.Value))];
         }
 
         public KeyValuePair<string, ModuleDecl>[] Externs { get; }
@@ -155,24 +214,50 @@ public static class IntentInferrer
                 var pending = new Queue<ModuleDecl>();
                 pending.Enqueue(module);
                 while (pending.Count > 0)
-                    foreach (var import in pending.Dequeue().Imports)
+                    foreach (var modulePath in ImportPathsOf(pending.Dequeue()))
                     {
-                        if (read.ContainsKey(import.ModulePath)
-                            || !_lookup.TryGetValue(import.ModulePath, out var imported))
+                        if (read.ContainsKey(modulePath)
+                            || !_lookup.TryGetValue(modulePath, out var imported))
                             continue;
                         if (_closures.TryGetValue(imported, out var built))
                         {
                             foreach (var entry in built)
                                 if (!read.ContainsKey(entry.Key))
                                     read[entry.Key] = entry.Value;
-                            read[import.ModulePath] = imported;
+                            read[modulePath] = imported;
                             continue;
                         }
-                        read[import.ModulePath] = imported;
+                        read[modulePath] = imported;
                         pending.Enqueue(imported);
                     }
                 return _closures[module] = [.. read];
             }
+        }
+
+        private static bool HasExternFunction(ModuleDecl module)
+        {
+            if (TryModuleSyntax(module) is { } syntax)
+            {
+                var declarations = syntax.Declarations;
+                for (var i = 0; i < declarations.Count; i++)
+                    if (declarations[i] is FunctionDeclarationSyntax { FunctionKind: FunctionKind.Extern })
+                        return true;
+                return false;
+            }
+            return module.Declarations.Any(declaration => declaration is FunctionDecl { Kind: FunctionKind.Extern });
+        }
+
+        private static IEnumerable<string> ImportPathsOf(ModuleDecl module)
+        {
+            if (TryModuleSyntax(module) is { } syntax)
+            {
+                foreach (var import in syntax.Imports)
+                    if (import.ModulePath is { } path)
+                        yield return path;
+                yield break;
+            }
+            foreach (var import in module.Imports)
+                yield return import.ModulePath;
         }
     }
 
@@ -228,6 +313,156 @@ public static class IntentInferrer
     }
 
     private static Dictionary<string, string> InferEmitsCore(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        InferState state)
+    {
+        if (TrySyntaxScope(module, allModules, moduleLookup) is { } scope)
+            return InferEmitsCoreSyntax(module, scope.Module, scope.VisibleFunctions, allModules, moduleLookup, state);
+        return InferEmitsCoreAst(module, allModules, moduleLookup, state);
+    }
+
+    private static (ModuleSyntax Module, List<(FunctionDeclarationSyntax Function, ModuleDecl Owner)> VisibleFunctions)? TrySyntaxScope(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        if (TryModuleSyntax(module) is not { } syntaxModule)
+            return null;
+
+        var visible = new List<(FunctionDeclarationSyntax Function, ModuleDecl Owner)>();
+        foreach (var decl in syntaxModule.Declarations)
+            if (decl is FunctionDeclarationSyntax { Name: not null } ownFunc)
+                visible.Add((ownFunc, module));
+
+        var lookup = moduleLookup ?? (allModules is not null ? ModuleVisibility.BuildModuleLookup(allModules) : null);
+        if (lookup is null)
+            return (syntaxModule, visible);
+
+        foreach (var import in syntaxModule.Imports)
+        {
+            if (import.ModulePath is not { } path
+                || !lookup.TryGetValue(path, out var imported)
+                || ReferenceEquals(imported, module))
+                continue;
+            if (TryModuleSyntax(imported) is not { } importedSyntax)
+                return null;
+            var filter = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var decl in importedSyntax.Declarations)
+                if (decl is FunctionDeclarationSyntax { Name: { } name } fn
+                    && (filter is null || filter.Contains(name))
+                    && fn.Visibility.IsImportable())
+                    visible.Add((fn, imported));
+        }
+
+        return (syntaxModule, visible);
+    }
+
+    private static Dictionary<string, string> InferEmitsCoreSyntax(
+        ModuleDecl module,
+        ModuleSyntax syntaxModule,
+        List<(FunctionDeclarationSyntax Function, ModuleDecl Owner)> visibleFunctions,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        InferState state)
+    {
+        var functions = syntaxModule.Declarations
+            .OfType<FunctionDeclarationSyntax>()
+            .Where(f => f.Name is not null)
+            .ToList();
+
+        var directCandidates = new List<(FunctionDeclarationSyntax Function, List<string> Types)>();
+        foreach (var (func, _) in visibleFunctions)
+        {
+            if (func.Body is null) continue;
+            var emits = new List<EmitStatementSyntax>();
+            CollectEmits(func.Body, emits);
+            if (emits.Count > 0)
+                directCandidates.Add((func, emits
+                    .Select(emit => emit.Event is not null ? ExtractEmitTypeName(emit.Event) : null)
+                    .OfType<string>()
+                    .ToList()));
+        }
+
+        var importedEmitters = new List<(FunctionDeclarationSyntax Function, string Type)>();
+        foreach (var (func, owner) in visibleFunctions)
+        {
+            if (ReferenceEquals(owner, module) || func.Body is null
+                || directCandidates.Any(candidate => ReferenceEquals(candidate.Function, func))
+                || !IntentCallRoots(func).Any(HoldsACall))
+                continue;
+            if (InferEmits(owner, allModules, moduleLookup, state).TryGetValue(func.Name!, out var type))
+                importedEmitters.Add((func, type));
+        }
+
+        // Without a visible emitter, propagation cannot add an emitting function.
+        if (directCandidates.Count == 0 && importedEmitters.Count == 0)
+            return new Dictionary<string, string>();
+
+        var domains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
+
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(
+            module, allModules ?? new[] { module });
+
+        var moduleQualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        foreach (var import in syntaxModule.Imports)
+            if (import.ModulePath is { } path)
+                moduleQualifiers.UnionWith(ExternContracts.QualifiersOf(import, path));
+
+        // Phase 1: Direct inference — find all emit statements in each function body
+        var directEmits = new Dictionary<string, string>();
+        foreach (var (func, emitTypes) in directCandidates)
+        {
+            var validType = emitTypes.FirstOrDefault(t => domains.DomainOf(t) is { IsError: false })
+                            ?? emitTypes.FirstOrDefault()
+                            ?? string.Empty;
+            directEmits[func.Name!] = validType;
+        }
+        foreach (var (func, type) in importedEmitters)
+            if (!directEmits.ContainsKey(func.Name!))
+                directEmits[func.Name!] = type;
+
+        var result = new Dictionary<string, string>();
+        foreach (var kvp in directEmits)
+            if (functions.Any(f => string.Equals(f.Name, kvp.Key, StringComparison.Ordinal)))
+                result[kvp.Key] = kvp.Value;
+
+        var bindersByFunction = new HashSet<string>?[functions.Count];
+
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (var i = 0; i < functions.Count; i++)
+            {
+                var func = functions[i];
+                var funcName = func.Name!;
+                if (func.Body is null || result.ContainsKey(funcName)) continue;
+
+                var boundNames = bindersByFunction[i] ??= FunctionBinders(func, module, analysis);
+
+                foreach (var calleeName in IntentCallRoots(func).SelectMany(root =>
+                    FindCallTargets(root, domains, ReferenceEquals(root, func.Body) ? boundNames
+                        : new HashSet<string>(func.Params.Select(p => p.Name).OfType<string>(), StringComparer.Ordinal), moduleQualifiers)))
+                {
+                    if (directEmits.TryGetValue(calleeName, out var emitType)
+                        || result.TryGetValue(calleeName, out emitType))
+                    {
+                        result[funcName] = emitType;
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, string> InferEmitsCoreAst(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
@@ -326,21 +561,75 @@ public static class IntentInferrer
     }
 
     // Clause-free checks throw without effect lowering; body calls still propagate.
+    private static IEnumerable<SyntaxView> IntentCallRoots(FunctionDeclarationSyntax function)
+    {
+        if (ExternContracts.GetEffectiveRejectsName(function) is not null)
+        {
+            foreach (var check in function.Checks)
+                if (check.RejectsExpr is not null)
+                    yield return check.RejectsExpr;
+        }
+        if (function.Body is not null)
+            yield return function.Body;
+    }
+
+    // Clause-free checks throw without effect lowering; body calls still propagate.
     private static IEnumerable<AstNode> IntentCallRoots(FunctionDecl function) =>
         ExternContracts.GetEffectiveRejects(function) is not null
             ? RejectionSites.CallRootsOf(function)
             : function.Body is null ? [] : [function.Body];
 
+    private static string? ExtractEmitTypeName(SyntaxView eventExpr) => eventExpr switch
+    {
+        CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts.Count: >= 2 } target } =>
+            target.Parts[target.Parts.Count - 2],
+        ConstructExpressionSyntax { Bare: false, Type.Name: { } typeName } when typeName.IndexOf('.') >= 0 =>
+            SecondLastSegment(typeName),
+        QualifiedNameExpressionSyntax { Parts.Count: >= 2 } value =>
+            value.Parts[value.Parts.Count - 2],
+        _ => null,
+    };
+
     private static string? ExtractEmitTypeName(AstNode eventExpr) => eventExpr switch
     {
         CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } target } =>
             target.Parts[target.Parts.Count - 2],
-        ConstructExpr construct when construct.Type.Name.Contains('.') =>
-            construct.Type.Name.Split('.')[^2],
+        ConstructExpr construct when construct.Type.Name.IndexOf('.') >= 0 =>
+            SecondLastSegment(construct.Type.Name),
         QualifiedIdentifierExpr { Parts.Count: >= 2 } value =>
             value.Parts[value.Parts.Count - 2],
         _ => null,
     };
+
+    private static string SecondLastSegment(string name)
+    {
+        var lastDot = name.LastIndexOf('.');
+        var prevDot = lastDot > 0 ? name.LastIndexOf('.', lastDot - 1) : -1;
+        return name.Substring(prevDot + 1, lastDot - prevDot - 1);
+    }
+
+    private static HashSet<string> FunctionBinders(FunctionDeclarationSyntax func, ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var bound = new HashSet<string>(StringComparer.Ordinal);
+        if (func.Body is not null)
+        {
+            var bodyAst = module.SyntaxTree?.AstMap?.AstOf(func.Body.Node)
+                ?? module.Declarations.OfType<FunctionDecl>()
+                    .FirstOrDefault(f => string.Equals(f.Name, func.Name, StringComparison.Ordinal))?.Body;
+            if (bodyAst is not null)
+            {
+                bound.UnionWith(HirReader.After.BindersUnder(
+                    bodyAst,
+                    new Dictionary<string, string>(StringComparer.Ordinal),
+                    analysis));
+            }
+        }
+
+        foreach (var parameter in func.Params)
+            if (parameter.Name is { } name)
+                bound.Add(name);
+        return bound;
+    }
 
     private static HashSet<string> FunctionBinders(FunctionDecl func, ModuleAnalysis analysis)
     {
@@ -356,6 +645,27 @@ public static class IntentInferrer
         foreach (var parameter in func.Params)
             bound.Add(parameter.Name);
         return bound;
+    }
+
+    private static bool ConstructsAVariant(
+        QualifiedNameExpressionSyntax path,
+        VariantDomainIndex domains,
+        HashSet<string> boundNames,
+        HashSet<string> moduleQualifiers)
+    {
+        if (path.Parts.Count < 2) return false;
+        if (boundNames.Contains(path.Parts[0])) return false;
+
+        var ownerIndex = path.Parts.Count - 2;
+
+        if (ownerIndex > 0)
+        {
+            var prefix = string.Join(".", path.Parts.Take(ownerIndex));
+            if (!moduleQualifiers.Contains(prefix)) return false;
+        }
+
+        var domain = domains.DomainOf(path.Parts[ownerIndex]);
+        return domain is not null && domain.Declares(path.Parts[path.Parts.Count - 1]);
     }
 
     private static bool ConstructsAVariant(
@@ -377,6 +687,34 @@ public static class IntentInferrer
 
         var domain = domains.DomainOf(path.Parts[ownerIndex]);
         return domain is not null && domain.Declares(path.Parts[path.Parts.Count - 1]);
+    }
+
+    private static IEnumerable<string> FindCallTargets(
+        SyntaxView view,
+        VariantDomainIndex domains,
+        HashSet<string> boundNames,
+        HashSet<string> moduleQualifiers)
+    {
+        if (view is CallExpressionSyntax call)
+        {
+            switch (call.Target)
+            {
+                case NameExpressionSyntax { Name: { } name }:
+                    yield return name;
+                    break;
+                case MemberAccessExpressionSyntax { MemberName: { } memberName }:
+                    yield return memberName;
+                    break;
+                case QualifiedNameExpressionSyntax { Parts.Count: >= 1 } qualified
+                    when !ConstructsAVariant(qualified, domains, boundNames, moduleQualifiers):
+                    yield return qualified.Parts[qualified.Parts.Count - 1];
+                    break;
+            }
+        }
+
+        foreach (var child in SyntaxWalk.EvaluatedChildren(view))
+            foreach (var target in FindCallTargets(child, domains, boundNames, moduleQualifiers))
+                yield return target;
     }
 
     private static IEnumerable<string> FindCallTargets(
@@ -406,4 +744,12 @@ public static class IntentInferrer
             foreach (var target in FindCallTargets(child, domains, boundNames, moduleQualifiers))
                 yield return target;
     }
+
+    private static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
+        module.SyntaxTree is { } tree
+        && (tree.Module is null
+            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
+                && ReferenceEquals(module.Imports, tree.Module.Imports)))
+            ? ModuleSyntax.Of(tree)
+            : null;
 }

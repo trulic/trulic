@@ -65,7 +65,7 @@ public static class TransitionOwnership
     public static (ModuleDecl Module, UnionDecl Union)? UnionNamed(
         ModuleDecl module, string typeName, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
+        var simple = typeName.IndexOf('.') >= 0 ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
         if (VariantDomains.TypeDeclaringModule(module, simple, moduleLookup) is not { } declaring
             || declaring.Declarations.FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) is not UnionDecl union)
             return null;
@@ -147,13 +147,19 @@ public static class TransitionOwnership
         return byUnion.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<SyntaxGovernor>)pair.Value, StringComparer.Ordinal);
     }
 
-    private static Syntax.Views.ModuleSyntax? TypeDeclaringModule(
+    internal static Syntax.Views.ModuleSyntax? TypeDeclaringModule(
+        Syntax.Views.ModuleSyntax owner,
+        string name,
+        IReadOnlyDictionary<string, Syntax.Views.ModuleSyntax> moduleLookup) =>
+        ResolveTypeOwnership(owner, name, moduleLookup).Declaring;
+
+    internal static (Syntax.Views.ModuleSyntax? Declaring, bool IsAccessible, bool HasVisibleContest) ResolveTypeOwnership(
         Syntax.Views.ModuleSyntax owner,
         string name,
         IReadOnlyDictionary<string, Syntax.Views.ModuleSyntax> moduleLookup)
     {
         if (owner.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name) is not null)
-            return owner;
+            return (owner, true, false);
         Syntax.Views.ModuleSyntax? recovery = null;
         var visible = new HashSet<Syntax.Views.ModuleSyntax>();
         var inaccessible = new HashSet<Syntax.Views.ModuleSyntax>();
@@ -162,7 +168,7 @@ public static class TransitionOwnership
             if (import.ModulePath is not { } path
                 || !moduleLookup.TryGetValue(path, out var imported)
                 || ReferenceEquals(imported, owner)
-                || (import.TypeList.Count > 0 && !import.TypeList.Contains(name)))
+                || (import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal)))
                 continue;
             foreach (var declaration in imported.Declarations)
             {
@@ -172,12 +178,12 @@ public static class TransitionOwnership
                 (declaration.Visibility.IsImportable() ? visible : inaccessible).Add(imported);
             }
         }
-        if (visible.Count == 1) return visible.Single();
-        if (visible.Count > 1) return recovery;
-        return inaccessible.Count == 1 ? inaccessible.Single() : recovery;
+        if (visible.Count == 1) return (visible.Single(), true, false);
+        if (visible.Count > 1) return (recovery, false, true);
+        return inaccessible.Count == 1 ? (inaccessible.Single(), false, false) : (recovery, false, false);
     }
 
-    private static string? DeclaredTypeName(Syntax.Views.DeclarationSyntax declaration) => declaration switch
+    internal static string? DeclaredTypeName(Syntax.Views.DeclarationSyntax declaration) => declaration switch
     {
         Syntax.Views.RecordDeclarationSyntax r => r.Name,
         Syntax.Views.UnionDeclarationSyntax u => u.Name,

@@ -2,13 +2,14 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class TransitionDecoration
 {
-    private readonly record struct SyntaxModuleInfo(string Name, ModuleSyntax Syntax);
+    private readonly record struct SyntaxModuleInfo(string Name, ModuleSyntax Syntax, ModuleDecl? Decl = null);
 
     private readonly record struct SyntaxGovernor(
         SyntaxModuleInfo Module,
@@ -25,16 +26,19 @@ public static class TransitionDecoration
 
     public static IReadOnlyList<ModuleDiagnostic> Check(IReadOnlyList<ModuleDecl> modules)
     {
-        var diagnostics = new List<ModuleDiagnostic>(
-            Refusals(modules, new UnionAnalyses(modules)).Select(refusal => new ModuleDiagnostic(refusal.Governor.Module.Name, refusal.Diagnostic)));
-
+        var analyses = new UnionAnalyses(modules);
         if (TryCollectSyntax(modules) is { } syntaxes)
         {
-            diagnostics.AddRange(UndecoratedClauses(syntaxes));
-            diagnostics.AddRange(UngovernedGraphFields(syntaxes));
-            diagnostics.AddRange(InheritedCapabilityParameters(syntaxes));
-            return diagnostics;
+            var syntaxDiagnostics = new List<ModuleDiagnostic>(
+                RefusalsSyntax(syntaxes, analyses).Select(refusal => new ModuleDiagnostic(refusal.Governor.Module.Name, refusal.Diagnostic)));
+            syntaxDiagnostics.AddRange(UndecoratedClauses(syntaxes));
+            syntaxDiagnostics.AddRange(UngovernedGraphFields(syntaxes));
+            syntaxDiagnostics.AddRange(InheritedCapabilityParameters(syntaxes));
+            return syntaxDiagnostics;
         }
+
+        var diagnostics = new List<ModuleDiagnostic>(
+            Refusals(modules, analyses).Select(refusal => new ModuleDiagnostic(refusal.Governor.Module.Name, refusal.Diagnostic)));
 
         var decorated = new HashSet<AstNode>(
             Decorations(modules).SelectMany(d => d.Governors).Select(g => g.Host), ByReference.Instance);
@@ -84,7 +88,7 @@ public static class TransitionDecoration
             for (var j = 0; j < module.Declarations.Count; j++)
                 if (module.Declarations[j] is UnionDecl { Transitions.Decorated: true })
                     return null;
-            syntaxes.Add(new SyntaxModuleInfo(module.Name, syntax));
+            syntaxes.Add(new SyntaxModuleInfo(module.Name, syntax, module));
         }
         return syntaxes;
     }
@@ -97,89 +101,41 @@ public static class TransitionDecoration
         return result;
     }
 
-    private static Dictionary<string, SyntaxModuleInfo> BuildSyntaxLookup(List<SyntaxModuleInfo> modules)
+    private static (Dictionary<string, ModuleSyntax> ByName, Dictionary<ModuleSyntax, SyntaxModuleInfo> BySyntax) BuildSyntaxLookups(
+        List<SyntaxModuleInfo> modules)
     {
-        var lookup = new Dictionary<string, SyntaxModuleInfo>(modules.Count, StringComparer.Ordinal);
+        var byName = new Dictionary<string, ModuleSyntax>(modules.Count, StringComparer.Ordinal);
+        var bySyntax = new Dictionary<ModuleSyntax, SyntaxModuleInfo>(modules.Count);
         foreach (var module in modules)
-            if (!lookup.ContainsKey(module.Name))
-                lookup[module.Name] = module;
-        return lookup;
-    }
-
-    private static string? SyntaxDeclaredTypeName(DeclarationSyntax declaration) => declaration switch
-    {
-        ShapeDeclarationSyntax s => s.Name,
-        EntityDeclarationSyntax e => e.Name,
-        UnionDeclarationSyntax u => u.Name,
-        EnumDeclarationSyntax en => en.Name,
-        ErrorDeclarationSyntax er => er.Name,
-        TraitDeclarationSyntax t => t.Name,
-        TypeAliasDeclarationSyntax a => a.Name,
-        TagDeclarationSyntax g => g.Name,
-        _ => null,
-    };
-
-    private static SyntaxModuleInfo? SyntaxTypeDeclaringModule(
-        SyntaxModuleInfo owner, string name, Dictionary<string, SyntaxModuleInfo> moduleLookup)
-    {
-        foreach (var decl in owner.Syntax.Declarations)
-            if (string.Equals(SyntaxDeclaredTypeName(decl), name, StringComparison.Ordinal))
-                return owner;
-
-        SyntaxModuleInfo? recovery = null;
-        var visible = new HashSet<ModuleSyntax>();
-        SyntaxModuleInfo? singleVisible = null;
-        var inaccessible = new HashSet<ModuleSyntax>();
-        SyntaxModuleInfo? singleInaccessible = null;
-
-        foreach (var import in owner.Syntax.Imports)
         {
-            if (import.ModulePath is not { } path
-                || !moduleLookup.TryGetValue(path, out var imported)
-                || ReferenceEquals(imported.Syntax, owner.Syntax)
-                || (import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal)))
-            {
-                continue;
-            }
-            foreach (var declaration in imported.Syntax.Declarations)
-            {
-                if (!string.Equals(SyntaxDeclaredTypeName(declaration), name, StringComparison.Ordinal))
-                    continue;
-                recovery ??= imported;
-                if (declaration.Visibility.IsImportable())
-                {
-                    if (visible.Add(imported.Syntax))
-                        singleVisible = imported;
-                }
-                else
-                {
-                    if (inaccessible.Add(imported.Syntax))
-                        singleInaccessible = imported;
-                }
-            }
+            if (!byName.ContainsKey(module.Name))
+                byName[module.Name] = module.Syntax;
+            if (!bySyntax.ContainsKey(module.Syntax))
+                bySyntax[module.Syntax] = module;
         }
-
-        if (visible.Count == 1) return singleVisible;
-        if (visible.Count > 1) return recovery;
-        return inaccessible.Count == 1 ? singleInaccessible : recovery;
+        return (byName, bySyntax);
     }
 
     private static (SyntaxModuleInfo Module, UnionDeclarationSyntax Union)? SyntaxUnionNamed(
-        SyntaxModuleInfo module, string typeName, Dictionary<string, SyntaxModuleInfo> moduleLookup)
+        SyntaxModuleInfo module,
+        string typeName,
+        Dictionary<string, ModuleSyntax> syntaxLookup,
+        Dictionary<ModuleSyntax, SyntaxModuleInfo> bySyntax)
     {
         var dot = typeName.LastIndexOf('.');
         var simple = dot >= 0 ? typeName.Substring(dot + 1) : typeName;
-        if (SyntaxTypeDeclaringModule(module, simple, moduleLookup) is not { } declaring)
+        if (TransitionOwnership.TypeDeclaringModule(module.Syntax, simple, syntaxLookup) is not { } declaring
+            || !bySyntax.TryGetValue(declaring, out var declaringInfo))
             return null;
-        foreach (var decl in declaring.Syntax.Declarations)
-            if (string.Equals(SyntaxDeclaredTypeName(decl), simple, StringComparison.Ordinal))
-                return decl is UnionDeclarationSyntax union ? (declaring, union) : null;
+        foreach (var decl in declaring.Declarations)
+            if (string.Equals(TransitionOwnership.DeclaredTypeName(decl), simple, StringComparison.Ordinal))
+                return decl is UnionDeclarationSyntax union ? (declaringInfo, union) : null;
         return null;
     }
 
     private static Dictionary<string, List<SyntaxGovernor>> SyntaxGovernors(List<SyntaxModuleInfo> modules)
     {
-        var lookup = BuildSyntaxLookup(modules);
+        var (syntaxLookup, bySyntax) = BuildSyntaxLookups(modules);
         var byUnion = new Dictionary<string, List<SyntaxGovernor>>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
@@ -193,7 +149,7 @@ public static class TransitionDecoration
                 }
                 var field = record.Fields.FirstOrDefault(f => string.Equals(f.Name, targetField, StringComparison.Ordinal));
                 if (field?.Type?.Name is not { Length: > 0 } typeName
-                    || SyntaxUnionNamed(module, typeName, lookup) is not { } governed
+                    || SyntaxUnionNamed(module, typeName, syntaxLookup, bySyntax) is not { } governed
                     || governed.Union.Name is not { } unionName)
                 {
                     continue;
@@ -303,9 +259,205 @@ public static class TransitionDecoration
         }
     }
 
+    private static IEnumerable<(SyntaxGovernor Governor, Diagnostic Diagnostic)> RefusalsSyntax(
+        List<SyntaxModuleInfo> modules, UnionAnalyses analyses)
+    {
+        var (syntaxLookup, bySyntax) = BuildSyntaxLookups(modules);
+        foreach (var (union, governors) in SyntaxDecorations(modules))
+            for (var index = 0; index < governors.Count; index++)
+                foreach (var diagnostic in RefusalsSyntax(union, governors, index, syntaxLookup, bySyntax, analyses))
+                    yield return (governors[index], diagnostic);
+    }
+
+    private static IEnumerable<Diagnostic> RefusalsSyntax(
+        UnionDeclarationSyntax union,
+        List<SyntaxGovernor> governors,
+        int index,
+        Dictionary<string, ModuleSyntax> syntaxLookup,
+        Dictionary<ModuleSyntax, SyntaxModuleInfo> bySyntax,
+        UnionAnalyses analyses)
+    {
+        static Diagnostic Error(string code, string message, SourceLocation location, string? help = null) =>
+            new(code, message, DiagnosticSeverity.Error, location) { Help = help };
+
+        var graph = union.Transitions!;
+        var unionName = union.Name ?? "";
+        var governor = governors[index];
+        var block = governor.Host.Transitions!;
+        var owner = $"{KindOf(governor.Host)} '{governor.HostName}'";
+        if (index > 0)
+        {
+            yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                $"union '{unionName}' is already decorated by {KindOf(governors[0].Host)} '{governors[0].HostName}'; "
+                    + $"the `transitions on {block.TargetField}` block of {owner} adds clauses to the same graph a second time",
+                block.Location,
+                "keep one shape's or entity's block over the union, and move these clauses there");
+            yield break;
+        }
+        var transitions = graph.Entries
+            .Where(e => e.Name is not null)
+            .GroupBy(e => e.Name!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        if (block.InitState is not null)
+            yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                $"`init` in the `transitions on {block.TargetField}` block of {owner}: union '{unionName}' declares its graph, entry included, in its own `transitions` block, so this block adds clauses only",
+                block.Node.ChildNode(SyntaxKind.InitState)?.Location ?? block.Location,
+                $"declare the entry in union '{unionName}'");
+        foreach (var claim in block.Never)
+            yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                $"`never` in the `transitions on {block.TargetField}` block of {owner}: union '{unionName}' declares its graph in its own `transitions` block, so this block adds clauses only",
+                claim.Node.Parent?.Kind == SyntaxKind.NeverBlock ? claim.Node.Parent.Location : claim.Location,
+                $"state the claim in union '{unionName}'");
+        foreach (var group in block.Handles)
+            foreach (var fact in group.Facts)
+            {
+                var factName = TransitionPatterns.StateName(fact.HeadPattern) ?? "";
+                var groupUnion = group.Union?.Format() ?? "";
+                foreach (var arrow in fact.Arrows.Where(arrow => arrow.TargetVariant is not null))
+                    yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                        $"fact '{factName}' of `{groupUnion}` in the `transitions on {block.TargetField}` block of {owner} enters a state, "
+                            + $"but union '{unionName}' declares its graph in its own `transitions` block; this block adds clauses only, "
+                            + "and a fact that enters a state is an arrow of that graph",
+                        arrow.Location,
+                        $"keep the state here (`=> unchanged`, or `=> with {{ ... }}`), or give union '{unionName}' a transition "
+                            + "for the move and call it from the code that takes the fact");
+            }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in block.Entries)
+        {
+            var entryName = entry.Name ?? "";
+            if (entry.Clauses is null)
+            {
+                yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                    $"transition '{entryName}' in the `transitions on {block.TargetField}` block of {owner} declares an arrow, "
+                        + $"but union '{unionName}' declares its graph in its own `transitions` block; this block adds clauses only",
+                    entry.Location,
+                    $"write `{entryName}` with its `check` and `with` clauses and no arrow, or move the arrow to union '{unionName}'");
+                continue;
+            }
+            if (!seen.Add(entryName))
+            {
+                yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                    $"transition '{entryName}' is given clauses twice in the `transitions on {block.TargetField}` block of {owner}",
+                    entry.Location,
+                    "merge the two into one");
+                continue;
+            }
+            if (!transitions.TryGetValue(entryName, out var declared))
+            {
+                yield return Error(DiagnosticCodes.UndefinedSymbol,
+                    $"'{entryName}' names no transition of union '{unionName}', whose block declares "
+                        + (graph.Entries.Count == 0 ? "none" : string.Join(", ", transitions.Keys.Select(n => $"`{n}`"))),
+                    entry.Location);
+                continue;
+            }
+            if (declared.All(overload => overload.IsCreation))
+            {
+                yield return Error(DiagnosticCodes.CreationArrowNotAllowed,
+                    $"transition '{entryName}' of union '{unionName}' enters from `init`, and a shape's or an entity's block holds no creation transition; "
+                        + $"{owner} gives it no clauses",
+                    entry.Location);
+                continue;
+            }
+            foreach (var parameter in entry.Params.Where(p => p.Name is not null
+                && declared.Any(overload => !overload.IsCreation
+                    && overload.Params.Any(q => string.Equals(q.Name, p.Name, StringComparison.Ordinal)))))
+                yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                    $"parameter '{parameter.Name}' of transition '{entryName}' is already a parameter of the transition in union '{unionName}'; "
+                        + "the shape's parameters follow the union's, so each name is taken once",
+                    parameter.Location,
+                    "rename the shape's parameter");
+        }
+
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (entryName, what, typeName, lentFrom) in LentTypeNamesSyntax(graph.Entries, analyses, governor.UnionModule))
+        {
+            var dot = typeName.LastIndexOf('.');
+            var simple = dot >= 0 ? typeName.Substring(dot + 1) : typeName;
+            var declaringName = lentFrom;
+            if (declaringName is null)
+            {
+                var unionOwn = TransitionOwnership.ResolveTypeOwnership(governor.UnionModule.Syntax, simple, syntaxLookup);
+                if (unionOwn.IsAccessible && unionOwn.Declaring is { } unionDeclaring
+                    && bySyntax.TryGetValue(unionDeclaring, out var declaringInfo))
+                    declaringName = declaringInfo.Name;
+            }
+            if (declaringName is null)
+                continue;
+            var ownership = TransitionOwnership.ResolveTypeOwnership(governor.Module.Syntax, simple, syntaxLookup);
+            if (ownership.HasVisibleContest)
+                continue;
+            var seenThere = ownership.IsAccessible && ownership.Declaring is { } seenSyntax
+                && bySyntax.TryGetValue(seenSyntax, out var seenInfo)
+                ? seenInfo.Name
+                : null;
+            if (seenThere == declaringName || lentFrom is not null && seenThere is null || !reported.Add(simple))
+                continue;
+            yield return Error(DiagnosticCodes.UndefinedType,
+                $"the `transitions on {block.TargetField}` block of {owner} takes over transition '{entryName}' of union '{unionName}', "
+                    + $"whose {what} {(lentFrom is null ? "names" : "rejects with")} '{simple}' of module '{declaringName}'; "
+                    + (seenThere is null
+                        ? $"module '{governor.Module.Name}' does not import it, and the shape's entries name it"
+                        : $"in module '{governor.Module.Name}' '{simple}' is the one module '{seenThere}' declares"),
+                block.Location,
+                lentFrom is null
+                    ? $"import it: `import {declaringName} {{ {simple} }}`"
+                    : seenThere == governor.Module.Name
+                        ? $"rename the '{simple}' module '{governor.Module.Name}' declares"
+                        : $"import only the names you use from '{seenThere}', leaving out '{simple}'");
+        }
+    }
+
+    private static IEnumerable<(string EntryName, string What, string TypeName, string? LentFrom)> LentTypeNamesSyntax(
+        IReadOnlyList<TransitionSyntax> entries,
+        UnionAnalyses analyses,
+        SyntaxModuleInfo unionModule)
+    {
+        static IEnumerable<string> Names(TypeReferenceSyntax type)
+        {
+            if (type.Name is { Length: > 0 } name)
+                yield return name;
+            foreach (var arg in type.TypeArgs)
+                foreach (var nested in Names(arg))
+                    yield return nested;
+        }
+        foreach (var entry in entries)
+        {
+            var entryName = entry.Name ?? "";
+            if (!entry.IsCreation)
+                foreach (var parameter in entry.Params)
+                    if (parameter.Type is { } paramType)
+                        foreach (var name in Names(paramType))
+                            yield return (entryName, $"parameter '{parameter.Name ?? ""}'", name, null);
+            foreach (var arrow in entry.Arrows)
+                foreach (var check in arrow.Checks)
+                {
+                    if (check.RejectsExpr is not { } payload)
+                        continue;
+                    var what = $"`rejects {SyntaxSpelling.Spell(payload)}`";
+                    if (TransitionRejections.ErrorUnionOf(payload) is { } name)
+                        yield return (entryName, what, name, null);
+                    else if (unionModule.Decl is { } unionDecl
+                        && unionDecl.SyntaxTree?.AstMap?.AstOf(payload.Node) is { } astPayload
+                        && TransitionRejections.ErrorOf(astPayload, analyses.For(unionDecl)) is { DeclaringModule: { } module } error)
+                        yield return (entryName, what, error.Name, module);
+                }
+            if (entry.OtherwiseRejects is { } otherwise)
+            {
+                var what = $"`rejects {SyntaxSpelling.Spell(otherwise)}`";
+                if (TransitionRejections.ErrorUnionOf(otherwise) is { } name)
+                    yield return (entryName, what, name, null);
+                else if (unionModule.Decl is { } unionDecl
+                    && unionDecl.SyntaxTree?.AstMap?.AstOf(otherwise.Node) is { } astOtherwise
+                    && TransitionRejections.ErrorOf(astOtherwise, analyses.For(unionDecl)) is { DeclaringModule: { } module } error)
+                    yield return (entryName, what, error.Name, module);
+            }
+        }
+    }
+
     private static IEnumerable<ModuleDiagnostic> UngovernedGraphFields(List<SyntaxModuleInfo> modules)
     {
-        var lookup = BuildSyntaxLookup(modules);
+        var (syntaxLookup, bySyntax) = BuildSyntaxLookups(modules);
         var decorated = new HashSet<string>(SyntaxGovernors(modules).Keys, StringComparer.Ordinal);
         foreach (var module in modules)
             foreach (var declaration in module.Syntax.Declarations)
@@ -318,7 +470,7 @@ public static class TransitionDecoration
                     if (field.Name is not { } fieldName
                         || field.Type is not { TypeArgs.Count: 0, Name: { Length: > 0 } typeName }
                         || string.Equals(fieldName, block?.TargetField, StringComparison.Ordinal)
-                        || SyntaxUnionNamed(module, typeName, lookup) is not { } held
+                        || SyntaxUnionNamed(module, typeName, syntaxLookup, bySyntax) is not { } held
                         || held.Union.Transitions is null
                         || held.Union.Name is not { } unionName
                         || decorated.Contains(held.Module.Name + "." + unionName))
@@ -502,7 +654,8 @@ public static class TransitionDecoration
         var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (entry, what, typeName, lentFrom) in LentTypeNames(graph.Entries, analyses, governor.UnionModule, syntaxGraph))
         {
-            var simple = typeName.Contains('.') ? typeName[(typeName.LastIndexOf('.') + 1)..] : typeName;
+            var dot = typeName.LastIndexOf('.');
+            var simple = dot >= 0 ? typeName.Substring(dot + 1) : typeName;
             var declaringName = lentFrom ?? VariantDomains.VisibleTypeDeclaringModule(governor.UnionModule, simple, lookup)?.Name;
             if (declaringName is null)
                 continue;
@@ -559,7 +712,7 @@ public static class TransitionDecoration
                     var syntaxPayload = syntaxArrow is not null && checkIndex < syntaxArrow.Checks.Count
                         ? syntaxArrow.Checks[checkIndex].RejectsExpr
                         : null;
-                    var what = $"`rejects {SpellPayload(payload, syntaxPayload)}`";
+                    var what = $"`rejects {SpellPayload(payload, syntaxPayload, unionModule.SyntaxTree?.AstMap)}`";
                     if (TransitionRejections.ErrorUnionOf(payload) is { } name)
                         yield return (entry, what, name, null);
                     else if (TransitionRejections.ErrorOf(payload, analyses.For(unionModule)) is { DeclaringModule: { } module } error)
@@ -568,7 +721,7 @@ public static class TransitionDecoration
             }
             if (entry.OtherwiseRejects is { } otherwise)
             {
-                var what = $"`rejects {SpellPayload(otherwise, syntaxEntry?.OtherwiseRejects)}`";
+                var what = $"`rejects {SpellPayload(otherwise, syntaxEntry?.OtherwiseRejects, unionModule.SyntaxTree?.AstMap)}`";
                 if (TransitionRejections.ErrorUnionOf(otherwise) is { } name)
                     yield return (entry, what, name, null);
                 else if (TransitionRejections.ErrorOf(otherwise, analyses.For(unionModule)) is { DeclaringModule: { } module } error)
@@ -577,10 +730,15 @@ public static class TransitionDecoration
         }
     }
 
-    private static string SpellPayload(AstNode payload, SyntaxView? syntaxPayload) =>
+    private static string SpellPayload(AstNode payload, SyntaxView? syntaxPayload, AstSyntaxMap? astMap) =>
         syntaxPayload is not null && syntaxPayload.Location == payload.Location
             ? SyntaxSpelling.Spell(syntaxPayload)
-            : Syntax.TrulicExpressionFormatter.Format(payload);
+            : astMap is not null
+              && astMap.NodeOf(payload) is { } syntaxNode
+              && !astMap.IsDesugared(payload)
+              && SyntaxSpelling.Spells(syntaxNode.Kind)
+                ? SyntaxSpelling.Spell(syntaxNode)
+                : Syntax.TrulicExpressionFormatter.Format(payload);
 
     private sealed class UnionAnalyses(IReadOnlyList<ModuleDecl> modules)
     {
@@ -644,7 +802,7 @@ public static class TransitionDecoration
 
     private static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
     {
-        var refused = new HashSet<AstNode>(Refusals(modules, analyses).Select(r => r.Governor.Host), ByReference.Instance);
+        var refused = RefusedHosts(modules, analyses);
         return new TransitionFold([.. Decorations(modules)
             .Select(decorated =>
             {
@@ -674,11 +832,44 @@ public static class TransitionDecoration
             })]);
     }
 
+    private static HashSet<AstNode> RefusedHosts(IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
+    {
+        if (TryCollectSyntax(modules) is { } syntaxes)
+        {
+            var mapped = new HashSet<AstNode>(ByReference.Instance);
+            var allMapped = true;
+            foreach (var refusal in RefusalsSyntax(syntaxes, analyses))
+            {
+                if (refusal.Governor.Module.Decl?.SyntaxTree?.AstMap?.AstOf(refusal.Governor.Host.Node) is { } astHost)
+                    mapped.Add(astHost);
+                else
+                {
+                    allMapped = false;
+                    break;
+                }
+            }
+            if (allMapped)
+                return mapped;
+        }
+        return new HashSet<AstNode>(Refusals(modules, analyses).Select(r => r.Governor.Host), ByReference.Instance);
+    }
+
     private static bool AnyUnionWithTransitions(IReadOnlyList<ModuleDecl> modules)
     {
         for (var i = 0; i < modules.Count; i++)
         {
-            var decls = modules[i].Declarations;
+            var module = modules[i];
+            if (module.SyntaxTree is { } tree
+                && (tree.Module is null || ReferenceEquals(module.Declarations, tree.Module.Declarations))
+                && ModuleSyntax.Of(tree) is { } syntax)
+            {
+                var syntaxDecls = syntax.Declarations;
+                for (var j = 0; j < syntaxDecls.Count; j++)
+                    if (syntaxDecls[j] is UnionDeclarationSyntax { Transitions: not null })
+                        return true;
+                continue;
+            }
+            var decls = module.Declarations;
             for (var j = 0; j < decls.Count; j++)
                 if (decls[j] is UnionDecl { Transitions: not null })
                     return true;

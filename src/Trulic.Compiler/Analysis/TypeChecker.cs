@@ -304,8 +304,8 @@ public sealed partial class TypeChecker
             }
         }
 
-        var seen = new HashSet<AstNode>(NodeIdentityComparer.Instance);
-        var handledKinds = new HashSet<AstNode>(NodeIdentityComparer.Instance);
+        var seen = new HashSet<BoundNode>(SameSyntax.Instance);
+        var handledKinds = new HashSet<BoundNode>(SameSyntax.Instance);
         var pending = new Stack<(BoundNode Node, bool InPattern)>();
         foreach (var root in ExpressionRoots(hir))
             pending.Push((root, false));
@@ -314,23 +314,23 @@ public sealed partial class TypeChecker
             var (node, inPattern) = pending.Pop();
             if (node is BoundExpr wrappedExpr)
                 node = HirBinder.Unwrap(wrappedExpr);
-            if (!seen.Add(node.Syntax))
+            if (!seen.Add(node))
                 continue;
             switch (node)
             {
                 case BoundLet { Annotation: { } annotation }:
                     CheckTypeRef(annotation);
                     break;
-                case BoundRecord { Syntax: ConstructExpr construct } when !handledKinds.Contains(construct):
-                    CheckConstruction(hir, construct, inPattern);
+                case BoundRecord record when !handledKinds.Contains(record):
+                    CheckConstruction(hir, record.Written, record.Bare, record.Fields, record.Location, inPattern);
                     break;
-                case BoundRecordPattern { Syntax: ConstructExpr construct } when !handledKinds.Contains(construct):
-                    CheckConstruction(hir, construct, inPattern: true);
+                case BoundRecordPattern { Head: { } head } pattern when !handledKinds.Contains(pattern):
+                    CheckConstruction(hir, head, bare: false, assignments: default, pattern.Location, inPattern: true);
                     break;
                 case BoundMatch { Handled: { } handling } match:
                     foreach (var arm in match.Arms)
-                        if (arm.Pattern.Case is BoundRecordPattern { Syntax: ConstructExpr kind }
-                            && handling.Kinds.Contains(kind.Type.Name, StringComparer.Ordinal))
+                        if (arm.Pattern.Case is BoundRecordPattern kind
+                            && handling.Kinds.Contains(kind.WrittenTypeName, StringComparer.Ordinal))
                             handledKinds.Add(kind);
                     break;
             }
@@ -385,32 +385,39 @@ public sealed partial class TypeChecker
         _typeParamsInScope.Clear();
     }
 
-    private void CheckConstruction(BoundModule hir, ConstructExpr construct, bool inPattern)
+    private void CheckConstruction(
+        BoundModule hir,
+        BoundTypeRef written,
+        bool bare,
+        ImmutableArray<BoundFieldInit> assignments,
+        SourceLocation location,
+        bool inPattern)
     {
+        var typeName = written.Head;
         // A `{ … }` no slot types names no type; the typing pass reports it.
-        if (construct is { Bare: true, Type.Name.Length: 0 })
+        if (bare && typeName.Length == 0)
             return;
         var module = hir.Analysis.Module;
-        var resolved = _symbols.ResolveType(construct.Type.Name, includeErrorTypes: true)?.Declaration;
+        var resolved = _symbols.ResolveType(typeName, includeErrorTypes: true)?.Declaration;
         if (resolved is not (ShapeDecl or EntityDecl)
-            && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name))
-                || RejectionHeadLocations(hir).Contains(construct.Location)
-                   && ChannelIndex().Domains.Any(d => d.Declares(construct.Type.Name))
-                || BracedOwnedHeads(hir).Any(braced => braced.Head.Location == construct.Location)))
+            && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(typeName))
+                || RejectionHeadLocations(hir).Contains(location)
+                   && ChannelIndex().Domains.Any(d => d.Declares(typeName))
+                || BracedOwnedHeads(hir).Any(braced => braced.Head.Location == location)))
             return;
         if (resolved is null)
         {
-            if (NamesNothing(module, construct.Type.Name)
-                || ImportSuggestions.IsUnimported(construct.Type.Name, module, _symbols, ActiveAllModules))
-                CheckTypeRef(construct.Type, includeErrorTypes: true);
+            if (NamesNothing(module, typeName)
+                || ImportSuggestions.IsUnimported(typeName, module, _symbols, ActiveAllModules))
+                CheckTypeRef(written, includeErrorTypes: true);
             return;
         }
         if (resolved is TagDecl)
         {
-            CheckTypeRef(construct.Type);
+            CheckTypeRef(written);
             return;
         }
-        if (inPattern || IsCollectionLiteral(construct, resolved))
+        if (inPattern || IsCollectionLiteral(written, assignments, resolved))
             return;
 
         var fields = resolved switch
@@ -421,7 +428,8 @@ public sealed partial class TypeChecker
         };
         if (fields is not null)
         {
-            var assigned = new HashSet<string>(construct.Assignments.Select(a => a.Path[0]), StringComparer.Ordinal);
+            var assigned = new HashSet<string>(
+                assignments.Where(a => a.Path.Length > 0).Select(a => a.Path[0]), StringComparer.Ordinal);
             var missing = fields
                 .Where(f => !assigned.Contains(f.Name))
                 .Select(f => $"'{f.Name}'")
@@ -429,18 +437,18 @@ public sealed partial class TypeChecker
             if (missing.Count > 0)
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.ConstructionMissingField,
-                    $"Construction of '{construct.Type.Name}' does not assign "
+                    $"Construction of '{typeName}' does not assign "
                         + $"field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)}; a construction "
                         + "builds the full record, so every field must be assigned",
                     DiagnosticSeverity.Error,
-                    construct.Location));
+                    location));
             return;
         }
 
         if (resolved is TypeAliasDecl)
         {
             var analysis = _activeAnalysis!;
-            var terminal = analysis.BindType(construct.Type) is { } bound
+            var terminal = written.Bind(analysis) is { } bound
                 ? analysis.ResolveBaseType(bound)?.Base
                 : null;
             if (terminal is null || analysis.DeclarationOf(terminal)?.Declaration is ShapeDecl or EntityDecl)
@@ -448,18 +456,19 @@ public sealed partial class TypeChecker
         }
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ConstructionOfNonRecord,
-            $"'{construct.Type.Name}' is not a shape or an entity, so '{{ … }}' cannot build it; "
+            $"'{typeName}' is not a shape or an entity, so '{{ … }}' cannot build it; "
                 + "a construction builds a shape, an entity or a variant with named fields",
             DiagnosticSeverity.Error,
-            construct.Type.Location));
+            written.Location));
     }
 
-    private static bool IsCollectionLiteral(ConstructExpr construct, AstNode? resolved) =>
+    private static bool IsCollectionLiteral(
+        BoundTypeRef written, ImmutableArray<BoundFieldInit> assignments, AstNode? resolved) =>
         resolved is BuiltInMarker
-        && construct.Type.Name switch
+        && written.Head switch
         {
-            "List" => construct.Type.TypeArgs.Count > 0 && construct.Assignments.Count == 0,
-            "Map" => construct.Assignments.All(a => a.IsMapEntry),
+            "List" => written.Arity > 0 && assignments.IsDefaultOrEmpty,
+            "Map" => !assignments.IsDefault && assignments.All(a => a.IsMapEntry),
             _ => false,
         };
 
@@ -1202,20 +1211,21 @@ public sealed partial class TypeChecker
 
     private void CheckRejectsChannel(BoundFunctionDecl func, BoundTypeRef channelRef)
     {
-        var channel = channelRef.Written;
-        var entry = RejectionChannels.Resolve(channel, ChannelIndex());
+        var channelName = channelRef.Head;
+        var channelLocation = channelRef.Location;
+        var entry = RejectionChannels.Resolve(channelRef.TypeName.SpelledAt(channelLocation), ChannelIndex());
         switch (entry.Problem)
         {
             case ChannelProblem.None:
-                if (entry.Member is null && channel.Name.IndexOf('.') < 0)
-                    CheckTypeRef(channel, includeErrorTypes: true);
+                if (entry.Member is null && channelName.IndexOf('.') < 0)
+                    CheckTypeRef(channelRef, includeErrorTypes: true);
                 break;
 
             case ChannelProblem.NotAnError:
-                var qualified = channel.Name.IndexOf('.') >= 0;
+                var qualified = channelName.IndexOf('.') >= 0;
                 if (!qualified)
-                    CheckTypeRef(channel, includeErrorTypes: true);
-                var resolved = qualified ? null : _symbols.ResolveType(channel.Name, includeErrorTypes: true);
+                    CheckTypeRef(channelRef, includeErrorTypes: true);
+                var resolved = qualified ? null : _symbols.ResolveType(channelName, includeErrorTypes: true);
                 if (qualified
                     || resolved is not null
                     && resolved.Declaration is not ErrorDecl
@@ -1223,9 +1233,9 @@ public sealed partial class TypeChecker
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TypeMismatch,
-                        $"Function '{func.Name}' rejects type '{channel.Name}' which is not an error declaration",
+                        $"Function '{func.Name}' rejects type '{channelName}' which is not an error declaration",
                         DiagnosticSeverity.Error,
-                        channel.Location));
+                        channelLocation));
                 }
                 break;
 
@@ -1234,12 +1244,12 @@ public sealed partial class TypeChecker
                 var alias = entry.Candidates[0];
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnknownRejectionChannel,
-                    $"Function '{func.Name}' rejects '{channel.Name}', which is a type with checks, not an "
+                    $"Function '{func.Name}' rejects '{channelName}', which is a type with checks, not an "
                     + "error type. A rejects clause names each rejection of the type it can reject with.",
                     DiagnosticSeverity.Error,
-                    channel.Location)
+                    channelLocation)
                 {
-                    Help = "Write " + string.Join(" | ", alias.EffectiveVariants.Select(v => $"{channel.Name}.{v.Name}")) + ".",
+                    Help = "Write " + string.Join(" | ", alias.EffectiveVariants.Select(v => $"{channelName}.{v.Name}")) + ".",
                 });
                 break;
             }
@@ -1249,10 +1259,10 @@ public sealed partial class TypeChecker
                 var typo = entry.Owner!.Value;
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnknownRejectionChannel,
-                    $"Function '{func.Name}' rejects '{channel.Name}', but '{typo.OwnerPrefix}' names module "
+                    $"Function '{func.Name}' rejects '{channelName}', but '{typo.OwnerPrefix}' names module "
                     + $"'{entry.OwnerModule}', which declares no '{typo.OwnerType}'.",
                     DiagnosticSeverity.Error,
-                    channel.Location));
+                    channelLocation));
                 break;
             }
 
@@ -1261,10 +1271,10 @@ public sealed partial class TypeChecker
                 var hidden = entry.Owner!.Value;
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndefinedType,
-                    $"Function '{func.Name}' rejects '{channel.Name}', but '{hidden.OwnerPrefix}' does not bring "
+                    $"Function '{func.Name}' rejects '{channelName}', but '{hidden.OwnerPrefix}' does not bring "
                     + $"'{hidden.OwnerType}' into scope.",
                     DiagnosticSeverity.Error,
-                    channel.Location)
+                    channelLocation)
                 {
                     Help = "A qualifier reaches only the names its import brings in.",
                 });
@@ -1274,24 +1284,24 @@ public sealed partial class TypeChecker
             case ChannelProblem.UnresolvedOwner:
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndefinedType,
-                    $"Function '{func.Name}' rejects '{channel.Name}', but '{entry.Owner!.Value.Owner}' is not a declared error type.",
+                    $"Function '{func.Name}' rejects '{channelName}', but '{entry.Owner!.Value.Owner}' is not a declared error type.",
                     DiagnosticSeverity.Error,
-                    channel.Location));
+                    channelLocation));
                 break;
 
             case ChannelProblem.UnknownMember:
             {
-                var dot = channel.Name.LastIndexOf('.');
-                var owner = channel.Name.Substring(0, dot);
+                var dot = channelName.LastIndexOf('.');
+                var owner = channelName.Substring(0, dot);
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnknownRejectionChannel,
                     entry.Candidates.Count == 0
-                        ? $"Function '{func.Name}' rejects '{channel.Name}', but '{owner}' is not an error type "
+                        ? $"Function '{func.Name}' rejects '{channelName}', but '{owner}' is not an error type "
                           + "or a type with checks that name a rejection of their own."
-                        : $"Function '{func.Name}' rejects '{channel.Name}', but '{owner}' declares no "
-                          + $"rejection '{channel.Name.Substring(dot + 1)}'.",
+                        : $"Function '{func.Name}' rejects '{channelName}', but '{owner}' declares no "
+                          + $"rejection '{channelName.Substring(dot + 1)}'.",
                     DiagnosticSeverity.Error,
-                    channel.Location)
+                    channelLocation)
                 {
                     Help = entry.Candidates.Count == 0
                         ? null
@@ -1304,23 +1314,23 @@ public sealed partial class TypeChecker
             case ChannelProblem.Ambiguous:
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.AmbiguousRejection,
-                    $"Function '{func.Name}' rejects '{channel.Name}', which "
+                    $"Function '{func.Name}' rejects '{channelName}', which "
                     + string.Join(" and ", entry.Candidates.Select(c => $"'{c.Name}'"))
                     + " each declare. Name the type the rejection belongs to.",
                     DiagnosticSeverity.Error,
-                    channel.Location)
+                    channelLocation)
                 {
-                    Help = "Write " + string.Join(" or ", entry.Candidates.Select(c => $"{c.Name}.{channel.Name}")) + ".",
+                    Help = "Write " + string.Join(" or ", entry.Candidates.Select(c => $"{c.Name}.{channelName}")) + ".",
                 });
                 break;
         }
     }
 
-    private List<(ConstructExpr Head, RejectionForm Form, RejectionKind Kind, bool Refused)> BracedOwnedHeads(BoundModule hir)
+    private List<(BoundRecord Head, RejectionForm Form, RejectionKind Kind, bool Refused)> BracedOwnedHeads(BoundModule hir)
     {
         if (_bracedOwnedHeads is not null)
             return _bracedOwnedHeads;
-        var found = new List<(ConstructExpr, RejectionForm, RejectionKind, bool)>();
+        var found = new List<(BoundRecord, RejectionForm, RejectionKind, bool)>();
         if (_activeAnalysis is not { } analysis)
             return found;
         var scope = analysis.RejectionScope;
@@ -1355,7 +1365,7 @@ public sealed partial class TypeChecker
             }
             foreach (var (head, refused) in heads.Select(h => (h, true)).Concat(rows.Select(h => (h, false))))
                 foreach (var leaf in declaration is BoundFunctionDecl ? ResultFlowLeaves(head) : [HirBinder.Unwrap(head)])
-                    if (leaf is BoundRecord { Syntax: ConstructExpr braced }
+                    if (leaf is BoundRecord braced
                         && RejectionForms.Resolve(braced) is { } form
                         && RejectionHeads.OwnedRejectionAt(braced, site, scope) is { } kind)
                         found.Add((braced, form, kind, refused));
@@ -1363,7 +1373,7 @@ public sealed partial class TypeChecker
         return _bracedOwnedHeads = found;
     }
 
-    private List<(ConstructExpr Head, RejectionForm Form, RejectionKind Kind, bool Refused)>? _bracedOwnedHeads;
+    private List<(BoundRecord Head, RejectionForm Form, RejectionKind Kind, bool Refused)>? _bracedOwnedHeads;
 
     private void CheckBracedOwnedRejections(BoundModule hir)
     {
@@ -1404,8 +1414,8 @@ public sealed partial class TypeChecker
                 foreach (var check in checkedFunction.Checks)
                     foreach (var head in ResultFlowLeaves(check.Rejects))
                         if (head is BoundCall { Arguments.Length: > 0 }
-                            && _activeAnalysis is { } active && !RejectionHeads.ReadsValue(head.Syntax, active)
-                            && RejectionHeads.OwnedRejectionAt(head.Syntax,
+                            && _activeAnalysis is { } active && !RejectionHeads.ReadsValue(head, active)
+                            && RejectionHeads.OwnedRejectionAt(head,
                                 new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames),
                                 active.RejectionScope) is { } owned && !active.RejectionDomains.IsForeignPrivate(owned.Group))
                             ReportMessageAsPayload(head, index, channels);
@@ -1680,7 +1690,7 @@ public sealed partial class TypeChecker
             foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
                 CheckWrittenOwners($"fact '{fact.Name}'",
                     fact.Arrows.SelectMany(arrow => arrow.Checks).Select(check => check.Rejects)
-                        .Where(payload => TransitionRejections.ReadsAValue(payload.Syntax, analysis.Facts)),
+                        .Where(TransitionRejections.ReadsAValue),
                     valueRejects: true);
         foreach (var entry in transitions.Entries)
         {
@@ -1718,14 +1728,14 @@ public sealed partial class TypeChecker
             var unwrapped = HirBinder.Unwrap(head);
             var analysis = _activeAnalysis ?? _analysis;
             if ((hasFields || valueRejects) && analysis is not null
-                && TransitionRejections.ReadsAValue(unwrapped.Syntax, analysis.Facts))
+                && TransitionRejections.ReadsAValue(unwrapped))
             {
                 if (ValueRejection(subject, unwrapped, analysis, valueRejects) is { } refused
                     && (_ownerReported ??= []).Add(unwrapped.Location))
                     _diagnostics.Add(refused);
                 continue;
             }
-            if (RejectionForms.Resolve(unwrapped.Syntax) is not { Owner: not null } form)
+            if (RejectionForms.Resolve(unwrapped) is not { Owner: not null } form)
                 continue;
             var judged = RejectionHeads.Judge(form, ChannelSet.Empty, _activeAnalysis!.RejectionScope);
             var diagnostic = judged.Verdict switch
@@ -1756,7 +1766,7 @@ public sealed partial class TypeChecker
         var value = head.Type ?? analysis.Facts.TypeOf(head.Syntax);
         if (value is null)
             return null;
-        var spelled = RejectionForms.Resolve(head.Syntax)?.Spelling ?? head.Spelling;
+        var spelled = RejectionForms.Resolve(head)?.Spelling ?? head.Spelling;
         var target = head is BoundCall call ? HirBinder.Unwrap(call.Callee) : head;
         var field = target switch
         {
@@ -1812,9 +1822,9 @@ public sealed partial class TypeChecker
         var index = ChannelIndex();
         foreach (var head in forms)
         {
-            var syntax = HirBinder.Unwrap(head).Syntax;
-            if (RejectionForms.Resolve(syntax) is not { Owner: null } bare
-                || analysis is not null && TransitionRejections.ReadsAValue(syntax, analysis.Facts))
+            var unwrapped = HirBinder.Unwrap(head);
+            if (RejectionForms.Resolve(unwrapped) is not { Owner: null } bare
+                || analysis is not null && TransitionRejections.ReadsAValue(unwrapped))
                 continue;
             var owners = index.CaseCandidates(bare.Variant).Domains
                 .Where(e => e.IsError && !index.IsForeignPrivate(e))
@@ -1929,7 +1939,7 @@ public sealed partial class TypeChecker
 
         foreach (var head in function.Checks.SelectMany(check => ResultFlowLeaves(check.Rejects)))
         {
-            var (_, judged) = analysis.ClauseFreeReject(head.Syntax);
+            var (_, judged) = RejectionHeads.ReadClauseFreeReject(head, analysis);
             string? refusedType = judged switch
             {
                 { Verdict: HeadVerdict.Resolved, Kind.Group: { IsError: false, IsAliasRejection: false } group } => group.Name,
@@ -2060,18 +2070,18 @@ public sealed partial class TypeChecker
             .Concat(func.Body is null ? [] : [(BoundNode)func.Body]);
         foreach (var root in roots)
         {
-            var handled = new HashSet<AstNode>(NodeIdentityComparer.Instance);
+            var handled = new HashSet<BoundNode>(SameSyntax.Instance);
             foreach (var node in HirWalk.DescendantsAndSelf(root))
             {
                 if (node is BoundMatch { Handled: not null } match
                     && HirBinder.Unwrap(match.Subject) is BoundCall subjectCall)
                 {
-                    handled.Add(subjectCall.Syntax);
+                    handled.Add(subjectCall);
                 }
             }
             foreach (var node in HirWalk.DescendantsAndSelf(root))
             {
-                if (node is not BoundCall call || handled.Contains(call.Syntax))
+                if (node is not BoundCall call || handled.Contains(call))
                     continue;
                 if (CallSiteOf(call, hir) is { } site)
                     calls.Add((site.Qualifier, site.Name));

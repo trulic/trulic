@@ -195,6 +195,39 @@ public sealed class ContractValidator
         }
     }
 
+    private static IEnumerable<BoundExpr> ResultFlowLeaves(BoundExpr value)
+    {
+        var unwrapped = HirBinder.Unwrap(value);
+        switch (unwrapped)
+        {
+            case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }:
+                foreach (var leaf in ResultFlowLeaves(expr)) yield return leaf;
+                yield break;
+            case BoundConditional conditional:
+                foreach (var leaf in ResultFlowLeaves(conditional.Then)) yield return leaf;
+                foreach (var leaf in ResultFlowLeaves(conditional.Else)) yield return leaf;
+                yield break;
+            case BoundMatch match:
+                foreach (var arm in match.Arms)
+                    foreach (var leaf in ResultFlowLeaves(arm.Body))
+                        yield return leaf;
+                yield break;
+            case BoundTable table:
+                foreach (var row in table.Rows)
+                    foreach (var leaf in ResultFlowLeaves(row.Result))
+                        yield return leaf;
+                yield break;
+            case BoundBlock { Form: BoundBlockForm.Block } block:
+                if (block.Result is { } result)
+                    foreach (var leaf in ResultFlowLeaves(result))
+                        yield return leaf;
+                yield break;
+            default:
+                yield return unwrapped;
+                yield break;
+        }
+    }
+
     private void ValidateFactContract(string declName, BoundHandlesGroup group, VariantDomain error)
     {
         var analysis = _analysis!;
@@ -202,9 +235,9 @@ public sealed class ContractValidator
         var subject = $"the facts of `{group.Union.Head}` in '{declName}'";
         var uses = new List<RejectionUse>();
         var readsAValue = false;
-        foreach (var payload in FactPayloads(group).SelectMany(p => ResultFlow.Leaves(p.Syntax)))
+        foreach (var payload in FactPayloads(group).SelectMany(ResultFlowLeaves))
         {
-            if (!TransitionRejections.ReadsAValue(payload, analysis.Facts))
+            if (!TransitionRejections.ReadsAValue(payload))
             {
                 if (DescribeRejectionUse(payload, payload.Location) is { } use)
                     uses.Add(use);
@@ -219,7 +252,7 @@ public sealed class ContractValidator
             }
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ClosedRejectionSetViolation,
-                $"Rejection '{Syntax.TrulicExpressionFormatter.Format(payload)}' reads a value of "
+                $"Rejection '{Docs.DocBoundSpelling.Format(payload)}' reads a value of "
                     + $"'{TransitionRejections.Spelling(own, analysis)}', not of '{spelled}', in {subject}",
                 DiagnosticSeverity.Error,
                 payload.Location));
@@ -542,16 +575,15 @@ public sealed class ContractValidator
         foreach (var reject in FindRejectStatements(func.Body))
         {
             var head = reject.Error;
-            var headSyntax = head.Syntax;
             var unwrapped = HirBinder.Unwrap(head);
-            var (form, judged) = analysis.ClauseFreeReject(headSyntax);
+            var (form, judged) = RejectionHeads.ReadClauseFreeReject(head, analysis);
             if (judged is not null
                 && (judged.Kind is { } kind ? [kind] : judged.Candidates).Any(k => scope.Domains.IsForeignPrivate(k.Group)))
                 continue;
             if (judged?.Verdict == HeadVerdict.Outside && unwrapped is BoundCall && form is { Owner: null } bare
                 && _symbols.PrivateDeclarationSpelled(bare.Variant) is { Declaration: FunctionDecl } hidden)
             {
-                _diagnostics.Add(SymbolTable.PrivateReference(hidden, TypeChecker.BareVariantNameLocation(headSyntax)));
+                _diagnostics.Add(SymbolTable.PrivateReference(hidden, TypeChecker.BareVariantNameLocation(head)));
                 continue;
             }
             var spelling = form?.Spelling ?? head.Spelling;
@@ -559,7 +591,7 @@ public sealed class ContractValidator
                 DiagnosticCodes.ClosedRejectionSetViolation,
                 $"Rejection '{spelling}' in function '{func.Name}' is carried by no channel: the function declares no `rejects` clause",
                 DiagnosticSeverity.Error,
-                TypeChecker.BareVariantNameLocation(headSyntax))
+                TypeChecker.BareVariantNameLocation(head))
             {
                 Help = judged is not null && form is { } named
                     ? ClauseHelp(judged, named.Variant, analysis)
@@ -567,7 +599,7 @@ public sealed class ContractValidator
             };
             _diagnostics.Add(diagnostic);
             if (form is not { Owner: null } || unwrapped is BoundRecord or BoundMap)
-                DeferredRejectionDiagnostics[diagnostic] = headSyntax;
+                DeferredRejectionDiagnostics[diagnostic] = head.Syntax;
         }
     }
 
@@ -595,7 +627,7 @@ public sealed class ContractValidator
     private static ChannelObligations? ChannelObligationsOf(
         BoundFunctionDecl func, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false,
-        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null,
+        Dictionary<AstNode, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null,
         HashSet<CallExpr>? skippedCalls = null)
     {
         if (func.EffectiveRejects is null)
@@ -676,7 +708,7 @@ public sealed class ContractValidator
     private static ChannelObligations? ChannelObligationsOf(
         FunctionDecl func, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false,
-        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null,
+        Dictionary<AstNode, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null,
         HashSet<CallExpr>? skippedCalls = null) =>
         ChannelObligationsOf(
             new UnboundHir(null).Function(func), analysis, conversions, includeSingleOwner, aliasEntryOnly, skippedCalls);
@@ -684,7 +716,7 @@ public sealed class ContractValidator
     private static List<RejectionKind> CollectHandedOn(
         BoundFunctionDecl func, ChannelSet channels, VariantDomainIndex index, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
-        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly,
+        Dictionary<AstNode, IReadOnlyList<RejectionKind>>? aliasEntryOnly,
         HashSet<CallExpr>? skippedCalls)
     {
         var handedOn = new List<RejectionKind>();
@@ -714,7 +746,7 @@ public sealed class ContractValidator
                 var calleeAnalysis = analysis.InModule(calleeModule);
                 hostOnly = AliasEntryOnlyRejections(callee, calleeChannels, calleeAnalysis,
                     ReferenceEquals(calleeAnalysis, analysis) ? conversions : null,
-                    aliasEntryOnly ??= new(RejectionSites.ReferenceComparer<FunctionDecl>.Instance));
+                    aliasEntryOnly ??= new(RejectionSites.ReferenceComparer<AstNode>.Instance));
             }
             foreach (var kind in carried)
                 if (!hostOnly.Any(hostKind => hostKind.SameAs(kind)) && !handedOn.Any(k => k.SameAs(kind)))
@@ -752,19 +784,19 @@ public sealed class ContractValidator
     internal static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>
         AliasEntryOnlyRejections(function, channels, analysis, conversions: null,
-            new Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>(RejectionSites.ReferenceComparer<FunctionDecl>.Instance));
+            new Dictionary<AstNode, IReadOnlyList<RejectionKind>>(RejectionSites.ReferenceComparer<AstNode>.Instance));
 
     internal static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
         BoundFunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>
         AliasEntryOnlyRejections(function, channels, analysis, conversions: null,
-            new Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>(RejectionSites.ReferenceComparer<FunctionDecl>.Instance));
+            new Dictionary<AstNode, IReadOnlyList<RejectionKind>>(RejectionSites.ReferenceComparer<AstNode>.Instance));
 
     private static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
         BoundFunctionDecl function, ChannelSet channels, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member>? conversions,
-        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>> cache)
+        Dictionary<AstNode, IReadOnlyList<RejectionKind>> cache)
     {
-        var key = function.Synthesized ? null : function.Syntax as FunctionDecl;
+        var key = function.Synthesized ? null : function.Syntax;
         if (key is not null && cache.TryGetValue(key, out var known))
             return known;
         // Preserve the channel on a cycle until semantic analysis reports it.
@@ -788,7 +820,7 @@ public sealed class ContractValidator
     private static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member>? conversions,
-        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>> cache)
+        Dictionary<AstNode, IReadOnlyList<RejectionKind>> cache)
     {
         if (cache.TryGetValue(function, out var known))
             return known;
@@ -954,6 +986,13 @@ public sealed class ContractValidator
 
     private readonly record struct RejectionUse(
         string Variant, string? Union, SourceLocation Location, RejectionKind? CarriedKind = null);
+
+    private static RejectionUse? DescribeRejectionUse(BoundExpr error, SourceLocation location, ModuleAnalysis? analysis = null) =>
+        analysis is not null && RejectionHeads.ReadsValue(error, analysis)
+            ? null
+            : RejectionForms.ResolveNamed(error) is { } form
+                ? new RejectionUse(form.Variant, form.Owner, location)
+                : null;
 
     private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location, ModuleAnalysis? analysis = null) =>
         analysis is not null && RejectionHeads.ReadsValue(error, analysis)

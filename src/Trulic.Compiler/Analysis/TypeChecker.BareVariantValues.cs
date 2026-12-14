@@ -115,19 +115,9 @@ public sealed partial class TypeChecker
                 AddHead(root.Node);
         }
 
-        void VisitStatements(AstNode node)
-        {
-            switch (node)
-            {
-                case RejectStatement reject:
-                    AddHead(reject.Error);
-                    break;
-            }
-            foreach (var child in AstWalk.Children(node))
-                VisitStatements(child);
-        }
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
-            VisitStatements(root.Node);
+            foreach (var reject in RejectionSites.FindRejectStatements(root.Node))
+                AddHead(reject.Error);
 
         // A transition row's head names its entry, which the row calls.
         foreach (var declaration in module.Declarations)
@@ -194,8 +184,8 @@ public sealed partial class TypeChecker
             // A transition row's head names its entry, which the row calls.
             foreach (var block in transitions.Verify)
                 foreach (var row in block.Rows)
-                    if (row.Written.TransitionHead() is { } transitionHead)
-                        heads.Add(transitionHead.Location);
+                    if (row.CalledTransition is not null && row.Inputs.Length > 0)
+                        heads.Add(row.Inputs[0].Value.Location);
         }
 
         foreach (var decl in hir.Declarations)
@@ -478,11 +468,37 @@ public sealed partial class TypeChecker
     }
 
     private void ReportBareVariantWithoutUnion(
-        BoundExpr value, string name, List<VariantDomain> owners, string? help = null) =>
-        ReportBareVariantWithoutUnion(HirBinder.Unwrap(value).Syntax, name, owners, help);
+        BoundExpr value, string name, List<VariantDomain> owners, string? help = null)
+    {
+        var unwrapped = HirBinder.Unwrap(value);
+        BoundNode written = unwrapped switch
+        {
+            BoundCall call => call.Callee,
+            BoundRecord construct => construct.Written,
+            _ => unwrapped,
+        };
+        var length = written.End is { } end && end.Line == written.Location.Line
+            ? end.Column - written.Location.Column
+            : name.Length;
+        ReportBareVariantWithoutUnion(BareVariantNameLocation(unwrapped), length, name, owners, help);
+    }
 
     private void ReportBareVariantWithoutUnion(
         AstNode value, string name, List<VariantDomain> owners, string? help = null)
+    {
+        var length = (value switch
+        {
+            CallExpr call => call.Target,
+            ConstructExpr construct => construct.Type,
+            _ => value,
+        }) is { End: { } end } written && end.Line == written.Location.Line
+            ? end.Column - written.Location.Column
+            : name.Length;
+        ReportBareVariantWithoutUnion(BareVariantNameLocation(value), length, name, owners, help);
+    }
+
+    private void ReportBareVariantWithoutUnion(
+        SourceLocation location, int length, string name, List<VariantDomain> owners, string? help)
     {
         var labels = OwnerLabels(owners);
         var qualified = string.Join(" or ", labels.Select(label => $"'{label}.{name}'"));
@@ -494,17 +510,9 @@ public sealed partial class TypeChecker
             $"Variant '{name}' is written without its union, and its position does not give one " +
             $"union. {declares}; write the union: {qualified}.",
             DiagnosticSeverity.Error,
-            BareVariantNameLocation(value))
+            location)
         {
-            Length = (value switch
-                     {
-                         CallExpr call => call.Target,
-                         ConstructExpr construct => construct.Type,
-                         _ => value,
-                     }) is { End: { } end } written
-                     && end.Line == written.Location.Line
-                ? end.Column - written.Location.Column
-                : name.Length,
+            Length = length,
             Help = help ?? "a bare variant takes its union from a declared type: a return type, an annotated " +
                 "`let`, a parameter, a field, a variant payload, or the other operand of `==` or `!=`",
         });
@@ -612,12 +620,11 @@ public sealed partial class TypeChecker
         if (channel is null)
             return false;
         _rejectionScope ??= RejectionScope.For(_currentModule!, ActiveAllModules);
-        var rejectedSyntax = HirBinder.Unwrap(rejected).Syntax;
         var target = subject is not null
-            ? RejectionForms.ResolveTarget(rejectedSyntax, subject.ChannelsIn(_rejectionScope.Value.Domains), _rejectionScope.Value)
+            ? RejectionForms.ResolveTarget(rejected, subject.ChannelsIn(_rejectionScope.Value.Domains), _rejectionScope.Value)
             : channels is not null
-                ? RejectionForms.ResolveTarget(rejectedSyntax, channels, _rejectionScope.Value)
-                : RejectionForms.ResolveTarget(rejectedSyntax, channel, _rejectionScope.Value);
+                ? RejectionForms.ResolveTarget(rejected, channels, _rejectionScope.Value)
+                : RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
         if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
             || target.Domain is not { } domain
             || target.Member is not { } member)
@@ -696,11 +703,8 @@ public sealed partial class TypeChecker
     private void CollectSubjectMembers(BoundModule hir)
     {
         var analysis = hir.Analysis;
-        void Collect(ImmutableArray<BoundVerify> blocks, TypeRef? subjectType)
+        void Collect(ImmutableArray<BoundVerify> blocks, IReadOnlyDictionary<string, ScopeType> members)
         {
-            if (subjectType is null)
-                return;
-            var members = SubjectMemberBindings.FieldTypes(subjectType, analysis);
             if (members.Count == 0)
                 return;
             foreach (var block in blocks)
@@ -726,10 +730,10 @@ public sealed partial class TypeChecker
             switch (declaration)
             {
                 case BoundFunctionDecl fn:
-                    Collect(fn.Verify, fn.SuccessType.Written);
+                    Collect(fn.Verify, fn.SuccessType.PredicateFieldTypes(analysis));
                     break;
                 case BoundRecordDecl record when ActiveTransitionsOf(record, hir) is { } transitions:
-                    Collect(transitions.Verify, TypeRef.Simple(record.Name, record.Location));
+                    Collect(transitions.Verify, SubjectMemberBindings.FieldTypes(TypeRef.Simple(record.Name, record.Location), analysis));
                     break;
             }
         }
@@ -797,10 +801,10 @@ public sealed partial class TypeChecker
             memberName = parts[parts.Count - 1];
             if (!IntrinsicMemberCalls.IsReserved(memberName)) return null;
             var prefixCount = parts.Count - 1;
-            var calledPath = (QualifiedIdentifierExpr)((CallExpr)call.Syntax).Target;
             receiver = call.ReceiverType
                 ?? hir.PathPrefixTypeAt(callee, prefixCount)
-                ?? MemberCallAnalyzer.FallbackRead(MemberCallAnalyzer.PrefixSyntax(calledPath, prefixCount), scope, analysis);
+                ?? MemberCallAnalyzer.FallbackRead(
+                    MemberCallAnalyzer.PrefixSyntax(parts, callee.Location, prefixCount), scope, analysis);
         }
         else
         {
