@@ -82,8 +82,10 @@ public static class ProofDischargeEngine
         ArgumentNullException.ThrowIfNull(hir);
         var analysis = hir.Analysis;
 
+        var boundFn = hir.BindFunction(enclosingFunction);
+        var boundProof = hir.BindForall(proof);
         var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, enclosingFunction, hir, externTaint);
+            boundProof.Where, boundProof.Rows, boundFn, hir, externTaint);
         if (refusal is not null)
         {
             var outcome = VerificationDischargePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
@@ -97,7 +99,7 @@ public static class ProofDischargeEngine
             || proof.Bindings.Any(binding => hir.RangeOf(binding) is { } type
                 && ConjectureSampler.UsesFractional(type, analysis));
 
-        using var encoder = new SmtEncoder(enclosingFunction, hir.Syntax, hir)
+        using var encoder = new SmtEncoder(boundFn, hir)
         {
             ResolveRecordWitnesses = resolveRecordWitnesses || fractional,
             CompareCalleeRejections = compareCalleeRejections,

@@ -121,28 +121,33 @@ internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode
 {
     public TypeRef Written => (TypeRef)Syntax;
 
-    public string Spelling => Written.Format();
+    public string Spelling => Synthesized ? Type?.Name.Format() ?? "" : Written.Format();
 
     /// <summary>The name the type is written with, without its type arguments.</summary>
-    public string Head => Written.Name;
+    public string Head => Synthesized ? Type?.Name.Head ?? "" : Written.Name;
 
     /// <summary>The number of type arguments the type is written with.</summary>
-    public int Arity => Written.TypeArgs.Count;
+    public int Arity => Synthesized ? Type?.TypeArguments.Count ?? 0 : Written.TypeArgs.Count;
 
     /// <summary>The written type arguments, in order, each with the type the bound type gives it.</summary>
-    public ImmutableArray<BoundTypeRef> Arguments =>
-    [
-        .. Written.TypeArgs.Select((argument, index) => new BoundTypeRef(
-            argument, Type is { } bound && bound.TypeArguments.Count == Written.TypeArgs.Count ? bound.TypeArguments[index] : null)),
-    ];
+    public ImmutableArray<BoundTypeRef> Arguments => Synthesized
+        ? [.. (Type?.TypeArguments ?? []).Select(arg => new BoundTypeRef(Synthesis.NoSyntax, arg) { Synthesized = true, SynthesizedAt = Location })]
+        : [
+            .. Written.TypeArgs.Select((argument, index) => new BoundTypeRef(
+                argument, Type is { } bound && bound.TypeArguments.Count == Written.TypeArgs.Count ? bound.TypeArguments[index] : null)),
+        ];
 
     /// <summary>The name of the case the type is where a union lists it.</summary>
     public string CaseName => UnionCases.NameOf(Written);
 
     /// <summary>Every name the written type mentions: its head and, in order, the names of its type arguments.</summary>
-    public IEnumerable<string> WrittenNames => NamesOf(Written);
+    public IEnumerable<string> WrittenNames => Synthesized
+        ? Type is { } bound ? BoundNamesOf(bound) : []
+        : NamesOf(Written);
 
     private static IEnumerable<string> NamesOf(TypeRef type) => [type.Name, .. type.TypeArgs.SelectMany(NamesOf)];
+
+    private static IEnumerable<string> BoundNamesOf(BoundType type) => [type.Name.Head, .. type.TypeArguments.SelectMany(BoundNamesOf)];
 }
 
 /// <summary>A tag application such as <c>@Sensitive(reason: "pii")</c>.</summary>

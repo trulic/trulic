@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -60,7 +61,7 @@ public static class RowSuggestion
                 if (fn.Function is { Capabilities.Count: > 0 }) continue;
                 var keys = untaken[target];
                 IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, OutcomeReachability.ModelInput>> found;
-                try { found = OutcomeReachability.InputsReaching(EncodedOwner.Of(fn), hir, externTaint, keys); }
+                try { found = OutcomeReachability.InputsReaching(BoundCheckOwner.Of(hir, fn).AsBoundFunction(), hir, externTaint, keys); }
                 catch (EncoderResourceException exception)
                 {
                     cancellationToken.ThrowIfCancellationRequested();

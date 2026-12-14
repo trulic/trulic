@@ -45,9 +45,20 @@ internal static class OutcomeReachability
         Func<OutcomeKey, bool>? skipCandidate = null)
     {
         ArgumentNullException.ThrowIfNull(fn);
-        if (fn.Body is null || BoundDecisionSites.Of(hir.BindFunction(fn)).Ordered.Count == 0) return [];
+        return DeadIn(hir.BindFunction(fn), hir, externTaint, reachable, skipCandidate);
+    }
+
+    internal static IReadOnlyList<DeadOutcome> DeadIn(
+        BoundFunctionDecl fn,
+        BoundModule hir,
+        ExternTaintAnalyzer? externTaint,
+        IReadOnlySet<OutcomeKey> reachable,
+        Func<OutcomeKey, bool>? skipCandidate = null)
+    {
+        ArgumentNullException.ThrowIfNull(fn);
+        if (fn.Body is null || BoundDecisionSites.Of(fn).Ordered.Count == 0) return [];
         if (ProofRefusalPredicate.Check(null, [], fn, hir, externTaint) is not null) return [];
-        using var encoder = new SmtEncoder(fn, hir.Syntax, hir);
+        using var encoder = new SmtEncoder(fn, hir);
         if (encoder.EncodeOutcomes(null, boundaryParser: true) is not { } encoding) return [];
         var candidates = Keys(encoding)
             .Where(k => !reachable.Contains(k) && (skipCandidate is null || !skipCandidate(k)))
@@ -69,7 +80,7 @@ internal static class OutcomeReachability
     internal sealed record ModelInput(string Text, string? Variant = null, bool ByEqualityOnly = false);
 
     internal static IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, ModelInput>> InputsReaching(
-        FunctionDecl fn,
+        BoundFunctionDecl fn,
         BoundModule hir,
         ExternTaintAnalyzer? externTaint,
         IReadOnlyList<OutcomeKey> keys)
@@ -79,17 +90,19 @@ internal static class OutcomeReachability
         var found = new Dictionary<OutcomeKey, IReadOnlyDictionary<string, ModelInput>>();
         if (fn.Body is null || keys.Count == 0) return found;
         if (ProofRefusalPredicate.Check(null, [], fn, hir, externTaint) is not null) return found;
-        using var encoder = new SmtEncoder(fn, hir.Syntax, hir);
+        using var encoder = new SmtEncoder(fn, hir);
         if (encoder.EncodeOutcomes(null) is not { } encoding) return found;
-        var parameters = fn.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var parameters = fn.Parameters.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         var inputs = encoding.Inputs.Where(i => parameters.Contains(i.Name)).ToList();
         if (inputs.Count != parameters.Count) return found;
         var ctx = encoder.Context;
         var unions = new Dictionary<string, (string Union, IReadOnlyList<EffectiveVariant> Variants)>(StringComparer.Ordinal);
         var strings = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var param in fn.Params)
+        foreach (var param in fn.Parameters)
         {
-            var baseType = hir.Analysis.BaseTypeName(param.Type);
+            var baseType = param.Type.Type is { } boundType
+                ? hir.Analysis.BaseTypeName(boundType)
+                : hir.Analysis.BaseTypeName(param.Type.Head);
             if (hir.Analysis.EffectiveVariantsOf(baseType) is { Count: > 0 } variants)
                 unions[param.Name] = (baseType, variants);
             else if (baseType == "String")

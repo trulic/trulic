@@ -97,7 +97,7 @@ public static class DeadOutcomeRule
         {
             var (module, _, owner, hir, transition) = work[w];
             var target = owner.Target;
-            var fn = EncodedOwner.Of(owner);
+            var fn = BoundCheckOwner.Of(hir, owner).AsBoundFunction();
             var known = reachable?.GetValueOrDefault(target) ?? new HashSet<OutcomeKey>();
             IReadOnlyList<OutcomeReachability.DeadOutcome> answer;
             try

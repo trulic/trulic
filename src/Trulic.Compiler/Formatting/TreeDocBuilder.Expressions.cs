@@ -1,3 +1,4 @@
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Syntax.Tree;
@@ -8,6 +9,8 @@ internal sealed partial class TreeDocBuilder
 {
     private Doc BuildBlock(SyntaxNode block)
     {
+        if (IsRedacted(block))
+            return T(DocRedaction.Placeholder);
         var items = block.ChildNodes()
             .Select(s => Member(s, () => BuildStatement(s, semicolon: true)))
             .ToList();
@@ -17,6 +20,8 @@ internal sealed partial class TreeDocBuilder
     private Doc BuildStatement(SyntaxNode node, bool semicolon)
     {
         var semi = semicolon ? ";" : string.Empty;
+        if (IsRedacted(node))
+            return T(DocRedaction.Placeholder + semi);
         switch (node.Kind)
         {
             case SyntaxKind.LetStatement:
@@ -63,7 +68,11 @@ internal sealed partial class TreeDocBuilder
 
     private Doc Expr(SyntaxNode node)
     {
+        if (IsRedacted(node))
+            return T(DocRedaction.Placeholder);
         node = Unwrap(node);
+        if (IsRedacted(node))
+            return T(DocRedaction.Placeholder);
         switch (node.Kind)
         {
             case SyntaxKind.LiteralExpression:
@@ -321,7 +330,11 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildPattern(SyntaxNode pattern)
     {
+        if (IsRedacted(pattern))
+            return T(DocRedaction.Placeholder);
         pattern = Unwrap(pattern);
+        if (IsRedacted(pattern))
+            return T(DocRedaction.Placeholder);
         if (IsLeadingOperatorPattern(pattern))
         {
             var (_, op, operand) = BinaryParts(pattern);

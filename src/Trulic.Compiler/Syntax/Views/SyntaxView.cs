@@ -16,8 +16,11 @@ namespace Trulic.Compiler.Syntax.Views;
 /// parts after a missing one.</para>
 /// <para>A view holds only its node and is cached on <see cref="Node"/> on first read. A lookup still
 /// keys on <see cref="Node"/>, which is the canonical node of the tree.</para></summary>
-internal abstract class SyntaxView : IEquatable<SyntaxView>
+public abstract class SyntaxView : IEquatable<SyntaxView>
 {
+    private SourceLocation? _location;
+    private SourceLocation? _end;
+
     private protected SyntaxView(SyntaxNode node)
     {
         Node = node;
@@ -35,8 +38,12 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     {
         get
         {
+            if (_location is { } cached)
+                return cached;
             var start = WrittenStart(Node);
-            return start is null ? Node.Location : start.Location;
+            var value = start is null ? Node.Location : start.Location;
+            _location = value;
+            return value;
         }
     }
 
@@ -46,14 +53,20 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     {
         get
         {
+            if (_end is { } cached)
+                return cached;
             var last = Node.LastToken();
+            SourceLocation value;
             if (last is null)
-                return Node.EndLocation;
-            if (last.Kind == TokenKind.Newline)
-                return new SourceLocation(last.Location.Line, last.Location.Column + 1);
-            if (last.Kind == TokenKind.Semicolon && BeforeLast(Node) is { } previous)
-                return previous.EndLocation;
-            return last.EndLocation;
+                value = Node.EndLocation;
+            else if (last.Kind == TokenKind.Newline)
+                value = new SourceLocation(last.Location.Line, last.Location.Column + 1);
+            else if (last.Kind == TokenKind.Semicolon && BeforeLast(Node) is { } previous)
+                value = previous.EndLocation;
+            else
+                value = last.EndLocation;
+            _end = value;
+            return value;
         }
     }
 
@@ -76,8 +89,8 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     private protected SyntaxToken? TokenAfter(TokenKind kind)
     {
         var seen = false;
-        var children = Node.Children;
-        for (var i = 0; i < children.Count; i++)
+        var children = Node.ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
         {
             if (children[i] is not SyntaxToken token)
                 continue;
@@ -98,9 +111,9 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
 
     private protected T? Child<T>(SyntaxKind kind) where T : SyntaxView => Of(Node.ChildNode(kind)) as T;
 
-    private protected IReadOnlyList<T> Children<T>(SyntaxKind kind) where T : SyntaxView
+    private protected static IReadOnlyList<T> ChildrenOf<T>(SyntaxNode parent, SyntaxKind kind) where T : SyntaxView
     {
-        var children = Node.ChildrenArray;
+        var children = parent.ChildrenArray;
         List<T>? list = null;
         for (var i = 0; i < children.Length; i++)
         {
@@ -112,6 +125,8 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
         }
         return list is null ? [] : list;
     }
+
+    private protected IReadOnlyList<T> Children<T>(SyntaxKind kind) where T : SyntaxView => ChildrenOf<T>(Node, kind);
 
     /// <summary>The child nodes that hold a value: an expression or a pattern, in source order.</summary>
     private protected static IEnumerable<SyntaxNode> ValueNodes(SyntaxNode node)
@@ -164,8 +179,10 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     private protected SyntaxView? ValueAfter(TokenKind kind)
     {
         var seen = false;
-        foreach (var child in Node.Children)
+        var children = Node.ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
         {
+            var child = children[i];
             if (child is SyntaxToken token && token.Kind == kind)
                 seen = true;
             else if (seen && child is SyntaxNode node && SyntaxViews.IsValue(node.Kind))
@@ -190,8 +207,8 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
 
     private static SyntaxNode? FirstChildNode(SyntaxNode node)
     {
-        var children = node.Children;
-        for (var i = 0; i < children.Count; i++)
+        var children = node.ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
         {
             if (children[i] is SyntaxNode child)
                 return child;
@@ -225,8 +242,10 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     private protected static bool TrailingCommaBefore(SyntaxNode list, TokenKind closing)
     {
         SyntaxElement? previous = null;
-        foreach (var child in list.Children)
+        var children = list.ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
         {
+            var child = children[i];
             if (child is SyntaxToken token && token.Kind == closing)
                 return previous is SyntaxToken { Kind: TokenKind.Comma };
             if (child is not SyntaxToken { Kind: TokenKind.Newline })
@@ -245,20 +264,20 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
 
     private static SyntaxToken? WrittenStart(SyntaxNode syntax)
     {
-        var children = syntax.Children;
+        var children = syntax.ChildrenArray;
         var i = 0;
-        while (i < children.Count && children[i] is SyntaxNode { Kind: SyntaxKind.DocComment or SyntaxKind.TagApplication })
+        while (i < children.Length && children[i] is SyntaxNode { Kind: SyntaxKind.DocComment or SyntaxKind.TagApplication })
         {
             i++;
-            while (i < children.Count && children[i] is SyntaxToken { Kind: TokenKind.Newline })
+            while (i < children.Length && children[i] is SyntaxToken { Kind: TokenKind.Newline })
                 i++;
         }
-        if (i == children.Count)
+        if (i == children.Length)
             return syntax.FirstToken();
         // A parenthesized operand gives the Ast node inside it, so the start is inside the parentheses.
         if (StartsAtOperand(syntax.Kind) && children[i] is SyntaxNode operand)
             return Through(operand) is { } inner ? WrittenStart(inner) : operand.FirstToken();
-        for (; i < children.Count; i++)
+        for (; i < children.Length; i++)
         {
             if (children[i] is SyntaxToken token)
                 return token;
@@ -271,11 +290,12 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     // The last token before the node's last child, which a statement's `;` is.
     private static SyntaxToken? BeforeLast(SyntaxNode node)
     {
-        for (var i = node.Children.Count - 2; i >= 0; i--)
+        var children = node.ChildrenArray;
+        for (var i = children.Length - 2; i >= 0; i--)
         {
-            if (node.Children[i] is SyntaxToken token)
+            if (children[i] is SyntaxToken token)
                 return token;
-            if (((SyntaxNode)node.Children[i]).LastToken() is { } last)
+            if (((SyntaxNode)children[i]).LastToken() is { } last)
                 return last;
         }
         return null;
@@ -283,18 +303,31 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
 }
 
 /// <summary>A view of an expression kind.</summary>
-internal abstract class ExpressionSyntax(SyntaxNode node) : SyntaxView(node);
+public abstract class ExpressionSyntax : SyntaxView
+{
+    private protected ExpressionSyntax(SyntaxNode node) : base(node) { }
+}
 
 /// <summary>A view of a pattern kind: what a match arm, a table row, or a transition source tests.</summary>
-internal abstract class PatternSyntax(SyntaxNode node) : SyntaxView(node);
+public abstract class PatternSyntax : SyntaxView
+{
+    private protected PatternSyntax(SyntaxNode node) : base(node) { }
+}
 
 /// <summary>A view of a statement kind.</summary>
-internal abstract class StatementSyntax(SyntaxNode node) : SyntaxView(node);
+public abstract class StatementSyntax : SyntaxView
+{
+    private protected StatementSyntax(SyntaxNode node) : base(node) { }
+}
 
 /// <summary>A view of a declaration: a member of a module. Every declaration has a name and can have a
 /// doc comment and tags before its keyword.</summary>
-internal abstract class DeclarationSyntax(SyntaxNode node) : SyntaxView(node)
+public abstract class DeclarationSyntax : SyntaxView
 {
+    private IReadOnlyList<TagApplicationSyntax>? _tags;
+
+    private protected DeclarationSyntax(SyntaxNode node) : base(node) { }
+
     public SyntaxToken? NameToken => Token(TokenKind.TypeIdentifier);
 
     public string? Name => NameToken?.Value;
@@ -306,6 +339,8 @@ internal abstract class DeclarationSyntax(SyntaxNode node) : SyntaxView(node)
     {
         get
         {
+            if (_tags is not null)
+                return _tags;
             var children = Node.ChildrenArray;
             List<TagApplicationSyntax>? tags = null;
             for (var i = 0; i < children.Length; i++)
@@ -328,7 +363,7 @@ internal abstract class DeclarationSyntax(SyntaxNode node) : SyntaxView(node)
                     break;
                 }
             }
-            return tags is null ? [] : tags;
+            return _tags = tags is null ? [] : tags;
         }
     }
 
