@@ -141,101 +141,39 @@ internal sealed class DocTaggedFields
     public bool Redacts(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null) =>
         CollectRedacted(node, protectedArguments) is { Count: > 0 };
 
-    public HashSet<AstNode>? CollectRedacted(VerifyAssertion assertion, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
-    {
-        if (IsEmpty && protectedArguments is null) return null;
-        HashSet<AstNode>? redacted = null;
-        foreach (var input in assertion.Inputs)
-            Collect(input, protectedArguments, ref redacted);
-        var expected = assertion.Expected;
-        if (expected.EqualityValue is { } equal)
-            Collect(equal, protectedArguments, ref redacted);
-        if (expected.RejectsValue is { } rejects)
-            Collect(rejects, protectedArguments, ref redacted);
-        if (expected.EmitsValues is { } emits)
-            foreach (var value in emits)
-                Collect(value, protectedArguments, ref redacted);
-        if (expected.TaggedWith is { } tags)
-            foreach (var tag in tags)
-                Collect(tag, ref redacted);
-        if (expected.PatternItems is { } items)
-            foreach (var item in items)
-            {
-                if (item.Field is { } field)
-                    Collect(field, protectedArguments, ref redacted);
-                else if (item.Predicate is { } predicate)
-                    Collect(predicate, protectedArguments, ref redacted);
-            }
-        return redacted;
-    }
-
-    public HashSet<AstNode>? CollectRedacted(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
-    {
-        if (IsEmpty && protectedArguments is null) return null;
-        HashSet<AstNode>? redacted = null;
-        Collect(node, protectedArguments, ref redacted);
-        return redacted;
-    }
-
-    public bool Redacts(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null) =>
-        CollectRedacted(node, protectedArguments) is { Count: > 0 };
-
-    private void Collect(TagApplication tag, ref HashSet<AstNode>? redacted)
-    {
-        if (IsEmpty) return;
-        foreach (var arg in tag.Args)
-            Collect(arg, protectedArguments: null, ref redacted);
-    }
-
-    private void Collect(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments, ref HashSet<AstNode>? redacted)
+    private void CollectWrittenPattern(AstNode node, ref HashSet<AstNode>? redacted)
     {
         switch (node)
         {
             case FieldAssignment field:
                 if (field.Key is not null)
-                    Collect(field.Key, protectedArguments, ref redacted);
+                    CollectWrittenPattern(field.Key, ref redacted);
                 if (!field.IsMapEntry && field.Path.Count > 0 && _names.Contains(field.Path[^1]))
                     AddRedacted(ref redacted, field.Value);
                 else
-                    Collect(field.Value, protectedArguments, ref redacted);
+                    CollectWrittenPattern(field.Value, ref redacted);
                 return;
             case CallExpr call:
             {
-                var at = Hidden(call, protectedArguments);
-                if (at is { Count: > 0 } && at.Contains(DocRowDisclosure.Receiver) && call.Target is MemberAccessExpr receiver)
-                    AddRedacted(ref redacted, receiver.Object);
-                else
-                    Collect(call.Target, protectedArguments, ref redacted);
+                var positions = VariantOf(call.Target) is { } variant && _positions.TryGetValue(variant, out var at) ? at : null;
+                CollectWrittenPattern(call.Target, ref redacted);
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
                     var argument = call.Arguments[i];
-                    if (at is { Count: > 0 } && at.Contains(i))
-                    {
-                        if (argument is FieldAssignment named)
-                        {
-                            if (named.Key is not null)
-                                Collect(named.Key, protectedArguments, ref redacted);
-                            AddRedacted(ref redacted, named.Value);
-                        }
-                        else
-                        {
-                            AddRedacted(ref redacted, argument);
-                        }
-                    }
+                    if (positions is not null && argument is not FieldAssignment && positions.Contains(i))
+                        AddRedacted(ref redacted, argument);
                     else
-                    {
-                        Collect(argument, protectedArguments, ref redacted);
-                    }
+                        CollectWrittenPattern(argument, ref redacted);
                 }
                 return;
             }
             case ConstructExpr ctor:
                 foreach (var assignment in ctor.WrittenAssignments ?? ctor.Assignments)
-                    Collect(assignment, protectedArguments, ref redacted);
+                    CollectWrittenPattern(assignment, ref redacted);
                 return;
             default:
                 foreach (var child in AstWalk.Children(node))
-                    Collect(child, protectedArguments, ref redacted);
+                    CollectWrittenPattern(child, ref redacted);
                 return;
         }
     }
@@ -259,7 +197,7 @@ internal sealed class DocTaggedFields
                 return;
             case BoundRecordPattern record when record.Syntax is ConstructExpr { WrittenAssignments: { } written }:
                 foreach (var assignment in written)
-                    Collect(assignment, protectedArguments: null, ref redacted);
+                    CollectWrittenPattern(assignment, ref redacted);
                 return;
             case BoundRecordPatternField field:
                 if (field.Path.Length > 0 && _names.Contains(field.Path[field.Path.Length - 1]))
@@ -358,18 +296,6 @@ internal sealed class DocTaggedFields
             BoundMemberAccess member => member.Member,
             _ => null,
         };
-
-    private HashSet<int>? Hidden(CallExpr call, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments)
-    {
-        HashSet<int>? hidden = null;
-        if (VariantOf(call.Target) is { } variant && _positions.TryGetValue(variant, out var at))
-            for (var i = 0; i < call.Arguments.Count; i++)
-                if (call.Arguments[i] is not FieldAssignment && at.Contains(i))
-                    (hidden ??= []).Add(i);
-        if (protectedArguments?.Invoke(call) is { } slots)
-            (hidden ??= []).UnionWith(slots);
-        return hidden;
-    }
 
     private static string? VariantOf(AstNode target) => target switch
     {

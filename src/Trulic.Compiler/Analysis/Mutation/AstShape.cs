@@ -49,7 +49,8 @@ internal static class AstShape
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
         {
             if (property.GetIndexParameters().Length > 0 || property.Name == "EqualityContract"
-                || expected is Block && property.Name == nameof(Block.IsElseIf))
+                || expected is Block && property.Name == nameof(Block.IsElseIf)
+                || expected is ModuleDecl && property.Name == nameof(ModuleDecl.SyntaxTree))
                 continue;
             if (Difference(property.GetValue(expected), property.GetValue(actual), $"{path}.{property.Name}") is { } difference)
                 return difference;

@@ -41,14 +41,13 @@ public class SourceModuleTests
     }
 
     [Fact]
-    public void TheTree_IsBuiltOnFirstRead_AndPrintsBackTheText()
+    public void TheTree_IsBuiltInTheSameParse_AndPrintsBackTheText()
     {
         var module = SourceModule.Parse(Valid);
-        Assert.False(module.HasTree);
+        Assert.True(module.HasTree);
 
         var tree = module.Tree;
 
-        Assert.True(module.HasTree);
         Assert.Equal(Valid, tree.Root.ToFullString());
         Assert.Same(tree, module.Tree);
     }

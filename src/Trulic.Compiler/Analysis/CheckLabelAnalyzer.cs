@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -12,28 +12,36 @@ public static class CheckLabelAnalyzer
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
+        return module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? Analyze(syntax)
+            : [];
+    }
+
+    internal static IReadOnlyList<Diagnostic> Analyze(ModuleSyntax module)
+    {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
 
         var diagnostics = new List<Diagnostic>();
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
-                case TypeAliasDecl alias:
-                    ValidateScope($"type `{alias.Name}`", alias.Checks, diagnostics);
+                case TypeAliasDeclarationSyntax alias:
+                    ValidateScope($"type `{alias.Name ?? ""}`", alias.Checks, diagnostics);
                     break;
-                case ShapeDecl shape:
-                    ValidateScope($"shape `{shape.Name}`", shape.Checks, diagnostics);
-                    ValidateTransitions($"shape `{shape.Name}`", shape.Transitions, diagnostics);
+                case ShapeDeclarationSyntax shape:
+                    ValidateScope($"shape `{shape.Name ?? ""}`", shape.Checks, diagnostics);
+                    ValidateTransitions($"shape `{shape.Name ?? ""}`", shape.Transitions, diagnostics);
                     break;
-                case EntityDecl entity:
-                    ValidateScope($"entity `{entity.Name}`", entity.Checks, diagnostics);
-                    ValidateTransitions($"entity `{entity.Name}`", entity.Transitions, diagnostics);
+                case EntityDeclarationSyntax entity:
+                    ValidateScope($"entity `{entity.Name ?? ""}`", entity.Checks, diagnostics);
+                    ValidateTransitions($"entity `{entity.Name ?? ""}`", entity.Transitions, diagnostics);
                     break;
-                case UnionDecl union:
-                    ValidateTransitions($"union `{union.Name}`", union.Transitions, diagnostics);
+                case UnionDeclarationSyntax union:
+                    ValidateTransitions($"union `{union.Name ?? ""}`", union.Transitions, diagnostics);
                     break;
-                case FunctionDecl func:
-                    ValidateScope($"function `{func.Name}`", func.Checks, diagnostics);
+                case FunctionDeclarationSyntax func:
+                    ValidateScope($"function `{func.Name ?? ""}`", func.Checks, diagnostics);
                     break;
             }
         }
@@ -42,22 +50,28 @@ public static class CheckLabelAnalyzer
     }
 
     private static void ValidateTransitions(
-        string owner, TransitionsBlock? transitions, List<Diagnostic> diagnostics)
+        string owner, TransitionsBlockSyntax? transitions, List<Diagnostic> diagnostics)
     {
         if (transitions is null)
             return;
 
-        var arrowChecks = transitions.Entries
-            .Concat(transitions.Handles.SelectMany(group => group.Facts))
-            .SelectMany(e => e.Arrows)
-            .Where(a => !a.ClauseCopy)
-            .SelectMany(a => a.Checks)
-            .ToList();
+        var arrowChecks = new List<CheckClauseSyntax>();
+        foreach (var entry in transitions.Entries)
+        {
+            foreach (var arrow in entry.Arrows)
+                arrowChecks.AddRange(arrow.Checks);
+            if (entry.Clauses is { } clauses)
+                arrowChecks.AddRange(clauses.Checks);
+        }
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+                foreach (var arrow in fact.Arrows)
+                    arrowChecks.AddRange(arrow.Checks);
         ValidateScope($"the transitions block on {owner}", arrowChecks, diagnostics);
     }
 
     private static void ValidateScope(
-        string container, IReadOnlyList<CheckClause> checks, List<Diagnostic> diagnostics)
+        string container, IReadOnlyList<CheckClauseSyntax> checks, List<Diagnostic> diagnostics)
     {
         var counts = new Dictionary<string, int>(System.StringComparer.Ordinal);
         foreach (var check in checks)

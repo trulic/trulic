@@ -397,12 +397,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         }
     }
 
-    internal static IEnumerable<(string Name, TransitionsBlock Block, SourceLocation Location)> TransitionRowOwners(
-        ModuleDecl module) =>
-        TransitionRowOwners(HirBinder.Bind(module, [module]))
-            .Select(owner => (owner.Name, owner.Block.Written, owner.Location));
-
-    private static IEnumerable<(string Name, BoundTransitions Block, SourceLocation Location)> TransitionRowOwners(
+    internal static IEnumerable<(string Name, BoundTransitions Block, SourceLocation Location)> TransitionRowOwners(
         BoundModule module)
     {
         foreach (var decl in module.Declarations)

@@ -50,8 +50,11 @@ internal sealed class CodeGenSession
         CodeGenSession? session, IReadOnlyList<AstNode> declarations, string? moduleName = null)
     {
         session ??= new CodeGenSession();
-        session.Lower(new ModuleDecl(
-            moduleName ?? string.Empty, [], declarations, null, declarations.Count > 0 ? declarations[0].Location : new SourceLocation(1, 1)));
+        if (session.Core is null)
+        {
+            session.Lower(new ModuleDecl(
+                moduleName ?? string.Empty, [], declarations, null, declarations.Count > 0 ? declarations[0].Location : new SourceLocation(1, 1)));
+        }
         return session;
     }
 

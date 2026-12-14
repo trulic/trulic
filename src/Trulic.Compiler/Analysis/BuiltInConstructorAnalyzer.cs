@@ -6,11 +6,23 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class BuiltInConstructorAnalyzer
 {
+    internal enum SiteKind
+    {
+        Call,
+        QualifiedName,
+        MemberAccess,
+    }
+
+    internal readonly record struct SiteKey(SiteKind Kind, SourceLocation Location, SourceLocation? End);
+
+    internal readonly record struct SiteFact(bool NameIsBound, bool TwoReadings, bool ClaimedByFunction);
+
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
         Analyze(module, allModules, precomputedAnalysis: null);
@@ -19,6 +31,8 @@ public static class BuiltInConstructorAnalyzer
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis? precomputedAnalysis)
     {
         if (module is null) return [];
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            return [];
 
         var modules = allModules ?? [module];
         var lookup = precomputedAnalysis?.ModuleLookup ?? ModuleVisibility.BuildModuleLookup(modules);
@@ -28,37 +42,89 @@ public static class BuiltInConstructorAnalyzer
         if (owners.Count == 0) return [];
 
         var analysis = precomputedAnalysis ?? ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules);
+        var factsByOwner = new Dictionary<string, IReadOnlyDictionary<SiteKey, SiteFact>>(StringComparer.Ordinal);
+        foreach (var owner in owners)
+        {
+            var facts = CollectSiteFacts(owner, module, analysis);
+            if (facts.Count > 0)
+                factsByOwner[owner.Name] = facts;
+        }
+        return Analyze(syntax, owners, factsByOwner);
+    }
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleSyntax module,
+        IReadOnlyList<BuiltInConstructors.Owner> owners,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<SiteKey, SiteFact>> factsByOwner)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
         var diagnostics = new List<Diagnostic>();
         foreach (var owner in owners)
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            Refuse(owner, root, analysis, diagnostics);
+        {
+            if (!factsByOwner.TryGetValue(owner.Name, out var siteFacts) || siteFacts.Count == 0)
+                continue;
+            foreach (var root in SyntaxWalk.WrittenRoots(module))
+                Walk(owner, root, siteFacts, diagnostics);
+        }
         return diagnostics;
     }
 
-    private static void Refuse(
+    private static Dictionary<SiteKey, SiteFact> CollectSiteFacts(
         BuiltInConstructors.Owner owner,
-        ExpressionRoot root,
-        ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        ModuleDecl module,
+        ModuleAnalysis analysis)
     {
-        var sites = HirReader.After.Collect(root, analysis, node => IsSite(owner.Name, node));
-        if (sites.Count == 0) return;
-
-        var boundAt = new Dictionary<AstNode, bool>(ByReference.Instance);
-        var twoReadings = new HashSet<AstNode>(ByReference.Instance);
-        foreach (var site in sites)
+        var facts = new Dictionary<SiteKey, SiteFact>();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            boundAt[site.Node] = site.Binders.Contains(owner.Name)
-                && !(site.Scope.TryGetValue(owner.Name, out var type) && type == owner.Name);
-            if (site.Node is CallExpr { Target: QualifiedIdentifierExpr target } call
-                && ColorColorCalls.TwoReadings(
-                    target, Binding.ScopeType.In(owner.Name, site.Types, site.BoundTypes),
-                    analysis) != ColorColorCalls.StaticMember.None)
-                twoReadings.Add(call);
+            var sites = HirReader.After.Collect(root, analysis, node => IsSite(owner.Name, node));
+            foreach (var site in sites)
+            {
+                var nameIsBound = site.Binders.Contains(owner.Name)
+                    && !(site.Scope.TryGetValue(owner.Name, out var type) && type == owner.Name);
+                if (site.Node is MatchExpr match)
+                {
+                    foreach (var arm in match.Arms)
+                        RecordPattern(arm.Pattern, nameIsBound, site);
+                    continue;
+                }
+                RecordSite(site.Node, nameIsBound, site);
+            }
+        }
+        return facts;
+
+        void RecordPattern(AstNode node, bool nameIsBound, BoundSite site)
+        {
+            if (IsSite(owner.Name, node))
+                RecordSite(node, nameIsBound, site);
+            foreach (var child in AstWalk.Children(node))
+                RecordPattern(child, nameIsBound, site);
         }
 
-        Walk(owner, sites[0].Root, root.Scope.ContainsKey(owner.Name), boundAt, twoReadings, analysis,
-            diagnostics);
+        void RecordSite(AstNode node, bool nameIsBound, BoundSite site)
+        {
+            switch (node)
+            {
+                case CallExpr { Target: QualifiedIdentifierExpr target } call:
+                {
+                    var twoReadings = ColorColorCalls.TwoReadings(
+                        target, Binding.ScopeType.In(owner.Name, site.Types, site.BoundTypes),
+                        analysis) != ColorColorCalls.StaticMember.None;
+                    var claimed = BuiltInHeadedQualifiedNames.ClaimedByFunction(target, analysis);
+                    facts[new SiteKey(SiteKind.Call, call.Location, call.End)] =
+                        new SiteFact(nameIsBound, twoReadings, claimed);
+                    break;
+                }
+                case QualifiedIdentifierExpr qid:
+                    facts[new SiteKey(SiteKind.QualifiedName, qid.Location, qid.End)] =
+                        new SiteFact(nameIsBound, false, false);
+                    break;
+                case MemberAccessExpr read:
+                    facts[new SiteKey(SiteKind.MemberAccess, read.Location, read.End)] =
+                        new SiteFact(nameIsBound, false, false);
+                    break;
+            }
+        }
     }
 
     private static bool IsSite(string owner, AstNode node) => node switch
@@ -74,87 +140,128 @@ public static class BuiltInConstructorAnalyzer
         _ => false,
     };
 
-    private sealed class ByReference : IEqualityComparer<AstNode>
-    {
-        public static readonly ByReference Instance = new();
-
-        public bool Equals(AstNode x, AstNode y) => ReferenceEquals(x, y);
-
-        public int GetHashCode(AstNode obj) =>
-            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
-
     private static void Walk(
-        BuiltInConstructors.Owner owner, AstNode node, bool nameIsBound,
-        IReadOnlyDictionary<AstNode, bool> boundAt, ISet<AstNode> twoReadings, ModuleAnalysis analysis,
+        BuiltInConstructors.Owner owner,
+        SyntaxView view,
+        IReadOnlyDictionary<SiteKey, SiteFact> siteFacts,
         List<Diagnostic> diagnostics)
     {
-        if (boundAt.TryGetValue(node, out var here)) nameIsBound = here;
-
-        AstNode? skip = null;
-        switch (node)
+        SyntaxView? skip = null;
+        switch (view)
         {
-            case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target }
-                when target.Parts[0] == owner.Name
-                    && (BuiltInHeadedQualifiedNames.ClaimedByFunction(target, analysis)
-                        || twoReadings.Contains(node)):
+            case CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: { Count: 2 } parts } target } call
+                when parts[0] == owner.Name
+                    && siteFacts.TryGetValue(new SiteKey(SiteKind.Call, call.Location, call.End), out var callFact):
+                HandleCall(owner, parts, call.Arguments, call.Location, callFact, diagnostics);
                 skip = target;
                 break;
-            case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } call
-                when target.Parts[0] == owner.Name:
-                if (nameIsBound)
-                    diagnostics.Add(Refuse(Collides(owner, string.Join(".", target.Parts)), call.Location));
-                else
-                    ValidateCall(owner, target.Parts[1], call, diagnostics);
+
+            case CasePayloadPatternSyntax { Target: CasePatternSyntax { Parts: { Count: 2 } parts } target } callPat
+                when parts[0] == owner.Name
+                    && siteFacts.TryGetValue(new SiteKey(SiteKind.Call, callPat.Location, callPat.End), out var patCallFact):
+                HandleCall(owner, parts, callPat.Arguments, callPat.Location, patCallFact, diagnostics);
                 skip = target;
                 break;
-            case QualifiedIdentifierExpr { Parts.Count: >= 2 } value when value.Parts[0] == owner.Name:
-                ValidateValue(owner, value, nameIsBound, diagnostics);
+
+            case QualifiedNameExpressionSyntax { Parts: { Count: >= 2 } parts } value
+                when parts[0] == owner.Name
+                    && siteFacts.TryGetValue(new SiteKey(SiteKind.QualifiedName, value.Location, value.End), out var valueFact):
+                ValidateValue(owner, parts, value.Location, valueFact.NameIsBound, diagnostics);
                 break;
-            case MemberAccessExpr { Object: CallExpr { Target: QualifiedIdentifierExpr
-                    { Parts.Count: 2 } constructed } } read
-                when constructed.Parts[0] == owner.Name
-                    && !nameIsBound
-                    && !IntrinsicMemberCalls.UniversalProjection(read.MemberName):
+
+            case CasePatternSyntax { Parts: { Count: >= 2 } parts } patValue
+                when parts[0] == owner.Name
+                    && siteFacts.TryGetValue(new SiteKey(SiteKind.QualifiedName, patValue.Location, patValue.End), out var patValueFact):
+                ValidateValue(owner, parts, patValue.Location, patValueFact.NameIsBound, diagnostics);
+                break;
+
+            case MemberAccessExpressionSyntax { Object: CallExpressionSyntax { Target: QualifiedNameExpressionSyntax
+                    { Parts: { Count: 2 } constructed } }, MemberName: { } memberName } read
+                when constructed[0] == owner.Name
+                    && siteFacts.TryGetValue(new SiteKey(SiteKind.MemberAccess, read.Location, read.End), out var readFact)
+                    && !readFact.NameIsBound
+                    && !IntrinsicMemberCalls.UniversalProjection(memberName):
                 diagnostics.Add(Refuse(
-                    MemberOfAValue(owner, $"{string.Join(".", constructed.Parts)}(…).{read.MemberName}"),
+                    MemberOfAValue(owner, $"{string.Join(".", constructed)}(…).{memberName}"),
                     read.Location));
                 break;
-            case MemberAccessExpr { Object: QualifiedIdentifierExpr
-                    { Parts.Count: >= 2 } path } read
-                when path.Parts[0] == owner.Name
-                    && !nameIsBound
-                    && !IntrinsicMemberCalls.UniversalProjection(read.MemberName)
+
+            case MemberAccessPatternSyntax { Object: CasePayloadPatternSyntax { Target: CasePatternSyntax
+                    { Parts: { Count: 2 } constructed } }, MemberName: { } memberName } readPat
+                when constructed[0] == owner.Name
+                    && siteFacts.TryGetValue(new SiteKey(SiteKind.MemberAccess, readPat.Location, readPat.End), out var readPatFact)
+                    && !readPatFact.NameIsBound
+                    && !IntrinsicMemberCalls.UniversalProjection(memberName):
+                diagnostics.Add(Refuse(
+                    MemberOfAValue(owner, $"{string.Join(".", constructed)}(…).{memberName}"),
+                    readPat.Location));
+                break;
+
+            case MemberAccessExpressionSyntax { Object: QualifiedNameExpressionSyntax
+                    { Parts: { Count: >= 2 } path }, MemberName: { } memberName } read
+                when path[0] == owner.Name
+                    && siteFacts.TryGetValue(new SiteKey(SiteKind.MemberAccess, read.Location, read.End), out var pathFact)
+                    && !pathFact.NameIsBound
+                    && !IntrinsicMemberCalls.UniversalProjection(memberName)
                     && !RendersTheValue(owner, path):
                 diagnostics.Add(Refuse(
-                    MemberOfAValue(owner, $"{string.Join(".", path.Parts)}.{read.MemberName}"),
+                    MemberOfAValue(owner, $"{string.Join(".", path)}.{memberName}"),
                     read.Location));
+                break;
+
+            case MemberAccessPatternSyntax { Object: CasePatternSyntax
+                    { Parts: { Count: >= 2 } path }, MemberName: { } memberName } readPat
+                when path[0] == owner.Name
+                    && siteFacts.TryGetValue(new SiteKey(SiteKind.MemberAccess, readPat.Location, readPat.End), out var pathPatFact)
+                    && !pathPatFact.NameIsBound
+                    && !IntrinsicMemberCalls.UniversalProjection(memberName)
+                    && !RendersTheValue(owner, path):
+                diagnostics.Add(Refuse(
+                    MemberOfAValue(owner, $"{string.Join(".", path)}.{memberName}"),
+                    readPat.Location));
                 break;
         }
 
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(view))
             if (!ReferenceEquals(child, skip))
-                Walk(owner, child, nameIsBound, boundAt, twoReadings, analysis, diagnostics);
+                Walk(owner, child, siteFacts, diagnostics);
+    }
+
+    private static void HandleCall(
+        BuiltInConstructors.Owner owner,
+        IReadOnlyList<string> parts,
+        IReadOnlyList<SyntaxView> arguments,
+        SourceLocation callLocation,
+        SiteFact fact,
+        List<Diagnostic> diagnostics)
+    {
+        if (fact.ClaimedByFunction || fact.TwoReadings)
+            return;
+        if (fact.NameIsBound)
+            diagnostics.Add(Refuse(Collides(owner, string.Join(".", parts)), callLocation));
+        else
+            ValidateCall(owner, parts[1], arguments, callLocation, diagnostics);
     }
 
     private static void ValidateValue(
         BuiltInConstructors.Owner owner,
-        QualifiedIdentifierExpr value,
+        IReadOnlyList<string> parts,
+        SourceLocation location,
         bool nameIsBound,
         List<Diagnostic> diagnostics)
     {
-        var member = value.Parts[1];
+        var member = parts[1];
 
         if (nameIsBound)
         {
-            diagnostics.Add(Refuse(Collides(owner, string.Join(".", value.Parts)), value.Location));
+            diagnostics.Add(Refuse(Collides(owner, string.Join(".", parts)), location));
             return;
         }
 
-        if (value.Parts.Count > 2)
+        if (parts.Count > 2)
         {
-            if (!RendersTheValue(owner, value)) diagnostics.Add(
-                Refuse(MemberOfAValue(owner, string.Join(".", value.Parts)), value.Location));
+            if (!RendersTheValue(owner, parts)) diagnostics.Add(
+                Refuse(MemberOfAValue(owner, string.Join(".", parts)), location));
             return;
         }
 
@@ -165,24 +272,25 @@ public static class BuiltInConstructorAnalyzer
                 ? $"'{owner.Name}.{member}' is a constructor, not a value — write its arguments "
                     + "in parentheses."
                 : Unknown(owner, member),
-            value.Location));
+            location));
     }
 
     private static bool RendersTheValue(
-        BuiltInConstructors.Owner owner, QualifiedIdentifierExpr value) =>
-        value.Parts.Count >= 3
-        && BuiltInConstructors.Named(owner.Name, value.Parts[1]) is { IsValue: true }
-        && IntrinsicMemberCalls.UniversalProjection(value.Parts[2]);
+        BuiltInConstructors.Owner owner, IReadOnlyList<string> parts) =>
+        parts.Count >= 3
+        && BuiltInConstructors.Named(owner.Name, parts[1]) is { IsValue: true }
+        && IntrinsicMemberCalls.UniversalProjection(parts[2]);
 
     private static void ValidateCall(
         BuiltInConstructors.Owner owner,
         string member,
-        CallExpr call,
+        IReadOnlyList<SyntaxView> arguments,
+        SourceLocation callLocation,
         List<Diagnostic> diagnostics)
     {
         if (BuiltInConstructors.Named(owner.Name, member) is not { } constructor)
         {
-            diagnostics.Add(Refuse(Unknown(owner, member), call.Location));
+            diagnostics.Add(Refuse(Unknown(owner, member), callLocation));
             return;
         }
 
@@ -191,20 +299,20 @@ public static class BuiltInConstructorAnalyzer
             diagnostics.Add(Refuse(
                 $"'{owner.Name}.{member}' is a value, not a function — write it without "
                 + "parentheses.",
-                call.Location));
+                callLocation));
             return;
         }
 
-        if (call.Arguments.Count != constructor.Arity)
+        if (arguments.Count != constructor.Arity)
         {
             diagnostics.Add(Refuse(
                 $"'{owner.Name}.{member}' takes {Count(constructor.Arity)}, and this call gives "
-                + $"{Count(call.Arguments.Count)}.",
-                call.Location));
+                + $"{Count(arguments.Count)}.",
+                callLocation));
             return;
         }
 
-        if (owner.Name == "Zone" && member == "Of") ValidateZoneOf(call, diagnostics);
+        if (owner.Name == "Zone" && member == "Of") ValidateZoneOf(arguments[0], callLocation, diagnostics);
     }
 
     private static string Unknown(BuiltInConstructors.Owner owner, string member) =>
@@ -222,19 +330,24 @@ public static class BuiltInConstructorAnalyzer
     private static string Count(int arguments) =>
         arguments == 1 ? "1 argument" : $"{arguments} arguments";
 
-    private static void ValidateZoneOf(CallExpr call, List<Diagnostic> diagnostics)
+    private static void ValidateZoneOf(SyntaxView argument, SourceLocation callLocation, List<Diagnostic> diagnostics)
     {
-        if (call.Arguments[0] is not LiteralExpr { Kind: LiteralKind.String } literal)
+        var id = argument switch
+        {
+            LiteralExpressionSyntax { LiteralKind: LiteralKind.String, RawValue: { } raw } => raw,
+            LiteralPatternSyntax { LiteralKind: LiteralKind.String, RawValue: { } raw } => raw,
+            _ => null,
+        };
+        if (id is null)
         {
             diagnostics.Add(Refuse(
                 "'Zone.Of' is a compile-time constructor and requires a string literal argument, "
                 + "such as 'Zone.Of(\"Europe/Stockholm\")'. A zone chosen at run time arrives as "
                 + "a `Zone` parameter.",
-                call.Location));
+                callLocation));
             return;
         }
 
-        var id = literal.RawValue;
         if (Runtime.Tzdb.ZoneDatabase.Contains(id)) return;
 
         var suggestion = Nearest(id);
@@ -242,7 +355,7 @@ public static class BuiltInConstructorAnalyzer
             $"'Zone.Of(\"{id}\")' names no zone of the bundled time zone database "
             + $"({Runtime.Tzdb.ZoneDatabase.Version})."
             + (suggestion is null ? "" : $" Did you mean '{suggestion}'?"),
-            literal.Location));
+            argument.Location));
     }
 
     private static string? Nearest(string id)

@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -13,9 +12,6 @@ namespace Trulic.Verification.Smt;
 internal static class TransitionClaimFunctions
 {
     private static readonly MatchArmSubsumption.MatchDecision UndecidedMatch = new(null, false, false, null);
-
-    internal static SourceLocation ConditionSite(AstNode condition) =>
-        new(condition.Location.Line, -condition.Location.Column);
 
     internal static SourceLocation ConditionSite(BoundExpr condition) =>
         new(condition.Location.Line, -condition.Location.Column);
@@ -68,7 +64,7 @@ internal static class TransitionClaimFunctions
         return claims;
     }
 
-    private static BoundTransitionEntry? EntryOf(BoundForall block, BoundTransitions transitions)
+    internal static BoundTransitionEntry? EntryOf(BoundForall block, BoundTransitions transitions)
     {
         BoundTransitionEntry? found = null;
         foreach (var row in block.Rows)

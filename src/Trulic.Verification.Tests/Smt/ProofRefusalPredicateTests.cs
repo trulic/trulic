@@ -1205,87 +1205,43 @@ pure Fee(zip: String): Decimal
     // ----------------------------------------------------------------------
 
     // ----------------------------------------------------------------------
-    // Direct-AST walks for shapes that the parser doesn't easily expose
-    // inside a proof body: MatchExpr arms, IndexedFieldAssignment paths,
-    // IfExpr branches. These directly construct the walker's input.
+    // Parsed walks for MatchExpr arms, IndexedFieldAssignment paths, and
+    // IfExpr branches.
     // ----------------------------------------------------------------------
-
-    private static readonly SourceLocation Loc = new(1, 1);
-
-    private static (ForallBlock Proof, FunctionDecl Fn, ModuleDecl Module) MinimalProof(
-        AstNode? where, IReadOnlyList<VerifyAssertion>? assertions = null)
-    {
-        var param = new ParamDecl("n",
-            new TypeRef("Integer", System.Array.Empty<TypeRef>(), Loc),
-            System.Array.Empty<TagApplication>(), Loc);
-        var n = new IdentifierExpr("n", Loc);
-        var body = new Block(System.Array.Empty<AstNode>(), n, Loc);
-        var fn = new FunctionDecl(
-            Kind: FunctionKind.Pure,
-            Name: "F",
-            Params: new[] { param },
-            ReturnType: new TypeRef("Integer", System.Array.Empty<TypeRef>(), Loc),
-            Rejects: null,
-            Capabilities: System.Array.Empty<string>(),
-            Checks: System.Array.Empty<CheckClause>(),
-            VerifyBlocks: System.Array.Empty<VerifyBlock>(),
-            Body: body,
-            Doc: null,
-            Fulfills: System.Array.Empty<string>(),
-            Location: Loc);
-
-        var asn = assertions ?? new[]
-        {
-            new VerifyAssertion(new AstNode[] { n },
-                new VerifyExpectation(n, null, null, null, null, Loc) { ComparisonOp = "==" },
-                Loc),
-        };
-        var proof = new ForallBlock("p", new[] { new ForallBinding("n", null, Loc) },
-            where, asn, System.Array.Empty<string>(), Loc);
-        fn = fn with { ForallBlocks = new[] { proof } };
-        var module = new ModuleDecl("T.AST", System.Array.Empty<ImportDecl>(),
-            new AstNode[] { fn }, null, Loc);
-        return (proof, fn, module);
-    }
-
-    private static CallExpr Opaque() => new(
-        new IdentifierExpr("Opaque", Loc), new AstNode[] { new IdentifierExpr("n", Loc) }, Loc);
 
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAMatchSubject()
     {
         // Walks the MatchExpr subject branch — the first inspection in the
         // walker's MatchExpr handler.
-        var match = new MatchExpr(
-            Subject: Opaque(),
-            Arms: new[]
-            {
-                new MatchArm(new IdentifierExpr("x", Loc), null,
-                    new IdentifierExpr("n", Loc), Loc),
-            },
-            Location: Loc);
+        var r = Check("""
+            module Test.AST
 
-        var (proof, fn, module) = MinimalProof(where: match);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+            pure F(n: Integer): Integer
+              verify "p" forall (n) where (match Opaque(n) { x => n }) == n {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
         AssertRefusedAtTheOpaqueCall(r);
     }
 
     [Fact]
     public void DirectWalk_RefusesAnOptionOrderingInAMatchArmPattern()
     {
-        var ordering = new BinaryExpr(
-            new SomeExpr(new IdentifierExpr("n", Loc), Loc), ">", new NoneExpr(Loc), Loc);
-        var match = new MatchExpr(
-            Subject: new IdentifierExpr("n", Loc),
-            Arms: new[]
-            {
-                new MatchArm(ordering, null,
-                    new IdentifierExpr("n", Loc), Loc),
-            },
-            Location: Loc);
+        var r = Check("""
+            module Test.AST
 
-        var (proof, fn, module) = MinimalProof(where: match);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+            pure F(n: Integer): Integer
+              verify "p" forall (n) where (match n { Some(n) > None => n }) == n {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
         Assert.NotNull(r);
         Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
         Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, System.StringComparison.Ordinal);
@@ -1294,33 +1250,34 @@ pure Fee(zip: String): Decimal
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAMatchArmGuard()
     {
-        var match = new MatchExpr(
-            Subject: new IdentifierExpr("n", Loc),
-            Arms: new[]
-            {
-                new MatchArm(new IdentifierExpr("x", Loc), Opaque(),
-                    new IdentifierExpr("n", Loc), Loc),
-            },
-            Location: Loc);
+        var r = Check("""
+            module Test.AST
 
-        var (proof, fn, module) = MinimalProof(where: match);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+            pure F(n: Integer): Integer
+              verify "p" forall (n) where (match n { x when Opaque(n) => n }) == n {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
         AssertRefusedAtTheOpaqueCall(r);
     }
 
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAMatchArmBody()
     {
-        var match = new MatchExpr(
-            Subject: new IdentifierExpr("n", Loc),
-            Arms: new[]
-            {
-                new MatchArm(new IdentifierExpr("x", Loc), null, Opaque(), Loc),
-            },
-            Location: Loc);
+        var r = Check("""
+            module Test.AST
 
-        var (proof, fn, module) = MinimalProof(where: match);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+            pure F(n: Integer): Integer
+              verify "p" forall (n) where (match n { x => Opaque(n) }) == n {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
         AssertRefusedAtTheOpaqueCall(r);
     }
 
@@ -1328,71 +1285,111 @@ pure Fee(zip: String): Decimal
     public void DirectWalk_AcceptsCleanMatchExpression()
     {
         // Match with no refusing parts — false branches of the arm checks.
-        var match = new MatchExpr(
-            Subject: new IdentifierExpr("n", Loc),
-            Arms: new[]
-            {
-                new MatchArm(new IdentifierExpr("x", Loc), null,
-                    new IdentifierExpr("n", Loc), Loc),
-            },
-            Location: Loc);
+        var r = Check("""
+            module Test.AST
 
-        var (proof, fn, module) = MinimalProof(where: match);
-        Assert.Null(ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module));
+            pure F(n: Integer): Integer
+              verify "p" forall (n) where (match n { x => n }) == n {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+        Assert.Null(r);
     }
 
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAnIndexedFieldAssignment_Value()
     {
         // IndexedFieldAssignment with refusal in the Value.
-        var seg = new PathSegment("Items", null, Loc);
-        var ifa = new IndexedFieldAssignment(new[] { seg }, Opaque(), Loc);
+        var r = Check("""
+            module Test.AST
 
-        var (proof, fn, module) = MinimalProof(where: ifa);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+            shape Bag {
+              Items: List<Integer>
+            }
+
+            pure F(b: Bag, n: Integer): Bag
+              verify "p" forall (b, n) {
+                (b, n) == b
+              }
+            {
+              return b with { Items[0]: Opaque(n) };
+            }
+            """);
         AssertRefusedAtTheOpaqueCall(r);
     }
 
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAnIndexedFieldAssignment_Index()
     {
-        var seg = new PathSegment("Items", Opaque(), Loc);
-        var ifa = new IndexedFieldAssignment(
-            new[] { seg },
-            new IdentifierExpr("n", Loc), Loc);
+        var r = Check("""
+            module Test.AST
 
-        var (proof, fn, module) = MinimalProof(where: ifa);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+            shape Bag {
+              Items: List<Integer>
+            }
+
+            pure F(b: Bag, n: Integer): Bag
+              verify "p" forall (b, n) {
+                (b, n) == b
+              }
+            {
+              return b with { Items[Opaque(n)]: n };
+            }
+            """);
         AssertRefusedAtTheOpaqueCall(r);
     }
 
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAnIfExpression_Condition()
     {
-        var ife = new IfExpr(Opaque(), new IdentifierExpr("n", Loc),
-            new IdentifierExpr("n", Loc), Loc);
-        var (proof, fn, module) = MinimalProof(where: ife);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+        var r = Check("""
+            module Test.AST
+
+            pure F(n: Integer): Integer
+              verify "p" forall (n) where (if (Opaque(n)) { n } else { n }) == n {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
         AssertRefusedAtTheOpaqueCall(r);
     }
 
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAnIfExpression_ThenBranch()
     {
-        var ife = new IfExpr(new IdentifierExpr("n", Loc), Opaque(),
-            new IdentifierExpr("n", Loc), Loc);
-        var (proof, fn, module) = MinimalProof(where: ife);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+        var r = Check("""
+            module Test.AST
+
+            pure F(n: Integer): Integer
+              verify "p" forall (n) where (if (n > 0) { Opaque(n) } else { n }) == n {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
         AssertRefusedAtTheOpaqueCall(r);
     }
 
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAnIfExpression_ElseBranch()
     {
-        var ife = new IfExpr(new IdentifierExpr("n", Loc),
-            new IdentifierExpr("n", Loc), Opaque(), Loc);
-        var (proof, fn, module) = MinimalProof(where: ife);
-        var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
+        var r = Check("""
+            module Test.AST
+
+            pure F(n: Integer): Integer
+              verify "p" forall (n) where (if (n > 0) { n } else { Opaque(n) }) == n {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
         AssertRefusedAtTheOpaqueCall(r);
     }
 

@@ -10,6 +10,8 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -23,12 +25,9 @@ internal static class SurfaceRulesAnalyzer
     private const string ReservedVariantsName = "Variants";
     private static readonly string[] OptionCaseNames = ["Some", "None"];
 
-    internal static IEnumerable<Diagnostic> ComplexityCeiling(BoundModule hir, int maximum) =>
-        ComplexityCeiling(hir.Analysis.Module, maximum, hir.Analysis);
-
-    internal static IEnumerable<Diagnostic> ComplexityCeiling(ModuleDecl module, int maximum, ModuleAnalysis analysis)
+    internal static IEnumerable<Diagnostic> ComplexityCeiling(BoundModule hir, int maximum)
     {
-        foreach (var owner in DocOutcomeOwners.Of(module, analysis))
+        foreach (var owner in DocOutcomeOwners.Of(hir.Analysis.Module, hir.Analysis))
         {
             if (!ComplexityPolicy.ComplexityPolicyFunctions.Exceeds(owner.Cc, maximum)) continue;
             var kind = owner.Kind switch { "function" => "Function", "check" => "Check owner", "transition" => "Transition", _ => "Fact group" };
@@ -81,13 +80,18 @@ internal static class SurfaceRulesAnalyzer
         return diagnostics;
     }
 
-    internal static IEnumerable<Diagnostic> TableRowWidths(ModuleDecl module)
+    internal static IEnumerable<Diagnostic> TableRowWidths(ModuleDecl module) =>
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? TableRowWidths(syntax)
+            : [];
+
+    internal static IEnumerable<Diagnostic> TableRowWidths(ModuleSyntax module)
     {
-        var seen = new HashSet<TableExpr>(RejectionSites.ReferenceComparer<TableExpr>.Instance);
-        foreach (var root in ExpressionRootEnumerator.WrittenNodes(module))
+        var seen = new HashSet<SyntaxNode>();
+        foreach (var root in SyntaxWalk.WrittenRoots(module))
             foreach (var table in TablesIn(root))
             {
-                if (!seen.Add(table)) continue;
+                if (!seen.Add(table.Node)) continue;
                 var columns = table.InputVars.Count;
                 foreach (var row in table.Rows)
                 {
@@ -101,10 +105,10 @@ internal static class SurfaceRulesAnalyzer
                 }
             }
 
-        static IEnumerable<TableExpr> TablesIn(AstNode node)
+        static IEnumerable<TableExpressionSyntax> TablesIn(SyntaxView view)
         {
-            if (node is TableExpr t) yield return t;
-            foreach (var child in AstWalk.Children(node))
+            if (view is TableExpressionSyntax t) yield return t;
+            foreach (var child in SyntaxWalk.Children(view))
                 foreach (var nested in TablesIn(child))
                     yield return nested;
         }
@@ -218,10 +222,15 @@ internal static class SurfaceRulesAnalyzer
         }
     }
 
-    internal static IReadOnlyList<Diagnostic> ValueNameCases(ModuleDecl module)
+    internal static IReadOnlyList<Diagnostic> ValueNameCases(ModuleDecl module) =>
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? ValueNameCases(syntax)
+            : [];
+
+    internal static IReadOnlyList<Diagnostic> ValueNameCases(ModuleSyntax module)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var site in ValueNameCase.Sites(module))
+        foreach (var site in SelfBinderAnalyzer.CollectValueNameSites(module))
         {
             var width = site.NameEnd is { } end && end.Line == site.Location.Line
                 ? end.Column - site.Location.Column
@@ -255,43 +264,72 @@ internal static class SurfaceRulesAnalyzer
 
     internal static IReadOnlyList<Diagnostic> ReservedVariantNames(ModuleDecl module, IReadOnlyCollection<string>? governedUnions = null)
     {
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            return [];
+        HashSet<string>? decorated = null;
+        foreach (var decl in module.Declarations)
+            if (decl is UnionDecl { Transitions.Decorated: true } u)
+            {
+                decorated ??= new HashSet<string>(StringComparer.Ordinal);
+                decorated.Add(u.Name);
+            }
+        return ReservedVariantNames(syntax, governedUnions, decorated);
+    }
+
+    internal static IReadOnlyList<Diagnostic> ReservedVariantNames(
+        ModuleSyntax module,
+        IReadOnlyCollection<string>? governedUnions = null,
+        IReadOnlyCollection<string>? decoratedUnions = null)
+    {
         var diagnostics = new List<Diagnostic>();
+        var moduleName = module.Name ?? "";
         foreach (var decl in module.Declarations)
         {
-            var statusColumn = decl is UnionDecl column
-                && TransitionOwnership.IsStatusColumn(column, governedUnions?.Contains(module.Name + "." + column.Name) == true);
-            var (kind, owner, variants) = decl switch
+            var isGoverned = decl is UnionDeclarationSyntax { Name: { } unionName }
+                && governedUnions?.Contains(moduleName + "." + unionName) == true;
+            var statusColumn = decl is UnionDeclarationSyntax column
+                && column.TypeParams.Count == 0
+                && column.TypeCases.Count == 0
+                && column.Variants.Count > 0
+                && column.Variants.All(v => v.Fields.Count == 0)
+                && (column.Transitions is not null || isGoverned);
+
+            (string? kind, string? owner, IEnumerable<(string Name, SourceLocation Location)>? variants) = decl switch
             {
-                UnionDecl u => ("union", u.Name, u.Variants),
-                ErrorDecl e => ("error", e.Name, e.Variants),
-                EnumDecl en => ("enum", en.Name, en.Variants),
+                UnionDeclarationSyntax u => ("union", u.Name, u.Variants.Select(v => (Name: v.Name ?? "", v.Location))),
+                ErrorDeclarationSyntax e => ("error", e.Name, e.Variants.Select(v => (Name: v.Name ?? "", v.Location))),
+                EnumDeclarationSyntax en => ("enum", en.Name, en.Members.Select(m => (Name: m.Name ?? "", m.Location))),
                 _ => (null, null, null),
             };
             if (kind is null || owner is null || variants is null) continue;
 
-            var commandUnion = decl is UnionDecl { Transitions: { } block } host
-                && TransitionOwnership.GeneratesCommands(block, host.TypeParams);
+            var isDecorated = isGoverned || decoratedUnions?.Contains(owner) == true;
+            var commandUnion = decl is UnionDeclarationSyntax { Transitions: { } block } host
+                && !isDecorated
+                && host.TypeParams.Count == 0
+                && block.Entries.Count > 0
+                && block.Entries.Select(e => e.Name).Distinct(StringComparer.Ordinal).Count() == block.Entries.Count;
 
-            foreach (var variant in variants)
+            foreach (var (variantName, variantLocation) in variants)
             {
-                if (commandUnion && string.Equals(variant.Name, TransitionOwnership.CommandUnion, StringComparison.Ordinal))
+                if (commandUnion && string.Equals(variantName, TransitionOwnership.CommandUnion, StringComparison.Ordinal))
                     diagnostics.Add(new Diagnostic(DiagnosticCodes.ReservedVariantsHolderName,
-                        $"union '{owner}' declares a variant named '{variant.Name}'; its transitions block generates the nested `{TransitionOwnership.CommandUnion}` union (`{owner}.{TransitionOwnership.CommandUnion}`) — rename the variant",
-                        DiagnosticSeverity.Error, variant.Location));
-                if (statusColumn && TransitionOwnership.StatusColumnMembers.Contains(variant.Name, StringComparer.Ordinal))
+                        $"union '{owner}' declares a variant named '{variantName}'; its transitions block generates the nested `{TransitionOwnership.CommandUnion}` union (`{owner}.{TransitionOwnership.CommandUnion}`) — rename the variant",
+                        DiagnosticSeverity.Error, variantLocation));
+                if (statusColumn && TransitionOwnership.StatusColumnMembers.Contains(variantName, StringComparer.Ordinal))
                     diagnostics.Add(new Diagnostic(DiagnosticCodes.ReservedVariantsHolderName,
-                        $"union '{owner}' declares a variant named '{variant.Name}'; a union whose states are a status column generates '{variant.Name}' (`Name` and `Parse(string)`) — rename the variant",
-                        DiagnosticSeverity.Error, variant.Location));
-                if (kind != "enum" && string.Equals(variant.Name, ReservedVariantsName, StringComparison.Ordinal))
+                        $"union '{owner}' declares a variant named '{variantName}'; a union whose states are a status column generates '{variantName}' (`Name` and `Parse(string)`) — rename the variant",
+                        DiagnosticSeverity.Error, variantLocation));
+                if (kind != "enum" && string.Equals(variantName, ReservedVariantsName, StringComparison.Ordinal))
                     diagnostics.Add(new Diagnostic(DiagnosticCodes.ReservedVariantsHolderName,
                         $"{kind} '{owner}' declares a variant named '{ReservedVariantsName}'; '{ReservedVariantsName}' is reserved for the compiler-generated backing-record holder — rename the variant",
-                        DiagnosticSeverity.Error, variant.Location));
-                if (string.Equals(variant.Name, owner, StringComparison.Ordinal))
+                        DiagnosticSeverity.Error, variantLocation));
+                if (string.Equals(variantName, owner, StringComparison.Ordinal))
                     diagnostics.Add(new Diagnostic(DiagnosticCodes.SelfNamedVariant,
                         kind == "enum"
-                            ? $"enum '{owner}' declares a member named '{variant.Name}', the same name as the enum itself — rename the member or the enum"
-                            : $"{kind} '{owner}' declares a variant named '{variant.Name}', the same name as the {kind} itself; the generated backing record and factory member would collide with the enclosing type — rename the variant or the {kind}",
-                        DiagnosticSeverity.Error, variant.Location));
+                            ? $"enum '{owner}' declares a member named '{variantName}', the same name as the enum itself — rename the member or the enum"
+                            : $"{kind} '{owner}' declares a variant named '{variantName}', the same name as the {kind} itself; the generated backing record and factory member would collide with the enclosing type — rename the variant or the {kind}",
+                        DiagnosticSeverity.Error, variantLocation));
             }
         }
         return diagnostics;

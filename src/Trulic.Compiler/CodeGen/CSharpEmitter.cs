@@ -80,11 +80,10 @@ public static class CSharpEmitter
         TrulicProjectConfig? config,
         string? sourceFile,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
-        bool skipDocCrefs = false,
         ModuleAnalysis? precomputedAnalysis = null,
         bool foldDecorations = false)
     {
-        if (!skipDocCrefs && PreparedCache.TryGetValue(module, out var cachedEntries))
+        if (PreparedCache.TryGetValue(module, out var cachedEntries))
         {
             lock (cachedEntries)
             {
@@ -126,7 +125,7 @@ public static class CSharpEmitter
         }
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
         var hir = Hir.HirBinder.BindOver(source, sourceAnalysis);
-        var docCrefs = skipDocCrefs ? EmptyDocCrefs : XmlDocMarkdown.CrefsOf(hir, allModules, config);
+        var docCrefs = XmlDocMarkdown.CrefsOf(hir, allModules, config);
         var core = CoreIr.CoreLowerer.Lower(hir);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
             module, lookupForNamespaces ?? Analysis.ModuleVisibility.BuildModuleLookup([module]));
@@ -149,16 +148,13 @@ public static class CSharpEmitter
             MemberNames = memberNames,
             FoldDecorations = foldDecorations,
         };
-        if (!skipDocCrefs)
+        var scopeSnapshot = allModules is null ? [source] : allModules.ToArray();
+        var entries = PreparedCache.GetValue(source, static _ => []);
+        lock (entries)
         {
-            var scopeSnapshot = allModules is null ? [source] : allModules.ToArray();
-            var entries = PreparedCache.GetValue(source, static _ => []);
-            lock (entries)
-            {
-                entries.Insert(0, new PreparedCacheEntry(scopeSnapshot, config, sourceFile, eventUnionNames, foldDecorations, prepared));
-                if (entries.Count > PreparedCachePerModule)
-                    entries.RemoveRange(PreparedCachePerModule, entries.Count - PreparedCachePerModule);
-            }
+            entries.Insert(0, new PreparedCacheEntry(scopeSnapshot, config, sourceFile, eventUnionNames, foldDecorations, prepared));
+            if (entries.Count > PreparedCachePerModule)
+                entries.RemoveRange(PreparedCachePerModule, entries.Count - PreparedCachePerModule);
         }
         return prepared;
     }
@@ -169,57 +165,6 @@ public static class CSharpEmitter
         bool isProductionEmit = false,
         bool keepAllCheckParameters = false) =>
         EmitPreparedCore(prepared, branches, isProductionEmit, keepAllCheckParameters);
-
-    private static readonly IReadOnlyDictionary<string, string> EmptyDocCrefs =
-        new Dictionary<string, string>(0, StringComparer.Ordinal);
-
-    internal static (string Namespace, string ClassName, string MethodSource)? EmitSingleFunction(
-        ModuleDecl module,
-        string functionName,
-        IReadOnlyList<ModuleDecl> allModules,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        HashSet<string>? eventUnionNames,
-        TrulicProjectConfig? config,
-        string? sourceFile,
-        IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits,
-        IReadOnlyDictionary<string, string>? rejectingFunctions = null,
-        EmitContext? sharedEmitContext = null,
-        bool keepAllCheckParameters = false)
-    {
-        var prepared = Prepare(
-            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
-            skipDocCrefs: true);
-        if (prepared.Hir.Declaration<Hir.BoundFunctionDecl>(functionName) is not { } decl) return null;
-
-        var session = new CodeGenSession(isProductionEmit: true, keepAllCheckParameters: keepAllCheckParameters);
-        var lookupForNamespaces = prepared.LookupForNamespaces;
-        var boundTypeNamespaces = prepared.BoundTypeNamespaces;
-        session.UseCore(prepared.Core);
-        session.Expressions.SetTypes(prepared.SourceAnalysis);
-        session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
-        session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
-        session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
-        session.Common.SetTypeAnalysis(
-            prepared.SourceAnalysis, boundTypeNamespaces,
-            memberNames: prepared.MemberNames);
-        session.Expressions.SetVariantOwnerCSharpNames(
-            session.Expressions.BuildVariantOwnerCSharpNames(Analysis.VariantDomains.BuildIndex(module, allModules, lookupForNamespaces)));
-        session.Expressions.SetCalleeScope(prepared.Hir, allModules, lookupForNamespaces);
-
-        var ns = EmitNamespaceResolver.Resolve(prepared.Hir, config);
-        var emitContext = sharedEmitContext ?? EmitContext.Build(allModules);
-        session.Common.SetTagTypeNames(TagTypeNames(module, emitContext, lookupForNamespaces ?? BuildModuleLookup([module]), config));
-
-        var calleeCapabilities =
-            ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
-        var effectiveRejecting = rejectingFunctions ?? ExternContracts.RejectingFunctions(allModules);
-
-        var className = EmittedTypeNames.FunctionsClass(prepared.Hir.Name);
-        var methodSource = FunctionEmitter.Emit(
-            decl, effectiveRejecting, EmptyDocCrefs, emitContext, prepared.Hir.Name, sourceFile,
-            calleeCapabilities, EmptyDocCrefs, session);
-        return (ns, className, methodSource);
-    }
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ModuleDecl module,

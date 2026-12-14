@@ -309,7 +309,7 @@ internal static class OptionPresence
                 if (WrapperOf(ReceiverTypeOf(member.Object, hir, scope), analysis) is { } wrapper
                     && (wrapper != "Option" || !ProvesBound(member.Object, facts, byName)))
                 {
-                    diagnostics.Add(UnwrapRefusedBound(wrapper, member.Object, MemberLocation(member)));
+                    diagnostics.Add(UnwrapRefusedBound(wrapper, member.Object, MemberLocation(member), hir));
                 }
                 break;
 
@@ -473,14 +473,21 @@ internal static class OptionPresence
         ?? new(path.Location.Line,
             path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
 
-    private static Diagnostic UnwrapRefusedBound(string wrapper, BoundExpr receiver, SourceLocation location)
+    private static Diagnostic UnwrapRefusedBound(string wrapper, BoundExpr receiver, SourceLocation location, BoundModule hir)
     {
         var unwrapped = HirBinder.Unwrap(receiver);
-        var spelled = unwrapped is BoundConditional or BoundMatch or BoundTable or BoundBlock
-            ? Formatter.FormatExpression(AstFragmentText.Expression(unwrapped.Syntax))
-            : Formatter.FormatExpression(Mutation.AstShape.Format(unwrapped));
+        var spelled = TryFormatExpression(hir, unwrapped)
+            ?? Formatter.FormatExpression(Mutation.AstShape.Format(unwrapped));
         return UnwrapRefusedText(wrapper, spelled, BoundParts(unwrapped) is not null, location);
     }
+
+    private static string? TryFormatExpression(BoundModule hir, BoundExpr expr) =>
+        !expr.Synthesized
+        && hir.Syntax.SyntaxTree?.AstMap is { } map
+        && map.NodeOf(expr.Syntax) is { } syntax
+        && !map.IsDesugared(expr.Syntax)
+            ? Formatter.FormatExpressionNode(syntax)
+            : null;
 
     private static Diagnostic UnwrapRefusedText(string wrapper, string spelled, bool isPath, SourceLocation location)
     {

@@ -221,6 +221,164 @@ public static class SyntaxWalk
             case LambdaExpressionSyntax lambda:
                 if (lambda.Body is not null) yield return lambda.Body;
                 break;
+            case FieldExpectationSyntax fieldExp:
+                if (fieldExp.Value is not null) yield return fieldExp.Value;
+                if (fieldExp.Predicate is not null) yield return fieldExp.Predicate;
+                break;
+            case FieldComparisonExpectationSyntax cmpExp:
+                if (cmpExp.Right is not null) yield return cmpExp.Right;
+                break;
+            case NestedFieldExpectationSyntax nestedExp:
+                foreach (var item in nestedExp.Items) yield return item;
+                break;
         }
+    }
+
+    /// <summary>Every written expression, statement, or block root of <paramref name="module"/>:
+    /// function bodies, checks, transition arrows and clauses, examples, tag arguments, and verify/forall rows.</summary>
+    public static IEnumerable<SyntaxView> WrittenRoots(ModuleSyntax module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case FunctionDeclarationSyntax fn:
+                    if (fn.Body is not null) yield return fn.Body;
+                    foreach (var check in fn.Checks)
+                    {
+                        if (check.Condition is not null) yield return check.Condition;
+                        if (check.RejectsExpr is not null) yield return check.RejectsExpr;
+                    }
+                    foreach (var block in fn.VerifyBlocks)
+                        foreach (var row in block.Assertions)
+                            foreach (var root in VerifyRowRoots(row))
+                                yield return root;
+                    foreach (var block in fn.ForallBlocks)
+                    {
+                        if (block.Where is not null) yield return block.Where;
+                        foreach (var row in block.Assertions)
+                            foreach (var root in VerifyRowRoots(row))
+                                yield return root;
+                    }
+                    foreach (var param in fn.Params)
+                        foreach (var root in TagArgRoots(param.Tags))
+                            yield return root;
+                    break;
+
+                case TypeAliasDeclarationSyntax alias:
+                    foreach (var check in alias.Checks)
+                    {
+                        if (check.Condition is not null) yield return check.Condition;
+                        if (check.RejectsExpr is not null) yield return check.RejectsExpr;
+                    }
+                    foreach (var block in alias.VerifyBlocks)
+                        foreach (var row in block.Assertions)
+                            foreach (var root in VerifyRowRoots(row))
+                                yield return root;
+                    break;
+
+                case RecordDeclarationSyntax record:
+                    foreach (var check in record.Checks)
+                    {
+                        if (check.Condition is not null) yield return check.Condition;
+                        if (check.RejectsExpr is not null) yield return check.RejectsExpr;
+                    }
+                    if (record.Transitions is { } recordTransitions)
+                        foreach (var root in TransitionRoots(recordTransitions))
+                            yield return root;
+                    foreach (var example in record.Examples)
+                        foreach (var assignment in example.Assignments)
+                            if (assignment.Value is not null) yield return assignment.Value;
+                    foreach (var field in record.Fields)
+                        foreach (var root in TagArgRoots(field.Tags))
+                            yield return root;
+                    break;
+
+                case UnionDeclarationSyntax { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionRoots(unionTransitions))
+                        yield return root;
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<SyntaxView> TransitionRoots(TransitionsBlockSyntax transitions)
+    {
+        if (transitions.InitRecord is { } initRecord)
+            foreach (var assignment in initRecord)
+                if (assignment.Value is not null) yield return assignment.Value;
+
+        foreach (var entry in transitions.Entries)
+        {
+            foreach (var param in entry.Params)
+                foreach (var root in TagArgRoots(param.Tags))
+                    yield return root;
+            foreach (var arrow in entry.Arrows)
+                foreach (var root in ArrowRoots(arrow))
+                    yield return root;
+            if (entry.Clauses is { } clauses)
+                foreach (var root in ArrowRoots(clauses))
+                    yield return root;
+            if (entry.OtherwiseRejects is not null)
+                yield return entry.OtherwiseRejects;
+        }
+
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+                foreach (var arrow in fact.Arrows)
+                    foreach (var root in ArrowRoots(arrow))
+                        yield return root;
+
+        foreach (var block in transitions.VerifyBlocks)
+            foreach (var row in block.Assertions)
+                foreach (var root in VerifyRowRoots(row))
+                    yield return root;
+
+        foreach (var block in transitions.ForallBlocks)
+        {
+            if (block.Where is not null) yield return block.Where;
+            foreach (var row in block.Assertions)
+                foreach (var root in VerifyRowRoots(row))
+                    yield return root;
+        }
+    }
+
+    private static IEnumerable<SyntaxView> ArrowRoots(TransitionArrowSyntax arrow)
+    {
+        if (arrow.Guard is not null) yield return arrow.Guard;
+        if (arrow.TargetVariant is not null) yield return arrow.TargetVariant;
+        foreach (var check in arrow.Checks)
+        {
+            if (check.Condition is not null) yield return check.Condition;
+            if (check.RejectsExpr is not null) yield return check.RejectsExpr;
+        }
+        foreach (var update in arrow.WithUpdates)
+            if (update.Value is not null) yield return update.Value;
+    }
+
+    private static IEnumerable<SyntaxView> VerifyRowRoots(VerifyRowSyntax row)
+    {
+        foreach (var input in row.Inputs)
+            yield return input;
+        if (row.Expected is not { } expected)
+            yield break;
+        if (expected.EqualityValue is not null) yield return expected.EqualityValue;
+        if (expected.RejectsValue is not null) yield return expected.RejectsValue;
+        if (expected.EmitsValues is { } emits)
+            foreach (var emitted in emits)
+                yield return emitted;
+        if (expected.PatternItems is { } items)
+            foreach (var item in items)
+                yield return item;
+        if (expected.TaggedWith is { } tagged)
+            foreach (var root in TagArgRoots(tagged))
+                yield return root;
+    }
+
+    private static IEnumerable<SyntaxView> TagArgRoots(IReadOnlyList<TagApplicationSyntax> tags)
+    {
+        foreach (var tag in tags)
+            foreach (var arg in tag.Args)
+                if (arg.Value is not null) yield return arg.Value;
     }
 }

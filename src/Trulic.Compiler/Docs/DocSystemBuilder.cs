@@ -196,10 +196,10 @@ public static partial class DocSystemBuilder
         /// modules when the build holds no such module.</summary>
         public BoundModule HirOfDeclaring(BoundTypeDeclaration declaration) => HirOf(declaration.Module);
 
-        /// <summary>The lossless syntax map for <paramref name="module"/>, or null when no syntax tree was supplied
-        /// for it.</summary>
+        /// <summary>The lossless syntax map for <paramref name="module"/>, or null when the module carries no syntax
+        /// tree.</summary>
         public AstSyntaxMap? SyntaxMapOf(ModuleDecl module) =>
-            _syntaxTrees is not null && _syntaxTrees.TryGetValue(module, out var tree) ? tree.AstMap : null;
+            (_syntaxTrees is not null && _syntaxTrees.TryGetValue(module, out var tree) ? tree : module.SyntaxTree)?.AstMap;
 
         private BoundModule HirOf(ModuleDecl module) =>
             _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBinder.Bind(module, _modules);

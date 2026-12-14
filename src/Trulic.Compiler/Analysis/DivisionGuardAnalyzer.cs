@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -324,7 +326,7 @@ public static class DivisionGuardAnalyzer
                 WalkBound(match.Subject, facts, currentScope, hir, rootScope, byName, diagnostics);
                 foreach (var arm in match.Arms)
                 {
-                    WalkPattern(arm.Pattern, facts, rootScope, byName, diagnostics);
+                    WalkPattern(arm.Pattern, facts, hir, rootScope, byName, diagnostics);
                     var inside = DropShadowed(facts, arm.Pattern.Binders.Select(b => b.Name), byName);
                     if (arm.Guard is { } guard)
                     {
@@ -343,7 +345,7 @@ public static class DivisionGuardAnalyzer
                 foreach (var row in table.Rows)
                 {
                     foreach (var pattern in row.Patterns)
-                        WalkPattern(pattern, facts, rootScope, byName, diagnostics);
+                        WalkPattern(pattern, facts, hir, rootScope, byName, diagnostics);
                     var bound = row.Patterns.SelectMany(p => p.Binders.Select(b => b.Name));
                     WalkBound(row.Result, DropShadowed(facts, bound, byName), currentScope, hir, rootScope, byName, diagnostics);
                 }
@@ -419,6 +421,7 @@ public static class DivisionGuardAnalyzer
     private static void WalkPattern(
         BoundPattern pattern,
         IReadOnlyList<BoundExpr> facts,
+        BoundModule hir,
         IReadOnlyDictionary<string, string> rootScope,
         bool byName,
         List<Diagnostic> diagnostics)
@@ -437,7 +440,7 @@ public static class DivisionGuardAnalyzer
                 continue;
             if (ProvesNonZero(divisor, facts, factByName: byName, divisorByName: false))
                 continue;
-            Report(divisor, byName: false, diagnostics);
+            Report(divisor, byName: false, hir, diagnostics);
         }
     }
 
@@ -493,7 +496,7 @@ public static class DivisionGuardAnalyzer
         if (ProvesNonZero(divisor, facts, factByName: byName, divisorByName: byName))
             return;
 
-        Report(divisor, byName, diagnostics);
+        Report(divisor, byName, hir, diagnostics);
     }
 
     private static bool ShouldSkipRemainder(BoundCall call, BoundScope? scope, BoundModule hir)
@@ -700,11 +703,10 @@ public static class DivisionGuardAnalyzer
            && ConversionLattice.Governs(name, name)
            && !ConversionLattice.IsNumeric(name);
 
-    private static void Report(BoundExpr divisor, bool byName, List<Diagnostic> diagnostics)
+    private static void Report(BoundExpr divisor, bool byName, BoundModule hir, List<Diagnostic> diagnostics)
     {
         var unwrapped = HirBinder.Unwrap(divisor);
-        var spelled = byName ? SelfFieldReads.ByName(unwrapped.Syntax) : unwrapped.Syntax;
-        var rendered = Formatter.FormatExpression(AstFragmentText.Expression(spelled));
+        var rendered = FormatDivisor(unwrapped, byName, hir);
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionByZeroNotGuarded,
             $"divisor `{rendered}` is not guaranteed to be non-zero, so this division can throw at runtime",
@@ -720,6 +722,90 @@ public static class DivisionGuardAnalyzer
                    $"`Boolean`, as `{rendered} != 0 && <a comparison over the division>`; " +
                    "the rejection carries a variant of your own domain error, and a non-zero literal divisor needs no guard",
         });
+    }
+
+    private static string FormatDivisor(BoundExpr unwrapped, bool byName, BoundModule hir)
+    {
+        if (!unwrapped.Synthesized
+            && hir.Syntax.SyntaxTree?.AstMap is { } map
+            && map.NodeOf(unwrapped.Syntax) is { } syntax
+            && !map.IsDesugared(unwrapped.Syntax))
+        {
+            if (!byName)
+                return Formatter.FormatExpressionNode(syntax);
+            var prefixes = new List<(int Start, int End)>();
+            CollectSelfPrefixes(syntax, prefixes);
+            if (prefixes.Count == 0)
+                return Formatter.FormatExpressionNode(syntax);
+            var text = syntax.Tree.Text;
+            var span = syntax.Span;
+            var sb = new StringBuilder(span.Length);
+            var cursor = span.Start;
+            foreach (var (start, end) in prefixes)
+            {
+                sb.Append(text, cursor, start - cursor);
+                cursor = end;
+            }
+            sb.Append(text, cursor, span.End - cursor);
+            return Formatter.FormatExpression(sb.ToString());
+        }
+
+        if (!unwrapped.Synthesized && byName)
+            return Formatter.FormatExpression(TrulicExpressionFormatter.Format(SelfFieldReads.ByName(unwrapped.Syntax)));
+        return Formatter.FormatExpression(Mutation.AstShape.Format(unwrapped));
+    }
+
+    private static void CollectSelfPrefixes(SyntaxNode node, List<(int Start, int End)> prefixes)
+    {
+        switch (node.Kind)
+        {
+            case SyntaxKind.QualifiedNameExpression:
+            {
+                SyntaxToken? first = null;
+                SyntaxToken? dot = null;
+                foreach (var token in node.ChildTokens())
+                {
+                    if (first is null)
+                    {
+                        first = token;
+                        if (token.Kind != TokenKind.Identifier || !string.Equals(token.Value, "self", StringComparison.Ordinal))
+                            return;
+                    }
+                    else if (token.Kind == TokenKind.Dot)
+                    {
+                        dot = token;
+                        break;
+                    }
+                }
+                if (dot is not null)
+                    prefixes.Add((node.Span.Start, dot.Span.End));
+                return;
+            }
+            case SyntaxKind.MemberAccessExpression:
+            {
+                var obj = node.ChildNodes().FirstOrDefault();
+                if (obj is not null)
+                {
+                    var unwrapped = obj;
+                    while (unwrapped.Kind == SyntaxKind.ParenthesizedExpression)
+                    {
+                        var inner = unwrapped.ChildNodes().FirstOrDefault();
+                        if (inner is null) break;
+                        unwrapped = inner;
+                    }
+                    if (unwrapped.Kind == SyntaxKind.NameExpression
+                        && unwrapped.FirstToken() is { Kind: TokenKind.Identifier, Value: "self" }
+                        && node.ChildToken(TokenKind.Dot) is { } dot)
+                    {
+                        prefixes.Add((node.Span.Start, dot.Span.End));
+                        return;
+                    }
+                }
+                break;
+            }
+        }
+        foreach (var child in node.ChildNodes())
+            CollectSelfPrefixes(child, prefixes);
     }
 
     private static bool ProvesNonZero(

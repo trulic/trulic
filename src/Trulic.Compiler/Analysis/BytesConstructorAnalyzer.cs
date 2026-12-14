@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -14,49 +16,66 @@ public static class BytesConstructorAnalyzer
 
     internal static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules,
-        System.Func<ModuleDecl, IReadOnlyList<ModuleDecl>, ModuleAnalysis> buildAnalysis)
+        Func<ModuleDecl, IReadOnlyList<ModuleDecl>, ModuleAnalysis> buildAnalysis)
     {
-        if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            return [];
         var modules = allModules ?? [module];
-        var builtInHeads = new System.Lazy<IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site>>(
-            () => Binding.BuiltInHeadedQualifiedNames.Collect(
-                module, buildAnalysis(module, modules)), false);
+        return Analyze(syntax, () => Binding.BuiltInHeadedQualifiedNames.Collect(
+            module, buildAnalysis(module, modules)));
+    }
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleSyntax module,
+        Func<IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site>> builtInHeads)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        var lazyHeads = new Lazy<IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site>>(builtInHeads, false);
         var diagnostics = new List<Diagnostic>();
-        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module))
-            Walk(root.Node, builtInHeads, diagnostics);
+        foreach (var root in SyntaxWalk.WrittenRoots(module))
+            Walk(root, lazyHeads, diagnostics);
         return diagnostics;
     }
 
     private static void Walk(
-        AstNode node,
-        System.Lazy<IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site>> builtInHeads,
+        SyntaxView view,
+        Lazy<IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site>> builtInHeads,
         List<Diagnostic> diagnostics)
     {
-        if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts: { Count: 2 } parts } target } call
-            && parts[0] == "Bytes"
-            && builtInHeads.Value.Contains(new(target.Location, target.End, parts[0])))
+        switch (view)
         {
-            Validate(parts[1], call, diagnostics);
+            case CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: { Count: 2 } parts } target } call
+                when parts[0] == "Bytes"
+                    && builtInHeads.Value.Contains(new(target.Location, target.End, parts[0])):
+                Validate(parts[1], call.Arguments, call.Location, diagnostics);
+                break;
+            case CasePayloadPatternSyntax { Target: CasePatternSyntax { Parts: { Count: 2 } parts } target } pattern
+                when parts[0] == "Bytes"
+                    && builtInHeads.Value.Contains(new(target.Location, target.End, parts[0])):
+                Validate(parts[1], pattern.Arguments, pattern.Location, diagnostics);
+                break;
         }
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(view))
             Walk(child, builtInHeads, diagnostics);
     }
 
-    private static void Validate(string ctor, CallExpr call, List<Diagnostic> diagnostics)
+    private static void Validate(
+        string ctor, IReadOnlyList<SyntaxView> arguments, SourceLocation callLocation, List<Diagnostic> diagnostics)
     {
         switch (ctor)
         {
             case "FromHex":
-                if (!TrySingleStringLiteral(call, "Bytes.FromHex", diagnostics, out var hex)) return;
+                if (!TrySingleStringLiteral(arguments, callLocation, "Bytes.FromHex", diagnostics, out var hex)) return;
                 if (hex.Length % 2 != 0 || !hex.All(IsHexDigit))
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidBytesLiteral,
                         $"'Bytes.FromHex(\"{hex}\")' is not a valid even-length hexadecimal literal.",
                         DiagnosticSeverity.Error,
-                        call.Location));
+                        callLocation));
                 break;
             case "FromString":
-                if (!TrySingleStringLiteral(call, "Bytes.FromString", diagnostics, out var text)) return;
+                if (!TrySingleStringLiteral(arguments, callLocation, "Bytes.FromString", diagnostics, out var text)) return;
                 var unpaired = UnpairedSurrogateAt(text);
                 if (unpaired >= 0)
                     diagnostics.Add(new Diagnostic(
@@ -65,32 +84,41 @@ public static class BytesConstructorAnalyzer
                         + $"index {unpaired} is an unpaired surrogate, which has no UTF-8 "
                         + "encoding.",
                         DiagnosticSeverity.Error,
-                        call.Location));
+                        callLocation));
                 break;
             case "Empty":
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.InvalidBytesLiteral,
                     "'Bytes.Empty' is a value, not a function — write it without parentheses.",
                     DiagnosticSeverity.Error,
-                    call.Location));
+                    callLocation));
                 break;
         }
     }
 
     private static bool TrySingleStringLiteral(
-        CallExpr call, string name, List<Diagnostic> diagnostics, out string value)
+        IReadOnlyList<SyntaxView> arguments, SourceLocation callLocation, string name,
+        List<Diagnostic> diagnostics, out string value)
     {
         value = "";
-        if (call.Arguments.Count == 1 && call.Arguments[0] is LiteralExpr { Kind: LiteralKind.String } lit)
+        if (arguments.Count == 1)
         {
-            value = lit.RawValue;
-            return true;
+            if (arguments[0] is LiteralExpressionSyntax { LiteralKind: LiteralKind.String, RawValue: { } exprRaw })
+            {
+                value = exprRaw;
+                return true;
+            }
+            if (arguments[0] is LiteralPatternSyntax { LiteralKind: LiteralKind.String, RawValue: { } patRaw })
+            {
+                value = patRaw;
+                return true;
+            }
         }
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.InvalidBytesLiteral,
             $"'{name}' is a compile-time constructor and requires exactly one string literal argument.",
             DiagnosticSeverity.Error,
-            call.Location));
+            callLocation));
         return false;
     }
 

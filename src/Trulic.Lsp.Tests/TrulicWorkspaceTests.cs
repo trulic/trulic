@@ -58,11 +58,12 @@ public class TrulicWorkspaceTests
         workspace.OpenDocument(uri, "module A\n", version: 1);
         var older = workspace.GetDocumentContent(uri)!;
 
-        workspace.UpdateDocument(uri, "module B\n", version: 2);
+        const string broken = "module B\nshape {\n";
+        workspace.UpdateDocument(uri, broken, version: 2);
 
         Assert.Null(workspace.GetSyntaxTree(uri, older));
         Assert.False(workspace.HasSyntaxTree(uri));
-        var current = workspace.GetSyntaxTree(uri, "module B\n");
+        var current = workspace.GetSyntaxTree(uri, broken);
         Assert.Same(workspace.GetSyntaxTree(uri), current);
     }
 

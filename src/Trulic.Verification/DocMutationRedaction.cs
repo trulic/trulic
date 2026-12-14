@@ -23,9 +23,10 @@ internal sealed class DocMutationRedaction
     public DocMutationRedaction(IReadOnlyList<ModuleDecl> modules)
     {
         _modules = modules;
-        _redacting = DocRedaction.CollectRedactingTagNames(modules);
-        _fields = DocTaggedFields.Of(modules, _redacting);
-        foreach (var module in HirBinder.Bind(modules))
+        var bound = HirBinder.Bind(modules);
+        _redacting = DocRedaction.CollectRedactingTagNames(bound);
+        _fields = DocTaggedFields.Of(bound, _redacting);
+        foreach (var module in bound)
             foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
             {
                 var subject = module.Name + "." + function.Name;

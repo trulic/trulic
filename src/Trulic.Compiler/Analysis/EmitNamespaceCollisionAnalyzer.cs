@@ -1,9 +1,13 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -17,35 +21,67 @@ public static class EmitNamespaceCollisionAnalyzer
         bool Declared = false,
         int Arity = 0);
 
+    private readonly record struct SyntaxEmittedType(
+        string Name,
+        ModuleSyntax Module,
+        string ModuleName,
+        SourceLocation Location,
+        string Origin = "",
+        bool Declared = false,
+        int Arity = 0);
+
     public static IReadOnlyList<ModuleDiagnostic> Analyze(
         IReadOnlyList<ModuleDecl> modules,
         TrulicProjectConfig? config)
     {
+        var syntaxes = new List<ModuleSyntax>(modules.Count);
+        var declBySyntax = new Dictionary<ModuleSyntax, ModuleDecl>();
+        foreach (var module in modules)
+        {
+            if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
+            {
+                syntaxes.Add(syntax);
+                declBySyntax[syntax] = module;
+            }
+        }
+        return Analyze(
+            syntaxes,
+            config,
+            emitsManifest: syntax => HasVerifyOrClaim(syntax) || ManifestSurface.EmitsManifest(declBySyntax[syntax], modules));
+    }
+
+    internal static IReadOnlyList<ModuleDiagnostic> Analyze(
+        IReadOnlyList<ModuleSyntax> modules,
+        TrulicProjectConfig? config,
+        Func<ModuleSyntax, bool>? emitsManifest = null)
+    {
+        var manifestCheck = emitsManifest ?? HasVerifyOrClaim;
         var diagnostics = new List<ModuleDiagnostic>();
 
         foreach (var module in modules)
         {
-            var emitNamespace = EmitNamespaceResolver.Resolve(module, config);
-            ReportWithinModule(module, modules, emitNamespace, diagnostics);
-            ReportRuntimeNamespace(module, modules, emitNamespace, config, diagnostics);
+            var emitNamespace = ResolveNamespace(module, config);
+            var hasManifest = manifestCheck(module);
+            ReportWithinModule(module, hasManifest, emitNamespace, diagnostics);
+            ReportRuntimeNamespace(module, hasManifest, emitNamespace, diagnostics);
         }
 
         foreach (var namespaceGroup in modules
-            .GroupBy(m => EmitNamespaceResolver.Resolve(m, config), StringComparer.Ordinal))
+            .GroupBy(m => ResolveNamespace(m, config), StringComparer.Ordinal))
         {
             var cohabitants = namespaceGroup.ToList();
             if (cohabitants.Count < 2)
                 continue;
 
-            var emitted = new List<EmittedType>();
+            var emitted = new List<SyntaxEmittedType>();
             foreach (var module in cohabitants)
-                CollectEmittedTypeNames(module, emitted, modules);
+                CollectEmittedTypeNames(module, emitted, manifestCheck(module));
 
             foreach (var nameGroup in emitted.GroupBy(e => e.Name, StringComparer.Ordinal))
             {
                 var entries = nameGroup.ToList();
                 var involvedModules = entries
-                    .Select(e => e.Module.Name)
+                    .Select(e => e.ModuleName)
                     .Distinct(StringComparer.Ordinal)
                     .ToList();
                 if (involvedModules.Count < 2)
@@ -55,7 +91,7 @@ public static class EmitNamespaceCollisionAnalyzer
                 foreach (var entry in entries.Where(e => e.Declared || !entries.Any(o =>
                              o.Declared && ReferenceEquals(o.Module, e.Module))))
                 {
-                    diagnostics.Add(new ModuleDiagnostic(entry.Module.Name, new Diagnostic(
+                    diagnostics.Add(new ModuleDiagnostic(entry.ModuleName, new Diagnostic(
                         DiagnosticCodes.CrossModuleTypeCollision,
                         $"Type '{nameGroup.Key}' is emitted into namespace '{namespaceGroup.Key}' " +
                         $"by multiple modules: {moduleList}. Rename the colliding declarations " +
@@ -69,6 +105,9 @@ public static class EmitNamespaceCollisionAnalyzer
         return diagnostics;
     }
 
+    private static string ResolveNamespace(ModuleSyntax module, TrulicProjectConfig? config) =>
+        EmitNamespaceResolver.Resolve(module.Name ?? "", module.IsExtern, config);
+
     /// <summary>The namespace whose helpers generated code calls as <c>global::Trulic.Runtime.…</c>.</summary>
     private const string RuntimeNamespace = "Trulic.Runtime";
 
@@ -78,16 +117,16 @@ public static class EmitNamespaceCollisionAnalyzer
     /// <summary>A module that emits into the runtime's namespace or below it, or a type named <c>Runtime</c> in
     /// <c>Trulic</c>, takes a name that generated code reads the runtime through.</summary>
     private static void ReportRuntimeNamespace(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, string emitNamespace, TrulicProjectConfig? config,
-        List<ModuleDiagnostic> diagnostics)
+        ModuleSyntax module, bool emitsManifest, string emitNamespace, List<ModuleDiagnostic> diagnostics)
     {
+        var moduleName = module.Name ?? "";
         if (string.Equals(emitNamespace, RuntimeNamespace, StringComparison.Ordinal)
             || emitNamespace.StartsWith(RuntimeNamespace + ".", StringComparison.Ordinal))
         {
-            var prefixed = !string.Equals(emitNamespace, module.Name, StringComparison.Ordinal);
-            diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
+            var prefixed = !string.Equals(emitNamespace, moduleName, StringComparison.Ordinal);
+            diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
                 DiagnosticCodes.ReservedEmitNamespace,
-                $"Module '{module.Name}' emits into namespace '{emitNamespace}', {RuntimeReservation} " +
+                $"Module '{moduleName}' emits into namespace '{emitNamespace}', {RuntimeReservation} " +
                 (prefixed ? "Rename the module or change 'namespace_prefix'." : "Rename the module."),
                 DiagnosticSeverity.Error,
                 module.Location)));
@@ -95,10 +134,10 @@ public static class EmitNamespaceCollisionAnalyzer
         }
         if (!string.Equals(emitNamespace + ".Runtime", RuntimeNamespace, StringComparison.Ordinal))
             return;
-        var emitted = new List<EmittedType>();
-        CollectEmittedTypeNames(module, emitted, modules);
+        var emitted = new List<SyntaxEmittedType>();
+        CollectEmittedTypeNames(module, emitted, emitsManifest);
         foreach (var entry in emitted.Where(e => string.Equals(e.Name, "Runtime", StringComparison.Ordinal)))
-            diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
+            diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
                 DiagnosticCodes.ReservedEmitNamespace,
                 $"Type 'Runtime' in namespace '{emitNamespace}' hides the namespace '{RuntimeNamespace}', " +
                 $"{RuntimeReservation} Rename the type.",
@@ -107,10 +146,11 @@ public static class EmitNamespaceCollisionAnalyzer
     }
 
     private static void ReportWithinModule(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, string emitNamespace, List<ModuleDiagnostic> diagnostics)
+        ModuleSyntax module, bool emitsManifest, string emitNamespace, List<ModuleDiagnostic> diagnostics)
     {
-        var emitted = new List<EmittedType>();
-        CollectEmittedTypeNames(module, emitted, modules);
+        var moduleName = module.Name ?? "";
+        var emitted = new List<SyntaxEmittedType>();
+        CollectEmittedTypeNames(module, emitted, emitsManifest);
         foreach (var group in emitted.GroupBy(e => (e.Name, e.Arity)))
         {
             var entries = group.ToList();
@@ -120,10 +160,10 @@ public static class EmitNamespaceCollisionAnalyzer
             var origins = string.Join(" and by ", entries.Select(e => e.Origin));
             foreach (var entry in entries)
             {
-                diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
+                diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
                     $"Type '{group.Key.Name}' is emitted twice into namespace '{emitNamespace}' " +
-                    $"by module '{module.Name}': by {origins}. Rename one of them.",
+                    $"by module '{moduleName}': by {origins}. Rename one of them.",
                     DiagnosticSeverity.Error,
                     entry.Location)));
             }
@@ -133,93 +173,133 @@ public static class EmitNamespaceCollisionAnalyzer
     internal static void CollectEmittedTypeNames(
         ModuleDecl module, List<EmittedType> emitted, IReadOnlyList<ModuleDecl>? modules = null)
     {
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            return;
+        var syntaxEmitted = new List<SyntaxEmittedType>();
+        var emitsManifest = HasVerifyOrClaim(syntax) || ManifestSurface.EmitsManifest(module, modules ?? [module]);
+        CollectEmittedTypeNames(syntax, syntaxEmitted, emitsManifest);
+        foreach (var entry in syntaxEmitted)
+            emitted.Add(new EmittedType(entry.Name, module, entry.Location, entry.Origin, entry.Declared, entry.Arity));
+    }
+
+    private static void CollectEmittedTypeNames(
+        ModuleSyntax module, List<SyntaxEmittedType> emitted, bool emitsManifest)
+    {
+        var moduleName = module.Name ?? "";
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
-                case TypeAliasDecl alias:
-                    emitted.Add(new EmittedType(alias.Name, module, alias.Location, $"the type '{alias.Name}'", true));
+                case TypeAliasDeclarationSyntax alias:
+                    var aliasName = alias.Name ?? "";
+                    emitted.Add(new SyntaxEmittedType(aliasName, module, moduleName, alias.Location, $"the type '{aliasName}'", true));
                     break;
-                case ShapeDecl shape:
-                    AddRecord(emitted, module, "shape", shape.Name, shape.TypeParams, shape.Examples, shape.Location);
+                case ShapeDeclarationSyntax shape:
+                    var shapeName = shape.Name ?? "";
+                    AddRecord(emitted, module, moduleName, "shape", shapeName, shape.TypeParams, shape.Examples, shape.Location);
                     if (shape.Transitions is not null)
-                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(shape.Name), module,
-                            shape.Transitions.Location, $"the transitions of '{shape.Name}'"));
+                        emitted.Add(new SyntaxEmittedType(EmittedTypeNames.ForTransitions(shapeName), module, moduleName,
+                            shape.Transitions.Location, $"the transitions of '{shapeName}'"));
                     break;
-                case EntityDecl entity:
-                    AddRecord(emitted, module, "entity", entity.Name, entity.TypeParams, entity.Examples, entity.Location);
+                case EntityDeclarationSyntax entity:
+                    var entityName = entity.Name ?? "";
+                    AddRecord(emitted, module, moduleName, "entity", entityName, entity.TypeParams, entity.Examples, entity.Location);
                     if (entity.Transitions is not null)
-                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(entity.Name), module,
-                            entity.Transitions.Location, $"the transitions of '{entity.Name}'"));
+                        emitted.Add(new SyntaxEmittedType(EmittedTypeNames.ForTransitions(entityName), module, moduleName,
+                            entity.Transitions.Location, $"the transitions of '{entityName}'"));
                     break;
-                case UnionDecl union:
-                    emitted.Add(new EmittedType(union.Name, module, union.Location, $"the union '{union.Name}'",
+                case UnionDeclarationSyntax union:
+                    var unionName = union.Name ?? "";
+                    emitted.Add(new SyntaxEmittedType(unionName, module, moduleName, union.Location, $"the union '{unionName}'",
                         true, union.TypeParams.Count));
                     if (union.Transitions is not null)
-                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(union.Name), module,
-                            union.Transitions.Location, $"the transitions of '{union.Name}'"));
+                        emitted.Add(new SyntaxEmittedType(EmittedTypeNames.ForTransitions(unionName), module, moduleName,
+                            union.Transitions.Location, $"the transitions of '{unionName}'"));
                     break;
-                case EnumDecl en:
-                    emitted.Add(new EmittedType(en.Name, module, en.Location, $"the enum '{en.Name}'", true));
-                    emitted.Add(new EmittedType(EmittedTypeNames.ForEnumBoundary(en.Name), module, en.Location,
-                        $"the boundary class of the enum '{en.Name}'"));
+                case EnumDeclarationSyntax en:
+                    var enumName = en.Name ?? "";
+                    emitted.Add(new SyntaxEmittedType(enumName, module, moduleName, en.Location, $"the enum '{enumName}'", true));
+                    emitted.Add(new SyntaxEmittedType(EmittedTypeNames.ForEnumBoundary(enumName), module, moduleName, en.Location,
+                        $"the boundary class of the enum '{enumName}'"));
                     break;
-                case ErrorDecl error:
-                    emitted.Add(new EmittedType(error.Name, module, error.Location, $"the error '{error.Name}'", true));
+                case ErrorDeclarationSyntax error:
+                    var errorName = error.Name ?? "";
+                    emitted.Add(new SyntaxEmittedType(errorName, module, moduleName, error.Location, $"the error '{errorName}'", true));
                     break;
-                case TraitDecl trait:
-                    emitted.Add(new EmittedType(EmittedTypeNames.ForTrait(trait.Name), module, trait.Location,
-                        $"the trait '{trait.Name}'"));
+                case TraitDeclarationSyntax trait:
+                    var traitName = trait.Name ?? "";
+                    emitted.Add(new SyntaxEmittedType(EmittedTypeNames.ForTrait(traitName), module, moduleName, trait.Location,
+                        $"the trait '{traitName}'"));
                     break;
-                case TagDecl tag:
-                    emitted.Add(new EmittedType(EmittedTypeNames.ForTag(tag.Name), module, tag.Location,
-                        $"the tag '{tag.Name}'"));
+                case TagDeclarationSyntax tag:
+                    var tagName = tag.Name ?? "";
+                    emitted.Add(new SyntaxEmittedType(EmittedTypeNames.ForTag(tagName), module, moduleName, tag.Location,
+                        $"the tag '{tagName}'"));
                     break;
             }
         }
 
-        if (module.Declarations.OfType<FunctionDecl>().Any())
+        if (module.Declarations.OfType<FunctionDeclarationSyntax>().Any())
         {
-            var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
-            emitted.Add(new EmittedType(functionsClass, module, module.Location, "the module's functions class"));
+            var functionsClass = EmittedTypeNames.FunctionsClass(moduleName);
+            emitted.Add(new SyntaxEmittedType(functionsClass, module, moduleName, module.Location, "the module's functions class"));
 
             if (EmitsFunctionsFacade(module))
             {
-                emitted.Add(new EmittedType(
-                    EmittedTypeNames.FacadeClass(functionsClass), module, module.Location,
+                emitted.Add(new SyntaxEmittedType(
+                    EmittedTypeNames.FacadeClass(functionsClass), module, moduleName, module.Location,
                     "the module's functions facade"));
             }
         }
 
-        if (ManifestSurface.EmitsManifest(module, modules ?? [module]))
+        if (emitsManifest)
         {
-            emitted.Add(new EmittedType(
+            emitted.Add(new SyntaxEmittedType(
                 EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,
-                module, module.Location, "the module's verification manifest"));
+                module, moduleName, module.Location, "the module's verification manifest"));
         }
     }
 
     private static void AddRecord(
-        List<EmittedType> emitted, ModuleDecl module, string kind, string name,
-        IReadOnlyList<string> typeParams, IReadOnlyList<ExampleBlock> examples, SourceLocation location)
+        List<SyntaxEmittedType> emitted, ModuleSyntax module, string moduleName, string kind, string name,
+        IReadOnlyList<string> typeParams, IReadOnlyList<ExampleBlockSyntax> examples, SourceLocation location)
     {
-        emitted.Add(new EmittedType(name, module, location, $"the {kind} '{name}'", true, typeParams.Count));
+        emitted.Add(new SyntaxEmittedType(name, module, moduleName, location, $"the {kind} '{name}'", true, typeParams.Count));
         if (typeParams.Count > 0 && examples.Count > 0)
-            emitted.Add(new EmittedType(name, module, examples[0].Location,
+            emitted.Add(new SyntaxEmittedType(name, module, moduleName, examples[0].Location,
                 $"the examples of the generic {kind} '{name}'"));
     }
 
-    private static bool EmitsFunctionsFacade(ModuleDecl module)
+    private static bool EmitsFunctionsFacade(ModuleSyntax module)
     {
         var aliasNames = new HashSet<string>(
-            module.Declarations.OfType<TypeAliasDecl>().Select(a => a.Name),
+            module.Declarations.OfType<TypeAliasDeclarationSyntax>().Select(a => a.Name).OfType<string>(),
             StringComparer.Ordinal);
         if (aliasNames.Count == 0)
             return false;
 
         return module.Declarations
-            .OfType<FunctionDecl>()
-            .Where(f => f.Kind != FunctionKind.Extern)
-            .Any(f => f.Params.Any(p => aliasNames.Contains(p.Type.Name)));
+            .OfType<FunctionDeclarationSyntax>()
+            .Where(f => f.FunctionKind != FunctionKind.Extern)
+            .Any(f => f.Params.Any(p => p.Type?.Name is { } name && aliasNames.Contains(name)));
+    }
+
+    private static bool HasVerifyOrClaim(ModuleSyntax module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case FunctionDeclarationSyntax fn when fn.VerifyBlocks.Count > 0 || fn.ForallBlocks.Count > 0:
+                    return true;
+                case TypeAliasDeclarationSyntax alias when alias.VerifyBlocks.Count > 0:
+                    return true;
+                case RecordDeclarationSyntax { Transitions: { } rt } when rt.VerifyBlocks.Count > 0 || rt.ForallBlocks.Count > 0:
+                    return true;
+                case UnionDeclarationSyntax { Transitions: { } ut } when ut.VerifyBlocks.Count > 0 || ut.ForallBlocks.Count > 0:
+                    return true;
+            }
+        }
+        return false;
     }
 }

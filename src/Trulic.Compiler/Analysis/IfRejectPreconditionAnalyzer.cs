@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -6,6 +7,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -193,17 +195,18 @@ public static class IfRejectPreconditionAnalyzer
         }
 
         var negated = Negate(inlinedCondition);
+        var syntaxMap = hir.Syntax.SyntaxTree?.AstMap;
         if (inlinedCondition is BinaryExpr { Operator: "&&" or "||" })
         {
             return Advisory(
                 DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
-                $"this compound `if`-reject can be expressed as a precondition: `check {RenderCheck(negated, inlinedError)}`",
+                $"this compound `if`-reject can be expressed as a precondition: `check {RenderCheck(negated, inlinedError, syntaxMap)}`",
                 ifs.Location);
         }
 
         var newCheck = new CheckClause(Label: null, negated, inlinedError, Because: null, ifs.Location);
         var rewrite = new PreconditionRewrite(func.Written, (IfStatement)ifs.Syntax, toRemove, newCheck);
-        var checkText = RenderCheck(negated, inlinedError);
+        var checkText = RenderCheck(negated, inlinedError, syntaxMap);
         var code = lets.Count > 0
             ? DiagnosticCodes.LetBoundIfRejectShouldBePrecondition
             : DiagnosticCodes.IfRejectShouldBePrecondition;
@@ -323,8 +326,50 @@ public static class IfRejectPreconditionAnalyzer
         },
         Rewrite: null);
 
-    private static string RenderCheck(AstNode condition, AstNode error) =>
-        $"{Formatter.FormatExpression(AstFragmentText.Expression(condition))} rejects {Formatter.FormatExpression(AstFragmentText.Expression(error))}";
+    private static string RenderCheck(AstNode condition, AstNode error, AstSyntaxMap? map) =>
+        $"{FormatExpr(condition, map)} rejects {FormatExpr(error, map)}";
+
+    private static string FormatExpr(AstNode node, AstSyntaxMap? map) =>
+        map is not null && map.NodeOf(node) is { } syntax && !map.IsDesugared(node)
+            ? Formatter.FormatExpressionNode(syntax)
+            : Formatter.FormatExpression(SpellSubstituted(node, map));
+
+    private static string SpellSubstituted(AstNode node, AstSyntaxMap? map)
+    {
+        if (map is not null && map.NodeOf(node) is { } syntax && !map.IsDesugared(node))
+            return Formatter.FormatExpressionNode(syntax);
+        return node switch
+        {
+            BinaryExpr b => $"({SpellSubstituted(b.Left, map)}) {b.Operator} ({SpellSubstituted(b.Right, map)})",
+            UnaryExpr u => $"{u.Operator}({SpellSubstituted(u.Operand, map)})",
+            MemberAccessExpr m => $"({SpellSubstituted(m.Object, map)}).{m.MemberName}",
+            IndexExpr ix => $"({SpellSubstituted(ix.Collection, map)})[{SpellSubstituted(ix.Index, map)}]",
+            CallExpr c => $"({SpellSubstituted(c.Target, map)})({string.Join(", ", c.Arguments.Select(a => SpellSubstituted(a, map)))})",
+            RoundedExpr r => $"({SpellSubstituted(r.Operand, map)}) rounded {r.RoundingMode}"
+                + (r.Increment is not null
+                    ? $" by {SpellSubstituted(r.Increment, map)}"
+                    : $" to {r.DecimalPlaces.ToString(CultureInfo.InvariantCulture)}"),
+            SomeExpr { NoPayload: true } => "Some",
+            SomeExpr s => $"Some({SpellSubstituted(s.Value, map)})",
+            ListExpr list => "[" + string.Join(", ", list.Elements.Select(e => SpellSubstituted(e, map))) + (list.TrailingComma ? ",]" : "]"),
+            WithExpr w => $"({SpellSubstituted(w.Base, map)}) with {{ "
+                + string.Join(", ", w.Assignments.Select(a => SpellSubstituted(a, map)))
+                + (w.TrailingComma ? ", }" : " }"),
+            ConstructExpr ce => (ce.Type.Name.Length == 0 ? "" : ce.Type.Format() + " ")
+                + SpellConstructFields(ce, map),
+            FieldAssignment fa => (fa.Key is { } key ? SpellSubstituted(key, map) : string.Join(".", fa.Path))
+                + ": " + SpellSubstituted(fa.Value, map),
+            _ => TrulicExpressionFormatter.Format(node),
+        };
+    }
+
+    private static string SpellConstructFields(ConstructExpr ce, AstSyntaxMap? map)
+    {
+        var written = ce.WrittenAssignments ?? ce.Assignments;
+        if (written.Count == 0)
+            return "{}";
+        return "{ " + string.Join(", ", written.Select(a => SpellSubstituted(a, map))) + (ce.TrailingComma ? ", }" : " }");
+    }
 
     private static bool TrySingleReject(BoundBlock block, out BoundReject reject)
     {

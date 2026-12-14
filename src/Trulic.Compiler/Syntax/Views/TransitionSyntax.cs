@@ -61,6 +61,9 @@ public sealed class TransitionSyntax : SyntaxView
 
     public IReadOnlyList<TransitionArrowSyntax> Arrows => _arrows ??= Children<TransitionArrowSyntax>(SyntaxKind.TransitionArrow);
 
+    /// <summary>Whether every arrow of the transition starts from <c>init</c>.</summary>
+    public bool IsCreation => Arrows.Count > 0 && Arrows.All(a => a.FromInit);
+
     /// <summary>The clauses of a clauses-only transition, or null.</summary>
     public TransitionArrowSyntax? Clauses => Child<TransitionArrowSyntax>(SyntaxKind.TransitionClauses);
 

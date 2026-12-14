@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -7,91 +6,10 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class ContractValidatorTests
 {
-    private static SourceLocation Loc => new(0, 0);
-
-    private static Block EmptyBlock() =>
-        new([], null, Loc);
-
-    private static Block BlockWithStatements(params AstNode[] stmts) =>
-        new(stmts, null, Loc);
-
-    /// <summary>A body of cyclomatic complexity 5 (nested if/else): before
-    /// #302 it owed two happy paths, and now one row of its own.</summary>
-    private static Block DeeplyBranchingBody()
+    private static IReadOnlyList<Diagnostic> ValidateSource(string source)
     {
-        var loc = Loc;
-        var innerIf = new IfStatement(
-            new BinaryExpr(new IdentifierExpr("c", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
-            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "c", loc), loc)),
-            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "d", loc), loc)),
-            loc);
-        var middleIf = new IfStatement(
-            new BinaryExpr(new IdentifierExpr("b", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
-            BlockWithStatements(innerIf),
-            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "e", loc), loc)),
-            loc);
-        var outerIf = new IfStatement(
-            new BinaryExpr(new IdentifierExpr("a", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
-            BlockWithStatements(middleIf),
-            BlockWithStatements(
-                new IfStatement(
-                    new BinaryExpr(new IdentifierExpr("d", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
-                    BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "f", loc), loc)),
-                    BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "g", loc), loc)),
-                    loc)),
-            loc);
-        return BlockWithStatements(outerIf);
-    }
-
-    private static FieldDecl MakeField(string name, string typeName) =>
-        new(name, TypeRef.Simple(typeName), [], null, null, Loc);
-
-    private static ErrorDecl MakeError(string name, params string[] variantNames) =>
-        new(name, variantNames.Select(v =>
-            new UnionVariant(v, [MakeField("Reason", "String")], null, Loc)).ToArray(), null, Loc);
-
-    private static FunctionDecl MakeFunction(
-        string name,
-        TypeRef? rejects,
-        Block body,
-        IReadOnlyList<VerifyBlock>? verifyBlocks = null) =>
-        new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), rejects,
-            [], [], verifyBlocks ?? [], body, null, [], Loc);
-
-    private static VerifyBlock MakeVerifyBlock(string name, params VerifyAssertion[] assertions) =>
-        new(name, assertions, [], Loc);
-
-    private static VerifyAssertion MakeHappyPathAssertion() =>
-        new([new LiteralExpr(LiteralKind.String, "input", Loc)],
-            new VerifyExpectation(
-                new LiteralExpr(LiteralKind.String, "output", Loc),
-                null, null, null, null, Loc),
-            Loc);
-
-    private static VerifyAssertion MakeRejectionAssertion(string variantName) =>
-        new([new LiteralExpr(LiteralKind.String, "bad", Loc)],
-            new VerifyExpectation(
-                null, null,
-                new QualifiedIdentifierExpr(["Error", variantName], Loc),
-                null, null, Loc),
-            Loc);
-
-    private static RejectStatement MakeRejectStatement(string errorType, string variant) =>
-        new(new QualifiedIdentifierExpr([errorType, variant], Loc), Loc);
-
-    /// <summary>A single-arm <c>match</c> whose arm body is the given node.</summary>
-    private static MatchExpr MatchWithArm(AstNode armBody) =>
-        new(new IdentifierExpr("subject", Loc),
-            [new MatchArm(new IdentifierExpr("_", Loc), null, armBody, Loc)],
-            Loc);
-
-    private static ModuleDecl MakeModule(params AstNode[] decls) =>
-        new("Test.Module", Array.Empty<ImportDecl>(), decls, null, Loc);
-
-    private IReadOnlyList<Diagnostic> ValidateModule(params AstNode[] decls)
-    {
-        var module = MakeModule(decls);
-        var symbols = new SymbolTable("Test.Module");
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
         var validator = new ContractValidator(symbols);
         return validator.Validate(module);
@@ -104,18 +22,24 @@ public class ContractValidatorTests
     [Fact]
     public void Function_WithRejectsAndHappyPath_NoErrors()
     {
-        var error = MakeError("ProcessError", "Invalid");
-        var body = BlockWithStatements(
-            MakeRejectStatement("ProcessError", "Invalid"),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("happy",
-                MakeHappyPathAssertion(),
-                MakeRejectionAssertion("Invalid"))]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+            }
+
+            pure Process(input: String): String
+              rejects ProcessError
+              verify "happy" {
+                ("input") == "output"
+                ("bad") rejects ProcessError.Invalid
+              }
+            {
+              reject ProcessError.Invalid;
+              return "ok";
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
@@ -124,17 +48,23 @@ public class ContractValidatorTests
     [Fact]
     public void Function_WithRejectsButNoHappyPath_ProducesTRULIC3001()
     {
-        var error = MakeError("ProcessError", "Invalid");
-        var body = BlockWithStatements(
-            MakeRejectStatement("ProcessError", "Invalid"),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("rejects-only",
-                MakeRejectionAssertion("Invalid"))]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+            }
+
+            pure Process(input: String): String
+              rejects ProcessError
+              verify "rejects-only" {
+                ("bad") rejects ProcessError.Invalid
+              }
+            {
+              reject ProcessError.Invalid;
+              return "ok";
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
     }
@@ -142,16 +72,23 @@ public class ContractValidatorTests
     [Fact]
     public void Function_WithRejectsAndHappyPathButMissingRejectionVerification_ProducesTRULIC3002()
     {
-        var error = MakeError("ProcessError", "Invalid");
-        var body = BlockWithStatements(
-            MakeRejectStatement("ProcessError", "Invalid"),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+            }
+
+            pure Process(input: String): String
+              rejects ProcessError
+              verify "happy-only" {
+                ("input") == "output"
+              }
+            {
+              reject ProcessError.Invalid;
+              return "ok";
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
     }
@@ -163,18 +100,24 @@ public class ContractValidatorTests
     [Fact]
     public void Function_RejectUndeclaredVariant_ProducesTRULIC3004()
     {
-        var error = MakeError("ProcessError", "Invalid");
-        var body = BlockWithStatements(
-            MakeRejectStatement("ProcessError", "NotAVariant"),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("tests",
-                MakeHappyPathAssertion(),
-                MakeRejectionAssertion("NotAVariant"))]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+            }
+
+            pure Process(input: String): String
+              rejects ProcessError
+              verify "tests" {
+                ("input") == "output"
+                ("bad") rejects ProcessError.NotAVariant
+              }
+            {
+              reject ProcessError.NotAVariant;
+              return "ok";
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.ClosedRejectionSetViolation);
     }
@@ -275,18 +218,25 @@ public class ContractValidatorTests
     [Fact]
     public void Function_DeclaredVariantNeverUsed_ProducesTRULIC3003Error()
     {
-        var error = MakeError("ProcessError", "Invalid", "Expired");
-        var body = BlockWithStatements(
-            MakeRejectStatement("ProcessError", "Invalid"),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("tests",
-                MakeHappyPathAssertion(),
-                MakeRejectionAssertion("Invalid"))]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+              Expired(Reason: String)
+            }
+
+            pure Process(input: String): String
+              rejects ProcessError
+              verify "tests" {
+                ("input") == "output"
+                ("bad") rejects ProcessError.Invalid
+              }
+            {
+              reject ProcessError.Invalid;
+              return "ok";
+            }
+            """);
 
         var deadMember = diagnostics.FirstOrDefault(d => d.Code == DiagnosticCodes.DeadContractMember);
         Assert.NotNull(deadMember);
@@ -304,16 +254,27 @@ public class ContractValidatorTests
     [Fact]
     public void RejectInsideMatchArmBlock_IsCollectedForRejectionObligations()
     {
-        var error = MakeError("ProcessError", "Invalid");
-        var body = BlockWithStatements(
-            MatchWithArm(BlockWithStatements(MakeRejectStatement("ProcessError", "Invalid"))),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+            }
+
+            pure Process(subject: String): String
+              rejects ProcessError
+              verify "happy-only" {
+                ("input") == "output"
+              }
+            {
+              match subject {
+                _ => {
+                  reject ProcessError.Invalid;
+                }
+              };
+              return "ok";
+            }
+            """);
 
         // The variant IS used (inside the match-arm block) — so it must be
         // reported as unverified, and never as a dead contract member.
@@ -324,15 +285,24 @@ public class ContractValidatorTests
     [Fact]
     public void RejectInsideReturnedMatch_IsCollectedForRejectionObligations()
     {
-        var error = MakeError("ProcessError", "Invalid");
-        var body = BlockWithStatements(
-            new ReturnStatement(MatchWithArm(MakeRejectStatement("ProcessError", "Invalid")), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+            }
+
+            pure Process(subject: String): String
+              rejects ProcessError
+              verify "happy-only" {
+                ("input") == "output"
+              }
+            {
+              return match subject {
+                _ => reject ProcessError.Invalid
+              };
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
@@ -341,17 +311,25 @@ public class ContractValidatorTests
     [Fact]
     public void RejectInsideLetBoundMatch_IsCollectedForRejectionObligations()
     {
-        var error = MakeError("ProcessError", "Invalid");
-        var body = BlockWithStatements(
-            new LetStatement("r", null,
-                MatchWithArm(MakeRejectStatement("ProcessError", "Invalid")), Loc),
-            new ReturnStatement(new IdentifierExpr("r", Loc), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error ProcessError {
+              Invalid(Reason: String)
+            }
+
+            pure Process(subject: String): String
+              rejects ProcessError
+              verify "happy-only" {
+                ("input") == "output"
+              }
+            {
+              let r = match subject {
+                _ => reject ProcessError.Invalid
+              };
+              return r;
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
@@ -366,9 +344,12 @@ public class ContractValidatorTests
     {
         // Before the verify-everywhere rule a non-rejecting function had no
         // verification obligation and this produced no diagnostic at all.
-        var func = MakeFunction("Simple", null, EmptyBlock());
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(func);
+            pure Simple(): String {
+            }
+            """);
 
         var diag = Assert.Single(
             diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
@@ -379,10 +360,16 @@ public class ContractValidatorTests
     [Fact]
     public void Function_WithoutRejects_WithHappyPath_NoVerificationError()
     {
-        var func = MakeFunction("Simple", null, EmptyBlock(),
-            [MakeVerifyBlock("happy", MakeHappyPathAssertion())]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(func);
+            pure Simple(input: String): String
+              verify "happy" {
+                ("input") == "output"
+              }
+            {
+            }
+            """);
 
         Assert.DoesNotContain(diagnostics,
             d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
@@ -393,10 +380,15 @@ public class ContractValidatorTests
     [Fact]
     public void EveryUnverifiedFunction_IsReportedIndependently()
     {
-        var alpha = MakeFunction("Alpha", null, EmptyBlock());
-        var beta = MakeFunction("Beta", null, EmptyBlock());
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(alpha, beta);
+            pure Alpha(): String {
+            }
+
+            pure Beta(): String {
+            }
+            """);
 
         var unverified = diagnostics
             .Where(d => d.Code == DiagnosticCodes.MissingHappyPathVerification)
@@ -413,23 +405,52 @@ public class ContractValidatorTests
     [Fact]
     public void OneRowOfADeeplyBranchingBody_IsNoAnalysisDiagnostic()
     {
-        var func = MakeFunction("Branchy", null, DeeplyBranchingBody(),
-            [MakeVerifyBlock("happy", MakeHappyPathAssertion())]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        Assert.Empty(ValidateModule(func));
+            pure Branchy(a: Integer, b: Integer, c: Integer, d: Integer): String
+              verify "happy" {
+                (1, 1, 1, 1) == "c"
+              }
+            {
+              if (a > 0) {
+                if (b > 0) {
+                  if (c > 0) {
+                    return "c";
+                  } else {
+                    return "d";
+                  }
+                } else {
+                  return "e";
+                }
+              } else {
+                if (d > 0) {
+                  return "f";
+                } else {
+                  return "g";
+                }
+              }
+            }
+            """);
+
+        Assert.Empty(diagnostics);
     }
 
     /// <summary>
     /// A private function owes no row of its own (#1278): the rows that run
-    /// it are judged after the run. The declaration is the only source of
-    /// visibility, so this builds one the parser cannot yet (#1247).
+    /// it are judged after the run.
     /// </summary>
     [Fact]
     public void PrivateFunction_WithoutRows_OwesNoRowOfItsOwn()
     {
-        var func = MakeFunction("Helper", null, EmptyBlock()) with { Visibility = Visibility.Private };
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        Assert.Empty(ValidateModule(func));
+            private pure Helper(): String {
+            }
+            """);
+
+        Assert.Empty(diagnostics);
     }
 
     // =========================================================================
@@ -439,41 +460,42 @@ public class ContractValidatorTests
     [Fact]
     public void FulfillsOnFunction_WithoutVerify_Produces_TRULIC2025()
     {
-        var body = BlockWithStatements(
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = new FunctionDecl(
-            FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
-            null, [], [], [], body, null,
-            ["SPEC-101"], Loc);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(func);
+            pure Process(): String
+              fulfills("SPEC-101")
+            {
+              return "ok";
+            }
+            """);
+
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
     }
 
     [Fact]
     public void FulfillsOnFunction_WithVerify_Passes()
     {
-        var body = BlockWithStatements(
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = new FunctionDecl(
-            FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
-            null, [], [],
-            [MakeVerifyBlock("happy", MakeHappyPathAssertion())],
-            body, null, ["SPEC-101"], Loc);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(func);
+            pure Process(): String
+              fulfills("SPEC-101")
+              verify "happy" {
+                () == "ok"
+              }
+            {
+              return "ok";
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
     }
 
-    private static List<string> ParsedDiagnostics(string source)
-    {
-        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        return new ContractValidator(symbols).Validate(module)
+    private static List<string> ParsedDiagnostics(string source) =>
+        ValidateSource(source)
             .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Code}")
             .ToList();
-    }
 
     [Fact]
     public void FulfillsOnFunction_VerifiedOnlyByAClaim_IsNotTRULIC2025()
@@ -517,16 +539,18 @@ public class ContractValidatorTests
     [Fact]
     public void FulfillsOnVerifyBlock_Passes()
     {
-        var body = BlockWithStatements(
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var verify = new VerifyBlock("happy",
-            [MakeHappyPathAssertion()],
-            ["SPEC-101", "GH-42"], Loc);
-        var func = new FunctionDecl(
-            FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
-            null, [], [], [verify], body, null, [], Loc);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(func);
+            pure Process(): String
+              verify "happy" fulfills("SPEC-101", "GH-42") {
+                () == "ok"
+              }
+            {
+              return "ok";
+            }
+            """);
+
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
     }
 
@@ -535,15 +559,6 @@ public class ContractValidatorTests
     // produces V through the emitted guard, so V is not a dead contract
     // member (TRULIC3003) but still owes a rejection verify row (TRULIC3002).
     // =========================================================================
-
-    private IReadOnlyList<Diagnostic> ValidateSource(string source)
-    {
-        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        var validator = new ContractValidator(symbols);
-        return validator.Validate(module);
-    }
 
     [Fact]
     public void CheckClauseVariant_IsUsed_NotDead_ButStillRequiresRejectionVerification()
@@ -638,25 +653,27 @@ public class ContractValidatorTests
     // obligation (TRULIC3002).
     // =========================================================================
 
-    /// <summary>A <c>reject Error.Variant { ... }</c> in construct form.</summary>
-    private static RejectStatement ConstructFormReject(string errorType, string variant) =>
-        new(new ConstructExpr(new TypeRef($"{errorType}.{variant}", [], Loc), [], Loc), Loc);
-
     [Fact]
     public void ConstructFormReject_DeclaredVariant_NoFalseDiagnostics()
     {
-        var error = MakeError("GuardError", "TooSmall");
-        var body = BlockWithStatements(
-            ConstructFormReject("GuardError", "TooSmall"),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Guarded",
-            TypeRef.Simple("GuardError"),
-            body,
-            [MakeVerifyBlock("both",
-                MakeHappyPathAssertion(),
-                MakeRejectionAssertion("TooSmall"))]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error GuardError {
+              TooSmall(Reason: String)
+            }
+
+            pure Guarded(input: String): String
+              rejects GuardError
+              verify "both" {
+                ("input") == "output"
+                ("bad") rejects GuardError.TooSmall
+              }
+            {
+              reject GuardError.TooSmall { Reason: "too small" };
+              return "ok";
+            }
+            """);
 
         // The variant IS declared and verified — no dead member, no closed-set
         // violation, no missing rejection verify.
@@ -668,18 +685,24 @@ public class ContractValidatorTests
     [Fact]
     public void ConstructFormReject_UndeclaredVariant_ProducesTRULIC3004_WithBareName()
     {
-        var error = MakeError("GuardError", "TooSmall");
-        var body = BlockWithStatements(
-            ConstructFormReject("GuardError", "Nonexistent"),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Guarded",
-            TypeRef.Simple("GuardError"),
-            body,
-            [MakeVerifyBlock("both",
-                MakeHappyPathAssertion(),
-                MakeRejectionAssertion("Nonexistent"))]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error GuardError {
+              TooSmall(Reason: String)
+            }
+
+            pure Guarded(input: String): String
+              rejects GuardError
+              verify "both" {
+                ("input") == "output"
+                ("bad") rejects GuardError.Nonexistent
+              }
+            {
+              reject GuardError.Nonexistent { Reason: "missing" };
+              return "ok";
+            }
+            """);
 
         var closedSet = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ClosedRejectionSetViolation);
         Assert.Equal(DiagnosticSeverity.Error, closedSet.Severity);
@@ -691,16 +714,23 @@ public class ContractValidatorTests
     [Fact]
     public void ConstructFormReject_Unverified_ProducesTRULIC3002_WithBareName_AndNoDeadMember()
     {
-        var error = MakeError("GuardError", "TooSmall");
-        var body = BlockWithStatements(
-            ConstructFormReject("GuardError", "TooSmall"),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Guarded",
-            TypeRef.Simple("GuardError"),
-            body,
-            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error GuardError {
+              TooSmall(Reason: String)
+            }
+
+            pure Guarded(input: String): String
+              rejects GuardError
+              verify "happy-only" {
+                ("input") == "output"
+              }
+            {
+              reject GuardError.TooSmall { Reason: "too small" };
+              return "ok";
+            }
+            """);
 
         var missing = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
         Assert.Contains("'TooSmall'", missing.Message);
@@ -713,22 +743,23 @@ public class ContractValidatorTests
     [Fact]
     public void ConstructFormCheckClause_DeclaredVariant_NotDead_ButRequiresRejectionVerify()
     {
-        var error = MakeError("GuardError", "TooSmall");
-        var check = new CheckClause(
-            Label: null,
-            new BinaryExpr(new IdentifierExpr("n", Loc), ">=",
-                new LiteralExpr(LiteralKind.Integer, "10", Loc), Loc),
-            new ConstructExpr(new TypeRef("GuardError.TooSmall", [], Loc), [], Loc),
-            null, Loc);
-        var body = BlockWithStatements(
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = new FunctionDecl(
-            FunctionKind.Pure, "Guarded", [], TypeRef.Simple("String"),
-            TypeRef.Simple("GuardError"), [], [check],
-            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())],
-            body, null, [], Loc);
+        var diagnostics = ValidateSource("""
+            module Test.Module
 
-        var diagnostics = ValidateModule(error, func);
+            error GuardError {
+              TooSmall(Reason: String)
+            }
+
+            pure Guarded(n: Integer): String
+              rejects GuardError
+              check n >= 10 rejects GuardError.TooSmall { Reason: "too small" }
+              verify "happy-only" {
+                (10) == "ok"
+              }
+            {
+              return "ok";
+            }
+            """);
 
         // A construct-form check clause produces the variant just like the
         // call form: not dead, but still owes a rejection verify row named by
