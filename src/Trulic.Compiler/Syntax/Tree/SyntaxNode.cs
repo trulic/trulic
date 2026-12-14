@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Syntax.Tree;
 
@@ -62,6 +63,8 @@ public abstract class SyntaxElement
 public sealed class SyntaxNode : SyntaxElement
 {
     private SyntaxElement[]? _children;
+    private SyntaxView? _view;
+    private bool _viewComputed;
 
     internal SyntaxNode(SyntaxTree tree, GreenNode green, SyntaxNode? parent, int position)
         : base(tree, parent, position)
@@ -75,21 +78,11 @@ public sealed class SyntaxNode : SyntaxElement
 
     public SyntaxKind Kind => Green.Kind;
 
-    public override SourceSpan Span
-    {
-        get
-        {
-            var first = FirstToken();
-            var last = LastToken();
-            if (first is null || last is null)
-                return new SourceSpan(Position, 0);
-            return new SourceSpan(first.Span.Start, last.Span.End - first.Span.Start);
-        }
-    }
+    public override SourceSpan Span => Green.HasToken
+        ? new SourceSpan(Position + Green.LeadingWidth, Green.FullWidth - Green.LeadingWidth - Green.TrailingWidth)
+        : new SourceSpan(Position, 0);
 
-    /// <summary>The node's tokens and nodes, in source order. Every reader, on any thread, gets the same
-    /// instances, so a red node can key a lookup.</summary>
-    public IReadOnlyList<SyntaxElement> Children
+    internal SyntaxElement[] ChildrenArray
     {
         get
         {
@@ -100,55 +93,119 @@ public sealed class SyntaxNode : SyntaxElement
         }
     }
 
-    public IEnumerable<SyntaxNode> ChildNodes() => Children.OfType<SyntaxNode>();
+    /// <summary>The node's tokens and nodes, in source order. Every reader, on any thread, gets the same
+    /// instances, so a red node can key a lookup.</summary>
+    public IReadOnlyList<SyntaxElement> Children => ChildrenArray;
 
-    public IEnumerable<SyntaxToken> ChildTokens() => Children.OfType<SyntaxToken>();
+    internal SyntaxView? GetOrCreateView()
+    {
+        if (Volatile.Read(ref _viewComputed))
+            return _view;
+        var created = SyntaxViews.Create(this);
+        var existing = Interlocked.CompareExchange(ref _view, created, null);
+        Volatile.Write(ref _viewComputed, true);
+        return existing ?? created;
+    }
 
-    public IEnumerable<SyntaxNode> ChildNodes(SyntaxKind kind) => ChildNodes().Where(n => n.Kind == kind);
+    public IEnumerable<SyntaxNode> ChildNodes()
+    {
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
+            if (children[i] is SyntaxNode node)
+                yield return node;
+    }
 
-    public IEnumerable<SyntaxToken> ChildTokens(TokenKind kind) => ChildTokens().Where(t => t.Kind == kind);
+    public IEnumerable<SyntaxToken> ChildTokens()
+    {
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
+            if (children[i] is SyntaxToken token)
+                yield return token;
+    }
+
+    public IEnumerable<SyntaxNode> ChildNodes(SyntaxKind kind)
+    {
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
+            if (children[i] is SyntaxNode node && node.Kind == kind)
+                yield return node;
+    }
+
+    public IEnumerable<SyntaxToken> ChildTokens(TokenKind kind)
+    {
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
+            if (children[i] is SyntaxToken token && token.Kind == kind)
+                yield return token;
+    }
 
     /// <summary>The first child node of <paramref name="kind"/>, or null.</summary>
-    public SyntaxNode? ChildNode(SyntaxKind kind) => ChildNodes(kind).FirstOrDefault();
+    public SyntaxNode? ChildNode(SyntaxKind kind)
+    {
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
+            if (children[i] is SyntaxNode node && node.Kind == kind)
+                return node;
+        return null;
+    }
 
     /// <summary>The first child token of <paramref name="kind"/>, or null.</summary>
-    public SyntaxToken? ChildToken(TokenKind kind) => ChildTokens(kind).FirstOrDefault();
+    public SyntaxToken? ChildToken(TokenKind kind)
+    {
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
+            if (children[i] is SyntaxToken token && token.Kind == kind)
+                return token;
+        return null;
+    }
 
     /// <summary>Every node below this one, parents before children.</summary>
     public IEnumerable<SyntaxNode> DescendantNodes()
     {
-        foreach (var child in ChildNodes())
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
         {
+            if (children[i] is not SyntaxNode child)
+                continue;
             yield return child;
             foreach (var descendant in child.DescendantNodes())
                 yield return descendant;
         }
     }
 
-    public IEnumerable<SyntaxNode> DescendantNodesAndSelf() => new[] { this }.Concat(DescendantNodes());
+    public IEnumerable<SyntaxNode> DescendantNodesAndSelf()
+    {
+        yield return this;
+        foreach (var descendant in DescendantNodes())
+            yield return descendant;
+    }
 
     /// <summary>Every token below this node, in source order.</summary>
     public IEnumerable<SyntaxToken> DescendantTokens()
     {
-        foreach (var child in Children)
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
         {
-            if (child is SyntaxToken token)
+            if (children[i] is SyntaxToken token)
             {
                 yield return token;
                 continue;
             }
-            foreach (var descendant in ((SyntaxNode)child).DescendantTokens())
+            foreach (var descendant in ((SyntaxNode)children[i]).DescendantTokens())
                 yield return descendant;
         }
     }
 
     public SyntaxToken? FirstToken()
     {
-        foreach (var child in Children)
+        if (!Green.HasToken)
+            return null;
+        var children = ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
         {
-            if (child is SyntaxToken token)
+            if (children[i] is SyntaxToken token)
                 return token;
-            if (((SyntaxNode)child).FirstToken() is { } first)
+            if (((SyntaxNode)children[i]).FirstToken() is { } first)
                 return first;
         }
         return null;
@@ -156,11 +213,14 @@ public sealed class SyntaxNode : SyntaxElement
 
     public SyntaxToken? LastToken()
     {
-        for (var i = Children.Count - 1; i >= 0; i--)
+        if (!Green.HasToken)
+            return null;
+        var children = ChildrenArray;
+        for (var i = children.Length - 1; i >= 0; i--)
         {
-            if (Children[i] is SyntaxToken token)
+            if (children[i] is SyntaxToken token)
                 return token;
-            if (((SyntaxNode)Children[i]).LastToken() is { } last)
+            if (((SyntaxNode)children[i]).LastToken() is { } last)
                 return last;
         }
         return null;

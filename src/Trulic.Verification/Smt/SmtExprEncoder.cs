@@ -664,6 +664,8 @@ internal sealed class SmtExprEncoder
                 return bareValue;
             throw new EncoderUnknownException($"identifier `{name}` is not bound");
         }
+        if (SelfFieldPath(node, env) is { } selfField)
+            return EncodeSelfFieldPath(node, selfField, env);
         if (node.WrittenPath is { } path)
             return EncodeQualifiedProjection(node, path, env);
         if (node.WrittenMemberAccess is var (receiver, member))
@@ -751,9 +753,72 @@ internal sealed class SmtExprEncoder
         if (encoded is not BoolExpr bexpr)
         {
             throw new EncoderUnknownException(
-                $"expression `{HirBinder.Unwrap(node).FormName}` did not encode as Boolean");
+                $"expression `{FormName(HirBinder.Unwrap(node), env)}` did not encode as Boolean");
         }
         return bexpr;
+    }
+
+    /// <summary>
+    /// Whether this encoder reads <c>self.Field</c> as the field <c>Field</c> where the environment binds no
+    /// <c>self</c>: the guards of a transition chain and of a decision table read a host's fields by name, and a read
+    /// through <c>self</c> there is the same read (<see cref="SelfFieldReads"/>).
+    /// </summary>
+    internal bool ReadsSelfFieldsAsFields { get; private set; }
+
+    /// <summary>Reads <c>self.Field</c> as the field <c>Field</c> until the returned scope is disposed.</summary>
+    internal IDisposable ReadingSelfFieldsAsFields()
+    {
+        var before = ReadsSelfFieldsAsFields;
+        ReadsSelfFieldsAsFields = true;
+        return new SelfFieldReading(this, before);
+    }
+
+    private sealed class SelfFieldReading(SmtExprEncoder encoder, bool before) : IDisposable
+    {
+        public void Dispose() => encoder.ReadsSelfFieldsAsFields = before;
+    }
+
+    /// <summary>The field path <paramref name="node"/> reads through <c>self</c>, the field first, when this encoder
+    /// reads such a read as the field's; null otherwise.</summary>
+    private IReadOnlyList<string>? SelfFieldPath(BoundExpr node, IReadOnlyDictionary<string, Expr> env)
+    {
+        if (!ReadsSelfFieldsAsFields || env.ContainsKey("self"))
+            return null;
+        if (node.WrittenPath is ["self", _, ..] parts)
+            return [.. parts.Skip(1)];
+        return node.WrittenMemberAccess is var (receiver, member) && HirBinder.Unwrap(receiver).WrittenName == "self"
+            ? [member]
+            : null;
+    }
+
+    /// <summary>The name of the form <paramref name="node"/> takes: a read through <c>self</c> that this encoder
+    /// reads as a field's is a name, or a path when it reads a member off the field.</summary>
+    private string FormName(BoundExpr node, IReadOnlyDictionary<string, Expr> env) => SelfFieldPath(node, env) switch
+    {
+        [_] => "IdentifierExpr",
+        { } => "QualifiedIdentifierExpr",
+        null => node.FormName,
+    };
+
+    /// <summary>The value the read through <c>self</c> <paramref name="node"/> takes, which reads the field path
+    /// <paramref name="path"/>: the field by its name, then a member per part.</summary>
+    private Expr EncodeSelfFieldPath(BoundExpr node, IReadOnlyList<string> path, IReadOnlyDictionary<string, Expr> env)
+    {
+        if (!env.TryGetValue(path[0], out var current))
+        {
+            if (path.Count >= 2 && TryEncodeVariantValue(path[^2], path[^1]) is { } variantValue)
+                return variantValue;
+            throw new EncoderUnknownException(path.Count == 1
+                ? $"identifier `{path[0]}` is not bound"
+                : $"qualified name `{string.Join(".", path)}` is not a bound value projection");
+        }
+        for (var i = 1; i < path.Count; i++)
+        {
+            if (ReadsAliasValue(node, i + 1))
+                continue;
+            current = EncodeProjection(current, path[i]);
+        }
+        return current;
     }
 
     private Expr EncodeLiteral(BoundLiteral lit, string? expectedBaseType) => lit.Kind switch

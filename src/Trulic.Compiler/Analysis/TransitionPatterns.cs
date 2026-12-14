@@ -300,8 +300,9 @@ internal static class TransitionPatterns
         var entries = transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts));
         foreach (var entry in entries)
         {
+            // A retired head `Case(x)` reads as `Case x`, which applies no payload.
             if (entry.HeadPattern is { } head && head is not IdentifierExpr)
-                yield return head;
+                yield return head is CallExpr call && RetiredFactBindings.WholeBinderOf(call) is not null ? call.Target : head;
             foreach (var arrow in entry.Arrows)
                 if (!arrow.Inherited && arrow.SourcePatterns is { } sources)
                     foreach (var source in sources)

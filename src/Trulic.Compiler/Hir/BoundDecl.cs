@@ -464,6 +464,10 @@ internal sealed record BoundTransitions(
 {
     public TransitionsBlock Written => (TransitionsBlock)Syntax;
 
+    /// <summary>The folded block the binder typed this block from: <see cref="Written"/> for a non-decorating block,
+    /// or the expanded block for a decorating block bound from written syntax.</summary>
+    internal TransitionsBlock Folded { get; init; } = (TransitionsBlock)Syntax;
+
     /// <summary>Whether the module the binder was given has the decorations of this union's block folded in. Generated
     /// C# makes the transitions of such a block <c>internal</c>, so a decorating record owns the public entry. A module
     /// given as written, as the standalone emitter takes it, keeps them <c>public</c>. <see cref="Decorated"/> holds the
@@ -472,7 +476,7 @@ internal sealed record BoundTransitions(
 
     /// <summary>Whether the block lowers to an <c>Initial</c> record its <c>init</c> seeds, for an owner with
     /// <paramref name="typeParams"/>.</summary>
-    public bool GeneratesInitial(IReadOnlyList<string> typeParams) => TransitionOwnership.GeneratesInitial(Written, typeParams);
+    public bool GeneratesInitial(IReadOnlyList<string> typeParams) => TransitionOwnership.GeneratesInitial(Folded, typeParams);
 
     /// <summary>The capabilities the block's rows may supply: its own and, for a decorating block, those of the block
     /// it decorates. <see cref="Capabilities"/> holds only the ones written.</summary>
@@ -488,7 +492,7 @@ internal sealed record BoundTransitions(
     /// <summary>The target the branch table and the call record of <paramref name="entry"/>, a transition of this block,
     /// are keyed by, under the owner <paramref name="host"/> (<c>Module.Owner</c>).</summary>
     public string CommandTarget(string host, BoundTransitionEntry entry) =>
-        TransitionOwners.CommandTarget(host, Written, (TransitionEntry)entry.Syntax);
+        TransitionOwners.CommandTarget(host, Folded, (TransitionEntry)entry.Syntax);
 
     /// <summary>The target the branch table and the call record of <paramref name="group"/>, a <c>handles</c> group of
     /// this block, are keyed by, under the owner <paramref name="host"/>.</summary>
@@ -501,59 +505,70 @@ internal sealed record BoundTransitions(
     {
         var written = (TransitionEntry)entry.Syntax;
         var site = arrow.Syntax is TransitionArrow { Inherited: true }
-            ? TransitionOwners.ProjectedArrow(Written, written, written.Arrows[0])
+            ? TransitionOwners.ProjectedArrow(Folded, written, written.Arrows[0])
             : (TransitionArrow)arrow.Syntax;
         return (site.Location, site.End);
     }
 
     /// <summary>The author's error a transition's check or <c>otherwise</c> rejects with, read in
     /// <paramref name="analysis"/>.</summary>
-    public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.BlockError(Written, analysis);
+    public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.BlockError(Folded, analysis);
 
     /// <summary>For a decorating block, the error of the union transitions it takes over, read in
     /// <paramref name="analysis"/>; null when they reject with none.</summary>
-    public VariantDomain? LentErrorIn(ModuleAnalysis analysis) => TransitionRejections.LentError(Written, analysis);
+    public VariantDomain? LentErrorIn(ModuleAnalysis analysis) => TransitionRejections.LentError(Folded, analysis);
 
     /// <summary>Whether the block's owner, with the type parameters <paramref name="typeParams"/>, gets a command
     /// union.</summary>
-    public bool GeneratesCommands(IReadOnlyList<string> typeParams) => TransitionOwnership.GeneratesCommands(Written, typeParams);
+    public bool GeneratesCommands(IReadOnlyList<string> typeParams) => TransitionOwnership.GeneratesCommands(Folded, typeParams);
 
     /// <summary>The slot the positional argument <paramref name="position"/> of the transition call <paramref name="row"/>
     /// makes fills, under the owner <paramref name="host"/>: the transition the call names, else one of that name.</summary>
     public (string Name, RowSlotKind Kind)? PositionalCallSlot(string host, BoundVerifyRow row, int position) =>
-        HirTyping.PositionalRowSlot(host, WrittenEntryCalledBy(row), Written, position) is { } slot ? (slot.Name, slot.Kind) : null;
+        HirTyping.PositionalRowSlot(host, FoldedEntryCalledBy(row), Folded, position) is { } slot ? (slot.Name, slot.Kind) : null;
+
+    /// <summary>The operation index in <see cref="Folded"/> (and <see cref="CoreIr.CoreStateMachine.Operations"/>)
+    /// that <paramref name="row"/> calls, or -1 when the row calls no transition of this block.</summary>
+    public int IndexCalledBy(BoundVerifyRow row)
+    {
+        if (row.CalledTransition is null || FoldedEntryCalledBy(row) is not { } folded)
+            return -1;
+        for (var i = 0; i < Folded.Entries.Count; i++)
+            if (ReferenceEquals(Folded.Entries[i], folded))
+                return i;
+        return -1;
+    }
 
     /// <summary>The transition of this block the call <paramref name="row"/> makes names: the transition the call names,
     /// else one of that name; null when the row calls none.</summary>
     public BoundTransitionEntry? EntryCalledBy(BoundVerifyRow row) =>
-        row.CalledTransition is not null && WrittenEntryCalledBy(row) is { } written
+        row.CalledTransition is not null && FoldedEntryCalledBy(row) is { } written
             ? Entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, written))
             : null;
 
-    private TransitionEntry? WrittenEntryCalledBy(BoundVerifyRow row) =>
-        Written.EntryCalledBy((CallExpr)row.Written.Inputs[0])
-        ?? Written.Entries.FirstOrDefault(candidate => candidate.Name == row.CalledTransition);
+    private TransitionEntry? FoldedEntryCalledBy(BoundVerifyRow row) =>
+        Folded.EntryCalledBy((CallExpr)row.Written.Inputs[0])
+        ?? Folded.Entries.FirstOrDefault(candidate => candidate.Name == row.CalledTransition);
 
     /// <summary>The <c>handles</c> group whose facts the fact-sequence row <paramref name="row"/> folds, with unions read
     /// from <paramref name="module"/> and <paramref name="modules"/>.</summary>
     public BoundHandlesGroup? FactGroupOf(
         BoundVerifyRow row, ModuleAnalysis analysis, ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
         TransitionFacts.SequenceOf(row.Written) is { } sequence
-        && TransitionFacts.GroupOf(Written, sequence, analysis, TransitionFacts.UnionsIn(module, modules)) is { } group
+        && TransitionFacts.GroupOf(Folded, sequence, analysis, TransitionFacts.UnionsIn(module, modules)) is { } group
             ? Handles.FirstOrDefault(candidate => ReferenceEquals(candidate.Syntax, group))
             : null;
 
     /// <summary>The states of <paramref name="union"/>, the union the block moves, that no transition leaves.</summary>
     public IReadOnlyList<string> FinalStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>
-        TransitionGraph.Of(Written, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).FinalStates;
+        TransitionGraph.Of(Folded, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).FinalStates;
 
-    /// <summary>The block as written holds the transitions it takes over from the union it decorates, as it does in a
-    /// module whose decorations were folded in before it was bound.</summary>
-    public bool HoldsLent => TransitionDecoration.Decorates(Written);
+    /// <summary>The block holds the transitions it takes over from the union it decorates.</summary>
+    public bool HoldsLent => Decorating;
 
     /// <summary>The states of <paramref name="union"/>, the union the block moves, that the block starts in.</summary>
     public IReadOnlyList<string> StartStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>
-        TransitionGraph.Of(Written, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).StartStates;
+        TransitionGraph.Of(Folded, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).StartStates;
 
     /// <summary>Where the block's <c>init</c> is written, else where the block is.</summary>
     public SourceLocation InitSite => Written.InitLocation ?? Written.Location;
@@ -561,11 +576,11 @@ internal sealed record BoundTransitions(
     /// <summary>Where a link of <paramref name="arrow"/>, an arrow of <paramref name="entry"/>, is reported: the arrow
     /// as written, or for an arrow a decorating block took over, the entry that adds its clauses, else the block.</summary>
     public SourceLocation SiteOf(BoundTransitionEntry entry, BoundTransitionArrow arrow) =>
-        TransitionDecoration.SiteOf(Written, (TransitionEntry)entry.Syntax, (TransitionArrow)arrow.Syntax);
+        TransitionDecoration.SiteOf(Folded, (TransitionEntry)entry.Syntax, (TransitionArrow)arrow.Syntax);
 
     /// <summary>The name <paramref name="entry"/> is told apart by among the block's transitions of its name: the
     /// name, with its position in the block when another transition shares it.</summary>
-    public string OverloadName(BoundTransitionEntry entry) => TransitionChains.OverloadName(Written, (TransitionEntry)entry.Syntax);
+    public string OverloadName(BoundTransitionEntry entry) => TransitionChains.OverloadName(Folded, (TransitionEntry)entry.Syntax);
 
     /// <summary>The owner an arrow of <paramref name="entry"/> is keyed by under the owner <paramref name="host"/>: for
     /// a transition the block takes over from <paramref name="governed"/>, the union's own transition under the union's
@@ -574,38 +589,48 @@ internal sealed record BoundTransitions(
         governed is { Union.Written.Transitions: { } own } union
         && TransitionDecoration.LentEntry((TransitionEntry)entry.Syntax, union.Union.Written) is { } lent
             ? TransitionChains.ChainOwner(union.Target, own, lent)
-            : TransitionChains.ChainOwner(host, Written, (TransitionEntry)entry.Syntax);
+            : TransitionChains.ChainOwner(host, Folded, (TransitionEntry)entry.Syntax);
 
     /// <summary>The block as a page shows it: for a decorating block over <paramref name="stateUnion"/>, each
     /// transition of the union it takes over, with the union's arrows and the checks, updates and links the block adds
     /// to them, and with <paramref name="creation"/> the union's creations too; this block for any other.</summary>
     public BoundTransitions Displayed(BoundUnionDecl? stateUnion, bool creation = false)
     {
-        var shown = TransitionDecoration.Displayed(Written, stateUnion?.Written, creation);
-        if (ReferenceEquals(shown, Written) || stateUnion?.Transitions is not { } own)
+        var shown = TransitionDecoration.Displayed(Folded, stateUnion?.Written, creation);
+        if (ReferenceEquals(shown, Folded) || stateUnion?.Transitions is not { } own)
             return this;
-        var mine = Entries.Where(entry => ((TransitionEntry)entry.Syntax).LentFrom is not null)
-            .ToDictionary(entry => ((TransitionEntry)entry.Syntax).LentFrom!.Value);
+        var mineByAt = new Dictionary<int, BoundLentTransition>(Lent.Length);
+        foreach (var lent in Lent)
+            if (lent.LentFrom >= 0)
+                mineByAt[lent.LentFrom] = lent;
         BoundTransitionEntry Shown(TransitionEntry written)
         {
             if (own.Entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, written)) is { } declared)
                 return declared;
             var at = written.LentFrom!.Value;
-            var entry = mine[at];
+            var lent = mineByAt[at];
             var union = own.Entries[at];
+            var addedChecks = lent.Clauses?.Checks ?? [];
+            var addedUpdates = lent.Clauses?.Updates ?? [];
+            var addedFulfills = lent.Clauses?.Fulfills ?? [];
             var arrows = written.Arrows.Select((arrow, index) =>
-                index < entry.Arrows.Length && union.Arrows[index] is var from && entry.Arrows[index] is var added
+                index < union.Arrows.Length && union.Arrows[index] is var from
                     ? new BoundTransitionArrow(
-                        arrow, from.Sources, from.SourcePatterns, from.Target, from.Guard, [.. from.Checks, .. added.Checks],
-                        added.Updates, [.. from.Fulfills, .. added.Fulfills], from.Rationale, from.FromInit, from.FromAny)
+                        arrow, from.Sources, from.SourcePatterns, from.Target, from.Guard,
+                        [.. from.Checks, .. addedChecks],
+                        addedUpdates,
+                        [.. from.Fulfills, .. addedFulfills],
+                        from.Rationale, from.FromInit, from.FromAny)
                     {
                         Inherited = from.Inherited,
                         ClauseCopy = from.ClauseCopy,
                     }
                     : union.Arrows[index]);
-            return entry with { Syntax = written, Arrows = [.. arrows], OtherwiseRejects = union.OtherwiseRejects };
+            return new BoundTransitionEntry(
+                written, lent.Name, lent.BoundParameters, [.. arrows], null,
+                lent.Doc, lent.Rationale, union.OtherwiseRejects, null, null);
         }
-        return this with { Syntax = shown, Entries = [.. shown.Entries.Select(Shown)] };
+        return this with { Syntax = shown, Folded = shown, Entries = [.. shown.Entries.Select(Shown)] };
     }
 
     /// <summary>Where the <c>otherwise</c> of <paramref name="entry"/> is written, or null when it has none.</summary>
@@ -625,7 +650,22 @@ internal sealed record BoundLentTransition(
     int LentParameters,
     ImmutableArray<BoundLentParameter> Parameters,
     BoundTransitionArrow? Clauses,
-    bool Moves);
+    bool Moves)
+{
+    public int LentFrom { get; init; } = -1;
+
+    public string OverloadName { get; init; } = Name;
+
+    public SourceLocation ArrowSiteLocation { get; init; } = Location;
+
+    public SourceLocation? ArrowSiteEnd { get; init; } = End;
+
+    public string? Doc { get; init; }
+
+    public string? Rationale { get; init; }
+
+    public ImmutableArray<BoundParameter> BoundParameters { get; init; } = [];
+}
 
 /// <summary>A parameter of a <see cref="BoundLentTransition"/>: its name and type, and for one the decorating block
 /// writes, its bound node.</summary>

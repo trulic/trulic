@@ -35,9 +35,8 @@ internal static class GuardedPaths
         var found = new Dictionary<SourceLocation, (int, List<int>)>();
         var roots = ExpressionRootEnumerator.Enumerate(module, modules).ToList();
         if (!roots.Any(root => ComparesWithAnOption(root.Node))) return found;
-        var visitor = new Collector(found);
-        foreach (var (root, facts) in OptionPresence.Roots(module, modules))
-            GuardFlow.Walk(root.Node, facts, visitor);
+        foreach (var (root, facts, byName) in OptionPresence.Roots(module, modules))
+            GuardFlow.Walk(root.Node, facts, new Collector(found, byName));
         return found;
     }
 
@@ -47,7 +46,8 @@ internal static class GuardedPaths
             || comparison.Right is NoneExpr or SomeExpr or LiteralExpr { Kind: LiteralKind.None })
         || AstWalk.Children(node).Any(ComparesWithAnOption);
 
-    private sealed class Collector(Dictionary<SourceLocation, (int, List<int>)> found) : GuardFlow.Visitor
+    private sealed class Collector(
+        Dictionary<SourceLocation, (int, List<int>)> found, ISet<AstNode>? byName) : GuardFlow.Visitor
     {
         public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
         {
@@ -59,13 +59,13 @@ internal static class GuardedPaths
                 var prefix = index == 1
                     ? (AstNode)new IdentifierExpr(path.Parts[0], path.Location)
                     : path.Prefix(index);
-                if (OptionPresence.Proves(prefix, facts)) segments.Add(index);
+                if (OptionPresence.Proves(prefix, facts, byName)) segments.Add(index);
             }
             if (segments.Count > 0) found[path.Location] = (path.Parts.Count, segments);
         }
 
         public override IEnumerable<AstNode> Bound(LetStatement let, IReadOnlyList<AstNode> facts) =>
-            OptionPresence.HoldsValue(let, facts);
+            OptionPresence.HoldsValue(let, facts, byName);
     }
 
     internal static Dictionary<SourceLocation, Expansion> Typed(

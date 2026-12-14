@@ -300,7 +300,39 @@ public static class TransitionDecoration
             }
     }
 
-    public static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules) => Expand(modules, shareWrittenClauses: false);
+    /// <summary>Folds each decorating block of <paramref name="modules"/> into the block it decorates. For the modules
+    /// an analysis was passed, this is the fold the analysis typed (<see cref="Remember"/>), so a reader that folds
+    /// them reads the nodes the analysis' facts are keyed on.</summary>
+    public static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules) =>
+        Analysed(modules) ?? Expand(modules, shareWrittenClauses: false);
+
+    // The fold an analysis typed, keyed on the first module it was passed.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, AnalysedFold> Folds = new();
+
+    private sealed record AnalysedFold(ModuleDecl[] Written, IReadOnlyList<ModuleDecl> Expanded);
+
+    /// <summary>Records <paramref name="expanded"/> as the fold of <paramref name="written"/> that an analysis typed.</summary>
+    internal static void Remember(IReadOnlyList<ModuleDecl> written, IReadOnlyList<ModuleDecl> expanded)
+    {
+        if (written.Count == 0 || ReferenceEquals(written, expanded) || written.Count != expanded.Count)
+            return;
+        var fold = new AnalysedFold([.. written], expanded);
+        lock (Folds)
+        {
+            Folds.Remove(written[0]);
+            Folds.Add(written[0], fold);
+        }
+    }
+
+    private static IReadOnlyList<ModuleDecl>? Analysed(IReadOnlyList<ModuleDecl> modules)
+    {
+        if (modules.Count == 0 || !Folds.TryGetValue(modules[0], out var fold) || fold.Written.Length != modules.Count)
+            return null;
+        for (var i = 0; i < modules.Count; i++)
+            if (!ReferenceEquals(fold.Written[i], modules[i]))
+                return null;
+        return fold.Expanded;
+    }
 
     /// <summary>How each decorating block of <paramref name="modules"/> folds into the block it decorates.</summary>
     public static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules) => Fold(modules, new UnionAnalyses(modules));
@@ -319,11 +351,25 @@ public static class TransitionDecoration
             })]))]);
     }
 
+    private static bool AnyUnionWithTransitions(IReadOnlyList<ModuleDecl> modules)
+    {
+        for (var i = 0; i < modules.Count; i++)
+        {
+            var decls = modules[i].Declarations;
+            for (var j = 0; j < decls.Count; j++)
+                if (decls[j] is UnionDecl { Transitions: not null })
+                    return true;
+        }
+        return false;
+    }
+
     /// <summary>Folds each decorating block into the block it decorates. With <paramref name="shareWrittenClauses"/>,
     /// the first arrow an entry's clauses decorate holds the written clause nodes themselves rather than copies, so a
     /// typing pass over the result types the clauses as written.</summary>
     internal static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules, bool shareWrittenClauses)
     {
+        if (!AnyUnionWithTransitions(modules))
+            return modules;
         var analyses = new UnionAnalyses(modules);
         var replacements = new Dictionary<AstNode, AstNode>(ByReference.Instance);
         foreach (var folded in Fold(modules, analyses).Unions)

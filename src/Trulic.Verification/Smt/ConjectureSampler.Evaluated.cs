@@ -15,9 +15,9 @@ public sealed partial class ConjectureSampler
     {
         private readonly SampleRun _run;
         private readonly CoreForallScope _scope;
-        private readonly FunctionDecl _function;
+        private readonly BoundFunctionDecl _function;
 
-        private EvaluatedForall(SampleRun run, CoreForallScope scope, FunctionDecl function)
+        private EvaluatedForall(SampleRun run, CoreForallScope scope, BoundFunctionDecl function)
         {
             _run = run;
             _scope = scope;
@@ -29,7 +29,7 @@ public sealed partial class ConjectureSampler
             var run = new SampleRun(SampleProgram.For(hir, function), $"{hir.Name}.{function.Name}");
             var scope = run.Evaluator.Forall(hir.Name, function.Name, conjecture.Location)
                 ?? throw new InvalidOperationException($"the claim `{conjecture.Name}` has no core IR to run");
-            return new EvaluatedForall(run, scope, function);
+            return new EvaluatedForall(run, scope, hir.BindFunction(function));
         }
 
         private CoreProgramModule Module => _scope.Function.Module;

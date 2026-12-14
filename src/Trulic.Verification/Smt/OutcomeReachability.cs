@@ -45,7 +45,7 @@ internal static class OutcomeReachability
         Func<OutcomeKey, bool>? skipCandidate = null)
     {
         ArgumentNullException.ThrowIfNull(fn);
-        if (fn.Body is null || DecisionSites.Of(fn).Ordered.Count == 0) return [];
+        if (fn.Body is null || BoundDecisionSites.Of(hir.BindFunction(fn)).Ordered.Count == 0) return [];
         if (ProofRefusalPredicate.Check(null, [], fn, hir, externTaint) is not null) return [];
         using var encoder = new SmtEncoder(fn, hir.Syntax, hir);
         if (encoder.EncodeOutcomes(null, boundaryParser: true) is not { } encoding) return [];

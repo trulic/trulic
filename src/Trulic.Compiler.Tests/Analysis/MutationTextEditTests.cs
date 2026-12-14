@@ -98,8 +98,14 @@ public class MutationTextEditTests
             v => v.TargetFqn == "Probe.Decorated.Order" && v.Original == "==");
         Assert.Contains("check amount != Total", variant.Edit!.Text, StringComparison.Ordinal);
 
+        // The edit is grafted into the clause where it is written, and the analysis of the variant folds the edited
+        // clause into each arrow.
         var order = Assert.IsType<ShapeDecl>(variant.Module.Declarations.Single(d => d is ShapeDecl));
-        var conditions = order.Transitions!.Entries.Single(e => e.Name == "Pay").Arrows
+        var written = Assert.Single(order.Transitions!.Entries.Single(e => e.Name == "Pay").Clauses!.Checks);
+        Assert.Equal("!=", Assert.IsType<BinaryExpr>(written.Condition).Operator);
+        var folded = Assert.Single(SemanticAnalyzer.Analyze([variant.Module]).Expanded!)
+            .Declarations.OfType<ShapeDecl>().Single();
+        var conditions = folded.Transitions!.Entries.Single(e => e.Name == "Pay").Arrows
             .SelectMany(arrow => arrow.Checks).Select(check => Assert.IsType<BinaryExpr>(check.Condition)).ToList();
         Assert.Equal(["!=", "!="], conditions.Select(condition => condition.Operator));
         Assert.False(ReferenceEquals(conditions[0], conditions[1]));

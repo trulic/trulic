@@ -197,8 +197,16 @@ internal sealed partial class HirReader
         ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
         WithoutCallTargets(Collect(root, analysis, select));
 
+    /// <summary>Whether the site reads a field of the host whole through <c>self</c>, or calls a function by a name
+    /// written after <c>self</c>, where no <c>self</c> is in scope: a read of a field by its name, not an operation on
+    /// a member.</summary>
+    private static bool ReadsASelfFieldByName(BoundSite site) =>
+        (site.Node is CallExpr call ? call.Target : site.Node) is var read
+        && SelfFieldPath(read, site.Scope) is [_];
+
     private static List<BoundSite> WithoutCallTargets(IReadOnlyList<BoundSite> sites)
     {
+        if (sites.Any(ReadsASelfFieldByName)) sites = sites.Where(site => !ReadsASelfFieldByName(site)).ToList();
         var targets = new HashSet<(SourceLocation, SourceLocation?)>(sites
             .Where(site => site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr })
             .Select(site => (((CallExpr)site.Node).Target.Location, ((CallExpr)site.Node).Target.End)));
@@ -252,37 +260,6 @@ internal sealed partial class HirReader
         IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select, ScopeTypes baseTypes,
         ISet<string>? binders = null)
     {
-        if (!baseScope.ContainsKey("self"))
-        {
-            if (FreeIdentifiers.ReferencesName(root, "self"))
-                root = SelfFieldNormalizer.Normalize(root);
-            List<PathGuard>? normalized = null;
-            for (var i = 0; i < initialGuards.Count; i++)
-            {
-                var g = initialGuards[i];
-                var node = FreeIdentifiers.ReferencesName(g.Node, "self")
-                    ? SelfFieldNormalizer.Normalize(g.Node)
-                    : g.Node;
-                var companion = g.CompanionGuard is { } cg && FreeIdentifiers.ReferencesName(cg, "self")
-                    ? SelfFieldNormalizer.Normalize(cg)
-                    : g.CompanionGuard;
-                if (!ReferenceEquals(node, g.Node) || !ReferenceEquals(companion, g.CompanionGuard))
-                {
-                    if (normalized is null)
-                    {
-                        normalized = new List<PathGuard>(initialGuards.Count);
-                        for (var j = 0; j < i; j++) normalized.Add(initialGuards[j]);
-                    }
-                    normalized.Add(g with { Node = node, CompanionGuard = companion });
-                }
-                else
-                {
-                    normalized?.Add(g);
-                }
-            }
-            if (normalized is not null) initialGuards = normalized;
-        }
-
         if (binders is null && !ContainsSelectedNode(root, select))
             return Array.Empty<BoundSite>();
 

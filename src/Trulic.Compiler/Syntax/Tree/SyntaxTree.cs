@@ -73,17 +73,48 @@ public sealed class SyntaxTree
     /// end of the text.</summary>
     public SyntaxToken FindToken(int offset)
     {
-        var tokens = Tokens;
-        int low = 0, high = tokens.Length - 1;
-        while (low < high)
+        var current = Root;
+        while (true)
         {
-            var mid = (low + high + 1) / 2;
-            if (tokens[mid].Position <= offset)
-                low = mid;
+            var children = current.ChildrenArray;
+            if (children.Length == 0)
+                return Tokens[0];
+            int low = 0, high = children.Length - 1;
+            while (low < high)
+            {
+                var mid = (low + high + 1) >> 1;
+                if (children[mid].Position <= offset)
+                    low = mid;
+                else
+                    high = mid - 1;
+            }
+            SyntaxElement? chosen = null;
+            for (var i = low; i >= 0; i--)
+            {
+                if (children[i].GreenElement.HasToken)
+                {
+                    chosen = children[i];
+                    break;
+                }
+            }
+            if (chosen is null)
+            {
+                for (var i = low + 1; i < children.Length; i++)
+                {
+                    if (children[i].GreenElement.HasToken)
+                    {
+                        chosen = children[i];
+                        break;
+                    }
+                }
+            }
+            if (chosen is SyntaxToken token)
+                return token;
+            if (chosen is SyntaxNode next)
+                current = next;
             else
-                high = mid - 1;
+                return Tokens[0];
         }
-        return tokens[low];
     }
 
     /// <summary>The token whose text starts at <paramref name="start"/>, or null. With

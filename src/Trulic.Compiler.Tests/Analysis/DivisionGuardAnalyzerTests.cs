@@ -1010,22 +1010,31 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
-    /// A declared <c>self</c> is a PARAMETER, and the walk seeds it into the
-    /// base scope so <c>SelfFieldNormalizer</c>'s contract holds. That seed
-    /// reaches every site's binder set, so <c>self</c> reads as bound
-    /// everywhere — and the typed half of the answer is what keeps that
-    /// harmless, since the seed carries <c>self</c>'s declared type into the
-    /// same scope. Reading the binder set alone would make <c>self</c> shadow
-    /// itself and demand a guard over a type that cannot carry one.
+    /// A transition reads <c>self.F</c> as its field <c>F</c>, so the divisor is spelled with the field's name all
+    /// through, inside a <c>match</c> arm too.
     /// </summary>
     [Fact]
-    public void ASelfParameterDivisor_IsNotReadAsReboundByItsOwnSeed()
+    public void ATransitionDivisor_ReadingASelfFieldInAMatchArm_IsSpelledByTheFieldsName()
     {
-        Assert.Empty(Analyze("""
+        var diagnostic = Assert.Single(Analyze("""
             module Test.Div
-            pure Ratio(self: LocalDateTime, a: Decimal): Rational
-            { return a / self; }
+            union State {
+              Open
+              Closed(N: Rational)
+            }
+            shape Host {
+              S: State
+              F: Integer
+              transitions on S {
+                Go(amount: Integer): Open => Closed(4 / (match amount { _ => self.F }))
+              }
+            }
             """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
+        Assert.Equal(
+            "divisor `match amount {\n    _ => F\n}` is not guaranteed to be non-zero, so this division can throw at runtime",
+            diagnostic.Message.ReplaceLineEndings("\n"));
     }
 
     /// <summary>

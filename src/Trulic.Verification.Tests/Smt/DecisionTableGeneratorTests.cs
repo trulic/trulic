@@ -1373,47 +1373,6 @@ shape Acct {
     }
 
     // ------------------------------------------------------------------
-    // The `self.<field>` normalization must fire ONLY where `self` names the
-    // transition's state, never for a genuine in-scope `self` binding
-    // (`self` is not a reserved word). Stripping a real `self.Amount` would drop
-    // the `a == self.Amount` equality and the guard that narrows the column → a
-    // dead row reads reachable (silent pass) or the table falsely Refuses.
-    // ------------------------------------------------------------------
-
-    [Fact]
-    public void UserSelfBinding_FieldRefsNotStripped_GuardNarrowsColumn()
-    {
-        var results = RunResults(@"
-module Test.Tables
-
-shape Order {
-  Amount: Integer
-}
-
-pure Route(self: Order): Integer {
-  let a = self.Amount;
-  if (self.Amount >= 100) {
-    return table (a) {
-      (< 100) => 1
-      (>= 100) => 2
-    };
-  }
-  return 0;
-}
-");
-        // `self: Order` is a real parameter, so `self.Amount` must stay intact: the
-        // let-equality `a == self.Amount` and the guard `self.Amount >= 100` (both
-        // over the shared `Amount(self)` projection) narrow `a >= 100`, so the
-        // `(< 100)` row is dead → exactly one reachability Failed, and coverage
-        // stays Verified (the two rows partition Integer). If `self.Amount` were
-        // wrongly stripped, the guard would be lost — the row reads reachable (a
-        // silent pass) or the column un-encodes and the table Refuses.
-        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
-        var reach = Reachability(results);
-        Assert.Equal(1, reach.Count(r => r.State == VerificationState.Failed));
-    }
-
-    // ------------------------------------------------------------------
     // A String let-alias of a projection. The column const is the id
     // hybrid (Int) but `encode(order.Zone)` returns the uninterpreted String
     // sort, so the defining equality sort-mismatches. Dropping it disconnects a

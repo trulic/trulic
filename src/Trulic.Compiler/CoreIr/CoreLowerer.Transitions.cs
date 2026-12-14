@@ -32,12 +32,13 @@ internal sealed partial class CoreLowerer
         var facts = transitions.Handles.Select(group => new CoreFactDispatch(
             CoreOrigin.Of(group), group.Union.Type, group.ChannelType,
             [.. group.Facts.Select(fact => LowerFact(fact, group, transitions, shape))])).ToImmutableArray();
-        if (operations.Length == transitions.Entries.Length && facts.Length == transitions.Handles.Length)
-        {
-            var host = $"{_module.Name}.{owner.Name}";
+        var host = $"{_module.Name}.{owner.Name}";
+        if (decorating)
+            operations = [.. operations.Select((operation, i) => SitedLent(operation, transitions.Lent[i], host))];
+        else if (operations.Length == transitions.Entries.Length)
             operations = [.. operations.Select((operation, i) => Sited(operation, transitions, transitions.Entries[i], host))];
+        if (facts.Length == transitions.Handles.Length)
             facts = [.. facts.Select((dispatch, i) => Sited(dispatch, transitions, transitions.Handles[i], host))];
-        }
 
         CoreInit? init = null;
         var initState = transitions.StartState;
@@ -59,6 +60,13 @@ internal sealed partial class CoreLowerer
                 CoreOrigin.Of(never), never.Sources, never.Target, never.Because, never.Ever, never.FromInit))],
             LowerVerifyBlocks(transitions.Verify, ownerType), LowerForallBlocks(transitions.Forall, ownerType));
     }
+
+    private static CoreOperation SitedLent(CoreOperation operation, BoundLentTransition lent, string host) =>
+        operation with
+        {
+            BranchTarget = $"{host}.{lent.OverloadName}",
+            Arms = [.. operation.Arms.Select(arm => arm with { ArrowSite = new CoreOrigin(lent.ArrowSiteLocation, lent.ArrowSiteEnd) })],
+        };
 
     /// <summary>The operation that <paramref name="entry"/>, the written entry at its index, gives, with the target and
     /// the sites its branch table records.</summary>

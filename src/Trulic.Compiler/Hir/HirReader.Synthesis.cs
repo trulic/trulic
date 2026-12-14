@@ -54,6 +54,10 @@ internal sealed partial class HirReader
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
     {
+        // The typing pass takes `self.Field` as written, and records no type for it; a reader after it reads the
+        // field by its name.
+        if (!TypingOf(analysis) && SelfFieldPath(node, scope) is { } selfField)
+            return ReadSelfField(selfField, node, scope, types, boundTypes, analysis, binders);
         if (TypingOf(analysis))
             return Synthesize(node, scope, types, boundTypes, analysis, binders);
         var typed = analysis.Facts;
@@ -70,6 +74,8 @@ internal sealed partial class HirReader
         ISet<string>? binders = null,
         Func<AstNode, BoundType?>? knownTypes = null)
     {
+        if (!TypingOf(analysis) && SelfFieldPath(node, scope) is { } selfField)
+            return ReadSelfField(selfField, node, scope, types, boundTypes, analysis, binders);
         var lookupKnown = knownTypes ?? KnownTo(analysis);
         if (lookupKnown?.Invoke(node) is { } known)
             return known;
@@ -380,21 +386,80 @@ internal sealed partial class HirReader
             : null;
     }
 
+    /// <summary>The field path <paramref name="node"/> reads through <c>self</c> where <paramref name="scope"/> binds
+    /// no <c>self</c>: there the host's fields are in scope by name, and the read is a read of the field by its name
+    /// (<see cref="SelfFieldReads"/>). Null otherwise.</summary>
+    internal static IReadOnlyList<string>? SelfFieldPath(AstNode node, IReadOnlyDictionary<string, string> scope) =>
+        scope.ContainsKey("self") ? null : SelfFieldReads.PathOf(node);
+
+    /// <summary>The type of <paramref name="node"/>, the read of the field path <paramref name="path"/> by its name:
+    /// the value a presence test narrows the read to, where one does, and otherwise the type the scope gives the
+    /// field, and the members it reads off it.</summary>
+    private BoundType? ReadSelfField(
+        IReadOnlyList<string> path,
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (!TypingOf(analysis) && analysis.Facts.Unwraps(node)
+            && analysis.Facts.TryGetType(node, out var narrowed) && narrowed is not null)
+            return narrowed;
+        var location = node.Location;
+        var field = path[0];
+        if (path.Count == 1)
+        {
+            if (boundTypes is not null && boundTypes.TryGetValue(field, out var bound)) return bound;
+            if (types.TryGetValue(field, out var typed)) return analysis.BindType(typed);
+            return scope.TryGetValue(field, out var declared) && declared.Length > 0
+                && analysis.BindType(TypeRef.Simple(declared, location)) is { } named && !OpenContainer(named)
+                ? named
+                : null;
+        }
+        if (!scope.ContainsKey(field))
+            return binders?.Contains(field) == true ? null : VariantValueBoundType(path, analysis, location);
+        if (BoundValuePath(path, types, boundTypes, analysis) is { } pathType)
+            return analysis.Relocate(pathType, location);
+        return DeclaredSelfField(path, scope, analysis) is { } member
+            && analysis.BindType(TypeRef.Simple(member, location)) is { } memberType && !OpenContainer(memberType)
+            ? memberType
+            : null;
+    }
+
+    /// <summary>The declared type name of the read of the field path <paramref name="path"/> by its name.</summary>
+    private static string? DeclaredSelfField(
+        IReadOnlyList<string> path, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (!scope.TryGetValue(path[0], out var current) || current.Length == 0) return null;
+        for (var i = 1; i < path.Count && current is not null; i++)
+            current = ResolveMember(current, path[i], analysis);
+        return current;
+    }
+
     private static BoundType? BoundValuePath(
         QualifiedIdentifierExpr path,
         IReadOnlyDictionary<string, TypeRef> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis) =>
+        BoundValuePath(path.Parts, types, boundTypes, analysis);
+
+    private static BoundType? BoundValuePath(
+        IReadOnlyList<string> parts,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
-        var head = path.Parts[0];
+        var head = parts[0];
         var current = boundTypes is not null && boundTypes.TryGetValue(head, out var owned)
             ? owned
             : types.TryGetValue(head, out var declared) ? analysis.BindType(declared) : null;
         if (current is null) return null;
-        for (var index = 1; index < path.Parts.Count; index++)
+        for (var index = 1; index < parts.Count; index++)
         {
-            current = analysis.MemberTypeOf(current, path.Parts[index])
-                ?? (path.Parts[index] == "Value" ? ValueOf(current, analysis) : null);
+            current = analysis.MemberTypeOf(current, parts[index])
+                ?? (parts[index] == "Value" ? ValueOf(current, analysis) : null);
             if (current is null) return null;
         }
         return current;
@@ -861,6 +926,8 @@ internal sealed partial class HirReader
     private string? DeclaredName(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
+        if (!TypingOf(analysis) && SelfFieldPath(node, scope) is { } selfField)
+            return DeclaredSelfField(selfField, scope, analysis);
         switch (node)
         {
             case IdentifierExpr id:
@@ -1122,7 +1189,7 @@ internal sealed partial class HirReader
     public string? BaseTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        if (Tabled(node, analysis, out var tabled))
+        if (Tabled(node, scope, analysis, out var tabled))
             return tabled is not null && analysis.ResolveBaseType(tabled)?.Base is { } tabledBase
                 ? NameHere(tabledBase, node, analysis)
                 : null;
@@ -1156,15 +1223,17 @@ internal sealed partial class HirReader
 
     internal string? TypeNameOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
-        Tabled(node, analysis, out var tabled)
+        Tabled(node, scope, analysis, out var tabled)
             ? tabled is null ? DeclaredName(node, scope, analysis) : NameHere(tabled, node, analysis)
             : DeclaredName(node, scope, analysis)
               ?? (BoundTypeOf(node, scope, analysis) is { } bound ? NameHere(bound, node, analysis) : null);
 
-    private bool Tabled(AstNode node, ModuleAnalysis analysis, out BoundType? type)
+    // A read of a field through `self` is read by the field's name, not from what typing recorded for it.
+    private bool Tabled(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, out BoundType? type)
     {
         type = null;
-        return !TypingOf(analysis) && analysis.Facts.TryGetType(node, out type);
+        return !TypingOf(analysis) && SelfFieldPath(node, scope) is null && analysis.Facts.TryGetType(node, out type);
     }
 
     internal BoundType? BoundTypeOf(

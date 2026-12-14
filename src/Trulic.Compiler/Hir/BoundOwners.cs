@@ -55,6 +55,15 @@ internal sealed record BoundCheckOwner(
         _ => null,
     };
 
+    /// <summary>The typed form of <paramref name="owner"/> as <paramref name="hir"/> binds it: its function as
+    /// <see cref="BoundModule.BindFunction"/> reads it, or the checked type its declaring module binds.</summary>
+    public static BoundCheckOwner Of(BoundModule hir, CheckOwner owner) =>
+        owner.Declaration is FunctionDecl function
+            ? OfFunction(owner.Module, hir.BindFunction(function))
+            : OfType(owner.Module, hir.Owning(owner.Declaration).NodeExactly(owner.Declaration) as BoundDecl
+                ?? throw new System.InvalidOperationException($"no binding reached the checked type `{owner.Name}`"))
+              ?? throw new System.InvalidOperationException($"`{owner.Name}` has no checks");
+
     /// <summary>Each function of <paramref name="hir"/>, and each type alias, shape and entity with checks, in
     /// declaration order.</summary>
     public static IEnumerable<BoundCheckOwner> Of(BoundModule hir)
@@ -73,18 +82,51 @@ internal sealed record BoundCheckOwner(
 internal sealed record BoundTransitionOwner(
     string Target, string Host, BoundTransitions Block, BoundTransitionEntry? Command, BoundHandlesGroup? Facts)
 {
+    /// <summary>The lent transition of a decorating block, when this owner comes from a written decorating block.</summary>
+    public BoundLentTransition? Lent { get; init; }
+
     /// <summary>The arrows the owner decides between. A transition a decorating block takes over is one arrow, which
     /// enters no case and states no guard of its own, at the site <see cref="SiteOf"/> gives.</summary>
-    public IEnumerable<BoundTransitionArrow> Arrows => Command is { } command
-        ? command.Arrows.Any(arrow => arrow.Inherited)
-            ? command.Arrows.Take(1).Select(arrow => arrow with { Target = null, Guard = null })
-            : command.Arrows
-        : Facts!.Facts.SelectMany(fact => fact.Arrows);
+    public IEnumerable<BoundTransitionArrow> Arrows
+    {
+        get
+        {
+            if (Lent is { } lent)
+            {
+                if (!lent.Moves)
+                    return [];
+                var arrow = lent.Clauses is { } clauses
+                    ? clauses with { Target = null, Guard = null, Inherited = true }
+                    : new BoundTransitionArrow(
+                        Synthesis.NoSyntax, [], [], null, null, [], [], [], null, FromInit: false, FromAny: false)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = lent.ArrowSiteLocation,
+                        SynthesizedEnd = lent.ArrowSiteEnd,
+                        Inherited = true,
+                    };
+                return [arrow];
+            }
+            return Command is { } command
+                ? command.Arrows.Any(arrow => arrow.Inherited)
+                    ? command.Arrows.Take(1).Select(arrow => arrow with { Target = null, Guard = null })
+                    : command.Arrows
+                : Facts!.Facts.SelectMany(fact => fact.Arrows);
+        }
+    }
 
     /// <summary>Where <paramref name="arrow"/>, one of <see cref="Arrows"/>, stands, as the projected arrow of
     /// <see cref="TransitionOwners.Owner.Arrows"/> stands.</summary>
     public (SourceLocation Location, SourceLocation? End) SiteOf(BoundTransitionArrow arrow) =>
-        Command is { } command ? Block.ArrowSite(command, arrow) : (arrow.Location, arrow.End);
+        Lent is { } lent ? (lent.ArrowSiteLocation, lent.ArrowSiteEnd)
+        : Command is { } command ? Block.ArrowSite(command, arrow)
+        : (arrow.Location, arrow.End);
+
+    /// <summary>As <see cref="TransitionOwners.IsPlain"/>: <paramref name="arrow"/>, one of <see cref="Arrows"/>, only
+    /// moves the state. An arrow a decorating block takes over is plain when it states no check or update.</summary>
+    public static bool IsPlain(BoundTransitionArrow arrow, TransitionTargets.EnteredCases cases) => arrow.Inherited
+        ? arrow.Checks.Length == 0 && arrow.Updates.Length == 0
+        : arrow.IsPlain(cases);
 
     /// <summary>The owners of each <c>transitions</c> block of <paramref name="hir"/>, in declaration order.</summary>
     public static IEnumerable<BoundTransitionOwner> Of(BoundModule hir)
@@ -99,8 +141,16 @@ internal sealed record BoundTransitionOwner(
             };
             if (block is null) continue;
             var host = hir.Syntax.Name + "." + declaration.Name;
-            foreach (var entry in block.Entries)
-                yield return new BoundTransitionOwner(block.CommandTarget(host, entry), host, block, entry, null);
+            if (block.Decorating)
+            {
+                foreach (var lent in block.Lent)
+                    yield return new BoundTransitionOwner($"{host}.{lent.OverloadName}", host, block, null, null) { Lent = lent };
+            }
+            else
+            {
+                foreach (var entry in block.Entries)
+                    yield return new BoundTransitionOwner(block.CommandTarget(host, entry), host, block, entry, null);
+            }
             foreach (var group in block.Handles)
                 yield return new BoundTransitionOwner(BoundTransitions.FactTarget(host, group), host, block, null, group);
         }

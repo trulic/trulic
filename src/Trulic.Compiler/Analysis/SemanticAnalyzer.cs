@@ -21,6 +21,10 @@ public record AnalysisResult(
     /// function body reuses.</summary>
     internal ProgramFacts? Program { get; init; }
 
+    /// <summary>The modules the analysis typed: <see cref="Modules"/> with each decorating block folded into the block
+    /// it decorates (<see cref="TransitionDecoration.Expand(IReadOnlyList{ModuleDecl})"/>).</summary>
+    internal IReadOnlyList<ModuleDecl>? Expanded { get; init; }
+
     /// <summary>The modules as the caller passed them to the analysis, before any rewrite.</summary>
     internal IReadOnlyList<ModuleDecl>? Inputs { get; init; }
 
@@ -140,7 +144,6 @@ public sealed class SemanticAnalyzer
         // An incremental analysis (ADR-0049) runs these same steps, in this order, over a program where only the
         // changed module is a target: a step over each module runs over the targets, and a step over the whole program
         // that a change to one function body does not reach keeps the baseline's result.
-        bool IsTarget(int index) => change is null || index == change.ModuleIndex;
         IReadOnlyList<int> TargetIndices() => change is null ? Enumerable.Range(0, modules.Count).ToList() : [change.ModuleIndex];
         IReadOnlyList<ModuleDecl> Targets() => change is null ? modules : [modules[change.ModuleIndex]];
 
@@ -187,37 +190,36 @@ public sealed class SemanticAnalyzer
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, module.Declarations.OfType<ProjectionDecl>()
                 .Select(projection => TransitionAnalyzer.RetiredProjection(projection, module)));
-        modules = [.. modules.Select((module, index) => IsTarget(index) && module.Declarations.Any(d => d is ProjectionDecl)
-            ? module with { Declarations = [.. module.Declarations.Where(d => d is not ProjectionDecl)] }
-            : module)];
 
-        var written = modules;
-        modules = [.. written.Select((module, index) =>
-        {
-            if (!IsTarget(index))
-                return module;
-            var (normalized, retired) = RetiredFactBindings.Normalize(module, written);
-            AddModuleDiagnostics(module.Name, retired);
-            return normalized;
-        })];
+        foreach (var module in Targets())
+            AddModuleDiagnostics(module.Name, RetiredFactBindings.Decide(module, modules));
 
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckWrittenParameters(module));
+        foreach (var module in Targets())
+            AddModuleDiagnostics(module.Name, SelfBinderAnalyzer.Analyze(module));
         if (change is null)
             moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
-        // The typed IR reads the analysis' typing when every module is analysed as written.
-        var analysedAsWritten = modules.Count == inputs.Count && modules.Select((module, i) => ReferenceEquals(module, inputs[i])).All(same => same);
         if (change is null)
+        {
             modules = TransitionDecoration.Expand(modules, shareWrittenClauses: true);
+            TransitionDecoration.Remember(inputs, modules);
+        }
+
+        var writtenAnalyses = change is null
+            ? ModuleAnalysisSet.Build(modules)
+            : change.Scope.AnalysesWith(modules, change);
 
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, ExternModuleAnalyzer.Analyze(module));
 
         foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module, modules));
+            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(
+                module, modules, (m, _) => writtenAnalyses.For(m)));
 
         foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, BuiltInConstructorAnalyzer.Analyze(module, modules));
+            AddModuleDiagnostics(module.Name, BuiltInConstructorAnalyzer.Analyze(
+                module, modules, writtenAnalyses.For(module)));
 
         var governedUnions = change?.Scope.GovernedUnions ?? TransitionOwnership.Governors(modules).Keys.ToList();
         foreach (var module in Targets())
@@ -317,15 +319,12 @@ public sealed class SemanticAnalyzer
 
             moduleDiagnostics.AddRange(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
-            moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(modules));
+            moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(
+                modules, (m, _) => writtenAnalyses.For(m)));
         }
 
-        var writtenAnalyses = change is null
-            ? ModuleAnalysisSet.Build(modules)
-            : change.Scope.AnalysesWith(modules, change);
-        var hir = analysedAsWritten
-            ? Hir.HirBinder.Bind(inputs, modules, writtenAnalyses, Reported)
-            : Hir.HirBinder.Bind(inputs, Reported);
+        // The typed IR reads the analysis' typing: every module is analysed as written, before the expansion.
+        var hir = Hir.HirBinder.Bind(inputs, modules, writtenAnalyses, Reported);
 
         var slotOwnerArray = new (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping)[modules.Count];
         if (TargetIndices().Count >= 4)
@@ -389,15 +388,17 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 SurfaceRulesAnalyzer.GenericTypeArgumentSpellings(module, writtenAnalyses.For(module)));
 
+        var sharedEmitContext = change?.Scope.EmitContext ?? Naming.EmitContext.Build(modules);
         foreach (var moduleIndex in TargetIndices())
         {
             var module = modules[moduleIndex];
+            var analysis = writtenAnalyses.For(module);
             AddModuleDiagnostics(
                 module.Name, UndefinedReferenceAnalyzer.Analyze(
                     module, tables[module.Name], modules,
-                    writtenAnalyses.For(module).HandlingOf, precomputedAnalysis: null, precomputedEmitContext: change?.Scope.EmitContext));
+                    analysis.HandlingOf, precomputedAnalysis: analysis, precomputedEmitContext: sharedEmitContext));
             AddModuleDiagnostics(module.Name, MemberCallAnalyzer.AnalyzeTemporalMembers(
-                module, writtenAnalyses.For(modules[moduleIndex])));
+                module, analysis));
         }
 
         // Phase 4: contract validation
@@ -587,7 +588,7 @@ public sealed class SemanticAnalyzer
                     || typed.SymbolOf(receiver) is Symbol.LambdaParam parameter && typed.TypeOf(receiver) is null
                     && typed.FollowsARefusedPattern(parameter.Lambda),
                 reportedMembers,
-                precomputedEmitContext: change?.Scope.EmitContext));
+                precomputedEmitContext: sharedEmitContext));
         }
 
         foreach (var moduleIndex in TargetIndices())
@@ -726,9 +727,10 @@ public sealed class SemanticAnalyzer
         }
 
         analysed = new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
-            moduleDiagnostics, modules)
+            moduleDiagnostics, inputs)
         {
-            Analyses = writtenAnalyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir,
+            Expanded = modules,
+            Analyses = writtenAnalyses.AnsweringFor(inputs), PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir,
             Program = change is null ? new ProgramFacts(tables, governedUnions, eventUnions, eventUnionsKnown) : null,
         };
         return analysed;

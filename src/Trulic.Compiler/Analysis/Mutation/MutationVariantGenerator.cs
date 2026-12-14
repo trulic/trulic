@@ -26,6 +26,8 @@ internal static class MutationVariantGenerator
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
+        var asWritten = module;
+        (module, allModules) = Folded(module, allModules);
 
         var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
         var ctx = new Context(
@@ -36,16 +38,20 @@ internal static class MutationVariantGenerator
             BoundNames.OfModule(module, allModules),
             VisibleFunctionNames(module, allModules))
         {
-            Source = source is null ? null : Written(module, source),
+            Source = source is null ? null : Written(asWritten, source),
+            WrittenModule = asWritten,
         };
 
-        foreach (var declaration in module.Declarations)
+        for (var d = 0; d < module.Declarations.Count; d++)
         {
+            var declaration = module.Declarations[d];
             ctx.Declaration = declaration;
+            ctx.WrittenDeclaration = asWritten.Declarations.Count == module.Declarations.Count
+                ? asWritten.Declarations[d]
+                : declaration;
             ctx.SubjectKind = SubjectKindOf(declaration);
             ctx.LocalNames = LocalNamesOf(ctx.Analysis, declaration);
             var inherited = InheritedRoots(declaration);
-            ctx.Copies = ClauseCopies(declaration);
             foreach (var root in CodeRootEnumerator.Enumerate(module, declaration, allModules))
             {
                 if (inherited.Contains(root.Node)) continue;
@@ -117,6 +123,23 @@ internal static class MutationVariantGenerator
     private static bool PlainName(Context ctx, AstNode node) =>
         node is IdentifierExpr { Name: var name } && ctx.LocalNames.Contains(name);
 
+    /// <summary><paramref name="module"/> and <paramref name="allModules"/> with each decorating block folded into the
+    /// block it decorates, as the analysis types them: a clause the block adds to a transition is mutated on the arrow
+    /// that holds it as written, and the edit reaches each copy the fold makes for the other arrows. A module already
+    /// folded stays as it is.</summary>
+    private static (ModuleDecl Module, IReadOnlyList<ModuleDecl> All) Folded(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var index = -1;
+        for (var i = 0; i < allModules.Count && index < 0; i++)
+            if (ReferenceEquals(allModules[i], module))
+                index = i;
+        IReadOnlyList<ModuleDecl> program = index >= 0 ? allModules : [module, .. allModules];
+        var folded = TransitionDecoration.Expand(program, shareWrittenClauses: true);
+        if (ReferenceEquals(folded, program))
+            return (module, allModules);
+        return index >= 0 ? (folded[index], folded) : (folded[0], [.. folded.Skip(1)]);
+    }
+
     private static HashSet<AstNode> InheritedRoots(AstNode declaration)
     {
         var roots = new HashSet<AstNode>(ByReference.Instance);
@@ -142,49 +165,6 @@ internal static class MutationVariantGenerator
             }
         }
         return roots;
-    }
-
-    private static Dictionary<AstNode, List<AstNode>> ClauseCopies(AstNode declaration)
-    {
-        var copies = new Dictionary<AstNode, List<AstNode>>(ByReference.Instance);
-        var block = declaration switch
-        {
-            ShapeDecl shape => shape.Transitions,
-            EntityDecl entity => entity.Transitions,
-            _ => null,
-        };
-        var written = new Dictionary<string, TransitionArrow>(System.StringComparer.Ordinal);
-        foreach (var entry in block?.Entries ?? [])
-        {
-            foreach (var other in entry.Arrows.Where(arrow => arrow.Inherited))
-            {
-                if (!other.ClauseCopy)
-                {
-                    written[entry.Name] = other;
-                    continue;
-                }
-                if (!written.TryGetValue(entry.Name, out var first)) continue;
-                var own = first.Checks.Zip(other.Checks, (check, copy) => (check, copy));
-                foreach (var (check, copy) in own)
-                {
-                    Pair(check.Condition, copy.Condition);
-                    Pair(check.RejectsExpr, copy.RejectsExpr);
-                }
-                foreach (var (update, copy) in first.WithUpdates.Zip(other.WithUpdates, (update, copy) => (update, copy)))
-                    Pair(update.Value, copy.Value);
-            }
-        }
-        return copies;
-
-        void Pair(AstNode node, AstNode copy)
-        {
-            foreach (var (original, counterpart) in AstClone.Correspondence(node, copy))
-            {
-                if (!copies.TryGetValue(original, out var list))
-                    copies[original] = list = [];
-                list.Add(counterpart);
-            }
-        }
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>
@@ -845,7 +825,7 @@ internal static class MutationVariantGenerator
             if (ctx.Part is null || renamed.Any(changes => changes is null))
                 continue;
             ctx.Results.Add(MutationVariant.Edited(
-                new MutationTextEdit(source, ctx.Module, ctx.Declaration!, ctx.Part, [.. renamed.SelectMany(changes => changes!)],
+                new MutationTextEdit(source, ctx.WrittenModule!, ctx.WrittenDeclaration!, ctx.Part, [.. renamed.SelectMany(changes => changes!)],
                     [.. reads.Select(read => ((AstNode)read, (AstNode)(read with
                     {
                         Name = string.Equals(read.Name, firstName, StringComparison.Ordinal) ? secondName : firstName,
@@ -1325,7 +1305,7 @@ internal static class MutationVariantGenerator
         if (edit(source) is not { } changes || PartOf(ctx, source, target, changes) is not { } part)
             return;
         ctx.Results.Add(MutationVariant.Edited(
-            new MutationTextEdit(source, ctx.Module, ctx.Declaration!, part, changes, [(target, intended)]),
+            new MutationTextEdit(source, ctx.WrittenModule!, ctx.WrittenDeclaration!, part, changes, [(target, intended)]),
             targetFqn, op, location, end, original, replacementText, ctx.SubjectKind, removedOperand, removedConnective));
     }
 
@@ -1334,13 +1314,12 @@ internal static class MutationVariantGenerator
     private static MutationEditedPart? PartOf(
         Context ctx, MutationSource source, AstNode target, IReadOnlyList<Syntax.Tree.TextChange> changes)
     {
-        ctx.Copies.TryGetValue(target, out var copies);
         if (ctx.Part is { } part)
-            return copies is null ? part : null;
+            return part;
         if (source.Written(target) is not { } written
             || changes.Any(change => change.Span.Start < written.Span.Start || change.Span.End > written.Span.End))
             return null;
-        return new MutationEditedPart.Splice(target, copies ?? []);
+        return new MutationEditedPart.Splice(target);
     }
 
     internal static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch
@@ -1381,7 +1360,12 @@ internal static class MutationVariantGenerator
         /// <summary>The parameters and locals of the declaration in hand (<see cref="LocalNamesOf"/>).</summary>
         public HashSet<string> LocalNames { get; set; } = new(StringComparer.Ordinal);
 
-        public Dictionary<AstNode, List<AstNode>> Copies { get; set; } = new(ByReference.Instance);
+        /// <summary>The module as the caller passed it, which each variant edits: the clauses a decorating block adds
+        /// to a transition are edited where they are written, and the analysis of the variant folds them in.</summary>
+        public ModuleDecl? WrittenModule { get; init; }
+
+        /// <summary>The declaration of <see cref="WrittenModule"/> that <see cref="Declaration"/> folds.</summary>
+        public AstNode? WrittenDeclaration { get; set; }
 
         /// <summary>The text of the module, when the caller gave it.</summary>
         public MutationSource? Source { get; init; }

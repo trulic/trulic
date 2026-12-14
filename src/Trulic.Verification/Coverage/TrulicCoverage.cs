@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Mutation;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
@@ -278,7 +279,6 @@ public static class TrulicCoverage
         AnalysisResult? semantic = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        modules = TransitionDecoration.Expand(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(sites);
@@ -310,13 +310,24 @@ public static class TrulicCoverage
         int? Complexity(string target) => measured is null ? null : DocOutcomeOwners.ComplexityOf(measured, target);
 
         var coverage = new List<FunctionCoverage>();
+        var reuseSemanticHir = semantic is not null
+            && (semantic.Inputs ?? semantic.Modules) is { } semanticInputs
+            && semanticInputs.Count == modules.Count
+            && semanticInputs.Select((m, idx) => ReferenceEquals(m, modules[idx])).All(same => same);
+        var semanticHir = reuseSemanticHir ? semantic!.Hir : null;
+        var precomputedAnalyses = semantic?.Analyses;
         for (int i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
-            var analysis = ModuleAnalysis.Build(module, modules);
+            var hir = semanticHir is not null
+                ? semanticHir[i]
+                : precomputedAnalyses?.TryFor(module) is { } precomputed
+                    ? Trulic.Compiler.Hir.HirBinder.BindOver(module, precomputed)
+                    : Trulic.Compiler.Hir.HirBinder.Bind(module, modules);
+            var analysis = hir.Analysis;
             var path = modulePaths[i];
             var owners = DocOutcomeOwners.Of(module, analysis).Select(owner => owner.Target).ToHashSet(StringComparer.Ordinal);
-            foreach (var fn in CheckOwners.Of(module))
+            foreach (var fn in BoundCheckOwner.Of(hir))
             {
                 var target = fn.Target;
                 if (!fn.Evaluates)
@@ -329,7 +340,7 @@ public static class TrulicCoverage
                         });
                     continue;
                 }
-                var ends = fn.Body is { } body ? StatementEnds(body) : new Dictionary<int, int>();
+                var ends = fn.Body is { } body ? StatementEnds((Block)body.Syntax) : new Dictionary<int, int>();
                 var runs = (rowsByTarget.GetValueOrDefault(target) ?? [])
                     .Select(r => RowRun.Of(r.Row, r.Credited, target, ends, fn.Checks))
                     .OrderBy(r => r.Own ? 0 : 1)
@@ -338,7 +349,7 @@ public static class TrulicCoverage
                 var decisions = sites.GetValueOrDefault(target)
                     ?? Array.Empty<EmittedBranchSite>();
                 var dead = new HashSet<OutcomeKey>(deadOutcomes?.GetValueOrDefault(target) ?? noDead);
-                dead.UnionWith(FallOffOutcomes.Of(fn.Body, analysis, decisions));
+                dead.UnionWith(FallOffOutcomes.Of(fn.Body, hir, decisions));
                 var evidence = new ClaimEvidence([.. claimsByTarget[target]], dead);
                 coverage.Add(new FunctionCoverage(
                     target, module.Name, path,
@@ -350,7 +361,7 @@ public static class TrulicCoverage
                         [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
                 });
             }
-            foreach (var owner in TransitionOwners.Of(module))
+            foreach (var owner in BoundTransitionOwner.Of(hir))
             {
                 var decisions = sites.GetValueOrDefault(owner.Target) ?? [];
                 var ownerRows = rows.Select(row =>
@@ -367,7 +378,7 @@ public static class TrulicCoverage
                             .Select(item => (item.Call, row.CallTaken[item.Index])).ToArray());
                 }).Where(r => r.Calls.Count > 0).ToList();
                 var cases = TransitionTargets.EnteredCasesOf(analysis);
-                var plain = owner.Arrows.Where(arrow => TransitionOwners.IsPlain(arrow, cases)).Select(a => a.Location).ToHashSet();
+                var plain = owner.Arrows.Where(arrow => BoundTransitionOwner.IsPlain(arrow, cases)).Select(a => owner.SiteOf(a).Location).ToHashSet();
                 var lines = new LineAccumulator();
                 foreach (var site in decisions)
                     foreach (var outcome in site.Outcomes)
@@ -404,10 +415,10 @@ public static class TrulicCoverage
                         or Trulic.Compiler.Analysis.Binding.CodeRootKind.TransitionWithUpdate).ToList();
                 foreach (var arrow in owner.Arrows)
                 {
-                    var values = roots.Where(root => ReferenceEquals(root.Node, arrow.TargetVariant)
-                        || arrow.WithUpdates.Any(update => ReferenceEquals(update.Value, root.Node))).Select(root => root.Node).ToList();
+                    var values = roots.Where(root => ReferenceEquals(root.Node, arrow.Target?.Syntax)
+                        || arrow.Updates.Any(update => ReferenceEquals(update.Value.Syntax, root.Node))).Select(root => root.Node).ToList();
                     var positions = values.Select(value => value.Location.Line).ToHashSet();
-                    var selected = OutcomeKey.At(arrow.Location, BranchSiteKind.Arrow, 0);
+                    var selected = OutcomeKey.At(owner.SiteOf(arrow).Location, BranchSiteKind.Arrow, 0);
                     foreach (var value in values)
                     {
                         var entered = ownerRows.Where(row => row.Took.Contains(selected)
@@ -466,7 +477,7 @@ public static class TrulicCoverage
         private static readonly IReadOnlySet<OutcomeKey> NoOutcomes = new HashSet<OutcomeKey>();
 
         public static RowRun Of(
-            RowOutcomes outcomes, bool[] credited, string target, IReadOnlyDictionary<int, int> statementEnds, IReadOnlyList<CheckClause> clauses)
+            RowOutcomes outcomes, bool[] credited, string target, IReadOnlyDictionary<int, int> statementEnds, IReadOnlyList<BoundCheck> clauses)
         {
             var row = outcomes.Row;
             var calls = new List<CallRecord>();
@@ -611,10 +622,10 @@ public static class TrulicCoverage
         IReadOnlyList<RowRun> Rows,
         ClaimEvidence Evidence,
         LineAccumulator Lines,
-        DecisionSites Decisions);
+        BoundDecisionSites Decisions);
 
     private static List<LineCoverage> CollectLines(
-        CheckOwner fn,
+        BoundCheckOwner fn,
         IReadOnlyList<EmittedBranchSite> sites,
         IReadOnlyList<RowRun> rows,
         ClaimEvidence evidence)
@@ -623,11 +634,11 @@ public static class TrulicCoverage
         foreach (var site in sites)
             siteByLocation[(site.Location.Line, site.Location.Column, site.Kind)] = site;
 
-        var state = new WalkState(siteByLocation, rows, evidence, new LineAccumulator(), DecisionSites.Of(fn));
+        var state = new WalkState(siteByLocation, rows, evidence, new LineAccumulator(), BoundDecisionSites.Of(fn));
         var chain = new List<Step>();
 
         var entry = ReachOf(state, chain, 0);
-        for (var clause = 0; clause < fn.Checks.Count; clause++)
+        for (var clause = 0; clause < fn.Checks.Length; clause++)
         {
             var reached = rows.Where(r => r.ReachedCheck(clause)).ToList();
             WalkDecision(fn.Checks[clause].Condition.Location, BranchSiteKind.Check, state, chain,
@@ -696,73 +707,75 @@ public static class TrulicCoverage
     private static void AddLine(WalkState state, int line, List<Step> chain) =>
         state.Lines.AddLine(line, ReachOf(state, chain, line));
 
-    private static void Walk(AstNode node, WalkState state, List<Step> chain)
+    private static void Walk(BoundNode node, WalkState state, List<Step> chain)
     {
+        if (node is BoundExpr value)
+            node = HirBinder.Unwrap(value);
         switch (node)
         {
-            case Block block:
+            case BoundBlock { Form: BoundBlockForm.Block } block:
                 var currentChain = chain;
                 foreach (var stmt in block.Statements)
                 {
                     AddLine(state, stmt.Location.Line, currentChain);
                     Walk(stmt, state, currentChain);
-                    if (stmt is IfStatement guard
+                    if (stmt is BoundIf guard
                         && state.SiteByLocation.TryGetValue(
                             (guard.Location.Line, guard.Location.Column, BranchSiteKind.If), out var guardSite))
                     {
-                        var thenExits = Exits(guard.ThenBlock, state);
-                        var elseExits = guard.ElseBlock is not null && Exits(guard.ElseBlock, state);
+                        var thenExits = Exits(guard.Then, state);
+                        var elseExits = guard.Else is not null && Exits(guard.Else, state);
                         if (thenExits)
                             currentChain = Extend(currentChain, guardSite, 0);
                         if (elseExits)
                             currentChain = Extend(currentChain, guardSite, 1);
                         foreach (var decision in state.Decisions.Ifs.Values)
-                            if (decision is IfStatement { ElseBlock: null } continuation
+                            if (decision is BoundIf { Else: null } continuation
                                 && !ReferenceEquals(continuation, guard)
-                                && ReferenceEquals(state.Decisions.After(continuation, then => Exits(then, state)).Owner, guard)
+                                && ReferenceEquals(state.Decisions.After(continuation, then => Exits((BoundBlock)then, state)).Owner, guard)
                                 && state.SiteByLocation.TryGetValue(
                                     (continuation.Location.Line, continuation.Location.Column, BranchSiteKind.If), out var site))
                                 currentChain = Extend(currentChain, site, 0);
                     }
                 }
-                if (block.TrailingExpr is not null)
+                if (block.Result is not null)
                 {
-                    AddLine(state, block.TrailingExpr.Location.Line, currentChain);
-                    Walk(block.TrailingExpr, state, currentChain);
+                    AddLine(state, block.Result.Location.Line, currentChain);
+                    Walk(block.Result, state, currentChain);
                 }
                 break;
 
-            case IfStatement ifs:
+            case BoundIf ifs:
                 WalkDecision(ifs.Location, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         WalkCondition(ifs.Condition, state, ch);
-                        WalkOutcome(ifs.ThenBlock, site, 1, state, ch);
-                        if (ifs.ElseBlock is not null)
-                            WalkOutcome(ifs.ElseBlock, site, 0, state, ch);
+                        WalkOutcome(ifs.Then, site, 1, state, ch);
+                        if (ifs.Else is not null)
+                            WalkOutcome(ifs.Else, site, 0, state, ch);
                     });
                 break;
 
-            case IfExpr ife:
+            case BoundConditional ife:
                 WalkDecision(ife.Location, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         WalkCondition(ife.Condition, state, ch);
                         var thenChain = Extend(ch, site, 1);
-                        AddLine(state, ife.ThenBranch.Location.Line, thenChain);
-                        Walk(ife.ThenBranch, state, thenChain);
+                        AddLine(state, ife.Then.Location.Line, thenChain);
+                        Walk(ife.Then, state, thenChain);
                         var elseChain = Extend(ch, site, 0);
-                        AddLine(state, ife.ElseBranch.Location.Line, elseChain);
-                        Walk(ife.ElseBranch, state, elseChain);
+                        AddLine(state, ife.Else.Location.Line, elseChain);
+                        Walk(ife.Else, state, elseChain);
                     });
                 break;
 
-            case MatchExpr match:
+            case BoundMatch match:
                 WalkDecision(match.Location, BranchSiteKind.Match, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         Walk(match.Subject, state, ch);
-                        for (int i = 0; i < match.Arms.Count; i++)
+                        for (int i = 0; i < match.Arms.Length; i++)
                         {
                             if (site is not null && !site.Outcomes.Any(outcome => outcome.OutcomeId == i))
                                 continue;
@@ -775,12 +788,12 @@ public static class TrulicCoverage
                     });
                 break;
 
-            case TableExpr table:
+            case BoundTable table:
                 WalkDecision(table.Location, BranchSiteKind.Table, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
-                        foreach (var input in table.InputVars) Walk(input, state, ch);
-                        for (int i = 0; i < table.Rows.Count; i++)
+                        foreach (var input in table.Inputs) Walk(input, state, ch);
+                        for (int i = 0; i < table.Rows.Length; i++)
                         {
                             if (site is not null && !site.Outcomes.Any(outcome => outcome.OutcomeId == i))
                                 continue;
@@ -793,26 +806,26 @@ public static class TrulicCoverage
                 break;
 
             default:
-                foreach (var child in AstWalk.Children(node))
+                foreach (var child in HirWalk.Children(node))
                     Walk(child, state, chain);
                 break;
         }
     }
 
-    private static void WalkCondition(AstNode condition, WalkState state, List<Step> chain)
+    private static void WalkCondition(BoundExpr condition, WalkState state, List<Step> chain)
     {
-        if (condition is BinaryExpr { Operator: "&&" or "||" })
+        if (HirBinder.Unwrap(condition) is BoundBinary { Operator: "&&" or "||" })
             WalkDecision(condition.Location, BranchSiteKind.Condition, state, chain,
                 walkOutcomes: (_, ch) => Walk(condition, state, ch));
         else Walk(condition, state, chain);
     }
 
-    private static void WalkGuard(AstNode guard, WalkState state, List<Step> chain) =>
+    private static void WalkGuard(BoundExpr guard, WalkState state, List<Step> chain) =>
         WalkDecision(guard.Location, BranchSiteKind.Guard, state, chain,
             walkOutcomes: (_, ch) => Walk(guard, state, ch));
 
     private static void WalkOutcome(
-        Block block, EmittedBranchSite? site, int outcomeId, WalkState state, List<Step> chain)
+        BoundBlock block, EmittedBranchSite? site, int outcomeId, WalkState state, List<Step> chain)
     {
         var outcomeChain = Extend(chain, site, outcomeId);
         Walk(block, state, outcomeChain);
@@ -854,9 +867,9 @@ public static class TrulicCoverage
         return new List<Step>(chain) { new(OutcomeKey.At(site.Location, site.Kind, outcomeId)) };
     }
 
-    private static bool Exits(Block block, WalkState state) =>
+    private static bool Exits(BoundBlock block, WalkState state) =>
         Coverage.EmittedArms.Exits(block, match => MatchSite(match, state));
 
-    private static EmittedBranchSite? MatchSite(MatchExpr match, WalkState state) =>
+    private static EmittedBranchSite? MatchSite(BoundMatch match, WalkState state) =>
         state.SiteByLocation.GetValueOrDefault((match.Location.Line, match.Location.Column, BranchSiteKind.Match));
 }

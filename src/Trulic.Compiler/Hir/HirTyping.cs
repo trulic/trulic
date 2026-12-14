@@ -523,12 +523,13 @@ internal sealed partial class HirTyping
                     && caseType.Identity is not BoundTypeIdentity.Case
                         ? caseType
                         : null;
+                var wholeName = RetiredFactBindings.BindingOf(fact, _analysis);
                 void Root(AstNode root)
                 {
                     Self(root, owner);
-                    if (fact.Binding is { } binding && held is not null)
+                    if (wholeName is { } binding && held is not null)
                         _rootNames[root][binding] = held;
-                    else if (fact.Binding is { } wholeBinding && events is not null)
+                    else if (wholeName is { } wholeBinding && events is not null)
                     {
                         // The binding is the whole variant (D2 A).
                         _rootNames[root][wholeBinding] = events;
@@ -635,10 +636,11 @@ internal sealed partial class HirTyping
         var roots = ExpressionRootEnumerator.ArrowNodes(arrow).ToList();
         var patterns = new List<(AstNode Pattern, BoundType? Subject, bool Seeds)>();
         // A fact's head is typed once, with its first arrow.
+        // A retired head `Case(x)` binds the whole value, as `Case x` does, and seeds no root.
         if (fact?.HeadPattern is { } head and not IdentifierExpr && ReferenceEquals(arrow, fact.Arrows[0]))
-            patterns.Add((head, events, head is not BindingPattern));
+            patterns.Add((head, events, head is not BindingPattern && RetiredFactBindings.WholeBinderOf(head, _analysis) is null));
         else if (fact?.HeadPattern is { } bound && TransitionPatterns.Binds(bound))
-            patterns.Add((bound, events, bound is not BindingPattern));
+            patterns.Add((bound, events, bound is not BindingPattern && RetiredFactBindings.WholeBinderOf(bound, _analysis) is null));
         if (arrow.SourcePatterns is { } sources)
             foreach (var source in sources)
                 if (source is not IdentifierExpr)
@@ -662,8 +664,11 @@ internal sealed partial class HirTyping
             bound.Add((parameter.Name, $"the parameter `{parameter.Name}` of `{entry.Name}`"));
         if (fact?.HeadPattern is { } head && TransitionPatterns.Binds(head))
         {
-            var spelled = TrulicExpressionFormatter.Format(head);
-            if (fact.Binding is { } whole)
+            var retired = RetiredFactBindings.WholeBinderOf(head, _analysis);
+            var spelled = retired is not null && head is CallExpr call
+                ? $"{TrulicExpressionFormatter.Format(call.Target)} {retired.Name}"
+                : TrulicExpressionFormatter.Format(head);
+            if (RetiredFactBindings.BindingOf(fact, _analysis) is { } whole)
                 bound.Add((whole, $"the head `{spelled}`"));
             else
                 foreach (var binder in TransitionPatterns.Binders(head))
@@ -5527,6 +5532,18 @@ internal sealed partial class HirTyping
                     return;
                 case IdentifierExpr { Name: "_" }:
                     return;
+                // A retired fact head `Case(x)` reads as `Case x`: the case, and `x` bound to its whole value.
+                case CallExpr retired when RetiredFactBindings.WholeBinderOf(retired, _analysis) is { } name:
+                {
+                    Pattern(retired.Target, subject, binders, bodySite);
+                    var held = CaseValueType(retired.Target, subject);
+                    _typed.RecordSymbol(name, new Symbol.ArmBinder(name.Name, name));
+                    _typed.RecordType(name, held);
+                    _typed.RecordType(retired, subject);
+                    if (held is null)
+                        Hole(name, $"the type of `{name.Name}` cannot be inferred here");
+                    return;
+                }
                 case BindingPattern binding:
                 {
                     var outerName = _caseName;

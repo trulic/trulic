@@ -526,8 +526,10 @@ internal sealed partial class CoreInterpreter
         var block = machine.Block;
         if (written.CalledTransition is not { } name)
             throw Refuse(row, "a row of transitions that calls no transition");
-        var entry = block.EntryCalledBy(written) ?? throw Refuse(row, $"the transition {name} is not declared");
-        var index = IndexOf(block.Entries, entry);
+        var index = block.IndexCalledBy(written);
+        if (index < 0 || index >= machine.Core.Operations.Length)
+            throw Refuse(row, $"the transition {name} is not declared");
+        var operation = machine.Core.Operations[index];
         var argumentNames = written.CallArgumentNames;
         var lowered = row.Inputs.Length > 0 ? Unconverted(row.Inputs[0].Value) as CoreTransitionCall : null;
         if (lowered is null)
@@ -556,16 +558,17 @@ internal sealed partial class CoreInterpreter
                 else
                     positional.Add(Eval(value, frame));
             }
-            foreach (var capability in block.Capabilities)
+            var requiredCapabilities = block.CapabilitiesInForce;
+            foreach (var capability in requiredCapabilities)
             {
                 if (!capabilities.ContainsKey(capability) && ContextCapability(ctx, capability, row) is { } run)
                     capabilities[capability] = run.Value;
             }
-            if (block.Capabilities.Any(capability => !capabilities.ContainsKey(capability)))
+            if (requiredCapabilities.Any(capability => !capabilities.ContainsKey(capability)))
                 throw Refuse(row, "a row of transitions that leaves a capability with no value");
-            var creation = entry.IsCreation;
-            if (positional.Count != entry.Parameters.Length + (creation ? 0 : 1))
-                throw Refuse(row, $"the row calls {entry.Name} with {positional.Count} arguments");
+            var creation = operation.Kind == CoreOperationKind.Creation;
+            if (positional.Count != operation.Parameters.Length + (creation ? 0 : 1))
+                throw Refuse(row, $"the row calls {operation.Name} with {positional.Count} arguments");
             var self = creation ? null : positional[0];
             var parameters = creation ? positional.ToArray() : positional.Skip(1).ToArray();
             return VerificationContext.EndSubject(begun, InvokeTransition(machine, index, self, parameters, capabilities, row));
@@ -614,9 +617,9 @@ internal sealed partial class CoreInterpreter
     private static object? RejectedError(object? error) =>
         error is EvaluatedTransitionRejection rejection ? rejection.RejectedError : error;
 
-    private static int IndexOf<T>(IReadOnlyList<T> nodes, T node) where T : class
+    private static int IndexOf(System.Collections.Immutable.ImmutableArray<BoundHandlesGroup> nodes, BoundHandlesGroup node)
     {
-        for (var i = 0; i < nodes.Count; i++)
+        for (var i = 0; i < nodes.Length; i++)
         {
             if (ReferenceEquals(nodes[i], node))
                 return i;

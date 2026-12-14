@@ -705,20 +705,9 @@ internal static class DecisionTableGenerator
             IReadOnlyDictionary<string, AstNode> lets, IReadOnlyDictionary<string, string> scope,
             List<BoolExpr> into)
         {
-            if (!scope.ContainsKey("self"))
-            {
-                var normLets = new Dictionary<string, AstNode>(lets.Count, System.StringComparer.Ordinal);
-                foreach (var (n, init) in lets) normLets[n] = SelfFieldNormalizer.Normalize(init);
-                var normGuards = new List<PathGuard>(guards.Count);
-                foreach (var g in guards)
-                    normGuards.Add(g with
-                    {
-                        Node = SelfFieldNormalizer.Normalize(g.Node),
-                        CompanionGuard = g.CompanionGuard is null ? null : SelfFieldNormalizer.Normalize(g.CompanionGuard),
-                    });
-                lets = normLets;
-                guards = normGuards;
-            }
+            // Where no `self` is in scope, a guard or a binding that reads `self.Field` reads the field `Field`.
+            using var selfFields = scope.ContainsKey("self") ? null : _encoder.ReadingSelfFieldsAsFields();
+            Action<AstNode?, ISet<string>> collectHeads = selfFields is null ? FreeIdentifiers.CollectHeads : SelfFieldReads.CollectHeads;
 
             var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
             var byLabel = new Dictionary<string, Column>(System.StringComparer.Ordinal);
@@ -730,10 +719,10 @@ internal static class DecisionTableGenerator
             var heads = new HashSet<string>(System.StringComparer.Ordinal);
             foreach (var g in guards)
             {
-                if (g.SubjectVar is null && g.RowPatterns is null) FreeIdentifiers.CollectHeads(g.Node, heads);
+                if (g.SubjectVar is null && g.RowPatterns is null) collectHeads(g.Node, heads);
                 if (g.SubjectVar is { } subjectName) work.Push(subjectName);
                 foreach (var pair in g.RowPatterns ?? []) work.Push(pair.Var);
-                if (g.CompanionGuard is { } comp) FreeIdentifiers.CollectHeads(comp, heads);
+                if (g.CompanionGuard is { } comp) collectHeads(comp, heads);
             }
             foreach (var name in heads) work.Push(name);
             while (work.Count > 0)
@@ -742,7 +731,7 @@ internal static class DecisionTableGenerator
                 if (!referenced.Add(name)) continue;
                 if (!lets.TryGetValue(name, out var init)) continue;
                 heads.Clear();
-                FreeIdentifiers.CollectHeads(init, heads);
+                collectHeads(init, heads);
                 foreach (var head in heads) work.Push(head);
             }
             foreach (var name in referenced)
@@ -841,7 +830,7 @@ internal static class DecisionTableGenerator
                     catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { _completeWitness = false; }
                     continue;
                 }
-                if (FreeIdentifiers.ReferencesAny(g.Node, env.ContainsKey))
+                if (selfFields is null ? FreeIdentifiers.ReferencesAny(g.Node, env.ContainsKey) : SelfFieldReads.ReferencesAny(g.Node, env.ContainsKey))
                 {
                     var pred = EncodeGuardBool(g.Node, bindingEnv, byLabel); // may throw → Refused
                     into.Add(g.Negated ? _ctx.MkNot(pred) : pred);

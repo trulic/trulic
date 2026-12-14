@@ -700,4 +700,28 @@ public class SmtExprEncoderTests
         Assert.IsAssignableFrom<IntExpr>(encoded);
         Assert.Equal("Integer", enc.BaseTypeOf(encoded));
     }
+
+    /// <summary>
+    /// A transition chain and a decision table encode their guards over the host's fields by name, so a guard that
+    /// reads <c>self.Urgent</c> reads the field <c>Urgent</c> there. Elsewhere the encoder reads <c>self</c> as the
+    /// name it is.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "qualified name `self.Urgent` is not a bound value projection")]
+    [InlineData(false, "identifier `self` is not bound")]
+    public void ASelfFieldRead_ReadsTheField_WhereTheEncoderReadsSelfFieldsAsFields(bool dotted, string refusal)
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        var urgent = ctx.MkConst("Urgent", ctx.BoolSort);
+        var env = new Dictionary<string, Expr> { ["Urgent"] = urgent };
+        AstNode read = dotted
+            ? new QualifiedIdentifierExpr(["self", "Urgent"], Loc)
+            : new MemberAccessExpr(Id("self"), "Urgent", Loc);
+
+        Assert.Equal(refusal, Assert.Throws<EncoderUnknownException>(() => enc.EncodeBool(read, env)).Message);
+        using (enc.ReadingSelfFieldsAsFields())
+            Assert.Same(urgent, enc.EncodeBool(read, env));
+        Assert.Equal(refusal, Assert.Throws<EncoderUnknownException>(() => enc.EncodeBool(read, env)).Message);
+    }
 }

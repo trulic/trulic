@@ -25,6 +25,14 @@ internal static class GuardFlow
             WalkExpr(root, entryFacts, visitor);
     }
 
+    /// <summary>Whether the entry guards of <paramref name="root"/> read <c>self.Field</c> as the field
+    /// <c>Field</c>: they do where no <c>self</c> is in scope, and the host's fields are in scope by name
+    /// (<see cref="SelfFieldReads"/>).</summary>
+    internal static bool EntryGuardsReadSelfFieldsByName(ExpressionRoot root) => !root.Scope.ContainsKey("self");
+
+    /// <summary>The facts the guards of the code root of <paramref name="expressionRoot"/> state on entry, as
+    /// written. Where <see cref="EntryGuardsReadSelfFieldsByName"/> holds, a fact that reads <c>self.Field</c>
+    /// states it of the field <c>Field</c>.</summary>
     internal static IReadOnlyList<AstNode> EntryGuards(
         ExpressionRoot expressionRoot, IReadOnlyList<CodeRoot> codeRoots)
     {
@@ -33,13 +41,7 @@ internal static class GuardFlow
             if (!ReferenceEquals(root.Node, expressionRoot.Node)) continue;
             var facts = new List<AstNode>();
             foreach (var guard in root.InitialGuards)
-            {
-                var node = !expressionRoot.Scope.ContainsKey("self")
-                    && FreeIdentifiers.ReferencesName(guard.Node, "self")
-                        ? SelfFieldNormalizer.Normalize(guard.Node)
-                        : guard.Node;
-                facts.AddRange(guard.Negated ? FactsOfNegated(node) : FactsOf(node));
-            }
+                facts.AddRange(guard.Negated ? FactsOfNegated(guard.Node) : FactsOf(guard.Node));
             return facts;
         }
         return System.Array.Empty<AstNode>();

@@ -60,7 +60,7 @@ public static partial class DocSystemBuilder
             transitions.InitRecord?.Select(PathValue).ToList(),
             transitions.WholeRecord,
             transitions.WholeRecord ? RecordCommands(scope.Context, transitions, anchorBase) : [],
-            transitions.Capabilities.ToList(),
+            transitions.CapabilitiesInForce.ToList(),
             Edges(scope.Context, drawn, transitions, states, anchorBase, entered),
             [.. shown.Entries
                 .Where(entry => entry.OtherwiseRejects is not null)
@@ -78,9 +78,9 @@ public static partial class DocSystemBuilder
             transitions.HoldsLent ? unionName : null,
             states,
             entered.StartStateOf(transitions),
-            [.. transitions.Entries
-                .Where(entry => entry.Doc is not null)
-                .Select(entry => new DocTransitionNote(entry.Name, DocCommentNormalizer.Normalize(entry.Doc!)))],
+            [.. (transitions.Decorating
+                ? transitions.Lent.Where(lent => lent.Doc is not null).Select(lent => new DocTransitionNote(lent.Name, DocCommentNormalizer.Normalize(lent.Doc!)))
+                : transitions.Entries.Where(entry => entry.Doc is not null).Select(entry => new DocTransitionNote(entry.Name, DocCommentNormalizer.Normalize(entry.Doc!))))],
             Rationale(shown, entered),
             [.. shown.Entries.SelectMany(entry => entry.Arrows
                 .Where(arrow => arrow.Fulfills.Length > 0)

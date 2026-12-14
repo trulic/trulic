@@ -14,27 +14,30 @@ internal static class OptionPresence
     internal static ISet<AstNode> PresentReads(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
         var present = new HashSet<AstNode>(ByIdentity.Instance);
-        var visitor = new Collector(present);
-        foreach (var (root, facts) in Roots(module, modules))
-            GuardFlow.Walk(root.Node, facts, visitor);
+        foreach (var (root, facts, byName) in Roots(module, modules))
+            GuardFlow.Walk(root.Node, facts, new Collector(present, byName));
         return present;
     }
 
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var (root, entry) in Roots(module, analysis.BuiltOver))
+        foreach (var (root, entry, byName) in Roots(module, analysis.BuiltOver))
         {
             var factsAt = new Dictionary<AstNode, IReadOnlyList<AstNode>>(ByIdentity.Instance);
-            GuardFlow.Walk(root.Node, entry, new FactsAtValueReads(factsAt));
+            GuardFlow.Walk(root.Node, entry, new FactsAtValueReads(factsAt, byName));
             if (factsAt.Count == 0) continue;
-            foreach (var site in HirReader.After.Collect(root, analysis, factsAt.ContainsKey))
+            // A read of `.Value` through `self` reads a field by its name, which no entry guard's presence test
+            // states as the read it is; it is not checked here.
+            var readsByName = GuardFlow.EntryGuardsReadSelfFieldsByName(root);
+            foreach (var site in HirReader.After.Collect(
+                         root, analysis, node => factsAt.ContainsKey(node) && !(readsByName && ReadsThroughSelf(node))))
             {
                 if (MemberSpellings.ReadsAfterASpellingReport(
                         site.Node, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, site, analysis)))
                     continue;
                 foreach (var (wrapper, receiver, at) in ValueReads(site, analysis))
-                    if (wrapper != "Option" || !Proves(receiver, factsAt[site.Node]))
+                    if (wrapper != "Option" || !Proves(receiver, factsAt[site.Node], byName))
                         diagnostics.Add(UnwrapRefused(wrapper, receiver, at));
             }
         }
@@ -87,32 +90,42 @@ internal static class OptionPresence
         return new(DiagnosticCodes.UnwrapRefused, message, DiagnosticSeverity.Error, location);
     }
 
-    internal static bool Proves(AstNode read, IReadOnlyList<AstNode> facts) =>
-        read is SomeExpr || facts.Any(fact => fact is BinaryExpr comparison && Proves(read, comparison));
+    /// <summary>Whether one of <paramref name="facts"/> proves that <paramref name="read"/> holds a value. A fact in
+    /// <paramref name="byName"/> reads <c>self.Field</c> as the field <c>Field</c>.</summary>
+    internal static bool Proves(AstNode read, IReadOnlyList<AstNode> facts, ISet<AstNode>? byName = null) =>
+        read is SomeExpr
+        || facts.Any(fact => fact is BinaryExpr comparison && Proves(read, comparison, byName?.Contains(fact) == true));
 
-    private static bool Proves(AstNode read, BinaryExpr comparison) => comparison.Operator switch
+    private static bool Proves(AstNode read, BinaryExpr comparison, bool byName) => comparison.Operator switch
     {
-        "!=" => SameRead(comparison.Left, read) && IsNone(comparison.Right)
-             || SameRead(comparison.Right, read) && IsNone(comparison.Left),
-        "==" => SameRead(comparison.Left, read) && comparison.Right is SomeExpr
-             || SameRead(comparison.Right, read) && comparison.Left is SomeExpr,
+        "!=" => SameRead(comparison.Left, read, byName) && IsNone(comparison.Right)
+             || SameRead(comparison.Right, read, byName) && IsNone(comparison.Left),
+        "==" => SameRead(comparison.Left, read, byName) && comparison.Right is SomeExpr
+             || SameRead(comparison.Right, read, byName) && comparison.Left is SomeExpr,
         _ => false,
     };
 
+    /// <summary>Whether <paramref name="node"/> reads a field through <c>self</c>.</summary>
+    private static bool ReadsThroughSelf(AstNode node) =>
+        SelfFieldReads.PathOf(node) is not null || AstWalk.Children(node).Any(ReadsThroughSelf);
+
     private static bool IsNone(AstNode node) => node is NoneExpr or LiteralExpr { Kind: LiteralKind.None };
 
-    private static bool SameRead(AstNode a, AstNode b) =>
-        Parts(a) is { } left && Parts(b) is { } right && left.SequenceEqual(right);
+    private static bool SameRead(AstNode fact, AstNode read, bool byName) =>
+        Parts(fact, byName) is { } left && Parts(read) is { } right && left.SequenceEqual(right);
 
-    private static IReadOnlyList<string>? Parts(AstNode node) => node switch
+    private static IReadOnlyList<string>? Parts(AstNode node, bool byName = false) => node switch
     {
+        _ when byName && SelfFieldReads.PathOf(node) is { } field => field,
         IdentifierExpr id => [id.Name],
         QualifiedIdentifierExpr path => path.Parts,
-        MemberAccessExpr member when Parts(member.Object) is { } head => [.. head, member.MemberName],
+        MemberAccessExpr member when Parts(member.Object, byName) is { } head => [.. head, member.MemberName],
         _ => null,
     };
 
-    internal static IEnumerable<(ExpressionRoot Root, IReadOnlyList<AstNode> Facts)> Roots(
+    /// <summary>Each expression root of <paramref name="module"/> with the facts that hold on entry to it, and those
+    /// of them that read <c>self.Field</c> as the field <c>Field</c>.</summary>
+    internal static IEnumerable<(ExpressionRoot Root, IReadOnlyList<AstNode> Facts, ISet<AstNode>? ByName)> Roots(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
         var codeRoots = CodeRootEnumerator.Enumerate(module, modules, boundaryParser: true).ToList();
@@ -120,9 +133,12 @@ internal static class OptionPresence
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, modules))
         {
             var facts = GuardFlow.EntryGuards(root, codeRoots);
+            var byName = GuardFlow.EntryGuardsReadSelfFieldsByName(root) && facts.Count > 0
+                ? new HashSet<AstNode>(facts, ByIdentity.Instance)
+                : null;
             if (filters.TryGetValue(root.Node, out var where))
                 facts = GuardFlow.Concat(facts, GuardFlow.FactsOf(where));
-            yield return (root, facts);
+            yield return (root, facts, byName);
         }
     }
 
@@ -147,25 +163,27 @@ internal static class OptionPresence
         return filters;
     }
 
-    private sealed class Collector(ISet<AstNode> present) : GuardFlow.Visitor
+    private sealed class Collector(ISet<AstNode> present, ISet<AstNode>? byName) : GuardFlow.Visitor
     {
         public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
         {
             if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr
-                && facts.Count > 0 && Proves(node, facts))
+                && facts.Count > 0 && Proves(node, facts, byName))
                 present.Add(node);
         }
 
         public override IEnumerable<AstNode> Bound(LetStatement let, IReadOnlyList<AstNode> facts) =>
-            HoldsValue(let, facts);
+            HoldsValue(let, facts, byName);
     }
 
-    internal static IEnumerable<AstNode> HoldsValue(LetStatement let, IReadOnlyList<AstNode> facts) =>
-        Proves(let.Value, facts)
+    internal static IEnumerable<AstNode> HoldsValue(
+        LetStatement let, IReadOnlyList<AstNode> facts, ISet<AstNode>? byName = null) =>
+        Proves(let.Value, facts, byName)
             ? [new BinaryExpr(new IdentifierExpr(let.Name, let.Location), "!=", new NoneExpr(let.Location), let.Location)]
             : [];
 
-    private sealed class FactsAtValueReads(Dictionary<AstNode, IReadOnlyList<AstNode>> factsAt) : GuardFlow.Visitor
+    private sealed class FactsAtValueReads(
+        Dictionary<AstNode, IReadOnlyList<AstNode>> factsAt, ISet<AstNode>? byName) : GuardFlow.Visitor
     {
         public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
         {
@@ -175,7 +193,7 @@ internal static class OptionPresence
         }
 
         public override IEnumerable<AstNode> Bound(LetStatement let, IReadOnlyList<AstNode> facts) =>
-            HoldsValue(let, facts);
+            HoldsValue(let, facts, byName);
     }
 
     private sealed class ByIdentity : IEqualityComparer<AstNode>

@@ -217,6 +217,7 @@
 | TRULIC2194 | ReservedEmitNamespace |
 | TRULIC2195 | ImportFromUnreferencedProject |
 | TRULIC2196 | DeclarationNotExported |
+| TRULIC2197 | ReservedSelfBinder |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

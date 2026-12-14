@@ -154,9 +154,11 @@ public class TrulicCoverageTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         var owner = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.DecoratedOwner.Item.Go");
         var declaration = run.Modules.Single(module => module.Name == "Test.DecoratedOwner").Declarations.OfType<Compiler.Ast.ShapeDecl>().Single();
-        var entry = declaration.Transitions!.Entries.Single(entry => entry.Name == "Go");
+        // The run holds the module as written: the block names `Go` only where it adds clauses to it.
+        var entry = declaration.Transitions!.Entries.SingleOrDefault(entry => entry.Name == "Go");
+        Assert.Equal(ownClauses, entry is not null);
         var site = Assert.Single(run.BranchTables[owner.Target], site => site.Kind == Compiler.Lowering.BranchSiteKind.Arrow);
-        Assert.Equal(ownClauses ? entry.Location : declaration.Transitions.Location, site.Location);
+        Assert.Equal(ownClauses ? entry!.Location : declaration.Transitions.Location, site.Location);
         Assert.All(site.Outcomes, outcome => Assert.True(outcome.End is not { } end || end.Line > outcome.Location.Line
             || end.Line == outcome.Location.Line && end.Column >= outcome.Location.Column));
         Assert.Equal(ownerPath, owner.SourceFile);
@@ -605,10 +607,11 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("FallOff.trulic", source);
         var module = Assert.Single(run.Modules);
         var fn = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single();
-        var analysis = Compiler.Analysis.ModuleAnalysis.Build(module, run.Modules);
+        var hir = Trulic.Verification.Smt.EngineModules.Bind(module, run.Modules);
+        var body = hir.BindFunction(fn).Body;
 
-        Assert.Empty(FallOffOutcomes.Of(fn.Body, analysis, run.BranchTables["Test.FallOff.Pick"]));
-        Assert.Empty(FallOffOutcomes.Of(fn.Body, analysis, []));
+        Assert.Empty(FallOffOutcomes.Of(body, hir, run.BranchTables["Test.FallOff.Pick"]));
+        Assert.Empty(FallOffOutcomes.Of(body, hir, []));
     }
 
     /// <summary>

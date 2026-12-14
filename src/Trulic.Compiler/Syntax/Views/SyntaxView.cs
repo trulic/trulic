@@ -14,9 +14,8 @@ namespace Trulic.Compiler.Syntax.Views;
 /// that were written. A name is a name token or null, never punctuation or an empty string. So a reader
 /// of a recovered tree, such as the language server, checks each part for null and can still read the
 /// parts after a missing one.</para>
-/// <para>A view holds only its node and is made each time it is read, so two views of one node are
-/// equal but are not the same object. A lookup keys on <see cref="Node"/>, which is the canonical node
-/// of the tree, never on a view.</para></summary>
+/// <para>A view holds only its node and is cached on <see cref="Node"/> on first read. A lookup still
+/// keys on <see cref="Node"/>, which is the canonical node of the tree.</para></summary>
 internal abstract class SyntaxView : IEquatable<SyntaxView>
 {
     private protected SyntaxView(SyntaxNode node)
@@ -60,7 +59,7 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
 
     /// <summary>The view of <paramref name="node"/>, or null for a kind that has no view of its own: a list,
     /// a clause that its parent view reads, the root, or an error.</summary>
-    public static SyntaxView? Of(SyntaxNode? node) => node is null ? null : SyntaxViews.Create(node);
+    public static SyntaxView? Of(SyntaxNode? node) => node?.GetOrCreateView();
 
     public bool Equals(SyntaxView? other) => other is not null && ReferenceEquals(Node, other.Node);
 
@@ -99,12 +98,29 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
 
     private protected T? Child<T>(SyntaxKind kind) where T : SyntaxView => Of(Node.ChildNode(kind)) as T;
 
-    private protected IReadOnlyList<T> Children<T>(SyntaxKind kind) where T : SyntaxView =>
-        [.. Node.ChildNodes(kind).Select(n => Of(n)).OfType<T>()];
+    private protected IReadOnlyList<T> Children<T>(SyntaxKind kind) where T : SyntaxView
+    {
+        var children = Node.ChildrenArray;
+        List<T>? list = null;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is SyntaxNode child && child.Kind == kind && Of(child) is T view)
+            {
+                list ??= [];
+                list.Add(view);
+            }
+        }
+        return list is null ? [] : list;
+    }
 
     /// <summary>The child nodes that hold a value: an expression or a pattern, in source order.</summary>
-    private protected static IEnumerable<SyntaxNode> ValueNodes(SyntaxNode node) =>
-        node.ChildNodes().Where(n => SyntaxViews.IsValue(n.Kind));
+    private protected static IEnumerable<SyntaxNode> ValueNodes(SyntaxNode node)
+    {
+        var children = node.ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
+            if (children[i] is SyntaxNode child && SyntaxViews.IsValue(child.Kind))
+                yield return child;
+    }
 
     /// <summary>The value at <paramref name="index"/> among the child values, through its parentheses,
     /// or null.</summary>
@@ -115,8 +131,8 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     private protected static SyntaxView? ValueAt(SyntaxNode node, int index)
     {
         // A loop, not LINQ: views are read often, and each read must not allocate more than the view.
-        var children = node.Children;
-        for (var i = 0; i < children.Count; i++)
+        var children = node.ChildrenArray;
+        for (var i = 0; i < children.Length; i++)
         {
             if (children[i] is SyntaxNode child && SyntaxViews.IsValue(child.Kind) && index-- == 0)
                 return Unwrapped(child);
@@ -125,8 +141,20 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
     }
 
     /// <summary>The views of the child nodes of <paramref name="list"/>, through their parentheses.</summary>
-    private protected static IReadOnlyList<SyntaxView> ListItems(SyntaxNode list) =>
-        [.. list.ChildNodes().Select(n => Of(Through(n))).OfType<SyntaxView>()];
+    private protected static IReadOnlyList<SyntaxView> ListItems(SyntaxNode list)
+    {
+        var children = list.ChildrenArray;
+        List<SyntaxView>? items = null;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is SyntaxNode child && Of(Through(child)) is { } view)
+            {
+                items ??= [];
+                items.Add(view);
+            }
+        }
+        return items is null ? [] : items;
+    }
 
     /// <summary>The items of the child list of <paramref name="kind"/>, or an empty list.</summary>
     private protected IReadOnlyList<SyntaxView> ItemsOf(SyntaxKind kind) => Child(kind) is { } list ? ListItems(list) : [];
@@ -173,8 +201,22 @@ internal abstract class SyntaxView : IEquatable<SyntaxView>
 
     /// <summary>The names of a dotted path such as <c>Home.City</c>: the canonical value of each name token,
     /// without the dots.</summary>
-    private protected static IReadOnlyList<string> Names(SyntaxNode? path) =>
-        path is null ? [] : [.. path.ChildTokens().Where(t => AsName(t) is not null).Select(t => t.Value)];
+    private protected static IReadOnlyList<string> Names(SyntaxNode? path)
+    {
+        if (path is null)
+            return [];
+        var children = path.ChildrenArray;
+        List<string>? names = null;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is SyntaxToken token && AsName(token) is not null)
+            {
+                names ??= [];
+                names.Add(token.Value);
+            }
+        }
+        return names is null ? [] : names;
+    }
 
     /// <summary>The names of a dotted path joined with dots, or null if the path has no name.</summary>
     private protected static string? Dotted(SyntaxNode? path) => Names(path) is { Count: > 0 } names ? string.Join(".", names) : null;
@@ -260,9 +302,35 @@ internal abstract class DeclarationSyntax(SyntaxNode node) : SyntaxView(node)
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 
     /// <summary>The tags before the keyword.</summary>
-    public IReadOnlyList<TagApplicationSyntax> Tags =>
-        [.. Node.Children.TakeWhile(c => c is SyntaxNode { Kind: SyntaxKind.DocComment or SyntaxKind.TagApplication } or SyntaxToken { Kind: TokenKind.Newline })
-            .OfType<SyntaxNode>().Where(n => n.Kind == SyntaxKind.TagApplication).Select(n => new TagApplicationSyntax(n))];
+    public IReadOnlyList<TagApplicationSyntax> Tags
+    {
+        get
+        {
+            var children = Node.ChildrenArray;
+            List<TagApplicationSyntax>? tags = null;
+            for (var i = 0; i < children.Length; i++)
+            {
+                var child = children[i];
+                if (child is SyntaxNode node)
+                {
+                    if (node.Kind == SyntaxKind.TagApplication)
+                    {
+                        tags ??= [];
+                        tags.Add((TagApplicationSyntax)Of(node)!);
+                    }
+                    else if (node.Kind != SyntaxKind.DocComment)
+                    {
+                        break;
+                    }
+                }
+                else if (child is not SyntaxToken { Kind: TokenKind.Newline })
+                {
+                    break;
+                }
+            }
+            return tags is null ? [] : tags;
+        }
+    }
 
     /// <summary>The visibility as the parser sets it: private after <c>private</c>, internal for an
     /// <c>extern</c> function without <c>public</c>, else public.</summary>

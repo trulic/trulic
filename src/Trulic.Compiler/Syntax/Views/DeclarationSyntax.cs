@@ -23,7 +23,23 @@ internal sealed class ModuleSyntax(SyntaxNode node) : SyntaxView(node)
 
     public IReadOnlyList<ImportSyntax> Imports => Children<ImportSyntax>(SyntaxKind.Import);
 
-    public IReadOnlyList<DeclarationSyntax> Declarations => [.. Node.ChildNodes().Select(Of).OfType<DeclarationSyntax>()];
+    public IReadOnlyList<DeclarationSyntax> Declarations
+    {
+        get
+        {
+            var children = Node.ChildrenArray;
+            List<DeclarationSyntax>? decls = null;
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i] is SyntaxNode child && Of(child) is DeclarationSyntax decl)
+                {
+                    decls ??= [];
+                    decls.Add(decl);
+                }
+            }
+            return decls is null ? [] : decls;
+        }
+    }
 
     public RationaleSyntax? Rationale => Child<RationaleSyntax>(SyntaxKind.Rationale);
 

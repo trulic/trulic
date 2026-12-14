@@ -7,6 +7,10 @@ internal abstract class GreenElement
 {
     public abstract int FullWidth { get; }
 
+    public abstract int LeadingWidth { get; }
+
+    public abstract int TrailingWidth { get; }
+
     /// <summary>Appends the element's own text, trivia included unless the flags leave it out at the
     /// element's two edges.</summary>
     public abstract void WriteTo(System.Text.StringBuilder sb, bool leading, bool trailing);
@@ -46,9 +50,9 @@ internal sealed class GreenToken : GreenElement
 
     public GreenTrivia[] Trailing { get; }
 
-    public int LeadingWidth { get; }
+    public override int LeadingWidth { get; }
 
-    public int TrailingWidth { get; }
+    public override int TrailingWidth { get; }
 
     public override int FullWidth => LeadingWidth + Text.Length + TrailingWidth;
 
@@ -77,13 +81,34 @@ internal sealed class GreenToken : GreenElement
 internal sealed class GreenNode : GreenElement
 {
     private readonly int _fullWidth;
+    private readonly int _leadingWidth;
+    private readonly int _trailingWidth;
+    private readonly bool _hasToken;
 
     public GreenNode(SyntaxKind kind, GreenElement[] children)
     {
         Kind = kind;
         Children = children;
-        foreach (var child in children)
-            _fullWidth += child.FullWidth;
+        var width = 0;
+        var first = -1;
+        var last = -1;
+        for (var i = 0; i < children.Length; i++)
+        {
+            var child = children[i];
+            width += child.FullWidth;
+            if (child.HasToken)
+            {
+                if (first < 0) first = i;
+                last = i;
+            }
+        }
+        _fullWidth = width;
+        _hasToken = first >= 0;
+        if (_hasToken)
+        {
+            _leadingWidth = children[first].LeadingWidth;
+            _trailingWidth = children[last].TrailingWidth;
+        }
     }
 
     public SyntaxKind Kind { get; }
@@ -92,19 +117,16 @@ internal sealed class GreenNode : GreenElement
 
     public override int FullWidth => _fullWidth;
 
-    public override bool HasToken
-    {
-        get
-        {
-            foreach (var child in Children)
-                if (child.HasToken)
-                    return true;
-            return false;
-        }
-    }
+    public override int LeadingWidth => _leadingWidth;
+
+    public override int TrailingWidth => _trailingWidth;
+
+    public override bool HasToken => _hasToken;
 
     public override void WriteTo(System.Text.StringBuilder sb, bool leading, bool trailing)
     {
+        if (!_hasToken)
+            return;
         var first = 0;
         while (first < Children.Length && !Children[first].HasToken)
             first++;

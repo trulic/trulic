@@ -8,7 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 public static class ManifestEmitter
 {
     public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module) =>
-        Emit(Analysis.TransitionDecoration.Expand([module])[0], Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
+        Emit(module, Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
 
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,

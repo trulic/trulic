@@ -440,6 +440,8 @@ public static class DiagnosticCodes
 
     public const string DeclarationNotExported = "TRULIC2196";
 
+    public const string ReservedSelfBinder = "TRULIC2197";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
