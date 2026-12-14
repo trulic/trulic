@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -11,7 +12,8 @@ namespace Trulic.Compiler.Analysis;
 public static class RejectionRowAnalyzer
 {
     private readonly record struct Row(
-        AstNode Value,
+        BoundExpr Value,
+        BoundExpectation Expectation,
         string? Channel,
         string Subject,
         HashSet<string>? AliasRejections = null,
@@ -30,28 +32,45 @@ public static class RejectionRowAnalyzer
         ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, ModuleAnalysis? analysis)
     {
         if (!HasRejectionRows(module))
-            yield break;
+            return [];
+        var hir = analysis is not null
+            ? HirBinder.BindOver(module, analysis)
+            : HirBinder.Bind(module, scopeModules);
+        return Analyze(hir);
+    }
+
+    internal static IEnumerable<Diagnostic> Analyze(BoundModule hir)
+    {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+        if (!HasRejectionRows(hir))
+            return [];
+        return AnalyzeCore(hir);
+    }
+
+    private static IEnumerable<Diagnostic> AnalyzeCore(BoundModule hir)
+    {
+        var analysis = hir.Analysis;
+        var module = analysis.Module;
+        var scopeModules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module];
         var names = RejectionScope.For(module, scopeModules);
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
-        var typed = new Lazy<ModuleAnalysis>(() => analysis
-            ?? ModuleAnalysis.Build(module, scopeModules.Contains(module) ? scopeModules : [module, .. scopeModules]));
         var helps = new Lazy<IReadOnlyDictionary<AstNode, string>>(
             () => VariantConstructionAnalyzer.Helps(module, scopeModules));
 
-        foreach (var row in Rows(module, scopeModules, names, typed))
+        foreach (var row in Rows(hir, scopeModules, names, analysis))
         {
-            if (row.Value is IdentifierExpr { Name: TrulicIdentifier.RowBlank } blank)
+            if (row.Value.WrittenName == TrulicIdentifier.RowBlank)
             {
-                yield return UndefinedReferenceAnalyzer.SuggestedRowBlank(blank.Location);
+                yield return UndefinedReferenceAnalyzer.SuggestedRowBlank(row.Value.Location);
                 continue;
             }
-            if (RejectionForms.IsMalformedApplication(row.Value))
+            if (RejectionForms.IsMalformedApplication(row.Value.Syntax))
             {
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidVariantConstructionField,
                     "A `rejects` expectation applies an error member to one argument "
                     + "list, written positionally or by name. "
-                    + $"{TrulicExpressionFormatter.Format(row.Value)} is neither.",
+                    + $"{row.Value.Spelling} is neither.",
                     DiagnosticSeverity.Error,
                     row.Value.Location);
                 continue;
@@ -59,7 +78,7 @@ public static class RejectionRowAnalyzer
 
             if (row.AliasRejections is { } aliasRejections)
             {
-                if (RejectionForms.Resolve(row.Value) is { Owner: not null } qualified
+                if (row.Expectation.RejectsForm is { Owner: not null } qualified
                     && RejectionHeads.Judge(qualified, ChannelSet.Empty, names)
                         is { Verdict: HeadVerdict.UnknownOwner })
                 {
@@ -78,8 +97,9 @@ public static class RejectionRowAnalyzer
                     };
                     continue;
                 }
-                var identity = AliasRejectionKinds.RowIdentity(row.Value, row.AliasChain ?? [], names)
-                    ?? TransitionGraph.ResolveVariantName(row.Value);
+                var identity = AliasRejectionKinds.RowIdentity(row.Value.Syntax, row.AliasChain ?? [], names)
+                    ?? row.Expectation.RejectsKind
+                    ?? TransitionGraph.ResolveVariantName(row.Value.Syntax);
                 if (!aliasRejections.Contains(identity))
                 {
                     yield return new Diagnostic(
@@ -98,7 +118,7 @@ public static class RejectionRowAnalyzer
 
             if (row.Channel is null)
             {
-                if (RejectionForms.Resolve(row.Value) is { } spelled)
+                if (row.Expectation.RejectsForm is { } spelled)
                 {
                     yield return new Diagnostic(
                         DiagnosticCodes.UndeclaredRejection,
@@ -114,14 +134,14 @@ public static class RejectionRowAnalyzer
             }
 
             var target = row.Channels is { } channels
-                ? RejectionForms.ResolveTarget(row.Value, channels, names)
-                : RejectionForms.ResolveTarget(row.Value, row.Channel, names);
+                ? row.Expectation.RejectsTarget(channels, names)
+                : row.Expectation.RejectsTarget(row.Channel, names);
             switch (target.Kind)
             {
                 case RejectionTargetKind.UnknownOwner:
                     // The import collision already explains why this spelling has no owner.
                     if (row.TransitionRow && target.Form.OwnerPrefix is null && target.Form.OwnerType is { } owner
-                        && VariantDomains.ResolveTypeOwnership(module, owner, typed.Value.ModuleLookup).HasVisibleContest)
+                        && VariantDomains.ResolveTypeOwnership(module, owner, analysis.ModuleLookup).HasVisibleContest)
                         break;
                     yield return new Diagnostic(
                         DiagnosticCodes.UndefinedType,
@@ -137,7 +157,7 @@ public static class RejectionRowAnalyzer
                                   + "A qualifier reaches only the names its import brings in."
                                 : null,
                             row.Hidden is { } hidden && target.Form.OwnerType == hidden.Error.Name
-                                ? HiddenErrorHelp(hidden, target.Form.Variant, typed.Value)
+                                ? HiddenErrorHelp(hidden, target.Form.Variant, analysis)
                                 : null),
                     };
                     break;
@@ -181,7 +201,7 @@ public static class RejectionRowAnalyzer
                 case RejectionTargetKind.Resolved:
                     foreach (var diagnostic in PayloadDiagnostics(target, row.Value.Location, slots))
                         yield return diagnostic.Code == DiagnosticCodes.PositionalVariantConstruction
-                            && helps.Value.TryGetValue(row.Value, out var help)
+                            && helps.Value.TryGetValue(row.Value.Syntax, out var help)
                             ? diagnostic with { Help = help }
                             : diagnostic;
                     break;
@@ -373,96 +393,137 @@ public static class RejectionRowAnalyzer
         return false;
     }
 
-    private static IEnumerable<Row> Rows(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> scopeModules,
-        RejectionScope names,
-        Lazy<ModuleAnalysis> analysis)
+    private static bool HasRejectionRows(BoundModule hir)
     {
-        Func<string, UnionDecl?>? unionsIn = null;
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case FunctionDecl fn:
+                case BoundFunctionDecl fn:
+                    foreach (var row in RowsOf(fn))
+                        if (row.Expectation.Rejects is not null)
+                            return true;
+                    break;
+                case BoundTypeAliasDecl alias:
+                    foreach (var block in alias.Verify)
+                        foreach (var row in block.Rows)
+                            if (row.Expectation.Rejects is not null)
+                                return true;
+                    break;
+                case BoundRecordDecl { Transitions: { Verify.Length: > 0 } rt }:
+                    if (HasTransitionRejectionRows(rt)) return true;
+                    break;
+                case BoundUnionDecl { Transitions: { Verify.Length: > 0 } ut }:
+                    if (HasTransitionRejectionRows(ut)) return true;
+                    break;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasTransitionRejectionRows(BoundTransitions block)
+    {
+        foreach (var vb in block.Verify)
+            foreach (var row in vb.Rows)
+                if (row.Expectation.Rejects is not null)
+                    return true;
+        return false;
+    }
+
+    private static IEnumerable<BoundVerifyRow> RowsOf(BoundFunctionDecl fn)
+    {
+        foreach (var block in fn.Verify)
+            foreach (var row in block.Rows)
+                yield return row;
+        foreach (var block in fn.Forall)
+            foreach (var row in block.Rows)
+                yield return row;
+    }
+
+    private static IEnumerable<Row> Rows(
+        BoundModule hir,
+        IReadOnlyList<ModuleDecl> scopeModules,
+        RejectionScope names,
+        ModuleAnalysis analysis)
+    {
+        Func<string, UnionDecl?>? unionsIn = null;
+        var module = analysis.Module;
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
                 {
-                    if (fn.VerifyBlocks.Count == 0 && fn.ForallBlocks.Count == 0)
+                    if (fn.Verify.Length == 0 && fn.Forall.Length == 0)
                         break;
                     var hasRejects = false;
-                    foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
-                        if (assertion.Expected.RejectsValue is not null) { hasRejects = true; break; }
+                    foreach (var verifyRow in RowsOf(fn))
+                        if (verifyRow.Expectation.Rejects is not null) { hasRejects = true; break; }
                     if (!hasRejects)
                         break;
-                    var channels = RejectionChannels.Of(fn, names.Domains);
-                    var throwingCheck = channels.IsEmpty && fn.Checks.Count > 0;
+                    var channels = fn.ChannelsIn(names.Domains);
+                    var throwingCheck = channels.IsEmpty && fn.Checks.Length > 0;
                     if (throwingCheck)
-                        channels = RejectionHeads.ThrowingCheckKinds(fn, analysis.Value);
+                        channels = RejectionHeads.ThrowingCheckKinds(fn.Written, analysis);
                     var channel = channels.IsEmpty ? null : channels.Spelling;
                     var subject = $"function '{fn.Name}'";
-                    foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
-                        if (assertion.Expected.RejectsValue is { } value)
-                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels,
+                    foreach (var verifyRow in RowsOf(fn))
+                        if (verifyRow.Expectation.Rejects is { } value)
+                            yield return new Row(value, verifyRow.Expectation, channel, subject,
+                                Channels: channels.IsEmpty ? null : channels,
                                 IsFunction: true, ThrowingCheck: throwingCheck);
                     break;
                 }
 
-                case TypeAliasDecl alias:
+                case BoundTypeAliasDecl alias:
                 {
-                    if (alias.VerifyBlocks.Count == 0)
+                    if (alias.Verify.Length == 0)
                         break;
                     var hasRejects = false;
-                    foreach (var block in alias.VerifyBlocks)
-                        foreach (var assertion in block.Assertions)
-                            if (assertion.Expected.RejectsValue is not null) { hasRejects = true; break; }
+                    foreach (var block in alias.Verify)
+                        foreach (var verifyRow in block.Rows)
+                            if (verifyRow.Expectation.Rejects is not null) { hasRejects = true; break; }
                     if (!hasRejects)
                         break;
-                    var kinds = AliasKinds(alias, module, scopeModules, names, analysis.Value);
-                    var chain = AliasRejectionKinds.ChainOf(alias, module, analysis.Value);
-                    foreach (var block in alias.VerifyBlocks)
-                        foreach (var assertion in block.Assertions)
-                            if (assertion.Expected.RejectsValue is { } value)
-                                yield return new Row(value, null, $"type alias '{alias.Name}'", kinds, AliasChain: chain);
+                    var kinds = AliasKinds(alias, hir, scopeModules, names, analysis);
+                    var chain = AliasRejectionKinds.ChainOf(alias.Written, module, analysis);
+                    foreach (var block in alias.Verify)
+                        foreach (var verifyRow in block.Rows)
+                            if (verifyRow.Expectation.Rejects is { } value)
+                                yield return new Row(value, verifyRow.Expectation, null, $"type alias '{alias.Name}'",
+                                    kinds, AliasChain: chain);
                     break;
                 }
 
-                case ShapeDecl { Transitions: { VerifyBlocks.Count: > 0 } shapeTransitions } shape:
+                case BoundRecordDecl { Transitions: { Verify.Length: > 0 } recordTransitions } record:
                     unionsIn ??= TransitionFacts.UnionsIn(module, scopeModules);
-                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, unionsIn, analysis))
+                    foreach (var row in TransitionRows(recordTransitions, record.Name, unionsIn, analysis))
                         yield return row;
                     break;
 
-                case EntityDecl { Transitions: { VerifyBlocks.Count: > 0 } entityTransitions } entity:
-                    unionsIn ??= TransitionFacts.UnionsIn(module, scopeModules);
-                    foreach (var row in TransitionRows(entityTransitions, entity.Name, unionsIn, analysis))
-                        yield return row;
-                    break;
-
-                case UnionDecl { Transitions: { VerifyBlocks.Count: > 0 } unionTransitions } union:
+                case BoundUnionDecl { Transitions: { Verify.Length: > 0 } unionTransitions } union:
                     unionsIn ??= TransitionFacts.UnionsIn(module, scopeModules);
                     foreach (var row in TransitionRows(unionTransitions, union.Name, unionsIn, analysis))
                         yield return row;
                     break;
-
             }
         }
     }
 
     private static HashSet<string> AliasKinds(
-        TypeAliasDecl alias,
-        ModuleDecl module,
+        BoundTypeAliasDecl alias,
+        BoundModule hir,
         IReadOnlyList<ModuleDecl> scopeModules,
         RejectionScope names,
         ModuleAnalysis analysis)
     {
         var kinds = new HashSet<string>(StringComparer.Ordinal);
-        IEnumerable<BoundTypeDeclaration> aliases = new[]
-        {
-            new BoundTypeDeclaration(module, alias, 0),
-        }.Concat(analysis.AliasDeclarationsOf(alias.BaseType));
-        foreach (var declaration in aliases)
+        foreach (var check in alias.Checks)
+            kinds.Add(check.IdentityIn(hir.Name, alias.Name, names) ?? check.Kind);
+        foreach (var declaration in analysis.AliasDeclarationsOf(alias.Base.Written))
         {
             var current = (TypeAliasDecl)declaration.Declaration;
-            var ownerScope = ReferenceEquals(declaration.Module, module)
+            var ownerScope = ReferenceEquals(declaration.Module, analysis.Module)
                 ? names
                 : RejectionScope.For(declaration.Module, scopeModules);
             foreach (var check in current.Checks)
@@ -474,40 +535,42 @@ public static class RejectionRowAnalyzer
     }
 
     private static IEnumerable<Row> TransitionRows(
-        TransitionsBlock block, string ownerName, Func<string, UnionDecl?> unionNamed, Lazy<ModuleAnalysis> analysis)
+        BoundTransitions block, string ownerName, Func<string, UnionDecl?> unionNamed, ModuleAnalysis analysis)
     {
-        foreach (var assertion in block.VerifyBlocks.SelectMany(b => b.Assertions))
+        foreach (var verifyRow in block.Verify.SelectMany(b => b.Rows))
         {
-            if (assertion.Expected.RejectsValue is not { } value)
+            if (verifyRow.Expectation.Rejects is not { } value)
                 continue;
             // A row of facts (#744) rejects into its group's channel.
-            if (TransitionFacts.SequenceOf(assertion) is { } sequence)
+            if (TransitionFacts.SequenceOf(verifyRow.Written) is { } sequence)
             {
-                if (TransitionFacts.GroupOf(block, sequence, analysis.Value, unionNamed) is { } group)
+                if (TransitionFacts.GroupOf(block.Folded, sequence, analysis, unionNamed) is { } group)
                 {
-                    var factError = TransitionRejections.FactError(group, analysis.Value);
+                    var factError = TransitionRejections.FactError(group, analysis);
                     yield return new Row(
                         value,
+                        verifyRow.Expectation,
                         factError is null
-                            ? TransitionRejections.FactChannelPayload(group, analysis.Value.Facts) is null ? null : UnresolvedChannel
-                            : TransitionRejections.Spelling(factError, analysis.Value),
+                            ? TransitionRejections.FactChannelPayload(group, analysis.Facts) is null ? null : UnresolvedChannel
+                            : TransitionRejections.Spelling(factError, analysis),
                         $"the `{group.Union.Name}` facts in '{ownerName}'",
                         Channels: factError is null ? null : RejectionHeads.SingleChannel(factError),
-                        Hidden: factError is null ? null : TransitionRejections.HiddenOf(factError, analysis.Value));
+                        Hidden: factError is null ? null : TransitionRejections.HiddenOf(factError, analysis));
                 }
                 continue;
             }
-            if (TransitionRejections.NamesNotAllowed(value) || TransitionRejections.NamesRetiredInvalidState(value))
+            if (verifyRow.Expectation.RejectsNotAllowed || TransitionRejections.NamesRetiredInvalidState(value.Syntax))
                 continue;
-            var error = TransitionRejections.BlockError(block, analysis.Value);
+            var error = block.ErrorIn(analysis);
             yield return new Row(
                 value,
+                verifyRow.Expectation,
                 error is null
-                    ? TransitionRejections.Rejects(block) ? UnresolvedChannel : null
-                    : TransitionRejections.Spelling(error, analysis.Value),
+                    ? TransitionRejections.Rejects(block.Folded) ? UnresolvedChannel : null
+                    : TransitionRejections.Spelling(error, analysis),
                 $"'{ownerName}' transitions",
                 Channels: error is null ? null : RejectionHeads.SingleChannel(error),
-                Hidden: error is null ? null : TransitionRejections.HiddenOf(error, analysis.Value)) { TransitionRow = true };
+                Hidden: error is null ? null : TransitionRejections.HiddenOf(error, analysis)) { TransitionRow = true };
         }
     }
 

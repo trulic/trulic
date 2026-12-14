@@ -141,7 +141,7 @@ internal static class TransitionChainGenerator
                     var head = pair.Fact.HeadPattern is { } written && written is not BindingPattern && TransitionPatterns.Binds(written)
                         ? written
                         : null;
-                    var own = CaseBindingOf(FactInput, factUnion, variant, pair.Fact.Binding, head, factVariants);
+                    var own = CaseBindingOf(hir, FactInput, factUnion, variant, pair.Fact.Binding, head, factVariants);
                     headBindingsOf[pair.Arrow] = own.Names.Count > 0 ? [own] : [];
                 }
                 var bindings = headBindingsOf.Values.SelectMany(own => own).SelectMany(own => own.Names)
@@ -226,14 +226,19 @@ internal static class TransitionChainGenerator
     }
 
     private sealed record CaseBinding(
-        string Input, string Union, string? Case, string? Whole, IReadOnlyList<AstNode> Payload)
+        string Input, string Union, string? Case, string? Whole, IReadOnlyList<BoundNode> Payload)
     {
         public IReadOnlyList<string> Names { get; } = [
             .. Whole is null ? [] : new[] { Whole },
-            .. Payload.Select(item => item is FieldAssignment named ? named.Value : item)
-                .OfType<IdentifierExpr>()
-                .Where(PatternSyntax.IsBinder)
-                .Select(id => id.Name)];
+            .. Payload.Select(item => item switch
+                {
+                    BoundRecordPatternField field => (BoundNode)field.Pattern,
+                    BoundValuePattern { Value: var value } when HirBinder.Unwrap(value) is BoundFieldInit field => field.Value,
+                    _ => item,
+                })
+                .Select(node => node.WrittenName)
+                .OfType<string>()
+                .Where(name => name != "_" && PatternSyntax.IsValueName(name))];
     }
 
     private const string FactInput = "__fact";
@@ -263,7 +268,7 @@ internal static class TransitionChainGenerator
         var variants = hir.Analysis.EffectiveVariantsOf(stateUnion);
         IReadOnlyList<CaseBinding> BindingsOf(TransitionArrow arrow) =>
             TransitionPatterns.SourceFor(arrow, source) is { } pattern && TransitionPatterns.Binds(pattern)
-                ? [CaseBindingOf(baseName, stateUnion, TransitionPatterns.StateName(pattern),
+                ? [CaseBindingOf(hir, baseName, stateUnion, TransitionPatterns.StateName(pattern),
                     pattern is BindingPattern binding ? binding.Name.Name : null, PatternSyntax.CaseOf(pattern), variants)]
                 : [];
         if (unionHost is null)
@@ -272,19 +277,24 @@ internal static class TransitionChainGenerator
     }
 
     private static CaseBinding CaseBindingOf(
-        string input, string union, string? caseName, string? whole, AstNode? shape,
+        BoundModule hir, string input, string union, string? caseName, string? whole, AstNode? shape,
         IReadOnlyList<EffectiveVariant>? variants)
     {
         var typeCase = variants?.FirstOrDefault(v => v.Name == caseName) is { Holds: not null };
-        IReadOnlyList<AstNode> payload = shape switch
+        IReadOnlyList<BoundNode> payload = shape switch
         {
             CallExpr call when !typeCase && call.Arguments.Any(PatternSyntax.IsBinder) =>
                 [.. call.Arguments.Select(argument => PatternSyntax.IsBinder(argument)
-                    ? argument
-                    : new IdentifierExpr("_", argument.Location))],
+                    ? hir.Owning(argument).BindPayloadItem(argument)
+                    : (BoundNode)new BoundUnresolvedReference(Synthesis.NoSyntax, null, "_")
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = argument.Location,
+                    })],
             ConstructExpr construct =>
-                [.. construct.Assignments.Where(assignment =>
-                    assignment.Path.Count == 1 && PatternSyntax.IsBinder(assignment.Value))],
+                [.. construct.Assignments
+                    .Where(assignment => assignment.Path.Count == 1 && PatternSyntax.IsBinder(assignment.Value))
+                    .Select(assignment => hir.Owning(assignment).BindPayloadItem(assignment))],
             _ => [],
         };
         return new CaseBinding(input, union, caseName, whole, payload);

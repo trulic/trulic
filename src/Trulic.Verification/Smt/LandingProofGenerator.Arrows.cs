@@ -431,19 +431,24 @@ internal static partial class LandingProofGenerator
             if (!_selfBound)
             {
                 _selfBound = true;
-                _self = Bind("self", TypeRef.Simple(host.Name, host.Declaration.Location));
+                _self = BindNamed("self", host.Name, host.Declaration.Location);
             }
             return _self;
         }
 
-        private AstNode StateValue(AstNode target, TypeRef? type)
+        private BoundExpr StateValue(AstNode target, TypeRef? type)
         {
-            if (type is null || target is not IdentifierExpr { Name: var name })
-                return target;
-            var variants = _hir.Analysis.EffectiveVariantsOf(type.Name);
-            return variants is not null && variants.Any(v => v.Name == name && v.IsPayloadFree)
-                ? new QualifiedIdentifierExpr([type.Name, "Variants", name], target.Location)
-                : target;
+            if (type is not null && target is IdentifierExpr { Name: var name }
+                && _hir.Analysis.EffectiveVariantsOf(type.Name) is { } variants
+                && variants.Any(v => v.Name == name && v.IsPayloadFree))
+            {
+                return new BoundPath(Synthesis.NoSyntax, null, [type.Name, "Variants", name], null, null)
+                {
+                    Synthesized = true,
+                    SynthesizedAt = target.Location,
+                };
+            }
+            return _encoder.Bind(target);
         }
 
         private SiteReading ReadArrow(

@@ -1,8 +1,12 @@
 using System;
-using Trulic.Compiler.Ast;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -22,45 +26,41 @@ public static class TaintAnalyzer
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
-        return AnalyzeCore(module, symbols, allModuleTables, ModuleAnalysis.Build(module, allModules), allModules);
+        return AnalyzeCore(HirBinder.Bind(module, allModules), symbols, allModuleTables);
     }
 
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        BoundModule hir,
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables = null) =>
+        AnalyzeWithOwner(hir, allModuleTables);
+
     internal static IReadOnlyList<Diagnostic> AnalyzeWithOwner(
-        ModuleDecl module, SymbolTable symbols,
-        IReadOnlyDictionary<string, SymbolTable>? allModuleTables, ModuleAnalysisSet owner)
+        BoundModule hir,
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables = null)
     {
-        if (module is null) throw new ArgumentNullException(nameof(module));
-        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
-        if (owner is null) throw new ArgumentNullException(nameof(owner));
-        return AnalyzeCore(module, symbols, allModuleTables, owner.For(module), owner.Modules, owner);
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+        SymbolTable? symbols = null;
+        if (allModuleTables is not null)
+            allModuleTables.TryGetValue(hir.Name, out symbols);
+        return AnalyzeCore(hir, symbols, allModuleTables);
     }
 
     private static List<Diagnostic> AnalyzeCore(
-        ModuleDecl module, SymbolTable symbols,
-        IReadOnlyDictionary<string, SymbolTable>? allModuleTables, ModuleAnalysis analysis,
-        IReadOnlyList<ModuleDecl> allModules, ModuleAnalysisSet? owner = null)
+        BoundModule hir,
+        SymbolTable? symbols,
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
     {
         var diagnostics = new List<Diagnostic>();
-        if (!HasAnyTagDeclaration(allModules, symbols))
+        if (!HasAnyTagDeclaration(hir, symbols))
         {
-            CheckUnknownTagReferencesNoTags(module, diagnostics);
+            CheckUnknownTagReferencesNoTags(hir, diagnostics);
             return diagnostics;
         }
-        var ctx = new TaintContext(module, symbols, allModuleTables, allModules, analysis, owner);
-        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver)
-                     .Where(root => root.Kind == CodeRootKind.FunctionBody))
-        foreach (var site in HirReader.After.Collect(root, analysis, node => node is WithExpr))
-        {
-            var update = (WithExpr)site.Node;
-            var target = HirReader.After.Read(
-                update.Base, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-            if (target?.Identity is BoundTypeIdentity.Declared declared)
-                ctx.UpdateTargets[(update.Location, update.End)] = (declared.ModuleName, declared.Name);
-        }
+        var ctx = new TaintContext(hir, symbols, allModuleTables);
 
-        CheckUnknownTagReferences(module, ctx, diagnostics);
+        CheckUnknownTagReferences(hir, ctx, diagnostics);
 
-        foreach (var func in module.Declarations.OfType<FunctionDecl>())
+        foreach (var func in hir.DeclarationsOf<BoundFunctionDecl>())
         {
             AnalyzeFunction(func, ctx, diagnostics);
         }
@@ -68,19 +68,22 @@ public static class TaintAnalyzer
         return diagnostics;
     }
 
-    private static bool HasAnyTagDeclaration(IReadOnlyList<ModuleDecl> allModules, SymbolTable symbols)
+    private static bool HasAnyTagDeclaration(BoundModule hir, SymbolTable? symbols)
     {
-        foreach (var m in allModules)
+        foreach (var decl in hir.Declarations)
+            if (decl is BoundTagDecl) return true;
+        foreach (var m in hir.Analysis.BuiltOver)
             foreach (var d in m.Declarations)
                 if (d is TagDecl) return true;
-        foreach (var entry in symbols.AllTypes)
-            if (entry.Declaration is TagDecl) return true;
+        if (symbols is not null)
+            foreach (var entry in symbols.AllTypes)
+                if (entry.Declaration is TagDecl) return true;
         return false;
     }
 
-    private static void CheckUnknownTagReferencesNoTags(ModuleDecl module, List<Diagnostic> diagnostics)
+    private static void CheckUnknownTagReferencesNoTags(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var tag in AllTagApplications(module))
+        foreach (var tag in AllTagApplications(hir))
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnknownTagReference,
                 $"Unknown tag '@{tag.Name}': no tag named '{tag.Name}' is declared in this module or imported",
@@ -88,43 +91,39 @@ public static class TaintAnalyzer
                 tag.Location));
     }
 
-    private static IEnumerable<TagApplication> AllTagApplications(ModuleDecl module)
+    private static IEnumerable<BoundTag> AllTagApplications(BoundModule hir)
     {
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case ShapeDecl shape:
-                    foreach (var t in shape.Tags) yield return t;
-                    foreach (var f in shape.Fields) foreach (var t in f.Tags) yield return t;
+                case BoundRecordDecl record:
+                    foreach (var t in record.Tags) yield return t;
+                    foreach (var f in record.Fields) foreach (var t in f.Tags) yield return t;
                     break;
-                case EntityDecl entity:
-                    foreach (var t in entity.Tags) yield return t;
-                    foreach (var f in entity.Fields) foreach (var t in f.Tags) yield return t;
-                    break;
-                case UnionDecl union:
+                case BoundUnionDecl union:
                     foreach (var v in union.Variants) foreach (var f in v.Fields) foreach (var t in f.Tags) yield return t;
                     break;
-                case ErrorDecl error:
+                case BoundErrorDecl error:
                     foreach (var v in error.Variants) foreach (var f in v.Fields) foreach (var t in f.Tags) yield return t;
                     break;
-                case FunctionDecl func:
-                    foreach (var p in func.Params) foreach (var t in p.Tags) yield return t;
+                case BoundFunctionDecl func:
+                    foreach (var p in func.Parameters) foreach (var t in p.Tags) yield return t;
                     foreach (var t in func.ReturnTags) yield return t;
-                    foreach (var v in func.VerifyBlocks)
-                        foreach (var a in v.Assertions)
-                            if (a.Expected.TaggedWith is { } tw) foreach (var t in tw) yield return t;
+                    foreach (var v in func.Verify)
+                        foreach (var row in v.Rows)
+                            if (row.Expectation.TaggedWith is { } tw) foreach (var t in tw) yield return t;
                     break;
             }
         }
     }
 
     private static void CheckUnknownTagReferences(
-        ModuleDecl module,
+        BoundModule hir,
         TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
-        foreach (var tag in AllTagApplications(module))
+        foreach (var tag in AllTagApplications(hir))
         {
             if (ctx.TryGetTag(tag.Name, out _))
                 continue;
@@ -136,126 +135,148 @@ public static class TaintAnalyzer
         }
     }
 
+    private readonly record struct TagInfo(bool Propagates, ImmutableArray<string> Blocks);
+
     private sealed class TaintContext
     {
-        public Dictionary<(SourceLocation, SourceLocation?), (string ModuleName, string Name)> UpdateTargets { get; } = new();
-
-        public ModuleAnalysis? Analysis =>
-            _analysis ??= _allModules.FirstOrDefault(candidate =>
-                    string.Equals(candidate.Name, _moduleName, StringComparison.Ordinal)) is { } module
-                ? _owner?.For(module) ?? ModuleAnalysis.Build(module, _allModules)
-                : null;
-        private ModuleAnalysis? _analysis;
-        private readonly IReadOnlyList<ModuleDecl> _allModules;
-        private readonly ModuleAnalysisSet? _owner;
-        private VariantDomains.InjectionScope? _injectionScope;
-        private readonly Dictionary<BoundTypeIdentity, Dictionary<string, HashSet<string>>> _boundFieldTagsCache = new();
-        private readonly SymbolTable _symbols;
+        private readonly BoundModule _hir;
+        private readonly SymbolTable? _symbols;
         private readonly string _moduleName;
-        private readonly Dictionary<string, TagDecl> _tagDecls = new();
-        private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
-        private readonly Dictionary<string, HashSet<string>> _containmentTagsCache = new();
-
         private readonly IReadOnlyDictionary<string, SymbolTable>? _allTables;
         private readonly Dictionary<string, TaintContext> _moduleContexts;
+        private readonly Dictionary<string, TagInfo> _tagDecls = new();
+        private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
+        private readonly Dictionary<BoundTypeIdentity, Dictionary<string, HashSet<string>>> _boundFieldTagsCache = new();
+        private readonly Dictionary<string, HashSet<string>> _containmentTagsCache = new();
+        private VariantDomains.InjectionScope? _injectionScope;
 
-        public Dictionary<FunctionDecl, HashSet<string>> OutputTagsCache { get; }
+        public Dictionary<(string Module, string Name), HashSet<string>> OutputTagsCache { get; }
 
-        public HashSet<FunctionDecl> InProgress { get; }
+        public HashSet<(string Module, string Name)> InProgress { get; }
+
+        public string ModuleName => _moduleName;
+
+        public ModuleAnalysis Analysis => _hir.Analysis;
+
+        public SymbolTable? Symbols => _symbols;
 
         public TaintContext(
-            ModuleDecl module, SymbolTable symbols,
-            IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
-            IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis, ModuleAnalysisSet? owner)
+            BoundModule hir,
+            SymbolTable? symbols,
+            IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
         {
+            _hir = hir;
             _symbols = symbols;
-            _allModules = allModules;
-            _analysis = analysis;
-            _owner = owner;
-            _moduleName = module.Name;
+            _moduleName = hir.Name;
             _allTables = allModuleTables;
-            _moduleContexts = new Dictionary<string, TaintContext> { [module.Name] = this };
-            OutputTagsCache = new Dictionary<FunctionDecl, HashSet<string>>();
-            InProgress = new HashSet<FunctionDecl>();
+            _moduleContexts = new Dictionary<string, TaintContext> { [hir.Name] = this };
+            OutputTagsCache = new Dictionary<(string Module, string Name), HashSet<string>>();
+            InProgress = new HashSet<(string Module, string Name)>();
 
-            foreach (var entry in symbols.AllTypes)
-            {
-                if (entry.Declaration is TagDecl importedTag)
-                    _tagDecls[importedTag.Name] = importedTag;
-            }
-            foreach (var decl in module.Declarations.OfType<TagDecl>())
-                _tagDecls[decl.Name] = decl;
+            PopulateTags(hir, symbols);
 
-            foreach (var decl in module.Declarations)
-            {
-                switch (decl)
-                {
-                    case ShapeDecl shape:
-                        _fieldTagsCache[shape.Name] = CollectFieldTags(shape.Fields);
-                        break;
-                    case EntityDecl entity:
-                        _fieldTagsCache[entity.Name] = CollectFieldTags(entity.Fields);
-                        break;
-                }
-            }
+            foreach (var record in hir.DeclarationsOf<BoundRecordDecl>())
+                _fieldTagsCache[record.Name] = CollectFieldTags(record.Fields);
         }
 
-        private TaintContext(SymbolTable symbols, string moduleName, TaintContext sessionRoot)
+        private TaintContext(
+            BoundModule hir,
+            SymbolTable? symbols,
+            string moduleName,
+            TaintContext sessionRoot)
         {
+            _hir = hir;
             _symbols = symbols;
             _moduleName = moduleName;
             _allTables = sessionRoot._allTables;
-            _allModules = sessionRoot._allModules;
-            _owner = sessionRoot._owner;
             _moduleContexts = sessionRoot._moduleContexts;
             OutputTagsCache = sessionRoot.OutputTagsCache;
             InProgress = sessionRoot.InProgress;
 
-            foreach (var entry in symbols.AllTypes)
+            PopulateTags(hir, symbols);
+        }
+
+        private void PopulateTags(BoundModule hir, SymbolTable? symbols)
+        {
+            if (symbols is not null)
             {
-                if (entry.Declaration is TagDecl tag)
-                    _tagDecls[tag.Name] = tag;
+                foreach (var entry in symbols.AllTypes)
+                {
+                    if (entry.Declaration is TagDecl importedTag)
+                        _tagDecls[importedTag.Name] = new TagInfo(importedTag.Propagates, [.. importedTag.Blocks]);
+                }
             }
+            else
+            {
+                foreach (var import in hir.Imports)
+                {
+                    if (hir.Analysis.ModuleNamed(import.Module) is not { } importedMod)
+                        continue;
+                    var importedHir = hir.Declaring(importedMod);
+                    foreach (var tag in importedHir.DeclarationsOf<BoundTagDecl>())
+                    {
+                        if (import.Types.Length == 0 || import.Types.Contains(tag.Name, StringComparer.Ordinal))
+                            _tagDecls[tag.Name] = new TagInfo(tag.Propagates, tag.Blocks);
+                    }
+                }
+            }
+            foreach (var decl in hir.DeclarationsOf<BoundTagDecl>())
+                _tagDecls[decl.Name] = new TagInfo(decl.Propagates, decl.Blocks);
         }
 
         public TaintContext ContextForModule(string moduleName)
         {
             if (_moduleContexts.TryGetValue(moduleName, out var cached))
                 return cached;
-            if (_allTables is null || !_allTables.TryGetValue(moduleName, out var table))
+            var targetMod = string.Equals(moduleName, _hir.Name, StringComparison.Ordinal)
+                ? _hir.Syntax
+                : _hir.Analysis.ModuleNamed(moduleName);
+            if (targetMod is null)
                 return this;
 
-            var ctx = new TaintContext(table, moduleName, this);
+            SymbolTable? table = null;
+            if (_allTables is not null)
+                _allTables.TryGetValue(moduleName, out table);
+
+            var ctx = new TaintContext(_hir.Declaring(targetMod), table, moduleName, this);
             _moduleContexts[moduleName] = ctx;
             return ctx;
         }
 
-        public SymbolTable Symbols => _symbols;
-
-        public SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false) =>
-            _symbols.ResolveType(typeName, includeErrorTypes);
+        public BoundFunctionDecl? FindFunction(string name) =>
+            _hir.Declaration<BoundFunctionDecl>(name);
 
         public BoundType? Bind(TypeRef? type) =>
-            type is null ? null : Analysis?.BindType(type);
+            type is null ? null : _hir.Analysis.BindType(type);
 
         public VariantDomain? VariantDomainOf(BoundType type) =>
-            Analysis is { } analysis
-                ? analysis.VariantDomainOf(type, _injectionScope ??= analysis.VariantInjectionScope())
-                : null;
+            _hir.Analysis.VariantDomainOf(type, _injectionScope ??= _hir.Analysis.VariantInjectionScope());
 
         public bool IsPropagating(string tagName) =>
             _tagDecls.TryGetValue(tagName, out var decl) && decl.Propagates;
 
-        public bool TryGetTag(string tagName, out TagDecl decl) =>
-            _tagDecls.TryGetValue(tagName, out decl!);
+        public bool TryGetTag(string tagName, out TagInfo decl) =>
+            _tagDecls.TryGetValue(tagName, out decl);
 
         public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
         {
             if (_fieldTagsCache.TryGetValue(typeName, out var cached))
                 return cached.Count > 0 ? cached : null;
 
-            var resolved = ResolveTypeName(typeName);
-            var fieldTags = PropagatingFieldTags(resolved?.Declaration, resolved?.ModuleName);
+            Dictionary<string, HashSet<string>> fieldTags;
+            if (_symbols is not null)
+            {
+                var resolved = _symbols.ResolveType(typeName);
+                fieldTags = PropagatingFieldTags(resolved?.Declaration, resolved?.ModuleName);
+            }
+            else if (_hir.Analysis.BindType(TypeRef.Simple(typeName)) is { } bound)
+            {
+                fieldTags = GetFieldTags(bound) ?? new Dictionary<string, HashSet<string>>();
+            }
+            else
+            {
+                fieldTags = new Dictionary<string, HashSet<string>>();
+            }
             _fieldTagsCache[typeName] = fieldTags;
             return fieldTags.Count > 0 ? fieldTags : null;
         }
@@ -266,19 +287,18 @@ public static class TaintAnalyzer
                 return cached.Count > 0 ? cached : null;
 
             Dictionary<string, HashSet<string>> fieldTags;
-            if (Analysis is { } analysis
-                && type.Identity is BoundTypeIdentity.Case @case
-                && analysis.UnionOfCase(type) is { } union)
+            if (type.Identity is BoundTypeIdentity.Case @case
+                && _hir.Analysis.UnionOfCase(type) is { } union)
             {
-                var payload = analysis.VariantDomainOf(union, _injectionScope ??= analysis.VariantInjectionScope())
+                var payload = _hir.Analysis.VariantDomainOf(union, _injectionScope ??= _hir.Analysis.VariantInjectionScope())
                     ?.PayloadOf(@case.CaseName);
                 fieldTags = PropagatingFieldTags(
                     payload is null ? new Dictionary<string, HashSet<string>>() : CollectFieldTags(payload),
-                    analysis.DeclaringModuleOf(union)?.Name);
+                    _hir.Analysis.DeclaringModuleOf(union)?.Name);
             }
             else
             {
-                var declaration = Analysis?.ResolvedDeclarationOf(type);
+                var declaration = _hir.Analysis.ResolvedDeclarationOf(type);
                 fieldTags = PropagatingFieldTags(declaration?.Declaration, declaration?.Module.Name);
             }
             _boundFieldTagsCache[type.Identity] = fieldTags;
@@ -299,7 +319,6 @@ public static class TaintAnalyzer
         private Dictionary<string, HashSet<string>> PropagatingFieldTags(
             Dictionary<string, HashSet<string>> rawFieldTags, string? declaringModule)
         {
-
             // Filter to propagating tags, judged where the type is defined.
             var definingCtx = declaringModule is not null ? ContextForModule(declaringModule) : this;
             var fieldTags = new Dictionary<string, HashSet<string>>();
@@ -315,11 +334,18 @@ public static class TaintAnalyzer
             return fieldTags;
         }
 
-        public IReadOnlyList<FieldDecl>? GetVariantFields(string typeName, string variantName)
+        public IReadOnlyList<FieldDecl>? GetVariantFields(BoundCall call, string typeName, string variantName)
         {
-            return VariantDomains
-                .DomainOf(ResolveTypeName(typeName, includeErrorTypes: true), _symbols)
-                ?.PayloadOf(variantName);
+            if (call.Target is BoundVariantSymbol variantSym
+                && VariantDomainOf(variantSym.Owner)?.PayloadOf(variantSym.Name) is { } boundFields)
+                return boundFields;
+            if (_symbols is not null)
+                return VariantDomains
+                    .DomainOf(_symbols.ResolveType(typeName, includeErrorTypes: true), _symbols)
+                    ?.PayloadOf(variantName);
+            return _hir.Analysis.BindType(TypeRef.Simple(typeName)) is { } bound
+                ? VariantDomainOf(bound)?.PayloadOf(variantName)
+                : null;
         }
 
         public HashSet<string> GetContainmentTags(string typeName)
@@ -339,6 +365,18 @@ public static class TaintAnalyzer
         }
 
         private static Dictionary<string, HashSet<string>> CollectFieldTags(
+            ImmutableArray<BoundField> fields)
+        {
+            var fieldTags = new Dictionary<string, HashSet<string>>();
+            foreach (var field in fields)
+            {
+                if (field.Tags.Length > 0)
+                    fieldTags[field.Name] = new HashSet<string>(field.Tags.Select(t => t.Name));
+            }
+            return fieldTags;
+        }
+
+        private static Dictionary<string, HashSet<string>> CollectFieldTags(
             IReadOnlyList<FieldDecl> fields)
         {
             var fieldTags = new Dictionary<string, HashSet<string>>();
@@ -352,7 +390,7 @@ public static class TaintAnalyzer
     }
 
     private static void AnalyzeFunction(
-        FunctionDecl func,
+        BoundFunctionDecl func,
         TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
@@ -367,7 +405,7 @@ public static class TaintAnalyzer
         if (func.Body is null)
             return;
 
-        var declaredReturnTags = func.ReturnTags.Count > 0
+        var declaredReturnTags = func.ReturnTags.Length > 0
             ? new HashSet<string>(func.ReturnTags.Select(t => t.Name))
             : null;
 
@@ -377,7 +415,7 @@ public static class TaintAnalyzer
     }
 
     private static void CheckBlockingViolations(
-        FunctionDecl func,
+        BoundFunctionDecl func,
         HashSet<string> inputTags,
         TaintContext ctx,
         List<Diagnostic> diagnostics)
@@ -403,21 +441,21 @@ public static class TaintAnalyzer
     }
 
     private static void CheckTagAssertions(
-        FunctionDecl func,
+        BoundFunctionDecl func,
         TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
         HashSet<string>? outputTags = null;
 
-        foreach (var verify in func.VerifyBlocks)
+        foreach (var verify in func.Verify)
         {
-            foreach (var assertion in verify.Assertions)
+            foreach (var row in verify.Rows)
             {
-                var expected = assertion.Expected;
-                if (expected.TaggedWith is null || expected.NotTagged)
+                var expected = row.Expectation;
+                if (expected.TaggedWith is not { } taggedWith || expected.NotTagged)
                     continue;
 
-                foreach (var tag in expected.TaggedWith)
+                foreach (var tag in taggedWith)
                 {
                     if (!ctx.IsPropagating(tag.Name))
                         continue;
@@ -438,9 +476,9 @@ public static class TaintAnalyzer
     }
 
     private static void WalkBlock(
-        Block block,
+        BoundBlock block,
         bool isReturnPosition,
-        FunctionDecl func,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -449,28 +487,27 @@ public static class TaintAnalyzer
         foreach (var stmt in block.Statements)
             WalkStatement(stmt, func, ctx, locals, declaredReturnTags, diagnostics);
 
-        if (block.TrailingExpr is null)
+        if (block.Result is null)
             return;
 
-        if (block.TrailingExpr is MatchExpr trailingMatch &&
-            BlockReturnSemantics.IsStatementShaped(trailingMatch))
+        if (HirBinder.Unwrap(block.Result) is BoundMatch trailingMatch &&
+            BodyFlow.IsStatementShaped(trailingMatch))
         {
             WalkMatchStatement(trailingMatch, isReturnPosition, func, ctx, locals, declaredReturnTags, diagnostics);
             return;
         }
 
-        WalkExpression(block.TrailingExpr, func, ctx, locals, declaredReturnTags, diagnostics);
-        if (isReturnPosition && declaredReturnTags is not null &&
-            BlockReturnSemantics.TrailingExpressionReturns(block))
+        WalkExpression(block.Result, func, ctx, locals, declaredReturnTags, diagnostics);
+        if (isReturnPosition && declaredReturnTags is not null)
         {
-            CheckReturnPath(block.TrailingExpr, func, ctx, locals, declaredReturnTags, diagnostics);
+            CheckReturnPath(block.Result, func, ctx, locals, declaredReturnTags, diagnostics);
         }
     }
 
     private static void WalkMatchStatement(
-        MatchExpr match,
+        BoundMatch match,
         bool isReturnPosition,
-        FunctionDecl func,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -483,20 +520,25 @@ public static class TaintAnalyzer
             var armScope = ArmScope(subject, arm, ctx, locals);
             if (arm.Guard is not null)
                 WalkExpression(arm.Guard, func, ctx, armScope, declaredReturnTags, diagnostics);
-            switch (arm.Body)
+            switch (HirBinder.Unwrap(arm.Body))
             {
-                case Block armBlock:
+                case BoundBlock { Form: BoundBlockForm.Block } armBlock:
                     WalkBlock(armBlock, isReturnPosition, func, ctx,
                         armScope, declaredReturnTags, diagnostics);
                     break;
 
-                case ExprStatement { Expression: MatchExpr nested }:
+                case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner }
+                    when HirBinder.Unwrap(inner) is BoundMatch nested:
                     WalkMatchStatement(nested, isReturnPosition, func, ctx,
                         armScope, declaredReturnTags, diagnostics);
                     break;
 
-                case IfStatement:
-                    WalkStatement(arm.Body, func, ctx, armScope, declaredReturnTags, diagnostics);
+                case BoundBlock { Form: BoundBlockForm.Statement, Statements: [var stmt] }:
+                    WalkStatement(stmt, func, ctx, armScope, declaredReturnTags, diagnostics);
+                    break;
+
+                case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }:
+                    WalkExpression(expr, func, ctx, armScope, declaredReturnTags, diagnostics);
                     break;
 
                 default:
@@ -507,8 +549,8 @@ public static class TaintAnalyzer
     }
 
     private static void WalkStatement(
-        AstNode stmt,
-        FunctionDecl func,
+        BoundStmt stmt,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -516,7 +558,7 @@ public static class TaintAnalyzer
     {
         switch (stmt)
         {
-            case LetStatement let:
+            case BoundLet let:
                 WalkExpression(let.Value, func, ctx, locals, declaredReturnTags, diagnostics);
                 locals.Bind(let.Name,
                     InferExpressionTags(let.Value, func, ctx, locals),
@@ -524,75 +566,79 @@ public static class TaintAnalyzer
                     LetType(let, func, ctx, locals));
                 break;
 
-            case ReturnStatement ret:
+            case BoundReturn ret:
                 WalkExpression(ret.Value, func, ctx, locals, declaredReturnTags, diagnostics);
                 if (declaredReturnTags is not null)
                     CheckReturnPath(ret.Value, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
-            case IfStatement ifs:
+            case BoundIf ifs:
                 WalkExpression(ifs.Condition, func, ctx, locals, declaredReturnTags, diagnostics);
                 // Branch-local lets must not leak out: each branch walks a copy.
-                WalkBlock(ifs.ThenBlock, isReturnPosition: true, func, ctx,
+                WalkBlock(ifs.Then, isReturnPosition: true, func, ctx,
                     new LocalScope(locals), declaredReturnTags, diagnostics);
-                if (ifs.ElseBlock is not null)
-                    WalkBlock(ifs.ElseBlock, isReturnPosition: true, func, ctx,
+                if (ifs.Else is not null)
+                    WalkBlock(ifs.Else, isReturnPosition: true, func, ctx,
                         new LocalScope(locals), declaredReturnTags, diagnostics);
                 break;
 
-            case RejectStatement rejectStmt:
+            case BoundReject rejectStmt:
                 WalkExpression(rejectStmt.Error, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
-            case EmitStatement emitStmt:
+            case BoundEmit emitStmt:
                 WalkExpression(emitStmt.Event, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
-            case ExprStatement { Expression: MatchExpr stmtMatch }:
+            case BoundExpressionStatement exprStmt when HirBinder.Unwrap(exprStmt.Expression) is BoundMatch stmtMatch:
                 WalkMatchStatement(stmtMatch, isReturnPosition: true, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
-            case ExprStatement exprStmt:
+            case BoundExpressionStatement exprStmt:
                 WalkExpression(exprStmt.Expression, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
-            default:
                 break;
         }
     }
 
     private static void WalkExpression(
-        AstNode expr,
-        FunctionDecl func,
+        BoundNode node,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
         List<Diagnostic> diagnostics)
     {
-        switch (expr)
+        var current = node is BoundExpr boundExpr ? HirBinder.Unwrap(boundExpr) : node;
+        switch (current)
         {
-            // `_ => return expr` — the arm exits the function: a real return path.
-            case ReturnStatement returnStmt:
-                WalkExpression(returnStmt.Value, func, ctx, locals, declaredReturnTags, diagnostics);
-                if (declaredReturnTags is not null)
-                    CheckReturnPath(returnStmt.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+            case BoundBlock { Form: BoundBlockForm.Block } block:
+                WalkBlock(block, isReturnPosition: false, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
-            case ConstructExpr construct:
-                CheckFieldAssignments(construct.Type.Name, construct.Assignments,
+            case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }:
+                WalkExpression(expr, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            // `_ => return expr` — the arm exits the function: a real return path.
+            case BoundBlock { Form: BoundBlockForm.Statement, Statements: [var stmt] }:
+                WalkStatement(stmt, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case BoundRecord construct:
+                CheckFieldAssignments(construct.Written.Head, construct.Fields,
                     func, ctx, locals, diagnostics);
-                foreach (var assignment in construct.Assignments)
-                    foreach (var child in AstWalk.EvaluatedChildren(assignment))
+                foreach (var assignment in construct.Fields)
+                    foreach (var child in HirWalk.EvaluatedChildren(assignment))
                         WalkExpression(child, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
-            case CallExpr call:
+            case BoundCall call:
                 CheckVariantConstructionArgs(call, func, ctx, locals, diagnostics);
-                WalkExpression(call.Target, func, ctx, locals, declaredReturnTags, diagnostics);
+                WalkExpression(call.Callee, func, ctx, locals, declaredReturnTags, diagnostics);
                 HashSet<string>? receiverTags = null;
                 foreach (var arg in call.Arguments)
                 {
-                    if (arg is LambdaExpr lambda)
+                    if (HirBinder.Unwrap(arg) is BoundLambda lambda)
                     {
                         receiverTags ??= ReceiverElementTags(call, func, ctx, locals);
                         WalkLambda(lambda, receiverTags,
@@ -605,24 +651,24 @@ public static class TaintAnalyzer
                 }
                 break;
 
-            case LambdaExpr standaloneLambda:
+            case BoundLambda standaloneLambda:
                 WalkLambda(standaloneLambda, new HashSet<string>(),
                     func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
-            case WithExpr with:
+            case BoundWith with:
                 WalkExpression(with.Base, func, ctx, locals, declaredReturnTags, diagnostics);
-                if (ctx.UpdateTargets.TryGetValue((with.Location, with.End), out var target))
-                    CheckFieldAssignments(target.Name, with.Assignments,
-                        func, ctx, locals, diagnostics, ctx.ContextForModule(target.ModuleName));
-                foreach (var assignment in with.Assignments)
+                if ((HirBinder.Unwrap(with.Base).Type ?? with.Type)?.Identity is BoundTypeIdentity.Declared declared)
+                    CheckFieldAssignments(declared.Name, with.Updates,
+                        func, ctx, locals, diagnostics, ctx.ContextForModule(declared.ModuleName));
+                foreach (var update in with.Updates)
                 {
-                    foreach (var child in AstWalk.EvaluatedChildren(assignment))
+                    foreach (var child in HirWalk.EvaluatedChildren(update))
                         WalkExpression(child, func, ctx, locals, declaredReturnTags, diagnostics);
                 }
                 break;
 
-            case MatchExpr match:
+            case BoundMatch match:
                 WalkExpression(match.Subject, func, ctx, locals, declaredReturnTags, diagnostics);
                 var matchSubject = InferMatchSubject(match, func, ctx, locals);
                 foreach (var arm in match.Arms)
@@ -630,7 +676,7 @@ public static class TaintAnalyzer
                     var armScope = ArmScope(matchSubject, arm, ctx, locals);
                     if (arm.Guard is not null)
                         WalkExpression(arm.Guard, func, ctx, armScope, declaredReturnTags, diagnostics);
-                    if (arm.Body is Block armBlock)
+                    if (HirBinder.Unwrap(arm.Body) is BoundBlock { Form: BoundBlockForm.Block } armBlock)
                         WalkBlock(armBlock, isReturnPosition: false, func, ctx,
                             armScope, declaredReturnTags, diagnostics);
                     else
@@ -638,7 +684,7 @@ public static class TaintAnalyzer
                 }
                 break;
 
-            case TableExpr table:
+            case BoundTable table:
             {
                 var columns = InferTableColumns(table, func, ctx, locals);
                 foreach (var row in table.Rows)
@@ -648,7 +694,7 @@ public static class TaintAnalyzer
             }
 
             default:
-                foreach (var child in AstWalk.EvaluatedChildren(expr))
+                foreach (var child in HirWalk.EvaluatedChildren(current))
                     WalkExpression(child, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
         }
@@ -662,12 +708,12 @@ public static class TaintAnalyzer
         HashSet<string>? RejectionTags = null);
 
     private static MatchSubject InferMatchSubject(
-        MatchExpr match,
-        FunctionDecl func,
+        BoundMatch match,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals)
     {
-        var handling = ctx.Analysis?.HandlingOf(match);
+        var handling = match.Handled;
         return new(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
             ResolveSubjectType(match.Subject, func, ctx, locals),
@@ -676,15 +722,17 @@ public static class TaintAnalyzer
     }
 
     private static HashSet<string> InferRejectionTags(
-        AstNode subject,
-        FunctionDecl func,
+        BoundExpr subject,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals)
     {
         var tags = new HashSet<string>();
-        if (subject is not CallExpr call)
+        if (HirBinder.Unwrap(subject) is not BoundCall call)
             return tags;
-        if (call.Target is MemberAccessExpr member)
+        if (call.Receiver is { } receiver)
+            tags.UnionWith(InferExpressionTags(receiver, func, ctx, locals));
+        else if (HirBinder.Unwrap(call.Callee) is BoundMemberAccess member)
             tags.UnionWith(InferExpressionTags(member.Object, func, ctx, locals));
         foreach (var argument in call.Arguments)
             tags.UnionWith(InferExpressionTags(argument, func, ctx, locals));
@@ -693,29 +741,29 @@ public static class TaintAnalyzer
 
     private static LocalScope ArmScope(
         MatchSubject subject,
-        MatchArm arm,
+        BoundMatchArm arm,
         TaintContext ctx,
         LocalScope locals)
     {
         var scope = new LocalScope(locals);
         if (subject.Handled is { } handling)
         {
-            if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+            if (arm.Pattern is BoundAsPattern { Inner: BoundWildcardPattern, Binder: var value })
                 scope.Bind(value.Name,
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
-                    subject.Type ?? (ctx.Analysis is { } analysis ? handling.SuccessType(analysis) : null));
-            else if (HirReader.CaseOf(arm.Pattern) is not IdentifierExpr)
+                    subject.Type ?? handling.SuccessType(ctx.Analysis));
+            else if (arm.Pattern.Case.WrittenName is null)
             {
                 // A kind followed by a name binds the rejection whole (D16).
-                if (arm.Pattern is BindingPattern { Name: var kindValue })
+                if (arm.Pattern is BoundAsPattern { Binder: var kindValue })
                     scope.Bind(kindValue.Name,
                         new HashSet<string>(subject.RejectionTags ?? new HashSet<string>()),
                         new HashSet<string>(),
                         ctx.Bind(handling.Errors));
                 BindVariantPattern(
-                    HirReader.CaseOf(arm.Pattern), subject.RejectionTags ?? new HashSet<string>(),
-                    ctx.Bind(handling.Errors), ctx, scope, ctx.Analysis?.ErrorDomainOf(handling));
+                    arm.Pattern.Case, subject.RejectionTags ?? new HashSet<string>(),
+                    ctx.Bind(handling.Errors), ctx, scope, ctx.Analysis.ErrorDomainOf(handling));
             }
             return scope;
         }
@@ -724,11 +772,11 @@ public static class TaintAnalyzer
     }
 
     private static List<MatchSubject> InferTableColumns(
-        TableExpr table,
-        FunctionDecl func,
+        BoundTable table,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals) =>
-        table.InputVars
+        table.Inputs
             .Select(column => new MatchSubject(
                 InferExpressionTags(column, func, ctx, locals),
                 InferDirectTags(column, func, ctx, locals),
@@ -737,87 +785,61 @@ public static class TaintAnalyzer
 
     private static LocalScope RowScope(
         List<MatchSubject> columns,
-        TableRow row,
+        BoundTableRow row,
         TaintContext ctx,
         LocalScope locals)
     {
         var scope = new LocalScope(locals);
-        for (var i = 0; i < row.Patterns.Count && i < columns.Count; i++)
+        for (var i = 0; i < row.Patterns.Length && i < columns.Count; i++)
             BindTopPattern(row.Patterns[i], columns[i].Tags, columns[i].DirectTags, columns[i].Type, ctx, scope);
         return scope;
     }
 
     private static void BindTopPattern(
-        AstNode pattern,
+        BoundPattern pattern,
         HashSet<string> subjectTags,
         HashSet<string> subjectDirect,
         BoundType? subjectType,
         TaintContext ctx,
         LocalScope scope)
     {
-        if (pattern is not IdentifierExpr)
+        if (pattern.WrittenName is null)
             BindArmPattern(pattern, subjectTags, subjectDirect, subjectType, ctx, scope);
     }
 
     private static BoundType? ResolveSubjectType(
-        AstNode subject,
-        FunctionDecl func,
+        BoundExpr subject,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals)
     {
-        switch (subject)
+        var core = HirBinder.Unwrap(subject);
+        if (core is BoundReference { SelfObject: null } reference)
+            return DeclaredTypeOf(reference.Name, func, ctx, locals) ?? core.Type;
+
+        if (core.Type is { } typed)
+            return typed;
+
+        return core switch
         {
-            case IdentifierExpr id:
-                return DeclaredTypeOf(id.Name, func, ctx, locals);
-
-            case CallExpr call when AppliedCallee(call, ctx) is { Callee.Declaration: FunctionDecl callee }:
-                return ctx.Bind(callee.ReturnType);
-
+            BoundCall call when AppliedCallee(call, ctx) is { } applied =>
+                applied.Callee.ReturnType.Type ?? applied.Context.Bind(applied.Callee.ReturnType.Written),
             // An update yields its base's type, so a chained `with` resolves.
-            case WithExpr with:
-                return ResolveSubjectType(with.Base, func, ctx, locals);
-
-            case CallExpr or ConstructExpr when ctx.Analysis is { } analysis:
-                return HirReader.After.Read(
-                    subject, NoNames, NoTypes, null, analysis,
-                    LeadingName(subject) is { } lead
-                    && (locals.IsBound(lead) || func.Params.Any(p => p.Name == lead))
-                        ? new HashSet<string>(StringComparer.Ordinal) { lead }
-                        : null);
-
-            case MemberAccessExpr member when
-                ResolveSubjectType(member.Object, func, ctx, locals) is { } objectType:
-                return ctx.Analysis?.MemberTypeOf(objectType, member.MemberName);
-
-            default:
-                return null;
-        }
+            BoundWith with => ResolveSubjectType(with.Base, func, ctx, locals),
+            BoundMemberAccess member when ResolveSubjectType(member.Object, func, ctx, locals) is { } objectType =>
+                ctx.Analysis.MemberTypeOf(objectType, member.Member),
+            _ => null,
+        };
     }
 
-    private static readonly IReadOnlyDictionary<string, string> NoNames =
-        new Dictionary<string, string>(StringComparer.Ordinal);
-
-    private static readonly IReadOnlyDictionary<string, TypeRef> NoTypes =
-        new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-
-    private static string? LeadingName(AstNode node) => node switch
-    {
-        CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 0 } target } => target.Parts[0],
-        ConstructExpr construct => construct.Type.Name.Split('.')[0],
-        _ => null,
-    };
-
     private static BoundType? LetType(
-        LetStatement let, FunctionDecl func, TaintContext ctx, LocalScope locals) =>
-        let.TypeAnnotation is not null
-            ? ctx.Bind(let.TypeAnnotation)
-            : ResolveSubjectType(let.Value, func, ctx, locals);
-
-    private static BoundType? BinderType(AstNode binder, BoundType? fallback, TaintContext ctx) =>
-        ctx.Analysis?.Facts.TypeOf(binder) ?? fallback;
+        BoundLet let, BoundFunctionDecl func, TaintContext ctx, LocalScope locals) =>
+        let.Annotation is not null
+            ? let.Annotation.Type ?? ctx.Bind(let.Annotation.Written)
+            : let.Type ?? ResolveSubjectType(let.Value, func, ctx, locals);
 
     private static void BindArmPattern(
-        AstNode pattern,
+        BoundPattern pattern,
         HashSet<string> subjectTags,
         HashSet<string> subjectDirect,
         BoundType? subjectType,
@@ -826,50 +848,53 @@ public static class TaintAnalyzer
     {
         switch (pattern)
         {
-            case BindingPattern binding:
-                scope.Bind(binding.Name.Name,
+            case BoundAsPattern binding:
+                scope.Bind(binding.Name,
                     new HashSet<string>(subjectTags),
                     new HashSet<string>(subjectDirect),
-                    BinderType(binding.Name, subjectType, ctx));
-                BindArmPattern(binding.Case, subjectTags, subjectDirect, subjectType, ctx, scope);
+                    binding.Binder.Type ?? subjectType);
+                BindArmPattern(binding.Inner, subjectTags, subjectDirect, subjectType, ctx, scope);
                 break;
 
-            case IdentifierExpr id when HirReader.IsBinder(id):
-                scope.Bind(id.Name,
+            case BoundBinderPattern binder:
+                scope.Bind(binder.Name,
                     new HashSet<string>(subjectTags),
                     new HashSet<string>(subjectDirect),
-                    BinderType(id, subjectType, ctx));
+                    binder.Type ?? subjectType);
                 break;
 
-            case SomeExpr some:
+            case BoundSomePattern some:
                 BindArmPattern(some.Value, subjectTags, subjectDirect, null, ctx, scope);
                 break;
 
             // Variant destructuring: `Type.Variant(p, ...)` or bare `Variant(p, ...)`.
-            case CallExpr call:
-                BindVariantPattern(call, subjectTags, subjectType, ctx, scope);
+            case BoundVariantPattern { Payload.Length: > 0 } variant:
+                BindVariantPattern(variant, subjectTags, subjectType, ctx, scope);
                 break;
 
-            case ConstructExpr ctor:
-                BindVariantPattern(ctor, subjectTags, subjectType, ctx, scope);
-                break;
-
-            default:
+            case BoundRecordPattern record:
+                BindVariantPattern(record, subjectTags, subjectType, ctx, scope);
                 break;
         }
     }
 
     private static void BindVariantPattern(
-        AstNode pattern,
+        BoundPattern pattern,
         HashSet<string> subjectTags,
         BoundType? subjectType,
         TaintContext ctx,
         LocalScope scope,
         VariantDomain? errors = null)
     {
-        var variant = MatchArmSubsumption.VariantName(pattern);
-        var owner = WrittenOwners.PatternUnionOwner(pattern, ctx.Analysis) is { } written
-            ? ctx.Analysis?.BindPatternQualifier(pattern)
+        var variant = pattern switch
+        {
+            BoundVariantPattern vp => vp.Variant,
+            BoundRecordPattern { Head: not null } rp => rp.WrittenTypeName.Split('.')[^1],
+            _ => null,
+        };
+        var owner = pattern.UnionOwner is { } written
+            ? (pattern is BoundVariantPattern { Symbol: BoundVariantSymbol vs } ? vs.Owner : null)
+              ?? ctx.Analysis.BindPatternQualifier(pattern.Syntax)
               ?? (subjectType?.Identity is BoundTypeIdentity.Declared { Name: var subjectName }
                   && string.Equals(written, subjectName, StringComparison.Ordinal)
                       ? subjectType
@@ -879,26 +904,25 @@ public static class TaintAnalyzer
         var fields = variant is not null ? domain?.PayloadOf(variant) : null;
         var declaringModule = domain?.DeclaringModule;
         if (errors is null
-            && pattern is ConstructExpr { Type: var head }
-            && ctx.Analysis?.Facts.TypeOf(head) is { } read
+            && pattern is BoundRecordPattern { Head.Type: { } read }
             && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: ShapeDecl or EntityDecl } record)
         {
             fields = record.Declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)record.Declaration).Fields;
             declaringModule = record.Module.Name;
         }
 
-        IEnumerable<(FieldDecl? Field, AstNode Pattern)> positions = pattern switch
+        IEnumerable<(FieldDecl? Field, BoundPattern Pattern)> positions = pattern switch
         {
-            CallExpr call => call.Arguments
+            BoundVariantPattern vp => vp.Payload
                 .Select((argument, i) => (
                     Field: fields is not null && i < fields.Count ? fields[i] : (FieldDecl?)null,
                     Pattern: argument)),
-            ConstructExpr ctor => ctor.Assignments
-                .Where(assignment => assignment.Path.Count == 1)
+            BoundRecordPattern rp => rp.Fields
+                .Where(assignment => assignment.Path.Length == 1)
                 .Select(assignment => (
                     Field: fields?.FirstOrDefault(f => string.Equals(f.Name, assignment.Path[0], StringComparison.Ordinal)),
-                    Pattern: assignment.Value)),
-            _ => Enumerable.Empty<(FieldDecl?, AstNode)>(),
+                    Pattern: assignment.Pattern)),
+            _ => Enumerable.Empty<(FieldDecl?, BoundPattern)>(),
         };
 
         var tagContext = declaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
@@ -924,18 +948,21 @@ public static class TaintAnalyzer
     }
 
     private static HashSet<string> ReceiverElementTags(
-        CallExpr call,
-        FunctionDecl func,
+        BoundCall call,
+        BoundFunctionDecl func,
         TaintContext ctx,
-        LocalScope locals) =>
-        call.Target is MemberAccessExpr member
-            ? InferExpressionTags(member.Object, func, ctx, locals)
+        LocalScope locals)
+    {
+        var receiver = call.Receiver ?? (HirBinder.Unwrap(call.Callee) is BoundMemberAccess member ? member.Object : null);
+        return receiver is not null
+            ? InferExpressionTags(receiver, func, ctx, locals)
             : new HashSet<string>();
+    }
 
     private static void WalkLambda(
-        LambdaExpr lambda,
+        BoundLambda lambda,
         HashSet<string> parameterTags,
-        FunctionDecl func,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -952,8 +979,8 @@ public static class TaintAnalyzer
     }
 
     private static void CheckReturnPath(
-        AstNode returned,
-        FunctionDecl func,
+        BoundExpr returned,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string> declaredReturnTags,
@@ -978,8 +1005,8 @@ public static class TaintAnalyzer
 
     private static void CheckFieldAssignments(
         string targetTypeName,
-        IReadOnlyList<AstNode> assignments,
-        FunctionDecl func,
+        IEnumerable<BoundExpr> assignments,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         List<Diagnostic> diagnostics,
@@ -1014,37 +1041,37 @@ public static class TaintAnalyzer
         }
     }
 
-    private static (string Field, AstNode Value, SourceLocation Location)? AssignedField(
-        AstNode assignment) =>
-        assignment switch
+    private static (string Field, BoundExpr Value, SourceLocation Location)? AssignedField(
+        BoundExpr assignment) =>
+        HirBinder.Unwrap(assignment) switch
         {
-            FieldAssignment { Path.Count: > 0 } field =>
+            BoundFieldInit { Path.Length: > 0 } field =>
                 (field.Path[0], field.Value, field.Location),
-            IndexedFieldAssignment { Segments.Count: > 0 } indexed =>
-                (indexed.Segments[0].FieldName, indexed.Value, indexed.Location),
+            BoundIndexedFieldUpdate { Segments.Length: > 0 } indexed =>
+                (indexed.Segments[0].Field, indexed.Value, indexed.Location),
             _ => null,
         };
 
     private static void CheckVariantConstructionArgs(
-        CallExpr call,
-        FunctionDecl func,
+        BoundCall call,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         List<Diagnostic> diagnostics)
     {
-        if (call.Target is not QualifiedIdentifierExpr qid || qid.Parts.Count < 2)
+        if (call.WrittenCallPath is not { Count: >= 2 } parts)
             return;
 
         // Type.Variant(...) or Alias.Type.Variant(...)
-        var typeName = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
-        var variantName = qid.Parts[qid.Parts.Count - 1];
+        var typeName = string.Join(".", parts.Take(parts.Count - 1));
+        var variantName = parts[parts.Count - 1];
 
-        var variantFields = ctx.GetVariantFields(typeName, variantName);
+        var variantFields = ctx.GetVariantFields(call, typeName, variantName);
         if (variantFields is null)
             return;
 
         var displayName = $"{typeName}.{variantName}";
-        var argCount = Math.Min(call.Arguments.Count, variantFields.Count);
+        var argCount = Math.Min(call.Arguments.Length, variantFields.Count);
         for (var i = 0; i < argCount; i++)
         {
             var value = call.Arguments[i];
@@ -1079,44 +1106,44 @@ public static class TaintAnalyzer
     }
 
     private static HashSet<string> InferExpressionTags(
-        AstNode expr,
-        FunctionDecl func,
+        BoundExpr expr,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals)
     {
         var tags = new HashSet<string>();
 
-        switch (expr)
+        switch (HirBinder.Unwrap(expr))
         {
             // Expression-statement wrappers (match arm bodies) are transparent.
-            case ExprStatement exprStmt:
-                tags.UnionWith(InferExpressionTags(exprStmt.Expression, func, ctx, locals));
+            case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner }:
+                tags.UnionWith(InferExpressionTags(inner, func, ctx, locals));
                 break;
 
-            case IdentifierExpr id:
-                if (locals.TryGetTags(id.Name, out var localTags))
+            case BoundReference { SelfObject: null } reference:
+                if (locals.TryGetTags(reference.Name, out var localTags))
                 {
                     tags.UnionWith(localTags);
                     break;
                 }
 
                 // Parameter with propagating tags
-                var param = func.Params.FirstOrDefault(p => p.Name == id.Name);
+                var param = func.Parameters.FirstOrDefault(p => p.Name == reference.Name);
                 if (param is not null)
                 {
                     foreach (var tag in param.Tags)
                         if (ctx.IsPropagating(tag.Name))
                             tags.Add(tag.Name);
 
-                    tags.UnionWith(ContainmentTags(param.Type.Name, ctx));
+                    tags.UnionWith(ContainmentTags(param.Type.Head, ctx));
                 }
                 break;
 
-            case MemberAccessExpr member:
+            case BoundMemberAccess member:
                 if (ResolveSubjectType(member.Object, func, ctx, locals) is { } objectType &&
                     ctx.GetFieldTags(objectType) is { } fieldTags)
                 {
-                    if (fieldTags.TryGetValue(member.MemberName, out var fieldTagSet))
+                    if (fieldTags.TryGetValue(member.Member, out var fieldTagSet))
                         tags.UnionWith(fieldTagSet);
                     tags.UnionWith(objectType.Identity is BoundTypeIdentity.Case
                         ? InferExpressionTags(member.Object, func, ctx, locals)
@@ -1128,46 +1155,46 @@ public static class TaintAnalyzer
                 }
                 break;
 
-            case CallExpr call:
-                if (AppliedCallee(call, ctx) is { Callee: { Declaration: FunctionDecl callee } calleeEntry } applied)
+            case BoundCall call:
+                if (AppliedCallee(call, ctx) is { } applied)
                 {
-                    var summary = InferCalleeOutputSummary(callee, ctx.ContextForModule(calleeEntry.ModuleName));
+                    var summary = InferCalleeOutputSummary(applied.Callee, applied.Context);
                     tags.UnionWith(ExpandSummaryAtCallSite(summary, applied.Arguments, func, ctx, locals));
                 }
                 else
                 {
-                    tags.UnionWith(InferExpressionTags(call.Target, func, ctx, locals));
+                    tags.UnionWith(InferExpressionTags(call.Callee, func, ctx, locals));
                     foreach (var arg in call.Arguments)
                         tags.UnionWith(InferExpressionTags(arg, func, ctx, locals));
                 }
                 break;
 
-            case BinaryExpr bin:
+            case BoundBinary bin:
                 // The union rule: `a + b` carries the tags of both operands.
                 tags.UnionWith(InferExpressionTags(bin.Left, func, ctx, locals));
                 tags.UnionWith(InferExpressionTags(bin.Right, func, ctx, locals));
                 break;
 
-            case UnaryExpr un:
+            case BoundUnary un:
                 tags.UnionWith(InferExpressionTags(un.Operand, func, ctx, locals));
                 break;
 
-            case IfExpr ife:
+            case BoundConditional ife:
                 // Explicit flows only: the value comes from a branch, not the condition.
-                tags.UnionWith(InferExpressionTags(ife.ThenBranch, func, ctx, locals));
-                tags.UnionWith(InferExpressionTags(ife.ElseBranch, func, ctx, locals));
+                tags.UnionWith(InferExpressionTags(ife.Then, func, ctx, locals));
+                tags.UnionWith(InferExpressionTags(ife.Else, func, ctx, locals));
                 break;
 
-            case MatchExpr match:
+            case BoundMatch match:
                 var matchSubject = InferMatchSubject(match, func, ctx, locals);
                 foreach (var arm in match.Arms)
                 {
                     var armScope = ArmScope(matchSubject, arm, ctx, locals);
                     // A block-bodied arm's value is its trailing expression.
-                    if (arm.Body is Block armBlock)
+                    if (HirBinder.Unwrap(arm.Body) is BoundBlock { Form: BoundBlockForm.Block } armBlock)
                     {
-                        if (armBlock.TrailingExpr is not null)
-                            tags.UnionWith(InferExpressionTags(armBlock.TrailingExpr, func, ctx, armScope));
+                        if (armBlock.Result is not null)
+                            tags.UnionWith(InferExpressionTags(armBlock.Result, func, ctx, armScope));
                     }
                     else
                     {
@@ -1176,18 +1203,18 @@ public static class TaintAnalyzer
                 }
                 break;
 
-            case LambdaExpr lambda:
+            case BoundLambda lambda:
                 tags.UnionWith(InferExpressionTags(lambda.Body, func, ctx, locals));
                 break;
 
-            case WithExpr with:
+            case BoundWith with:
                 tags.UnionWith(InferExpressionTags(with.Base, func, ctx, locals));
-                foreach (var assignment in with.Assignments)
+                foreach (var update in with.Updates)
                 {
-                    var value = assignment switch
+                    var value = HirBinder.Unwrap(update) switch
                     {
-                        FieldAssignment fa => fa.Value,
-                        IndexedFieldAssignment ifa => ifa.Value,
+                        BoundFieldInit fa => fa.Value,
+                        BoundIndexedFieldUpdate ifa => ifa.Value,
                         _ => null,
                     };
                     if (value is not null)
@@ -1195,20 +1222,20 @@ public static class TaintAnalyzer
                 }
                 break;
 
-            case SomeExpr some:
+            case BoundSome some:
                 tags.UnionWith(InferExpressionTags(some.Value, func, ctx, locals));
                 break;
 
-            case IndexExpr index:
+            case BoundIndex index:
                 tags.UnionWith(InferExpressionTags(index.Collection, func, ctx, locals));
                 break;
 
-            case ListExpr list:
+            case BoundList list:
                 foreach (var element in list.Elements)
                     tags.UnionWith(InferExpressionTags(element, func, ctx, locals));
                 break;
 
-            case TableExpr table:
+            case BoundTable table:
             {
                 var columns = InferTableColumns(table, func, ctx, locals);
                 foreach (var row in table.Rows)
@@ -1216,17 +1243,19 @@ public static class TaintAnalyzer
                 break;
             }
 
-            case RoundedExpr rounded:
+            case BoundRounded rounded:
                 tags.UnionWith(InferExpressionTags(rounded.Operand, func, ctx, locals));
                 break;
 
-            case ConstructExpr construct:
-                tags.UnionWith(ContainmentTags(construct.Type.Name, ctx));
-                foreach (var assignment in construct.Assignments)
+            case BoundRecord construct:
+                tags.UnionWith(ContainmentTags(construct.Written.Head, ctx));
+                foreach (var assignment in construct.Fields)
                     tags.UnionWith(InferExpressionTags(assignment.Value, func, ctx, locals));
                 break;
 
-            default:
+            case BoundMap map:
+                foreach (var entry in map.Entries)
+                    tags.UnionWith(InferExpressionTags(entry.Value, func, ctx, locals));
                 break;
         }
 
@@ -1234,19 +1263,19 @@ public static class TaintAnalyzer
     }
 
     private static HashSet<string> InferDirectTags(
-        AstNode expr,
-        FunctionDecl func,
+        BoundExpr expr,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals)
     {
-        switch (expr)
+        switch (HirBinder.Unwrap(expr))
         {
-            case IdentifierExpr id:
-                if (locals.IsBound(id.Name))
-                    return new HashSet<string>(locals.GetDirectTags(id.Name));
+            case BoundReference { SelfObject: null } reference:
+                if (locals.IsBound(reference.Name))
+                    return new HashSet<string>(locals.GetDirectTags(reference.Name));
 
                 var directTags = new HashSet<string>();
-                var param = func.Params.FirstOrDefault(p => p.Name == id.Name);
+                var param = func.Parameters.FirstOrDefault(p => p.Name == reference.Name);
                 if (param is not null)
                 {
                     foreach (var tag in param.Tags)
@@ -1256,7 +1285,7 @@ public static class TaintAnalyzer
                 return directTags;
 
             // A fresh construct's taint is entirely structural.
-            case ConstructExpr:
+            case BoundRecord or BoundMap:
                 return new HashSet<string>();
 
             default:
@@ -1266,29 +1295,29 @@ public static class TaintAnalyzer
 
     /// <summary>The function <paramref name="call"/> applies, with the arguments it passes in the function's parameter
     /// order: a receiver call such as <c>x.Mark()</c> passes its receiver first.</summary>
-    private static (SymbolEntry Callee, IReadOnlyList<AstNode> Arguments)? AppliedCallee(CallExpr call, TaintContext ctx)
+    private static (BoundFunctionDecl Callee, TaintContext Context, ImmutableArray<BoundExpr> Arguments)? AppliedCallee(
+        BoundCall call, TaintContext ctx)
     {
-        if (ctx.Analysis?.ReceiverCallOf(call) is not { } receiverCall)
-            return ResolveCallee(call.Target, ctx) is { } named ? (named, call.Arguments) : null;
-        var function = receiverCall.Function;
-        var entry = ctx.ContextForModule(function.Module).Symbols.ResolveOwnFunction(function.Name)
-            ?? (ctx.Symbols.ResolveFunction(function.Name) is { } visible
-                && string.Equals(visible.ModuleName, function.Module, StringComparison.Ordinal) ? visible : null);
-        return entry is null ? null : (entry, [receiverCall.Receiver, .. call.Arguments]);
-    }
-
-    private static SymbolEntry? ResolveCallee(AstNode target, TaintContext ctx)
-    {
-        var name = target switch
+        if (call.Target is BoundDeclarationSymbol target)
         {
-            IdentifierExpr id => id.Name,
-            QualifiedIdentifierExpr q => string.Join(".", q.Parts),
-            _ => null,
-        };
-        if (name is null)
-            return null;
+            var targetCtx = ctx.ContextForModule(target.Module);
+            if (targetCtx.FindFunction(target.Name) is { } boundFn)
+                return (boundFn, targetCtx, call.AllArguments);
+        }
 
-        return ctx.Symbols.ResolveFunction(name);
+        if (ctx.Symbols is not null && !call.IsReceiverCall)
+        {
+            var callee = HirBinder.Unwrap(call.Callee);
+            var name = callee.WrittenName ?? (callee.WrittenPath is { } parts ? string.Join(".", parts) : null);
+            if (name is not null && ctx.Symbols.ResolveFunction(name) is { Declaration: FunctionDecl } entry)
+            {
+                var targetCtx = ctx.ContextForModule(entry.ModuleName);
+                if (targetCtx.FindFunction(entry.Name) is { } boundFn)
+                    return (boundFn, targetCtx, call.Arguments);
+            }
+        }
+
+        return null;
     }
 
     private static string ParamMarker(int index) => "\u0001param:" + index;
@@ -1300,18 +1329,19 @@ public static class TaintAnalyzer
                int.TryParse(tag.Substring("\u0001param:".Length), out index);
     }
 
-    private static HashSet<string> InferCalleeOutputSummary(FunctionDecl callee, TaintContext ctx)
+    private static HashSet<string> InferCalleeOutputSummary(BoundFunctionDecl callee, TaintContext ctx)
     {
-        if (ctx.OutputTagsCache.TryGetValue(callee, out var cached))
+        var key = (ctx.ModuleName, callee.Name);
+        if (ctx.OutputTagsCache.TryGetValue(key, out var cached))
             return cached;
 
-        if (!ctx.InProgress.Add(callee))
+        if (!ctx.InProgress.Add(key))
             return AllFlowsSummary(callee, ctx);
 
         try
         {
             HashSet<string> summary;
-            if (callee.ReturnTags.Count > 0)
+            if (callee.ReturnTags.Length > 0)
             {
                 summary = new HashSet<string>();
                 foreach (var tag in callee.ReturnTags)
@@ -1322,11 +1352,11 @@ public static class TaintAnalyzer
             {
                 summary = new HashSet<string>();
                 var locals = new LocalScope();
-                for (var i = 0; i < callee.Params.Count; i++)
-                    locals.Bind(callee.Params[i].Name,
+                for (var i = 0; i < callee.Parameters.Length; i++)
+                    locals.Bind(callee.Parameters[i].Name,
                         new HashSet<string> { ParamMarker(i) },
                         new HashSet<string> { ParamMarker(i) },
-                        ctx.Bind(callee.Params[i].Type));
+                        callee.Parameters[i].Type.Type ?? ctx.Bind(callee.Parameters[i].Type.Written));
                 CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, summary);
             }
             else
@@ -1334,27 +1364,27 @@ public static class TaintAnalyzer
                 summary = AllFlowsSummary(callee, ctx);
             }
 
-            ctx.OutputTagsCache[callee] = summary;
+            ctx.OutputTagsCache[key] = summary;
             return summary;
         }
         finally
         {
-            ctx.InProgress.Remove(callee);
+            ctx.InProgress.Remove(key);
         }
     }
 
-    private static HashSet<string> AllFlowsSummary(FunctionDecl callee, TaintContext ctx)
+    private static HashSet<string> AllFlowsSummary(BoundFunctionDecl callee, TaintContext ctx)
     {
         var summary = PropagatingParamTags(callee, ctx);
-        for (var i = 0; i < callee.Params.Count; i++)
+        for (var i = 0; i < callee.Parameters.Length; i++)
             summary.Add(ParamMarker(i));
         return summary;
     }
 
     private static HashSet<string> ExpandSummaryAtCallSite(
         HashSet<string> summary,
-        IReadOnlyList<AstNode> arguments,
-        FunctionDecl func,
+        ImmutableArray<BoundExpr> arguments,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals)
     {
@@ -1363,7 +1393,7 @@ public static class TaintAnalyzer
         {
             if (TryParseParamMarker(entry, out var index))
             {
-                if (index >= 0 && index < arguments.Count)
+                if (index >= 0 && index < arguments.Length)
                     tags.UnionWith(InferExpressionTags(arguments[index], func, ctx, locals));
             }
             else
@@ -1376,7 +1406,7 @@ public static class TaintAnalyzer
 
     private static HashSet<string> ExpandSummaryForSelf(
         HashSet<string> summary,
-        FunctionDecl func,
+        BoundFunctionDecl func,
         TaintContext ctx)
     {
         var tags = new HashSet<string>();
@@ -1384,13 +1414,13 @@ public static class TaintAnalyzer
         {
             if (TryParseParamMarker(entry, out var index))
             {
-                if (index < 0 || index >= func.Params.Count)
+                if (index < 0 || index >= func.Parameters.Length)
                     continue;
-                var param = func.Params[index];
+                var param = func.Parameters[index];
                 foreach (var tag in param.Tags)
                     if (ctx.IsPropagating(tag.Name))
                         tags.Add(tag.Name);
-                tags.UnionWith(ContainmentTags(param.Type.Name, ctx));
+                tags.UnionWith(ContainmentTags(param.Type.Head, ctx));
             }
             else
             {
@@ -1401,9 +1431,9 @@ public static class TaintAnalyzer
     }
 
     private static void CollectReturnPathTags(
-        Block block,
+        BoundBlock block,
         bool isReturnPosition,
-        FunctionDecl func,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string> output)
@@ -1412,52 +1442,49 @@ public static class TaintAnalyzer
         {
             switch (stmt)
             {
-                case LetStatement let:
+                case BoundLet let:
                     locals.Bind(let.Name,
                         InferExpressionTags(let.Value, func, ctx, locals),
                         InferDirectTags(let.Value, func, ctx, locals),
                         LetType(let, func, ctx, locals));
                     break;
 
-                case ReturnStatement ret:
+                case BoundReturn ret:
                     output.UnionWith(InferExpressionTags(ret.Value, func, ctx, locals));
                     break;
 
-                case IfStatement ifs:
-                    CollectReturnPathTags(ifs.ThenBlock, isReturnPosition, func, ctx,
+                case BoundIf ifs:
+                    CollectReturnPathTags(ifs.Then, isReturnPosition, func, ctx,
                         new LocalScope(locals), output);
-                    if (ifs.ElseBlock is not null)
-                        CollectReturnPathTags(ifs.ElseBlock, isReturnPosition, func, ctx,
+                    if (ifs.Else is not null)
+                        CollectReturnPathTags(ifs.Else, isReturnPosition, func, ctx,
                             new LocalScope(locals), output);
                     break;
 
-                case ExprStatement { Expression: MatchExpr match }:
+                case BoundExpressionStatement exprStmt when HirBinder.Unwrap(exprStmt.Expression) is BoundMatch match:
                     CollectMatchStatementReturnTags(match, isReturnPosition: true, func, ctx, locals, output);
-                    break;
-
-                default:
                     break;
             }
         }
 
-        if (block.TrailingExpr is null)
+        if (block.Result is null)
             return;
 
-        if (block.TrailingExpr is MatchExpr trailingMatch &&
-            BlockReturnSemantics.IsStatementShaped(trailingMatch))
+        if (HirBinder.Unwrap(block.Result) is BoundMatch trailingMatch &&
+            BodyFlow.IsStatementShaped(trailingMatch))
         {
             CollectMatchStatementReturnTags(trailingMatch, isReturnPosition, func, ctx, locals, output);
             return;
         }
 
         if (isReturnPosition)
-            output.UnionWith(InferExpressionTags(block.TrailingExpr, func, ctx, locals));
+            output.UnionWith(InferExpressionTags(block.Result, func, ctx, locals));
     }
 
     private static void CollectMatchStatementReturnTags(
-        MatchExpr match,
+        BoundMatch match,
         bool isReturnPosition,
-        FunctionDecl func,
+        BoundFunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string> output)
@@ -1466,39 +1493,37 @@ public static class TaintAnalyzer
         foreach (var arm in match.Arms)
         {
             var armScope = ArmScope(subject, arm, ctx, locals);
-            switch (arm.Body)
+            switch (HirBinder.Unwrap(arm.Body))
             {
-                case Block armBlock:
+                case BoundBlock { Form: BoundBlockForm.Block } armBlock:
                     CollectReturnPathTags(armBlock, isReturnPosition, func, ctx,
                         armScope, output);
                     break;
 
-                case ReturnStatement ret:
+                case BoundBlock { Form: BoundBlockForm.Statement, Statements: [BoundReturn ret] }:
                     output.UnionWith(InferExpressionTags(ret.Value, func, ctx, armScope));
                     break;
 
-                case IfStatement armIf:
-                    CollectReturnPathTags(armIf.ThenBlock, isReturnPosition, func, ctx,
+                case BoundBlock { Form: BoundBlockForm.Statement, Statements: [BoundIf armIf] }:
+                    CollectReturnPathTags(armIf.Then, isReturnPosition, func, ctx,
                         new LocalScope(armScope), output);
-                    if (armIf.ElseBlock is not null)
-                        CollectReturnPathTags(armIf.ElseBlock, isReturnPosition, func, ctx,
+                    if (armIf.Else is not null)
+                        CollectReturnPathTags(armIf.Else, isReturnPosition, func, ctx,
                             new LocalScope(armScope), output);
                     break;
 
-                case ExprStatement { Expression: MatchExpr nested }:
+                case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner }
+                    when HirBinder.Unwrap(inner) is BoundMatch nested:
                     CollectMatchStatementReturnTags(nested, isReturnPosition, func, ctx, armScope, output);
-                    break;
-
-                default:
                     break;
             }
         }
     }
 
-    private static HashSet<string> PropagatingParamTags(FunctionDecl func, TaintContext ctx)
+    private static HashSet<string> PropagatingParamTags(BoundFunctionDecl func, TaintContext ctx)
     {
         var tags = new HashSet<string>();
-        foreach (var param in func.Params)
+        foreach (var param in func.Parameters)
         {
             foreach (var tag in param.Tags)
             {
@@ -1554,10 +1579,13 @@ public static class TaintAnalyzer
     }
 
     private static BoundType? DeclaredTypeOf(
-        string name, FunctionDecl func, TaintContext ctx, LocalScope locals) =>
-        locals.IsBound(name)
-            ? locals.GetDeclaredType(name)
-            : ctx.Bind(func.Params.FirstOrDefault(p => p.Name == name)?.Type);
+        string name, BoundFunctionDecl func, TaintContext ctx, LocalScope locals)
+    {
+        if (locals.IsBound(name))
+            return locals.GetDeclaredType(name);
+        var param = func.Parameters.FirstOrDefault(p => p.Name == name);
+        return param is null ? null : param.Type.Type ?? ctx.Bind(param.Type.Written);
+    }
 
     private static HashSet<string> ContainmentTags(string typeName, TaintContext ctx) =>
         ctx.GetContainmentTags(typeName);

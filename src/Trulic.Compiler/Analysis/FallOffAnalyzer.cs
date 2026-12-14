@@ -1,17 +1,23 @@
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class FallOffAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
+    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis) =>
+        Analyze(HirBinder.Bind([module])[0]);
+
+    public static IEnumerable<Diagnostic> Analyze(BoundModule hir)
     {
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        foreach (var function in hir.Declarations.OfType<BoundFunctionDecl>())
         {
             if (function.Body is not { } body
-                || BodyFlow.FallOff(body, analysis) is not { } point)
+                || BodyFlow.FallOff(body, hir) is not { } point)
                 continue;
             yield return new Diagnostic(
                 DiagnosticCodes.BodyEndsWithoutValue,
@@ -24,11 +30,11 @@ internal static class FallOffAnalyzer
         }
     }
 
-    private static string Path(AstNode point, Block body) => point switch
+    private static string Path(BoundNode point, BoundBlock body) => point switch
     {
-        IfStatement => $"the `if` at line {point.Location.Line} has no `else`, so the body ends when its condition is false",
-        Block when ReferenceEquals(point, body) => "the body is empty",
-        Block => $"the block at line {point.Location.Line} is empty",
+        BoundIf => $"the `if` at line {point.Location.Line} has no `else`, so the body ends when its condition is false",
+        BoundBlock when ReferenceEquals(point, body) => "the body is empty",
+        BoundBlock => $"the block at line {point.Location.Line} is empty",
         _ => $"the body ends after the statement at line {point.Location.Line}",
     };
 }

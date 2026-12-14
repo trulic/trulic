@@ -136,6 +136,11 @@ internal static class TransitionSurface
         TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
         typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
 
+    internal static bool EmitsParameterlessMethod(
+        Hir.BoundTransitionEntry entry, IReadOnlyList<string> typeParams, Hir.BoundTransitions block) =>
+        typeParams.Count == 0 && !EntryArguments(entry.IsCreation, entry.Parameters.Length,
+            block.CapabilitiesInForce.Length > 0 ? block.CapabilitiesInForce.Length : block.Capabilities.Length).Any();
+
     internal static string CommandField(TransitionEntry entry, ParamDecl parameter) => CommandField(entry.Name, parameter.Name);
 
     internal static string CommandField(Hir.BoundTransitionEntry entry, Hir.BoundParameter parameter) =>

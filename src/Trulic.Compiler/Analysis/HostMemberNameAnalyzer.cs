@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
@@ -9,11 +14,12 @@ namespace Trulic.Compiler.Analysis;
 internal static class HostMemberNameAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyCollection<string> governedUnions, Func<CheckClause, (RejectionForm Form, string Owner)?> named)
+        BoundModule hir, IReadOnlyCollection<string> governedUnions, Func<CheckClause, (RejectionForm Form, string Owner)?> named)
     {
-        foreach (var declaration in module.Declarations)
+        var moduleName = hir.Name;
+        foreach (var declaration in hir.Declarations)
         {
-            if (declaration is FunctionDecl function
+            if (declaration is BoundFunctionDecl function
                 && FunctionSurface.EmitsParameterlessMethod(function)
                 && ReservedMemberNames.ParameterlessObjectMethods.Contains(function.Name))
             {
@@ -23,26 +29,21 @@ internal static class HostMemberNameAnalyzer
             }
             var (kind, name, form, reserved, fields) = declaration switch
             {
-                ShapeDecl shape => ("shape", shape.Name, "record", ReservedMemberNames.ShapeReservedNames, shape.Fields),
-                EntityDecl entity => ("entity", entity.Name, "record", ReservedMemberNames.EntityReservedNames, entity.Fields),
-                UnionDecl { TypeCases.Count: > 0 } union =>
+                BoundShapeDecl shape => ("shape", shape.Name, "record", ReservedMemberNames.ShapeReservedNames, (ImmutableArray<BoundField>?)shape.Fields),
+                BoundEntityDecl entity => ("entity", entity.Name, "record", ReservedMemberNames.EntityReservedNames, (ImmutableArray<BoundField>?)entity.Fields),
+                BoundUnionDecl { TypeCases.Length: > 0 } union =>
                     ("union", union.Name, "struct, as a union with type cases,", ReservedMemberNames.TypeUnionReservedNames, null),
-                UnionDecl union => ("union", union.Name, "record", ReservedMemberNames.UnionReservedNames, null),
-                ErrorDecl error => ("error", error.Name, "record", ReservedMemberNames.ErrorReservedNames, null),
-                EnumDecl @enum => ("enum", @enum.Name, "enum", ReservedMemberNames.EnumReservedNames, null),
-                TypeAliasDecl alias => ("type", alias.Name, "record struct", ReservedMemberNames.AliasReservedNames, null),
-                _ => (null, null, null, null, (IReadOnlyList<FieldDecl>?)null),
+                BoundUnionDecl union => ("union", union.Name, "record", ReservedMemberNames.UnionReservedNames, null),
+                BoundErrorDecl error => ("error", error.Name, "record", ReservedMemberNames.ErrorReservedNames, null),
+                BoundEnumDecl @enum => ("enum", @enum.Name, "enum", ReservedMemberNames.EnumReservedNames, null),
+                BoundTypeAliasDecl alias => ("type", alias.Name, "record struct", ReservedMemberNames.AliasReservedNames, null),
+                _ => (null, null, null, null, (ImmutableArray<BoundField>?)null),
             };
             if (kind is null || name is null || reserved is null)
                 continue;
-            var nested = GeneratedByChecks(declaration, module.Name, named).ToList();
-            var byBlock = GeneratedByTransitions(module, declaration, governedUnions);
-            var generic = declaration switch
-            {
-                ShapeDecl shape => shape.TypeParams.Count > 0,
-                EntityDecl entity => entity.TypeParams.Count > 0,
-                _ => false,
-            };
+            var nested = GeneratedByChecks(declaration, moduleName, named).ToList();
+            var byBlock = GeneratedByTransitions(moduleName, declaration, governedUnions);
+            var generic = declaration is BoundRecordDecl { TypeParameters.Length: > 0 };
             if (reserved.Contains(name) || byBlock.Contains(name))
                 yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
@@ -61,24 +62,22 @@ internal static class HostMemberNameAnalyzer
                     DiagnosticSeverity.Error,
                     declaration.Location);
             IReadOnlyCollection<string> declared = generic ? reserved : [.. reserved, .. nested];
-            foreach (var field in fields ?? [])
+            if (fields is { } fieldList)
             {
-                if (string.Equals(field.Name, name, StringComparison.Ordinal))
-                    yield return SelfNamedField(field, $"{kind} `{name}`");
-                else if (RecordFieldRefusal(
-                             field.Name, $"the field `{field.Name}` of {kind} `{name}`", "field", $"C# {form} it emits as",
-                             declared, field.Location) is { } refusal)
-                    yield return refusal;
+                foreach (var field in fieldList)
+                {
+                    if (string.Equals(field.Name, name, StringComparison.Ordinal))
+                        yield return SelfNamedField(field.Name, field.Location, $"{kind} `{name}`");
+                    else if (RecordFieldRefusal(
+                                 field.Name, $"the field `{field.Name}` of {kind} `{name}`", "field", $"C# {form} it emits as",
+                                 declared, field.Location) is { } refusal)
+                        yield return refusal;
+                }
             }
-            var examples = declaration switch
-            {
-                ShapeDecl shape => shape.Examples,
-                EntityDecl entity => entity.Examples,
-                _ => (IReadOnlyList<ExampleBlock>)[],
-            };
+            var examples = declaration is BoundRecordDecl rec ? rec.Examples : ImmutableArray<BoundExample>.Empty;
             IReadOnlyCollection<string> beside = generic
                 ? [.. nested, .. byBlock]
-                : [.. declared, .. byBlock, .. (fields ?? []).Select(f => f.Name)];
+                : [.. declared, .. byBlock, .. (fields ?? ImmutableArray<BoundField>.Empty).Select(f => f.Name)];
             foreach (var example in examples)
             {
                 if (string.Equals(example.Name, name, StringComparison.Ordinal))
@@ -99,24 +98,24 @@ internal static class HostMemberNameAnalyzer
             }
             var cases = declaration switch
             {
-                UnionDecl union => union.Variants,
-                ErrorDecl error => error.Variants,
-                _ => (IReadOnlyList<UnionVariant>)[],
+                BoundUnionDecl union => union.Variants,
+                BoundErrorDecl error => error.Variants,
+                _ => ImmutableArray<BoundVariant>.Empty,
             };
-            var typeUnion = declaration is UnionDecl { TypeCases.Count: > 0 };
-            IReadOnlyCollection<string> holderMethods = declaration is UnionDecl && !typeUnion
+            var typeUnion = declaration is BoundUnionDecl { TypeCases.Length: > 0 };
+            IReadOnlyCollection<string> holderMethods = declaration is BoundUnionDecl && !typeUnion
                 ? [.. ReservedMemberNames.ParserMemberNames.Where(parser => !byBlock.Contains(parser))]
                 : [];
             foreach (var @case in cases)
             {
-                if (CaseNameRefusal(@case.Name, @case.Fields.Count > 0, $"the case `{@case.Name}` of {kind} `{name}`",
+                if (CaseNameRefusal(@case.Name, @case.Fields.Length > 0, $"the case `{@case.Name}` of {kind} `{name}`",
                         "case", $"{kind} `{name}`", inRecord: !typeUnion, holderMethods, @case.Location)
                     is { } caseRefusal)
                     yield return caseRefusal;
                 foreach (var field in @case.Fields)
                 {
                     if (string.Equals(field.Name, @case.Name, StringComparison.Ordinal))
-                        yield return SelfNamedField(field, $"the case `{@case.Name}` of {kind} `{name}`");
+                        yield return SelfNamedField(field.Name, field.Location, $"the case `{@case.Name}` of {kind} `{name}`");
                     else if (RecordFieldRefusal(
                                  field.Name, $"the field `{field.Name}` of the case `{@case.Name}` of {kind} `{name}`",
                                  "field", "C# record the case emits as", ReservedMemberNames.PositionalRecordMembers,
@@ -127,7 +126,7 @@ internal static class HostMemberNameAnalyzer
             var (typeParams, block) = TransitionsOf(declaration);
             if (block is null)
                 continue;
-            if (!TransitionOwnership.GeneratesCommands(block, typeParams))
+            if (!block.GeneratesCommands(typeParams))
             {
                 foreach (var entry in block.Entries.Where(entry =>
                              TransitionSurface.EmitsParameterlessMethod(entry, typeParams, block)
@@ -137,22 +136,46 @@ internal static class HostMemberNameAnalyzer
                         byMethod: true);
                 continue;
             }
-            foreach (var entry in block.Entries)
+            if (block.Decorating)
             {
-                if (CaseNameRefusal(entry.Name, entry.Params.Count > 0, $"the transition `{entry.Name}` of {kind} `{name}`",
-                        "transition", $"the `Command` union of {kind} `{name}`", inRecord: true, [], entry.Location)
-                    is { } entryRefusal)
-                    yield return entryRefusal;
-                foreach (var parameter in entry.Params)
+                foreach (var lent in block.Lent)
                 {
-                    var field = TransitionSurface.CommandField(entry, parameter);
-                    if (RecordFieldRefusal(
-                            field,
-                            $"the parameter `{parameter.Name}` of transition `{entry.Name}`, the field `{field}` of its "
-                            + "`Command` record,",
-                            "parameter", "C# record", ReservedMemberNames.PositionalRecordMembers, parameter.Location)
-                        is { } refusal)
-                        yield return refusal;
+                    if (CaseNameRefusal(lent.Name, lent.BoundParameters.Length > 0, $"the transition `{lent.Name}` of {kind} `{name}`",
+                            "transition", $"the `Command` union of {kind} `{name}`", inRecord: true, [], lent.Location)
+                        is { } entryRefusal)
+                        yield return entryRefusal;
+                    foreach (var parameter in lent.BoundParameters)
+                    {
+                        var field = TransitionSurface.CommandField(lent.Name, parameter.Name);
+                        if (RecordFieldRefusal(
+                                field,
+                                $"the parameter `{parameter.Name}` of transition `{lent.Name}`, the field `{field}` of its "
+                                + "`Command` record,",
+                                "parameter", "C# record", ReservedMemberNames.PositionalRecordMembers, parameter.Location)
+                            is { } refusal)
+                            yield return refusal;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var entry in block.Entries)
+                {
+                    if (CaseNameRefusal(entry.Name, entry.Parameters.Length > 0, $"the transition `{entry.Name}` of {kind} `{name}`",
+                            "transition", $"the `Command` union of {kind} `{name}`", inRecord: true, [], entry.Location)
+                        is { } entryRefusal)
+                        yield return entryRefusal;
+                    foreach (var parameter in entry.Parameters)
+                    {
+                        var field = TransitionSurface.CommandField(entry, parameter);
+                        if (RecordFieldRefusal(
+                                field,
+                                $"the parameter `{parameter.Name}` of transition `{entry.Name}`, the field `{field}` of its "
+                                + "`Command` record,",
+                                "parameter", "C# record", ReservedMemberNames.PositionalRecordMembers, parameter.Location)
+                            is { } refusal)
+                            yield return refusal;
+                    }
                 }
             }
         }
@@ -220,37 +243,34 @@ internal static class HostMemberNameAnalyzer
         return null;
     }
 
-    private static (IReadOnlyList<string> TypeParams, TransitionsBlock? Block) TransitionsOf(AstNode declaration) =>
+    private static (ImmutableArray<string> TypeParams, BoundTransitions? Block) TransitionsOf(BoundDecl declaration) =>
         declaration switch
         {
-            ShapeDecl shape => (shape.TypeParams, shape.Transitions),
-            EntityDecl entity => (entity.TypeParams, entity.Transitions),
-            UnionDecl union => (union.TypeParams, union.Transitions),
-            _ => ([], null),
+            BoundRecordDecl record => (record.TypeParameters, record.Transitions),
+            BoundUnionDecl union => (union.TypeParameters, union.Transitions),
+            _ => (ImmutableArray<string>.Empty, null),
         };
 
     private static IEnumerable<string> GeneratedByChecks(
-        AstNode declaration, string module, Func<CheckClause, (RejectionForm Form, string Owner)?> named) =>
+        BoundDecl declaration, string module, Func<CheckClause, (RejectionForm Form, string Owner)?> named) =>
         declaration switch
         {
-            TypeAliasDecl alias => ReservedMemberNames.GeneratedTypeNames(
-                alias.Name, RejectionForms.OwnerKey(module, alias.Name), alias.Checks, named),
-            ShapeDecl shape => ReservedMemberNames.GeneratedTypeNames(
-                shape.Name, RejectionForms.OwnerKey(module, shape.Name), shape.Checks, named),
-            EntityDecl entity => ReservedMemberNames.GeneratedTypeNames(
-                entity.Name, RejectionForms.OwnerKey(module, entity.Name), entity.Checks, named),
+            BoundTypeAliasDecl alias => ReservedMemberNames.GeneratedTypeNames(
+                alias.Name, RejectionForms.OwnerKey(module, alias.Name), [.. alias.Checks.Select(c => c.Written)], named),
+            BoundRecordDecl record => ReservedMemberNames.GeneratedTypeNames(
+                record.Name, RejectionForms.OwnerKey(module, record.Name), [.. record.Checks.Select(c => c.Written)], named),
             _ => [],
         };
 
     private static List<string> GeneratedByTransitions(
-        ModuleDecl module, AstNode declaration, IReadOnlyCollection<string> governedUnions)
+        string moduleName, BoundDecl declaration, IReadOnlyCollection<string> governedUnions)
     {
         var (typeParams, block) = TransitionsOf(declaration);
         var generated = new List<string>();
-        if (block is not null && TransitionOwnership.GeneratesCommands(block, typeParams))
+        if (block is not null && block.GeneratesCommands(typeParams))
             generated.AddRange(ReservedMemberNames.CommandReservedNames);
-        if (declaration is UnionDecl status
-            && TransitionOwnership.IsStatusColumn(status, governedUnions.Contains(TransitionOwnership.Key(module, status))))
+        if (declaration is BoundUnionDecl status
+            && TransitionOwnership.IsStatusColumn(status, governedUnions.Contains($"{moduleName}.{status.Name}")))
             generated.AddRange(ReservedMemberNames.StatusColumnReservedNames);
         return generated;
     }
@@ -265,11 +285,11 @@ internal static class HostMemberNameAnalyzer
             DiagnosticSeverity.Error,
             at);
 
-    private static Diagnostic SelfNamedField(FieldDecl field, string owner) =>
+    private static Diagnostic SelfNamedField(string fieldName, SourceLocation location, string owner) =>
         new(
             DiagnosticCodes.HostMemberName,
-            $"the field `{field.Name}` of {owner} has its owner's name, and on the host a member may not share "
+            $"the field `{fieldName}` of {owner} has its owner's name, and on the host a member may not share "
             + "its type's name. Rename the field.",
             DiagnosticSeverity.Error,
-            field.Location);
+            location);
 }

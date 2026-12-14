@@ -1,6 +1,4 @@
 using Trulic.Compiler.Syntax.Views;
-// Rename reads the Ast declarations that SymbolGraph definitions keep (phase 3 of #1651).
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -155,10 +153,10 @@ public static class RenameEngine
         if (key.Kind != SymbolKind.Type)
             return [];
 
-        if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
+        if (graph.GetDefinition(key)?.BoundDeclaration is not BoundEntityDecl entity)
             return [];
 
-        if (entity.ExplicitIdentityFields is not null)
+        if (entity.IdentityFields is not null)
             return [];
 
         var oldFieldName = key.Name + "Id";
@@ -193,9 +191,9 @@ public static class RenameEngine
     {
         if (key.Kind != SymbolKind.Type)
             return null;
-        if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
+        if (graph.GetDefinition(key)?.BoundDeclaration is not BoundEntityDecl entity)
             return null;
-        if (entity.ExplicitIdentityFields is not null)
+        if (entity.IdentityFields is not null)
             return null;
 
         var oldFieldName = key.Name + "Id";
@@ -224,9 +222,9 @@ public static class RenameEngine
     {
         if (key.Kind != SymbolKind.Type)
             return null;
-        if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
+        if (graph.GetDefinition(key)?.BoundDeclaration is not BoundEntityDecl entity)
             return null;
-        if (entity.ExplicitIdentityFields is not null)
+        if (entity.IdentityFields is not null)
             return null;
 
         var oldFieldName = key.Name + "Id";
@@ -234,7 +232,7 @@ public static class RenameEngine
         if (graph.GetDefinition(fieldKey) is null || graph.HasAmbiguousDefinitions(fieldKey))
             return null;
 
-        if (!EntityIdentityAnalyzer.CollectCheckAndTransitionBindingNames(entity).Contains(oldFieldName))
+        if (!CollectCheckAndTransitionBindingNames(entity).Contains(oldFieldName))
             return null;
 
         var span = occurrence.Span;
@@ -360,9 +358,9 @@ public static class RenameEngine
                     if (existing is null)
                         continue;
 
-                    var message = existing.Declaration is BuiltInMarker
+                    var message = existing.IsBuiltIn
                         ? $"Cannot rename '{key.Name}' to '{newName}': '{newName}' is a built-in type."
-                        : $"Cannot rename '{key.Name}' to '{newName}': '{newName}' is already declared in module '{existing.ModuleName}' at line {existing.Declaration.Location.Line}.";
+                        : $"Cannot rename '{key.Name}' to '{newName}': '{newName}' is already declared in module '{existing.ModuleName}' at line {existing.Location.Line}.";
 
                     return new RenameRefusal(
                         DiagnosticCodes.RenameConflict, message, span.Uri, span.Line, span.Column);
@@ -393,7 +391,7 @@ public static class RenameEngine
 
             case SymbolKind.Local:
             {
-                if (graph.GetDefinition(key)?.Declaration is ParamDecl)
+                if (graph.GetDefinition(key)?.BoundDeclaration is BoundParameter)
                 {
                     var function = workspace.GetAllSources()
                         .FirstOrDefault(module => module.Name == key.Module) is { } source
@@ -473,4 +471,81 @@ public static class RenameEngine
         SymbolKind.Local => "local",
         _ => "symbol",
     };
+
+    private static HashSet<string> CollectCheckAndTransitionBindingNames(BoundEntityDecl entity)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        void CollectBindings(BoundNode? root)
+        {
+            if (root is null)
+                return;
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
+            {
+                switch (node)
+                {
+                    case BoundLet let:
+                        names.Add(let.Name);
+                        break;
+                    case BoundLambda lambda:
+                        names.Add(lambda.Parameter);
+                        break;
+                    case BoundPattern pattern:
+                        foreach (var binder in pattern.Binders)
+                            names.Add(binder.Name);
+                        break;
+                }
+            }
+        }
+
+        foreach (var check in entity.Checks)
+        {
+            CollectBindings(check.Condition);
+            CollectBindings(check.Rejects);
+        }
+
+        if (entity.Transitions is { } transitions)
+        {
+            foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+            {
+                foreach (var param in entry.Parameters)
+                    names.Add(param.Name);
+                if (entry.Binding is { } binding)
+                    names.Add(binding);
+                if (entry.HeadPattern is { } head)
+                    foreach (var binder in head.Binders)
+                        names.Add(binder.Name);
+                if (entry.Clauses is { } clauses)
+                {
+                    foreach (var check in clauses.Checks)
+                    {
+                        CollectBindings(check.Condition);
+                        CollectBindings(check.Rejects);
+                    }
+                    foreach (var update in clauses.Updates)
+                        CollectBindings(update);
+                }
+
+                CollectBindings(entry.OtherwiseRejects);
+                foreach (var arrow in entry.Arrows)
+                {
+                    foreach (var source in arrow.SourcePatterns)
+                        foreach (var binder in source.Binders)
+                            names.Add(binder.Name);
+                    if (!arrow.Inherited)
+                        CollectBindings(arrow.Target);
+                    CollectBindings(arrow.Guard);
+                    foreach (var check in arrow.Checks)
+                    {
+                        CollectBindings(check.Condition);
+                        CollectBindings(check.Rejects);
+                    }
+                    foreach (var update in arrow.Updates)
+                        CollectBindings(update);
+                }
+            }
+        }
+
+        return names;
+    }
 }

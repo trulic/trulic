@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -8,16 +9,18 @@ namespace Trulic.Compiler.Analysis;
 internal static class VisibilityAnalyzer
 {
     public static IReadOnlyList<Diagnostic> PrivateReferences(
-        ModuleDecl module, ModuleAnalysis analysis, HashSet<SourceLocation> refusedAt,
+        BoundModule hir, HashSet<SourceLocation> refusedAt,
         IReadOnlyDictionary<string, ProjectBoundaries.Project>? projectOf = null)
     {
+        var analysis = hir.Analysis;
+        var moduleName = hir.Name;
         var typed = analysis.Facts;
         var found = new Dictionary<SourceLocation, Diagnostic>();
         ProjectBoundaries.Project? ownProject = null;
-        projectOf?.TryGetValue(module.Name, out ownProject);
+        projectOf?.TryGetValue(moduleName, out ownProject);
         void Refuse(SourceLocation at, string declaringModule, string name, ReferenceKind kind = ReferenceKind.Type)
         {
-            if (string.Equals(declaringModule, module.Name, StringComparison.Ordinal)
+            if (string.Equals(declaringModule, moduleName, StringComparison.Ordinal)
                 || refusedAt.Contains(at)
                 || found.ContainsKey(at))
                 return;
@@ -37,15 +40,15 @@ internal static class VisibilityAnalyzer
                     Help = $"only what '{other.Name}' exports crosses a project; write `public` on `{name}` in '{declaringModule}' to export it",
                 };
         }
-        void RefuseType(AstNode node, BoundType? type)
+        void RefuseType(SourceLocation at, BoundType? type)
         {
             switch (type?.Identity)
             {
                 case BoundTypeIdentity.Declared declared:
-                    Refuse(node.Location, declared.ModuleName, declared.Name);
+                    Refuse(at, declared.ModuleName, declared.Name);
                     break;
                 case BoundTypeIdentity.Case @case:
-                    Refuse(node.Location, @case.ModuleName, @case.UnionName);
+                    Refuse(at, @case.ModuleName, @case.UnionName);
                     break;
             }
         }
@@ -56,7 +59,7 @@ internal static class VisibilityAnalyzer
             {
                 case Symbol.Declaration declaration when node is CallExpr call:
                     if (analysis.AliasCall(call.Target) is { } alias)
-                        RefuseType(call.Target, alias.AliasType);
+                        RefuseType(call.Target.Location, alias.AliasType);
                     else
                         Refuse(call.Target.Location, declaration.Module, declaration.Name, ReferenceKind.Function);
                     break;
@@ -64,27 +67,28 @@ internal static class VisibilityAnalyzer
                     Refuse(node.Location, declaration.Module, declaration.Name, ReferenceKind.Declaration);
                     break;
                 case Symbol.Variant variant:
-                    RefuseType(node, variant.Owner);
+                    RefuseType(node.Location, variant.Owner);
                     break;
                 case Symbol.Example example:
-                    RefuseType(node, example.Owner);
+                    RefuseType(node.Location, example.Owner);
                     break;
                 case Symbol.Member { ExampleOwner: { } exampleOwner }:
-                    RefuseType(node, exampleOwner);
+                    RefuseType(node.Location, exampleOwner);
                     break;
             }
         }
         foreach (var (node, type) in typed.TypedConstructions)
-            RefuseType(node, type);
-        foreach (var reference in RejectionOwners(module, analysis))
+            RefuseType(node.Location, type);
+        foreach (var reference in RejectionOwners(hir))
             if (reference.Domain is { DeclaringModule: { } owner } domain)
-                Refuse(reference.Written.Location, owner, domain.Name);
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+                Refuse(reference.Location, owner, domain.Name);
+        foreach (var function in hir.Declarations.OfType<BoundFunctionDecl>())
         {
-            var judged = RejectionHeads.UnclosedHeads(function, analysis)
+            var written = function.Written;
+            var judged = RejectionHeads.UnclosedHeads(written, analysis)
                 .Select(h => (h.Head, Judged: (HeadJudgment?)RejectionHeads.JudgeUnclosed(h.Form, analysis.RejectionScope)));
-            if (ExternContracts.GetEffectiveRejects(function) is null && function.Body is not null)
-                judged = judged.Concat(RejectionSites.FindRejectStatements(function.Body)
+            if (ExternContracts.GetEffectiveRejects(written) is null && written.Body is not null)
+                judged = judged.Concat(RejectionSites.FindRejectStatements(written.Body)
                     .Select(r => (Head: r.Error, analysis.ClauseFreeReject(r.Error).Judged)));
             foreach (var (head, verdict) in judged)
                 if (verdict is { Verdict: HeadVerdict.Resolved, Kind.Group: { DeclaringModule: { } owner } group })
@@ -93,145 +97,140 @@ internal static class VisibilityAnalyzer
         return [.. found.Values.OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)];
     }
 
-    public static IReadOnlyList<Diagnostic> InconsistentVisibility(ModuleDecl module, ModuleAnalysis analysis)
+    public static IReadOnlyList<Diagnostic> InconsistentVisibility(BoundModule hir)
     {
         var diagnostics = new List<Diagnostic>();
-        var scope = RejectionScope.For(module, analysis.VisibleModules.ToList());
-        void Report(AstNode declaration, string name, string position, string named, SourceLocation at)
+        var analysis = hir.Analysis;
+        var moduleName = hir.Name;
+        var ownPrivateTypes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var decl in hir.Declarations)
+            if (decl is not BoundFunctionDecl && decl.Visibility == Visibility.Private)
+                ownPrivateTypes.Add(decl.Name);
+
+        void Report(BoundDecl declaration, string position, string named, SourceLocation at)
         {
-            if (VisibilityRules.Of(declaration) is not { } visibility || !visibility.IsImportable())
+            if (!declaration.Visibility.IsImportable())
                 return;
             diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.InconsistentVisibility,
-                    $"'{name}' is {visibility.DocName()}, but its {position} names the private type '{named}': "
-                    + $"a module that reaches '{name}' cannot name '{named}'",
+                    $"'{declaration.Name}' is {declaration.Visibility.DocName()}, but its {position} names the private type '{named}': "
+                    + $"a module that reaches '{declaration.Name}' cannot name '{named}'",
                     DiagnosticSeverity.Error,
                     at)
                 {
-                    Help = $"write `private` on '{name}' too, or drop `private` from '{named}'",
+                    Help = $"write `private` on '{declaration.Name}' too, or drop `private` from '{named}'",
                 });
         }
-        void Check(AstNode declaration, string name, string position, TypeRef? type)
+        void Check(BoundDecl declaration, string position, BoundTypeRef? typeRef)
         {
-            if (type is not null)
-                foreach (var (named, at) in OwnPrivateTypes(module, analysis, type))
-                    Report(declaration, name, position, named, at);
+            if (typeRef?.Type is not { } bound)
+                return;
+            var pending = new Stack<BoundType>();
+            pending.Push(bound);
+            while (pending.Count > 0)
+            {
+                var next = pending.Pop();
+                if (next.Identity is BoundTypeIdentity.Declared declared
+                    && string.Equals(declared.ModuleName, moduleName, StringComparison.Ordinal)
+                    && ownPrivateTypes.Contains(declared.Name))
+                    Report(declaration, position, declared.Name, next.Location);
+                for (var i = next.TypeArguments.Count - 1; i >= 0; i--)
+                    pending.Push(next.TypeArguments[i]);
+            }
         }
-        void CheckTransitions(AstNode declaration, string name, TransitionsBlock? block)
+        void CheckTransitions(BoundDecl declaration, BoundTransitions? block)
         {
             if (block is null) return;
             foreach (var entry in block.Entries)
-                foreach (var parameter in entry.Params)
-                    Check(declaration, name, $"transition '{entry.Name}' parameter '{parameter.Name}'", parameter.Type);
+                foreach (var parameter in entry.Parameters)
+                    Check(declaration, $"transition '{entry.Name}' parameter '{parameter.Name}'", parameter.Type);
+            foreach (var lent in block.Lent)
+                foreach (var parameter in lent.BoundParameters)
+                    Check(declaration, $"transition '{lent.Name}' parameter '{parameter.Name}'", parameter.Type);
             foreach (var group in block.Handles)
-                Check(declaration, name, "fact parameter", group.Union);
+                Check(declaration, "fact parameter", group.Union);
         }
 
-        void CheckFields(AstNode declaration, string name, IReadOnlyList<FieldDecl> fields, string? variant = null)
+        void CheckFields(BoundDecl declaration, IEnumerable<BoundField> fields, string? variant = null)
         {
             foreach (var field in fields)
-                Check(declaration, name,
+                Check(declaration,
                     variant is null ? $"field '{field.Name}'" : $"case '{variant}' field '{field.Name}'",
                     field.Type);
         }
 
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in hir.Declarations)
         {
             switch (declaration)
             {
-                case FunctionDecl f:
-                    foreach (var parameter in f.Params)
-                        Check(f, f.Name, $"parameter '{parameter.Name}'", parameter.Type);
-                    Check(f, f.Name, "return type", f.ReturnType);
-                    foreach (var channel in RejectionChannels.Of(f, scope.Domains).Entries)
-                    {
-                        foreach (var argument in channel.Written.TypeArgs)
-                            Check(f, f.Name, "rejects clause", argument);
-                    }
+                case BoundFunctionDecl f:
+                    foreach (var parameter in f.Parameters)
+                        Check(f, $"parameter '{parameter.Name}'", parameter.Type);
+                    Check(f, "return type", f.ReturnType);
+                    foreach (var channel in f.Rejects)
+                        foreach (var argument in channel.Arguments)
+                            Check(f, "rejects clause", argument);
                     break;
-                case TypeAliasDecl t:
-                    Check(t, t.Name, "base type", t.BaseType);
+                case BoundTypeAliasDecl t:
+                    Check(t, "base type", t.Base);
                     break;
-                case ShapeDecl s:
-                    CheckFields(s, s.Name, s.Fields);
-                    CheckTransitions(s, s.Name, s.Transitions);
+                case BoundRecordDecl r:
+                    CheckFields(r, r.Fields);
+                    CheckTransitions(r, r.Transitions);
                     break;
-                case EntityDecl e:
-                    CheckFields(e, e.Name, e.Fields);
-                    CheckTransitions(e, e.Name, e.Transitions);
+                case BoundTraitDecl tr:
+                    CheckFields(tr, tr.Fields);
                     break;
-                case TraitDecl tr:
-                    CheckFields(tr, tr.Name, tr.Fields);
-                    break;
-                case UnionDecl u:
+                case BoundUnionDecl u:
                     foreach (var typeCase in u.TypeCases)
-                        Check(u, u.Name, "type case", typeCase);
+                        Check(u, "type case", typeCase);
                     foreach (var variant in u.Variants)
-                        CheckFields(u, u.Name, variant.Fields, variant.Name);
-                    CheckTransitions(u, u.Name, u.Transitions);
+                        CheckFields(u, variant.Fields, variant.Name);
+                    CheckTransitions(u, u.Transitions);
                     break;
-                case ErrorDecl er:
+                case BoundErrorDecl er:
                     foreach (var variant in er.Variants)
-                        CheckFields(er, er.Name, variant.Fields, variant.Name);
+                        CheckFields(er, variant.Fields, variant.Name);
                     break;
             }
         }
-        foreach (var reference in RejectionOwners(module, analysis))
-            if (reference.Domain is { } domain && domain.DeclaringModule == module.Name && IsHidden(module, domain.Name, ReferenceKind.Type, v => v == Visibility.Private))
-                Report(reference.Declaration,
-                    VariantDomains.DeclaredTypeName(reference.Declaration) ?? ((FunctionDecl)reference.Declaration).Name,
-                    reference.Position, domain.Name, reference.Written.Location);
+        foreach (var reference in RejectionOwners(hir))
+            if (reference.Domain is { } domain && domain.DeclaringModule == moduleName && ownPrivateTypes.Contains(domain.Name))
+                Report(reference.Declaration, reference.Position, domain.Name, reference.Location);
         return diagnostics;
     }
 
-    private readonly record struct RejectionReference(AstNode Declaration, AstNode Written, string Position, VariantDomain? Domain);
+    private readonly record struct RejectionReference(BoundDecl Declaration, SourceLocation Location, string Position, VariantDomain? Domain);
 
-    private static IEnumerable<RejectionReference> RejectionOwners(ModuleDecl module, ModuleAnalysis analysis)
+    private static IEnumerable<RejectionReference> RejectionOwners(BoundModule hir)
     {
+        var analysis = hir.Analysis;
+        var module = hir.Syntax;
         var scope = RejectionScope.For(module, analysis.VisibleModules.ToList());
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in hir.Declarations)
         {
-            if (declaration is FunctionDecl function)
-                foreach (var channel in RejectionChannels.Of(function, scope.Domains).Entries)
-                    yield return new(declaration, channel.Written, "rejects clause", channel.Group);
-            var checkedType = declaration is TypeAliasDecl alias ? CheckedType.Of(alias) : CheckedType.OfRecord(declaration);
+            if (declaration is BoundFunctionDecl function)
+                foreach (var channel in RejectionChannels.Of(function.Written, scope.Domains).Entries)
+                    yield return new(declaration, channel.Written.Location, "rejects clause", channel.Group);
+            var checkedType = declaration.Syntax is TypeAliasDecl alias ? CheckedType.Of(alias) : CheckedType.OfRecord(declaration.Syntax);
             if (checkedType is not null)
                 foreach (var check in checkedType.Checks)
-                    yield return new(declaration, check.RejectsExpr, "check rejection",
+                    yield return new(declaration, check.RejectsExpr.Location, "check rejection",
                         AliasRejectionKinds.KindOf(check, module.Name, checkedType, scope)?.Group);
             var block = declaration switch
             {
-                ShapeDecl shape => shape.Transitions,
-                EntityDecl entity => entity.Transitions,
-                UnionDecl union => union.Transitions,
+                BoundRecordDecl record => record.Transitions,
+                BoundUnionDecl union => union.Transitions,
                 _ => null,
             };
             if (block is null) continue;
-            foreach (var payload in TransitionRejections.RejectionPayloads(block))
-                yield return new(declaration, payload, "transition rejection", TransitionRejections.ErrorOf(payload, analysis));
-            if (TransitionRejections.LentError(block, analysis) is { } lent)
-                yield return new(declaration, block, "transition rejection", lent);
-            // A group's channel is the error its deciding check rejects with.
-            foreach (var group in block.Handles)
+            foreach (var payload in TransitionRejections.RejectionPayloads(block.Folded))
+                yield return new(declaration, payload.Location, "transition rejection", TransitionRejections.ErrorOf(payload, analysis));
+            if (block.LentErrorIn(analysis) is { } lent)
+                yield return new(declaration, block.Location, "transition rejection", lent);
+            foreach (var group in block.Folded.Handles)
                 if (TransitionRejections.FactChannelPayload(group, analysis.Facts) is { } decides)
-                    yield return new(declaration, decides, "fact rejection", TransitionRejections.FactError(group, analysis));
-        }
-    }
-
-    private static IEnumerable<(string Name, SourceLocation At)> OwnPrivateTypes(
-        ModuleDecl module, ModuleAnalysis analysis, TypeRef type)
-    {
-        var pending = new Stack<BoundType>();
-        if (analysis.BindType(type) is { } bound) pending.Push(bound);
-        while (pending.Count > 0)
-        {
-            var next = pending.Pop();
-            if (next.Identity is BoundTypeIdentity.Declared declared
-                && string.Equals(declared.ModuleName, module.Name, StringComparison.Ordinal)
-                && IsHidden(module, declared.Name, ReferenceKind.Type, v => v == Visibility.Private))
-                yield return (declared.Name, next.Location);
-            for (var i = next.TypeArguments.Count - 1; i >= 0; i--)
-                pending.Push(next.TypeArguments[i]);
+                    yield return new(declaration, decides.Location, "fact rejection", TransitionRejections.FactError(group, analysis));
         }
     }
 

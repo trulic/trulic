@@ -1048,6 +1048,28 @@ internal static partial class LandingProofGenerator
             }
         }
 
+        private bool TryEncode(
+            BoundExpr node, Dictionary<string, Expr> env, string? expected, out Expr? term, out string? failure,
+            bool beforeCase = false)
+        {
+            var depth = _encoder.PathDepth;
+            try
+            {
+                term = _encoder.Encode(node, env, expected, beforeCase);
+                failure = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
+            {
+                _encoder.TrimPath(depth);
+                term = null;
+                failure = node.Synthesized && node.WrittenPath is { } path
+                    ? $"`{string.Join(".", path)}` ({ex.Message})"
+                    : Unreadable(node.Syntax, ex);
+                return false;
+            }
+        }
+
         private List<(string Spelled, Expr Term)> FieldReadTerms(
             IEnumerable<AstNode> nodes, Dictionary<string, Expr> env)
         {
@@ -1105,18 +1127,22 @@ internal static partial class LandingProofGenerator
         private bool IsInput(string name) =>
             !_rebound.Contains(name) && (_root.Scope.ContainsKey(name) || (_root.Types?.ContainsKey(name) ?? false));
 
-        private ScopeType? TypeAt(BoundSite site, string name)
+        private readonly record struct InputType(ScopeType? Scope, string? Name);
+
+        private InputType? TypeAt(BoundSite site, string name)
         {
             if (ScopeType.In(name, site.Types, site.BoundTypes) is { } type)
-                return type;
+                return new InputType(type, null);
             if (!IsInput(name) || !_root.Scope.TryGetValue(name, out var typeName))
                 return null;
             var at = typeName.LastIndexOf(".Variants.", StringComparison.Ordinal);
             var spelled = at >= 0 ? typeName[(at + ".Variants.".Length)..] : typeName;
-            return ScopeType.Of(TypeRef.Simple(spelled, _root.Node.Location));
+            return TryBindNamed(spelled, _root.Node.Location) is { } bound
+                ? new InputType(ScopeType.Of(bound), null)
+                : new InputType(null, spelled);
         }
 
-        private (Expr Term, List<BoolExpr> Facts)? TermFor(BoundSite site, string name, ScopeType type)
+        private (Expr Term, List<BoolExpr> Facts)? TermFor(BoundSite site, string name, InputType type)
         {
             var bound = BoundAt(site, name);
             if (site.BindingInitializers.TryGetValue(name, out var initializer))
@@ -1137,7 +1163,7 @@ internal static partial class LandingProofGenerator
         private static BoundType? BoundAt(BoundSite site, string name) =>
             site.BoundTypes.TryGetValue(name, out var bound) ? bound : null;
 
-        private string BaseTypeName(ScopeType type, BoundType? bound) =>
+        private string BaseTypeName(InputType type, BoundType? bound) =>
             bound is not null && _hir.Analysis.ResolveBaseType(bound)?.Base.Identity is { } identity
                 ? identity switch
                 {
@@ -1146,6 +1172,9 @@ internal static partial class LandingProofGenerator
                     _ => BaseTypeName(type),
                 }
                 : BaseTypeName(type);
+
+        private string BaseTypeName(InputType type) =>
+            type.Scope is { } scope ? BaseTypeName(scope) : BaseTypeName(type.Name!);
 
         private string BaseTypeName(ScopeType type)
         {
@@ -1159,11 +1188,28 @@ internal static partial class LandingProofGenerator
             }
         }
 
-        private (Expr Term, List<BoolExpr> Facts)? Bind(string name, ScopeType type, BoundType? bound = null)
+        private string BaseTypeName(string typeName)
+        {
+            try
+            {
+                return _hir.Analysis.BaseTypeName(typeName);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return typeName;
+            }
+        }
+
+        private (Expr Term, List<BoolExpr> Facts)? BindNamed(string name, string typeName, SourceLocation location) =>
+            TryBindNamed(typeName, location) is { } bound
+                ? Bind(name, new InputType(ScopeType.Of(bound), null), bound)
+                : Bind(name, new InputType(null, typeName));
+
+        private (Expr Term, List<BoolExpr> Facts)? Bind(string name, InputType type, BoundType? bound = null)
         {
             Expr input;
             string baseName;
-            bound ??= TryBind(type);
+            bound ??= type.Scope is { } scope ? TryBind(scope) : null;
             try
             {
                 baseName = BaseTypeName(type, bound);
@@ -1217,6 +1263,18 @@ internal static partial class LandingProofGenerator
             try
             {
                 return type.Bind(_hir.Analysis);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        private BoundType? TryBindNamed(string name, SourceLocation location)
+        {
+            try
+            {
+                return _hir.Analysis.BindTypeNamed(name, location);
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {

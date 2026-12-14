@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Naming.TypeMappingPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Naming.TypeMappingPolicy;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -123,63 +125,70 @@ internal static class OperatorAnalyzer
     private static readonly HashSet<string> ArithmeticAndOrderingOps =
         new(StringComparer.Ordinal) { "+", "-", "*", "/", "%", "<", "<=", ">", ">=" };
 
+    private static readonly HashSet<string> StringLiteralScalars =
+        new(HostTypeMapping.StringLiteralScalarNames, StringComparer.Ordinal);
+
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable? table, ModuleAnalysis analysis)
     {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (analysis is null) throw new ArgumentNullException(nameof(analysis));
+        return Analyze(HirBinder.BindOver(module, analysis), checkTraitEquality: table is not null);
+    }
+
+    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir) =>
+        Analyze(hir, checkTraitEquality: true);
+
+    private static List<Diagnostic> Analyze(BoundModule hir, bool checkTraitEquality)
+    {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
         var diagnostics = new List<Diagnostic>();
-        CheckMapTypes(module, analysis, analysis.VariantInjectionScope(), diagnostics);
-        CheckSorts(module, analysis, diagnostics);
-        CheckExpressions(module, analysis, diagnostics);
-        CheckClaimRowComparisons(module, analysis, diagnostics);
-        if (table is not null)
-            CheckTraitEquality(module, table, analysis, diagnostics);
+        CheckMapTypes(hir, diagnostics);
+        CheckSorts(hir, diagnostics);
+        CheckExpressions(hir, diagnostics);
+        CheckClaimRowComparisons(hir, diagnostics);
+        if (checkTraitEquality)
+            CheckTraitEquality(hir, diagnostics);
         return diagnostics;
     }
 
-    private static void CheckExpressions(ModuleDecl module, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckExpressions(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRoots(hir, includeForallAndTags: true))
         {
-            foreach (var site in HirReader.After.Collect(root, analysis, IsOperatorCandidate))
+            foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
-                switch (site.Node)
+                switch (node)
                 {
-                    case BinaryExpr binary:
+                    case BoundBinary binary when ArithmeticAndOrderingOps.Contains(binary.Operator):
                     {
                         var op = binary.Operator;
-                        var (left, right) = HirReader.After.ArithmeticOperands(binary, site, analysis);
+                        var (left, right) = ArithmeticOperands(binary, hir);
                         if (op == "+")
-                            CheckImplicitRendering(binary, left, right, diagnostics);
-                        CheckTemporalPair(binary, left, right, diagnostics);
+                            CheckImplicitRendering(binary.Location, left, right, diagnostics);
+                        CheckTemporalPair(op, left, right, binary.Location, diagnostics);
                         CheckScalarPair(op, left, right, binary.Location, diagnostics);
                         if (HirReader.IsOrderingOperator(op)
-                            && RelationRefusal(binary,
-                                node => HirReader.After.Read(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
-                                analysis) is { } refusal)
+                            && RelationRefusal(binary.Left, op, binary.Right, binary.Location, binary.End, hir) is { } refusal)
                         {
                             diagnostics.Add(refusal);
                         }
                         break;
                     }
-                    case UnaryExpr unary:
-                        CheckTemporalNegation(unary, site.Scope, analysis, diagnostics);
-                        CheckScalarNegation(unary, site, analysis, diagnostics);
+                    case BoundUnary { Operator: "-" } unary:
+                        CheckTemporalNegation(unary, hir, diagnostics);
+                        CheckScalarNegation(unary, hir, diagnostics);
                         break;
-                    case RoundedExpr rounded:
-                        CheckTemporalRounded(rounded, site.Scope, analysis, diagnostics);
-                        CheckScalarRounded(rounded, site, analysis, diagnostics);
+                    case BoundRounded rounded:
+                        CheckTemporalRounded(rounded, hir, diagnostics);
+                        CheckScalarRounded(rounded, hir, diagnostics);
                         break;
                 }
             }
         }
     }
 
-    private static bool IsOperatorCandidate(AstNode node) =>
-        node is BinaryExpr binary && ArithmeticAndOrderingOps.Contains(binary.Operator)
-        || node is UnaryExpr { Operator: "-" }
-        || node is RoundedExpr;
-
     private static void CheckImplicitRendering(
-        BinaryExpr node, string? left, string? right, List<Diagnostic> diagnostics)
+        SourceLocation location, string? left, string? right, List<Diagnostic> diagnostics)
     {
         if (left is null || right is null) return;
         var leftIsText = string.Equals(left, "String", StringComparison.Ordinal);
@@ -196,83 +205,89 @@ internal static class OperatorAnalyzer
             "one value produces different text on different machines. Concatenate `String` with " +
             "`String`, and state the format where the text is built.",
             DiagnosticSeverity.Error,
-            node.Location));
+            location));
     }
 
-    private static void CheckClaimRowComparisons(ModuleDecl module, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckClaimRowComparisons(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
         {
-            var successType = ExternContracts.GetSuccessType(fn);
-            var success = successType.Name;
-            foreach (var block in fn.VerifyBlocks)
-                CheckRows(block.Assertions, ClaimRowComparison.Scope(success, [], fn, forall: false),
-                    ClaimRowComparison.Types(successType, [], fn, forall: false), analysis, diagnostics);
-            foreach (var block in fn.ForallBlocks)
-                CheckRows(block.Assertions, ClaimRowComparison.Scope(success, block.Bindings, fn, forall: true),
-                    ClaimRowComparison.Types(successType, block.Bindings, fn, forall: true), analysis, diagnostics);
+            var successType = hir.SuccessTypeOf(fn);
+            foreach (var block in fn.Verify)
+                CheckRows(block.Rows, successType, hir, diagnostics);
+            foreach (var block in fn.Forall)
+                CheckRows(block.Rows, successType, hir, diagnostics);
         }
     }
 
     private static void CheckRows(
-        IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        ImmutableArray<BoundVerifyRow> rows, BoundType? successType, BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var assertion in assertions)
+        foreach (var row in rows)
         {
-            if (!HirReader.IsOrderingOperator(assertion.Expected.ComparisonOp)) continue;
-            if (assertion.Expected.EqualityValue is null) continue;
-            var comparison = ClaimRowComparison.Lower(assertion);
-            var (left, right) = HirReader.After.OperandBaseTypes(comparison, scope, analysis);
-            CheckTemporalPair(comparison, left, right, diagnostics);
-            CheckScalarPair(comparison.Operator, left, right, comparison.Location, diagnostics);
-            if (RelationRefusal(comparison, node => HirReader.After.Read(node, scope, types, null, analysis), analysis) is { } refusal)
+            var expected = row.Expectation;
+            if (!HirReader.IsOrderingOperator(expected.Comparison)) continue;
+            if (expected.Equality is not { } rightExpr) continue;
+            var leftExpr = new BoundIt(Synthesis.NoSyntax, successType, null)
+            {
+                Synthesized = true,
+                SynthesizedAt = row.Location,
+            };
+            var (left, right) = OperandBaseTypes(leftExpr, expected.Comparison, rightExpr, hir);
+            CheckTemporalPair(expected.Comparison, left, right, row.Location, diagnostics);
+            CheckScalarPair(expected.Comparison, left, right, row.Location, diagnostics);
+            if (RelationRefusal(leftExpr, expected.Comparison, rightExpr, row.Location, end: null, hir) is { } refusal)
                 diagnostics.Add(refusal);
         }
     }
 
-    private static void CheckTraitEquality(
-        ModuleDecl module, SymbolTable table, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckTraitEquality(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        var analysis = hir.Analysis;
+        foreach (var root in CodeRoots(hir))
         {
-            foreach (var site in HirReader.After.Collect(root, analysis, static n => n is BinaryExpr { Operator: "==" or "!=" }))
+            foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
-                if (site.Node is not BinaryExpr b) continue;
-                var trait = TypedTrait(b.Left, analysis) ?? TypedTrait(b.Right, analysis);
+                if (node is not BoundBinary { Operator: "==" or "!=" } binary) continue;
+                var trait = TypedTrait(binary.Left, analysis) ?? TypedTrait(binary.Right, analysis);
                 if (trait is not null)
                     diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.TraitOperandEquality, TraitMessage(b.Operator, trait), DiagnosticSeverity.Error, b.Location));
+                        DiagnosticCodes.TraitOperandEquality, TraitMessage(binary.Operator, trait), DiagnosticSeverity.Error, binary.Location));
             }
         }
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case FunctionDecl func:
-                    var success = ExternContracts.GetSuccessType(func).Name;
-                    if (table.ResolveType(success)?.Declaration is TraitDecl)
+                case BoundFunctionDecl func:
+                    if (hir.SuccessTypeOf(func) is { } successType
+                        && analysis.DeclarationOf(successType)?.Declaration is TraitDecl)
                     {
-                        foreach (var block in func.VerifyBlocks) CheckTraitAssertions(success, block.Assertions, diagnostics);
-                        foreach (var block in func.ForallBlocks) CheckTraitAssertions(success, block.Assertions, diagnostics);
+                        var success = func.SuccessType.Head;
+                        foreach (var block in func.Verify) CheckTraitAssertions(success, block.Rows, diagnostics);
+                        foreach (var block in func.Forall) CheckTraitAssertions(success, block.Rows, diagnostics);
                     }
                     break;
-                case TypeAliasDecl alias:
-                    if (table.ResolveType(alias.BaseType.Name)?.Declaration is TraitDecl)
-                        foreach (var block in alias.VerifyBlocks) CheckTraitAssertions(alias.BaseType.Name, block.Assertions, diagnostics);
+                case BoundTypeAliasDecl alias:
+                    if (alias.Base.Type is { } baseType
+                        && analysis.DeclarationOf(baseType)?.Declaration is TraitDecl)
+                    {
+                        foreach (var block in alias.Verify) CheckTraitAssertions(alias.Base.Head, block.Rows, diagnostics);
+                    }
                     break;
             }
         }
     }
 
-    private static void CheckTraitAssertions(string successType, IReadOnlyList<VerifyAssertion> assertions, List<Diagnostic> diagnostics)
+    private static void CheckTraitAssertions(
+        string successType, ImmutableArray<BoundVerifyRow> rows, List<Diagnostic> diagnostics)
     {
-        foreach (var assertion in assertions)
+        foreach (var row in rows)
         {
-            var expected = assertion.Expected;
-            if (expected.EqualityValue is null || expected.ComparisonOp is not ("==" or "!=")) continue;
+            var expected = row.Expectation;
+            if (expected.Equality is null || expected.Comparison is not ("==" or "!=")) continue;
             diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.TraitOperandEquality, TraitMessage(expected.ComparisonOp, successType), DiagnosticSeverity.Error, assertion.Location));
+                DiagnosticCodes.TraitOperandEquality, TraitMessage(expected.Comparison, successType), DiagnosticSeverity.Error, row.Location));
         }
     }
 
@@ -281,8 +296,8 @@ internal static class OperatorAnalyzer
         "a trait is a structural view with no declared equality, so `==`/`!=` would fall back to " +
         "reference equality. Compare the implementing declaration (the shape or entity) instead";
 
-    private static string? TypedTrait(AstNode operand, ModuleAnalysis analysis) =>
-        analysis.Facts.TypeOf(operand) is { } type
+    private static string? TypedTrait(BoundExpr operand, ModuleAnalysis analysis) =>
+        UnwrapExpr(operand).Type is { } type
         && analysis.ResolvedDeclarationOf(type)?.Declaration is TraitDecl trait ? trait.Name : null;
 
     // Scalar arithmetic
@@ -296,9 +311,9 @@ internal static class OperatorAnalyzer
             diagnostics.Add(RefuseScalar($"`{op}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", ScalarRemedy(op, known, known), location));
     }
 
-    private static void CheckScalarNegation(UnaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckScalarNegation(BoundUnary node, BoundModule hir, List<Diagnostic> diagnostics)
     {
-        var operand = HirReader.After.ArithmeticOperand(node.Operand, site, analysis);
+        var operand = ArithmeticOperand(node.Operand, hir);
         if (!HirReader.IsGovernedNonNumeric(operand)) return;
         diagnostics.Add(RefuseScalar(
             TypeProse.Negation(operand!),
@@ -308,21 +323,26 @@ internal static class OperatorAnalyzer
             node.Location));
     }
 
-    private static void CheckScalarRounded(RoundedExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckScalarRounded(BoundRounded node, BoundModule hir, List<Diagnostic> diagnostics)
     {
-        var operand = HirReader.After.ArithmeticOperand(node.Operand, site, analysis);
+        var operand = ArithmeticOperand(node.Operand, hir);
         if (HirReader.IsGovernedNonNumeric(operand)
             || (operand is not null && !ConversionLattice.IsNumeric(operand) && !Rounding.IsWholeNumberBase(operand)
                 && !TemporalArithmetic.IsTemporalBase(operand)))
         {
             diagnostics.Add(RefuseScalar(
-                $"`{Rounding.Suffix(node)}` over {TypeProse.Describe(operand!)}",
+                $"`{RoundingSuffix(node)}` over {TypeProse.Describe(operand!)}",
                 HirReader.IsAggregateName(operand)
                     ? $"`rounded` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
                     : $"{TypeProse.DescribeCapitalised(operand!)} is not a quantity, so it has no value to round",
                 node.Location));
         }
     }
+
+    private static string RoundingSuffix(BoundRounded rounded) =>
+        rounded.Increment is not null && UnwrapExpr(rounded.Increment) is BoundLiteral literal
+            ? $"rounded {rounded.Mode} by {literal.Value}"
+            : $"rounded {rounded.Mode} to {rounded.DecimalPlaces}";
 
     private static Diagnostic RefuseScalar(string operation, string remedy, SourceLocation location) =>
         new(DiagnosticCodes.UndefinedScalarArithmetic, $"{operation} is not an operation this language defines. {remedy}.", DiagnosticSeverity.Error, location);
@@ -353,23 +373,24 @@ internal static class OperatorAnalyzer
     };
 
     // Temporal arithmetic
-    private static void CheckTemporalPair(BinaryExpr node, string? left, string? right, List<Diagnostic> diagnostics)
+    private static void CheckTemporalPair(
+        string op, string? left, string? right, SourceLocation location, List<Diagnostic> diagnostics)
     {
-        var fit = TemporalArithmetic.Classify(node.Operator, left, right);
+        var fit = TemporalArithmetic.Classify(op, left, right);
         if (!fit.IsTemporal || fit.Result is not null)
         {
-            if (!HirReader.IsOrderingOperator(node.Operator) || (left is not null && right is not null)) return;
+            if (!HirReader.IsOrderingOperator(op) || (left is not null && right is not null)) return;
             var known = left ?? right;
-            if (known is not null && TemporalArithmetic.Classify(node.Operator, known, known) is { IsTemporal: true, Result: null })
-                diagnostics.Add(RefuseTemporal($"`{node.Operator}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", TemporalRemedy(node.Operator, known, known), node.Location));
+            if (known is not null && TemporalArithmetic.Classify(op, known, known) is { IsTemporal: true, Result: null })
+                diagnostics.Add(RefuseTemporal($"`{op}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", TemporalRemedy(op, known, known), location));
             return;
         }
-        diagnostics.Add(RefuseTemporal(TypeProse.Operation(node.Operator, left!, right!), TemporalRemedy(node.Operator, left!, right!), node.Location));
+        diagnostics.Add(RefuseTemporal(TypeProse.Operation(op, left!, right!), TemporalRemedy(op, left!, right!), location));
     }
 
-    private static void CheckTemporalNegation(UnaryExpr node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckTemporalNegation(BoundUnary node, BoundModule hir, List<Diagnostic> diagnostics)
     {
-        var operand = HirReader.After.BaseTypeOf(node.Operand, scope, analysis);
+        var operand = BaseTypeOf(node.Operand, hir);
         if (!TemporalArithmetic.IsTemporalBase(operand)) return;
         var remedy = operand switch
         {
@@ -381,11 +402,11 @@ internal static class OperatorAnalyzer
         diagnostics.Add(RefuseTemporal($"`-{operand}`", remedy, node.Location));
     }
 
-    private static void CheckTemporalRounded(RoundedExpr node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckTemporalRounded(BoundRounded node, BoundModule hir, List<Diagnostic> diagnostics)
     {
-        var operand = HirReader.After.BaseTypeOf(node.Operand, scope, analysis);
+        var operand = BaseTypeOf(node.Operand, hir);
         if (!TemporalArithmetic.IsTemporalBase(operand)) return;
-        diagnostics.Add(RefuseTemporal($"`{Rounding.Suffix(node)}` over a `{operand}`", $"a `{operand}` is not a number, so it has no decimal places to round", node.Location));
+        diagnostics.Add(RefuseTemporal($"`{RoundingSuffix(node)}` over a `{operand}`", $"a `{operand}` is not a number, so it has no decimal places to round", node.Location));
     }
 
     private static Diagnostic RefuseTemporal(string operation, string remedy, SourceLocation location) =>
@@ -463,139 +484,688 @@ internal static class OperatorAnalyzer
     }
 
     // Orderability
-    private static Diagnostic? RelationRefusal(BinaryExpr comparison, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
+    private static Diagnostic? RelationRefusal(
+        BoundExpr leftExpr, string op, BoundExpr rightExpr, SourceLocation location, SourceLocation? end, BoundModule hir)
     {
-        if (OptionOrdering.Judge(comparison.Left, comparison.Right, typeOf, analysis) is { } judgement)
+        var analysis = hir.Analysis;
+        if (JudgeOptionOrdering(leftExpr, rightExpr, hir) is { } judgement)
         {
             return judgement.Reason is { } reason
                 ? SpanDiag(DiagnosticCodes.NonScalarRelationalOperand,
-                    $"`{comparison.Operator}` orders two `Option` values only when they hold one payload type that orders. {TypeProse.Capitalised(judgement.Left)} and {judgement.Right} do not: {reason}.",
-                    comparison)
+                    $"`{op}` orders two `Option` values only when they hold one payload type that orders. {TypeProse.Capitalised(judgement.Left)} and {judgement.Right} do not: {reason}.",
+                    location, end)
                 : null;
         }
-        var left = typeOf(comparison.Left);
-        var right = typeOf(comparison.Right);
+        var left = OperandType(leftExpr, hir);
+        var right = OperandType(rightExpr, hir);
         if (left is null || right is null) return null;
         if (IsScalar(left, analysis) && IsScalar(right, analysis)) return null;
         return SpanDiag(DiagnosticCodes.NonScalarRelationalOperand,
-            $"`{comparison.Operator}` requires scalar operands. {TypeProse.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
-            comparison);
+            $"`{op}` requires scalar operands. {TypeProse.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
+            location, end);
     }
 
-    private static void CheckMapTypes(
-        ModuleDecl module, ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope, List<Diagnostic> diagnostics)
+    private static OptionOrdering.Judgement? JudgeOptionOrdering(
+        BoundExpr left, BoundExpr right, BoundModule hir)
     {
-        foreach (var type in DeclaredTypes(module, injectionScope))
+        var analysis = hir.Analysis;
+        var leftUnwrapped = UnwrapExpr(left);
+        var rightUnwrapped = UnwrapExpr(right);
+        var leftType = OperandType(leftUnwrapped, hir);
+        var rightType = OperandType(rightUnwrapped, hir);
+        var leftConstant = leftType is null && IsOptionConstant(leftUnwrapped);
+        var rightConstant = rightType is null && IsOptionConstant(rightUnwrapped);
+        if (!leftConstant && !rightConstant && !OptionOrdering.IsOption(leftType, analysis) && !OptionOrdering.IsOption(rightType, analysis))
+            return null;
+
+        if (leftConstant && rightConstant)
+        {
+            leftType = OptionConstantType(leftUnwrapped, hir);
+            rightType = OptionConstantType(rightUnwrapped, hir);
+            if (leftType is null && rightType is null)
+                return Refuse("neither operand has a payload type");
+            leftConstant = leftType is null;
+            rightConstant = rightType is null;
+        }
+
+        if (leftConstant || rightConstant)
+        {
+            var typed = leftConstant ? rightType : leftType;
+            var constant = leftConstant ? leftUnwrapped : rightUnwrapped;
+            if (typed is null)
+                return Refuse("neither operand has a payload type");
+            if (!OptionOrdering.IsOption(typed, analysis))
+                return Refuse("an `Option` orders only against an `Option`");
+            if (!OptionConstantFits(constant, typed, hir))
+                return Refuse($"`{constant.Spelling}` does not fit `{typed.Name.Format()}`");
+            leftType ??= typed;
+            rightType ??= typed;
+        }
+
+        if (leftType is null || rightType is null)
+            return null;
+        var reason = OptionOrderRefusal(leftType, rightType, analysis);
+        return new OptionOrdering.Judgement(
+            reason is null ? leftType : null,
+            SpellOptionOperand(leftUnwrapped, leftType),
+            SpellOptionOperand(rightUnwrapped, rightType),
+            reason);
+
+        OptionOrdering.Judgement Refuse(string why) =>
+            new(null, SpellOptionOperand(leftUnwrapped, leftType), SpellOptionOperand(rightUnwrapped, rightType), why);
+    }
+
+    private static string SpellOptionOperand(BoundExpr node, BoundType? type) =>
+        type is not null && !IsOptionConstant(node)
+            ? MapEntry.Spell(type)
+            : $"`{node.Spelling}`";
+
+    private static string? OptionOrderRefusal(BoundType left, BoundType right, ModuleAnalysis analysis)
+    {
+        var leftPayload = OptionPayload(left, analysis);
+        var rightPayload = OptionPayload(right, analysis);
+        if (leftPayload is null || rightPayload is null)
+            return "an `Option` orders only against an `Option`";
+        if (!ModuleAnalysis.SameType(leftPayload, rightPayload))
+            return "the payload types differ";
+        if (OptionPayload(leftPayload, analysis) is not null)
+            return OptionOrderRefusal(leftPayload, rightPayload, analysis);
+        return HirReader.Orders(leftPayload, analysis)
+            ? null
+            : $"{MapEntry.Spell(leftPayload)} has no order";
+    }
+
+    private static bool OptionConstantFits(BoundExpr node, BoundType option, BoundModule hir)
+    {
+        var analysis = hir.Analysis;
+        var unwrapped = UnwrapExpr(node);
+        if (unwrapped is BoundNone) return true;
+        if (unwrapped is not BoundSome some || OptionPayload(option, analysis) is not { } payload) return false;
+        var inner = UnwrapExpr(some.Value);
+        if (inner is BoundSome or BoundNone)
+            return OptionOrdering.IsOption(payload, analysis) && OptionConstantFits(inner, payload, hir);
+        if (!IsConstantExpr(inner))
+            return OperandType(inner, hir) is { } valueType && ModuleAnalysis.SameType(valueType, payload);
+        return analysis.ResolveBaseType(payload)?.Base is
+               {
+                   Identity: BoundTypeIdentity.BuiltIn { Name: var name },
+                   TypeArguments.Count: 0,
+               }
+               && ConstantSpellsSlot(inner, name, bare: true);
+    }
+
+    private static BoundType? OptionPayload(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base is
+        {
+            Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+            TypeArguments: [var payload],
+        }
+            ? payload
+            : null;
+
+    private static bool IsOptionConstant(BoundExpr node) => node is BoundSome or BoundNone;
+
+    private static BoundType? OptionConstantType(BoundExpr node, BoundModule hir)
+    {
+        if (node is not BoundSome some)
+            return null;
+        var inner = UnwrapExpr(some.Value);
+        var payload = inner is BoundSome or BoundNone
+            ? OptionConstantType(inner, hir)
+            : OperandType(inner, hir);
+        return payload is null ? null : hir.Analysis.BuiltInType("Option", [payload], some.Location);
+    }
+
+    private static bool IsConstantExpr(BoundExpr expr) => UnwrapExpr(expr) switch
+    {
+        BoundLiteral => true,
+        BoundUnary { Operator: "-" } neg => IsConstantExpr(neg.Operand),
+        BoundBinary { Operator: "+" or "-" or "*" } b => IsConstantExpr(b.Left) && IsConstantExpr(b.Right),
+        _ => false,
+    };
+
+    private static bool ConstantSpellsSlot(BoundExpr expr, string slotBase, bool bare) => UnwrapExpr(expr) switch
+    {
+        BoundLiteral { Kind: LiteralKind.String } =>
+            string.Equals(slotBase, "String", StringComparison.Ordinal)
+            || (bare && StringLiteralScalars.Contains(slotBase)),
+        BoundLiteral { Kind: LiteralKind.Integer } => ConversionLattice.IsNumeric(slotBase),
+        BoundLiteral { Kind: LiteralKind.Decimal } => slotBase is "Decimal" or "Rational",
+        BoundLiteral { Kind: LiteralKind.Boolean } => string.Equals(slotBase, "Boolean", StringComparison.Ordinal),
+        BoundUnary { Operator: "-" } neg => ConstantSpellsSlot(neg.Operand, slotBase, bare: false),
+        BoundBinary { Operator: "+" or "-" or "*" } b =>
+            ConstantSpellsSlot(b.Left, slotBase, bare: false)
+            && ConstantSpellsSlot(b.Right, slotBase, bare: false),
+        _ => false,
+    };
+
+    private static void CheckMapTypes(BoundModule hir, List<Diagnostic> diagnostics)
+    {
+        var analysis = hir.Analysis;
+        foreach (var type in DeclaredTypes(hir))
             foreach (var nested in SelfAndArguments(type))
                 Check(nested);
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-            foreach (var site in HirReader.After.Collect(root, analysis, static node => node is ConstructExpr))
-                foreach (var nested in SelfAndArguments(((ConstructExpr)site.Node).Type))
-                    Check(nested);
-
-        void Check(TypeRef nested)
+        foreach (var root in ExpressionRoots(hir, includeForallAndTags: false))
         {
-            if (nested.Name != "Map" || nested.TypeArgs.Count != 2) return;
-            var key = analysis.BindType(nested.TypeArgs[0]);
+            foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
+            {
+                var written = node switch
+                {
+                    BoundRecord record => record.Written,
+                    BoundMap map => map.Written,
+                    _ => null,
+                };
+                if (written is null) continue;
+                foreach (var nested in SelfAndArguments(written))
+                    Check(nested);
+            }
+        }
+
+        void Check(BoundTypeRef nested)
+        {
+            if (nested.Head != "Map" || nested.Arity != 2) return;
+            var keyRef = nested.Arguments[0];
+            var key = keyRef.Type ?? hir.BindWritten(keyRef);
             if (key is null) return;
             var result = Orderability.Of(key, analysis);
             if (result.IsOrderable) return;
             diagnostics.Add(SpanDiag(DiagnosticCodes.UnorderableKey,
-                $"Map key `{nested.TypeArgs[0].Format()}` is not orderable: {result.Reason}.", nested.TypeArgs[0]));
+                $"Map key `{keyRef.Spelling}` is not orderable: {result.Reason}.", keyRef.Location, keyRef.End));
         }
     }
 
-    private static void CheckSorts(ModuleDecl module, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void CheckSorts(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-        foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, static node => node is CallExpr))
+        var analysis = hir.Analysis;
+        foreach (var root in ExpressionRoots(hir, includeForallAndTags: false))
         {
-            var attempt = IntrinsicOperations.Resolve(site, analysis);
-            if (attempt?.Member.MemberName is not ("sort" or "min" or "max") || attempt.Arguments.Count != 1
-                || attempt.Arguments[0] is not LambdaExpr selector
-                || attempt.ResolvedCollectionReceiver?.Element is not { } element
-                || HirReader.After.CollectionLambdaResult(selector, element, site, analysis) is not { } key)
-                continue;
-            var result = Orderability.Of(key, analysis);
-            if (result.IsOrderable) continue;
-            var label = attempt.Member.MemberName == "sort" ? "sort key" : $"`{attempt.Member.MemberName}` key";
-            diagnostics.Add(SpanDiag(DiagnosticCodes.UnorderableKey,
-                MapEntry.Describe(key) is { } entry
-                    ? $"The {label} is {entry}, and {result.Reason}."
-                    : attempt.Member.MemberName == "sort"
-                        ? $"Sort key `{key.Name.Format()}` is not orderable: {result.Reason}."
-                        : $"{label} `{key.Name.Format()}` is not orderable: {result.Reason}.",
-                selector));
+            foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
+            {
+                if (node is not BoundCall { Arguments.Length: 1 } call)
+                    continue;
+                if (call.Target is BoundDeclarationSymbol or BoundVariantSymbol)
+                    continue;
+                if (UnwrapExpr(call.Arguments[0]) is not BoundLambda selector)
+                    continue;
+                if (!TrySortMember(call, hir, out var memberName, out var receiverType))
+                    continue;
+                if (receiverType is null || analysis.DeclaresMember(receiverType, memberName))
+                    continue;
+                if (IntrinsicCallSignatures.CollectionOperation(memberName) is not { } collection
+                    || IntrinsicCallSignatures.ResolveCollectionReceiver(collection, receiverType, analysis)?.Element is null)
+                    continue;
+                if (OperandType(selector.Body, hir) is not { } key)
+                    continue;
+                var result = Orderability.Of(key, analysis);
+                if (result.IsOrderable) continue;
+                var label = memberName == "sort" ? "sort key" : $"`{memberName}` key";
+                diagnostics.Add(SpanDiag(DiagnosticCodes.UnorderableKey,
+                    MapEntry.Describe(key) is { } entry
+                        ? $"The {label} is {entry}, and {result.Reason}."
+                        : memberName == "sort"
+                            ? $"Sort key `{key.Name.Format()}` is not orderable: {result.Reason}."
+                            : $"{label} `{key.Name.Format()}` is not orderable: {result.Reason}.",
+                    selector.Location, selector.End));
+            }
         }
     }
+
+    private static bool TrySortMember(
+        BoundCall call, BoundModule hir, out string memberName, out BoundType? receiverType)
+    {
+        memberName = string.Empty;
+        receiverType = null;
+        var callee = UnwrapExpr(call.Callee);
+        switch (callee)
+        {
+            case BoundMemberAccess { Member: "sort" or "min" or "max" } member:
+                memberName = member.Member;
+                receiverType = call.ReceiverType ?? OperandType(member.Object, hir);
+                return true;
+            case BoundPath { Parts.Length: >= 2 } path
+                when path.Parts[path.Parts.Length - 1] is "sort" or "min" or "max":
+                if (path.Parts.Length == 2 && path.Parts[0] == "self" && !HasSelfInScope(call, hir))
+                    return false;
+                memberName = path.Parts[path.Parts.Length - 1];
+                receiverType = call.ReceiverType ?? hir.PathPrefixTypeOf(path, path.Parts.Length - 1);
+                return true;
+            case BoundFieldReference { WrittenWithSelf: true, Name: "sort" or "min" or "max" } selfField
+                when HasSelfInScope(call, hir):
+                memberName = selfField.Name;
+                receiverType = call.ReceiverType ?? NamedInScope(call, "self", hir);
+                return true;
+            case BoundReference { SelfObject: not null, Name: "sort" or "min" or "max" } selfRef
+                when HasSelfInScope(call, hir):
+                memberName = selfRef.Name;
+                receiverType = call.ReceiverType ?? NamedInScope(call, "self", hir);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static bool HasSelfInScope(BoundNode at, BoundModule hir) =>
+        hir.ScopeAt(at) is { } scope
+        && (scope.Types.ContainsKey("self") || scope.BoundTypes.ContainsKey("self") || scope.Binders.Contains("self"));
+
+    private static BoundType? NamedInScope(BoundNode at, string name, BoundModule hir) =>
+        hir.ScopeAt(at) is not { } scope ? null
+        : scope.BoundTypes.TryGetValue(name, out var bound) ? bound
+        : scope.Types.TryGetValue(name, out var written) ? hir.Analysis.BindType(written)
+        : null;
 
     private static bool IsScalar(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
         && !HirReader.IsAggregateBuiltIn(type, analysis)
         && builtIn.Name != "ExternFault";
 
-    private static Diagnostic SpanDiag(string code, string message, AstNode node) =>
-        new(code, message, DiagnosticSeverity.Error, node.Location)
+    private static Diagnostic SpanDiag(string code, string message, SourceLocation location, SourceLocation? end) =>
+        new(code, message, DiagnosticSeverity.Error, location)
         {
-            Length = node.End is { } end && end.Line == node.Location.Line
-                ? Math.Max(1, end.Column - node.Location.Column) : 1,
+            Length = end is { } endLoc && endLoc.Line == location.Line
+                ? Math.Max(1, endLoc.Column - location.Column) : 1,
         };
 
-    private static IEnumerable<TypeRef> SelfAndArguments(TypeRef type)
+    private static IEnumerable<BoundTypeRef> SelfAndArguments(BoundTypeRef type)
     {
         yield return type;
-        foreach (var argument in type.TypeArgs)
+        foreach (var argument in type.Arguments)
             foreach (var nested in SelfAndArguments(argument))
                 yield return nested;
     }
 
-    private static IEnumerable<TypeRef> DeclaredTypes(ModuleDecl module, VariantDomains.InjectionScope injectionScope)
+    private static IEnumerable<BoundTypeRef> DeclaredTypes(BoundModule hir)
     {
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in hir.Declarations)
         {
             switch (declaration)
             {
-                case TypeAliasDecl alias:
-                    yield return alias.BaseType;
+                case BoundTypeAliasDecl alias:
+                    yield return alias.Base;
                     break;
-                case ShapeDecl shape:
-                    foreach (var type in ShapeTypes(shape.Fields, shape.TraitImpls, shape.Transitions)) yield return type;
+                case BoundRecordDecl record:
+                    foreach (var type in RecordDeclaredTypes(record.Fields, record.Traits, record.Transitions))
+                        yield return type;
                     break;
-                case EntityDecl entity:
-                    foreach (var type in ShapeTypes(entity.Fields, entity.TraitImpls, entity.Transitions)) yield return type;
+                case BoundUnionDecl union:
+                    foreach (var variant in union.Variants)
+                        foreach (var field in variant.Fields)
+                            yield return field.Type;
+                    foreach (var type in RecordDeclaredTypes([], [], union.Transitions))
+                        yield return type;
                     break;
-                case UnionDecl union:
-                    foreach (var field in VariantDomains.DomainOf(module.Name, union, injectionScope)!.EffectiveVariants.SelectMany(v => v.Fields))
-                        yield return field.Type;
-                    foreach (var type in ShapeTypes([], [], union.Transitions)) yield return type;
+                case BoundErrorDecl error:
+                    foreach (var variant in hir.EffectiveVariantsOf(error))
+                        foreach (var field in variant.Fields)
+                            yield return field.Type;
                     break;
-                case ErrorDecl error:
-                    foreach (var field in VariantDomains.DomainOf(module.Name, error, injectionScope)!.EffectiveVariants.SelectMany(v => v.Fields))
-                        yield return field.Type;
-                    break;
-                case TraitDecl trait:
+                case BoundTraitDecl trait:
                     foreach (var field in trait.Fields) yield return field.Type;
                     break;
-                case TagDecl tag:
+                case BoundTagDecl tag:
                     foreach (var field in tag.Fields) yield return field.Type;
                     break;
-                case FunctionDecl function:
-                    foreach (var parameter in function.Params) yield return parameter.Type;
+                case BoundFunctionDecl function:
+                    foreach (var parameter in function.Parameters) yield return parameter.Type;
                     yield return function.ReturnType;
-                    if (function.Rejects is not null) yield return function.Rejects;
-                    foreach (var binding in function.ForallBlocks.SelectMany(b => b.Bindings))
-                        if (binding.Type is not null) yield return binding.Type;
+                    foreach (var rejects in function.Rejects) yield return rejects;
+                    foreach (var forall in function.Forall)
+                        foreach (var binding in forall.Bindings)
+                            if (binding.Written.Type is { } writtenType)
+                                yield return new BoundTypeRef(writtenType, binding.Type ?? hir.Analysis.BindType(writtenType));
                     break;
             }
         }
     }
 
-    private static IEnumerable<TypeRef> ShapeTypes(IReadOnlyList<FieldDecl> fields, IReadOnlyList<TypeRef> traits, TransitionsBlock? transitions)
+    private static IEnumerable<BoundTypeRef> RecordDeclaredTypes(
+        ImmutableArray<BoundField> fields, ImmutableArray<BoundTypeRef> traits, BoundTransitions? transitions)
     {
         foreach (var field in fields) yield return field.Type;
         foreach (var trait in traits) yield return trait;
         if (transitions is null) yield break;
-        foreach (var parameter in transitions.Entries.SelectMany(entry => entry.Params))
-            yield return parameter.Type;
+        foreach (var entry in transitions.Entries)
+            foreach (var parameter in entry.Parameters)
+                yield return parameter.Type;
+    }
+
+    // HIR typing and root helpers
+    private static BoundExpr UnwrapExpr(BoundExpr expr)
+    {
+        while (true)
+        {
+            expr = HirBinder.Unwrap(expr);
+            if (expr is BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner })
+                expr = inner;
+            else
+                return expr;
+        }
+    }
+
+    private static BoundType? OperandType(BoundExpr expr, BoundModule hir)
+    {
+        var unwrapped = UnwrapExpr(expr);
+        if (unwrapped.Type is { } direct)
+            return direct;
+        if (unwrapped is BoundFieldReference { WrittenWithSelf: true, Name: var fieldName })
+            return SelfFieldType([fieldName], unwrapped, hir);
+        if (unwrapped is BoundPath { Parts.Length: >= 2 } selfPath && selfPath.Parts[0] == "self")
+            return SelfFieldType([.. selfPath.Parts.Skip(1)], unwrapped, hir);
+        if (unwrapped is BoundMemberAccess member && OperandType(member.Object, hir) is { } objectType)
+            return hir.MemberTypeOf(objectType, member.Member);
+        return null;
+    }
+
+    private static BoundType? SelfFieldType(IReadOnlyList<string> path, BoundNode at, BoundModule hir)
+    {
+        var scope = hir.ScopeAt(at);
+        if (scope is null || scope.Types.ContainsKey("self") || scope.BoundTypes.ContainsKey("self"))
+            return null;
+        var current = scope.BoundTypes.TryGetValue(path[0], out var bound) ? bound
+            : scope.Types.TryGetValue(path[0], out var written) ? hir.Analysis.BindType(written)
+            : null;
+        for (var i = 1; i < path.Count && current is not null; i++)
+            current = hir.MemberTypeOf(current, path[i]);
+        return current;
+    }
+
+    private static string? BaseTypeOf(BoundExpr expr, BoundModule hir)
+    {
+        var unwrapped = UnwrapExpr(expr);
+        if (OperandType(unwrapped, hir) is not { } bound
+            || hir.Analysis.ResolveBaseType(bound)?.Base is not { } baseType)
+            return null;
+        return NameHere(baseType, unwrapped.Location, hir.Analysis);
+    }
+
+    private static string? NameHere(BoundType type, SourceLocation location, ModuleAnalysis analysis) =>
+        HirReader.ScopeName(type) is { Length: > 0 } name
+        && analysis.BindType(TypeRef.Simple(name, location)) is { } here
+        && here.Identity == type.Identity
+            ? name
+            : null;
+
+    private static string? AggregateOperand(BoundExpr operand, BoundModule hir) =>
+        OperandType(operand, hir) is { } bound
+            ? HirReader.AggregateName(bound, hir.Analysis)
+            : null;
+
+    private static string? ArithmeticOperand(BoundExpr operand, BoundModule hir) =>
+        AggregateOperand(operand, hir) ?? BaseTypeOf(operand, hir);
+
+    private static (string? Left, string? Right) ArithmeticOperands(BoundBinary node, BoundModule hir)
+    {
+        var (left, right) = OperandBaseTypes(node.Left, node.Operator, node.Right, hir);
+        return (AggregateOperand(node.Left, hir) ?? left,
+            AggregateOperand(node.Right, hir) ?? right);
+    }
+
+    private static (string? Left, string? Right) OperandBaseTypes(
+        BoundExpr leftExpr, string op, BoundExpr rightExpr, BoundModule hir)
+    {
+        var left = BaseTypeOf(leftExpr, hir);
+        var right = BaseTypeOf(rightExpr, hir);
+        if (!ScalarLiteralOperands.IsTargetTypingOperator(op))
+            return (left, right);
+
+        if (AsStringLiteral(leftExpr) is not null && AsStringLiteral(rightExpr) is null)
+            return (TargetTypedString(right) ?? left, right);
+        if (AsStringLiteral(rightExpr) is not null && AsStringLiteral(leftExpr) is null)
+            return (left, TargetTypedString(left) ?? right);
+
+        if (AsNumericLiteral(leftExpr) is { } leftNum && AsNumericLiteral(rightExpr) is null)
+            return (TargetTypedNumeric(leftNum, right) ?? left, right);
+        if (AsNumericLiteral(rightExpr) is { } rightNum && AsNumericLiteral(leftExpr) is null)
+            return (left, TargetTypedNumeric(rightNum, left) ?? right);
+
+        return (left, right);
+    }
+
+    private static BoundLiteral? AsStringLiteral(BoundExpr expr) =>
+        UnwrapExpr(expr) is BoundLiteral { Kind: LiteralKind.String } lit ? lit : null;
+
+    private static BoundLiteral? AsNumericLiteral(BoundExpr expr) => UnwrapExpr(expr) switch
+    {
+        BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit => lit,
+        BoundUnary { Operator: "-" } neg
+            when UnwrapExpr(neg.Operand) is BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit => lit,
+        _ => null,
+    };
+
+    private static string? TargetTypedString(string? otherBase) =>
+        otherBase is not null && ScalarLiteralConstructors.Names.Contains(otherBase) ? otherBase : null;
+
+    private static string? TargetTypedNumeric(BoundLiteral literal, string? otherBase)
+    {
+        var ownBase = LiteralShapes.DefaultLiteralTypeName(literal.Kind) ?? "";
+        return otherBase is not null && ConversionLattice.IsNumeric(otherBase)
+               && ConversionLattice.NumericJoin(ownBase, otherBase) is { } common
+            ? common
+            : null;
+    }
+
+    private static IEnumerable<BoundNode> CodeRoots(BoundModule hir)
+    {
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
+                    if (fn.Body is { } body)
+                        yield return body;
+                    foreach (var check in fn.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    break;
+                case BoundRecordDecl record:
+                    foreach (var check in record.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    if (record.Transitions is { } recordTransitions)
+                        foreach (var root in TransitionCodeRoots(recordTransitions))
+                            yield return root;
+                    break;
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionCodeRoots(unionTransitions))
+                        yield return root;
+                    break;
+                case BoundTypeAliasDecl alias:
+                    foreach (var check in alias.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir, bool includeForallAndTags)
+    {
+        foreach (var decl in hir.Declarations)
+        {
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
+                    if (fn.Body is { } body)
+                        yield return body;
+                    foreach (var check in fn.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    foreach (var verify in fn.Verify)
+                        foreach (var row in verify.Rows)
+                            foreach (var root in RowRoots(row, wholeRecord: false, includeForallAndTags))
+                                yield return root;
+                    if (includeForallAndTags)
+                    {
+                        foreach (var forall in fn.Forall)
+                            foreach (var root in ForallRoots(forall, wholeRecord: false))
+                                yield return root;
+                    }
+                    foreach (var param in fn.Parameters)
+                        foreach (var root in TagRoots(param.Tags))
+                            yield return root;
+                    break;
+
+                case BoundRecordDecl record:
+                    foreach (var check in record.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    if (record.Transitions is { } recordTransitions)
+                        foreach (var root in TransitionExpressionRoots(recordTransitions, includeForallAndTags))
+                            yield return root;
+                    foreach (var example in record.Examples)
+                        foreach (var field in example.Fields)
+                            yield return field.Value;
+                    foreach (var field in record.Fields)
+                        foreach (var root in TagRoots(field.Tags))
+                            yield return root;
+                    break;
+
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionExpressionRoots(unionTransitions, includeForallAndTags))
+                        yield return root;
+                    break;
+
+                case BoundTypeAliasDecl alias:
+                    foreach (var check in alias.Checks)
+                    {
+                        yield return check.Condition;
+                        yield return check.Rejects;
+                    }
+                    foreach (var verify in alias.Verify)
+                        foreach (var row in verify.Rows)
+                            foreach (var root in RowRoots(row, wholeRecord: false, includeForallAndTags))
+                                yield return root;
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<BoundNode> TransitionCodeRoots(BoundTransitions transitions)
+    {
+        if (transitions.InitRecord is { } initFields)
+            foreach (var field in initFields)
+                yield return field.Value;
+
+        foreach (var entry in transitions.Entries)
+        {
+            foreach (var arrow in entry.Arrows)
+                foreach (var root in ArrowRoots(arrow))
+                    yield return root;
+            if (entry.Clauses is { } clauses)
+                foreach (var root in ArrowRoots(clauses))
+                    yield return root;
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return otherwise;
+        }
+
+        foreach (var group in transitions.Handles)
+        {
+            foreach (var fact in group.Facts)
+            {
+                foreach (var arrow in fact.Arrows)
+                    foreach (var root in ArrowRoots(arrow))
+                        yield return root;
+                if (fact.OtherwiseRejects is { } otherwise)
+                    yield return otherwise;
+            }
+        }
+    }
+
+    private static IEnumerable<BoundNode> TransitionExpressionRoots(
+        BoundTransitions transitions, bool includeForallAndTags)
+    {
+        foreach (var root in TransitionCodeRoots(transitions))
+            yield return root;
+
+        foreach (var verify in transitions.Verify)
+            foreach (var row in verify.Rows)
+                foreach (var root in RowRoots(row, transitions.WholeRecord, includeForallAndTags))
+                    yield return root;
+
+        if (includeForallAndTags)
+        {
+            foreach (var forall in transitions.Forall)
+                foreach (var root in ForallRoots(forall, transitions.WholeRecord))
+                    yield return root;
+        }
+
+        foreach (var entry in transitions.Entries)
+            foreach (var param in entry.Parameters)
+                foreach (var root in TagRoots(param.Tags))
+                    yield return root;
+    }
+
+    private static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)
+    {
+        if (arrow.Guard is { } guard)
+            yield return guard;
+        foreach (var check in arrow.Checks)
+        {
+            yield return check.Condition;
+            yield return check.Rejects;
+        }
+        if (!arrow.Inherited && arrow.Target is { } target)
+            yield return target;
+        foreach (var update in arrow.Updates)
+            yield return update.Value;
+    }
+
+    private static IEnumerable<BoundNode> ForallRoots(BoundForall forall, bool wholeRecord)
+    {
+        if (forall.Where is { } where)
+            yield return where;
+        foreach (var row in forall.Rows)
+            foreach (var root in RowRoots(row, wholeRecord, includeTags: true))
+                yield return root;
+    }
+
+    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord, bool includeTags)
+    {
+        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
+        foreach (var input in row.Inputs)
+        {
+            if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                continue;
+            yield return input.Value;
+        }
+
+        var expected = row.Expectation;
+        if (expected.Equality is { } eq)
+            yield return eq;
+        if (expected.Rejects is { } rej)
+            yield return rej;
+        if (expected.Emits is { } emits)
+            foreach (var emitted in emits)
+                yield return emitted;
+        if (expected.PatternItems is { } items)
+        {
+            foreach (var item in items)
+            {
+                if (item.Field is { } field)
+                    yield return field;
+                if (item.Predicate is { } predicate)
+                    yield return predicate;
+            }
+        }
+        if (includeTags && expected.TaggedWith is { } tags)
+            foreach (var root in TagRoots(tags))
+                yield return root;
+    }
+
+    private static IEnumerable<BoundNode> TagRoots(IEnumerable<BoundTag> tags)
+    {
+        foreach (var tag in tags)
+            foreach (var arg in tag.Arguments)
+                yield return arg.Value;
     }
 }

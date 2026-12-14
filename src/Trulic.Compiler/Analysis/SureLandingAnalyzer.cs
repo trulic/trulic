@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
@@ -16,110 +17,335 @@ namespace Trulic.Compiler.Analysis;
 /// lands in fails on every path. The <see cref="CoreJudge"/> decides each landing on the Core-IR evaluator.</summary>
 internal static class SureLandingAnalyzer
 {
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis, CoreJudge judge)
+    public static IReadOnlyList<Diagnostic> Analyze(BoundModule hir, CoreJudge? judge = null)
     {
+        var analysis = hir.Analysis;
+        var module = analysis.Module;
+        judge ??= CoreJudge.For(analysis);
         var diagnostics = new List<Diagnostic>();
         var judged = new HashSet<AstNode>(CoreInterpreter.ReferenceComparer<AstNode>.Instance);
-        var rebuiltJudged = new HashSet<AstNode>(CoreInterpreter.ReferenceComparer<AstNode>.Instance);
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-            if (!root.Expectation)
-                Walk(root.Node, inComparison: false, aliases: !root.RejectsRowInput);
-        foreach (var declaration in module.Declarations)
-            JudgeDeclaration(declaration);
+        var rebuiltJudged = new HashSet<BoundNode>(SameSyntax.Instance);
+        foreach (var (root, aliases) in EmittedRoots(hir))
+            Walk(root, inComparison: false, aliases);
+        foreach (var declaration in hir.Declarations)
+            if (declaration is BoundRecordDecl recordDecl)
+                JudgeDeclaration(recordDecl);
         return diagnostics;
 
-        void JudgeDeclaration(AstNode declaration)
+        void JudgeDeclaration(BoundRecordDecl declaration)
         {
-            var (examples, transitions, fields) = declaration switch
+            if (declaration.Transitions is { } transitions)
             {
-                ShapeDecl shape => (shape.Examples, shape.Transitions, shape.Fields),
-                EntityDecl entity => (entity.Examples, entity.Transitions, entity.Fields),
-                _ => (null, null, null),
-            };
-            if (fields is null)
-                return;
-            if (transitions is not null)
-            {
+                var fieldDecls = declaration.Fields.Select(field => field.Written).ToList();
                 foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
-                    foreach (var arrow in entry.Arrows)
-                        foreach (var rebuilt in LandingSites.RebuiltByArrow(arrow.WithUpdates, fields, analysis))
-                            JudgeFields(rebuilt.Value, rebuilt.Value.Assignments.OfType<FieldAssignment>().ToList(),
+                    foreach (var arrow in ArrowsAndClauses(entry))
+                        foreach (var rebuilt in LandingSites.RebuiltByArrow(
+                                     arrow.Updates.Select(update => (FieldAssignment)update.Syntax), fieldDecls, analysis))
+                            JudgeSyntaxFields(
+                                rebuilt.Value, rebuilt.Value.Location,
+                                rebuilt.Value.Assignments.OfType<FieldAssignment>().ToList(),
                                 rebuilt.Record, CoreJudge.TypeOf(rebuilt.Record.Declaration, rebuilt.Declaring),
                                 $"`{Excerpt(rebuilt.Value)}`, which `{entry.Name}`'s `with {{ … }}` rebuilds,");
             }
-            if (CheckedType.OfRecord(declaration) is not { Checks.Count: > 0 } record)
+            if (declaration.Checked is not { Checks.Count: > 0 } record)
                 return;
-            var type = CoreJudge.TypeOf(declaration, module);
-            foreach (var example in examples ?? [])
-                JudgeFields(example, example.Assignments, record, type, $"example `{example.Name}`");
-            if (transitions is null)
+            var type = CoreJudge.TypeOf(declaration.Syntax, module);
+            foreach (var example in declaration.Examples)
+                JudgeFields(example.Syntax, example.Location, example.Fields, record, type, $"example `{example.Name}`");
+            if (declaration.Transitions is not { } block)
                 return;
-            if (transitions.InitRecord is { Count: > 0 } seed)
-                JudgeFields(seed[0], seed, record, type, "the `init { … }` seed");
-            foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
-                foreach (var arrow in entry.Arrows)
-                    if (arrow.WithUpdates.Count > 0)
-                        JudgeFields(arrow.WithUpdates[0], arrow.WithUpdates, record, type, $"`{entry.Name}`'s `with {{ … }}`");
+            if (block.InitRecord is { IsDefaultOrEmpty: false } seed)
+                JudgeFields(seed[0].Syntax, seed[0].Location, seed, record, type, "the `init { … }` seed");
+            foreach (var entry in block.Entries.Concat(block.Handles.SelectMany(group => group.Facts)))
+                foreach (var arrow in ArrowsAndClauses(entry))
+                    if (arrow.Updates.Length > 0)
+                        JudgeFields(arrow.Updates[0].Syntax, arrow.Updates[0].Location, arrow.Updates, record, type,
+                            $"`{entry.Name}`'s `with {{ … }}`");
         }
 
-        void JudgeFields(AstNode at, IReadOnlyList<FieldAssignment> fields, CheckedType record, BoundType type, string what)
+        void JudgeFields(
+            AstNode key, SourceLocation at, IReadOnlyList<BoundFieldInit> fields, CheckedType record, BoundType type, string what) =>
+            JudgeSyntaxFields(key, at, [.. fields.Select(field => (FieldAssignment)field.Syntax)], record, type, what);
+
+        void JudgeSyntaxFields(
+            AstNode key, SourceLocation at, IReadOnlyList<FieldAssignment> fields, CheckedType record, BoundType type, string what)
         {
-            if (record.Checks.Count == 0 || judged.Contains(at))
+            if (record.Checks.Count == 0 || judged.Contains(key))
                 return;
             if (judge.Record(type, fields, module) is not { Failed: { } failed })
                 return;
-            judged.Add(at);
+            judged.Add(key);
             diagnostics.Add(RecordFailure(at, what, failed));
         }
 
-        void Walk(AstNode node, bool inComparison, bool aliases)
+        void Walk(BoundNode node, bool inComparison, bool aliases)
         {
-            var handled = LandingSites.IsHandledMatch(node, analysis);
-            if (aliases && !inComparison && !handled)
-                foreach (var (alias, declaring) in LandingSites.ConversionLandingsAt(node, analysis))
-                    Judge(node, alias, declaring);
-            if (aliases && !handled && LandingSites.AliasCalled(node, analysis) is { } called)
-                Judge(((CallExpr)node).Arguments[0], called.Alias, called.Declaring);
-            switch (node)
+            if (node is not BoundExpr expr)
             {
-                case ConstructExpr construct when analysis.Facts.TypeOf(construct) is { } built
-                    && LandingSites.RecordLandingAt(construct, analysis) is { Record.Checks.Count: > 0 } landing:
-                    JudgeFields(construct, construct.Assignments, landing.Record, built, $"`{Excerpt(construct)}`");
+                foreach (var child in HirWalk.EvaluatedChildren(node))
+                    Walk(child, inComparison: false, aliases);
+                return;
+            }
+
+            var inner = HirBinder.Unwrap(expr);
+            var handled = inner is BoundMatch handledMatch && IsHandledMatch(handledMatch, analysis);
+            if (aliases && !inComparison && !handled)
+            {
+                for (var wrapper = expr; wrapper is BoundLanding or BoundConversion or BoundPresentRead;)
+                {
+                    if (wrapper is BoundLanding { ContainerElements: false } landing)
+                        foreach (var target in landing.Aliases)
+                            if (analysis.TypeDeclarationIn(target.Module, target.Alias)
+                                is { Declaration: TypeAliasDecl alias, Module: var declaring })
+                                Judge(inner, alias, declaring);
+                    wrapper = wrapper switch
+                    {
+                        BoundLanding l => l.Operand,
+                        BoundConversion c => c.Operand,
+                        BoundPresentRead r => r.Operand,
+                        _ => null!,
+                    };
+                }
+            }
+            if (aliases && !handled && inner is BoundCall call && AliasCalled(call, analysis) is { } called)
+                Judge(call.Arguments[0], called.Alias, called.Declaring);
+            switch (inner)
+            {
+                case BoundRecord construct when construct.Type is { } built
+                    && RecordLandingOf(built, analysis) is { Checks.Count: > 0 } landing:
+                    JudgeFields(construct.Syntax, construct.Location, construct.Fields, landing, built, $"`{Excerpt(construct)}`");
                     break;
-                case WithExpr with when analysis.Facts.TypeOf(with.Base) is { } copied
-                    && LandingSites.RecordLandingAt(with, analysis) is { Record.Checks.Count: > 0 } landing:
-                    JudgeFields(with, with.Assignments.OfType<FieldAssignment>().ToList(), landing.Record, copied, $"`{Excerpt(with)}`");
+                case BoundWith with when HirBinder.Unwrap(with.Base).Type is { } copied
+                    && RecordLandingOf(copied, analysis) is { Checks.Count: > 0 } landing:
+                    JudgeFields(with.Syntax, with.Location, FieldInitsOf(with), landing, copied, $"`{Excerpt(with)}`");
                     break;
             }
-            if (node is WithExpr rebuilding && rebuiltJudged.Add(rebuilding))
+            if (inner is BoundWith rebuilding && rebuiltJudged.Add(rebuilding))
             {
-                foreach (var rebuilt in LandingSites.RebuiltAt(rebuilding, analysis))
-                    JudgeFields(rebuilt.Value, rebuilt.Value.Assignments.OfType<FieldAssignment>().ToList(), rebuilt.Record,
-                        CoreJudge.TypeOf(rebuilt.Record.Declaration, rebuilt.Declaring), $"`{Excerpt(rebuilt.Value)}`");
+                foreach (var rebuilt in LandingSites.RebuiltAt(rebuilding.Syntax, analysis))
+                    JudgeSyntaxFields(
+                        rebuilt.Value, rebuilt.Value.Location,
+                        rebuilt.Value.Assignments.OfType<FieldAssignment>().ToList(),
+                        rebuilt.Record, CoreJudge.TypeOf(rebuilt.Record.Declaration, rebuilt.Declaring),
+                        $"`{Excerpt(rebuilt.Value)}`");
             }
             var elements = !handled
-                && (node is BinaryExpr { Operator: "==" or "!=" } || (inComparison && TakesTheOtherSide(node)));
-            foreach (var child in LandingSites.Children(node, analysis))
+                && (inner is BoundBinary { Operator: "==" or "!=" } || (inComparison && TakesTheOtherSide(inner)));
+            if (handled && inner is BoundMatch match && HirBinder.Unwrap(match.Subject) is BoundCall subject)
+            {
+                foreach (var argument in subject.Arguments)
+                    Walk(argument, elements, aliases);
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is { } guard)
+                        Walk(guard, elements, aliases);
+                    Walk(arm.Body, elements, aliases);
+                }
+                return;
+            }
+            foreach (var child in HirWalk.EvaluatedChildren(inner))
                 Walk(child, elements, aliases);
         }
 
-        void Judge(AstNode landed, TypeAliasDecl alias, ModuleDecl declaring)
+        void Judge(BoundExpr landed, TypeAliasDecl alias, ModuleDecl declaring)
         {
             if (alias.Checks.Count == 0)
                 return;
-            foreach (var leaf in ResultFlow.Leaves(landed))
+            foreach (var leaf in Leaves(landed))
             {
-                if (judged.Contains(leaf) || judge.Alias(alias, leaf, module, declaring) is not { Failed: { } failed } judgement)
+                if (judged.Contains(leaf.Syntax) || judge.Alias(alias, leaf.Syntax, module, declaring) is not { Failed: { } failed } judgement)
                     continue;
-                judged.Add(leaf);
+                judged.Add(leaf.Syntax);
                 diagnostics.Add(Failure(leaf, judgement.Constant, failed));
             }
         }
     }
 
-    private static bool TakesTheOtherSide(AstNode node) =>
-        node is ListExpr or SomeExpr
-            or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
+    private static IEnumerable<(BoundNode Root, bool Aliases)> EmittedRoots(BoundModule hir)
+    {
+        foreach (var declaration in hir.Declarations)
+        {
+            switch (declaration)
+            {
+                case BoundFunctionDecl fn:
+                    if (fn.Body is { } body)
+                        yield return (body, true);
+                    foreach (var check in fn.Checks)
+                    {
+                        yield return (check.Condition, true);
+                        yield return (check.Rejects, true);
+                    }
+                    foreach (var root in VerifyInputRoots(fn.Verify, wholeRecord: false))
+                        yield return root;
+                    foreach (var param in fn.Parameters)
+                        foreach (var root in TagRoots(param.Tags))
+                            yield return root;
+                    break;
+
+                case BoundRecordDecl record:
+                    foreach (var check in record.Checks)
+                    {
+                        yield return (check.Condition, true);
+                        yield return (check.Rejects, true);
+                    }
+                    if (record.Transitions is { } recordTransitions)
+                        foreach (var root in TransitionRoots(recordTransitions))
+                            yield return root;
+                    foreach (var example in record.Examples)
+                        foreach (var field in example.Fields)
+                            yield return (field.Value, true);
+                    foreach (var field in record.Fields)
+                        foreach (var root in TagRoots(field.Tags))
+                            yield return root;
+                    break;
+
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionRoots(unionTransitions))
+                        yield return root;
+                    break;
+
+                case BoundTypeAliasDecl alias:
+                    foreach (var check in alias.Checks)
+                    {
+                        yield return (check.Condition, true);
+                        yield return (check.Rejects, true);
+                    }
+                    foreach (var root in VerifyInputRoots(alias.Verify, wholeRecord: false))
+                        yield return root;
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<(BoundNode Root, bool Aliases)> TransitionRoots(BoundTransitions transitions)
+    {
+        if (transitions.InitRecord is { IsDefaultOrEmpty: false } initFields)
+            foreach (var field in initFields)
+                yield return (field.Value, true);
+
+        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+        {
+            foreach (var arrow in ArrowsAndClauses(entry))
+            {
+                if (arrow.Guard is { } guard)
+                    yield return (guard, true);
+                foreach (var check in arrow.Checks)
+                {
+                    yield return (check.Condition, true);
+                    yield return (check.Rejects, true);
+                }
+                if (!arrow.Inherited && arrow.Target is { } target)
+                    yield return (target, true);
+                foreach (var update in arrow.Updates)
+                    yield return (update.Value, true);
+            }
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return (otherwise, true);
+        }
+
+        foreach (var root in VerifyInputRoots(transitions.Verify, transitions.WholeRecord))
+            yield return root;
+
+        foreach (var entry in transitions.Entries)
+            foreach (var param in entry.Parameters)
+                foreach (var root in TagRoots(param.Tags))
+                    yield return root;
+    }
+
+    private static IEnumerable<(BoundNode Root, bool Aliases)> VerifyInputRoots(
+        ImmutableArray<BoundVerify> blocks, bool wholeRecord)
+    {
+        foreach (var block in blocks)
+        {
+            foreach (var row in block.Rows)
+            {
+                var aliases = row.Expectation.Rejects is null;
+                var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
+                foreach (var input in row.Inputs)
+                {
+                    if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                        continue;
+                    yield return (input.Value, aliases);
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<(BoundNode Root, bool Aliases)> TagRoots(ImmutableArray<BoundTag> tags)
+    {
+        foreach (var tag in tags)
+            foreach (var arg in tag.Arguments)
+                yield return (arg.Value, true);
+    }
+
+    private static IEnumerable<BoundTransitionArrow> ArrowsAndClauses(BoundTransitionEntry entry)
+    {
+        foreach (var arrow in entry.Arrows)
+            yield return arrow;
+        if (entry.Clauses is { } clauses)
+            yield return clauses;
+    }
+
+    private static IEnumerable<BoundExpr> Leaves(BoundExpr value)
+    {
+        var inner = HirBinder.Unwrap(value);
+        switch (inner)
+        {
+            case BoundConditional conditional:
+                foreach (var leaf in Leaves(conditional.Then)) yield return leaf;
+                foreach (var leaf in Leaves(conditional.Else)) yield return leaf;
+                yield break;
+            case BoundMatch match:
+                foreach (var arm in match.Arms)
+                    foreach (var leaf in Leaves(arm.Body)) yield return leaf;
+                yield break;
+            case BoundTable table:
+                foreach (var row in table.Rows)
+                    foreach (var leaf in Leaves(row.Result)) yield return leaf;
+                yield break;
+            case BoundBlock block:
+                if (block.Result is { } trailing)
+                    foreach (var leaf in Leaves(trailing)) yield return leaf;
+                yield break;
+            default:
+                yield return inner;
+                yield break;
+        }
+    }
+
+    private static (TypeAliasDecl Alias, ModuleDecl Declaring)? AliasTarget(BoundCall call, ModuleAnalysis analysis)
+    {
+        if (call.Arguments.Length != 1 || call.Receiver is not null)
+            return null;
+        if (call.Target is BoundDeclarationSymbol declared
+            && analysis.TypeDeclarationIn(declared.Module, declared.Name)
+                is { Declaration: TypeAliasDecl alias, Module: var declaring })
+            return (alias, declaring);
+        return analysis.AliasCall(call.Callee.Syntax) is { } plan
+            && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl called } declaration
+                ? (called, declaration.Module)
+                : null;
+    }
+
+    private static (TypeAliasDecl Alias, ModuleDecl Declaring)? AliasCalled(BoundCall call, ModuleAnalysis analysis) =>
+        AliasTarget(call, analysis) is { Alias.Checks.Count: > 0 } found ? found : null;
+
+    private static bool IsHandledMatch(BoundMatch match, ModuleAnalysis analysis) =>
+        HirBinder.Unwrap(match.Subject) is BoundCall subject
+        && AliasTarget(subject, analysis) is { } found
+        && AliasRejectionKinds.HandledOwners(found.Alias, found.Declaring, analysis) is not null;
+
+    private static CheckedType? RecordLandingOf(BoundType built, ModuleAnalysis analysis) =>
+        analysis.DeclarationOf(built) is { } declaration
+            ? CheckedType.OfRecord(declaration.Declaration)
+            : null;
+
+    private static List<BoundFieldInit> FieldInitsOf(BoundWith with) =>
+        [.. with.Updates.Select(HirBinder.Unwrap).OfType<BoundFieldInit>()];
+
+    private static bool TakesTheOtherSide(BoundExpr node) =>
+        node is BoundList or BoundSome
+            || (node is BoundCall call && HirBinder.Unwrap(call.Callee) is BoundPath { Parts: ["List", "Repeat"] });
 
     /// <summary>Whether the build decides <paramref name="value"/>, written in <paramref name="module"/>, as it lands
     /// in <paramref name="type"/>: the landing passes or fails on every path, so the gate does not prove it.</summary>
@@ -139,9 +365,29 @@ internal static class SureLandingAnalyzer
         return (built is not null ? judge.Record(built, fields, module) : judge.Record(type.Declaration, fields, module)) is not null;
     }
 
+    internal static bool Decides(BoundExpr value, CheckedType type, BoundModule hir)
+    {
+        var analysis = hir.Analysis;
+        var module = analysis.Module;
+        var judge = CoreJudge.For(analysis);
+        var inner = HirBinder.Unwrap(value);
+        if (type.Alias is { } alias)
+            return judge.Alias(alias, inner.Syntax, module) is not null;
+        (IReadOnlyList<BoundFieldInit>? fields, BoundType? built) = inner switch
+        {
+            BoundRecord construct => ((IReadOnlyList<BoundFieldInit>?)construct.Fields, construct.Type),
+            BoundWith with => ((IReadOnlyList<BoundFieldInit>?)FieldInitsOf(with), HirBinder.Unwrap(with.Base).Type),
+            _ => ((IReadOnlyList<BoundFieldInit>?)null, (BoundType?)null),
+        };
+        if (fields is null)
+            return false;
+        var assignments = fields.Select(field => (FieldAssignment)field.Syntax).ToList();
+        return (built is not null ? judge.Record(built, assignments, module) : judge.Record(type.Declaration, assignments, module)) is not null;
+    }
+
     /// <summary>A constant of <paramref name="alias"/>'s base that every check of the alias accepts, written as
     /// Trulic source; null when no candidate the checks' own numbers and texts suggest passes.</summary>
-    internal static string? AcceptedConstant(Hir.BoundTypeAliasDecl alias, ModuleAnalysis analysis) =>
+    internal static string? AcceptedConstant(BoundTypeAliasDecl alias, ModuleAnalysis analysis) =>
         AcceptedConstant(alias.Written, analysis);
 
     internal static string? AcceptedConstant(TypeAliasDecl alias, ModuleAnalysis analysis)
@@ -201,7 +447,7 @@ internal static class SureLandingAnalyzer
 
     private static readonly char[] Unwritable = ['"', '\\', '\n', '\r', '\t', '{', '}'];
 
-    private static Diagnostic Failure(AstNode value, object? constant, CoreFailedCheck failed)
+    private static Diagnostic Failure(BoundExpr value, object? constant, CoreFailedCheck failed)
     {
         var rejection = RejectionForms.Spelling(failed.Check.Written, failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
@@ -217,7 +463,7 @@ internal static class SureLandingAnalyzer
         };
     }
 
-    private static Diagnostic RecordFailure(AstNode at, string what, CoreFailedCheck failed)
+    private static Diagnostic RecordFailure(SourceLocation at, string what, CoreFailedCheck failed)
     {
         var rejection = RejectionForms.Spelling(failed.Check.Written, failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
@@ -227,15 +473,19 @@ internal static class SureLandingAnalyzer
             $"{what} is not a valid {failed.Owner}: it fails `{TrulicExpressionFormatter.Format(failed.Check.Written.Condition)}`{named}. "
             + "The fields it sets fail on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
-            at.Location)
+            at)
         {
             Help = $"{reject}build a {failed.Owner} its checks accept.",
         };
     }
 
-    private static string Excerpt(AstNode node)
+    private static string Excerpt(BoundExpr node) => ExcerptText(node.Spelling);
+
+    private static string Excerpt(AstNode node) => ExcerptText(TrulicExpressionFormatter.Format(node));
+
+    private static string ExcerptText(string formatted)
     {
-        var text = TrulicExpressionFormatter.Format(node).Replace("\r\n", " ").Replace('\n', ' ');
+        var text = formatted.Replace("\r\n", " ").Replace('\n', ' ');
         return text.Length <= 80 ? text : text[..77] + "...";
     }
 
@@ -249,6 +499,32 @@ internal static class SureLandingAnalyzer
             && (analysis is null || CoreJudge.For(analysis).Record(CoreJudge.TypeOf(owner, module), fields, module) is null))
             return true;
         return fields.Any(field => BuildsCheckedRecord(field.Value, analysis));
+    }
+
+    internal static bool NeedsRunJudgement(
+        BoundRecordDecl owner, BoundModule hir, ImmutableArray<BoundFieldInit> fields)
+    {
+        var analysis = hir.Analysis;
+        var module = analysis.Module;
+        if (owner.Checked is { Checks.Count: > 0 }
+            && CoreJudge.For(analysis).Record(
+                CoreJudge.TypeOf(owner.Syntax, module),
+                [.. fields.Select(field => (FieldAssignment)field.Syntax)],
+                module) is null)
+            return true;
+        return fields.Any(field => BuildsCheckedRecord(field.Value, analysis));
+    }
+
+    private static bool BuildsCheckedRecord(BoundNode node, ModuleAnalysis analysis)
+    {
+        var inner = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+        return inner switch
+        {
+            BoundRecord construct when (construct.Written.Type ?? analysis.ConstructType(construct.Written.Written)) is { } bound
+                && analysis.RecordOf(bound) is not null => true,
+            BoundWith => true,
+            _ => HirWalk.Children(inner).Any(child => BuildsCheckedRecord(child, analysis)),
+        };
     }
 
     private static bool BuildsCheckedRecord(AstNode node, ModuleAnalysis? analysis) =>

@@ -77,6 +77,13 @@ public static class TransitionOwnership
         && union.Variants.All(v => v.Fields.Count == 0)
         && (union.Transitions is not null || governedByAShape);
 
+    internal static bool IsStatusColumn(Hir.BoundUnionDecl union, bool governedByAShape) =>
+        union.TypeParameters.Length == 0
+        && union.TypeCases.Length == 0
+        && union.Variants.Length > 0
+        && union.Variants.All(v => v.Fields.Length == 0)
+        && (union.Transitions is not null || governedByAShape);
+
     public static string CanName(string entry) => "Can" + entry;
 
     public static bool CommandsAreNamed(TransitionsBlock block) =>

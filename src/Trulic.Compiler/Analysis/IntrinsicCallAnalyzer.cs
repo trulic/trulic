@@ -1,47 +1,54 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class IntrinsicCallAnalyzer
 {
-    internal static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module,
-        ModuleAnalysis analysis)
+    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir)
     {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+
         var diagnostics = new List<Diagnostic>();
-        var qualifiers = ImportBindings.ModuleQualifiers(module);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        var analysis = hir.Analysis;
+        var qualifiers = ImportBindings.ModuleQualifiers(hir.Syntax);
+        foreach (var node in MemberCallAnalyzer.MemberOperations(hir))
         {
-            foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
-            {
-                if (CalledValueMember(site, analysis) is var (value, at)
-                    && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
-                    diagnostics.Add(MemberSpellings.CallSpelling(
-                        value, at, analysis.NamesAFunction(new QualifiedIdentifierExpr([value], at)),
-                        ((CallExpr)site.Node).Arguments.Count > 0));
-                else if (ParenlessMember(site.Node, qualifiers) is { } parenless)
-                    CheckParenless(site, parenless, analysis, diagnostics);
-                else
-                    Check(site, analysis, diagnostics);
-            }
+            var scope = hir.ScopeAt(node);
+            if (CalledValueMember(node, scope, hir) is (var value, var at)
+                && !WouldRefuse(node.Syntax, scope, analysis))
+                diagnostics.Add(MemberSpellings.CallSpelling(
+                    value, at, analysis.NamesAFunction(new QualifiedIdentifierExpr([value], at)),
+                    ((BoundCall)node).Arguments.Length > 0));
+            else if (ParenlessMember(node, qualifiers) is { } parenless)
+                CheckParenless(node, scope, parenless, hir, diagnostics);
+            else
+                Check(node, scope, hir, diagnostics);
         }
         return diagnostics;
     }
 
-    private static string? ParenlessMember(AstNode node, HashSet<string> qualifiers)
+    private static string? ParenlessMember(BoundExpr node, HashSet<string> qualifiers)
     {
         switch (node)
         {
-            case MemberAccessExpr member:
-                return NeedsParentheses(member.MemberName) ? member.MemberName : null;
-            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
-                return path.Parts.Skip(FirstMember(path, qualifiers)).FirstOrDefault(NeedsParentheses);
-            case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 2 } called }:
-                return called.Parts.Take(called.Parts.Count - 1)
+            case BoundMemberAccess member:
+                return NeedsParentheses(member.Member) ? member.Member : null;
+            case BoundFieldReference { SelfObject: not null } selfField:
+                return NeedsParentheses(selfField.Name) ? selfField.Name : null;
+            case BoundPath { Parts.Length: >= 2 } path:
+                return path.Parts.Skip(FirstMember(path.Parts, qualifiers)).FirstOrDefault(NeedsParentheses);
+            case BoundFieldReference { WrittenPath: { Count: >= 2 } selfPath }:
+                return selfPath.Skip(FirstMember(selfPath, qualifiers)).FirstOrDefault(NeedsParentheses);
+            case BoundCall { WrittenCallPath: { Count: > 2 } called }:
+                return called.Take(called.Count - 1)
                     .Skip(FirstMember(called, qualifiers))
                     .FirstOrDefault(NeedsParentheses);
             default:
@@ -49,37 +56,56 @@ public static class IntrinsicCallAnalyzer
         }
     }
 
-    private static int FirstMember(QualifiedIdentifierExpr path, HashSet<string> qualifiers)
+    private static int FirstMember(IReadOnlyList<string> parts, HashSet<string> qualifiers)
     {
         var first = 1;
-        for (var i = 1; i <= path.Parts.Count; i++)
+        for (var i = 1; i <= parts.Count; i++)
         {
-            if (qualifiers.Contains(string.Join(".", path.Parts.Take(i)))) first = i;
+            if (qualifiers.Contains(string.Join(".", parts.Take(i)))) first = i;
         }
         return first;
     }
 
-    private static (string Member, SourceLocation At)? CalledValueMember(BoundSite site, ModuleAnalysis analysis)
+    private static (string Member, SourceLocation At)? CalledValueMember(
+        BoundExpr node, BoundScope? scope, BoundModule hir)
     {
-        var (receiver, member, at) = site.Node switch
+        if (node is not BoundCall call) return null;
+        var analysis = hir.Analysis;
+        var callee = HirBinder.Unwrap(call.Callee);
+
+        BoundType? type;
+        string member;
+        SourceLocation at;
+        if (callee.WrittenMemberAccess is (var obj, var memberName))
         {
-            CallExpr { Target: MemberAccessExpr access } => (access.Object, access.MemberName, MemberSpellings.NameLocation(access)),
-            CallExpr { Target: QualifiedIdentifierExpr path } =>
-                (path.Parts.Count == 2
-                        ? new IdentifierExpr(path.Parts[0], path.Location)
-                        : (AstNode)new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
-                    path.Parts[^1],
-                    MemberSpellings.NameLocation(path, path.Parts.Count - 1)),
-            _ => (null, null, default!),
-        };
-        if (receiver is null || member is null) return null;
-        if (!IntrinsicMemberCalls.ZeroArgument(member)) return null;
-        var type = HirReader.After.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        if (site.Node is CallExpr { Target: QualifiedIdentifierExpr called }
-            && !QualifiedCallReadsAValue(called, site, analysis))
+            member = memberName;
+            if (!IntrinsicMemberCalls.ZeroArgument(member)) return null;
+            type = call.ReceiverType ?? MemberCallAnalyzer.ReadType(obj, scope, analysis);
+            at = callee.Syntax is MemberAccessExpr access
+                ? MemberSpellings.NameLocation(access)
+                : callee.Location;
+        }
+        else if (call.WrittenCallPath is { Count: >= 2 } parts)
+        {
+            member = parts[parts.Count - 1];
+            if (!IntrinsicMemberCalls.ZeroArgument(member)) return null;
+            var prefixCount = parts.Count - 1;
+            var calledPath = (QualifiedIdentifierExpr)((CallExpr)call.Syntax).Target;
+            var prefixSyntax = MemberCallAnalyzer.PrefixSyntax(calledPath, prefixCount);
+            type = call.ReceiverType
+                ?? hir.PathPrefixTypeAt(callee, prefixCount)
+                ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
+            var headInScope = scope is not null && MemberCallAnalyzer.HasInScope(scope, parts[0]);
+            if (!headInScope && (parts.Count < 3 || type is null))
+                return null;
+            at = callee.WrittenPartSpan(parts.Count - 1)?.Start
+                ?? MemberSpellings.NameLocation(calledPath, parts.Count - 1);
+        }
+        else
         {
             return null;
         }
+
         // A member a byte string does not carry is TRULIC2118's to refuse.
         if (type is not null
             && analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" }
@@ -90,56 +116,58 @@ public static class IntrinsicCallAnalyzer
         return type is not null && analysis.DeclaresMember(type, member) ? null : (member, at);
     }
 
-    internal static bool QualifiedCallReadsAValue(QualifiedIdentifierExpr called, BoundSite site, ModuleAnalysis analysis)
+    internal static bool QualifiedCallReadsAValue(
+        QualifiedIdentifierExpr called, BoundScope? scope, ModuleAnalysis analysis)
     {
-        if (site.Scope.ContainsKey(called.Parts[0]) || site.Binders.Contains(called.Parts[0]))
+        if (scope is not null && MemberCallAnalyzer.HasInScope(scope, called.Parts[0]))
             return true;
         if (called.Parts.Count < 3)
             return false;
         var receiver = new QualifiedIdentifierExpr([.. called.Parts.Take(called.Parts.Count - 1)], called.Location);
-        return HirReader.After.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null;
+        return MemberCallAnalyzer.FallbackRead(receiver, scope, analysis) is not null;
     }
 
     private static bool NeedsParentheses(string name) =>
         IntrinsicMemberCalls.IsReserved(name) && !IntrinsicMemberCalls.ZeroArgument(name);
 
     private static void CheckParenless(
-        BoundSite site, string member, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        BoundExpr node, BoundScope? scope, string member, BoundModule hir, List<Diagnostic> diagnostics)
     {
-        if (IntrinsicReceivers.WouldRefuse(
-                ParenlessSpelling(site.Node, member), site.Scope, site.Types, site.BoundTypes, analysis))
+        var analysis = hir.Analysis;
+        if (WouldRefuse(ParenlessSpelling(node.Syntax, member), scope, analysis))
             return;
-        if (BytesMembers.AsMemberPath(site.Node, site.Scope) is { } path
-            && BytesMembers.ReceiverIsAByteString(path.Object, site.Scope, analysis))
+        var scopeNames = scope is null ? MemberCallAnalyzer.EmptyScopeNames : MemberCallAnalyzer.ScopeNames(scope);
+        if (BytesMembers.AsMemberPath(node.Syntax, scopeNames) is { } path
+            && BytesMembers.ReceiverIsAByteString(path.Object, scopeNames, analysis))
         {
             return;
         }
-        if ((site.Node as QualifiedIdentifierExpr
-                ?? (site.Node as CallExpr)?.Target as QualifiedIdentifierExpr) is { } longer
-            && BytesMembers.PathSegments(longer, site.Scope).Any(segment =>
+        if ((node.Syntax as QualifiedIdentifierExpr
+                ?? (node.Syntax as CallExpr)?.Target as QualifiedIdentifierExpr) is { } longer
+            && BytesMembers.PathSegments(longer, scopeNames).Any(segment =>
                 segment.Member.MemberName == member
-                && BytesMembers.ReceiverIsAByteString(segment.Member.Object, site.Scope, analysis)))
+                && BytesMembers.ReceiverIsAByteString(segment.Member.Object, scopeNames, analysis)))
         {
             return;
         }
-        if (ConstructorPathRoot(site.Node) is ({ } root, var segments)
+        if (ConstructorPathRoot(node) is ({ } root, var segments)
             && BuiltInConstructors.Of(root) is not null
-            && !site.Binders.Contains(root)
+            && scope?.Binders.Contains(root) != true
             && !segments.TakeWhile(segment => segment != member)
                 .Any(IntrinsicMemberCalls.UniversalProjection))
         {
             return;
         }
 
-        var end = site.Node.End;
+        var end = node.End;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntrinsicCallTypeMismatch,
             ParenlessMessage(member),
             DiagnosticSeverity.Error,
-            site.Node.Location)
+            node.Location)
         {
-            Length = end is not null && site.Node.Location.Line == end.Line
-                ? Math.Max(1, end.Column - site.Node.Location.Column)
+            Length = end is not null && node.Location.Line == end.Line
+                ? Math.Max(1, end.Column - node.Location.Column)
                 : 1,
         });
     }
@@ -156,18 +184,27 @@ public static class IntrinsicCallAnalyzer
         return node;
     }
 
-    private static (string? Root, List<string> Segments) ConstructorPathRoot(AstNode node)
+    private static (string? Root, List<string> Segments) ConstructorPathRoot(BoundExpr node)
     {
-        switch (node)
+        var unwrapped = HirBinder.Unwrap(node);
+        switch (unwrapped)
         {
-            case QualifiedIdentifierExpr path:
+            case BoundPath path:
                 return (path.Parts[0], path.Parts.Skip(1).ToList());
-            case MemberAccessExpr member:
+            case BoundMemberAccess member:
+                if (member.WrittenPath is { Count: >= 2 } dotted)
+                    return (dotted[0], dotted.Skip(1).ToList());
                 var (root, segments) = ConstructorPathRoot(member.Object);
-                segments.Add(member.MemberName);
+                segments.Add(member.Member);
                 return (root, segments);
-            case CallExpr call:
-                return ConstructorPathRoot(call.Target);
+            case BoundFieldReference { SelfObject: { } self } selfField:
+                var (selfRoot, selfSegments) = ConstructorPathRoot(self);
+                selfSegments.Add(selfField.Name);
+                return (selfRoot, selfSegments);
+            case BoundFieldReference { WrittenPath: { Count: >= 2 } selfPath }:
+                return (selfPath[0], selfPath.Skip(1).ToList());
+            case BoundCall call:
+                return ConstructorPathRoot(call.Callee);
             default:
                 return (null, []);
         }
@@ -183,30 +220,41 @@ public static class IntrinsicCallAnalyzer
         return $"`{member}` must be called with parentheses{takes}.";
     }
 
-    private static bool IsCandidate(AstNode node) => node is
+    private static bool IsCandidateAst(AstNode node) => node is
         MemberAccessExpr
         or QualifiedIdentifierExpr { Parts.Count: >= 2 }
         or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
 
     private static void Check(
-        BoundSite site,
-        ModuleAnalysis analysis,
+        BoundExpr node,
+        BoundScope? scope,
+        BoundModule hir,
         List<Diagnostic> diagnostics)
     {
-        CheckArgumentTypes(site, analysis, diagnostics);
-        var attempt = IntrinsicOperations.Resolve(site, analysis);
-        if (attempt is null) return;
-        var member = attempt.Member;
-        var named = attempt.Named;
-        var arguments = attempt.Arguments;
+        var analysis = hir.Analysis;
+        CheckArgumentTypes(node, scope, hir, diagnostics);
+        if (ResolveOperation(node, scope, hir) is not (var memberName, var receiverSyntax, var receiver, var arguments, var called))
+            return;
 
-        if (IntrinsicCallSignatures.IsCollatedSort(member.MemberName, arguments.Count))
+        var named = IntrinsicCallSignatures.Named(memberName);
+        var collection = IntrinsicCallSignatures.CollectionOperation(memberName);
+        if (named.Count == 0 && collection is null) return;
+        if (receiver is not null && analysis.DeclaresMember(receiver, memberName)) return;
+
+        var signature = named.FirstOrDefault(candidate => candidate.Arity == arguments.Length);
+        var resolvedReceiver = receiver is null || signature is null
+            ? null
+            : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis);
+        var resolvedCollection = receiver is null || collection is null
+            ? null
+            : IntrinsicCallSignatures.ResolveCollectionReceiver(collection, receiver, analysis);
+
+        if (IntrinsicCallSignatures.IsCollatedSort(memberName, arguments.Length))
         {
-            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
-                CheckCollatedSort(site, analysis, attempt, diagnostics);
+            if (!WouldRefuse(node.Syntax, scope, analysis))
+                CheckCollatedSort(node, arguments, resolvedCollection, scope, hir, diagnostics);
             return;
         }
-        var receiver = attempt.Receiver;
         if (receiver is not null
             && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" })
         {
@@ -215,39 +263,37 @@ public static class IntrinsicCallAnalyzer
 
         if (named.Count == 0)
         {
-            if (attempt.Called && attempt.CollectionContract is { } contract
-                && attempt.ResolvedCollectionReceiver is not null
-                && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
+            if (called && collection is not null
+                && resolvedCollection is not null
+                && !WouldRefuse(node.Syntax, scope, analysis))
             {
-                if (!IntrinsicCallSignatures.Accepts(contract, arguments.Count))
+                if (!IntrinsicCallSignatures.Accepts(collection, arguments.Length))
                 {
                     // A keyed row owns the count of its member (CheckArgumentTypes).
-                    if (KeyedRow(site, analysis) is null)
-                        Add($"`{member.MemberName}` takes {contract.Arity} {Arguments(contract.Arity)}, and this call passes {arguments.Count}.");
+                    if (node is not BoundCall keyedCall || KeyedRow(keyedCall, scope, hir) is null)
+                        Add($"`{memberName}` takes {collection.Arity} {Arguments(collection.Arity)}, and this call passes {arguments.Length}.");
                 }
                 else
-                    CheckCallbackResult(site, analysis, attempt, diagnostics);
+                    CheckCallbackResult(node, memberName, arguments, resolvedCollection, scope, hir, diagnostics);
             }
             return;
         }
 
-        if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, site.BoundTypes, analysis))
+        if (WouldRefuse(node.Syntax, scope, analysis))
             return;
 
-        var signature = attempt.Signature;
         if (signature is null)
         {
             // A keyed row owns the count of its member (CheckArgumentTypes).
-            if (KeyedRow(site, analysis) is not null) return;
+            if (node is BoundCall keyedCall && KeyedRow(keyedCall, scope, hir) is not null) return;
             var expected = string.Join(" or ", named.Select(candidate => candidate.Arity));
-            Add($"`{member.MemberName}` takes {expected} {Arguments(named[0].Arity)}, and this call passes {arguments.Count}.");
+            Add($"`{memberName}` takes {expected} {Arguments(named[0].Arity)}, and this call passes {arguments.Length}.");
             return;
         }
-        var resolvedReceiver = attempt.ResolvedReceiver;
         if (receiver is not null && resolvedReceiver is null)
         {
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
-                + $"`{HirReader.DescribeInput(member.Object)}` {MapEntry.TypeClause(receiver)}."
+                + $"`{HirReader.DescribeInput(receiverSyntax)}` {MapEntry.TypeClause(receiver)}."
                 + (signature.ReceiverKind == IntrinsicReceiverKind.StringList
                     ? " Render each element as text first, such as with `map(e => e.Text)`."
                     : ""));
@@ -264,22 +310,125 @@ public static class IntrinsicCallAnalyzer
 
         void Add(string message)
         {
-            var end = site.Node.End;
+            var end = node.End;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicCallTypeMismatch,
                 message,
                 DiagnosticSeverity.Error,
-                site.Node.Location)
+                node.Location)
             {
-                Length = end is not null && site.Node.Location.Line == end.Line
-                    ? Math.Max(1, end.Column - site.Node.Location.Column)
+                Length = end is not null && node.Location.Line == end.Line
+                    ? Math.Max(1, end.Column - node.Location.Column)
                     : 1,
             });
         }
     }
 
+    private static (string MemberName, AstNode ReceiverSyntax, BoundType? Receiver, ImmutableArray<BoundExpr> Arguments, bool Called)?
+        ResolveOperation(BoundExpr node, BoundScope? scope, BoundModule hir)
+    {
+        var analysis = hir.Analysis;
+        if (node is BoundCall call)
+        {
+            var callee = HirBinder.Unwrap(call.Callee);
+            if (callee.WrittenMemberAccess is (var obj, var memberName))
+            {
+                var receiverExpr = HirBinder.Unwrap(obj);
+                var receiver = call.ReceiverType ?? MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
+                return (memberName, receiverExpr.Syntax, receiver, call.Arguments, true);
+            }
+            if (callee is BoundMemberAccess ma)
+            {
+                var receiverExpr = HirBinder.Unwrap(ma.Object);
+                var receiver = call.ReceiverType
+                    ?? (ma.Symbol is BoundMemberSymbol { Owner: { } owner } ? owner : null)
+                    ?? MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
+                if (receiver is null) return null;
+                return (ma.Member, receiverExpr.Syntax, receiver, call.Arguments, true);
+            }
+            if (call.WrittenCallPath is { Count: >= 2 } parts)
+            {
+                var member = parts[parts.Count - 1];
+                var prefixCount = parts.Count - 1;
+                var calledPath = (QualifiedIdentifierExpr)((CallExpr)call.Syntax).Target;
+                var prefixSyntax = MemberCallAnalyzer.PrefixSyntax(calledPath, prefixCount);
+                var receiver = call.ReceiverType
+                    ?? (callee is BoundPath { Symbol: BoundMemberSymbol { Owner: { } owner } } ? owner : null)
+                    ?? hir.PathPrefixTypeAt(callee, prefixCount)
+                    ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
+                if (receiver is null) return null;
+                return (member, prefixSyntax, receiver, call.Arguments, true);
+            }
+            return null;
+        }
+
+        if (node.WrittenMemberAccess is (var accessObj, var accessName))
+        {
+            var receiverExpr = HirBinder.Unwrap(accessObj);
+            var receiver = MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
+            return (accessName, receiverExpr.Syntax, receiver, ImmutableArray<BoundExpr>.Empty, false);
+        }
+        if (node.WrittenPath is { Count: >= 2 } pathParts)
+        {
+            var member = pathParts[pathParts.Count - 1];
+            var prefixCount = pathParts.Count - 1;
+            var dotted = (QualifiedIdentifierExpr)node.Syntax;
+            var prefixSyntax = MemberCallAnalyzer.PrefixSyntax(dotted, prefixCount);
+            var receiver = (node is BoundPath { Symbol: BoundMemberSymbol { Owner: { } owner } } ? owner : null)
+                ?? hir.PathPrefixTypeAt(node, prefixCount)
+                ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
+            if (receiver is null) return null;
+            return (member, prefixSyntax, receiver, ImmutableArray<BoundExpr>.Empty, false);
+        }
+        return null;
+    }
+
+    private static (string MemberName, BoundType Base, string Kind, IReadOnlyList<IntrinsicArgument> Expected)?
+        KeyedRow(BoundCall call, BoundScope? scope, BoundModule hir)
+    {
+        var analysis = hir.Analysis;
+        var callee = HirBinder.Unwrap(call.Callee);
+        string memberName;
+        BoundType? receiver;
+        if (callee.WrittenMemberAccess is (var obj, var accessName))
+        {
+            memberName = accessName;
+            if (!IntrinsicMemberCalls.IsReserved(memberName)) return null;
+            receiver = call.ReceiverType ?? MemberCallAnalyzer.ReadType(obj, scope, analysis);
+        }
+        else if (callee is BoundMemberAccess ma)
+        {
+            memberName = ma.Member;
+            if (!IntrinsicMemberCalls.IsReserved(memberName)) return null;
+            receiver = call.ReceiverType ?? MemberCallAnalyzer.ReadType(ma.Object, scope, analysis);
+        }
+        else if (call.WrittenCallPath is { Count: >= 2 } parts)
+        {
+            memberName = parts[parts.Count - 1];
+            if (!IntrinsicMemberCalls.IsReserved(memberName)) return null;
+            var prefixCount = parts.Count - 1;
+            var calledPath = (QualifiedIdentifierExpr)((CallExpr)call.Syntax).Target;
+            receiver = call.ReceiverType
+                ?? hir.PathPrefixTypeAt(callee, prefixCount)
+                ?? MemberCallAnalyzer.FallbackRead(MemberCallAnalyzer.PrefixSyntax(calledPath, prefixCount), scope, analysis);
+        }
+        else
+        {
+            return null;
+        }
+
+        if (receiver is null
+            || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
+            || IntrinsicCallSignatures.ArgumentsOf(kind.Name, memberName) is not { } expected
+            || WouldRefuse(call.Syntax, scope, analysis))
+        {
+            return null;
+        }
+        return (memberName, baseType, kind.Name, expected);
+    }
+
     private static (CallExpr Call, MemberAccessExpr Member, BoundType Base, string Kind, IReadOnlyList<IntrinsicArgument> Expected)?
-        KeyedRow(BoundSite site, ModuleAnalysis analysis)
+        KeyedRowSite(BoundSite site, ModuleAnalysis analysis)
     {
         if (site.Node is not CallExpr call) return null;
         var member = HirReader.After.ResolveMemberPath(call.Target, site.Scope, site.Types, site.BoundTypes, analysis);
@@ -299,7 +448,7 @@ public static class IntrinsicCallAnalyzer
     internal static IReadOnlyList<(AstNode Argument, BoundType Slot, string Member)> ArgumentSlots(
         BoundSite site, ModuleAnalysis analysis)
     {
-        if (KeyedRow(site, analysis) is not var (call, member, baseType, kind, expected)
+        if (KeyedRowSite(site, analysis) is not (var call, var member, var baseType, var kind, var expected)
             || expected.Count != call.Arguments.Count)
         {
             return [];
@@ -324,7 +473,7 @@ public static class IntrinsicCallAnalyzer
         ModuleDecl module, ModuleAnalysis analysis)
     {
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidate))
+        foreach (var site in HirReader.After.CollectMemberOperations(root, analysis, IsCandidateAst))
         foreach (var (argument, slot, _) in ArgumentSlots(site, analysis))
         {
             if (argument is LiteralExpr literal
@@ -362,17 +511,19 @@ public static class IntrinsicCallAnalyzer
     }
 
     private static void CheckArgumentTypes(
-        BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        BoundExpr node, BoundScope? scope, BoundModule hir, List<Diagnostic> diagnostics)
     {
-        if (KeyedRow(site, analysis) is not var (call, member, baseType, kind, expected)) return;
+        if (node is not BoundCall call) return;
+        if (KeyedRow(call, scope, hir) is not (var memberName, var baseType, var kind, var expected)) return;
+        var analysis = hir.Analysis;
 
-        if (expected.Count != call.Arguments.Count)
+        if (expected.Count != call.Arguments.Length)
         {
             var end = call.End;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicCallTypeMismatch,
-                $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes {expected.Count} "
-                    + $"{Arguments(expected.Count)}, and this call passes {call.Arguments.Count}.",
+                $"`{memberName}` on {TypeProse.Describe(kind)} takes {expected.Count} "
+                    + $"{Arguments(expected.Count)}, and this call passes {call.Arguments.Length}.",
                 DiagnosticSeverity.Error,
                 call.Location)
             {
@@ -383,7 +534,8 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        if (call.Target is MemberAccessExpr { Object: var receiver } && analysis.Facts.HasSiblingRefusalBelow(receiver, analysis))
+        if (HirBinder.Unwrap(call.Callee).WrittenMemberAccess is (var receiverObj, _)
+            && analysis.Facts.HasSiblingRefusalBelow(HirBinder.Unwrap(receiverObj).Syntax, analysis))
             return;
 
         var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
@@ -392,24 +544,24 @@ public static class IntrinsicCallAnalyzer
             : ((BoundType?)null, (BoundType?)null);
         for (var i = 0; i < expected.Count; i++)
         {
+            var argExpr = HirBinder.Unwrap(call.Arguments[i]);
             // The slot owner judges an item a fold's step adds at its slot.
-            if (analysis.IsFoldStepItem(call.Arguments[i])) continue;
+            if (analysis.IsFoldStepItem(argExpr.Syntax)) continue;
             var slot = IntrinsicCallSignatures.ArgumentSlot(
                 expected[i], element, mapKey, mapValue, analysis, call.Location);
-            if (analysis.Facts.HasSiblingRefusalBelow(call.Arguments[i], analysis)) continue;
-            var argument = HirReader.After.Read(
-                call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            if (analysis.Facts.HasSiblingRefusalBelow(argExpr.Syntax, analysis)) continue;
+            var argument = MemberCallAnalyzer.ReadType(argExpr, scope, analysis);
             if (slot is not null && (argument is null || analysis.ValueFitsSlot(argument, slot))
-                && ResultFlow.Branches(call.Arguments[i]))
+                && ResultFlow.Branches(argExpr.Syntax))
             {
-                foreach (var (resultNode, resultType, resultSlot, outerSlot) in BranchArgumentMismatches(call.Arguments[i], slot, analysis))
+                foreach (var (resultNode, resultType, resultSlot, outerSlot) in BranchArgumentMismatches(argExpr.Syntax, slot, analysis))
                 {
                     var resultEnd = resultNode.End;
                     var (resultName, resultSlotName) = TypeProse.Spellings(resultType, resultSlot);
                     var outerSlotName = ReferenceEquals(resultSlot, outerSlot) ? resultSlotName : outerSlot.Name.Format();
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicArgumentType,
-                        $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes "
+                        $"`{memberName}` on {TypeProse.Describe(kind)} takes "
                             + (expected[i].Kind == IntrinsicArgumentKind.Element
                                 ? $"an element of type `{outerSlotName}`"
                                 : $"a `{outerSlotName}` argument")
@@ -427,7 +579,7 @@ public static class IntrinsicCallAnalyzer
                 continue;
             }
             if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
-            if (IntrinsicCallSignatures.ConstantSpellsSlot(call.Arguments[i], slot, analysis)) continue;
+            if (IntrinsicCallSignatures.ConstantSpellsSlot(argExpr.Syntax, slot, analysis)) continue;
 
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;
             // Two declarations that spell alike are named by module.
@@ -441,16 +593,16 @@ public static class IntrinsicCallAnalyzer
                     : $"an element of type `{slotName}`{position}",
                 _ => $"{TypeProse.Describe(slot.Name.Head)} argument{position}",
             };
-            var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
-                ? HirReader.DescribeInput(call.Arguments[i])
-                : TrulicExpressionFormatter.Format(call.Arguments[i]);
-            var end = call.Arguments[i].End;
-            var start = call.Arguments[i].Location;
+            var written = argExpr is BoundConditional or BoundMatch or BoundTable
+                ? HirReader.DescribeInput(argExpr.Syntax)
+                : argExpr.Spelling;
+            var end = argExpr.End;
+            var start = argExpr.Location;
             var refusal = IntrinsicCallSignatures.LiteralTextRefusal(
-                call.Arguments[i], slot, analysis, $"the argument of `{member.MemberName}`");
+                argExpr.Syntax, slot, analysis, $"the argument of `{memberName}`");
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicArgumentType,
-                $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes {requirement}"
+                $"`{memberName}` on {TypeProse.Describe(kind)} takes {requirement}"
                     + (refusal is null
                         ? $", and `{written}` {MapEntry.TypeClause(argument, argumentName)}."
                         : ". " + refusal.Message),
@@ -465,40 +617,42 @@ public static class IntrinsicCallAnalyzer
     }
 
     private static void CheckCollatedSort(
-        BoundSite site,
-        ModuleAnalysis analysis,
-        IntrinsicOperations.Attempt attempt,
+        BoundExpr node,
+        ImmutableArray<BoundExpr> arguments,
+        ResolvedBoundCollectionReceiver? receiver,
+        BoundScope? scope,
+        BoundModule hir,
         List<Diagnostic> diagnostics)
     {
-        var receiver = attempt.ResolvedCollectionReceiver;
+        var analysis = hir.Analysis;
         string? message = null;
         if (receiver?.Element is not { } element)
         {
             message = "`sort` with a collation requires a `List` or a `Map` receiver.";
         }
-        else if (attempt.Arguments[0] is not LambdaExpr selector
-                 || HirReader.After.CollectionLambdaResult(selector, element, site, analysis) is not { } result
+        else if (HirBinder.Unwrap(arguments[0]) is not BoundLambda selector
+                 || LambdaResultType(selector, element, scope, hir) is not { } result
                  || analysis.ResolveBaseType(result)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "String" })
         {
             message = "`sort` with a collation requires a selector that returns `String`.";
         }
-        else if (attempt.Arguments[1] is not IdentifierExpr { Name: "Collation" }
-                 || attempt.ArgumentTypes[1] is not { } capability
+        else if (HirBinder.Unwrap(arguments[1]) is not BoundReference { WrittenName: "Collation" } capArg
+                 || MemberCallAnalyzer.ReadType(capArg, scope, analysis) is not { } capability
                  || analysis.ResolveBaseType(capability)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Collation" })
         {
             message = "`sort` with a collation requires the declared `Collation` capability.";
         }
 
         if (message is null) return;
-        var end = site.Node.End;
+        var end = node.End;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntrinsicCallTypeMismatch,
             message,
             DiagnosticSeverity.Error,
-            site.Node.Location)
+            node.Location)
         {
-            Length = end is not null && site.Node.Location.Line == end.Line
-                ? Math.Max(1, end.Column - site.Node.Location.Column)
+            Length = end is not null && node.Location.Line == end.Line
+                ? Math.Max(1, end.Column - node.Location.Column)
                 : 1,
         });
     }
@@ -507,17 +661,20 @@ public static class IntrinsicCallAnalyzer
         new(StringComparer.Ordinal) { "filter", "any", "exists", "some", "all", "forall", "every", "count" };
 
     private static void CheckCallbackResult(
-        BoundSite site,
-        ModuleAnalysis analysis,
-        IntrinsicOperations.Attempt attempt,
+        BoundExpr node,
+        string name,
+        ImmutableArray<BoundExpr> arguments,
+        ResolvedBoundCollectionReceiver receiver,
+        BoundScope? scope,
+        BoundModule hir,
         List<Diagnostic> diagnostics)
     {
-        var name = attempt.Member.MemberName;
+        var analysis = hir.Analysis;
         var predicate = PredicateMembers.Contains(name);
         if (!predicate && name != "sum") return;
-        if (attempt.ResolvedCollectionReceiver?.Element is not { } element
-            || attempt.Arguments[0] is not LambdaExpr callback
-            || HirReader.After.CollectionLambdaResult(callback, element, site, analysis) is not { } returned)
+        if (receiver.Element is not { } element
+            || HirBinder.Unwrap(arguments[0]) is not BoundLambda callback
+            || LambdaResultType(callback, element, scope, hir) is not { } returned)
         {
             return;
         }
@@ -526,19 +683,54 @@ public static class IntrinsicCallAnalyzer
             : HirReader.SumWidth(returned, analysis) is not null;
         if (fits) return;
         var requirement = predicate ? "a predicate that returns `Boolean`" : "a selector that returns a number";
-        var end = site.Node.End;
+        var end = node.End;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntrinsicCallTypeMismatch,
             $"`{name}` requires {requirement}, and "
-            + $"`{callback.Parameter} => {TrulicExpressionFormatter.Format(callback.Body)}` returns {MapEntry.Spell(returned)}.",
+            + $"`{callback.Parameter} => {callback.Body.Spelling}` returns {MapEntry.Spell(returned)}.",
             DiagnosticSeverity.Error,
-            site.Node.Location)
+            node.Location)
         {
-            Length = end is not null && site.Node.Location.Line == end.Line
-                ? Math.Max(1, end.Column - site.Node.Location.Column)
+            Length = end is not null && node.Location.Line == end.Line
+                ? Math.Max(1, end.Column - node.Location.Column)
                 : 1,
         });
     }
+
+    private static BoundType? LambdaResultType(
+        BoundLambda lambda, BoundType parameterType, BoundScope? scope, BoundModule hir)
+    {
+        if (HirBinder.Unwrap(lambda.Body).Type is { } known)
+            return known;
+        if (lambda.Syntax is not LambdaExpr written)
+            return null;
+        var lambdaScope = scope is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : MemberCallAnalyzer.ScopeNames(scope);
+        lambdaScope[lambda.Parameter] = HirReader.ScopeName(parameterType);
+        var lambdaTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        if (scope is not null)
+            foreach (var pair in scope.Types)
+                lambdaTypes[pair.Key] = pair.Value;
+        lambdaTypes.Remove(lambda.Parameter);
+        var lambdaBoundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        if (scope is not null)
+            foreach (var pair in scope.BoundTypes)
+                lambdaBoundTypes[pair.Key] = pair.Value;
+        lambdaBoundTypes[lambda.Parameter] = parameterType;
+        var lambdaBinders = scope is null
+            ? new HashSet<string>(StringComparer.Ordinal) { lambda.Parameter }
+            : new HashSet<string>(scope.Binders, StringComparer.Ordinal) { lambda.Parameter };
+        return HirReader.After.Read(
+            written.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, hir.Analysis, lambdaBinders);
+    }
+
+    private static bool WouldRefuse(AstNode node, BoundScope? scope, ModuleAnalysis analysis) =>
+        scope is null
+            ? IntrinsicReceivers.WouldRefuse(
+                node, MemberCallAnalyzer.EmptyScopeNames, MemberCallAnalyzer.EmptyTypes, null, analysis)
+            : IntrinsicReceivers.WouldRefuse(
+                node, MemberCallAnalyzer.ScopeNames(scope), scope.Types, scope.BoundTypes, analysis);
 
     private static string Arguments(int count) => count == 1 ? "argument" : "arguments";
 }

@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -16,7 +20,8 @@ public sealed class TransitionGraph
         string? initState,
         IReadOnlyList<string> creationTargets,
         IReadOnlyList<TransitionArrow> unplaced,
-        HashSet<string> kept)
+        HashSet<string> kept,
+        IReadOnlyList<BoundTransitionArrow>? unplacedBound = null)
     {
         States = states;
         _edges = edges;
@@ -24,6 +29,7 @@ public sealed class TransitionGraph
         InitState = initState;
         CreationTargets = creationTargets;
         Unplaced = unplaced;
+        UnplacedBound = unplacedBound ?? [];
     }
 
     public IReadOnlyList<string> States { get; }
@@ -33,6 +39,8 @@ public sealed class TransitionGraph
     public IReadOnlyList<string> CreationTargets { get; }
 
     public IReadOnlyList<TransitionArrow> Unplaced { get; }
+
+    internal IReadOnlyList<BoundTransitionArrow> UnplacedBound { get; }
 
     public bool HasEntry => InitState is not null || CreationTargets.Count > 0;
 
@@ -127,12 +135,121 @@ public sealed class TransitionGraph
 
     public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, [], null, null);
 
+    internal static TransitionGraph Of(
+        BoundTransitions transitions, BoundUnionDecl union, TransitionTargets.EnteredCases? entered = null) =>
+        Of(transitions, union, entered: (Func<BoundExpr, string?>?)null, cases: entered);
+
+    internal static TransitionGraph Of(
+        BoundTransitions transitions, BoundUnionDecl union, Func<BoundExpr, string?>? entered,
+        TransitionTargets.EnteredCases? cases = null)
+    {
+        IEnumerable<BoundTransitionEntry> lent = [];
+        if (transitions.Decorating && union.Transitions is { } own && !ReferenceEquals(own, transitions))
+        {
+            lent = transitions.Entries.Any(entry => entry.Arrows.Any(arrow => arrow.Inherited))
+                ? own.Entries.Where(entry => entry.IsCreation)
+                : own.Entries;
+        }
+        return Of(transitions, union.States, lent, entered, cases);
+    }
+
+    internal static TransitionGraph Of(
+        BoundTransitions transitions, IReadOnlyList<string> states, TransitionTargets.EnteredCases? entered = null) =>
+        Of(transitions, states, [], null, entered);
+
     /// <summary>The graph of the union's own <c>transitions</c> block; null when <paramref name="union"/> is not a union
     /// with one.</summary>
     internal static TransitionGraph? OfOwnTransitions(SymbolEntry union, TransitionTargets.EnteredCases? cases) =>
         union.Declaration is UnionDecl { Transitions: { } transitions } declared
             ? Of(transitions, declared, entered: null, cases)
             : null;
+
+    /// <summary>The graph of the union's own <c>transitions</c> block; null when <paramref name="union"/> declares none.</summary>
+    internal static TransitionGraph? OfOwnTransitions(BoundUnionDecl union, TransitionTargets.EnteredCases? cases = null) =>
+        union.Transitions is { } transitions
+            ? Of(transitions, union, entered: (Func<BoundExpr, string?>?)null, cases: cases)
+            : null;
+
+    private static TransitionGraph Of(
+        BoundTransitions block, IReadOnlyList<string> states, IEnumerable<BoundTransitionEntry> lentEntries,
+        Func<BoundExpr, string?>? entered, TransitionTargets.EnteredCases? cases)
+    {
+        string? Entered(BoundTransitionArrow arrow, BoundExpr target)
+        {
+            if (cases?.Of(arrow) is { } read)
+                return read;
+            var named = TargetName(target);
+            if (named is not null && states.Contains(named, StringComparer.Ordinal))
+                return named;
+            return entered?.Invoke(target) ?? TransitionTargets.CaseOf(target) ?? named;
+        }
+
+        var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        void Add(string from, string to)
+        {
+            if (!edges.TryGetValue(from, out var targets))
+                edges[from] = targets = [];
+            if (!targets.Contains(to, StringComparer.Ordinal))
+                targets.Add(to);
+        }
+
+        var start = block.StartState ?? cases?.StartStateOf(block) ?? TransitionTargets.StartStateOf(block, entered);
+        if (start is not null)
+            Add(Entry, start);
+
+        var creationTargets = new List<string>();
+        var unplaced = new List<TransitionArrow>();
+        var unplacedBound = new List<BoundTransitionArrow>();
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in block.Entries.Concat(lentEntries))
+        {
+            foreach (var arrow in entry.Arrows)
+            {
+                if (arrow.Target is not { } target)
+                {
+                    if (!arrow.FromInit && arrow.Sources is [var only] && only != "_")
+                        kept.Add(only);
+                    continue;
+                }
+                if (Entered(arrow, target) is not { } targetName)
+                {
+                    unplacedBound.Add(arrow);
+                    unplaced.Add((TransitionArrow)arrow.Syntax);
+                    continue;
+                }
+                if (arrow.FromInit)
+                {
+                    Add(Entry, targetName);
+                    creationTargets.Add(targetName);
+                }
+                foreach (var source in arrow.Sources)
+                    Add(source, targetName);
+            }
+        }
+
+        foreach (var group in block.Handles)
+        foreach (var fact in group.Facts)
+        foreach (var arrow in fact.Arrows)
+        {
+            var sources = group.FactArmSources(fact.Name, arrow, states);
+            if (arrow.Target is not { } target)
+            {
+                if (!arrow.FromAny && arrow.Sources is [_] && sources is [var only])
+                    kept.Add(only);
+                continue;
+            }
+            if (Entered(arrow, target) is not { } targetName)
+            {
+                unplacedBound.Add(arrow);
+                unplaced.Add((TransitionArrow)arrow.Syntax);
+                continue;
+            }
+            foreach (var source in sources)
+                Add(source, targetName);
+        }
+
+        return new TransitionGraph(states, edges, start, creationTargets, unplaced, kept, unplacedBound);
+    }
 
     private static TransitionGraph Of(
         TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation,
@@ -222,6 +339,19 @@ public sealed class TransitionGraph
         _ => null,
     };
 
+    internal static string? TargetName(BoundExpr target) => HirBinder.Unwrap(target) switch
+    {
+        BoundReference { WrittenName: { } name } => name,
+        BoundFieldReference { WrittenWithSelf: true, SelfObject: null, Name: var field } => field,
+        BoundPath { Parts.Length: > 0 } qid => qid.Parts[qid.Parts.Length - 1],
+        BoundCall { DottedTarget: not null, Callee: var callee } when HirBinder.Unwrap(callee) is BoundMemberAccess member => member.Member,
+        BoundCall { Callee: var callee } when HirBinder.Unwrap(callee) is BoundReference { WrittenName: { } name } => name,
+        BoundCall { Callee: var callee } when HirBinder.Unwrap(callee) is BoundFieldReference { WrittenWithSelf: true, SelfObject: null, Name: var field } => field,
+        BoundCall { Callee: var callee } when HirBinder.Unwrap(callee) is BoundPath { Parts.Length: > 0 } qid => qid.Parts[qid.Parts.Length - 1],
+        BoundRecord { Written: { Arity: 0, Head: var name } } => name.Substring(name.LastIndexOf('.') + 1),
+        _ => null,
+    };
+
     public static string ResolveVariantName(AstNode? target) => target switch
     {
         IdentifierExpr id => id.Name,
@@ -230,4 +360,16 @@ public sealed class TransitionGraph
         ConstructExpr construct => TargetName(construct) ?? "Unknown",
         _ => "Unknown",
     };
+
+    internal static string ResolveVariantName(BoundExpr? target) =>
+        target is null ? "Unknown" : HirBinder.Unwrap(target) switch
+        {
+            BoundReference { WrittenName: { } name } => name,
+            BoundFieldReference { WrittenWithSelf: true, SelfObject: null, Name: var field } => field,
+            BoundPath { Parts.Length: > 0 } qid => qid.Parts[qid.Parts.Length - 1],
+            BoundCall { DottedTarget: not null, Callee: var callee } when HirBinder.Unwrap(callee) is BoundMemberAccess member => member.Member,
+            BoundCall call => ResolveVariantName(call.Callee),
+            BoundRecord record => TargetName(record) ?? "Unknown",
+            _ => "Unknown",
+        };
 }

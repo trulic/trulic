@@ -29,6 +29,183 @@ public static class EntityIdentityAnalyzer
         return diagnostics;
     }
 
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        BoundModule hir,
+        out Dictionary<string, IReadOnlyList<string>> resolved)
+    {
+        var diagnostics = new List<Diagnostic>();
+        resolved = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+
+        foreach (var decl in hir.Declarations.OfType<BoundEntityDecl>())
+        {
+            var identity = ResolveIdentity(decl, diagnostics);
+            if (identity is not null)
+                resolved[decl.Name] = identity;
+        }
+
+        return diagnostics;
+    }
+
+    internal static IReadOnlyList<string>? ResolveIdentity(
+        BoundEntityDecl decl, List<Diagnostic> diagnostics)
+    {
+        var fieldNames = decl.Fields
+            .GroupBy(f => f.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        if (decl.IdentityFields is { } explicitFields)
+        {
+            var ok = true;
+            foreach (var name in explicitFields)
+            {
+                if (!fieldNames.ContainsKey(name))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.EntityIdentityFieldNotFound,
+                        $"entity '{decl.Name}' declares identity field '{name}', but no field '{name}' is defined in its body",
+                        DiagnosticSeverity.Error,
+                        decl.Location));
+                    ok = false;
+                }
+            }
+
+            if (!ok)
+                return null;
+
+            return ValidateIdentityFields(decl, explicitFields, fieldNames, diagnostics)
+                ? explicitFields
+                : null;
+        }
+
+        var entityNameBase = StripTypeParams(decl.Name);
+        var candidates = decl.Fields
+            .Where(f => string.Equals(f.Name, "Id", StringComparison.Ordinal)
+                     || string.Equals(f.Name, entityNameBase + "Id", StringComparison.Ordinal))
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.EntityNoIdentityField,
+                BuildNoIdentityMessage(decl.Name, decl.TypeParameters, decl.Fields.Select(f => f.Name), entityNameBase),
+                DiagnosticSeverity.Error,
+                decl.Location));
+            return null;
+        }
+
+        if (candidates.Count >= 2)
+        {
+            var names = string.Join(", ", candidates.Select(f => $"'{f.Name}'"));
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.EntityAmbiguousIdentity,
+                $"entity '{decl.Name}' has both {names} fields; identity cannot be inferred. Specify explicitly: 'entity {decl.Name}({candidates[0].Name})' or 'entity {decl.Name}({candidates[1].Name})'",
+                DiagnosticSeverity.Error,
+                decl.Location));
+            return null;
+        }
+
+        var conventionField = new[] { candidates[0].Name };
+        return ValidateIdentityFields(decl, conventionField, fieldNames, diagnostics)
+            ? conventionField
+            : null;
+    }
+
+    private static bool ValidateIdentityFields(
+        BoundEntityDecl decl,
+        IReadOnlyList<string> identityNames,
+        Dictionary<string, BoundField> fieldMap,
+        List<Diagnostic> diagnostics)
+    {
+        var ok = true;
+        foreach (var name in identityNames)
+        {
+            if (!fieldMap.TryGetValue(name, out var field))
+                continue;
+
+            var typeName = field.Type.Head;
+            if (string.Equals(typeName, "Option", StringComparison.Ordinal))
+            {
+                var inner = field.Type.Arity > 0 ? field.Type.Arguments[0].Head : "?";
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.EntityOptionalIdentityField,
+                    $"entity '{decl.Name}' identity field '{name}' must be non-optional; found 'Option<{inner}>'",
+                    DiagnosticSeverity.Error,
+                    field.Location));
+                ok = false;
+            }
+            else if (CollectionTypeNames.Contains(typeName))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.EntityCollectionIdentityField,
+                    $"entity '{decl.Name}' identity field '{name}' must not be a collection type",
+                    DiagnosticSeverity.Error,
+                    field.Location));
+                ok = false;
+            }
+            else if (field.Type.Arity > 0)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.GenericIdentityField,
+                    $"entity '{decl.Name}' identity field '{name}' must not be a generic type; "
+                        + $"found '{field.Type.Spelling}'. Identity must be a scalar or alias key.",
+                    DiagnosticSeverity.Error,
+                    field.Location));
+                ok = false;
+            }
+        }
+
+        return ok;
+    }
+
+    internal static ISet<string> CollectCheckAndTransitionBindingNames(BoundEntityDecl entity)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        void Collect(BoundNode? root)
+        {
+            if (root is null) return;
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
+            {
+                switch (node)
+                {
+                    case BoundLet let:
+                        names.Add(let.Name);
+                        break;
+                    case BoundLambda lambda:
+                        names.Add(lambda.Parameter);
+                        break;
+                    case BoundBinderPattern binder:
+                        names.Add(binder.Name);
+                        break;
+                    case BoundParameter param:
+                        names.Add(param.Name);
+                        break;
+                    case BoundTransitionEntry entry when entry.Binding is { } b:
+                        names.Add(b);
+                        break;
+                }
+            }
+        }
+        foreach (var check in entity.Checks)
+        {
+            Collect(check.Condition);
+            Collect(check.Rejects);
+        }
+        if (entity.Transitions is { } transitions)
+        {
+            foreach (var entry in transitions.Entries)
+                Collect(entry);
+            foreach (var lent in transitions.Lent)
+            {
+                foreach (var param in lent.Parameters)
+                    names.Add(param.Name);
+                Collect(lent.Clauses);
+            }
+            foreach (var group in transitions.Handles)
+                Collect(group);
+        }
+        return names;
+    }
+
     internal static IReadOnlyList<string>? ResolveIdentity(
         EntityDecl decl, List<Diagnostic> diagnostics)
     {
@@ -144,13 +321,16 @@ public static class EntityIdentityAnalyzer
         return ok;
     }
 
-    private static string BuildNoIdentityMessage(EntityDecl decl, string entityNameBase)
-    {
-        var displayName = decl.Name + FormatTypeParams(decl.TypeParams);
+    private static string BuildNoIdentityMessage(EntityDecl decl, string entityNameBase) =>
+        BuildNoIdentityMessage(decl.Name, decl.TypeParams, decl.Fields.Select(f => f.Name), entityNameBase);
 
-        var nearMisses = decl.Fields
-            .Select(f => f.Name)
-            .Where(name => IsIdentityNearMiss(name, entityNameBase))
+    private static string BuildNoIdentityMessage(
+        string name, IReadOnlyList<string> typeParams, IEnumerable<string> fieldNames, string entityNameBase)
+    {
+        var displayName = name + FormatTypeParams(typeParams);
+
+        var nearMisses = fieldNames
+            .Where(n => IsIdentityNearMiss(n, entityNameBase))
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
