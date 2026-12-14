@@ -75,7 +75,7 @@ internal sealed class ManifestEmitSession
         Expressions.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         Common.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         Common.SetTypeAnalysis(analysis, namespaces, qualifyCurrentModuleTypes: true);
-        Expressions.SetCalleeScope(ModuleVisibility.VisibleDeclarations(module, scope, lookup), module, scope, lookup);
+        Expressions.SetCalleeScope(hir, scope, lookup);
 
         var emissionImports = importedModules
             .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))

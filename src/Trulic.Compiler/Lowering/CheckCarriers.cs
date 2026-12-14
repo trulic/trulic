@@ -8,6 +8,19 @@ namespace Trulic.Compiler.Lowering;
 internal static class CheckCarriers
 {
     internal static IReadOnlyList<RejectionKind> EntryRejections(
+        Hir.BoundFunctionDecl function, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks = true)
+    {
+        if (function.Body is null || channels.IsEmpty)
+            return [];
+        var types = function.Parameters.Select(parameter => parameter.Type.Type).OfType<BoundType>().ToList();
+        return channels.Kinds.Where(kind => types.Any(type => Carries(type, analysis, typeParametersCarry: false,
+            new HashSet<string>(StringComparer.Ordinal), (owner, module) =>
+                (includeRecordChecks || owner.Alias is not null)
+                && RejectionChannels.AcceptedAt(channels, owner, module, analysis).Any(candidate => candidate.SameAs(kind)))))
+            .ToList();
+    }
+
+    internal static IReadOnlyList<RejectionKind> EntryRejections(
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks = true)
     {
         if (function.Body is null || channels.IsEmpty)

@@ -42,6 +42,17 @@ internal sealed partial class CoreEvaluator
         Analysis.ModuleAnalysisSet? typed = null) =>
         new(CoreProgram.Build(modules, modulePaths, config, typed), budget ?? new CoreEvaluationBudget(), targetHashes);
 
+    /// <summary>Lowers pre-bound <paramref name="modules"/> (plus any synthesized <paramref name="extraFunctions"/>)
+    /// into an evaluator without re-binding or mutating <see cref="ModuleDecl.Declarations"/>.</summary>
+    public static CoreEvaluator Build(
+        IReadOnlyList<Hir.BoundModule> modules,
+        IReadOnlyList<(string ModuleName, Hir.BoundFunctionDecl Function)>? extraFunctions = null,
+        IReadOnlyList<string>? modulePaths = null,
+        TrulicProjectConfig? config = null,
+        CoreEvaluationBudget? budget = null,
+        IReadOnlyDictionary<string, ulong>? targetHashes = null) =>
+        new(CoreProgram.Build(modules, extraFunctions, modulePaths, config), budget ?? new CoreEvaluationBudget(), targetHashes);
+
     /// <summary>The lowered program the evaluator runs.</summary>
     public CoreProgram Program { get; }
 

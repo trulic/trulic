@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Smt;
@@ -29,8 +31,18 @@ internal static class OutcomeReachability
     {
         ArgumentNullException.ThrowIfNull(claim);
         ArgumentNullException.ThrowIfNull(fn);
+        ArgumentNullException.ThrowIfNull(hir);
+        return ReachedByClaim(hir.BindForall(claim), hir.BindFunction(fn), hir);
+    }
+
+    internal static IReadOnlyList<OutcomeKey>? ReachedByClaim(
+        BoundForall claim, BoundFunctionDecl fn, BoundModule hir)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        ArgumentNullException.ThrowIfNull(fn);
+        ArgumentNullException.ThrowIfNull(hir);
         if (fn.Body is null) return null;
-        using var encoder = new SmtEncoder(fn, hir.Syntax, hir);
+        using var encoder = new SmtEncoder(fn, hir);
         if (encoder.EncodeOutcomes(claim) is not { } encoding) return null;
         if (!BodyReached(encoder, encoding)) return null;
         var (reached, _, _) = Enumerate(encoder, encoding, Keys(encoding));
@@ -53,12 +65,13 @@ internal static class OutcomeReachability
         BoundModule hir,
         ExternTaintAnalyzer? externTaint,
         IReadOnlySet<OutcomeKey> reachable,
-        Func<OutcomeKey, bool>? skipCandidate = null)
+        Func<OutcomeKey, bool>? skipCandidate = null,
+        IReadOnlyList<BoundFunctionDecl>? extraFunctions = null)
     {
         ArgumentNullException.ThrowIfNull(fn);
         if (fn.Body is null || BoundDecisionSites.Of(fn).Ordered.Count == 0) return [];
-        if (ProofRefusalPredicate.Check(null, [], fn, hir, externTaint) is not null) return [];
-        using var encoder = new SmtEncoder(fn, hir);
+        if (Refused(fn, hir, externTaint, extraFunctions)) return [];
+        using var encoder = new SmtEncoder(fn, hir, extraFunctions);
         if (encoder.EncodeOutcomes(null, boundaryParser: true) is not { } encoding) return [];
         var candidates = Keys(encoding)
             .Where(k => !reachable.Contains(k) && (skipCandidate is null || !skipCandidate(k)))
@@ -299,5 +312,65 @@ internal static class OutcomeReachability
             Rejections = [.. facts.Where(f => f.IsRejection && f.Line > 0).Select(f => (f.Callee, f.Line)).Distinct()
                 .OrderBy(r => r.Callee ?? "", StringComparer.Ordinal).ThenBy(r => r.Line)],
         };
+    }
+
+    private static bool Refused(
+        BoundFunctionDecl fn,
+        BoundModule hir,
+        ExternTaintAnalyzer? externTaint,
+        IReadOnlyList<BoundFunctionDecl>? extraFunctions)
+    {
+        if (extraFunctions is null or { Count: 0 })
+            return ProofRefusalPredicate.Check(null, [], fn, hir, externTaint) is not null;
+        var extraNames = new HashSet<string>(extraFunctions.Select(extra => extra.Name), StringComparer.Ordinal);
+        foreach (var extra in extraFunctions)
+            if (ProofRefusalPredicate.Check(null, [], StripExtraCalls(extra, extraNames), hir, externTaint) is not null)
+                return true;
+        return ProofRefusalPredicate.Check(null, [], StripExtraCalls(fn, extraNames), hir, externTaint) is not null;
+    }
+
+    private static BoundFunctionDecl StripExtraCalls(BoundFunctionDecl fn, HashSet<string> extraNames)
+    {
+        if (fn.Body is null) return fn;
+        var stripped = (BoundBlock)StripExpr(fn.Body, extraNames);
+        return ReferenceEquals(stripped, fn.Body) ? fn : fn with { Body = stripped };
+    }
+
+    private static BoundExpr StripExpr(BoundExpr node, HashSet<string> extraNames)
+    {
+        switch (node)
+        {
+            case BoundCall call when HirBinder.Unwrap(call.Callee).WrittenName is { } calleeName
+                && extraNames.Contains(calleeName):
+            {
+                var stmts = call.Arguments
+                    .Select(arg => (BoundStmt)new BoundExpressionStatement(Synthesis.NoSyntax, StripExpr(arg, extraNames))
+                    { Synthesized = true, SynthesizedAt = arg.Location })
+                    .ToImmutableArray();
+                return new BoundBlock(
+                    Synthesis.NoSyntax,
+                    call.Type,
+                    stmts,
+                    new BoundLiteral(Synthesis.NoSyntax, call.Type, LiteralKind.Boolean, "true")
+                    { Synthesized = true, SynthesizedAt = call.Location })
+                { Synthesized = true, SynthesizedAt = call.Location, SynthesizedForm = BoundBlockForm.Block };
+            }
+            case BoundBlock block:
+            {
+                var res = block.Result is null ? null : StripExpr(block.Result, extraNames);
+                return ReferenceEquals(res, block.Result) ? block : block with { Result = res };
+            }
+            case BoundConditional cond:
+            {
+                var c = StripExpr(cond.Condition, extraNames);
+                var t = StripExpr(cond.Then, extraNames);
+                var e = StripExpr(cond.Else, extraNames);
+                return ReferenceEquals(c, cond.Condition) && ReferenceEquals(t, cond.Then) && ReferenceEquals(e, cond.Else)
+                    ? cond
+                    : cond with { Condition = c, Then = t, Else = e };
+            }
+            default:
+                return node;
+        }
     }
 }

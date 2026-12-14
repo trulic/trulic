@@ -67,6 +67,20 @@ public sealed partial class ConjectureSampler
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(hir);
 
+        return Sample(hir.BindForall(conjecture), hir.BindFunction(enclosingFunction), hir, seed, caseCount);
+    }
+
+    internal static Result Sample(
+        BoundForall conjecture,
+        BoundFunctionDecl enclosingFunction,
+        BoundModule hir,
+        ulong seed,
+        int caseCount = DefaultCaseCount)
+    {
+        ArgumentNullException.ThrowIfNull(conjecture);
+        ArgumentNullException.ThrowIfNull(enclosingFunction);
+        ArgumentNullException.ThrowIfNull(hir);
+
         return RunGuarded(seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount));
     }
 
@@ -139,8 +153,8 @@ public sealed partial class ConjectureSampler
             ? VerificationFailureReason.OperationalResourceFailure : null;
 
     private static Result SampleCore(
-        ForallBlock conjecture,
-        FunctionDecl enclosingFunction,
+        BoundForall conjecture,
+        BoundFunctionDecl enclosingFunction,
         BoundModule hir,
         ulong seed,
         int caseCount)
@@ -258,7 +272,7 @@ public sealed partial class ConjectureSampler
         if (casesRun == 0)
         {
             var hasFilter = conjecture.Where is not null
-                || enclosingFunction.Checks.Count > 0
+                || enclosingFunction.Checks.Length > 0
                 || bindings.Exists(b => b.AliasChecks.Count > 0 || b.Record is { HasChecks: true });
             var cause = hasFilter
                 ? $"where clause / check constraints rejected all {caseCount} attempted samples"
@@ -275,7 +289,7 @@ public sealed partial class ConjectureSampler
     }
 
     private static (List<DrawnBinding> Bindings, Result? Refusal) ResolveBindings(
-        ForallBlock conjecture, BoundModule hir, ulong seed)
+        BoundForall conjecture, BoundModule hir, ulong seed)
     {
         var analysis = hir.Analysis;
         var bindings = new List<DrawnBinding>();

@@ -1,6 +1,4 @@
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -11,64 +9,62 @@ public static partial class DocSystemBuilder
 {
     private static DocRule? Rule(ModuleScope scope, BoundFunctionDecl function, string target)
     {
-        // The rule disclosure walk still reads the written body (#1651): it hides what the body reads by name.
-        if (function.Written.Body is not { } body)
+        if (function.Body is not { } body)
             return null;
         var disclosure = new RuleDisclosure(scope, function);
         var returned = body switch
         {
-            { Statements.Count: 0, TrailingExpr: { } trailing } => trailing,
-            { Statements: [ReturnStatement only], TrailingExpr: null } => only.Value,
+            { Statements.Length: 0, Result: { } trailing } => trailing,
+            { Statements: [BoundReturn only], Result: null } => only.Value,
             _ => null,
         };
-        switch (returned)
+        switch (returned is null ? null : HirBinder.Unwrap(returned))
         {
-            case TableExpr table:
+            case BoundTable table:
             {
-                var hidden = table.InputVars.Select(column => disclosure.Reads(column, [])).ToArray();
+                var hidden = table.Inputs.Select(column => disclosure.Reads(column, [])).ToArray();
                 return new DocRule.Table(
-                    [.. table.InputVars.Select(column => (DocValue)new DocValue.Shown(Expression(column, null), null))],
+                    [.. table.Inputs.Select(column => (DocValue)new DocValue.Shown(scope.FormatExpression(column, null), null))],
                     [.. table.Rows.Select((row, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
                         var cells = row.Patterns.Select((pattern, column) =>
                             disclosure.Pattern(pattern, hidden[column], bound)).ToList();
-                        return new DocRuleRow(cells, disclosure.Result(row.Result, bound, Expression),
+                        return new DocRuleRow(cells, disclosure.Result(row.Result, bound, scope.FormatExpression),
                             Outcome(target, table.Location, BranchSiteKind.Table, ordinal));
                     })]);
             }
-            case MatchExpr match:
+            case BoundMatch match:
             {
                 var hidden = disclosure.Reads(match.Subject, []);
                 return new DocRule.Cases(
-                    hidden && !IsNamePath(match.Subject) ? new DocValue.Redacted() : disclosure.Shown(match.Subject, Expression),
+                    hidden && !IsNamePath(match.Subject) ? new DocValue.Redacted() : disclosure.Shown(match.Subject, scope.FormatExpression),
                     [.. match.Arms.Select((arm, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
                         var pattern = disclosure.Pattern(arm.Pattern, hidden, bound);
                         return new DocRuleCase(
                             pattern,
-                            arm.Guard is null ? null : disclosure.Value(arm.Guard, bound, Expression),
-                            disclosure.Result(arm.Body, bound, (node, redacted) => Formatter.FormatArmBody(AstFragmentText.ArmBody(node, redacted))),
+                            arm.Guard is null ? null : disclosure.Value(arm.Guard, bound, scope.FormatExpression),
+                            disclosure.Result(arm.Body, bound, scope.FormatArmBody),
                             Outcome(target, match.Location, BranchSiteKind.Match, ordinal));
                     })]);
             }
             case null:
-                return new DocRule.Source(disclosure.Result(body, [], (node, redacted) => Formatter.FormatBlock(AstFragmentText.Block((Block)node, redacted))));
+                return new DocRule.Source(disclosure.Result(body, [], scope.FormatBlock));
             default:
-                return new DocRule.Formula(disclosure.Result(returned, [], Expression));
+                return new DocRule.Formula(disclosure.Result(returned!, [], scope.FormatExpression));
         }
     }
-
-    private static string Expression(AstNode node, ISet<AstNode>? redacted) => Formatter.FormatExpression(AstFragmentText.Expression(node, redacted));
 
     private static DocOutcomeId Outcome(string target, SourceLocation site, BranchSiteKind kind, int ordinal) =>
         new(target, site.Line, site.Column, kind, ordinal);
 
-    private static bool IsNamePath(AstNode node) => node switch
+    private static bool IsNamePath(BoundExpr node) => HirBinder.Unwrap(node) switch
     {
-        IdentifierExpr or QualifiedIdentifierExpr => true,
-        MemberAccessExpr member => IsNamePath(member.Object),
+        BoundReference { SelfObject: null } or BoundPath => true,
+        BoundReference { SelfObject: { } self } => IsNamePath(self),
+        BoundMemberAccess member => IsNamePath(member.Object),
         _ => false,
     };
 
@@ -79,41 +75,44 @@ public static partial class DocSystemBuilder
 
     private sealed class RuleDisclosure(ModuleScope scope, BoundFunctionDecl function)
     {
+        private readonly ModuleScope _scope = scope;
         private readonly Context _context = scope.Context;
         private readonly BoundModule _hir = scope.Hir;
         private readonly HashSet<string> _parameters = DocRowDisclosure.RedactingParameters(function, scope.Context.RedactingTagNames);
         private readonly bool _result = DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames);
 
-        private List<int>? ProtectedArguments(CallExpr call) =>
-            DocRowDisclosure.ProtectedArguments(call, scope.Analysis, _context.RedactingTagNames);
+        private List<int>? ProtectedArguments(BoundCall call) =>
+            DocRowDisclosure.ProtectedArguments(call, _hir, _context.RedactingTagNames);
 
-        public bool Reads(AstNode node, HashSet<string> bound) =>
+        public bool Reads(BoundNode node, HashSet<string> bound) =>
             ReadsUnder(node, bound.Count == 0 ? _parameters : new HashSet<string>(_parameters.Concat(bound), StringComparer.Ordinal));
 
-        private bool ReadsUnder(AstNode node, HashSet<string> hidden)
+        private bool ReadsUnder(BoundNode node, HashSet<string> hidden)
         {
             if (DocRowDisclosure.ReadsHiddenAt(node, hidden, _context.RedactingFunctions, _context.TaggedFields))
                 return true;
             switch (node)
             {
-                case MatchExpr match:
+                case BoundMatch match:
                 {
                     if (ReadsUnder(match.Subject, hidden))
                         return true;
                     return match.Arms.Any(arm =>
                     {
                         var inner = With(hidden, Binders(arm.Pattern));
-                        return ReadsUnder(arm.Pattern, hidden) || arm.Guard is { } guard && ReadsUnder(guard, inner) || ReadsUnder(arm.Body, inner);
+                        return ReadsUnder(arm.Pattern, hidden)
+                            || (arm.Guard is { } guard && ReadsUnder(guard, inner))
+                            || ReadsUnder(arm.Body, inner);
                     });
                 }
-                case TableExpr table:
+                case BoundTable table:
                 {
-                    if (table.InputVars.Any(column => ReadsUnder(column, hidden)))
+                    if (table.Inputs.Any(column => ReadsUnder(column, hidden)))
                         return true;
                     return table.Rows.Any(row =>
                     {
                         var inner = new HashSet<string>(hidden, StringComparer.Ordinal);
-                        for (var column = 0; column < row.Patterns.Count && column < table.InputVars.Count; column++)
+                        for (var column = 0; column < row.Patterns.Length && column < table.Inputs.Length; column++)
                         {
                             if (ReadsUnder(row.Patterns[column], hidden))
                                 return true;
@@ -123,7 +122,7 @@ public static partial class DocSystemBuilder
                     });
                 }
                 default:
-                    return AstWalk.Children(node).Any(child => ReadsUnder(child, hidden));
+                    return HirWalk.Children(node).Any(child => ReadsUnder(child, hidden));
             }
         }
 
@@ -138,14 +137,14 @@ public static partial class DocSystemBuilder
 
         /// <summary>The names a pattern binds below a field whose tags redact it, or below a case whose spelling the
         /// page redacts.</summary>
-        public HashSet<string> Binders(AstNode pattern)
+        public HashSet<string> Binders(BoundPattern pattern)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             void Walk(BoundPattern node)
             {
-                var destructures = node.Syntax is CallExpr or ConstructExpr or SomeExpr;
+                var destructures = node is BoundVariantPattern { Head: not null } or BoundRecordPattern or BoundSomePattern;
                 var spelled = destructures && node.Positions.Any(position => position.Field is null)
-                    && _context.TaggedFields.Redacts(node.Syntax);
+                    && _context.TaggedFields.Redacts(node);
                 foreach (var position in node.Positions)
                 {
                     var tagged = position.Field is { } field
@@ -157,36 +156,35 @@ public static partial class DocSystemBuilder
                         Walk(position.Pattern);
                 }
             }
-            if (_hir.Pattern(pattern) is { } bound)
-                Walk(bound);
+            Walk(pattern);
             return names;
         }
 
-        public DocValue Pattern(AstNode pattern, bool hidden, HashSet<string> bound)
+        public DocValue Pattern(BoundPattern pattern, bool hidden, HashSet<string> bound)
         {
-            if (pattern is IdentifierExpr { Name: "_" })
-                return Shown(pattern, Pattern);
+            if (pattern is BoundWildcardPattern)
+                return Shown(pattern, _scope.FormatPattern);
             if (hidden)
             {
-                bound.UnionWith(_hir.Pattern(pattern)?.Binders.Select(binder => binder.Name) ?? []);
+                bound.UnionWith(pattern.Binders.Select(binder => binder.Name));
                 return new DocValue.Redacted();
             }
             bound.UnionWith(Binders(pattern));
-            return Shown(pattern, Pattern);
+            return Shown(pattern, _scope.FormatPattern);
         }
 
-        private static string Pattern(AstNode pattern, ISet<AstNode>? redacted) => Formatter.FormatPattern(AstFragmentText.Pattern(pattern, redacted));
-
-        public DocValue Result(AstNode node, HashSet<string> bound, Func<AstNode, ISet<AstNode>?, string> format) =>
+        public DocValue Result(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<AstNode>?, string> format) =>
             _result ? new DocValue.Redacted() : Value(node, bound, format);
 
-        public DocValue Value(AstNode node, HashSet<string> bound, Func<AstNode, ISet<AstNode>?, string> format) =>
+        public DocValue Value(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<AstNode>?, string> format) =>
             Reads(node, bound) ? new DocValue.Redacted() : Shown(node, format);
 
-        public DocValue Shown(AstNode node, Func<AstNode, ISet<AstNode>?, string> format)
+        public DocValue Shown(BoundNode node, Func<BoundNode, ISet<AstNode>?, string> format)
         {
             var redacted = _context.TaggedFields.CollectRedacted(node, ProtectedArguments);
-            return redacted is not null && redacted.Contains(node) ? new DocValue.Redacted() : new DocValue.Shown(format(node, redacted), null);
+            return redacted is not null && redacted.Contains(node.Syntax)
+                ? new DocValue.Redacted()
+                : new DocValue.Shown(format(node, redacted), null);
         }
     }
 }

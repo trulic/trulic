@@ -35,6 +35,14 @@ internal sealed class CodeGenSession
         return session;
     }
 
+    /// <summary>A session for an emitter called on its own over a pre-bound <paramref name="module"/>.</summary>
+    internal static CodeGenSession ForModule(Hir.BoundModule module)
+    {
+        var session = new CodeGenSession();
+        session.UseCore(CoreIr.CoreLowerer.Lower(module));
+        return session;
+    }
+
     /// <summary>The session an emitter called on its own writes <paramref name="declarations"/> with:
     /// <paramref name="session"/> when given, else a new one, lowered with <paramref name="declarations"/> in a module
     /// of their own when it has no core IR yet.</summary>

@@ -96,13 +96,17 @@ internal sealed class CoreProgram
     private readonly Func<ModuleDecl, CoreProgramModule>? _lower;
     private List<CoreProgramModule>? _modulesInOrder;
 
-    private CoreProgram(IReadOnlyList<CoreProgramModule> modules, IReadOnlyList<ModuleDecl> syntax, HashSet<string> eventUnions)
+    private CoreProgram(
+        IReadOnlyList<CoreProgramModule> modules,
+        IReadOnlyList<ModuleDecl> syntax,
+        HashSet<string> eventUnions,
+        IReadOnlyDictionary<string, List<Hir.BoundFunctionDecl>>? extrasByModule = null)
     {
         _modulesInOrder = [.. modules];
         Syntax = syntax;
         EventUnions = eventUnions;
         foreach (var module in modules)
-            Add(module);
+            Add(module, extrasByModule is not null && extrasByModule.TryGetValue(module.Name, out var extras) ? extras : null);
     }
 
     private CoreProgram(IReadOnlyList<ModuleDecl> syntax, Func<ModuleDecl, CoreProgramModule> lower)
@@ -116,10 +120,13 @@ internal sealed class CoreProgram
                 _unlowered[module.Name] = module;
     }
 
-    private void Add(CoreProgramModule module)
+    private void Add(CoreProgramModule module, IReadOnlyList<Hir.BoundFunctionDecl>? extraFunctions = null)
     {
         _modules[module.Name] = module;
-        var functionsByName = module.Core.Source.DeclarationsOf<Hir.BoundFunctionDecl>()
+        var declaredFunctions = module.Core.Source.DeclarationsOf<Hir.BoundFunctionDecl>();
+        if (extraFunctions is not null)
+            declaredFunctions = declaredFunctions.Concat(extraFunctions);
+        var functionsByName = declaredFunctions
             .GroupBy(function => function.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         foreach (var declaration in module.Core.Declarations)
@@ -179,6 +186,49 @@ internal sealed class CoreProgram
         return new CoreProgram(lowered, modules, IntentInferrer.InferEventUnionNames(modules));
     }
 
+    /// <summary>Lowers <paramref name="modules"/> into a program without re-binding them. Any
+    /// <paramref name="extraFunctions"/> (such as synthesized transition-claim functions) are lowered and registered
+    /// under their named module without mutating <see cref="ModuleDecl.Declarations"/> or
+    /// <see cref="Hir.BoundModule.Declarations"/>.</summary>
+    public static CoreProgram Build(
+        IReadOnlyList<Hir.BoundModule> modules,
+        IReadOnlyList<(string ModuleName, Hir.BoundFunctionDecl Function)>? extraFunctions = null,
+        IReadOnlyList<string>? modulePaths = null,
+        TrulicProjectConfig? config = null)
+    {
+        if (modulePaths is not null && modules.Count != modulePaths.Count)
+            throw new ArgumentException("Each module needs one path.", nameof(modulePaths));
+        Dictionary<string, List<Hir.BoundFunctionDecl>>? extrasByModule = null;
+        if (extraFunctions is { Count: > 0 })
+        {
+            var known = new HashSet<string>(modules.Select(module => module.Name), StringComparer.Ordinal);
+            extrasByModule = new Dictionary<string, List<Hir.BoundFunctionDecl>>(StringComparer.Ordinal);
+            foreach (var (moduleName, function) in extraFunctions)
+            {
+                if (!known.Contains(moduleName))
+                    throw new ArgumentException($"Unknown module '{moduleName}'.", nameof(extraFunctions));
+                if (!extrasByModule.TryGetValue(moduleName, out var list))
+                    extrasByModule[moduleName] = list = [];
+                list.Add(function);
+            }
+        }
+        var written = modules.Select(module => module.Syntax).ToList();
+        var lookup = ModuleVisibility.BuildModuleLookup(written);
+        var lowered = new List<CoreProgramModule>(modules.Count);
+        for (var i = 0; i < modules.Count; i++)
+        {
+            var bound = modules[i];
+            var extras = extrasByModule is not null && extrasByModule.TryGetValue(bound.Name, out var list) ? list : null;
+            var core = CoreLowerer.Lower(bound, extras);
+            var path = modulePaths is not null ? modulePaths[i] : bound.Name + ".trulic";
+            lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(bound, config), path)
+            {
+                Emits = IntentInferrer.InferEmits(bound.Syntax, written, lookup),
+            });
+        }
+        return new CoreProgram(lowered, written, IntentInferrer.InferEventUnionNames(written), extrasByModule);
+    }
+
     /// <summary>A program of the declared types of <paramref name="modules"/>: no function has core IR, so a run that
     /// calls one refuses. Each module is lowered from the typed IR <paramref name="bind"/> gives when a run first reads
     /// it. The program is for one thread at a time.</summary>
@@ -231,10 +281,10 @@ internal sealed class CoreProgram
             Emits = module.Emits.ContainsKey(core.Name),
             FrameSize = FrameSizeOf(core.Locals),
         };
-        function.Rejects = declared.EffectiveRejects is not null;
+        function.Rejects = declared.Synthesized ? declared.Rejects.Length > 0 : declared.EffectiveRejects is not null;
         if (function.Rejects)
         {
-            var channels = declared.ChannelsIn(RejectionScope.For(module.Syntax, Syntax.Where(m => !ReferenceEquals(m, module.Syntax)).ToList()).Domains);
+            var channels = CoreLowerer.ChannelsOf(declared, RejectionScope.For(module.Syntax, Syntax.Where(m => !ReferenceEquals(m, module.Syntax)).ToList()).Domains);
             if (channels is { HasProblem: false, Groups.Count: > 0 })
             {
                 function.Channels = channels;

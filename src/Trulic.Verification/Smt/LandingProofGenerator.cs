@@ -169,7 +169,7 @@ internal static partial class LandingProofGenerator
                     continue;
                 var holding = RestatedGuards.HoldingNodes(site.Site.Guards);
                 var open = type.Checks
-                    .Where(check => !Restates(type, value, check, holding, SameName(hir, declaring)))
+                    .Where(check => !Restates(type, value, check, holding, SameName(hir, declaring), hir))
                     .ToList();
                 if (open.Count == 0)
                 {
@@ -199,7 +199,7 @@ internal static partial class LandingProofGenerator
                     continue;
                 var holding = RestatedGuards.HoldingNodes(site.Site.Guards);
                 var open = rebuilt.Record.Checks
-                    .Where(check => !Restates(rebuilt.Record, rebuilt.Value, check, holding, SameName(hir, rebuilt.Declaring)))
+                    .Where(check => !Restates(rebuilt.Record, rebuilt.Value, check, holding, SameName(hir, rebuilt.Declaring), hir))
                     .ToList();
                 owed.Add((new Owed(site.Known, rebuilt.Value, rebuilt.Record, rebuilt.Declaring, open, site.InLambda, function,
                     owed.Count, Restated: open.Count == 0, Rebuilt: true), site));
@@ -210,9 +210,9 @@ internal static partial class LandingProofGenerator
 
     internal static bool Restates(
         CheckedType type, AstNode value, CheckClause check, IReadOnlyDictionary<string, List<AstNode>> holding,
-        Func<AstNode, AstNode, bool> sameName)
+        Func<AstNode, AstNode, bool> sameName, BoundModule? hir = null)
     {
-        var bindings = CheckBindings(type, value);
+        var bindings = CheckBindings(type, value, hir);
         return RestatedGuards.Restates(check.Condition, bindings, holding, UnboundFields(type, bindings), sameName);
     }
 
@@ -235,15 +235,17 @@ internal static partial class LandingProofGenerator
             };
         };
 
-    internal static IReadOnlySet<string> UnboundFields(CheckedType type, IReadOnlyDictionary<string, AstNode> bindings) =>
+    internal static IReadOnlySet<string> UnboundFields(CheckedType type, IReadOnlyDictionary<string, BoundExpr> bindings) =>
         type.Fields.Select(f => f.Name).Where(name => !bindings.ContainsKey(name)).ToHashSet(StringComparer.Ordinal);
 
-    internal static Dictionary<string, AstNode> CheckBindings(CheckedType type, AstNode value)
+    internal static Dictionary<string, BoundExpr> CheckBindings(CheckedType type, AstNode value, BoundModule? hir = null)
     {
-        var bindings = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        BoundExpr Bind(AstNode node) => hir is not null ? hir.Bind(node) : new UnboundHir(null).Expression(node);
+
+        var bindings = new Dictionary<string, BoundExpr>(StringComparer.Ordinal);
         if (!type.IsRecord)
         {
-            bindings["value"] = value;
+            bindings["value"] = Bind(value);
             return bindings;
         }
         var (assignments, copied) = value switch
@@ -259,13 +261,25 @@ internal static partial class LandingProofGenerator
             if (rebuilt.Contains(field.Name))
                 continue;
             if (assignments.FirstOrDefault(a => a.Path.Count == 1 && string.Equals(a.Path[0], field.Name, StringComparison.Ordinal)) is { } set)
-                bindings[field.Name] = set.Value;
+                bindings[field.Name] = Bind(set.Value);
             else if (copied is not null)
                 bindings[field.Name] = copied switch
                 {
-                    IdentifierExpr name => new QualifiedIdentifierExpr([name.Name, field.Name], copied.Location),
-                    QualifiedIdentifierExpr dotted => new QualifiedIdentifierExpr([.. dotted.Parts, field.Name], copied.Location),
-                    _ => new MemberAccessExpr(copied, field.Name, copied.Location),
+                    IdentifierExpr name => new BoundPath(Synthesis.NoSyntax, null, [name.Name, field.Name], null, null)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = copied.Location,
+                    },
+                    QualifiedIdentifierExpr dotted => new BoundPath(Synthesis.NoSyntax, null, [.. dotted.Parts, field.Name], null, null)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = copied.Location,
+                    },
+                    _ => new BoundMemberAccess(Synthesis.NoSyntax, null, Bind(copied), field.Name, null)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = copied.Location,
+                    },
                 };
         }
         return bindings;
@@ -648,7 +662,7 @@ internal static partial class LandingProofGenerator
             var keptReads = _proveOnly
                 ? null
                 : landing.Type.IsRecord
-                    ? CheckBindings(landing.Type, value).ToDictionary(
+                    ? CheckBindings(landing.Type, value, _hir).ToDictionary(
                         binding => binding.Key, binding => FieldReadTerms([binding.Value], reading.Env), StringComparer.Ordinal)
                     : new Dictionary<string, List<(string Spelled, Expr Term)>>(StringComparer.Ordinal);
             Expr[] evaluationArray;
@@ -1067,6 +1081,51 @@ internal static partial class LandingProofGenerator
                     ? $"`{string.Join(".", path)}` ({ex.Message})"
                     : Unreadable(node.Syntax, ex);
                 return false;
+            }
+        }
+
+        private List<(string Spelled, Expr Term)> FieldReadTerms(
+            IEnumerable<BoundExpr> nodes, Dictionary<string, Expr> env)
+        {
+            var found = new List<(string Spelled, Expr Term)>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var node in nodes)
+                Collect(node);
+            return found;
+
+            void Collect(BoundNode node)
+            {
+                if (node is BoundExpr expr)
+                    node = HirBinder.Unwrap(expr);
+                (string Head, string Field)? at = null;
+                if (node is BoundExpr boundExpr)
+                {
+                    if (boundExpr.WrittenPath is { Count: 2 } dotted)
+                        at = (dotted[0], dotted[1]);
+                    else if (boundExpr.WrittenMemberAccess is (var receiver, var field)
+                        && HirBinder.Unwrap(receiver).WrittenName is { } head)
+                        at = (head, field);
+                }
+                if (at is { } read && read.Head != "self" && env.TryGetValue(read.Head, out var headTerm))
+                {
+                    if (seen.Add($"{read.Head}.{read.Field}"))
+                    {
+                        var depth = _encoder.PathDepth;
+                        try
+                        {
+                            found.Add(($"{read.Head}.{read.Field}", _encoder.Project(headTerm, read.Field)));
+                        }
+                        catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
+                        {
+                            _encoder.TrimPath(depth);
+                        }
+                    }
+                    return;
+                }
+                if (node.WrittenPath is not null)
+                    return;
+                foreach (var child in HirWalk.Children(node))
+                    Collect(child);
             }
         }
 

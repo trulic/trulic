@@ -44,10 +44,14 @@ public static class ProofDischargeEngine
     internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false, VerificationFailureReason? Reason = null);
 
     internal static DomainInput FindDomainInput(
-        ForallBlock proof, FunctionDecl enclosingFunction, BoundModule hir)
+        ForallBlock proof, FunctionDecl enclosingFunction, BoundModule hir) =>
+        FindDomainInput(hir.BindForall(proof), hir.BindFunction(enclosingFunction), hir);
+
+    internal static DomainInput FindDomainInput(
+        BoundForall proof, BoundFunctionDecl enclosingFunction, BoundModule hir)
     {
         // The input is run, so a record input is read field by field.
-        using var encoder = new SmtEncoder(enclosingFunction, hir.Syntax, hir) { ResolveRecordWitnesses = true };
+        using var encoder = new SmtEncoder(enclosingFunction, hir) { ResolveRecordWitnesses = true };
         var found = encoder.FindDomainInput(proof);
         return found.Status switch
         {
@@ -80,12 +84,27 @@ public static class ProofDischargeEngine
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(hir);
+        return Discharge(
+            hir.BindForall(proof), hir.BindFunction(enclosingFunction), hir,
+            externTaint, collectProofEvidence, captureVerifiedQuery,
+            resolveRecordWitnesses, compareCalleeRejections);
+    }
+
+    internal static Result Discharge(
+        BoundForall proof, BoundFunctionDecl enclosingFunction, BoundModule hir,
+        ExternTaintAnalyzer? externTaint = null,
+        bool collectProofEvidence = false,
+        Action<string>? captureVerifiedQuery = null,
+        bool resolveRecordWitnesses = false,
+        bool compareCalleeRejections = false)
+    {
+        ArgumentNullException.ThrowIfNull(proof);
+        ArgumentNullException.ThrowIfNull(enclosingFunction);
+        ArgumentNullException.ThrowIfNull(hir);
         var analysis = hir.Analysis;
 
-        var boundFn = hir.BindFunction(enclosingFunction);
-        var boundProof = hir.BindForall(proof);
         var refusal = ProofRefusalPredicate.Check(
-            boundProof.Where, boundProof.Rows, boundFn, hir, externTaint);
+            proof.Where, proof.Rows, enclosingFunction, hir, externTaint);
         if (refusal is not null)
         {
             var outcome = VerificationDischargePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
@@ -95,11 +114,14 @@ public static class ProofDischargeEngine
                 Reason: refusal.RefusalKind.ReasonFor());
         }
 
-        var fractional = ConjectureSampler.UsesFractional(enclosingFunction.ReturnType, analysis)
+        var returnType = enclosingFunction.ReturnType.Synthesized && enclosingFunction.ReturnType.Type is { } boundReturn
+            ? ScopeType.Of(boundReturn)
+            : ScopeType.Of(enclosingFunction.ReturnType.Written);
+        var fractional = ConjectureSampler.UsesFractional(returnType, analysis)
             || proof.Bindings.Any(binding => hir.RangeOf(binding) is { } type
                 && ConjectureSampler.UsesFractional(type, analysis));
 
-        using var encoder = new SmtEncoder(boundFn, hir)
+        using var encoder = new SmtEncoder(enclosingFunction, hir)
         {
             ResolveRecordWitnesses = resolveRecordWitnesses || fractional,
             CompareCalleeRejections = compareCalleeRejections,

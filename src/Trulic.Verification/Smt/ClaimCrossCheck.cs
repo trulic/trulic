@@ -8,7 +8,7 @@ namespace Trulic.Verification.Smt;
 internal static class ClaimCrossCheck
 {
     internal static (CrossCheck Check, VerificationFailureReason? Reason) ReplayCounterexample(
-        ForallBlock block, FunctionDecl fn, BoundModule hir, WitnessModel? witness)
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness)
     {
         if (Run(block, fn, hir, witness) is not { } run)
             return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), null);
@@ -36,7 +36,7 @@ internal static class ClaimCrossCheck
     };
 
     internal static (CrossCheck Check, VerificationFailureReason? Reason) CheckDomain(
-        ForallBlock block, FunctionDecl fn, BoundModule hir,
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir,
         ProofDischargeEngine.DomainInput domain, string sampleDetail)
     {
         if (domain.Answer == ProofDischargeEngine.DomainAnswer.Empty)
@@ -68,7 +68,7 @@ internal static class ClaimCrossCheck
     };
 
     private static (ConjectureSampler.ReplayResult Replay, bool Complete)? Run(
-        ForallBlock block, FunctionDecl fn, BoundModule hir, WitnessModel? witness)
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness)
     {
         var slots = block.Bindings.Select(binding => (binding.Name, hir.RangeOf(binding)!));
         var (values, complete) = EquivalenceWitness.Values(slots, hir.Analysis, witness);
@@ -80,7 +80,7 @@ internal static class ClaimCrossCheck
         CrossCheckKind.NotRun, $"a landing threw when run, and the landing gate, not the claim, answers for it: {detail}");
 
     internal static (CrossCheck Check, ConjectureSampler.Result Sample) SampleProof(
-        ForallBlock block, FunctionDecl fn, BoundModule hir, ulong seed)
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed)
     {
         var sample = ConjectureSampler.Sample(block, fn, hir, seed);
         var check = sample.Outcome switch

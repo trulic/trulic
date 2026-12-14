@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -18,6 +19,11 @@ public static class CallerRows
     {
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(modules);
+        return SummaryCore(fn, row => Label(modules, row));
+    }
+
+    private static string SummaryCore(FunctionCoverage fn, Func<VerificationResult, string> label)
+    {
         var mix = fn.Mix;
         var parts = new List<string> { Count(mix.Outcomes, "outcome", "outcomes") };
         if (mix.ByExample > 0)
@@ -27,7 +33,7 @@ public static class CallerRows
             {
                 var labels = fn.Outcomes
                     .SelectMany(o => o.ThroughCallers)
-                    .Select(row => Label(modules, row))
+                    .Select(label)
                     .Distinct(StringComparer.Ordinal);
                 example += $" ({mix.ThroughCallers} through callers: {string.Join(", ", labels)})";
             }
@@ -42,12 +48,11 @@ public static class CallerRows
     }
 
     public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules,
-        Trulic.Compiler.Config.TrulicProjectConfig? config = null) => QuotesCore(fn, modules, config, null, null, null, null);
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null) => QuotesCore(fn, modules, null, config, null, null, null);
 
     private static List<string> QuotesCore(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules,
-        Trulic.Compiler.Config.TrulicProjectConfig? config, RejectionScope? scope,
-        HashSet<string>? sharedRedacting, CallSiteSecrets? sharedSecrets,
-        Dictionary<ModuleDecl, BoundModule>? hirCache)
+        IReadOnlyList<BoundModule>? sharedBound, Trulic.Compiler.Config.TrulicProjectConfig? config,
+        RejectionScope? scope, HashSet<string>? sharedRedacting, CallSiteSecrets? sharedSecrets)
     {
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(modules);
@@ -58,17 +63,18 @@ public static class CallerRows
                 if (!credited.TryGetValue(row, out var keys)) credited[row] = keys = [];
                 keys.Add(outcome.Key);
             }
-        var decl = FunctionOf(modules, fn.Target);
+        var bound = sharedBound ?? HirBinder.Bind(modules);
+        var decl = FunctionOf(bound, fn.Target);
         var straightPrivate = decl is { Visibility: Visibility.Private }
-            && !fn.Outcomes.Any() && !decl.VerifyBlocks.Any(b => b.Assertions.Count > 0);
+            && !fn.Outcomes.Any() && !decl.Verify.Any(b => b.Rows.Length > 0);
         if (credited.Count == 0 && !straightPrivate) return [];
-        var owner = modules.FirstOrDefault(m => m.Name == fn.ModuleName);
+        var owner = bound.FirstOrDefault(m => m.Name == fn.ModuleName);
         var channels = decl is not null && owner is not null
-            ? RejectionChannels.Of(decl, (scope ?? RejectionScope.For(owner, modules.ToList())).Domains).Kinds
+            ? decl.ChannelsIn((scope ?? RejectionScope.For(owner.Syntax, modules.ToList())).Domains).Kinds
             : Array.Empty<RejectionKind>();
         var name = fn.Target[(fn.Target.LastIndexOf('.') + 1)..];
-        var redacting = sharedRedacting ?? DocRedaction.CollectRedactingTagNames(modules);
-        var secrets = sharedSecrets ?? new CallSiteSecrets(modules, redacting);
+        var redacting = sharedRedacting ?? DocRedaction.CollectRedactingTagNames(bound);
+        var secrets = sharedSecrets ?? new CallSiteSecrets(bound, redacting);
         var secretResult = decl is not null && DocRedaction.ShouldRedact(decl.ReturnTags, redacting);
         var quotes = new List<string>();
         foreach (var (row, calls) in fn.Runs)
@@ -76,7 +82,7 @@ public static class CallerRows
             var ordinary = credited.TryGetValue(row, out var keys);
             if (!ordinary && (!straightPrivate || row.State != VerificationState.Verified || row.TargetFunction == fn.Target)) continue;
             var subjects = ordinary ? null : TrulicCoverage.SubjectCalls(row);
-            var via = $"via {Label(modules, row)}" + (RowText(modules, row, secrets, hirCache) is { } text ? $": {text}" : "");
+            var via = $"via {Label(bound, row)}" + (RowText(bound, row, secrets) is { } text ? $": {text}" : "");
             var recorded = row.Calls ?? [];
             var held = secrets.Of(row);
             foreach (var (call, took) in calls)
@@ -111,15 +117,15 @@ public static class CallerRows
         var measured = OutcomeObligationRule.PrivateRejectionObligations(run.Modules, coverage, run.Config);
         var scopes = run.Modules.GroupBy(m => m.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => RejectionScope.For(g.First(), run.Modules.ToList()), StringComparer.Ordinal);
-        var redacting = DocRedaction.CollectRedactingTagNames(run.Modules);
-        var secrets = new CallSiteSecrets(run.Modules, redacting);
-        var hirCache = new Dictionary<ModuleDecl, BoundModule>(ReferenceEqualityComparer.Instance);
+        var bound = BindModules(run.Modules, run.Analysis);
+        var redacting = DocRedaction.CollectRedactingTagNames(bound);
+        var secrets = new CallSiteSecrets(bound, redacting);
         foreach (var fn in coverage)
         {
-            var quotes = QuotesCore(fn, run.Modules, run.Config, scopes.GetValueOrDefault(fn.ModuleName), redacting, secrets, hirCache);
+            var quotes = QuotesCore(fn, run.Modules, bound, run.Config, scopes.GetValueOrDefault(fn.ModuleName), redacting, secrets);
             measured.TryGetValue(fn.Target, out var obligations);
             if (quotes.Count > 0 || obligations is not null)
-                credit[fn.Target] = new DocCallerCredit(Summary(fn, run.Modules), quotes) { Obligations = obligations };
+                credit[fn.Target] = new DocCallerCredit(SummaryCore(fn, row => Label(bound, row)), quotes) { Obligations = obligations };
         }
         return credit;
     }
@@ -129,30 +135,32 @@ public static class CallerRows
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(row);
         var owner = row.TargetFunction[(row.TargetFunction.LastIndexOf('.') + 1)..];
+        return BlockName(modules, row) is { } name ? $"{owner} \"{name}\"" : owner;
+    }
+
+    private static string Label(IReadOnlyList<BoundModule> modules, VerificationResult row)
+    {
+        var owner = row.TargetFunction[(row.TargetFunction.LastIndexOf('.') + 1)..];
         return Locate(modules, row) is { } at ? $"{owner} \"{at.Block.Name}\"" : owner;
     }
 
-    private static string? RowText(
-        IReadOnlyList<ModuleDecl> modules, VerificationResult row, CallSiteSecrets secrets,
-        Dictionary<ModuleDecl, BoundModule>? hirCache)
+    private static IReadOnlyList<BoundModule> BindModules(IReadOnlyList<ModuleDecl> modules, AnalysisResult? semantic) =>
+        semantic is not null
+        && (semantic.Inputs ?? semantic.Modules) is { } semanticInputs
+        && semanticInputs.Count == modules.Count
+        && semanticInputs.Select((m, idx) => ReferenceEquals(m, modules[idx])).All(same => same)
+            ? semantic.Hir
+            : HirBinder.Bind(modules);
+
+    private static string? RowText(IReadOnlyList<BoundModule> modules, VerificationResult row, CallSiteSecrets secrets)
     {
         if (Locate(modules, row) is not { } at) return null;
         var function = at.Function ? FunctionOf(modules, row.TargetFunction) : null;
-        BoundModule hir;
-        if (hirCache is not null)
-        {
-            if (!hirCache.TryGetValue(at.Module, out hir!))
-                hirCache[at.Module] = hir = HirBinder.Bind(at.Module, modules);
-        }
-        else
-        {
-            hir = HirBinder.Bind(at.Module, modules);
-        }
-        var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row, hir.Row(at.Row));
-        var tagged = secrets.TaggedFields.CollectRedacted(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, hir.Analysis, secrets.RedactingTagNames));
+        var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row);
+        var tagged = secrets.TaggedFields.CollectRedacted(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, at.Module, secrets.RedactingTagNames));
         var redacted = DocRowDisclosure.AddShownRedactions(at.Row, tagged, inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
         var owner = at.Function ? VerifyRowOwner.Function : at.TransitionRows ? VerifyRowOwner.Transitions : VerifyRowOwner.TypeAlias;
-        return Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(at.Row, owner, redacted), owner);
+        return Formatter.FormatVerifyRow(AstFragmentText.VerifyRow(at.Row.Written, owner, redacted), owner);
     }
 
     private static int IndexOf(IReadOnlyList<CallRecord> calls, CallRecord call)
@@ -194,16 +202,16 @@ public static class CallerRows
         return (selected?.Spelling ?? kind) + payload;
     }
 
-    private static FunctionDecl? FunctionOf(IReadOnlyList<ModuleDecl> modules, string fqn)
+    private static BoundFunctionDecl? FunctionOf(IReadOnlyList<BoundModule> modules, string fqn)
     {
         var dot = fqn.LastIndexOf('.');
         if (dot < 0) return null;
         var module = modules.FirstOrDefault(m => m.Name == fqn[..dot]);
-        return module?.Declarations.OfType<FunctionDecl>().FirstOrDefault(f => f.Name == fqn[(dot + 1)..]);
+        return module?.Declaration<BoundFunctionDecl>(fqn[(dot + 1)..]);
     }
 
-    private static (VerifyBlock Block, VerifyAssertion Row, bool Function, bool TransitionRows, ModuleDecl Module)? Locate(
-        IReadOnlyList<ModuleDecl> modules, VerificationResult row)
+    private static (BoundVerify Block, BoundVerifyRow Row, bool Function, bool TransitionRows, BoundModule Module)? Locate(
+        IReadOnlyList<BoundModule> modules, VerificationResult row)
     {
         var target = CheckOwners.DeclarationTarget(row.TargetFunction);
         var dot = target.LastIndexOf('.');
@@ -216,18 +224,47 @@ public static class CallerRows
             {
                 var (name, blocks, function, transitionRows) = declaration switch
                 {
-                    FunctionDecl f when !row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (f.Name, f.VerifyBlocks, true, false),
-                    TypeAliasDecl a when row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (a.Name, a.VerifyBlocks, false, false),
-                    ShapeDecl { Transitions: { } t } s => (s.Name, t.VerifyBlocks, false, true),
-                    EntityDecl { Transitions: { } t } e => (e.Name, t.VerifyBlocks, false, true),
-                    UnionDecl { Transitions: { } t } u => (u.Name, t.VerifyBlocks, false, true),
-                    _ => (null, (IReadOnlyList<VerifyBlock>)[], false, false),
+                    BoundFunctionDecl f when !row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (f.Name, f.Verify, true, false),
+                    BoundTypeAliasDecl a when row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (a.Name, a.Verify, false, false),
+                    BoundRecordDecl { Transitions: { } t } r => (r.Name, t.Verify, false, true),
+                    BoundUnionDecl { Transitions: { } t } u => (u.Name, t.Verify, false, true),
+                    _ => ((string?)null, ImmutableArray<BoundVerify>.Empty, false, false),
+                };
+                if (name != owner) continue;
+                foreach (var block in blocks)
+                    foreach (var assertion in block.Rows)
+                        if (assertion.Location.Line == row.Line && assertion.Location.Column == row.Column)
+                            return (block, assertion, function, transitionRows, module);
+            }
+        }
+        return null;
+    }
+
+    private static string? BlockName(IReadOnlyList<ModuleDecl> modules, VerificationResult row)
+    {
+        var target = CheckOwners.DeclarationTarget(row.TargetFunction);
+        var dot = target.LastIndexOf('.');
+        if (dot < 0) return null;
+        var moduleName = target[..dot];
+        var owner = target[(dot + 1)..];
+        foreach (var module in modules.Where(m => m.Name == moduleName))
+        {
+            foreach (var declaration in module.Declarations)
+            {
+                var (name, blocks) = declaration switch
+                {
+                    FunctionDecl f when !row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (f.Name, f.VerifyBlocks),
+                    TypeAliasDecl a when row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (a.Name, a.VerifyBlocks),
+                    ShapeDecl { Transitions: { } t } s => (s.Name, t.VerifyBlocks),
+                    EntityDecl { Transitions: { } t } e => (e.Name, t.VerifyBlocks),
+                    UnionDecl { Transitions: { } t } u => (u.Name, t.VerifyBlocks),
+                    _ => (null, (IReadOnlyList<VerifyBlock>)[]),
                 };
                 if (name != owner) continue;
                 foreach (var block in blocks)
                     foreach (var assertion in block.Assertions)
                         if (assertion.Location.Line == row.Line && assertion.Location.Column == row.Column)
-                            return (block, assertion, function, transitionRows, module);
+                            return block.Name;
             }
         }
         return null;

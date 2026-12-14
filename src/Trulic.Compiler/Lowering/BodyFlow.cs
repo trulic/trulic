@@ -20,6 +20,18 @@ internal static class BodyFlow
         _ => false,
     };
 
+    public static bool CanEmit(BoundNode node) => node switch
+    {
+        BoundConversion conversion => CanEmit(conversion.Operand),
+        BoundLanding landing => CanEmit(landing.Operand),
+        BoundPresentRead read => CanEmit(read.Operand),
+        BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } value } => CanEmit(value),
+        BoundBlock or BoundErrorExpr or BoundIndexedFieldUpdate or BoundIt => false,
+        BoundExpr => true,
+        BoundExpressionStatement statement => CanEmit(statement.Expression),
+        _ => false,
+    };
+
     internal static AstNode? FallOff(
         AstNode body, Analysis.ModuleAnalysis? analysis,
         Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null,

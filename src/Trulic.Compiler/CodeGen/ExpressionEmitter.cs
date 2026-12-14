@@ -149,11 +149,11 @@ internal sealed partial class ExpressionEmitSession
     private Analysis.RejectionScope? _emittingScope;
 
     internal void SetCalleeScope(
-        IEnumerable<(Ast.AstNode Decl, Ast.ModuleDecl Owner)> scope,
-        Ast.ModuleDecl emittingModule,
+        Hir.BoundModule hir,
         IReadOnlyList<Ast.ModuleDecl>? allModules,
         IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup)
     {
+        var emittingModule = hir.Syntax;
         var rejects = new Dictionary<string, ErrorChannel>(StringComparer.Ordinal);
         var domainsByModule = new Dictionary<string, Analysis.VariantDomainIndex>(StringComparer.Ordinal);
 
@@ -167,26 +167,46 @@ internal sealed partial class ExpressionEmitSession
             return index;
         }
 
-        foreach (var (decl, owner) in scope)
+        void Record(string name, Analysis.ChannelSet channels, Analysis.VariantDomainIndex domains)
         {
-            if (decl is not Ast.FunctionDecl fn || rejects.ContainsKey(fn.Name))
-                continue;
-            if (Analysis.ExternContracts.GetEffectiveRejects(fn) is { } declared)
+            if (channels.IsEmpty || rejects.ContainsKey(name))
+                return;
+            var typeName = channels.Entries[0].Written.Name;
+            rejects[name] = new ErrorChannel(typeName, domains.DomainOf(typeName)?.DeclaringModule, channels);
+        }
+
+        var ownDomains = DomainsOf(emittingModule);
+        foreach (var fn in hir.DeclarationsOf<Hir.BoundFunctionDecl>())
+            Record(fn.Name, fn.ChannelsIn(ownDomains), ownDomains);
+
+        var lookup = moduleLookup ?? (allModules is not null ? Analysis.ModuleVisibility.BuildModuleLookup(allModules) : null);
+        if (lookup is not null)
+        {
+            foreach (var import in hir.Imports)
             {
-                var typeName = declared.Name;
-                rejects[fn.Name] = new ErrorChannel(
-                    typeName, DomainsOf(owner).DomainOf(typeName)?.DeclaringModule,
-                    Analysis.RejectionChannels.Of(fn, DomainsOf(owner)));
+                if (!lookup.TryGetValue(import.Module, out var imported) || ReferenceEquals(imported, emittingModule))
+                    continue;
+                var filter = import.Types.Length > 0
+                    ? new HashSet<string>(import.Types, StringComparer.Ordinal)
+                    : null;
+                var importedDomains = DomainsOf(imported);
+                foreach (var entry in Analysis.ModuleVisibility.DeclaredNamesIn(imported))
+                {
+                    if (entry.Kind is not null
+                        || (filter is not null && !filter.Contains(entry.Name))
+                        || hir.Analysis.FunctionIn(imported.Name, entry.Name) is not { } declared
+                        || !declared.Visibility.IsImportable())
+                        continue;
+                    Record(declared.Name, declared.ChannelsIn(importedDomains), importedDomains);
+                }
             }
         }
 
         _visibleRejects = rejects;
-        _emittingDomains = DomainsOf(emittingModule);
+        _emittingDomains = ownDomains;
         _emittingScope = new Analysis.RejectionScope(
             _emittingDomains,
-            Analysis.ImportBindings.For(
-                emittingModule,
-                moduleLookup ?? (allModules is not null ? Analysis.ModuleVisibility.BuildModuleLookup(allModules) : null)));
+            Analysis.ImportBindings.For(emittingModule, lookup));
         _emittingModuleName = emittingModule.Name;
     }
 

@@ -25,7 +25,13 @@ internal sealed partial class CoreLowerer
         _scope = new BodyScope(null, null);
     }
 
-    public static CoreModule Lower(BoundModule module) => new CoreLowerer(module).LowerModule();
+    public static CoreModule Lower(BoundModule module) => new CoreLowerer(module).LowerModule(extraFunctions: null);
+
+    public static CoreModule Lower(BoundModule module, IEnumerable<BoundFunctionDecl>? extraFunctions) =>
+        new CoreLowerer(module).LowerModule(extraFunctions);
+
+    public static CoreFunction LowerFunction(BoundModule module, BoundFunctionDecl function) =>
+        new CoreLowerer(module).LowerFunction(function);
 
     public static IReadOnlyList<CoreModule> Lower(IEnumerable<BoundModule> modules) => [.. modules.Select(Lower)];
 
@@ -45,8 +51,13 @@ internal sealed partial class CoreLowerer
             [.. module.Declarations.Where(d => d is not (BoundUnknownDecl or BoundFunctionDecl)).Select(lowerer.LowerDeclaration)]);
     }
 
-    private CoreModule LowerModule() =>
-        new(_module.Name, _module, [.. _module.Declarations.Where(d => d is not BoundUnknownDecl).Select(LowerDeclaration)]);
+    private CoreModule LowerModule(IEnumerable<BoundFunctionDecl>? extraFunctions)
+    {
+        var declarations = _module.Declarations.Where(d => d is not BoundUnknownDecl).Select(LowerDeclaration);
+        if (extraFunctions is not null)
+            declarations = declarations.Concat(extraFunctions.Select(LowerFunction));
+        return new(_module.Name, _module, [.. declarations]);
+    }
 
     private CoreDecl LowerDeclaration(BoundDecl declaration) => declaration switch
     {
@@ -84,7 +95,8 @@ internal sealed partial class CoreLowerer
 
     /// <summary>The value a row of <paramref name="function"/> checks: what it answers on success, so an extern that
     /// answers <c>Result&lt;T, E&gt;</c> is checked as a <c>T</c>.</summary>
-    private BoundType? RowSubject(BoundFunctionDecl function) => _module.SuccessTypeOf(function);
+    private BoundType? RowSubject(BoundFunctionDecl function) =>
+        function.Synthesized ? function.ReturnType.Type : _module.SuccessTypeOf(function);
 
     private CoreTypeAlias LowerAlias(BoundTypeAliasDecl alias)
     {
@@ -259,8 +271,27 @@ internal sealed partial class CoreLowerer
     {
         if (function.Kind == FunctionKind.Extern)
             return null;
-        var channels = function.ChannelsIn(_analysis.RejectionDomains);
+        var channels = ChannelsOf(function, _analysis.RejectionDomains);
         return channels is { HasProblem: false, Groups.Count: > 0, Kinds.Count: > 0 } ? channels : null;
+    }
+
+    /// <summary>The rejection channels <paramref name="function"/> declares, resolved in <paramref name="domains"/>,
+    /// including for a synthesized function that holds no <see cref="Ast.FunctionDecl"/> syntax.</summary>
+    internal static ChannelSet ChannelsOf(BoundFunctionDecl function, VariantDomainIndex domains)
+    {
+        if (!function.Synthesized)
+            return function.ChannelsIn(domains);
+        if (function.Rejects.IsEmpty)
+            return ChannelSet.Empty;
+        var entries = new List<ChannelEntry>(function.Rejects.Length);
+        foreach (var rejects in function.Rejects)
+        {
+            var typeRef = rejects.Synthesized
+                ? new Ast.TypeRef(rejects.Head, [], rejects.Location)
+                : rejects.Written;
+            entries.Add(RejectionChannels.Resolve(typeRef, domains));
+        }
+        return new ChannelSet(entries);
     }
 
     private BoundType? DeclaredType(BoundDecl declaration)

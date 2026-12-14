@@ -42,9 +42,8 @@ internal sealed partial class SmtEncoder
         public IReadOnlyList<(string Name, Expr Constant)> Inputs { get; init; } = [];
     }
 
-    internal OutcomeEncoding? EncodeOutcomes(ForallBlock? written, bool boundaryParser = false)
+    internal OutcomeEncoding? EncodeOutcomes(BoundForall? claim, bool boundaryParser = false)
     {
-        var claim = written is null ? null : _hir.BindForall(written);
         _calleeCheckAssumptions.Clear();
         _calleeCheckEvidence.Clear();
         _calleeCheckFloors.Clear();
@@ -68,7 +67,7 @@ internal sealed partial class SmtEncoder
                 inputs.Add((binding.Name, type));
             }
             if (claim is null)
-                inputs.AddRange(Function.Parameters.Select(param => (param.Name, ScopeType.Of(param.Type.Written))));
+                inputs.AddRange(Function.Parameters.Select(param => (param.Name, ScopeTypeOf(param.Type))));
             foreach (var (name, type) in inputs)
             {
                 var z3Const = _ctx.MkConst(_ctx.MkSymbol(name), SortForType(type));
@@ -153,9 +152,9 @@ internal sealed partial class SmtEncoder
                                 string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
                             ?? throw new EncoderUnknownException(
                                 $"row input names no parameter `{parameterInput.Name}`");
-                        var value = Encode(parameterInput.Input, env, _analysis.BaseTypeName(parameter.Type.Written));
+                        var value = Encode(parameterInput.Input, env, BaseTypeNameOf(parameter.Type));
                         RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
-                        BindIntoSlot(value, parameter.Type.Written, parameter.Name);
+                        BindIntoSlot(value, ScopeTypeOf(parameter.Type), parameter.Name);
                         callEnv.Bind(parameter.Name, value);
                         landingChecks.AddRange(EncodeRowSlotLandingChecks(
                                 parameter,
@@ -204,16 +203,22 @@ internal sealed partial class SmtEncoder
                 };
                 foreach (var check in Function.Checks)
                 {
-                    var roots = TransitionClaimFunctions.IsHidden(Function.Name)
-                        ? CodeRootEnumerator.Enumerate(_analysis.Module, Function.Written, _analysis.BuiltOver, boundaryParser)
-                        : CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver, boundaryParser);
-                    var root = roots
-                        .FirstOrDefault(root => root.Kind == CodeRootKind.CheckCondition
-                            && root.TargetFqn == _analysis.Module.Name + "." + Function.Name
-                            && root.Node.Location == check.Condition.Location);
-                    if (root.Node is null) throw new EncoderUnknownException("check has no code root");
-                    var entryChecks = checks.Where((_, index) => root.InitialGuards.Any(guard =>
-                        !guard.Negated && guard.Node.Location == Function.Checks[index].Condition.Location)).ToArray();
+                    (BoolExpr, int)[] entryChecks;
+                    if (TransitionClaimFunctions.IsHidden(Function.Name))
+                    {
+                        entryChecks = checks.ToArray();
+                    }
+                    else
+                    {
+                        var roots = CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver, boundaryParser);
+                        var root = roots
+                            .FirstOrDefault(root => root.Kind == CodeRootKind.CheckCondition
+                                && root.TargetFqn == _analysis.Module.Name + "." + Function.Name
+                                && root.Node.Location == check.Condition.Location);
+                        if (root.Node is null) throw new EncoderUnknownException("check has no code root");
+                        entryChecks = checks.Where((_, index) => root.InitialGuards.Any(guard =>
+                            !guard.Negated && guard.Node.Location == Function.Checks[index].Condition.Location)).ToArray();
+                    }
                     outcomeChecks = claim is null ? [.. landingChecks, .. entryChecks] : null;
                     _exprEncoder.PushPathGuard(Conjoin(entryChecks.Select(c => c.Item1).ToList()), entryChecks.Select(c => c.Item2).ToArray());
                     _bodyDepth++;

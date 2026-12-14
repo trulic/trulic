@@ -130,10 +130,10 @@ public static class ProofConjectureDispatcher
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
-        ulong ClaimKey(string moduleName, AstNode declaration, string owner, ForallBlock block) =>
-            declaration is FunctionDecl function
-                ? ProofClaimKeys.For(moduleName, function, block, targetHashes)
-                : ProofClaimKeys.For(moduleName, owner, block, targetHashes);
+        ulong ClaimKey(string moduleName, BoundDecl declaration, string owner, BoundForall block) =>
+            declaration is BoundFunctionDecl function
+                ? ProofClaimKeys.For(moduleName, function.Written, (ForallBlock)block.Syntax, targetHashes)
+                : ProofClaimKeys.For(moduleName, owner, (ForallBlock)block.Syntax, targetHashes);
 
         var work = new List<ClaimWork>();
         var moduleKeys = new List<(string Name, HashSet<ulong> Keys)>();
@@ -152,27 +152,27 @@ public static class ProofConjectureDispatcher
             var module = hir.Syntax;
             var sourceFile = modulePaths[i];
 
-            var analysis = hir.Analysis;
-
             var moduleClaimKeys = new HashSet<ulong>();
 
-            var transitionClaims = new Dictionary<ForallBlock, TransitionClaimFunctions.Claim>(
+            var transitionClaims = new Dictionary<BoundForall, TransitionClaimFunctions.Claim>(
                 ReferenceEqualityComparer.Instance);
-            foreach (var claim in TransitionClaimFunctions.Build(module, analysis))
+            foreach (var claim in TransitionClaimFunctions.Build(hir))
                 transitionClaims[claim.Source] = claim;
 
-            foreach (var decl in module.Declarations)
+            foreach (var decl in hir.Declarations)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                IEnumerable<(string Owner, ForallBlock Source, FunctionDecl? Fn, ForallBlock? Block, string? Refusal)> claims =
+                IEnumerable<(string Owner, BoundForall Source, BoundFunctionDecl? Fn, BoundForall? Block, string? Refusal)> claims =
                     decl switch
                     {
-                        FunctionDecl fn => fn.ForallBlocks.Select(b => (fn.Name, b, (FunctionDecl?)fn, (ForallBlock?)b, (string?)null)),
-                        _ => TransitionClaims.Blocks(module)
-                            .Where(t => ReferenceEquals(t.Declaration, decl))
-                            .SelectMany(t => t.Transitions.ForallBlocks)
+                        BoundFunctionDecl fn => fn.Forall.Select(b => (fn.Name, b, (BoundFunctionDecl?)fn, (BoundForall?)b, (string?)null)),
+                        BoundRecordDecl { Transitions: { } transitions } => transitions.Forall
                             .Select(b => transitionClaims[b])
                             .Select(c => (c.Host, c.Source, c.Function, c.Block, c.Refusal)),
+                        BoundUnionDecl { Transitions: { } transitions } => transitions.Forall
+                            .Select(b => transitionClaims[b])
+                            .Select(c => (c.Host, c.Source, c.Function, c.Block, c.Refusal)),
+                        _ => [],
                     };
 
                 foreach (var (owner, source, claimFn, claimBlock, refusal) in claims)
@@ -258,7 +258,7 @@ public static class ProofConjectureDispatcher
                     hit.BlockName,
                     VerifiedProofQuery: null,
                     WasMiss: false,
-                    Reached: FromCache(hit.ReachedOutcomes, work[i].Function, work[i].Hir));
+                    Reached: FromCache(hit.ReachedOutcomes, work[i].Function));
             }
             else
             {
@@ -286,7 +286,7 @@ public static class ProofConjectureDispatcher
                     claim.ModuleName,
                     claim.ClaimKey,
                     ToCache(slot.Result, slot.BlockName, evidenceLocationFingerprint)
-                        with { ReachedOutcomes = ToCache(slot.Reached, claim.Function, claim.Hir) });
+                        with { ReachedOutcomes = ToCache(slot.Reached, claim.Function) });
             }
             if (slot.Reached is { } reached)
                 claimOutcomes[VerifyRun.ClaimKey(claim.TargetFunction, claim.EntryName)] = reached;
@@ -313,19 +313,19 @@ public static class ProofConjectureDispatcher
         return new Output(results, diagnostics) { Skipped = skipped, ClaimOutcomes = claimOutcomes, ModuleDiagnostics = moduleDiagnostics };
     }
 
-    private static IReadOnlyList<CachedOutcome>? ToCache(IReadOnlyList<OutcomeKey>? reached, FunctionDecl? fn, BoundModule hir)
+    private static IReadOnlyList<CachedOutcome>? ToCache(IReadOnlyList<OutcomeKey>? reached, BoundFunctionDecl? fn)
     {
         if (reached is null || fn is null) return null;
-        var sites = BoundDecisionSites.Of(hir.BindFunction(fn));
+        var sites = BoundDecisionSites.Of(fn);
         return [.. reached.Select(k => (Index: sites.IndexOf(k), k))
             .Where(p => p.Index is not null)
             .Select(p => new CachedOutcome(p.Index!.Value, p.k.Kind, p.k.OutcomeId))];
     }
 
-    private static IReadOnlyList<OutcomeKey>? FromCache(IReadOnlyList<CachedOutcome>? reached, FunctionDecl? fn, BoundModule hir)
+    private static IReadOnlyList<OutcomeKey>? FromCache(IReadOnlyList<CachedOutcome>? reached, BoundFunctionDecl? fn)
     {
         if (reached is null || fn is null) return null;
-        var sites = BoundDecisionSites.Of(hir.BindFunction(fn));
+        var sites = BoundDecisionSites.Of(fn);
         return [.. reached
             .Select(c => (Cached: c, Key: sites.KeyAt(c.Decision, c.OutcomeId)))
             .Where(p => p.Key is { } key && key.Kind == p.Cached.Kind)
@@ -333,7 +333,7 @@ public static class ProofConjectureDispatcher
     }
 
     private readonly record struct ClaimWork(
-        FunctionDecl? Function,
+        BoundFunctionDecl? Function,
         BoundModule Hir,
         string ModuleName,
         ulong ClaimKey,
@@ -356,8 +356,8 @@ public static class ProofConjectureDispatcher
         bool Cacheable = true);
 
     private static ClaimSlot DischargeForall(
-        ForallBlock block,
-        FunctionDecl fn,
+        BoundForall block,
+        BoundFunctionDecl fn,
         BoundModule hir,
         ExternTaintAnalyzer externTaint,
         bool collectProofEvidence,
@@ -404,7 +404,7 @@ public static class ProofConjectureDispatcher
         {
             var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, hir, seed);
             var unevaluatedPatternClaim = sample.Outcome == ConjectureSampler.Outcome.Unverified
-                && block.Assertions.Any(assertion => assertion.Expected.PatternItems is { Count: > 0 });
+                && block.Rows.Any(assertion => assertion.Expectation.PatternItems is { Length: > 0 });
             if (sample.Reason == VerificationFailureReason.OperationalResourceFailure)
             {
                 crossCheckLoss = sample.Reason;
@@ -474,8 +474,8 @@ public static class ProofConjectureDispatcher
     }
 
     private static (VerificationResult Result, IReadOnlyList<OutcomeKey>? Taken) SampleAfterRefusal(
-        ForallBlock block,
-        FunctionDecl fn,
+        BoundForall block,
+        BoundFunctionDecl fn,
         BoundModule hir,
         ulong seed,
         ProofDischargeEngine.Result refusal,

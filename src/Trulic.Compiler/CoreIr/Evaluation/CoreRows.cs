@@ -222,7 +222,9 @@ internal sealed partial class CoreInterpreter
         var expected = written.Expectation;
         var core = row.Expectation;
         var function = _program.Function(module.Name, func.Name) ?? throw Refuse(row, $"the function {func.Name} has no core IR");
-        var declaredRejects = func.EffectiveRejectsType;
+        var declaredRejects = func.Synthesized
+            ? (func.Rejects.Length == 1 ? func.Rejects[0] : null)
+            : func.EffectiveRejectsType;
         if (expected.Rejects is not null && core.Rejects is not null && func.Checks.Length > 0 && declaredRejects is null)
             throw Refuse(row, "a row that expects a rejection the function's checks throw");
 
@@ -261,8 +263,8 @@ internal sealed partial class CoreInterpreter
             }
         }
 
-        var returnsResult = func.ReturnsResult;
-        var subjectType = module.Core.Source.SuccessTypeOf(func);
+        var returnsResult = func.Synthesized ? func.Rejects.Length > 0 : func.ReturnsResult;
+        var subjectType = func.Synthesized ? func.ReturnType.Type : module.Core.Source.SuccessTypeOf(func);
         var names = NamesOf(module);
 
         if (expected.Rejects is not null && core.Rejects is { } rejectsCore)
