@@ -122,77 +122,125 @@ internal sealed class DocTaggedFields
 
     public bool IsEmpty => _names.Count == 0;
 
-    public VerifyAssertion Redact(VerifyAssertion assertion, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
+    public HashSet<AstNode>? CollectRedacted(VerifyAssertion assertion, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
-        if (IsEmpty && protectedArguments is null) return assertion;
+        if (IsEmpty && protectedArguments is null) return null;
+        HashSet<AstNode>? redacted = null;
+        foreach (var input in assertion.Inputs)
+            Collect(input, protectedArguments, ref redacted);
         var expected = assertion.Expected;
-        return assertion with
-        {
-            Inputs = [.. assertion.Inputs.Select(input => Redact(input, protectedArguments))],
-            Expected = expected with
+        if (expected.EqualityValue is { } equal)
+            Collect(equal, protectedArguments, ref redacted);
+        if (expected.RejectsValue is { } rejects)
+            Collect(rejects, protectedArguments, ref redacted);
+        if (expected.EmitsValues is { } emits)
+            foreach (var value in emits)
+                Collect(value, protectedArguments, ref redacted);
+        if (expected.TaggedWith is { } tags)
+            foreach (var tag in tags)
+                Collect(tag, ref redacted);
+        if (expected.PatternItems is { } items)
+            foreach (var item in items)
             {
-                EqualityValue = expected.EqualityValue is { } equal ? Redact(equal, protectedArguments) : null,
-                RejectsValue = expected.RejectsValue is { } rejects ? Redact(rejects, protectedArguments) : null,
-                EmitsValues = expected.EmitsValues is { } emits ? [.. emits.Select(value => Redact(value, protectedArguments))] : null,
-                TaggedWith = expected.TaggedWith is { } tags ? [.. tags.Select(Redact)] : null,
-                PatternItems = expected.PatternItems is { } items
-                    ? [.. items.Select(item => item.Field is { } field ? item with { Field = (FieldAssignment)Redact(field, protectedArguments) }
-                        : item.Predicate is { } predicate ? item with { Predicate = Redact(predicate, protectedArguments) } : item)]
-                    : null,
-            },
-        };
+                if (item.Field is { } field)
+                    Collect(field, protectedArguments, ref redacted);
+                else if (item.Predicate is { } predicate)
+                    Collect(predicate, protectedArguments, ref redacted);
+            }
+        return redacted;
     }
 
-    public AstNode Redact(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
+    public HashSet<AstNode>? CollectRedacted(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
-        if (IsEmpty && protectedArguments is null) return node;
-        node = node switch
-        {
-            FieldAssignment field when !field.IsMapEntry && field.Path.Count > 0 && _names.Contains(field.Path[^1]) =>
-                field with { Value = Placeholder(field.Value) },
-            CallExpr call when Hidden(call, protectedArguments) is { Count: > 0 } at =>
-                call with
-                {
-                    Target = at.Contains(DocRowDisclosure.Receiver) && call.Target is MemberAccessExpr receiver
-                        ? receiver with { Object = Placeholder(receiver.Object) }
-                        : call.Target,
-                    Arguments = [.. call.Arguments.Select((argument, i) => !at.Contains(i) ? argument
-                        : argument is FieldAssignment named ? named with { Value = Placeholder(named.Value) } : Placeholder(argument))],
-                },
-            _ => node,
-        };
-        foreach (var child in AstWalk.Children(node).ToArray())
-        {
-            var redacted = Redact(child, protectedArguments);
-            if (ReferenceEquals(child, redacted)) continue;
-            var updated = AstSplice.Replace(node, child, redacted);
-            // An unsupported replacement edge must redact the composite it cannot safely rebuild.
-            if (ReferenceEquals(updated, node))
-                return node is FieldAssignment field
-                    ? field with { Key = field.Key is null ? null : Placeholder(field.Key), Value = Placeholder(field.Value) }
-                    : Placeholder(node);
-            // A changed semantic field cannot retain its parse-time spelling snapshot.
-            node = updated is ConstructExpr { WrittenAssignments: not null } construct
-                ? construct with { WrittenAssignments = null }
-                : updated;
-        }
-        return node;
+        if (IsEmpty && protectedArguments is null) return null;
+        HashSet<AstNode>? redacted = null;
+        Collect(node, protectedArguments, ref redacted);
+        return redacted;
     }
+
+    public bool Redacts(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null) =>
+        CollectRedacted(node, protectedArguments) is { Count: > 0 };
+
+    private void Collect(TagApplication tag, ref HashSet<AstNode>? redacted)
+    {
+        if (IsEmpty) return;
+        foreach (var arg in tag.Args)
+            Collect(arg, protectedArguments: null, ref redacted);
+    }
+
+    private void Collect(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments, ref HashSet<AstNode>? redacted)
+    {
+        switch (node)
+        {
+            case FieldAssignment field:
+                if (field.Key is not null)
+                    Collect(field.Key, protectedArguments, ref redacted);
+                if (!field.IsMapEntry && field.Path.Count > 0 && _names.Contains(field.Path[^1]))
+                    AddRedacted(ref redacted, field.Value);
+                else
+                    Collect(field.Value, protectedArguments, ref redacted);
+                return;
+            case CallExpr call:
+            {
+                var at = Hidden(call, protectedArguments);
+                if (at is { Count: > 0 } && at.Contains(DocRowDisclosure.Receiver) && call.Target is MemberAccessExpr receiver)
+                    AddRedacted(ref redacted, receiver.Object);
+                else
+                    Collect(call.Target, protectedArguments, ref redacted);
+                for (var i = 0; i < call.Arguments.Count; i++)
+                {
+                    var argument = call.Arguments[i];
+                    if (at is { Count: > 0 } && at.Contains(i))
+                    {
+                        if (argument is FieldAssignment named)
+                        {
+                            if (named.Key is not null)
+                                Collect(named.Key, protectedArguments, ref redacted);
+                            AddRedacted(ref redacted, named.Value);
+                        }
+                        else
+                        {
+                            AddRedacted(ref redacted, argument);
+                        }
+                    }
+                    else
+                    {
+                        Collect(argument, protectedArguments, ref redacted);
+                    }
+                }
+                return;
+            }
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.WrittenAssignments ?? ctor.Assignments)
+                    Collect(assignment, protectedArguments, ref redacted);
+                return;
+            default:
+                foreach (var child in AstWalk.Children(node))
+                    Collect(child, protectedArguments, ref redacted);
+                return;
+        }
+    }
+
+    private static void AddRedacted(ref HashSet<AstNode>? redacted, AstNode node) =>
+        (redacted ??= new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance)).Add(node);
 
     /// <summary><paramref name="value"/> as the formatter spells it with each value a page hides replaced, or null when
     /// the page hides the whole value.</summary>
-    public string? Disclosed(BoundExpr value, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null) =>
-        Redact(value.Syntax, protectedArguments) is var disclosed && DocRowDisclosure.IsPlaceholder(disclosed)
+    public string? Disclosed(BoundExpr value, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
+    {
+        var redacted = CollectRedacted(value.Syntax, protectedArguments);
+        return redacted is not null && redacted.Contains(value.Syntax)
             ? null
-            : TrulicExpressionFormatter.Format(disclosed);
+            : TrulicExpressionFormatter.Format(value.Syntax, redacted);
+    }
 
     /// <summary><paramref name="tag"/> as the formatter spells it, with each argument a page hides replaced.</summary>
-    public string Spelled(BoundTag tag) => TrulicExpressionFormatter.FormatTag(Redact(tag.Written));
-
-    public TagApplication Redact(TagApplication tag) =>
-        IsEmpty ? tag : tag with { Args = [.. tag.Args.Select(RedactField)] };
-
-    private FieldAssignment RedactField(FieldAssignment field) => (FieldAssignment)Redact(field);
+    public string Spelled(BoundTag tag)
+    {
+        HashSet<AstNode>? redacted = null;
+        Collect(tag.Written, ref redacted);
+        return TrulicExpressionFormatter.FormatTag(tag.Written, redacted);
+    }
 
     private HashSet<int>? Hidden(CallExpr call, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments)
     {
@@ -205,8 +253,6 @@ internal sealed class DocTaggedFields
             (hidden ??= []).UnionWith(slots);
         return hidden;
     }
-
-    private static IdentifierExpr Placeholder(AstNode at) => new(DocRedaction.Placeholder, at.Location);
 
     private static string? VariantOf(AstNode target) => target switch
     {

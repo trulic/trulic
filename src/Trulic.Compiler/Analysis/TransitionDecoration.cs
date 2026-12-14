@@ -335,7 +335,10 @@ public static class TransitionDecoration
     }
 
     /// <summary>How each decorating block of <paramref name="modules"/> folds into the block it decorates.</summary>
-    public static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules) => Fold(modules, new UnionAnalyses(modules));
+    public static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules) =>
+        !AnyUnionWithTransitions(modules) ? EmptyFold : Fold(modules, new UnionAnalyses(modules));
+
+    private static readonly TransitionFold EmptyFold = new([]);
 
     private static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
     {

@@ -299,8 +299,7 @@ public static class CodeGenPipeline
             _computeLogicHashes = computeLogicHashes;
             _omitInstrumentation = omitInstrumentation;
 
-            var expanded = Analysis.TransitionDecoration.Expand(modules);
-            var (orderedModules, orderedPaths) = CanonicalOrder(expanded, modulePaths);
+            var (orderedModules, orderedPaths) = CanonicalOrder(modules, modulePaths);
             _orderedModules = orderedModules.ToArray();
             _orderedPaths = orderedPaths.ToArray();
 
@@ -334,7 +333,9 @@ public static class CodeGenPipeline
 
             _canIncremental = true;
             _baselineLookup = CSharpEmitter.BuildModuleLookup(_orderedModules);
-            _baselineEventUnionNames = CSharpEmitter.BuildEventUnionNames(_orderedModules);
+            var baselineExpanded = Analysis.TransitionDecoration.Expand(_orderedModules, shareWrittenClauses: true);
+            var baselineAnalyses = Analysis.ModuleAnalysisSet.Build(baselineExpanded).AnsweringFor(_orderedModules);
+            _baselineEventUnionNames = Analysis.IntentInferrer.InferEventUnionNames(_orderedModules, baselineAnalyses.For, out _);
             _baselineCalleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(_orderedModules);
 
             var n = _orderedModules.Length;
@@ -355,12 +356,16 @@ public static class CodeGenPipeline
 
             if (omitInstrumentation && n >= 4)
             {
+                // Materialize analyses on the main thread before Parallel.For so Prepare reads them lock-free.
+                var precomputed = new Analysis.ModuleAnalysis[n];
+                for (var k = 0; k < n; k++)
+                    precomputed[k] = baselineAnalyses.For(_orderedModules[k]);
                 System.Threading.Tasks.Parallel.For(0, n, k =>
                 {
                     var module = _orderedModules[k];
                     var sourceFile = _orderedPaths[k];
                     var prep = CSharpEmitter.Prepare(
-                        module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits);
+                        module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits, precomputedAnalysis: precomputed[k]);
                     _domainFiles[k] = CSharpEmitter.EmitPrepared(prep, branches: null, isProductionEmit: true, keepAllCheckParameters: true).ToArray();
                     _manifestFiles[k] = ManifestEmitter.Emit(
                         module, _orderedModules, sourceFile, config, EmptyTargetHashes, prep).ToArray();
@@ -394,7 +399,7 @@ public static class CodeGenPipeline
                     _branchIdStart[k] = branches?.BranchIdCounter ?? 0;
 
                     var prep = CSharpEmitter.Prepare(
-                        module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits);
+                        module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits, precomputedAnalysis: baselineAnalyses.For(module));
                     var domains = CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit: omitInstrumentation, keepAllCheckParameters: omitInstrumentation).ToArray();
                     _domainFiles[k] = domains;
                     foreach (var (hintName, sourceText) in domains)
@@ -681,10 +686,9 @@ public static class CodeGenPipeline
             if (variantModules is null) throw new System.ArgumentNullException(nameof(variantModules));
             if (variantPaths is null) throw new System.ArgumentNullException(nameof(variantPaths));
             if (!_canIncremental || variantModules.Count != _orderedModules.Length)
-                return EmitFallback(Analysis.TransitionDecoration.Expand(variantModules), variantPaths);
+                return EmitFallback(variantModules, variantPaths);
 
-            var expanded = Analysis.TransitionDecoration.Expand(variantModules);
-            var (ordered, paths) = CanonicalOrder(expanded, variantPaths);
+            var (ordered, paths) = CanonicalOrder(variantModules, variantPaths);
             var n = _orderedModules.Length;
 
             var changed = new List<int>();
@@ -693,13 +697,13 @@ public static class CodeGenPipeline
                 if (!string.Equals(ordered[k].Name, _orderedModules[k].Name, System.StringComparison.Ordinal)
                     || !string.Equals(paths[k], _orderedPaths[k], System.StringComparison.Ordinal))
                 {
-                    return EmitFallback(expanded, variantPaths);
+                    return EmitFallback(variantModules, variantPaths);
                 }
 
                 if (!ReferenceEquals(ordered[k], _orderedModules[k]))
                 {
                     if (!SameDeclarationHeaders(_orderedModules[k], ordered[k]))
-                        return EmitFallback(expanded, variantPaths);
+                        return EmitFallback(variantModules, variantPaths);
                     changed.Add(k);
                 }
             }
@@ -722,7 +726,7 @@ public static class CodeGenPipeline
             {
                 eventUnionNames = CSharpEmitter.BuildEventUnionNames(ordered);
                 if (!eventUnionNames.SetEquals(_baselineEventUnionNames!))
-                    return EmitFallback(expanded, variantPaths);
+                    return EmitFallback(variantModules, variantPaths);
             }
             else
             {

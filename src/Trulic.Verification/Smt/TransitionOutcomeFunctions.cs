@@ -13,7 +13,7 @@ namespace Trulic.Verification.Smt;
 
 internal static class TransitionOutcomeFunctions
 {
-    internal sealed record Projection(TransitionOwners.Owner Owner, FunctionDecl Function,
+    internal sealed record Projection(BoundTransitionOwner Owner, FunctionDecl Function,
         IReadOnlyDictionary<OutcomeKey, OutcomeKey> Keys,
         IReadOnlyDictionary<(SourceLocation, BranchSiteKind), AstNode> Conditions,
         IReadOnlyList<FunctionDecl> Dependencies)
@@ -24,17 +24,22 @@ internal static class TransitionOutcomeFunctions
 
     internal static IEnumerable<Projection> Build(BoundModule hir, IReadOnlyDictionary<string, ModuleDecl> modules)
     {
-        foreach (var owner in TransitionOwners.Of(hir.Syntax))
+        foreach (var owner in BoundTransitionOwner.Of(hir))
             if (Build(hir, modules, owner) is { } projection) yield return projection;
     }
 
-    private static Projection? Build(BoundModule hir, IReadOnlyDictionary<string, ModuleDecl> modules, TransitionOwners.Owner owner)
+    private static Projection? Build(BoundModule hir, IReadOnlyDictionary<string, ModuleDecl> modules, BoundTransitionOwner owner)
     {
         var module = hir.Syntax;
         var analysis = hir.Analysis;
-        if (owner.Block.Capabilities.Count != 0) return null;
-        var at = owner.Command?.Location ?? owner.Facts!.Location;
-        var declaration = module.Declarations.First(decl => ReferenceEquals(owner.Block, decl switch
+        var writtenBlock = (TransitionsBlock)owner.Block.Syntax;
+        if (writtenBlock.Capabilities.Count != 0) return null;
+        var writtenCommand = owner.Command is { } boundCommand ? (TransitionEntry)boundCommand.Syntax : null;
+        var writtenFacts = owner.Facts is { } boundFacts ? (HandlesGroup)boundFacts.Syntax : null;
+        var lent = owner.Lent;
+        if (lent is not null && !lent.Moves) return null;
+        var at = lent?.Location ?? writtenCommand?.Location ?? writtenFacts!.Location;
+        var declaration = module.Declarations.First(decl => ReferenceEquals(writtenBlock, decl switch
         {
             ShapeDecl shape => shape.Transitions,
             EntityDecl entity => entity.Transitions,
@@ -42,7 +47,8 @@ internal static class TransitionOutcomeFunctions
             _ => null,
         }));
         var fields = declaration switch { ShapeDecl shape => shape.Fields, EntityDecl entity => entity.Fields, _ => [] };
-        var stateType = TransitionFacts.FromStateType(owner.Host[(module.Name.Length + 1)..], fields, owner.Block);
+        var host = owner.Host[(module.Name.Length + 1)..];
+        var stateType = TransitionFacts.FromStateType(host, fields, writtenBlock);
         var keys = new Dictionary<OutcomeKey, OutcomeKey>();
         var conditions = new Dictionary<(SourceLocation, BranchSiteKind), AstNode>();
         var next = -100000;
@@ -51,13 +57,16 @@ internal static class TransitionOutcomeFunctions
         AstNode True() => new LiteralExpr(LiteralKind.Boolean, "true", Synthetic());
         AstNode Evaluate(IEnumerable<AstNode> nodes, AstNode result) =>
             new Block(nodes.Select(node => (AstNode)new LetStatement("__evaluated" + next--, null, node, node.Location)).ToList(), result, Synthetic());
+        var commandParamNames = lent is not null
+            ? lent.BoundParameters.Select(p => p.Name)
+            : writtenCommand?.Params.Select(p => p.Name) ?? [];
         AstNode Selected(TransitionArrow arrow)
         {
             var values = new List<AstNode>();
             if (arrow.TargetVariant is { } target)
                 values.Add(new LetStatement("__target" + next--, stateType,
                     stateType is null ? target : TransitionClaimFunctions.Qualify(target, stateType,
-                        new HashSet<string>((owner.Command?.Params.Select(p => p.Name) ?? [])
+                        new HashSet<string>(commandParamNames
                             .Concat(TransitionPatterns.SourceBinders(arrow).Select(b => b.Name)), StringComparer.Ordinal), analysis), target.Location));
             values.AddRange(arrow.WithUpdates.Select(update => (AstNode)new LetStatement("__updated" + next--, null, update.Value, update.Location)));
             AstNode body = values.Count == 0 ? True() : new Block(values, True(), Synthetic());
@@ -77,62 +86,85 @@ internal static class TransitionOutcomeFunctions
             return new IfExpr(True(), body, False(), marker);
         }
         var self = new IdentifierExpr("self", Synthetic());
-        AstNode state = owner.Block.TargetField is { } field
+        AstNode state = writtenBlock.TargetField is { } field
             ? new MemberAccessExpr(self, field, Synthetic()) : self;
         var parameters = new List<ParamDecl>();
-        var host = owner.Host[(module.Name.Length + 1)..];
-        if (owner.Command?.IsCreation != true)
+        var isCreation = writtenCommand?.IsCreation == true;
+        if (!isCreation)
             parameters.Add(new ParamDecl("self", TypeRef.Simple(host), [], at));
-        if (owner.Command is { } command) parameters.AddRange(command.Params);
-        else parameters.Add(new ParamDecl("__fact", owner.Facts!.Union, [], at));
+        if (lent is not null) parameters.AddRange(lent.BoundParameters.Select(p => p.Written));
+        else if (writtenCommand is not null) parameters.AddRange(writtenCommand.Params);
+        else parameters.Add(new ParamDecl("__fact", writtenFacts!.Union, [], at));
 
         // A guard, check or update reads a host field bare, as `Cap`, and the projection takes the host as
         // `self`: each field a parameter does not shadow is bound to the field of `self`, so the written node
         // reads the field in the encoder and in the typed IR alike.
-        List<AstNode> HostFields() => owner.Command?.IsCreation == true ? [] : [.. fields
+        List<AstNode> HostFields() => isCreation ? [] : [.. fields
             .Where(field => parameters.All(parameter => !string.Equals(parameter.Name, field.Name, StringComparison.Ordinal)))
             .Select(field => (AstNode)new LetStatement(field.Name, null,
                 new MemberAccessExpr(new IdentifierExpr("self", Synthetic()), field.Name, Synthetic()), Synthetic()))];
 
         var dependencies = new List<FunctionDecl>();
         FunctionDecl? delegated = null;
-        if (owner.Command is { } decorated && decorated.Arrows.Any(arrow => arrow.Inherited))
+        if (lent is not null)
         {
-            if (TransitionOwnership.GovernedUnion(module, fields, owner.Block, modules) is not { } governed
+            if (TransitionOwnership.GovernedUnion(module, fields, writtenBlock, modules) is not { } governed
                 || governed.Union.TypeParams.Count != 0
-                || TransitionDecoration.LentEntry(decorated, governed.Union) is not { } lent) return null;
+                || lent.LentFrom < 0
+                || governed.Union.Transitions is not { } unionBlock
+                || lent.LentFrom >= unionBlock.Entries.Count) return null;
+            var unionEntry = unionBlock.Entries[lent.LentFrom];
             var sourceHir = hir.Declaring(governed.Module);
-            if (governed.Module.Name != module.Name && !Portable(lent, sourceHir)) return null;
-            var sourceOwner = new TransitionOwners.Owner(
-                TransitionOwners.CommandTarget(governed.Module.Name + "." + governed.Union.Name, governed.Union.Transitions!, lent),
-                governed.Module.Name + "." + governed.Union.Name, governed.Union.Transitions!, lent, null);
-            if (Build(sourceHir, modules, sourceOwner) is not { } source) return null;
+            if (governed.Module.Name != module.Name && !Portable(unionEntry, sourceHir)) return null;
+            var sourceOwner = BoundTransitionOwner.Of(sourceHir)
+                .FirstOrDefault(candidate => candidate.Command is { } candidateCommand && ReferenceEquals(candidateCommand.Syntax, unionEntry));
+            if (sourceOwner is null || Build(sourceHir, modules, sourceOwner) is not { } source) return null;
             delegated = source.Function with { Name = "__delegated_" + owner.Target };
             dependencies.Add(delegated);
         }
 
         AstNode fallback = False();
-        if (owner.Command?.OtherwiseRejects is { } otherwise)
+        if (writtenCommand?.OtherwiseRejects is { } otherwise)
         {
             var marker = Synthetic();
             keys[OutcomeKey.At(marker, BranchSiteKind.If, 1)] =
-                OutcomeKey.At(owner.Command.OtherwiseLocation ?? otherwise.Location, BranchSiteKind.Otherwise, 0);
+                OutcomeKey.At(writtenCommand.OtherwiseLocation ?? otherwise.Location, BranchSiteKind.Otherwise, 0);
             fallback = new IfExpr(True(), Evaluate([otherwise], False()), False(), marker);
-            if (!owner.Command.IsCreation && !owner.Block.WholeRecord)
-                fallback = new MatchExpr(state, [.. TransitionChains.OpenSources(owner.Command)
+            if (!writtenCommand.IsCreation && !writtenBlock.WholeRecord)
+                fallback = new MatchExpr(state, [.. TransitionChains.OpenSources(writtenCommand)
                     .Select(source => new MatchArm(new IdentifierExpr(source, Synthetic()), null,
                         new ExprStatement(fallback, fallback.Location), Synthetic())),
                     new MatchArm(new IdentifierExpr("_", Synthetic()), null, False(), Synthetic())], Synthetic());
         }
-        var arrows = owner.Command is { } commandOwner
-            ? owner.Arrows.Select(arrow => (Entry: commandOwner, Arrow: arrow)).ToList()
-            : owner.Facts!.Facts.SelectMany(fact => fact.Arrows.Select(arrow => (Entry: fact, Arrow: arrow))).ToList();
+        List<(TransitionEntry? Entry, TransitionArrow Arrow)> arrows;
+        if (lent is not null)
+        {
+            var arrow = lent.Clauses is { } clauses
+                ? ((TransitionArrow)clauses.Syntax) with
+                {
+                    Location = lent.ArrowSiteLocation,
+                    End = lent.ArrowSiteEnd,
+                    TargetVariant = null,
+                    Guard = null,
+                    Inherited = true,
+                }
+                : new TransitionArrow([], null, [], [], [], lent.ArrowSiteLocation) { Inherited = true };
+            arrows = [(null, arrow)];
+        }
+        else if (writtenCommand is not null)
+        {
+            arrows = writtenCommand.Arrows.Select(arrow => ((TransitionEntry?)writtenCommand, arrow)).ToList();
+        }
+        else
+        {
+            arrows = writtenFacts!.Facts.SelectMany(fact => fact.Arrows.Select(arrow => ((TransitionEntry?)fact, arrow))).ToList();
+        }
         AstNode body = fallback;
         foreach (var (entry, arrow) in arrows.AsEnumerable().Reverse())
         {
             var selected = Selected(arrow);
             if (arrow.Guard is { } guard) conditions[(guard.Location, BranchSiteKind.Guard)] = guard;
-            if (arrow.FromInit || owner.Block.WholeRecord || arrow.Inherited)
+            if (arrow.FromInit || writtenBlock.WholeRecord || arrow.Inherited)
             {
                 if (arrow.Guard is { } condition)
                 {
@@ -152,9 +184,9 @@ internal static class TransitionOutcomeFunctions
                 selected = new MatchExpr(state, [.. patterns.Select(pattern => new MatchArm(pattern, arrow.Guard, new ExprStatement(selected, selected.Location), Synthetic())),
                     new MatchArm(new IdentifierExpr("_", Synthetic()), null, body, Synthetic())], Synthetic());
             }
-            if (owner.Facts is { } facts)
+            if (writtenFacts is not null)
             {
-                AstNode pattern = entry.HeadPattern ?? new QualifiedIdentifierExpr([facts.Union.Name, "Variants", entry.Name], Synthetic());
+                AstNode pattern = entry!.HeadPattern ?? new QualifiedIdentifierExpr([writtenFacts.Union.Name, "Variants", entry.Name], Synthetic());
                 if (entry.HeadPattern is null && entry.Binding is { } binding)
                     pattern = new BindingPattern(pattern, new IdentifierExpr(binding, Synthetic()), Synthetic());
                 selected = new MatchExpr(new IdentifierExpr("__fact", Synthetic()), [
@@ -165,7 +197,7 @@ internal static class TransitionOutcomeFunctions
         }
         if (delegated is not null)
             body = new IfExpr(new CallExpr(new IdentifierExpr(delegated.Name, Synthetic()),
-                [state, .. owner.Command!.Params.Take(delegated.Params.Count - 1)
+                [state, .. lent!.BoundParameters.Take(delegated.Params.Count - 1)
                     .Select(parameter => (AstNode)new IdentifierExpr(parameter.Name, Synthetic()))], Synthetic()), body, False(), Synthetic());
         var function = new FunctionDecl(FunctionKind.Pure, owner.Target[(module.Name.Length + 1)..], parameters,
             TypeRef.Simple("Boolean"), null, [], [], [], new Block(HostFields(), body, at), null, [], at);

@@ -1319,7 +1319,7 @@ internal static class MutationVariantGenerator
         if (source.Written(target) is not { } written
             || changes.Any(change => change.Span.Start < written.Span.Start || change.Span.End > written.Span.End))
             return null;
-        return new MutationEditedPart.Splice(target);
+        return new MutationEditedPart.Transitions();
     }
 
     internal static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch

@@ -27,7 +27,7 @@ public static partial class DocSystemBuilder
             {
                 var hidden = table.InputVars.Select(column => disclosure.Reads(column, [])).ToArray();
                 return new DocRule.Table(
-                    [.. table.InputVars.Select(column => (DocValue)new DocValue.Shown(Expression(column), null))],
+                    [.. table.InputVars.Select(column => (DocValue)new DocValue.Shown(Expression(column, null), null))],
                     [.. table.Rows.Select((row, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
@@ -49,18 +49,18 @@ public static partial class DocSystemBuilder
                         return new DocRuleCase(
                             pattern,
                             arm.Guard is null ? null : disclosure.Value(arm.Guard, bound, Expression),
-                            disclosure.Result(arm.Body, bound, node => Formatter.FormatArmBody(AstFragmentText.ArmBody(node))),
+                            disclosure.Result(arm.Body, bound, (node, redacted) => Formatter.FormatArmBody(AstFragmentText.ArmBody(node, redacted))),
                             Outcome(target, match.Location, BranchSiteKind.Match, ordinal));
                     })]);
             }
             case null:
-                return new DocRule.Source(disclosure.Result(body, [], node => Formatter.FormatBlock(AstFragmentText.Block((Block)node))));
+                return new DocRule.Source(disclosure.Result(body, [], (node, redacted) => Formatter.FormatBlock(AstFragmentText.Block((Block)node, redacted))));
             default:
                 return new DocRule.Formula(disclosure.Result(returned, [], Expression));
         }
     }
 
-    private static string Expression(AstNode node) => Formatter.FormatExpression(AstFragmentText.Expression(node));
+    private static string Expression(AstNode node, ISet<AstNode>? redacted) => Formatter.FormatExpression(AstFragmentText.Expression(node, redacted));
 
     private static DocOutcomeId Outcome(string target, SourceLocation site, BranchSiteKind kind, int ordinal) =>
         new(target, site.Line, site.Column, kind, ordinal);
@@ -145,7 +145,7 @@ public static partial class DocSystemBuilder
             {
                 var destructures = node.Syntax is CallExpr or ConstructExpr or SomeExpr;
                 var spelled = destructures && node.Positions.Any(position => position.Field is null)
-                    && !ReferenceEquals(_context.TaggedFields.Redact(node.Syntax), node.Syntax);
+                    && _context.TaggedFields.Redacts(node.Syntax);
                 foreach (var position in node.Positions)
                 {
                     var tagged = position.Field is { } field
@@ -175,18 +175,18 @@ public static partial class DocSystemBuilder
             return Shown(pattern, Pattern);
         }
 
-        private static string Pattern(AstNode pattern) => Formatter.FormatPattern(AstFragmentText.Pattern(pattern));
+        private static string Pattern(AstNode pattern, ISet<AstNode>? redacted) => Formatter.FormatPattern(AstFragmentText.Pattern(pattern, redacted));
 
-        public DocValue Result(AstNode node, HashSet<string> bound, Func<AstNode, string> format) =>
+        public DocValue Result(AstNode node, HashSet<string> bound, Func<AstNode, ISet<AstNode>?, string> format) =>
             _result ? new DocValue.Redacted() : Value(node, bound, format);
 
-        public DocValue Value(AstNode node, HashSet<string> bound, Func<AstNode, string> format) =>
+        public DocValue Value(AstNode node, HashSet<string> bound, Func<AstNode, ISet<AstNode>?, string> format) =>
             Reads(node, bound) ? new DocValue.Redacted() : Shown(node, format);
 
-        public DocValue Shown(AstNode node, Func<AstNode, string> format)
+        public DocValue Shown(AstNode node, Func<AstNode, ISet<AstNode>?, string> format)
         {
-            var disclosed = _context.TaggedFields.Redact(node, ProtectedArguments);
-            return DocRowDisclosure.IsPlaceholder(disclosed) ? new DocValue.Redacted() : new DocValue.Shown(format(disclosed), null);
+            var redacted = _context.TaggedFields.CollectRedacted(node, ProtectedArguments);
+            return redacted is not null && redacted.Contains(node) ? new DocValue.Redacted() : new DocValue.Shown(format(node, redacted), null);
         }
     }
 }

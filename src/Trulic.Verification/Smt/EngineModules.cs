@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
@@ -24,6 +25,12 @@ internal static class EngineModules
     internal static BoundModule BindForPropertyClaims(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
         HirBinder.BindOver(module, Analyze(module, modules).ReadingShadowedSubjectsByName());
 
-    private static ModuleAnalysis Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules) =>
-        modules is null ? ModuleAnalysis.Build(module) : ModuleAnalysis.Build(module, modules);
+    private static ModuleAnalysis Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules)
+    {
+        if (modules is null)
+            return ModuleAnalysis.Build(module);
+        var view = TransitionDecoration.Expand(
+            [module, .. modules.Where(other => !ReferenceEquals(other, module))], shareWrittenClauses: true);
+        return ModuleAnalysis.Build(view[0], view);
+    }
 }

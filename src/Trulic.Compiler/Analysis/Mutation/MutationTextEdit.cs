@@ -131,7 +131,7 @@ internal sealed class MutationTextEdit
 }
 
 /// <summary>The part of a declaration that a text edit changes: a function's body, one of the declaration's own
-/// <c>check</c> clauses, or the one node an edit of a transition writes (<see cref="Splice"/>).</summary>
+/// <c>check</c> clauses, or the declaration's <c>transitions</c> block (<see cref="Transitions"/>).</summary>
 internal abstract record MutationEditedPart
 {
     private MutationEditedPart()
@@ -191,25 +191,22 @@ internal abstract record MutationEditedPart
         }
     }
 
-    /// <summary>The written node <paramref name="Target"/>, whose text holds every change of the edit. The graft finds
-    /// the node at the place of <paramref name="Target"/> in the new parse and puts it in the place of
-    /// <paramref name="Target"/>; every other node of the declaration stays as written. A clause a decorating block
-    /// adds to a transition is edited once, where it is written, and the analysis of the variant folds the edited
-    /// clause into each arrow (<see cref="TransitionDecoration"/>).</summary>
-    public sealed record Splice(AstNode Target) : MutationEditedPart
+    /// <summary>The <c>transitions</c> block of a shape, entity or union. Its <c>verify</c> and <c>forall</c> blocks
+    /// stay the original ones so downstream references remain intact; a clause a decorating block adds is edited once,
+    /// where it is written, and the analysis of the variant folds the edited clause into each arrow
+    /// (<see cref="TransitionDecoration"/>).</summary>
+    public sealed record Transitions : MutationEditedPart
     {
-        public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit)
+        public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit) => original switch
         {
-            var written = edit.DeclarationAt(edit.Source.Module)
-                ?? throw new InvalidOperationException("The mutated declaration is not in the parse of its text.");
-            var counterpart = AstClone.Correspondence(written, edited)
-                .FirstOrDefault(pair => ReferenceEquals(pair.Node, Target)).Copy
-                ?? throw new InvalidOperationException("The edited node is not in the new parse.");
-            var put = AstSplice.ReplaceInDeclaration(original, Target, counterpart);
-            return ReferenceEquals(put, original)
-                ? throw new InvalidOperationException("The edited node is not in the mutated declaration.")
-                : put;
-        }
+            ShapeDecl shape => shape with { Transitions = KeepBlocks(shape.Transitions!, ((ShapeDecl)edited).Transitions!), End = edited.End },
+            EntityDecl entity => entity with { Transitions = KeepBlocks(entity.Transitions!, ((EntityDecl)edited).Transitions!), End = edited.End },
+            UnionDecl union => union with { Transitions = KeepBlocks(union.Transitions!, ((UnionDecl)edited).Transitions!), End = edited.End },
+            _ => throw new InvalidOperationException($"A {original.GetType().Name} has no transitions block."),
+        };
+
+        private static TransitionsBlock KeepBlocks(TransitionsBlock original, TransitionsBlock edited) =>
+            edited with { VerifyBlocks = original.VerifyBlocks, ForallBlocks = original.ForallBlocks };
     }
 }
 

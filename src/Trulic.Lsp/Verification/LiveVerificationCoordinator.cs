@@ -742,15 +742,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (_historyGeneration == generation)
                     RunClosedAgain(closure, [.. reports.Where(r => !current.ContainsKey(r.TargetFunction))], deadHashes);
 
-        var semanticClosure = TransitionDecoration.Expand(modules).ToList();
         var judged = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimCredit>();
-        var targetCount = allModules ? semanticClosure.Count : 1;
-        var targetModules = new List<ModuleDecl>(targetCount);
+        var targetCount = allModules ? modules.Count : 1;
         for (var idx = 0; idx < targetCount; idx++)
         {
-            var module = semanticClosure[idx];
-            targetModules.Add(module);
+            var module = modules[idx];
             foreach (var fn in CheckOwners.Of(module))
             {
                 var target = fn.Target;
@@ -790,7 +787,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 judged.Add(host);
                 claims.AddRange(TrulicCoverage.ClaimCredits(new VerifyRun([], results)
                 {
-                    Modules = semanticClosure, ClaimOutcomes = claimOutcomes, BranchTables = current[host].Sites,
+                    Modules = modules, ClaimOutcomes = claimOutcomes, BranchTables = current[host].Sites,
                 }));
             }
         }
@@ -802,7 +799,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 judged.Remove(target);
         if (judged.Count == 0) return null;
 
-        var hosts = TransitionOwners.Targets(modules).GroupBy(owner => owner.Target, StringComparer.Ordinal)
+        var allTransitionTargets = TransitionOwners.TargetsByModule(modules).ToList();
+        var hosts = allTransitionTargets.GroupBy(owner => owner.Target, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         var rows = new List<RowOutcomes>();
         foreach (var report in current.Values)
@@ -821,8 +819,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         if (judged.Count == 0) return null;
 
-        var transitionOwnersByHost = targetModules.SelectMany(TransitionOwners.Of)
-            .ToLookup(owner => owner.Host, StringComparer.Ordinal);
+        var transitionOwnersByHost = allTransitionTargets
+            .Where(owner => owner.ModuleIndex < targetCount)
+            .ToLookup(owner => owner.Host, owner => owner.Target, StringComparer.Ordinal);
         var sites = new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
         var dead = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
         var hashes = judged.ToDictionary(target => target, target => current[target].LogicHash, StringComparer.Ordinal);
@@ -830,14 +829,14 @@ public sealed class LiveVerificationCoordinator : IDisposable
         {
             sites[target] = current[target].Sites.GetValueOrDefault(target) ?? [];
             dead[target] = current[target].Dead;
-            foreach (var owner in transitionOwnersByHost[target])
+            foreach (var ownerTarget in transitionOwnersByHost[target])
             {
-                sites[owner.Target] = current[target].Sites.GetValueOrDefault(owner.Target) ?? [];
-                dead[owner.Target] = current[target].OwnerDead.GetValueOrDefault(owner.Target) ?? new HashSet<OutcomeKey>();
-                hashes[owner.Target] = current[target].LogicHash;
+                sites[ownerTarget] = current[target].Sites.GetValueOrDefault(ownerTarget) ?? [];
+                dead[ownerTarget] = current[target].OwnerDead.GetValueOrDefault(ownerTarget) ?? new HashSet<OutcomeKey>();
+                hashes[ownerTarget] = current[target].LogicHash;
             }
         }
-        var coverage = TrulicCoverage.Compute(semanticClosure, closurePaths, rows, sites, claims, dead)
+        var coverage = TrulicCoverage.Compute(modules, closurePaths, rows, sites, claims, dead)
             .Where(f => hashes.ContainsKey(f.Target))
             .ToList();
         BeforeCallerContextCommit?.Invoke();
