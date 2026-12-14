@@ -113,15 +113,6 @@ internal sealed class MutationTextEdit
         return null;
     }
 
-    /// <summary>The declaration where <see cref="Declaration"/> starts, from a new parse of the edited text. Each
-    /// call parses again, so two calls give two trees that share no node.</summary>
-    internal AstNode ParseDeclaration()
-    {
-        var (declaration, failure) = TryParseDeclaration(Text);
-        return declaration ?? throw new InvalidOperationException(
-            $"The mutation edit of {Module.Name} at {Declaration.Location.Line}:{Declaration.Location.Column} {failure}.");
-    }
-
     private (AstNode? Declaration, string? Failure) TryParseDeclaration(string text)
     {
         var (parsed, diagnostics) = TrulicParser.TryParseByGrammar(text);
@@ -200,33 +191,24 @@ internal abstract record MutationEditedPart
         }
     }
 
-    /// <summary>The written node <paramref name="Target"/>, whose text holds every change of the edit, and the copies
-    /// of it that the analysis made for other arrows of a transition (<see cref="TransitionDecoration"/>). The graft
-    /// finds the node at the place of <paramref name="Target"/> in the new parse, and puts it in the place of
-    /// <paramref name="Target"/>, and a node from another parse in the place of each copy, so no two places share a
-    /// node. Every other node of the declaration stays as the analysis left it: the arrows a decorating block takes
-    /// over from its union, and the fact heads it rewrites.</summary>
-    public sealed record Splice(AstNode Target, IReadOnlyList<AstNode> Copies) : MutationEditedPart
+    /// <summary>The written node <paramref name="Target"/>, whose text holds every change of the edit. The graft finds
+    /// the node at the place of <paramref name="Target"/> in the new parse and puts it in the place of
+    /// <paramref name="Target"/>; every other node of the declaration stays as written. A clause a decorating block
+    /// adds to a transition is edited once, where it is written, and the analysis of the variant folds the edited
+    /// clause into each arrow (<see cref="TransitionDecoration"/>).</summary>
+    public sealed record Splice(AstNode Target) : MutationEditedPart
     {
         public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit)
         {
             var written = edit.DeclarationAt(edit.Source.Module)
                 ?? throw new InvalidOperationException("The mutated declaration is not in the parse of its text.");
-            var grafted = Put(original, Target, edited);
-            foreach (var copy in Copies)
-                grafted = Put(grafted, copy, edit.ParseDeclaration());
-            return grafted;
-
-            AstNode Put(AstNode declaration, AstNode place, AstNode parse)
-            {
-                var counterpart = AstClone.Correspondence(written, parse)
-                    .FirstOrDefault(pair => ReferenceEquals(pair.Node, Target)).Copy
-                    ?? throw new InvalidOperationException("The edited node is not in the new parse.");
-                var put = AstSplice.ReplaceInDeclaration(declaration, place, counterpart);
-                return ReferenceEquals(put, declaration)
-                    ? throw new InvalidOperationException("The edited node is not in the mutated declaration.")
-                    : put;
-            }
+            var counterpart = AstClone.Correspondence(written, edited)
+                .FirstOrDefault(pair => ReferenceEquals(pair.Node, Target)).Copy
+                ?? throw new InvalidOperationException("The edited node is not in the new parse.");
+            var put = AstSplice.ReplaceInDeclaration(original, Target, counterpart);
+            return ReferenceEquals(put, original)
+                ? throw new InvalidOperationException("The edited node is not in the mutated declaration.")
+                : put;
         }
     }
 }

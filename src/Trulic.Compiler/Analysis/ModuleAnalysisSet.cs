@@ -53,6 +53,17 @@ internal sealed class ModuleAnalysisSet
         return new ModuleAnalysisSet(modules, byModule);
     }
 
+    /// <summary>This set, also answering for each of <paramref name="written"/> with the analysis of the module at its
+    /// index: the modules a caller passed, before the expansion this set analysed.</summary>
+    internal ModuleAnalysisSet AnsweringFor(IReadOnlyList<ModuleDecl> written)
+    {
+        var byModule = new Dictionary<ModuleDecl, ModuleAnalysis>(_byModule, ModuleIdentityComparer.Instance);
+        for (var i = 0; i < written.Count && i < Modules.Count; i++)
+            if (_byModule.TryGetValue(Modules[i], out var analysis) && !byModule.ContainsKey(written[i]))
+                byModule[written[i]] = analysis;
+        return new ModuleAnalysisSet(Modules, byModule);
+    }
+
     public ModuleAnalysis For(ModuleDecl module)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));

@@ -21,6 +21,10 @@ public record AnalysisResult(
     /// function body reuses.</summary>
     internal ProgramFacts? Program { get; init; }
 
+    /// <summary>The modules the analysis typed: <see cref="Modules"/> with each decorating block folded into the block
+    /// it decorates (<see cref="TransitionDecoration.Expand(IReadOnlyList{ModuleDecl})"/>).</summary>
+    internal IReadOnlyList<ModuleDecl>? Expanded { get; init; }
+
     /// <summary>The modules as the caller passed them to the analysis, before any rewrite.</summary>
     internal IReadOnlyList<ModuleDecl>? Inputs { get; init; }
 
@@ -714,9 +718,10 @@ public sealed class SemanticAnalyzer
         }
 
         analysed = new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
-            moduleDiagnostics, modules)
+            moduleDiagnostics, inputs)
         {
-            Analyses = writtenAnalyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir,
+            Expanded = modules,
+            Analyses = writtenAnalyses.AnsweringFor(inputs), PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir,
             Program = change is null ? new ProgramFacts(tables, governedUnions, eventUnions, eventUnionsKnown) : null,
         };
         return analysed;

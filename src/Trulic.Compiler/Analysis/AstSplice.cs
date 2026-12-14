@@ -137,6 +137,17 @@ internal static class AstSplice
                     return replaced;
                 }
             }
+            // The checks and updates a decorating block adds to each arrow of a transition it takes over.
+            if (entry.Clauses is { } clauses)
+            {
+                var added = ReplaceInArrow(clauses, target, replacement);
+                if (!ReferenceEquals(added, clauses))
+                {
+                    var replaced = CopyPrefix(entries, entries.Count);
+                    replaced[e] = entry with { Clauses = added };
+                    return replaced;
+                }
+            }
             for (var a = 0; a < entry.Arrows.Count; a++)
             {
                 var arrow = ReplaceInArrow(entry.Arrows[a], target, replacement);
