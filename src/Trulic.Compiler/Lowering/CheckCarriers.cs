@@ -13,11 +13,19 @@ internal static class CheckCarriers
         if (function.Body is null || channels.IsEmpty)
             return [];
         var types = function.Parameters.Select(parameter => parameter.Type.Type).OfType<BoundType>().ToList();
-        return channels.Kinds.Where(kind => types.Any(type => Carries(type, analysis, typeParametersCarry: false,
-            new HashSet<string>(StringComparer.Ordinal), (owner, module) =>
-                (includeRecordChecks || owner.Alias is not null)
-                && RejectionChannels.AcceptedAt(channels, owner, module, analysis).Any(candidate => candidate.SameAs(kind)))))
-            .ToList();
+        return EntryRejections(types, channels, analysis, includeRecordChecks);
+    }
+
+    internal static IReadOnlyList<RejectionKind> EntryRejections(
+        Syntax.Views.FunctionDeclarationSyntax function, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks = true)
+    {
+        if (function.Body is null || channels.IsEmpty)
+            return [];
+        var types = new List<BoundType>(function.Params.Count);
+        foreach (var parameter in function.Params)
+            if (parameter.Type is { } written && BindTypeName(TypeName.Of(written), analysis) is { } bound)
+                types.Add(bound);
+        return EntryRejections(types, channels, analysis, includeRecordChecks);
     }
 
     internal static IReadOnlyList<RejectionKind> EntryRejections(
@@ -26,11 +34,32 @@ internal static class CheckCarriers
         if (function.Body is null || channels.IsEmpty)
             return [];
         var types = function.Params.Select(parameter => analysis.BindType(parameter.Type)).OfType<BoundType>().ToList();
-        return channels.Kinds.Where(kind => types.Any(type => Carries(type, analysis, typeParametersCarry: false,
+        return EntryRejections(types, channels, analysis, includeRecordChecks);
+    }
+
+    private static List<RejectionKind> EntryRejections(
+        List<BoundType> types, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks) =>
+        channels.Kinds.Where(kind => types.Any(type => Carries(type, analysis, typeParametersCarry: false,
             new HashSet<string>(StringComparer.Ordinal), (owner, module) =>
                 (includeRecordChecks || owner.Alias is not null)
                 && RejectionChannels.AcceptedAt(channels, owner, module, analysis).Any(candidate => candidate.SameAs(kind)))))
             .ToList();
+
+    private static BoundType? BindTypeName(TypeName typeName, ModuleAnalysis analysis)
+    {
+        if (analysis.BindTypeNamed(typeName.Head) is not { } head)
+            return null;
+        if (typeName.Arguments.Count == 0)
+            return head;
+        var arguments = new List<BoundType>(typeName.Arguments.Count);
+        foreach (var argument in typeName.Arguments)
+        {
+            if (BindTypeName(argument, analysis) is not { } boundArgument)
+                return null;
+            arguments.Add(boundArgument);
+        }
+        return BoundTypeOrigins.Derived(
+            BoundType.Made(head.Name.Head, head.Identity, arguments, head.Location), head);
     }
 
     internal static bool Carries(BoundType type, ModuleAnalysis analysis, bool typeParametersCarry, HashSet<string> visiting,

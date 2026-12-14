@@ -213,7 +213,7 @@ internal static class EquivalenceWitness
         }
 
         return Candidates().Distinct(StringComparer.Ordinal).FirstOrDefault(candidate =>
-            analysis.ConstructType(TypeRef.Simple(candidate, type.Location))?.Identity == declared);
+            analysis.ConstructType(candidate, type.Location)?.Identity == declared);
     }
 
     internal static string? Literal(object value, string baseType) => value switch

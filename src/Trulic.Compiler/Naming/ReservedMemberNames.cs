@@ -76,6 +76,19 @@ internal static class ReservedMemberNames
         [MessageMember, .. ReservedMemberNames.RecordMembers];
 
     internal static IEnumerable<string> GeneratedTypeNames(
+        string owner, string ownKey, System.Collections.Immutable.ImmutableArray<Hir.BoundCheck> checks,
+        Func<Hir.BoundCheck, (RejectionForm Form, string Owner)?> read)
+    {
+        if (Hir.BoundChecks.InlineRejections(owner, checks) is not null)
+        {
+            yield return InlineRejectionType;
+            yield return InlineVariantsHolder;
+        }
+        if (AliasRejectionKinds.CreateRejectionOwners(ownKey, checks, read) is { Owners.Count: > 1, Unnamed: false })
+            yield return CreateRejectionName;
+    }
+
+    internal static IEnumerable<string> GeneratedTypeNames(
         string owner, string ownKey, IReadOnlyList<CheckClause> checks,
         Func<CheckClause, (RejectionForm Form, string Owner)?> read)
     {

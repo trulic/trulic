@@ -127,13 +127,10 @@ internal sealed partial class BoundModule
 
     /// <summary>The function a receiver call such as <c>n.Double()</c> names, with the arguments it passes in the
     /// function's parameter order, the receiver first, as <see cref="ReceiverFunctionCall(CallExpr)"/> reads them.</summary>
-    public (BoundDeclarationSymbol Function, IReadOnlyList<BoundExpr> Arguments)? ReceiverFunctionCall(BoundCall call)
-    {
-        if (call.Syntax is not CallExpr written || ReceiverFunctionCall(written) is not var (function, arguments))
-            return null;
-        var unbound = new UnboundHir(this);
-        return (function, [.. arguments.Select(unbound.Expression)]);
-    }
+    public static (BoundDeclarationSymbol Function, IReadOnlyList<BoundExpr> Arguments)? ReceiverFunctionCall(BoundCall call) =>
+        call is { Receiver: { } receiver, Target: BoundDeclarationSymbol function }
+            ? (function, [receiver, .. call.Arguments])
+            : null;
 
     /// <summary>The value <paramref name="syntax"/> holds as typed IR: the node this module binds for it, or, for a
     /// construct no binding of this module reached, the node <see cref="UnboundHir"/> reads off its written form.</summary>

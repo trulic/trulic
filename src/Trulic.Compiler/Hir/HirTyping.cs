@@ -19,6 +19,10 @@ namespace Trulic.Compiler.Hir;
 /// <see cref="HirReader"/>, which carries what the pass has recorded so far.</summary>
 internal sealed partial class HirTyping
 {
+    private static readonly SourceLocation NoLocation = new(0, 0);
+    private static readonly Dictionary<string, string> EmptyScope = new();
+    private static readonly Dictionary<string, TypeRef> EmptyTypes = new();
+
     private readonly ModuleDecl _module;
     private readonly ModuleAnalysis _analysis;
     private BoundFacts _typed;
@@ -397,7 +401,7 @@ internal sealed partial class HirTyping
         var index = _analysis.RejectionDomains;
         return RejectionHeads.Judge(rejection, RejectionChannels.Of(function, index), _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
-            ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
+            ? _analysis.BindTypeNamedIn(group.Name, group.DeclaringModule)
             : null;
     }
 
@@ -405,7 +409,7 @@ internal sealed partial class HirTyping
         RejectionHeads.UnclosedHead(form, _analysis.BareFunctionNames) is { } unclosed
         && RejectionHeads.JudgeUnclosed(unclosed, _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
-            ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
+            ? _analysis.BindTypeNamedIn(group.Name, group.DeclaringModule)
             : null;
 
     private BoundType? RejectSlot(AstNode error)
@@ -447,7 +451,7 @@ internal sealed partial class HirTyping
         IReadOnlyList<ExampleBlock> examples, TransitionsBlock? transitions,
         IReadOnlyList<string>? typeParams = null)
     {
-        var owner = _analysis.BindType(TypeRef.Simple(name));
+        var owner = _analysis.BindTypeNamed(name);
         foreach (var field in fields)
             if (field.Default is not null)
                 Slot(field.Default, _analysis.BindType(field.Type));
@@ -636,7 +640,7 @@ internal sealed partial class HirTyping
                 var group = TransitionFacts.GroupOf(transitions, sequence, _analysis, TransitionFacts.UnionsIn(_analysis));
                 var events = group is null ? null : _analysis.BindType(group.Union);
                 if (group is not null)
-                    Slot(sequence, _analysis.BindType(new TypeRef("List", [group.Union], sequence.Location)));
+                    Slot(sequence, _analysis.BindType("List", [group.Union], sequence.Location));
                 foreach (var element in sequence.Elements)
                     Slot(element, events);
                 if (TransitionFacts.FromStateOf(assertion) is { } from && !transitions.WholeRecord)
@@ -928,6 +932,8 @@ internal sealed partial class HirTyping
             [mapper.Body],
         _ => ResultFlow.Leaves(holder).Where(leaf => !ReferenceEquals(leaf, holder)),
     };
+
+    private static string CalleeSpelled(string name, string noun) => $"{noun} '{name}'";
 
     private static string CalleeSpelled(AstNode target, string noun) => target switch
     {
@@ -1628,7 +1634,7 @@ internal sealed partial class HirTyping
             MemberAccessExpr field => !ParameterisedMember(_typed.TypeOf(field.Object), field.MemberName)
                 || DeclaredReceiver(field.Object, env),
             CallExpr call when CallsAFunction(call) => true,
-            CallExpr call when TakesFromReceiver(call) && ReceiverOf(call.Target) is { } inner => DeclaredReceiver(inner, env),
+            CallExpr call when TakesFromReceiver(call) && DeclaredCallReceiver(call.Target, env) is { } inner => inner,
             _ => false,
         };
 
@@ -1691,12 +1697,10 @@ internal sealed partial class HirTyping
             && IntrinsicCallSignatures.CollectionOperation(name) is
                 { ResultKind: CollectionResultKind.Receiver or CollectionResultKind.Walk };
 
-        private static AstNode? ReceiverOf(AstNode target) => target switch
+        private bool? DeclaredCallReceiver(AstNode target, ImmutableDictionary<string, Symbol> env) => target switch
         {
-            MemberAccessExpr member => member.Object,
-            QualifiedIdentifierExpr { Parts.Count: 2 } path => new IdentifierExpr(path.Parts[0], path.Location),
-            QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
-                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+            MemberAccessExpr member => DeclaredReceiver(member.Object, env),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => DeclaredPath([.. path.Parts.Take(path.Parts.Count - 1)], path, env),
             _ => null,
         };
 
@@ -2317,7 +2321,7 @@ internal sealed partial class HirTyping
                 Symbol.Declaration declaration => typer.FunctionNamed(declaration.Module, declaration.Name) is null,
                 _ => false,
             }
-            && _analysis.BindType(TypeRef.Simple(name, node.Location)) is not null;
+            && _analysis.BindTypeNamed(name, node.Location) is not null;
 
         private static bool ReadsAnOldSpelling(AstNode node) => node switch
         {
@@ -3611,7 +3615,7 @@ internal sealed partial class HirTyping
                     read,
                 MemberAccessExpr or QualifiedIdentifierExpr when _current is { } declaredSite
                     && typer.Reader.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
-                    && _analysis.BindType(TypeRef.Simple(declared, node.Location)) is { } named
+                    && _analysis.BindTypeNamed(declared, node.Location) is { } named
                     && !HirReader.OpenContainer(named) => named,
                 MatchExpr or TableExpr or IfExpr when OwnedResultType(node) is { } owned => owned,
                 MatchExpr or TableExpr or IfExpr when expected is not null => expected,
@@ -3639,45 +3643,26 @@ internal sealed partial class HirTyping
                 || _typed.TypeOf(member.Object) is not { } receiver
                 || _analysis.BindType(receiverSlot.Type) is not { } declared
                 || ConversionLattice.Between(receiver, declared, _analysis) is null
-                || _analysis.CallReturnTypeRef(new IdentifierExpr(member.MemberName, member.Location)) is not { } result)
+                || _analysis.CallReturnTypeRef(member.MemberName) is not { } result)
                 return null;
             return _analysis.BindType(result);
         }
 
-        private BoundType? MemberRead(BoundType owner, string member, AstNode node)
-        {
-            var receiver = new IdentifierExpr("__receiver", node.Location);
-            _typed.RecordTransient(receiver, owner);
-            try
-            {
-                return typer.Reader.Synthesize(
-                    new MemberAccessExpr(receiver, member, node.Location),
-                    _current?.Scope ?? new Dictionary<string, string>(),
-                    _current?.Types ?? new Dictionary<string, TypeRef>(),
-                    _current?.BoundTypes, _analysis, _current?.Binders);
-            }
-            finally
-            {
-                _typed.ForgetTransient(receiver);
-            }
-        }
+        private BoundType? MemberRead(BoundType owner, string member, SourceLocation location) =>
+            typer.Reader.SynthesizeMember(
+                owner, member, location,
+                _current?.Scope ?? EmptyScope,
+                _current?.Types ?? EmptyTypes,
+                _current?.BoundTypes, _analysis, _current?.Binders);
 
-        private BoundType? MemberCall(CallExpr call, BoundType receiverType, string member)
-        {
-            var receiver = new IdentifierExpr("__receiver", call.Location);
-            _typed.RecordTransient(receiver, receiverType);
-            try
-            {
-                var reading = new CallExpr(new MemberAccessExpr(receiver, member, call.Location), call.Arguments, call.Location);
-                return (_current is { } site
-                    ? typer.Reader.Synthesize(reading, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
-                    : null) ?? RejectingReceiverCall(call, receiverType, member) ?? ConvertedReceiverCall(call, receiverType, member);
-            }
-            finally
-            {
-                _typed.ForgetTransient(receiver);
-            }
-        }
+        private BoundType? MemberCall(CallExpr call, BoundType receiverType, string member) =>
+            (_current is { } site
+                ? typer.Reader.SynthesizeMemberCall(
+                    receiverType, member, call.Arguments, call.Location,
+                    site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
+                : null)
+            ?? RejectingReceiverCall(call, receiverType, member)
+            ?? ConvertedReceiverCall(call, receiverType, member);
 
         /// <summary>A dotted value's receiver call whose function takes a type the value converts to, as
         /// <c>Hue.Red.Describe()</c> applies a <c>Describe(c: Color)</c>: the function's result.</summary>
@@ -3832,7 +3817,7 @@ internal sealed partial class HirTyping
                     let owner = VariantDomains.DeclaredTypeName(declaration)!
                     where typer._module.Imports.Any(import =>
                             import.ModulePath == module.Name && import.TypeList.Count > 0 && !import.TypeList.Contains(owner))
-                        && _analysis.BindTypeIn(TypeRef.Simple(owner, construct.Location), module.Name) is { } type
+                        && _analysis.BindTypeIn(owner, module.Name, construct.Location) is { } type
                         && _analysis.VariantDomainOf(type, typer.InjectionScope) is { } domain
                         && domain.TypeCaseOf(name) is null && domain.PayloadOf(name) is { Count: > 0 }
                     select new BoundTypeIdentity.Declared(module.Name, owner))
@@ -3845,8 +3830,9 @@ internal sealed partial class HirTyping
             List<string?> spellings = [.. owners.Select(owner => typer._module.Imports
                 .Where(import => import.ModulePath == owner.ModuleName).SelectMany(ImportBindings.QualifiersOf)
                 .Select(qualifier => $"{qualifier}.{owner.Name}.{name}")
-                .FirstOrDefault(path => TypeRef.Simple(path, construct.Type.Location) is var spelled
-                    && (_analysis.ConstructType(spelled) ?? ConstructedVariant(construct with { Type = spelled }, expected: null))?.Identity
+                .FirstOrDefault(path =>
+                    (_analysis.ConstructType(path, construct.Type.Location)
+                        ?? HirReader.VariantReferenceOf(path, construct.Location, _current?.Scope ?? EmptyScope, _analysis))?.Identity
                         == owner))];
             var modules = owners.Select(owner => owner.ModuleName).Distinct().ToList();
             return $": `{name}` is a case of {Join(owners.Select(owner => $"{owner.ModuleName}.{owner.Name}"))}, which the import "
@@ -3883,7 +3869,7 @@ internal sealed partial class HirTyping
             if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
                 || target.Domain is not { IsAliasRejection: false, DeclaringModule: { } module } domain
                 || target.Member is not { } member
-                || _analysis.BindTypeIn(TypeRef.Simple(domain.Name, form.Location), module) is not { } owner)
+                || _analysis.BindTypeIn(domain.Name, module, form.Location) is not { } owner)
                 return false;
             var symbol = new Symbol.Variant(owner, member.Name);
             var head = form switch { CallExpr call => call.Target, ConstructExpr construct => construct.Type, _ => form };
@@ -4048,14 +4034,14 @@ internal sealed partial class HirTyping
         {
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
-                var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
-                switch (typer.ResolvePath(prefix.Parts, env, _current))
+                IReadOnlyList<string> prefixParts = [.. path.Parts.Take(count)];
+                switch (typer.ResolvePath(prefixParts, env, _current))
                 {
                     case Symbol.Member prefixMember
                         when (prefixMember.Owner is null || ValueHead(path.Parts, env, _current))
-                        && _analysis.ConstructType(TypeRef.Simple(string.Join(".", prefix.Parts.Take(count - 1)))) is { } rejectionOwner
-                        && !_analysis.NamesAnExample(prefix.Parts, count - 1)
-                        && _analysis.InlineRejectionOwner(rejectionOwner, prefix.Parts[^1]) is { } declaringOwner
+                        && _analysis.ConstructType(string.Join(".", prefixParts.Take(count - 1))) is { } rejectionOwner
+                        && !_analysis.NamesAnExample(prefixParts, count - 1)
+                        && _analysis.InlineRejectionOwner(rejectionOwner, prefixParts[^1]) is { } declaringOwner
                         && !HeadValueDeclares(path.Parts, env)
                         && (rejectionOwner.Identity != declaringOwner || ValueHead(path.Parts, env, _current)):
                         _typed.RecordPathPrefixRejection(path.Location, count, declaringOwner);
@@ -4063,7 +4049,7 @@ internal sealed partial class HirTyping
                     case Symbol.Member member:
                         if (count == 2 && member.Owner is { } headType)
                             _typed.RecordPathPrefix(path.Location, 1, headType);
-                        if (SymbolType(member, prefix) is { } type)
+                        if (MemberSymbolType(member, prefixParts, path.Location) is { } type)
                             _typed.RecordPathPrefix(path.Location, count, type);
                         break;
                     case Symbol.Variant variant:
@@ -4080,11 +4066,19 @@ internal sealed partial class HirTyping
             var headType = (env.TryGetValue(parts[0], out var bound) ? typer.BindingType(bound) : null)
                 ?? (_current is { } here && here.BoundTypes.TryGetValue(parts[0], out var declared) ? declared : null)
                 ?? (_current is { } at
-                    ? typer.Reader.Synthesize(new IdentifierExpr(parts[0], new SourceLocation(0, 0)),
-                        at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
+                    ? HirReader.SynthesizeIdentifier(parts[0], NoLocation, at.Scope, at.Types, at.BoundTypes, _analysis)
                     : null);
             return headType is null || _analysis.MemberTypeOf(headType, parts[1]) is not null;
         }
+
+        private BoundType? MemberSymbolType(Symbol.Member member, IReadOnlyList<string>? pathParts, SourceLocation location) =>
+            member.Owner is { } owner
+                ? _analysis.MemberTypeOf(owner, member.Name)
+                    ?? MemberRead(owner, member.Name, location)
+                    ?? HirReader.AliasValue(owner, member.Name, _analysis)
+                : pathParts is not null
+                    ? _analysis.InlineRejectionValueMemberTypeOf(pathParts)
+                    : null;
 
         private BoundType? SymbolType(Symbol symbol, AstNode node) => symbol switch
         {
@@ -4093,10 +4087,8 @@ internal sealed partial class HirTyping
             Symbol.Let let => _typed.TypeOf(let.Statement),
             Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
             Symbol.Example example => _analysis.Relocate(example.Owner, node.Location),
-            Symbol.Member { Owner: { } owner, Name: var member } =>
-                _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? HirReader.AliasValue(owner, member, _analysis),
-            Symbol.Member { Owner: null } when node is QualifiedIdentifierExpr path =>
-                _analysis.InlineRejectionValueMemberTypeOf(path.Parts),
+            Symbol.Member member => MemberSymbolType(
+                member, node is QualifiedIdentifierExpr path ? path.Parts : null, node.Location),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
                 _analysis.BindType(slot),
             _ => null,
@@ -4145,7 +4137,7 @@ internal sealed partial class HirTyping
 
         private bool UnspelledGenericVariant(QualifiedIdentifierExpr path, ImmutableDictionary<string, Symbol> env) =>
             path is { Parts.Count: 2, HeadTypeArguments.Count: 0 } && !ValueHead(path.Parts, env, _current)
-            && _analysis.ConstructType(TypeRef.Simple(path.Parts[0], path.Location)) is { } owner
+            && _analysis.ConstructType(path.Parts[0], path.Location) is { } owner
             && _analysis.GenericUnionOf(owner) is not null
             && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.Declares(path.Parts[1]) == true;
 
@@ -4548,7 +4540,7 @@ internal sealed partial class HirTyping
                             if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))
                                 Inherit(call.Arguments[i]);
                     if (CalledMember(call.Target) is "add" or "set" && KeepsElement(call)
-                        && ReceiverOf(call.Target) is { } built && !DeclaredReceiver(built, env)
+                        && DeclaredCallReceiver(call.Target, env) == false
                         && !(expected is not null && !_inherited.Contains(call)
                              && IntrinsicMember(call.Target)?.Receiver is { } receiverType
                              && ModuleAnalysis.SameType(receiverType, expected)))
@@ -4651,9 +4643,8 @@ internal sealed partial class HirTyping
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
                         if (call.Arguments[i] is LambdaExpr callback && intrinsic is { Name: var operation }
                             && IntrinsicCallSignatures.CollectionOperation(operation) is { } contract
-                            && ReceiverOf(call.Target) is { } source)
+                            && DeclaredCallReceiver(call.Target, env) is { } sourceDeclared)
                         {
-                            var sourceDeclared = DeclaredReceiver(source, env);
                             if (contract.CallbackKind == CollectionCallbackKind.Element && contract.CallbackArgumentIndex == i)
                                 Parameterised(callback, sourceDeclared);
                             else if (contract.CallbackKind == CollectionCallbackKind.Fold && i == seedIndex + 1 && seedIndex >= 0)
@@ -4892,7 +4883,7 @@ internal sealed partial class HirTyping
                         && _analysis.BindTypeIn(function.Params[0].Type, declared.Module) is { } declaredReceiver)
                     {
                         typer.Source(member.Object, $"parameter '{function.Params[0].Name}' of "
-                            + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function"));
+                            + CalleeSpelled(member.MemberName, "function"));
                         Value(member.Object, env, declaredReceiver, receiver: true);
                         return;
                     }
@@ -4918,7 +4909,7 @@ internal sealed partial class HirTyping
                         _followers.RemoveWhere(node => !followers.Contains(node));
                         foreach (var node in WithinReceiver(member.Object)) _typed.ForgetJoin(node);
                         typer.Source(member.Object, $"parameter '{receiverParameter.Name}' of "
-                            + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function"));
+                            + CalleeSpelled(member.MemberName, "function"));
                         Value(member.Object, env, receiverSlot);
                     }
                     return;
@@ -5202,9 +5193,8 @@ internal sealed partial class HirTyping
             // The receiver of a member read off a case or a built-in value, such as `Color.Red.Text.contains("R")`.
             QualifiedIdentifierExpr { Parts.Count: > 2 } path when _typed.SymbolOf(path) is Symbol.BuiltIn
                 || _typed.SymbolOf(path) is Symbol.Member && _typed.PathPrefixCaseOf(path.Location) is not null =>
-                (path.Parts[^1], typer.Reader.Synthesize(
-                    new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
-                    new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis)),
+                (path.Parts[^1], typer.Reader.SynthesizePath(
+                    [.. path.Parts.Take(path.Parts.Count - 1)], path.Location, EmptyScope, EmptyTypes, null, _analysis)),
             QualifiedIdentifierExpr { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member =>
                 (path.Parts[^1], null),
             _ => null,
@@ -5520,18 +5510,17 @@ internal sealed partial class HirTyping
                 && (subject is null || _analysis.ResolveBaseType(subject) is not { } resolved
                     || !resolved.AliasPath.Append(resolved.Base).Any(step => NamesUnion(step, [.. parts.Take(parts.Length - 1)]))))
                 return null;
-            return TypeCaseHead(
-                parts.Length == 1 ? written : new TypeRef(parts[^1], written.TypeArgs, written.Location) { End = written.End },
-                subject);
+            return TypeCaseHead(written, subject, parts.Length == 1 ? null : parts[^1]);
 
             bool NamesUnion(BoundType step, string[] qualifier) =>
                 qualifier.Length == 1 && string.Equals(step.Name.Head, qualifier[0], StringComparison.Ordinal)
-                || _analysis.BindPatternQualifier(new ConstructExpr(written, [], written.Location)) is { } named
+                || _analysis.BindPatternQualifier(written.Name, written.Location) is { } named
                    && (ModuleAnalysis.SameType(named, step)
                        || _analysis.ResolveBaseType(named)?.Base is { } namedBase && ModuleAnalysis.SameType(namedBase, step));
         }
 
-        private (Symbol.Variant Case, BoundType? CaseType)? TypeCaseHead(TypeRef written, BoundType? subject)
+        private (Symbol.Variant Case, BoundType? CaseType)? TypeCaseHead(
+            TypeRef written, BoundType? subject, string? unqualifiedHead = null)
         {
             var spelled = UnionCases.NameOf(written);
             var union = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
@@ -5540,7 +5529,10 @@ internal sealed partial class HirTyping
             var caseType = caseName is null ? null : _analysis.CaseTypeOf(union!, caseName, typer.InjectionScope);
             return caseName is not null
                 && (string.Equals(caseName, spelled, StringComparison.Ordinal)
-                    || caseType is not null && _analysis.BindType(written) is { } bound
+                    || caseType is not null
+                       && (unqualifiedHead is null
+                           ? _analysis.BindType(written)
+                           : _analysis.BindType(unqualifiedHead, written.TypeArgs, written.Location)) is { } bound
                        && ModuleAnalysis.SameType(bound, caseType))
                 ? (new Symbol.Variant(union!, caseName), caseType)
                 : null;
@@ -5758,13 +5750,9 @@ internal sealed partial class HirTyping
                         ? GenericTypeCaseHead(construct.Type, subject)?.Case
                         : null;
                     var asVariant = genericCase is not null
-                        || construct.Type.TypeArgs.Count > 0 && !construct.Type.Name.Contains('.')
+                        || construct.Type.TypeArgs.Count > 0 && construct.Type.Name.IndexOf('.') < 0
                         ? genericCase
-                        : typer.ResolvePattern(
-                            construct.Type.Name.Contains('.')
-                                ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
-                                : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
-                            subject) as Symbol.Variant;
+                        : typer.ResolvePatternName(construct.Type.Name, subject) as Symbol.Variant;
                     var variantHead = _analysis.ConstructType(construct.Type) is null
                         || asVariant is not null && subject is not null
                            && _analysis.VariantDomainOf(subject, typer.InjectionScope)?.Declares(asVariant.Name) == true
@@ -6199,15 +6187,16 @@ internal sealed partial class HirTyping
                     when GenericTypeCaseHead(generic, subject) is { } named:
                     return named.CaseType ?? named.Case.Owner;
             }
-            var head = matched switch
+            Symbol? symbol;
+            if (matched is ConstructExpr construct)
             {
-                CallExpr call => call.Target,
-                ConstructExpr construct => construct.Type.Name.Contains('.')
-                    ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
-                    : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
-                _ => matched,
-            };
-            var symbol = _typed.SymbolOf(head) ?? typer.ResolvePattern(head, subject);
+                symbol = typer.ResolvePatternName(construct.Type.Name, subject);
+            }
+            else
+            {
+                var head = matched is CallExpr call ? call.Target : matched;
+                symbol = _typed.SymbolOf(head) ?? typer.ResolvePattern(head, subject);
+            }
             return symbol is Symbol.Variant variant
                 ? _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) ?? variant.Owner
                 : _typed.TypeOf(matched) ?? subject;
@@ -6289,7 +6278,7 @@ internal sealed partial class HirTyping
                 if (VariantOf(id.Name, expected) is { } variant) return variant;
                 return DeclarationNamed(id.Name);
             case QualifiedIdentifierExpr path:
-                return Spelled(path, OwnerQualifiedVariant(path, expected)
+                return Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
                     ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
                     ?? ColorColorStatic(path.Parts, site) ?? GuardedRead(path, ResolvePath(path.Parts, env, site), env, site));
             default:
@@ -6311,7 +6300,7 @@ internal sealed partial class HirTyping
             IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
                 && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
-            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, expected)
+            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
                 ?? ColorColorStatic(path.Parts, site)
                 ?? CaseReceiver(path, GuardedRead(path, ResolvePath(path.Parts, env, site), env, site), env, site)),
@@ -6326,8 +6315,8 @@ internal sealed partial class HirTyping
         if (symbol is not Symbol.Variant variant
             || _analysis.GenericUnionOf(variant.Owner) is not { } generic
             || generic.Parameters.Count != path.HeadTypeArguments.Count
-            || _analysis.BindType(new TypeRef(
-                    string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.HeadTypeArguments, path.Location))
+            || _analysis.BindType(
+                    string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.HeadTypeArguments, path.Location)
                 is not { } spelled
             || _analysis.ResolveBaseType(spelled)?.Base is not { } instance
             || instance.Identity != (_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner).Identity)
@@ -6347,18 +6336,28 @@ internal sealed partial class HirTyping
         {
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
-            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, subject)
-                ?? SlotVariant(path.Parts, subject) ?? RejectionHolderInAPattern(path)
+            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
+                ?? SlotVariant(path.Parts, subject) ?? RejectionHolderInAPattern(path.Parts)
                 ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
 
-    private Symbol.Member? RejectionHolderInAPattern(QualifiedIdentifierExpr path) =>
-        path.Parts.Count >= 3
-        && string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal)
-        && _analysis.ConstructType(TypeRef.Simple(string.Join(".", path.Parts.Take(path.Parts.Count - 2)))) is { } owner
-        && _analysis.DeclaresInlineRejection(owner, path.Parts[^1])
-            ? new Symbol.Member(null, path.Parts[^1])
+    private Symbol? ResolvePatternName(string typeName, BoundType? subject)
+    {
+        if (typeName.IndexOf('.') < 0)
+            return typeName == "Some" ? new Symbol.BuiltIn("Some") : VariantOf(typeName, subject) ?? DeclarationNamed(typeName);
+        var parts = typeName.Split('.');
+        return AtSubjectInstance(OwnerQualifiedVariant(parts, subject)
+            ?? SlotVariant(parts, subject) ?? RejectionHolderInAPattern(parts)
+            ?? ResolvePath(parts, ImmutableDictionary<string, Symbol>.Empty, null), subject);
+    }
+
+    private Symbol.Member? RejectionHolderInAPattern(IReadOnlyList<string> parts) =>
+        parts.Count >= 3
+        && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+        && _analysis.ConstructType(string.Join(".", parts.Take(parts.Count - 2))) is { } owner
+        && _analysis.DeclaresInlineRejection(owner, parts[^1])
+            ? new Symbol.Member(null, parts[^1])
             : null;
 
     private Symbol? AtSubjectInstance(Symbol? symbol, BoundType? subject) =>
@@ -6370,9 +6369,8 @@ internal sealed partial class HirTyping
             ? new Symbol.Variant(instance, variant.Name)
             : symbol;
 
-    private Symbol.Variant? OwnerQualifiedVariant(QualifiedIdentifierExpr path, BoundType? slot)
+    private Symbol.Variant? OwnerQualifiedVariant(IReadOnlyList<string> parts, BoundType? slot)
     {
-        var parts = path.Parts;
         if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
             || _analysis.NamesCaseAsWritten(parts))
             return null;
@@ -6386,7 +6384,7 @@ internal sealed partial class HirTyping
 
     private Symbol.Variant? SlotVariant(IReadOnlyList<string> parts, BoundType? slot)
     {
-        var here = parts.Count == 2 ? _analysis.BindType(TypeRef.Simple(parts[0])) : null;
+        var here = parts.Count == 2 ? _analysis.BindTypeNamed(parts[0]) : null;
         if (parts.Count != 2 || slot is null
             || _analysis.ResolveBaseType(slot) is not { } resolved
             || !resolved.AliasPath.Append(resolved.Base).Any(step => string.Equals(step.Name.Head, parts[0], StringComparison.Ordinal)
@@ -6457,7 +6455,7 @@ internal sealed partial class HirTyping
     {
         for (var index = 1; index + 1 < path.Parts.Count; index++)
         {
-            if (_analysis.ConstructType(TypeRef.Simple(string.Join(".", path.Parts.Take(index)))) is not { } owner
+            if (_analysis.ConstructType(string.Join(".", path.Parts.Take(index))) is not { } owner
                 || !_analysis.DeclaresInlineRejection(owner, path.Parts[index])
                 || _analysis.NamesAnExample(path.Parts, index))
                 continue;
@@ -6508,7 +6506,7 @@ internal sealed partial class HirTyping
             return read;
         var head = path.Parts[0];
         var owner = (site is { } at
-                ? Reader.Synthesize(new IdentifierExpr(head, new SourceLocation(0, 0)), at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
+                ? HirReader.SynthesizeIdentifier(head, NoLocation, at.Scope, at.Types, at.BoundTypes, _analysis)
                 : null)
             ?? (env.TryGetValue(head, out var bound) ? BindingType(bound)
                 : site is { } here && here.BoundTypes.TryGetValue(head, out var declared) ? declared
@@ -6533,26 +6531,22 @@ internal sealed partial class HirTyping
         if (parts.Count == 0) return null;
         var head = parts[0];
         if (parts.Count >= 3 && ColorColorStatic([parts[0], parts[1]], site) is Symbol.BuiltIn
-            && Reader.Synthesize(
-                new QualifiedIdentifierExpr([parts[0], parts[1]], new SourceLocation(0, 0)),
-                new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis) is { } staticValue)
+            && Reader.SynthesizePath([parts[0], parts[1]], NoLocation, EmptyScope, EmptyTypes, null, _analysis) is { } staticValue)
         {
             var reached = staticValue;
             for (var i = 2; i < parts.Count - 1 && reached is not null; i++)
                 reached = _analysis.MemberTypeOf(reached, parts[i]);
-            reached ??= Reader.Synthesize(
-                new QualifiedIdentifierExpr([.. parts.Take(parts.Count - 1)], new SourceLocation(0, 0)),
-                new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis);
+            reached ??= Reader.SynthesizePath(
+                [.. parts.Take(parts.Count - 1)], NoLocation, EmptyScope, EmptyTypes, null, _analysis);
             return new Symbol.Member(reached, parts[^1]);
         }
         if (env.ContainsKey(head) || site is { } here && here.Binders.Contains(head))
         {
             var owner = site is { } at
-                ? Reader.Synthesize(
-                    parts.Count == 2
-                        ? new IdentifierExpr(head, new SourceLocation(0, 0))
-                        : new QualifiedIdentifierExpr([.. parts.Take(parts.Count - 1)], new SourceLocation(0, 0)),
-                    at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
+                ? parts.Count == 2
+                    ? HirReader.SynthesizeIdentifier(head, NoLocation, at.Scope, at.Types, at.BoundTypes, _analysis)
+                    : Reader.SynthesizePath(
+                        [.. parts.Take(parts.Count - 1)], NoLocation, at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
                 : null;
             var headType = env.TryGetValue(head, out var headSymbol) ? BindingType(headSymbol)
                 : site is { } declaredAt && declaredAt.BoundTypes.TryGetValue(head, out var declaredHead) ? declaredHead
@@ -6576,7 +6570,7 @@ internal sealed partial class HirTyping
                     { ExampleOwner = exampleType };
         }
         if (parts.Count >= 2 && _analysis.ExampleRootReadings(parts, unselected: true).Count == 0
-            && _analysis.ConstructType(TypeRef.Simple(head)) is null
+            && _analysis.ConstructType(head) is null
             && _analysis.ReachedExampleType(head, parts[1]) is { } rooted)
         {
             if (parts.Count == 2) return new Symbol.Example(rooted, last);
@@ -6587,20 +6581,20 @@ internal sealed partial class HirTyping
         }
         if (QualifiedFunctions.TryGetValue(string.Join(".", parts), out var qualifiedFunction))
             return qualifiedFunction is null ? null : new Symbol.Declaration(qualifiedFunction, last);
-        if ((_analysis.ConstructType(TypeRef.Simple(prefix)) ?? _analysis.ImportQualifiedType(TypeRef.Simple(prefix))) is { } ownerType
+        if ((_analysis.ConstructType(prefix) ?? _analysis.ImportQualifiedType(prefix)) is { } ownerType
             && _analysis.VariantDomainOf(ownerType, InjectionScope) is { } domain
             && domain.Declares(last))
             return new Symbol.Variant(ownerType, last);
-        if (_analysis.CallReturnTypeRef(new QualifiedIdentifierExpr(parts, new SourceLocation(0, 0))) is not null
-            || _analysis.DeclaredCallParameters(new QualifiedIdentifierExpr(parts, new SourceLocation(0, 0))) is not null)
+        if (_analysis.CallReturnTypeRef(parts) is not null
+            || _analysis.DeclaredCallParameters(parts) is not null)
             return new Symbol.Declaration(prefix, last);
-        if (_analysis.ConstructType(TypeRef.Simple(string.Join(".", parts))) is { } qualifiedType)
+        if (_analysis.ConstructType(string.Join(".", parts)) is { } qualifiedType)
             return TypeSymbol(qualifiedType, last);
         if (SymbolTable.IsBuiltInTypeName(head, includeErrorTypes: true))
             return new Symbol.BuiltIn(string.Join(".", parts));
         if (Capabilities.Resolve(string.Join(".", parts)) is { } capability)
             return new Symbol.Capability(capability);
-        if (parts.Count >= 2 && _analysis.ConstructType(TypeRef.Simple(prefix)) is { } segmentOwner)
+        if (parts.Count >= 2 && _analysis.ConstructType(prefix) is { } segmentOwner)
             return _analysis.DeclaresInlineRejection(segmentOwner, last) ? new Symbol.Member(null, last) : null;
         if (parts.Count >= 2 && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
             return new Symbol.Member(null, last);
@@ -6718,7 +6712,7 @@ internal sealed partial class HirTyping
         if (_analysis.FunctionsByName.TryGetValue(name, out var function))
             return new Symbol.Declaration(
                 _declaringModules.TryGetValue(function, out var module) ? module : _module.Name, name);
-        if (_analysis.BindType(TypeRef.Simple(name)) is { } type)
+        if (_analysis.BindTypeNamed(name) is { } type)
             return TypeSymbol(type, name);
         if (Capabilities.Resolve(name) is { } capability)
             return new Symbol.Capability(capability);
@@ -6796,7 +6790,7 @@ internal sealed partial class HirTyping
                     };
                     var foreignPrivate = !string.Equals(visible.Name, _module.Name, StringComparison.Ordinal)
                         && !VisibilityRules.IsImportable(declaration);
-                    if (owner is null || _analysis.BindType(TypeRef.Simple(owner)) is not { } type
+                    if (owner is null || _analysis.BindTypeNamed(owner) is not { } type
                         || foreignPrivate && type.Identity is BoundTypeIdentity.Declared { ModuleName: var boundModule }
                             && !string.Equals(boundModule, visible.Name, StringComparison.Ordinal)
                         || !seen.Add(type.Identity)

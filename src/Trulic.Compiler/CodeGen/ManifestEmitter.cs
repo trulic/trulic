@@ -327,26 +327,29 @@ internal sealed class ManifestEmitSession
         var argumentLocals = new List<string>();
         var capabilityLocals = new List<string>();
         var next = 0;
-        // A row slot and a capability still give their written type (#1651).
-        string Prepare(string expression, TypeRef? type, List<string> locals)
+        string Prepare(string expression, BoundType? type, TypeName? fallback, List<string> locals)
         {
             if (!prepareInputs)
                 return expression;
             var name = $"__argument{next++}";
-            locals.Add($"{(type is null ? "var" : Common.ResolveWrittenType(type))} {name} = {expression};");
+            var resolved = type is not null ? Common.ResolveType(type)
+                : fallback is not null ? Common.ResolveWrittenType(fallback)
+                : "var";
+            locals.Add($"{resolved} {name} = {expression};");
             return name;
         }
 
         foreach (var (slot, input) in WrittenSlots(row))
         {
+            var fallback = slot.Declared is { } declared ? TypeName.Of(declared) : null;
             switch (slot.Kind)
             {
                 case Hir.BoundRowSlotKind.Capability:
-                    capabilities.Add((slot.Name, Prepare(OwnedCapability(slot.Name, input), slot.Declared, capabilityLocals)));
+                    capabilities.Add((slot.Name, Prepare(OwnedCapability(slot.Name, input), slot.Type, fallback, capabilityLocals)));
                     provided.Add(slot.Name);
                     break;
                 case Hir.BoundRowSlotKind.Parameter:
-                    arguments.Add(Prepare(Value(input), slot.Declared, argumentLocals));
+                    arguments.Add(Prepare(Value(input), slot.Type, fallback, argumentLocals));
                     break;
             }
         }
@@ -357,7 +360,7 @@ internal sealed class ManifestEmitSession
             {
                 if (provided.Contains(capability) || ManifestSurface.CapabilityContextAccess(capability) is not { } run)
                     continue;
-                capabilities.Add((capability, Prepare(run, Analysis.Capabilities.DeclaredType(capability), capabilityLocals)));
+                capabilities.Add((capability, Prepare(run, type: null, Analysis.Capabilities.DeclaredTypeName(capability), capabilityLocals)));
             }
         }
 
@@ -388,8 +391,7 @@ internal sealed class ManifestEmitSession
         if (!string.Equals(capability, "Collation", StringComparison.Ordinal))
             return emitted;
         var name = $"__collationInput{_collationInputs++}";
-        // A capability's type is a written built-in declaration (#1651).
-        Line($"using {Common.ResolveWrittenType(Analysis.Capabilities.DeclaredType(capability)!)} {name} = {emitted};");
+        Line($"using {Common.ResolveWrittenType(Analysis.Capabilities.DeclaredTypeName(capability)!)} {name} = {emitted};");
         return name;
     }
 

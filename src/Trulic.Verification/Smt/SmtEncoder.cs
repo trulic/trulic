@@ -1819,7 +1819,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private Expr EncodeCall(BoundCall call, Environment env)
     {
-        if (_hir.Owning(call).ReceiverFunctionCall(call) is var (function, receiverArguments))
+        if (BoundModule.ReceiverFunctionCall(call) is var (function, receiverArguments))
             return EncodeFunctionCall(call, function.Name, receiverArguments, env);
 
         var target = HirBinder.Unwrap(call.Callee);

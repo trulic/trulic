@@ -301,7 +301,7 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
     private static string? ErrorOwnerOf(AstNode rejects) => rejects switch
     {
         CallExpr call => ErrorOwnerOf(call.Target),
-        ConstructExpr construct => ErrorOwnerOf(new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Location)),
+        ConstructExpr construct => construct.Type.Name.Split('.') is { Length: >= 2 } parts ? parts[^2] : null,
         QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^2],
         _ => null,
     };

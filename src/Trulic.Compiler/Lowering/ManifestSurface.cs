@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -9,17 +11,42 @@ namespace Trulic.Compiler.Lowering;
 /// module emits a manifest at all.</summary>
 internal static class ManifestSurface
 {
-    internal static bool HasVerifyRows(ModuleDecl module) =>
-        module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
-        || module.Declarations.OfType<TypeAliasDecl>().Any(a => a.VerifyBlocks.Count > 0)
+    internal static bool HasVerifyRows(ModuleSyntax module) =>
+        module.Declarations.OfType<FunctionDeclarationSyntax>().Any(f => f.VerifyBlocks.Count > 0)
+        || module.Declarations.OfType<TypeAliasDeclarationSyntax>().Any(a => a.VerifyBlocks.Count > 0)
         || TransitionDeclsWithVerify(module).Any();
+
+    internal static bool HasVerifyRows(ModuleDecl module) =>
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? HasVerifyRows(syntax)
+            : module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
+                || module.Declarations.OfType<TypeAliasDecl>().Any(a => a.VerifyBlocks.Count > 0)
+                || TransitionDeclsWithVerify(module).Any();
 
     internal static bool EmitsManifest(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
         EmitsManifest(module, () => ModuleAnalysis.Build(
             module, [module, .. modules.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))]));
 
     internal static bool EmitsManifest(ModuleDecl module, Func<ModuleAnalysis?> analysis) =>
-        HasVerifyRows(module) || ClaimOwners(module).Any() || ValueJudgements(module, analysis).Any();
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? HasVerifyRows(syntax) || ClaimOwners(syntax).Any() || ValueJudgements(syntax, module, analysis).Any()
+            : HasVerifyRows(module) || ClaimOwners(module).Any() || ValueJudgementsAst(module, analysis).Any();
+
+    internal static IEnumerable<(string Owner, IReadOnlyList<ForallBlockSyntax> Blocks)> ClaimOwners(ModuleSyntax module)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            var (owner, blocks) = declaration switch
+            {
+                FunctionDeclarationSyntax f => (f.Name, f.ForallBlocks),
+                RecordDeclarationSyntax { Transitions: { } t } r => (r.Name, t.ForallBlocks),
+                UnionDeclarationSyntax { Transitions: { } t } u => (u.Name, t.ForallBlocks),
+                _ => (null, null),
+            };
+            if (owner is not null && blocks is { Count: > 0 })
+                yield return (owner, blocks);
+        }
+    }
 
     internal static IEnumerable<(string Owner, IReadOnlyList<ForallBlock> Blocks)> ClaimOwners(ModuleDecl module)
     {
@@ -96,7 +123,141 @@ internal static class ManifestSurface
         }
     }
 
-    internal static IEnumerable<ValueJudgement> ValueJudgements(ModuleDecl module, Func<ModuleAnalysis?> analysis)
+    internal static IEnumerable<ValueJudgement> ValueJudgements(ModuleDecl module, Func<ModuleAnalysis?> analysis) =>
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? ValueJudgements(syntax, module, analysis)
+            : ValueJudgementsAst(module, analysis);
+
+    internal static IEnumerable<ValueJudgement> ValueJudgements(
+        ModuleSyntax syntax, ModuleDecl module, Func<ModuleAnalysis?> analysis)
+    {
+        ModuleAnalysis? built = null;
+        var asked = false;
+        Hir.BoundModule? hir = null;
+        ModuleAnalysis? Analysis()
+        {
+            if (!asked)
+            {
+                built = analysis();
+                asked = true;
+            }
+            return built;
+        }
+        Hir.BoundModule? HirModule() =>
+            hir ??= Analysis() is { } resolved ? Hir.HirBinder.BindOver(module, resolved) : null;
+
+        foreach (var record in syntax.Declarations.OfType<RecordDeclarationSyntax>())
+        {
+            if (record.Name is not { } name)
+                continue;
+            var examples = record.Examples;
+            var seed = record.TypeParams.Count == 0 ? record.Transitions?.InitRecord : null;
+            if (examples.Count == 0 && seed is not { Count: > 0 })
+                continue;
+
+            var hasChecks = record.Checks.Count > 0;
+            Hir.BoundRecordDecl? boundRecord = null;
+            bool ResolveBoundRecord(out Hir.BoundModule? boundModule, out Hir.BoundRecordDecl? found)
+            {
+                boundModule = HirModule();
+                if (boundModule is null)
+                {
+                    found = null;
+                    return false;
+                }
+                found = boundRecord ??= boundModule.DeclarationsOf<Hir.BoundRecordDecl>()
+                    .FirstOrDefault(candidate =>
+                        string.Equals(candidate.Name, name, StringComparison.Ordinal)
+                        && candidate.Location == record.Location);
+                return found is not null;
+            }
+
+            foreach (var example in examples)
+            {
+                if (example.Name is not { } exampleName)
+                    continue;
+                if (NeedsRunJudgement(hasChecks, example.Assignments, out var needsAnalysis))
+                {
+                    yield return new ValueJudgement(name, exampleName, example.Location);
+                }
+                else if (needsAnalysis)
+                {
+                    if (!ResolveBoundRecord(out var boundModule, out var found))
+                    {
+                        if (hasChecks)
+                            yield return new ValueJudgement(name, exampleName, example.Location);
+                        continue;
+                    }
+                    var boundExample = found!.Examples.FirstOrDefault(candidate =>
+                        string.Equals(candidate.Name, exampleName, StringComparison.Ordinal)
+                        && candidate.Location == example.Location);
+                    if (boundExample is not null
+                        && SureLandingAnalyzer.NeedsRunJudgement(found, boundModule!, boundExample.Fields))
+                        yield return new ValueJudgement(name, exampleName, example.Location);
+                }
+            }
+
+            if (seed is { Count: > 0 })
+            {
+                if (NeedsRunJudgement(hasChecks, seed, out var needsAnalysis))
+                {
+                    yield return new ValueJudgement(name, null, seed[0].Location);
+                }
+                else if (needsAnalysis)
+                {
+                    if (!ResolveBoundRecord(out var boundModule, out var found))
+                    {
+                        if (hasChecks)
+                            yield return new ValueJudgement(name, null, seed[0].Location);
+                        continue;
+                    }
+                    if (found!.Transitions?.InitRecord is { IsDefaultOrEmpty: false } boundSeed
+                        && SureLandingAnalyzer.NeedsRunJudgement(found, boundModule!, boundSeed))
+                        yield return new ValueJudgement(name, null, seed[0].Location);
+                }
+            }
+        }
+    }
+
+    private static bool NeedsRunJudgement(
+        bool hasChecks, IReadOnlyList<FieldAssignmentSyntax> fields, out bool needsAnalysis)
+    {
+        if (HasWithExpression(fields))
+        {
+            needsAnalysis = false;
+            return true;
+        }
+        needsAnalysis = hasChecks || HasConstructExpression(fields);
+        return false;
+    }
+
+    private static bool HasWithExpression(IReadOnlyList<FieldAssignmentSyntax> fields)
+    {
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (fields[i].Value is not { } value)
+                continue;
+            foreach (var node in value.Node.DescendantNodesAndSelf())
+                if (node.Kind == SyntaxKind.WithExpression)
+                    return true;
+        }
+        return false;
+    }
+
+    private static bool HasConstructExpression(IReadOnlyList<FieldAssignmentSyntax> fields)
+    {
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (fields[i].Value is not { } value)
+                continue;
+            foreach (var node in value.Node.DescendantNodesAndSelf())
+                if (node.Kind is SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression)
+                    return true;
+        }
+        return false;
+    }
+
+    private static IEnumerable<ValueJudgement> ValueJudgementsAst(ModuleDecl module, Func<ModuleAnalysis?> analysis)
     {
         ModuleAnalysis? built = null;
         var asked = false;
@@ -126,6 +287,22 @@ internal static class ManifestSurface
             if (transitions?.InitRecord is { Count: > 0 } seed && typeParams.Count == 0
                 && Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(declaration, module, seed, Analysis()))
                 yield return new ValueJudgement(name, null, seed[0].Location);
+        }
+    }
+
+    internal static IEnumerable<(string Name, TransitionsBlockSyntax Transitions)> TransitionDeclsWithVerify(
+        ModuleSyntax module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var (name, transitions) = decl switch
+            {
+                RecordDeclarationSyntax record => (record.Name, record.Transitions),
+                UnionDeclarationSyntax union => (union.Name, union.Transitions),
+                _ => (null, null),
+            };
+            if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
+                yield return (name, transitions);
         }
     }
 

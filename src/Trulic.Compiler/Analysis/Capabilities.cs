@@ -15,9 +15,14 @@ internal static class Capabilities
     public static string? Resolve(string? spelling) =>
         Declined(CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability(spelling ?? string.Empty));
 
-    public static TypeRef? DeclaredType(string? spelling) =>
+    public static TypeName? DeclaredTypeName(string? spelling) =>
         Declined(CapabilityPolicy.CapabilityPolicyFunctions.SlotType(spelling ?? string.Empty)) is { } name
-            ? TypeRef.Simple(name)
+            ? TypeName.Simple(name)
+            : null;
+
+    public static TypeRef? DeclaredType(string? spelling) =>
+        DeclaredTypeName(spelling) is { } type
+            ? TypeRef.Simple(type.Head)
             : null;
 
     public static bool IsCapabilityOnlyType(string name) =>

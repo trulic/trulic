@@ -4,6 +4,8 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -34,23 +36,24 @@ internal sealed class IncrementalAnalysis
         _emitContext = new Lazy<Naming.EmitContext>(() => Naming.EmitContext.Build(baseline.Modules));
         _visibleAliases = [.. baseline.Modules.Select(module => new Lazy<NumericNarrowingAnalyzer.VisibleAliases>(
             () => NumericNarrowingAnalyzer.VisibleAliases.For(module, baseline.Modules)))];
-        _entryRaising = [.. baseline.Modules.Select(module => new Lazy<string?>(() => EntryRaising(module, baseline)))];
+        _entryRaising = [.. baseline.Modules.Select((_, i) => new Lazy<string?>(() => EntryRaising(i, baseline)))];
     }
 
-    /// <summary>The first function of <paramref name="module"/> whose parameters' alias checks raise a kind it declares,
-    /// or null. Whether such a function hands that kind on to its callers depends on its body (ContractValidator's
-    /// alias-entry rule), so a change to it, or to a function of its module whose analysis reads its body, changes what
-    /// another function reports.</summary>
-    private static string? EntryRaising(ModuleDecl module, AnalysisResult baseline)
+    /// <summary>The first function of the module at <paramref name="moduleIndex"/> whose parameters' alias checks raise
+    /// a kind it declares, or null. Whether such a function hands that kind on to its callers depends on its body
+    /// (ContractValidator's alias-entry rule), so a change to it, or to a function of its module whose analysis reads
+    /// its body, changes what another function reports.</summary>
+    private static string? EntryRaising(int moduleIndex, AnalysisResult baseline)
     {
-        if (baseline.Analyses is null)
+        if (baseline.Analyses is null || moduleIndex >= baseline.Hir.Count)
             return null;
-        var analysis = baseline.Analyses.For(module);
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        var bound = baseline.Hir[moduleIndex];
+        var analysis = baseline.Analyses.For(baseline.Modules[moduleIndex]);
+        foreach (var function in bound.DeclarationsOf<Hir.BoundFunctionDecl>())
         {
-            if (function.Body is null || function.Params.Count == 0 || ExternContracts.GetEffectiveRejects(function) is null)
+            if (function.Body is null || function.Parameters.Length == 0 || function.EffectiveRejects is null)
                 continue;
-            var channels = RejectionChannels.Of(function, analysis.RejectionDomains);
+            var channels = function.ChannelsIn(analysis.RejectionDomains);
             if (Lowering.CheckCarriers.EntryRejections(function, channels, analysis, includeRecordChecks: false).Count > 0)
                 return function.Name;
         }
@@ -101,6 +104,19 @@ internal sealed class IncrementalAnalysis
             return "the analysis rewrites a module of the program";
         foreach (var module in written)
         {
+            if (TryModuleSyntax(module) is { } syntax)
+            {
+                foreach (var declaration in syntax.Declarations)
+                {
+                    if (declaration is ProjectionDeclarationSyntax or TagDeclarationSyntax)
+                        return $"{module.Name} declares a projection or a tag";
+                    if (TransitionOwnership.BlockOf(declaration) is not null)
+                        return $"{module.Name} declares transitions";
+                    if (ContainsKind(declaration.Node.Green, SyntaxKind.EmitStatement))
+                        return $"{module.Name} emits events";
+                }
+                continue;
+            }
             foreach (var declaration in module.Declarations)
             {
                 if (declaration is ProjectionDecl or TagDecl)
@@ -147,30 +163,65 @@ internal sealed class IncrementalAnalysis
             return null;
         }
         var written = _written[moduleIndex];
-        var declarationIndex = ChangedFunction(written, changed, out fullBecause);
-        if (declarationIndex < 0)
-            return null;
-        var function = (FunctionDecl)changed.Declarations[declarationIndex];
-        if (_entryRaising[moduleIndex].Value is { } raising)
+        var writtenSyntax = TryModuleSyntax(written);
+        var changedSyntax = TryModuleSyntax(changed);
+        int declarationIndex;
+        SourceLocation changedStart;
+        SourceLocation changedEnd;
+        if (writtenSyntax is not null && changedSyntax is not null)
         {
-            fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
-            return null;
+            declarationIndex = ChangedFunction(written, writtenSyntax, changed, changedSyntax, out fullBecause);
+            if (declarationIndex < 0)
+                return null;
+            var changedFn = (FunctionDeclarationSyntax)changedSyntax.Declarations[declarationIndex];
+            if (_entryRaising[moduleIndex].Value is { } raising)
+            {
+                fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
+                return null;
+            }
+            if (ContainsKind(changedFn.Node.Green, SyntaxKind.EmitStatement))
+            {
+                // The program's event unions and emitting functions come from the baseline, where no module emits.
+                fullBecause = "the change emits events";
+                return null;
+            }
+            if (_calls.Value.IntroducesCycle(changed.Name, changedFn))
+            {
+                fullBecause = "the change closes a call cycle";
+                return null;
+            }
+            changedStart = changedFn.Location;
+            changedEnd = changedFn.End;
         }
-        if (Contains<EmitStatement>(function))
+        else
         {
-            // The program's event unions and emitting functions come from the baseline, where no module emits.
-            fullBecause = "the change emits events";
-            return null;
-        }
-        if (function.End is null)
-        {
-            fullBecause = "the changed function has no end position";
-            return null;
-        }
-        if (_calls.Value.IntroducesCycle(changed.Name, function))
-        {
-            fullBecause = "the change closes a call cycle";
-            return null;
+            declarationIndex = ChangedFunction(written, changed, out fullBecause);
+            if (declarationIndex < 0)
+                return null;
+            var function = (FunctionDecl)changed.Declarations[declarationIndex];
+            if (_entryRaising[moduleIndex].Value is { } raising)
+            {
+                fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
+                return null;
+            }
+            if (Contains<EmitStatement>(function))
+            {
+                // The program's event unions and emitting functions come from the baseline, where no module emits.
+                fullBecause = "the change emits events";
+                return null;
+            }
+            if (function.End is null)
+            {
+                fullBecause = "the changed function has no end position";
+                return null;
+            }
+            if (_calls.Value.IntroducesCycle(changed.Name, function))
+            {
+                fullBecause = "the change closes a call cycle";
+                return null;
+            }
+            changedStart = function.Location;
+            changedEnd = function.End;
         }
 
         var skeleton = changed with
@@ -181,7 +232,7 @@ internal sealed class IncrementalAnalysis
         program[moduleIndex] = skeleton;
         var analysis = SemanticAnalyzer.AnalyzeChange(program, _config, new Change(this, moduleIndex, declarationIndex));
 
-        IReadOnlyList<(SourceLocation Start, SourceLocation End)> span = [(function.Location, function.End)];
+        IReadOnlyList<(SourceLocation Start, SourceLocation End)> span = [(changedStart, changedEnd)];
         bool InChange(ModuleDiagnostic report) =>
             string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
             && TransitionDecoration.Within(report.Diagnostic.Location, span);
@@ -226,6 +277,117 @@ internal sealed class IncrementalAnalysis
         return ModuleAnalysisSet.Compose(
             program,
             program.Select((module, k) => (module, k == change.ModuleIndex ? analysis : _baseline.Analyses.For(module))));
+    }
+
+    private static int ChangedFunction(
+        ModuleDecl written, ModuleSyntax writtenSyntax, ModuleDecl changed, ModuleSyntax changedSyntax,
+        out string? fullBecause)
+    {
+        fullBecause = null;
+        if (!string.Equals(written.Name, changed.Name, StringComparison.Ordinal)
+            || writtenSyntax.IsExtern != changedSyntax.IsExtern
+            || !ImportsEqual(writtenSyntax.Imports, changedSyntax.Imports)
+            || !written.ImplPaths.SequenceEqual(changed.ImplPaths, StringComparer.Ordinal)
+            || writtenSyntax.Declarations.Count != changedSyntax.Declarations.Count)
+        {
+            fullBecause = "the change reaches the module's header or declaration list";
+            return -1;
+        }
+        var index = -1;
+        for (var k = 0; k < writtenSyntax.Declarations.Count; k++)
+        {
+            if (SyntaxViewEqual(writtenSyntax.Declarations[k], changedSyntax.Declarations[k]))
+                continue;
+            if (index >= 0)
+            {
+                fullBecause = "the change reaches more than one declaration";
+                return -1;
+            }
+            index = k;
+        }
+        if (index < 0)
+        {
+            fullBecause = "the change leaves every declaration as it was";
+            return -1;
+        }
+        if (writtenSyntax.Declarations[index] is not FunctionDeclarationSyntax before
+            || changedSyntax.Declarations[index] is not FunctionDeclarationSyntax after)
+        {
+            fullBecause = "the change is not to a function";
+            return -1;
+        }
+        if (!string.Equals(before.Name, after.Name, StringComparison.Ordinal)
+            || before.FunctionKind != after.FunctionKind
+            || before.Visibility != after.Visibility
+            || !SyntaxViewEqual(before.ReturnType, after.ReturnType)
+            || !SyntaxListEqual(before.RejectsChannels, after.RejectsChannels)
+            || !SyntaxListEqual(before.Params, after.Params)
+            || !before.Capabilities.SequenceEqual(after.Capabilities, StringComparer.Ordinal)
+            || !SyntaxListEqual(before.ReturnTags, after.ReturnTags)
+            || !before.Fulfills.SequenceEqual(after.Fulfills, StringComparer.Ordinal)
+            || !string.Equals(before.Because, after.Because, StringComparison.Ordinal)
+            || !SyntaxListEqual(before.VerifyBlocks, after.VerifyBlocks)
+            || !SyntaxListEqual(before.ForallBlocks, after.ForallBlocks))
+        {
+            fullBecause = "the change reaches the function's signature or its verify blocks";
+            return -1;
+        }
+        return index;
+    }
+
+    private static bool ImportsEqual(IReadOnlyList<ImportSyntax> left, IReadOnlyList<ImportSyntax> right)
+    {
+        if (left.Count != right.Count)
+            return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            var a = left[i];
+            var b = right[i];
+            if (!string.Equals(a.ModulePath, b.ModulePath, StringComparison.Ordinal)
+                || !string.Equals(a.Alias, b.Alias, StringComparison.Ordinal)
+                || !a.TypeList.SequenceEqual(b.TypeList, StringComparer.Ordinal)
+                || !Equals(a.Location, b.Location))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool SyntaxViewEqual(SyntaxView? left, SyntaxView? right) =>
+        (left is null && right is null)
+        || (left is not null && right is not null
+            && Equals(left.Location, right.Location)
+            && Equals(left.End, right.End)
+            && string.Equals(left.Node.ToString(), right.Node.ToString(), StringComparison.Ordinal));
+
+    private static bool SyntaxListEqual<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : SyntaxView
+    {
+        if (left.Count != right.Count)
+            return false;
+        for (var i = 0; i < left.Count; i++)
+            if (!SyntaxViewEqual(left[i], right[i]))
+                return false;
+        return true;
+    }
+
+    private static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
+        module.SyntaxTree is { } tree
+        && (tree.Module is null
+            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
+                && ReferenceEquals(module.Imports, tree.Module.Imports)))
+            ? ModuleSyntax.Of(tree)
+            : null;
+
+    private static bool ContainsKind(GreenNode node, SyntaxKind kind)
+    {
+        if (node.Kind == kind)
+            return true;
+        var children = node.Children;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is GreenNode child && ContainsKind(child, kind))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>The index of the one function declaration that differs between <paramref name="written"/> and
