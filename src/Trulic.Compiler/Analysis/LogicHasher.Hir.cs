@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
@@ -15,18 +16,27 @@ public static partial class LogicHasher
     private sealed class HirForm
     {
         private readonly LogicText _out;
-        private readonly ModuleAnalysis _analysis;
-        private HashSet<string> _references;
+        private readonly ModuleAnalysis? _analysis;
+        private readonly Func<BoundNode, StringBuilder, bool>? _intercepted;
+        private readonly bool _includeSlotLandings;
+        private HashSet<string>? _references;
 
-        internal HirForm(ModuleAnalysis analysis, StringBuilder text, HashSet<string> references)
+        internal HirForm(
+            ModuleAnalysis? analysis,
+            StringBuilder text,
+            HashSet<string>? references,
+            Func<BoundNode, StringBuilder, bool>? intercepted = null,
+            bool includeSlotLandings = true)
         {
             _analysis = analysis;
             _out = new LogicText(text);
             _references = references;
+            _intercepted = intercepted;
+            _includeSlotLandings = includeSlotLandings;
         }
 
         /// <summary>Sends the references the form meets from now on to <paramref name="references"/>.</summary>
-        internal void ReferTo(HashSet<string> references) => _references = references;
+        internal void ReferTo(HashSet<string>? references) => _references = references;
 
         /// <summary>Writes <paramref name="declaration"/> without its specification.</summary>
         internal void Logic(BoundDecl declaration) => Node(declaration);
@@ -76,11 +86,15 @@ public static partial class LogicHasher
 
         internal void Node(BoundNode? node)
         {
+            if (node is null)
+            {
+                _out.Absent();
+                return;
+            }
+            if (_intercepted is not null && _intercepted(node, _out.Builder))
+                return;
             switch (node)
             {
-                case null:
-                    _out.Absent();
-                    return;
                 case BoundDecl declaration:
                     Declaration(declaration);
                     return;
@@ -97,7 +111,8 @@ public static partial class LogicHasher
                     _out.Open("typeref");
                     _out.Text(type.Spelling);
                     Type(type.Type);
-                    AddType(_analysis.BindType(type.Written));
+                    if (_analysis is not null && !type.Synthesized && type.Syntax is TypeRef written)
+                        AddType(_analysis.BindType(written));
                     break;
                 case BoundTag tag:
                     _out.Open("tag");
@@ -142,7 +157,7 @@ public static partial class LogicHasher
                     _out.Text(check.Label);
                     Node(check.Condition);
                     Node(check.Rejects);
-                    AddRejectionOwner(check.Rejects.Syntax);
+                    if (check.Rejects is { } checkRejects) AddRejectionOwner(checkRejects);
                     break;
                 case BoundExample example:
                     _out.Open("example");
@@ -158,8 +173,11 @@ public static partial class LogicHasher
                 case BoundVerifyRow row:
                     _out.Open("row");
                     Nodes(row.Inputs);
-                    foreach (var slot in row.Slots)
-                        Slot(slot);
+                    if (_includeSlotLandings)
+                    {
+                        foreach (var slot in row.Slots)
+                            Slot(slot);
+                    }
                     Node(row.Expectation);
                     _out.Flag(row.SubjectExplicit);
                     _out.Flag(row.StartsFromState);
@@ -167,7 +185,7 @@ public static partial class LogicHasher
                 case BoundRowInput input:
                     _out.Open("input");
                     Node(input.Value);
-                    if (input.Slot is { } inputSlot) Slot(inputSlot);
+                    if (_includeSlotLandings && input.Slot is { } inputSlot) Slot(inputSlot);
                     else _out.Absent();
                     break;
                 case BoundExpectation expectation:
@@ -176,7 +194,7 @@ public static partial class LogicHasher
                     _out.Text(expectation.Comparison);
                     OptionalNodes(expectation.PatternItems);
                     Node(expectation.Rejects);
-                    if (expectation.Rejects is { } rejects) AddRejectionOwner(rejects.Syntax);
+                    if (expectation.Rejects is { } rejects) AddRejectionOwner(rejects);
                     OptionalNodes(expectation.Emits);
                     OptionalNodes(expectation.TaggedWith);
                     _out.Flag(expectation.NotTagged);
@@ -222,7 +240,7 @@ public static partial class LogicHasher
                     Nodes(entry.Arrows);
                     Node(entry.Clauses);
                     Node(entry.OtherwiseRejects);
-                    if (entry.OtherwiseRejects is { } otherwise) AddRejectionOwner(otherwise.Syntax);
+                    if (entry.OtherwiseRejects is { } otherwise) AddRejectionOwner(otherwise);
                     Node(entry.HeadPattern);
                     _out.Text(entry.Binding);
                     break;
@@ -306,8 +324,9 @@ public static partial class LogicHasher
                     _out.Texts(function.Capabilities);
                     Nodes(function.Checks);
                     Node(function.Body);
-                    foreach (var channel in RejectionChannels.Of(function.Written, _analysis.RejectionDomains).Groups)
-                        AddDomain(channel);
+                    if (_analysis is not null)
+                        foreach (var channel in function.ChannelsIn(_analysis.RejectionDomains).Groups)
+                            AddDomain(channel);
                     break;
                 case BoundRecordDecl record:
                     _out.Open(record is BoundEntityDecl ? "entity" : "shape");
@@ -371,7 +390,7 @@ public static partial class LogicHasher
                     break;
                 case BoundUnknownDecl unknown:
                     _out.Open("unknown");
-                    new SyntaxForm(_out.Builder, specification: false).Node(unknown.Syntax);
+                    _out.Text(unknown.Syntax?.GetType().Name);
                     break;
                 default:
                     throw new UnformedNodeException(declaration);
@@ -517,7 +536,8 @@ public static partial class LogicHasher
                     _out.Open("convert");
                     Node(conversion.Operand);
                     _out.Conversion(conversion.Conversion);
-                    AddConversion(conversion.Conversion);
+                    if (_includeSlotLandings)
+                        AddConversion(conversion.Conversion);
                     break;
                 case BoundLanding landing:
                     _out.Open("landing");
@@ -526,7 +546,8 @@ public static partial class LogicHasher
                     {
                         _out.Text(alias.Module);
                         _out.Text(alias.Alias);
-                        _references.Add(alias.Module + "." + alias.Alias);
+                        if (_includeSlotLandings)
+                            _references?.Add(alias.Module + "." + alias.Alias);
                     }
                     _out.Flag(landing.ContainerElements);
                     break;
@@ -542,7 +563,10 @@ public static partial class LogicHasher
                 default:
                     throw new UnformedNodeException(expression);
             }
-            Type(expression.Type);
+            if (_includeSlotLandings || expression is not (BoundLanding or BoundConversion))
+                Type(expression.Type);
+            else
+                _out.Type(expression.Type);
             _out.Close();
         }
 
@@ -564,7 +588,7 @@ public static partial class LogicHasher
                 case BoundReject reject:
                     _out.Open("reject");
                     Node(reject.Error);
-                    AddRejectionOwner(reject.Error.Syntax);
+                    if (reject.Error is { } rejectError) AddRejectionOwner(rejectError);
                     break;
                 case BoundEmit emit:
                     _out.Open("emit");
@@ -691,7 +715,7 @@ public static partial class LogicHasher
             switch (symbol)
             {
                 case BoundDeclarationSymbol declaration:
-                    _references.Add(declaration.Module + "." + declaration.Name);
+                    _references?.Add(declaration.Module + "." + declaration.Name);
                     break;
                 case BoundVariantSymbol variant:
                     AddType(variant.Owner);
@@ -727,27 +751,71 @@ public static partial class LogicHasher
         }
 
         // An inline rejection has no value symbol; the error that owns its case still matters.
-        private void AddRejectionOwner(AstNode rejection)
+        private void AddRejectionOwner(BoundExpr rejection)
         {
-            if (RejectionForms.Resolve(rejection) is { Owner: not null } form)
+            if (_analysis is not null && _references is not null && !rejection.Synthesized
+                && RejectionForms.Resolve(rejection.Syntax) is { Owner: not null } form)
                 AddDomain(RejectionForms.WrittenOwner(form, RejectionScope.For(_analysis.Module, _analysis.BuiltOver)));
         }
 
         private void AddDomain(VariantDomain? domain)
         {
-            if (domain?.DeclaringModule is { } module) _references.Add(module + "." + domain.Name);
+            if (_references is not null && domain?.DeclaringModule is { } module)
+                _references.Add(module + "." + domain.Name);
         }
 
-        private void AddType(BoundType? type) => AddDeclaredType(type, _references);
+        private void AddType(BoundType? type)
+        {
+            if (_references is not null)
+                AddDeclaredType(type, _references);
+        }
     }
 
     /// <summary>The logic form of <paramref name="node"/> as a declaration's form writes it, read with
     /// <paramref name="analysis"/>.</summary>
     internal static string HirFormOf(BoundNode node, ModuleAnalysis analysis)
     {
+        if (node is null) throw new System.ArgumentNullException(nameof(node));
         var text = new StringBuilder(256);
         new HirForm(analysis, text, new HashSet<string>(System.StringComparer.Ordinal)).Node(node);
         return text.ToString();
+    }
+
+    /// <summary>The logic form of <paramref name="node"/> in typed HIR.</summary>
+    internal static string HirFormOf(BoundNode node)
+    {
+        if (node is null) throw new System.ArgumentNullException(nameof(node));
+        var text = new StringBuilder(256);
+        new HirForm(analysis: null, text, references: null).Node(node);
+        return text.ToString();
+    }
+
+    /// <summary>The logic form of <paramref name="node"/> in typed HIR, where <paramref name="intercept"/> writes any
+    /// node it returns text for.</summary>
+    internal static string HirFormOf(BoundNode node, System.Func<BoundNode, System.Func<BoundNode, string>, string?> intercept)
+    {
+        if (node is null) throw new System.ArgumentNullException(nameof(node));
+        if (intercept is null) throw new System.ArgumentNullException(nameof(intercept));
+        string Form(BoundNode child)
+        {
+            var sb = new StringBuilder(256);
+            new HirForm(analysis: null, sb, references: null, Intercepted).Node(child);
+            return sb.ToString();
+        }
+        bool Intercepted(BoundNode child, StringBuilder sb)
+        {
+            if (intercept(child, Form) is not { } text) return false;
+            sb.Append(text);
+            return true;
+        }
+        return Form(node);
+    }
+
+    /// <summary>The Logic Hash of the typed HIR <paramref name="node"/>.</summary>
+    internal static ulong HirNodeHash(BoundNode node)
+    {
+        if (node is null) throw new System.ArgumentNullException(nameof(node));
+        return HashText(HirFormOf(node));
     }
 
     private static void AddDeclaredType(BoundType? type, HashSet<string> references)

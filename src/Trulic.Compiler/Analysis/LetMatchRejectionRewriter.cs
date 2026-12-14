@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
-using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -30,99 +30,111 @@ public static class LetMatchRejectionRewriter
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
         var unchanged = sources.Select(s => new RewriteResult(s, 0)).ToList();
-        if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
+        var parsed = new SourceModule[sources.Count];
+        var trees = new SyntaxTree[sources.Count];
+        var hasCandidate = new bool[sources.Count];
+        var anyCandidate = false;
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var (sourceModule, _, tree) = SourceModule.TryParseWithTree(sources[i]);
+            if (sourceModule is null)
+                return unchanged;
+            parsed[i] = sourceModule;
+            trees[i] = tree;
+            if (HasCandidate(tree))
+            {
+                hasCandidate[i] = true;
+                anyCandidate = true;
+            }
+        }
+        if (!anyCandidate)
             return unchanged;
 
-        var hasCandidate = modules.Select(HasCandidate).ToArray();
-        if (!hasCandidate.Any(c => c))
+        var modules = parsed.Select(m => m.Module).ToList();
+        var analysisResult = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
+        if (analysisResult.Analyses is null)
             return unchanged;
-
-        var analyses = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects).Analyses;
-        if (analyses is null)
-            return unchanged;
+        var boundModules = analysisResult.Hir;
 
         var results = new List<RewriteResult>(sources.Count);
         for (var i = 0; i < sources.Count; i++)
         {
-            if (!hasCandidate[i] || i >= analyses.Modules.Count)
+            if (!hasCandidate[i] || i >= boundModules.Count)
             {
                 results.Add(unchanged[i]);
                 continue;
             }
-            var rewritten = analyses.Modules[i];
-            var analysis = analyses.For(rewritten);
-            results.Add(RewriteOne(sources[i], rewritten, analyses.Modules, analysis));
+            results.Add(RewriteOne(sources[i], trees[i], boundModules[i]));
         }
         return results;
     }
 
-    private static bool HasCandidate(ModuleDecl module) =>
-        module.Declarations.OfType<FunctionDecl>()
-            .Any(f => f.Body is not null && BlockHasCandidate(f.Body));
+    private static bool HasCandidate(SyntaxTree tree) =>
+        ModuleSyntax.Of(tree)?.Declarations.OfType<FunctionDeclarationSyntax>()
+            .Any(f => f.Body is not null && BlockHasCandidate(f.Body)) == true;
 
-    private static bool BlockHasCandidate(AstNode node)
+    private static bool BlockHasCandidate(SyntaxView view)
     {
-        if (node is Block block)
+        if (view is BlockSyntax block)
         {
-            var count = block.Statements.Count + (block.TrailingExpr is null ? 0 : 1);
-            for (var i = 0; i < count - 1; i++)
+            var statements = block.WrittenStatements;
+            for (var i = 0; i < statements.Count - 1; i++)
             {
-                var current = block.Statements[i];
-                var next = i + 1 < block.Statements.Count ? block.Statements[i + 1] : block.TrailingExpr!;
-                if (current is LetStatement { TypeAnnotation: null, Value: CallExpr }
-                    && TopMatchOf(next) is { Subject: IdentifierExpr })
+                if (statements[i] is LetStatementSyntax { TypeAnnotation: null, Value: CallExpressionSyntax }
+                    && TopMatchOf(statements[i + 1]) is { Subject: NameExpressionSyntax })
                     return true;
             }
         }
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(view))
             if (BlockHasCandidate(child))
                 return true;
         return false;
     }
 
-    private static MatchExpr? TopMatchOf(AstNode node) => node switch
+    private static MatchExpressionSyntax? TopMatchOf(SyntaxView view) => view switch
     {
-        ReturnStatement { Value: MatchExpr match } => match,
-        LetStatement { Value: MatchExpr match } => match,
-        ExprStatement { Expression: MatchExpr match } => match,
-        MatchExpr match => match,
+        ReturnStatementSyntax { Value: MatchExpressionSyntax match } => match,
+        LetStatementSyntax { Value: MatchExpressionSyntax match } => match,
+        ExpressionStatementSyntax { Expression: MatchExpressionSyntax match } => match,
+        MatchExpressionSyntax match => match,
         _ => null,
     };
 
-    private static RewriteResult RewriteOne(
-        string source, ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis)
+    private static BoundMatch? TopMatchOf(BoundNode node) => node switch
     {
-        var tree = SyntaxTree.Parse(source);
-        var symbols = SymbolTable.ForModule(module, analysis.ModuleLookup);
+        BoundReturn ret => HirBinder.Unwrap(ret.Value) as BoundMatch,
+        BoundLet let => HirBinder.Unwrap(let.Value) as BoundMatch,
+        BoundExpressionStatement expr => HirBinder.Unwrap(expr.Expression) as BoundMatch,
+        BoundExpr expr => HirBinder.Unwrap(expr) as BoundMatch,
+        _ => null,
+    };
+
+    private static RewriteResult RewriteOne(string source, SyntaxTree tree, BoundModule hir)
+    {
+        var analysis = hir.Analysis;
+        var symbols = SymbolTable.ForModule(hir.Syntax, analysis.ModuleLookup);
         var flaggedArmLocations = new HashSet<SourceLocation>(
-            ForeignVariantPatternAnalyzer.Analyze(module, symbols, allModules, analysis)
+            ForeignVariantPatternAnalyzer.Analyze(hir, symbols)
                 .Where(d => d.Code is DiagnosticCodes.ForeignUnionVariantPattern
                     or DiagnosticCodes.QualifiedPatternOverNonUnion)
                 .Select(d => d.Location));
         if (flaggedArmLocations.Count == 0)
             return new RewriteResult(source, 0);
 
-        var functions = RejectionSites.IndexModuleFunctions(module);
-        var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
-
-        var matchScopes = new Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>(
-            RejectionSites.ReferenceComparer<MatchExpr>.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            foreach (var site in HirReader.After.Collect(root, analysis, n => n is MatchExpr))
-                if (site.Node is MatchExpr match && !matchScopes.ContainsKey(match))
-                    matchScopes[match] = site.Scope;
+        var functions = RejectionSites.IndexModuleFunctions(hir.Syntax);
+        var conversions = TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
 
         var edits = new List<TextChange>();
         var applied = 0;
 
-        foreach (var func in module.Declarations.OfType<FunctionDecl>())
+        foreach (var func in hir.DeclarationsOf<BoundFunctionDecl>())
         {
             if (func.Body is null) continue;
             var uses = new Dictionary<LetStatement, int>(
                 RejectionSites.ReferenceComparer<LetStatement>.Instance);
-            CountLetReads(func.Body, analysis.Facts, uses);
+            CountLetReads(func.Body, uses);
 
-            CollectBlockEdits(func.Body, tree, uses, matchScopes,
+            CollectBlockEdits(func.Body, hir, tree, uses,
                 flaggedArmLocations, symbols, functions, conversions, analysis, edits, ref applied);
         }
 
@@ -134,58 +146,71 @@ public static class LetMatchRejectionRewriter
             : new RewriteResult(TextChange.Apply(source, edits), applied);
     }
 
-    private static void CountLetReads(
-        AstNode node, BoundFacts typed, Dictionary<LetStatement, int> uses)
+    private static void CountLetReads(BoundNode root, Dictionary<LetStatement, int> uses)
     {
-        if (node is IdentifierExpr or QualifiedIdentifierExpr && typed.LetReadBy(node) is { } binding)
-            uses[binding] = uses.TryGetValue(binding, out var count) ? count + 1 : 1;
-        foreach (var child in AstWalk.Children(node))
-            CountLetReads(child, typed, uses);
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+        {
+            var local = node switch
+            {
+                BoundLocalReference { Symbol: BoundLocalSymbol s } => s,
+                BoundPath { Head: BoundLocalSymbol s } => s,
+                _ => null,
+            };
+            if (local is not null)
+                uses[local.Declaration] = uses.TryGetValue(local.Declaration, out var count) ? count + 1 : 1;
+        }
     }
 
     private static void CollectBlockEdits(
-        AstNode node,
+        BoundBlock body,
+        BoundModule hir,
         SyntaxTree tree,
         Dictionary<LetStatement, int> uses,
-        Dictionary<MatchExpr, IReadOnlyDictionary<string, string>> matchScopes,
         HashSet<SourceLocation> flaggedArmLocations,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, FunctionDecl> functions,
+        Dictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
         ModuleAnalysis analysis,
         List<TextChange> edits,
         ref int applied)
     {
-        if (node is Block block)
+        foreach (var node in HirWalk.DescendantsAndSelf(body))
         {
-            var count = block.Statements.Count + (block.TrailingExpr is null ? 0 : 1);
+            if (node is not BoundBlock block)
+                continue;
+            var count = block.Statements.Length + (block.Result is null ? 0 : 1);
             for (var i = 0; i < count - 1; i++)
             {
                 var current = block.Statements[i];
-                var next = i + 1 < block.Statements.Count ? block.Statements[i + 1] : block.TrailingExpr!;
-                if (current is not LetStatement { TypeAnnotation: null, Value: CallExpr } letStmt)
+                var next = i + 1 < block.Statements.Length ? (BoundNode)block.Statements[i + 1] : block.Result!;
+                if (current is not BoundLet { Annotation: null } letStmt
+                    || HirBinder.Unwrap(letStmt.Value) is not BoundCall)
                     continue;
-                if (!uses.TryGetValue(letStmt, out var useCount) || useCount != 1)
+                if (!uses.TryGetValue(letStmt.Written, out var useCount) || useCount != 1)
                     continue;
-                if (TopMatchOf(next) is not { Subject: IdentifierExpr subjectId } match)
+                if (TopMatchOf(next) is not { } match
+                    || HirBinder.Unwrap(match.Subject) is not BoundLocalReference { Symbol: BoundLocalSymbol subjectLocal } subjectRef)
                     continue;
-                if (analysis.HandlingOf(match) is not null)
+                if (match.Handled is not null)
                     continue;
-                if (!ReferenceEquals(analysis.Facts.LetReadBy(subjectId), letStmt))
+                if (!ReferenceEquals(subjectLocal.Declaration, letStmt.Written))
                     continue;
-                if (!matchScopes.TryGetValue(match, out var scope))
+                if (hir.ScopeAt(match) is not { } boundScope)
                     continue;
+                var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var entry in boundScope.TypeSpellings)
+                    scope[entry.Key] = entry.Value;
                 var origin = ForeignVariantPatternAnalyzer.LetRejectionOriginOf(
-                    subjectId, scope, symbols, functions, conversions, analysis);
-                if (origin is null || !ReferenceEquals(origin.Binding, letStmt) || !origin.HasHandlingForm)
+                    subjectRef.Syntax, scope, symbols, functions, conversions, analysis);
+                if (origin is null || !ReferenceEquals(origin.Binding, letStmt.Written) || !origin.HasHandlingForm)
                     continue;
                 if (!match.Arms.Any(arm =>
-                        origin.MatchesPattern(arm.Pattern, analysis)
+                        origin.MatchesPattern(arm.Pattern.Syntax, analysis)
                         && (flaggedArmLocations.Contains(arm.Pattern.Location)
-                            || flaggedArmLocations.Contains(HirReader.CaseOf(arm.Pattern).Location))))
+                            || flaggedArmLocations.Contains(arm.Pattern.Case.Location))))
                     continue;
 
-                if (!TryPlanEdit(tree, letStmt, subjectId, out var removeEdit, out var replaceEdit))
+                if (!TryPlanEdit(tree, letStmt.Location, subjectRef.Location, subjectRef.Name, out var removeEdit, out var replaceEdit))
                     continue;
 
                 edits.Add(removeEdit);
@@ -193,32 +218,29 @@ public static class LetMatchRejectionRewriter
                 applied++;
             }
         }
-
-        foreach (var child in AstWalk.Children(node))
-            CollectBlockEdits(child, tree, uses, matchScopes,
-                flaggedArmLocations, symbols, functions, conversions, analysis, edits, ref applied);
     }
 
     /// <summary>Removes the <c>let</c> statement, with its line when it is alone there, and puts its value in
     /// place of the match subject. False when a comment is on the statement's lines.</summary>
     private static bool TryPlanEdit(
         SyntaxTree tree,
-        LetStatement letStmt,
-        IdentifierExpr subjectId,
+        SourceLocation letLocation,
+        SourceLocation subjectLocation,
+        string subjectName,
         out TextChange removeEdit,
         out TextChange replaceEdit)
     {
         removeEdit = default;
         replaceEdit = default;
 
-        if (tree.FindNode(letStmt.Location, kind: SyntaxKind.LetStatement) is not { } let
+        if (tree.FindNode(letLocation, kind: SyntaxKind.LetStatement) is not { } let
             || let.ChildToken(TokenKind.Semicolon) is null
             || let.ChildToken(TokenKind.Equals) is not { } equals
             || let.ChildNodes().FirstOrDefault(n => n.Span.Start >= equals.Span.End) is not { } value)
             return false;
 
-        if (tree.FindToken(subjectId.Location) is not { Kind: TokenKind.Identifier } subject
-            || TrulicIdentifier.Canonicalize(subject.Text) != subjectId.Name)
+        if (tree.FindToken(subjectLocation) is not { Kind: TokenKind.Identifier } subject
+            || TrulicIdentifier.Canonicalize(subject.Text) != subjectName)
             return false;
 
         // A comment on the statement's lines blocks the rewrite.

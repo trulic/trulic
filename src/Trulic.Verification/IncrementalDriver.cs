@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
@@ -257,6 +259,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             .GroupBy(owner => owner.Target, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         var losses = DeadOutcomeRule.ResourceResults(output, moduleList, pathList);
+        var boundModules = HirBinder.Bind(moduleList);
         foreach (var descriptor in requested)
         {
             var findings = output.Findings
@@ -264,15 +267,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     f.Owner.Target, f.Owner.Target),
                     descriptor.TargetFunction, StringComparison.Ordinal))
                 .ToList();
-            var function = moduleList
+            var function = boundModules
                 .Select((module, i) => (module, i))
                 .Where(m => string.Equals(pathList[m.i], descriptor.SourceFile, StringComparison.Ordinal))
-                .SelectMany(m => CheckOwners.Of(m.module)
+                .SelectMany(m => BoundCheckOwner.Of(m.module)
                     .Where(owner => string.Equals(owner.Target, descriptor.TargetFunction, StringComparison.Ordinal)))
                 .FirstOrDefault();
             reports.Add(new DeadOutcomeReport(
                 descriptor.Name, descriptor.TargetFunction, descriptor.SourceFile, descriptor.LogicHash,
-                function is null ? 0UL : DeadOutcomeRule.Fingerprint(function), findings)
+                function is null ? 0UL : DeadOutcomeRule.Fingerprint(function.AsBoundFunction()), findings)
             {
                 Rows = [.. rowOutcomes.Where(r => string.Equals(r.Row.TargetFunction, descriptor.TargetFunction, StringComparison.Ordinal))],
                 Sites = loaded.Rows.BranchTables,
@@ -298,50 +301,46 @@ public sealed class IncrementalDriver : IIncrementalDriver
         bool collectProofEvidence)
     {
         var entries = new List<EntryDescriptor>();
+        var boundModules = HirBinder.Bind([.. modules.Select(module => module.Module)]);
         var evidenceLocationFingerprint = collectProofEvidence
-            ? EvidenceLocationFingerprint.Compute(modules.Select(module => module.Module).ToList())
+            ? EvidenceLocationFingerprint.Compute(boundModules)
             : (ulong?)null;
-        foreach (var snapshot in modules)
+        for (var i = 0; i < modules.Count; i++)
         {
-            var module = snapshot.Module;
+            var snapshot = modules[i];
+            var module = boundModules[i];
             foreach (var decl in module.Declarations)
             {
                 switch (decl)
                 {
-                    case FunctionDecl fn:
-                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.VerifyBlocks, targetHashes);
-                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.ForallBlocks,
+                    case BoundFunctionDecl fn:
+                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.Verify, targetHashes);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.Forall,
                             targetHashes, evidenceLocationFingerprint);
                         break;
-                    case TypeAliasDecl alias when alias.VerifyBlocks.Count > 0:
+                    case BoundTypeAliasDecl alias when alias.Verify.Length > 0:
                         AddAliasVerifyEntries(
                             entries, snapshot.FilePath, module.Name, alias, targetHashes);
                         break;
 
-                    case ShapeDecl s when s.Transitions is { } st:
-                        if (st.VerifyBlocks.Count > 0)
-                            AddVerifyEntries(entries, snapshot.FilePath, module.Name, s.Name, st.VerifyBlocks, targetHashes);
-                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, s.Name, st.ForallBlocks,
+                    case BoundRecordDecl r when r.Transitions is { } rt:
+                        if (rt.Verify.Length > 0)
+                            AddVerifyEntries(entries, snapshot.FilePath, module.Name, r.Name, rt.Verify, targetHashes);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, r.Name, rt.Forall,
                             targetHashes, evidenceLocationFingerprint);
                         break;
-                    case EntityDecl e when e.Transitions is { } et:
-                        if (et.VerifyBlocks.Count > 0)
-                            AddVerifyEntries(entries, snapshot.FilePath, module.Name, e.Name, et.VerifyBlocks, targetHashes);
-                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, e.Name, et.ForallBlocks,
-                            targetHashes, evidenceLocationFingerprint);
-                        break;
-                    case UnionDecl u when u.Transitions is { } ut:
-                        if (ut.VerifyBlocks.Count > 0)
-                            AddVerifyEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.VerifyBlocks, targetHashes);
-                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.ForallBlocks,
+                    case BoundUnionDecl u when u.Transitions is { } ut:
+                        if (ut.Verify.Length > 0)
+                            AddVerifyEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.Verify, targetHashes);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.Forall,
                             targetHashes, evidenceLocationFingerprint);
                         break;
                 }
             }
         }
 
-        AddModuleVcEntries(entries, modules, targetHashes);
-        AddDeadOutcomeEntries(entries, modules, targetHashes);
+        AddModuleVcEntries(entries, modules, boundModules, targetHashes);
+        AddDeadOutcomeEntries(entries, modules, boundModules, targetHashes);
         return entries;
     }
 
@@ -350,13 +349,16 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private static void AddDeadOutcomeEntries(
         List<EntryDescriptor> entries,
         IReadOnlyList<ModuleSnapshot> modules,
+        IReadOnlyList<BoundModule> boundModules,
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
-        var rowHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
-        foreach (var snapshot in modules)
+        var rowHashes = BuildFunctionVerifyHashes(boundModules);
+        for (var i = 0; i < modules.Count; i++)
         {
+            var snapshot = modules[i];
+            var module = boundModules[i];
             var functionEntries = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var fn in CheckOwners.Of(snapshot.Module))
+            foreach (var fn in BoundCheckOwner.Of(module))
             {
                 if (!fn.Evaluates) continue;
                 var fqn = fn.Target;
@@ -371,9 +373,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     Tier: VcTier.Fast,
                     LogicHash: DeadOutcomeHash(targetHashes, rowHashes, fqn, fn)));
             }
-            foreach (var (name, block, location) in TransitionRowOwners(snapshot.Module))
+            foreach (var (name, block, location) in TransitionRowOwners(module))
             {
-                var fqn = $"{snapshot.Module.Name}.{name}";
+                var fqn = $"{module.Name}.{name}";
                 if (functionEntries.TryGetValue(fqn, out var shared))
                 {
                     entries[shared] = entries[shared] with
@@ -396,31 +398,35 @@ public sealed class IncrementalDriver : IIncrementalDriver
     }
 
     internal static IEnumerable<(string Name, TransitionsBlock Block, SourceLocation Location)> TransitionRowOwners(
-        ModuleDecl module)
+        ModuleDecl module) =>
+        TransitionRowOwners(HirBinder.Bind(module, [module]))
+            .Select(owner => (owner.Name, owner.Block.Written, owner.Location));
+
+    private static IEnumerable<(string Name, BoundTransitions Block, SourceLocation Location)> TransitionRowOwners(
+        BoundModule module)
     {
         foreach (var decl in module.Declarations)
         {
-            var (name, block) = decl switch
+            var block = decl switch
             {
-                ShapeDecl s => (s.Name, s.Transitions),
-                EntityDecl e => (e.Name, e.Transitions),
-                UnionDecl u => (u.Name, u.Transitions),
-                _ => (null, null),
+                BoundRecordDecl r => r.Transitions,
+                BoundUnionDecl u => u.Transitions,
+                _ => null,
             };
-            if (name is not null && block is not null)
-                yield return (name, block, decl.Location);
+            if (block is not null)
+                yield return (decl.Name, block, decl.Location);
         }
     }
 
     private static ulong TransitionRowsHash(
-        IReadOnlyDictionary<string, ulong> targetHashes, string owner, TransitionsBlock block)
+        IReadOnlyDictionary<string, ulong> targetHashes, string owner, BoundTransitions block)
     {
         targetHashes.TryGetValue(owner, out var hash);
-        foreach (var verify in block.VerifyBlocks)
-            foreach (var assertion in verify.Assertions)
+        foreach (var verify in block.Verify)
+            foreach (var assertion in verify.Rows)
                 hash = LogicHasher.Combine(
                     LogicHasher.FoldReferencedDependencies(hash, assertion, owner, targetHashes),
-                    LogicHasher.NodeHash(assertion));
+                    LogicHasher.HirNodeHash(assertion));
         return LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(block));
     }
 
@@ -428,27 +434,28 @@ public sealed class IncrementalDriver : IIncrementalDriver
         IReadOnlyDictionary<string, ulong> targetHashes,
         IReadOnlyDictionary<string, ulong> rowHashes,
         string targetFunction,
-        CheckOwner fn)
+        BoundCheckOwner fn)
     {
         targetHashes.TryGetValue(CheckOwners.DeclarationTarget(targetFunction), out var hash);
         hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(targetFunction));
         foreach (var block in fn.VerifyBlocks)
-            foreach (var assertion in block.Assertions)
+            foreach (var assertion in block.Rows)
                 hash = LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(targetFunction), targetHashes);
         if (!fn.Visibility.EmitsPublic())
             hash = LogicHasher.Combine(hash, (ulong)fn.Visibility);
-        return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn));
+        return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn.AsBoundFunction()));
     }
 
     public static IReadOnlyDictionary<string, ulong> DeadOutcomeHashes(IReadOnlyList<ModuleDecl> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        var boundModules = HirBinder.Bind(modules);
         var targetHashes = LogicHasher.ComputeTargetHashes(modules);
-        var rowHashes = BuildFunctionVerifyHashes(modules);
+        var rowHashes = BuildFunctionVerifyHashes(boundModules);
         var hashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
-        foreach (var module in modules)
+        foreach (var module in boundModules)
         {
-            foreach (var fn in CheckOwners.Of(module))
+            foreach (var fn in BoundCheckOwner.Of(module))
                 if (fn.Evaluates)
                     hashes.TryAdd(fn.Target, DeadOutcomeHash(targetHashes, rowHashes, fn.Target, fn));
             foreach (var (name, block, _) in TransitionRowOwners(module))
@@ -471,20 +478,21 @@ public sealed class IncrementalDriver : IIncrementalDriver
     public static Func<string, ulong?> DeadOutcomeEntryHashes(IReadOnlyList<ModuleDecl> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        var boundModules = HirBinder.Bind(modules);
         var hashes = new Lazy<(IReadOnlyDictionary<string, ulong> Targets, IReadOnlyDictionary<string, ulong> Rows)>(
-            () => (LogicHasher.ComputeTargetHashes(modules), BuildFunctionVerifyHashes(modules)));
+            () => (LogicHasher.ComputeTargetHashes(modules), BuildFunctionVerifyHashes(boundModules)));
         return targetFunction =>
         {
             ArgumentNullException.ThrowIfNull(targetFunction);
-            var functions = modules
-                .SelectMany(m => CheckOwners.Of(m)
+            var functions = boundModules
+                .SelectMany(m => BoundCheckOwner.Of(m)
                     .Where(owner => owner.Evaluates
                         && string.Equals(owner.Target, targetFunction, StringComparison.Ordinal)))
                 .Take(2)
                 .ToList();
             if (functions.Count != 1) return null;
             var hash = DeadOutcomeHash(hashes.Value.Targets, hashes.Value.Rows, targetFunction, functions[0]);
-            foreach (var module in modules)
+            foreach (var module in boundModules)
                 foreach (var (name, block, _) in TransitionRowOwners(module))
                     if (string.Equals($"{module.Name}.{name}", targetFunction, StringComparison.Ordinal))
                         return LogicHasher.Combine(hash, TransitionRowsHash(hashes.Value.Targets, targetFunction, block));
@@ -495,11 +503,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private static void AddModuleVcEntries(
         List<EntryDescriptor> entries,
         IReadOnlyList<ModuleSnapshot> modules,
+        IReadOnlyList<BoundModule> boundModules,
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var moduleList = modules.Select(m => m.Module).ToList();
         var pathList = modules.Select(m => m.FilePath).ToList();
-        var witnessVerifyHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
+        var witnessVerifyHashes = BuildFunctionVerifyHashes(boundModules);
         foreach (var subject in ModuleVcGenerator.CollectSubjects(moduleList, pathList))
         {
             var logicHash = ResolveModuleVcHash(subject.TargetFunction, targetHashes);
@@ -522,17 +531,17 @@ public sealed class IncrementalDriver : IIncrementalDriver
     }
 
     private static Dictionary<string, ulong> BuildFunctionVerifyHashes(
-        IEnumerable<ModuleDecl> modules)
+        IEnumerable<BoundModule> modules)
     {
         var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
-            foreach (var fn in CheckOwners.Of(module))
+            foreach (var fn in BoundCheckOwner.Of(module))
             {
                 ulong hash = 0;
                 foreach (var block in fn.VerifyBlocks)
-                    foreach (var assertion in block.Assertions)
-                        hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion));
+                    foreach (var assertion in block.Rows)
+                        hash = LogicHasher.Combine(hash, LogicHasher.HirNodeHash(assertion));
                 map[fn.Target] = hash;
             }
         }
@@ -557,18 +566,18 @@ public sealed class IncrementalDriver : IIncrementalDriver
         string file,
         string moduleName,
         string ownerName,
-        IReadOnlyList<VerifyBlock> blocks,
+        ImmutableArray<BoundVerify> blocks,
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var fqn = $"{moduleName}.{ownerName}";
         targetHashes.TryGetValue(fqn, out var hash);
         foreach (var block in blocks)
         {
-            for (int i = 0; i < block.Assertions.Count; i++)
+            for (int i = 0; i < block.Rows.Length; i++)
             {
-                var assertion = block.Assertions[i];
+                var assertion = block.Rows[i];
                 entries.Add(new EntryDescriptor(
-                    Name: VerifyEntryNaming.EntryName(ownerName, block.Name, i, block.Assertions.Count),
+                    Name: VerifyEntryNaming.EntryName(ownerName, block.Name, i, block.Rows.Length),
                     SourceFile: file,
                     Line: assertion.Location.Line,
                     Column: assertion.Location.Column,
@@ -577,25 +586,25 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     Tier: VcTier.Instant,
                     LogicHash: LogicHasher.Combine(
                         LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(fqn), targetHashes),
-                        LogicHasher.NodeHash(assertion))));
+                        LogicHasher.HirNodeHash(assertion))));
             }
         }
     }
 
     private static void AddAliasVerifyEntries(
         List<EntryDescriptor> entries, string file, string moduleName,
-        TypeAliasDecl alias, IReadOnlyDictionary<string, ulong> targetHashes)
+        BoundTypeAliasDecl alias, IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var fqn = CheckOwners.CheckTarget(moduleName, alias.Name);
         targetHashes.TryGetValue(CheckOwners.DeclarationTarget(fqn), out var hash);
-        foreach (var block in alias.VerifyBlocks)
+        foreach (var block in alias.Verify)
         {
-            for (var i = 0; i < block.Assertions.Count; i++)
+            for (var i = 0; i < block.Rows.Length; i++)
             {
-                var assertion = block.Assertions[i];
+                var assertion = block.Rows[i];
                 entries.Add(new EntryDescriptor(
                     Name: VerifyEntryNaming.AliasEntryName(
-                        alias.Name, block.Name, i, block.Assertions.Count),
+                        alias.Name, block.Name, i, block.Rows.Length),
                     SourceFile: file,
                     Line: assertion.Location.Line,
                     Column: assertion.Location.Column,
@@ -604,7 +613,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     Tier: VcTier.Instant,
                     LogicHash: LogicHasher.Combine(
                         LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(fqn), targetHashes),
-                        LogicHasher.NodeHash(assertion))));
+                        LogicHasher.HirNodeHash(assertion))));
             }
         }
     }
@@ -614,7 +623,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         string file,
         string moduleName,
         string owner,
-        IReadOnlyList<ForallBlock> blocks,
+        ImmutableArray<BoundForall> blocks,
         IReadOnlyDictionary<string, ulong> targetHashes,
         ulong? evidenceLocationFingerprint)
     {

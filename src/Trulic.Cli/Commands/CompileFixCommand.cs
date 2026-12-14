@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
@@ -75,13 +74,13 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var pending = new List<(string Path, string FileName, string Original)>();
         var systemSources = new List<string>();
         var systemPaths = new List<string>();
-        var modules = new List<ModuleDecl>();
+        var modules = new List<SourceModule>();
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var fileName = Path.GetRelativePath(system.Directory, filePath);
             var original = File.ReadAllText(filePath);
-            var (module, diagnostics) = TrulicParser.TryParse(original);
+            var (module, diagnostics) = SourceModule.TryParse(original, filePath);
             if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             {
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
@@ -101,14 +100,14 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         if (projects is not null)
         {
             var parsedReferences = new List<Trulic.Verification.ParsedSource>();
-            var referenceSources = new List<(string Path, string Source, ModuleDecl? Module)>();
+            var referenceSources = new List<(string Path, string Source, SourceModule? Module)>();
             foreach (var filePath in projects.ReferenceFiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var source = File.ReadAllText(filePath);
                 var parsed = Trulic.Verification.ParsedSource.Parse(filePath, source);
                 parsedReferences.Add(parsed);
-                referenceSources.Add((filePath, source, parsed.Module));
+                referenceSources.Add((filePath, source, parsed.Source));
             }
             var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(projects, parsedReferences, cancellationToken).ToList();
             if (failures.Count > 0)
@@ -136,10 +135,10 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
         var letMatches = LetMatchRejectionRewriter.Rewrite(
             members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
-        var guardModules = new ModuleDecl[letMatches.Count];
+        var guardModules = new SourceModule[letMatches.Count];
         for (var i = 0; i < letMatches.Count; i++)
         {
-            var (guardModule, guardDiags) = TrulicParser.TryParse(letMatches[i].Output);
+            var (guardModule, guardDiags) = SourceModule.TryParse(letMatches[i].Output, systemPaths[i]);
             if (guardModule is null)
             {
                 var name = Path.GetRelativePath(system.Directory, systemPaths[i]);
@@ -149,7 +148,8 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             }
             guardModules[i] = guardModule;
         }
-        var guards = SemanticAnalyzer.Analyze(guardModules, system.Config, systemPaths, system.Directory, projects);
+        var guards = SemanticAnalyzer.Analyze(
+            guardModules.Select(m => m.Module).ToArray(), system.Config, systemPaths, system.Directory, projects);
         var preconditions = new IfRejectRewriter.RewriteResult[guardModules.Length];
         for (var i = 0; i < guardModules.Length; i++)
         {

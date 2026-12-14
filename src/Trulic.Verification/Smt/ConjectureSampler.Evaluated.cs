@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;

@@ -1,7 +1,6 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
@@ -10,164 +9,157 @@ internal static class GuardFlow
 {
     internal abstract class Visitor
     {
-        public abstract void Node(AstNode node, IReadOnlyList<AstNode> facts);
+        public virtual void Enter(BoundNode node, IReadOnlyList<BoundExpr> facts) { }
 
-        public virtual void Pattern(AstNode node, IReadOnlyList<AstNode> facts) { }
+        public virtual void Node(BoundNode node, IReadOnlyList<BoundExpr> facts) { }
 
-        public virtual IEnumerable<AstNode> Bound(LetStatement let, IReadOnlyList<AstNode> facts) => [];
+        public virtual void Leave(BoundNode node) { }
+
+        public virtual IEnumerable<BoundExpr> Bound(BoundLet let, IReadOnlyList<BoundExpr> facts) => [];
     }
 
-    internal static void Walk(AstNode root, IReadOnlyList<AstNode> entryFacts, Visitor visitor)
-    {
-        if (root is Block block)
-            WalkBlock(block, entryFacts, visitor);
-        else
-            WalkExpr(root, entryFacts, visitor);
-    }
-
-    /// <summary>Whether the entry guards of <paramref name="root"/> read <c>self.Field</c> as the field
-    /// <c>Field</c>: they do where no <c>self</c> is in scope, and the host's fields are in scope by name
-    /// (<see cref="SelfFieldReads"/>).</summary>
-    internal static bool EntryGuardsReadSelfFieldsByName(ExpressionRoot root) => !root.Scope.ContainsKey("self");
-
-    /// <summary>The facts the guards of the code root of <paramref name="expressionRoot"/> state on entry, as
-    /// written. Where <see cref="EntryGuardsReadSelfFieldsByName"/> holds, a fact that reads <c>self.Field</c>
-    /// states it of the field <c>Field</c>.</summary>
-    internal static IReadOnlyList<AstNode> EntryGuards(
-        ExpressionRoot expressionRoot, IReadOnlyList<CodeRoot> codeRoots)
-    {
-        foreach (var root in codeRoots)
-        {
-            if (!ReferenceEquals(root.Node, expressionRoot.Node)) continue;
-            var facts = new List<AstNode>();
-            foreach (var guard in root.InitialGuards)
-                facts.AddRange(guard.Negated ? FactsOfNegated(guard.Node) : FactsOf(guard.Node));
-            return facts;
-        }
-        return System.Array.Empty<AstNode>();
-    }
+    internal static void Walk(BoundNode root, IReadOnlyList<BoundExpr> entryFacts, Visitor visitor) =>
+        WalkNode(root, entryFacts, visitor);
 
     private static void WalkBlock(
-        Block block, IReadOnlyList<AstNode> facts, Visitor visitor)
+        BoundBlock block, IReadOnlyList<BoundExpr> facts, Visitor visitor)
     {
         // `facts` accumulates as diverging guards narrow the remaining statements.
-        var current = new List<AstNode>(facts);
+        var current = new List<BoundExpr>(facts);
         foreach (var stmt in block.Statements)
         {
-            if (!WalkStatement(stmt, current, visitor))
-                foreach (var child in AstWalk.EvaluatedChildren(stmt))
-                    WalkExpr(child, current, visitor);
+            WalkNode(stmt, current, visitor);
 
-            if (stmt is IfStatement { ElseBlock: null } guard && Diverges(guard.ThenBlock))
+            if (stmt is BoundIf { Else: null } guard && Diverges(guard.Then))
                 current.AddRange(FactsOfNegated(guard.Condition));
 
-            if (stmt is LetStatement let)
+            if (stmt is BoundLet let)
             {
                 var bound = visitor.Bound(let, current).ToList();
-                current = new List<AstNode>(DropShadowed(current, new[] { let.Name }));
+                current = new List<BoundExpr>(DropShadowed(current, [let.Name]));
                 current.AddRange(bound);
             }
         }
 
-        if (block.TrailingExpr is not null)
-            WalkExpr(block.TrailingExpr, current, visitor);
+        if (block.Result is { } result)
+            WalkNode(result, current, visitor);
     }
 
-    private static bool WalkStatement(
-        AstNode stmt, IReadOnlyList<AstNode> facts, Visitor visitor)
-    {
-        switch (stmt)
-        {
-            case LetStatement let:
-                WalkExpr(let.Value, facts, visitor);
-                break;
-            case ReturnStatement ret:
-                WalkExpr(ret.Value, facts, visitor);
-                break;
-            case RejectStatement rej:
-                WalkExpr(rej.Error, facts, visitor);
-                break;
-            case EmitStatement emit:
-                WalkExpr(emit.Event, facts, visitor);
-                break;
-            case ExprStatement es:
-                WalkExpr(es.Expression, facts, visitor);
-                break;
-            case IfStatement ifs:
-                WalkExpr(ifs.Condition, facts, visitor);
-                WalkBlock(ifs.ThenBlock, Concat(facts, FactsOf(ifs.Condition)), visitor);
-                if (ifs.ElseBlock is { } elseBlock)
-                    WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), visitor);
-                break;
-            default:
-                return false;
-        }
-        return true;
-    }
-
-    private static void WalkExpr(
-        AstNode node, IReadOnlyList<AstNode> facts, Visitor visitor)
+    private static void WalkNode(
+        BoundNode node, IReadOnlyList<BoundExpr> facts, Visitor visitor)
     {
         switch (node)
         {
-            case IfExpr ife:
-                WalkExpr(ife.Condition, facts, visitor);
-                WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), visitor);
-                WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), visitor);
-                break;
-            case Block block:
+            case BoundConversion conv:
+                WalkNode(conv.Operand, facts, visitor);
+                return;
+            case BoundLanding landing:
+                WalkNode(landing.Operand, facts, visitor);
+                return;
+            case BoundPresentRead present:
+                WalkNode(present.Operand, facts, visitor);
+                return;
+        }
+
+        visitor.Enter(node, facts);
+
+        switch (node)
+        {
+            case BoundBlock block:
                 WalkBlock(block, facts, visitor);
                 break;
+            case BoundConditional ife:
+                WalkNode(ife.Condition, facts, visitor);
+                WalkNode(ife.Then, Concat(facts, FactsOf(ife.Condition)), visitor);
+                WalkNode(ife.Else, Concat(facts, FactsOfNegated(ife.Condition)), visitor);
+                break;
+            case BoundIf ifs:
+                WalkNode(ifs.Condition, facts, visitor);
+                WalkNode(ifs.Then, Concat(facts, FactsOf(ifs.Condition)), visitor);
+                if (ifs.Else is { } elseBlock)
+                    WalkNode(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), visitor);
+                break;
+            case BoundMatch match:
+                WalkNode(match.Subject, facts, visitor);
+                foreach (var arm in match.Arms)
+                {
+                    var inside = DropShadowed(facts, PatternBoundNames(arm.Pattern));
+                    if (arm.Guard is { } guard)
+                    {
+                        WalkNode(guard, inside, visitor);
+                        WalkNode(arm.Body, Concat(inside, FactsOf(guard)), visitor);
+                    }
+                    else
+                    {
+                        WalkNode(arm.Body, inside, visitor);
+                    }
+                }
+                break;
+            case BoundTable table:
+                foreach (var input in table.Inputs)
+                    WalkNode(input, facts, visitor);
+                foreach (var row in table.Rows)
+                {
+                    var bound = row.Patterns.SelectMany(PatternBoundNames);
+                    WalkNode(row.Result, DropShadowed(facts, bound), visitor);
+                }
+                break;
+            case BoundLambda lambda:
+                WalkNode(lambda.Body, DropShadowed(facts, [lambda.Parameter]), visitor);
+                break;
+            case BoundBinary { Operator: "&&" } conj:
+                WalkNode(conj.Left, facts, visitor);
+                WalkNode(conj.Right, Concat(facts, FactsOf(conj.Left)), visitor);
+                break;
+            case BoundBinary { Operator: "||" } disj:
+                WalkNode(disj.Left, facts, visitor);
+                WalkNode(disj.Right, Concat(facts, FactsOfNegated(disj.Left)), visitor);
+                break;
+            case BoundLet let:
+                WalkNode(let.Value, facts, visitor);
+                break;
+            case BoundReturn ret:
+                WalkNode(ret.Value, facts, visitor);
+                break;
+            case BoundReject rej:
+                WalkNode(rej.Error, facts, visitor);
+                break;
+            case BoundEmit emit:
+                WalkNode(emit.Event, facts, visitor);
+                break;
+            case BoundExpressionStatement es:
+                WalkNode(es.Expression, facts, visitor);
+                break;
+            case BoundReference { SelfObject: { } selfObject }:
+                WalkNode(selfObject, facts, visitor);
+                break;
             default:
-                if (WalkStatement(node, facts, visitor))
-                    break;
-                foreach (var child in AstWalk.EvaluatedChildren(node))
-                    WalkExpr(child, FactsEntering(node, child, facts), visitor);
-                foreach (var pattern in AstWalk.PatternChildren(node))
-                    WalkPattern(pattern, facts, visitor);
+                foreach (var child in HirWalk.EvaluatedChildren(node))
+                    WalkNode(child, facts, visitor);
                 break;
         }
+
         visitor.Node(node, facts);
+        visitor.Leave(node);
     }
 
-    private static void WalkPattern(AstNode pattern, IReadOnlyList<AstNode> facts, Visitor visitor)
+    internal static IReadOnlyList<BoundExpr> FactsOf(BoundExpr cond) => HirBinder.Unwrap(cond) switch
     {
-        foreach (var node in PatternDescend(pattern))
-            visitor.Pattern(node, facts);
-    }
-
-    private static IEnumerable<AstNode> PatternDescend(AstNode node)
-    {
-        yield return node;
-        foreach (var child in AstWalk.Children(node))
-            foreach (var deeper in PatternDescend(child))
-                yield return deeper;
-    }
-
-    private static bool IsConjunction(string op) => op == "&&";
-
-    private static bool IsDisjunction(string op) => op == "||";
-
-    internal static IReadOnlyList<AstNode> FactsOf(AstNode cond) => cond switch
-    {
-        BinaryExpr bin when IsConjunction(bin.Operator) =>
-            FactsOf(bin.Left).Concat(FactsOf(bin.Right)).ToList(),
-        UnaryExpr { Operator: "!" } not => FactsOfNegated(not.Operand),
+        BoundBinary { Operator: "&&" } bin => FactsOf(bin.Left).Concat(FactsOf(bin.Right)).ToList(),
+        BoundUnary { Operator: "!" } not => FactsOfNegated(not.Operand),
         // A disjunction asserts neither side on its own.
-        BinaryExpr bin when IsDisjunction(bin.Operator) => System.Array.Empty<AstNode>(),
-        _ => new[] { cond },
+        BoundBinary { Operator: "||" } => [],
+        var unwrapped => [unwrapped],
     };
 
-    private static IReadOnlyList<AstNode> FactsOfNegated(AstNode cond) => cond switch
+    internal static IReadOnlyList<BoundExpr> FactsOfNegated(BoundExpr cond) => HirBinder.Unwrap(cond) switch
     {
-        BinaryExpr cmp when Flip(cmp.Operator) is { } flipped =>
-            new AstNode[] { cmp with { Operator = flipped } },
-        UnaryExpr { Operator: "!" } not => FactsOf(not.Operand),
+        BoundBinary cmp when Flip(cmp.Operator) is { } flipped => [cmp with { Operator = flipped }],
+        BoundUnary { Operator: "!" } not => FactsOf(not.Operand),
         // !(a || b) ≡ !a && !b — both negations hold.
-        BinaryExpr bin when IsDisjunction(bin.Operator) =>
-            FactsOfNegated(bin.Left).Concat(FactsOfNegated(bin.Right)).ToList(),
+        BoundBinary { Operator: "||" } bin => FactsOfNegated(bin.Left).Concat(FactsOfNegated(bin.Right)).ToList(),
         // !(a && b) ≡ !a || !b — a disjunction, nothing asserted.
-        _ => System.Array.Empty<AstNode>(),
+        _ => [],
     };
 
     private static string? Flip(string op) => op switch
@@ -181,86 +173,93 @@ internal static class GuardFlow
         _ => null,
     };
 
-    private static bool Diverges(Block block)
+    private static bool Diverges(BoundBlock block)
     {
-        if (block.TrailingExpr is not null)
-            return false; // a trailing expression is the block's value: it falls through.
-        if (block.Statements.Count == 0)
+        if (block.Result is not null || block.Statements.Length == 0)
             return false;
 
         return block.Statements[^1] switch
         {
-            ReturnStatement or RejectStatement => true,
-            IfStatement { ElseBlock: { } elseBlock } ifs => Diverges(ifs.ThenBlock) && Diverges(elseBlock),
+            BoundReturn or BoundReject => true,
+            BoundIf { Else: { } elseBlock } ifs => Diverges(ifs.Then) && Diverges(elseBlock),
             _ => false,
         };
     }
 
-    private static IReadOnlyList<AstNode> FactsEntering(
-        AstNode parent, AstNode child, IReadOnlyList<AstNode> facts)
+    private static IEnumerable<string> PatternBoundNames(BoundPattern pattern)
     {
-        switch (parent)
+        switch (pattern)
         {
-            case MatchExpr match:
-            {
-                foreach (var arm in match.Arms)
-                {
-                    var isGuard = ReferenceEquals(child, arm.Guard);
-                    if (!isGuard && !ReferenceEquals(child, arm.Body)) continue;
-
-                    var inside = DropShadowed(facts, HirReader.ArmBoundNames(match, arm));
-                    return isGuard || arm.Guard is null
-                        ? inside
-                        : Concat(inside, FactsOf(arm.Guard));
-                }
-                return facts; // the subject, evaluated outside every arm
-            }
-            case TableExpr table:
-            {
-                foreach (var row in table.Rows)
-                {
-                    if (!ReferenceEquals(child, row.Result)) continue;
-                    var bound = new List<string>();
-                    foreach (var pattern in row.Patterns)
-                        bound.AddRange(HirReader.ArmBoundNames(pattern));
-                    return DropShadowed(facts, bound);
-                }
-                return facts; // an input column
-            }
-            case LambdaExpr lambda when ReferenceEquals(child, lambda.Body):
-                return DropShadowed(facts, new[] { lambda.Parameter });
-
-            case BinaryExpr conjunction when IsConjunction(conjunction.Operator)
-                && ReferenceEquals(child, conjunction.Right):
-                return Concat(facts, FactsOf(conjunction.Left));
-            case BinaryExpr disjunction when IsDisjunction(disjunction.Operator)
-                && ReferenceEquals(child, disjunction.Right):
-                return Concat(facts, FactsOfNegated(disjunction.Left));
-            default:
-                return facts;
+            case BoundBinderPattern binder:
+                yield return binder.Name;
+                break;
+            case BoundAsPattern @as:
+                foreach (var nested in PatternBoundNames(@as.Inner))
+                    yield return nested;
+                yield return @as.Name;
+                break;
+            case BoundSomePattern some:
+                foreach (var nested in PatternBoundNames(some.Value))
+                    yield return nested;
+                break;
+            case BoundVariantPattern variant:
+                foreach (var arg in variant.Payload)
+                    foreach (var nested in PatternBoundNames(arg))
+                        yield return nested;
+                break;
+            case BoundRecordPattern record:
+                foreach (var field in record.Fields)
+                    foreach (var nested in PatternBoundNames(field.Pattern))
+                        yield return nested;
+                break;
         }
     }
 
-    private static IReadOnlyList<AstNode> DropShadowed(
-        IReadOnlyList<AstNode> facts, IEnumerable<string> bound)
+    private static IReadOnlyList<BoundExpr> DropShadowed(
+        IReadOnlyList<BoundExpr> facts, IEnumerable<string> bound)
     {
         var names = new List<string>(bound);
         if (names.Count == 0 || facts.Count == 0) return facts;
-        var kept = new List<AstNode>(facts.Count);
+        var kept = new List<BoundExpr>(facts.Count);
         foreach (var fact in facts)
         {
             var shadowed = false;
             foreach (var name in names)
-                if (FreeIdentifiers.ReferencesName(fact, name)) { shadowed = true; break; }
+                if (ReferencesName(fact, name)) { shadowed = true; break; }
             if (!shadowed) kept.Add(fact);
         }
         return kept;
     }
 
-    internal static IReadOnlyList<AstNode> Concat(IReadOnlyList<AstNode> a, IReadOnlyList<AstNode> b)
+    private static bool ReferencesName(BoundNode node, string name)
+    {
+        foreach (var current in HirWalk.DescendantsAndSelf(node))
+        {
+            switch (current)
+            {
+                case BoundFieldReference { WrittenWithSelf: true }:
+                case BoundReference { SelfObject: not null }:
+                case BoundReference when current.WrittenPath is ["self", _]:
+                    if (string.Equals("self", name, StringComparison.Ordinal))
+                        return true;
+                    break;
+                case BoundReference reference:
+                    if (string.Equals(reference.Name, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+                case BoundPath { Parts.Length: > 0 } path:
+                    if (string.Equals(path.Parts[0], name, StringComparison.Ordinal))
+                        return true;
+                    break;
+            }
+        }
+        return false;
+    }
+
+    internal static IReadOnlyList<BoundExpr> Concat(IReadOnlyList<BoundExpr> a, IReadOnlyList<BoundExpr> b)
     {
         if (b.Count == 0) return a;
-        var list = new List<AstNode>(a);
+        var list = new List<BoundExpr>(a);
         list.AddRange(b);
         return list;
     }

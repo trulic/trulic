@@ -1,35 +1,70 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
 
 public static partial class LogicHasher
 {
+    private static readonly ConditionalWeakTable<ModuleAnalysis, BoundModule> AnalysisBoundCache = new();
+
     private sealed class SourceHashes : Dictionary<string, ulong>
     {
         internal IReadOnlyList<ModuleDecl> Modules { get; }
-        internal System.Collections.Concurrent.ConcurrentDictionary<string, ModuleAnalysis> Analyses { get; } = new(StringComparer.Ordinal);
-        internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<ModuleDecl> modules) : base(values, StringComparer.Ordinal) => Modules = modules.ToArray();
+        internal ConcurrentDictionary<string, ModuleAnalysis> Analyses { get; } = new(StringComparer.Ordinal);
+        internal ConcurrentDictionary<string, BoundModule> BoundModules { get; } = new(StringComparer.Ordinal);
+
+        internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<ModuleDecl> modules)
+            : base(values, StringComparer.Ordinal) => Modules = modules.ToArray();
+
+        internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<BoundModule> modules)
+            : base(values, StringComparer.Ordinal)
+        {
+            var syntax = new ModuleDecl[modules.Count];
+            for (var i = 0; i < modules.Count; i++)
+            {
+                var bound = modules[i];
+                syntax[i] = bound.Syntax;
+                Analyses.TryAdd(bound.Name, bound.Analysis);
+                BoundModules.TryAdd(bound.Name, bound);
+            }
+            Modules = syntax;
+        }
     }
+
+    private static BoundModule BoundOf(ModuleAnalysis analysis) =>
+        AnalysisBoundCache.GetValue(analysis, static a => HirBinder.BindOver(a.Module, a));
 
     private static ulong FoldBoundReferences(ulong seed, AstNode block, string self, SourceHashes hashes)
     {
-        if (AnalysisFor(self, hashes) is not { } analysis) return seed;
+        if (BoundFor(self, hashes) is not { } bound) return seed;
+        return FoldBoundReferences(seed, ResolveBoundNode(block, bound), self, hashes);
+    }
+
+    private static ulong FoldBoundReferences(ulong seed, BoundNode block, string self, SourceHashes hashes)
+    {
+        if (BoundFor(self, hashes) is not { } bound) return seed;
         var references = new HashSet<string>(StringComparer.Ordinal);
-        CollectBoundReferences(block, analysis, references);
+        CollectBoundReferences(block, bound.Analysis, references);
         return FoldQualified(seed, references, self, hashes);
     }
 
-    /// <summary>The analysis of the module that declares <paramref name="self"/>, or null when none does.</summary>
-    private static ModuleAnalysis? AnalysisFor(string self, SourceHashes hashes)
+    /// <summary>The bound module that declares <paramref name="self"/>, or null when none does.</summary>
+    private static BoundModule? BoundFor(string self, SourceHashes hashes)
     {
         var module = hashes.Modules.Where(module => self.StartsWith(module.Name + ".", StringComparison.Ordinal))
             .OrderByDescending(module => module.Name.Length).FirstOrDefault();
-        return module is null ? null : hashes.Analyses.GetOrAdd(module.Name, _ => ModuleAnalysis.Build(module, hashes.Modules));
+        if (module is null) return null;
+        return hashes.BoundModules.GetOrAdd(module.Name, name =>
+        {
+            var analysis = hashes.Analyses.GetOrAdd(name, _ => ModuleAnalysis.Build(module, hashes.Modules));
+            return BoundOf(analysis);
+        });
     }
 
     private static ulong FoldQualified(ulong seed, HashSet<string> references, string self, IReadOnlyDictionary<string, ulong> hashes)
@@ -44,55 +79,60 @@ public static partial class LogicHasher
 
     internal static HashSet<string> BoundReferences(AstNode node, ModuleAnalysis analysis)
     {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        if (analysis is null) throw new ArgumentNullException(nameof(analysis));
+        var bound = BoundOf(analysis);
+        return BoundReferences(ResolveBoundNode(node, bound), analysis);
+    }
+
+    internal static HashSet<string> BoundReferences(BoundNode node, ModuleAnalysis analysis)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        if (analysis is null) throw new ArgumentNullException(nameof(analysis));
         var references = new HashSet<string>(StringComparer.Ordinal);
         CollectBoundReferences(node, analysis, references);
         return references;
     }
 
+    private static BoundNode ResolveBoundNode(AstNode node, BoundModule bound)
+    {
+        if (bound.Node(node) is { } existing)
+            return existing;
+        var unbound = new UnboundHir(bound);
+        return node switch
+        {
+            VerifyBlock verify => unbound.Verify(verify),
+            ForallBlock forall => unbound.Forall(forall),
+            VerifyAssertion row => unbound.Row(row),
+            FunctionDecl function => unbound.Function(function),
+            ParamDecl parameter => unbound.Parameter(parameter),
+            TypeRef type => unbound.TypeRef(type),
+            CheckClause check => unbound.Check(check),
+            Block block => unbound.Block(block),
+            LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement or ExprStatement =>
+                unbound.Statement(node),
+            ShapeDecl or EntityDecl or UnionDecl or ErrorDecl or EnumDecl or TypeAliasDecl or TraitDecl or TagDecl or ProjectionDecl =>
+                HirBinder.BindDeclarationsOver(bound.Syntax, bound.Analysis, [node])[0],
+            _ => unbound.Expression(node),
+        };
+    }
+
     /// <summary>Adds the declarations <paramref name="root"/> and every node below it refer to, specification
     /// blocks included, as the typing of <paramref name="analysis"/> resolves them.</summary>
-    private static void CollectBoundReferences(AstNode root, ModuleAnalysis analysis, HashSet<string> references) =>
-        new SyntaxForm(new StringBuilder(256), specification: true, visit: node => AddBoundReferences(node, analysis, references))
-            .Node(root);
-
-    /// <param name="atPlace">Reads the type and the symbol recorded at the place of <paramref name="node"/>, and no
-    /// receiver function: see <see cref="ClaimHash"/>.</param>
-    private static void AddBoundReferences(AstNode node, ModuleAnalysis analysis, HashSet<string> references, bool atPlace = false)
+    private static void CollectBoundReferences(BoundNode root, ModuleAnalysis analysis, HashSet<string> references)
     {
-        AddDeclaredType(atPlace ? analysis.Facts.TypeAtPlaceOf(node) : analysis.Facts.TypeOf(node), references);
-        if (node is TypeRef type) AddDeclaredType(analysis.BindType(type), references);
-        if (node is FunctionDecl function)
-            foreach (var group in RejectionChannels.Of(function, analysis.RejectionDomains).Groups) AddDomain(group);
-        // Inline rejections have no value symbol; their channel owner still matters.
-        var rejection = node switch
+        var form = new HirForm(analysis, new StringBuilder(256), references, includeSlotLandings: root is not BoundVerifyRow);
+        form.Node(root);
+        if (root is BoundDecl declaration)
         {
-            CheckClause check => check.RejectsExpr,
-            RejectStatement statement => statement.Error,
-            VerifyExpectation expectation => expectation.RejectsValue,
-            _ => null,
-        };
-        if (rejection is not null && RejectionForms.Resolve(rejection) is { Owner: not null } form)
-            AddDomain(RejectionForms.WrittenOwner(form, RejectionScope.For(analysis.Module, analysis.BuiltOver)));
-
-        if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr or ConstructExpr)
-            AddSymbol(atPlace ? analysis.Facts.SymbolAtPlaceOf(node) : analysis.Facts.SymbolOf(node));
-        if (node is QualifiedIdentifierExpr path) AddSymbol(analysis.Facts.PathHeadSymbolOf(path));
-        if (node is CallExpr call && !atPlace) AddSymbol(analysis.Facts.ReceiverFunctionOf(call));
-
-        void AddSymbol(Symbol? symbol)
-        {
-            switch (symbol)
-            {
-                case Symbol.Declaration declaration: references.Add(declaration.Module + "." + declaration.Name); break;
-                case Symbol.Variant variant: AddDeclaredType(variant.Owner, references); break;
-                case Symbol.Example example: AddDeclaredType(example.Owner, references); break;
-                case Symbol.Member member: AddDeclaredType(member.Owner, references); break;
-            }
+            form.Specification(declaration);
         }
-
-        void AddDomain(VariantDomain? domain)
+        else if (root is BoundTransitions transitions)
         {
-            if (domain?.DeclaringModule is { } module) references.Add(module + "." + domain.Name);
+            foreach (var verify in transitions.Verify)
+                form.Node(verify);
+            foreach (var forall in transitions.Forall)
+                form.Node(forall);
         }
     }
 }

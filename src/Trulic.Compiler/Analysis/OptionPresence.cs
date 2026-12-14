@@ -16,7 +16,7 @@ internal static class OptionPresence
     {
         var present = new HashSet<AstNode>(ByIdentity.Instance);
         foreach (var (root, facts, byName) in Roots(module, modules))
-            GuardFlow.Walk(root.Node, facts, new Collector(present, byName));
+            GuardFlow.Walk(root, facts, new Collector(present, byName));
         return present;
     }
 
@@ -47,7 +47,7 @@ internal static class OptionPresence
                 foreach (var guard in codeRoot.InitialGuards)
                 {
                     var boundGuard = hir.Bind(guard.Node);
-                    entry.AddRange(guard.Negated ? FactsOfNegated(boundGuard) : FactsOf(boundGuard));
+                    entry.AddRange(guard.Negated ? GuardFlow.FactsOfNegated(boundGuard) : GuardFlow.FactsOf(boundGuard));
                 }
                 facts = entry;
             }
@@ -58,12 +58,35 @@ internal static class OptionPresence
                 ? new HashSet<BoundExpr>(facts, ByBoundIdentity.Instance)
                 : null;
             if (claimFilter is not null)
-                facts = ConcatBound(facts, FactsOf(claimFilter));
+                facts = GuardFlow.Concat(facts, GuardFlow.FactsOf(claimFilter));
 
-            WalkBound(root, facts, hir.ScopeAt(root), hir, byName, readsByName, diagnostics);
+            GuardFlow.Walk(root, facts, new AnalyzerVisitor(hir, hir.ScopeAt(root), byName, readsByName, diagnostics));
         }
 
         return diagnostics;
+    }
+
+    private sealed class AnalyzerVisitor(
+        BoundModule hir,
+        BoundScope? rootScope,
+        ISet<BoundExpr>? byName,
+        bool readsByName,
+        List<Diagnostic> diagnostics) : GuardFlow.Visitor
+    {
+        private readonly Stack<BoundScope?> _scopes = new();
+
+        public override void Enter(BoundNode node, IReadOnlyList<BoundExpr> facts)
+        {
+            var parentScope = _scopes.Count > 0 ? _scopes.Peek() : rootScope;
+            var currentScope = hir.ScopeAt(node) ?? parentScope;
+            _scopes.Push(currentScope);
+            CheckValueRead(node, facts, currentScope, hir, byName, readsByName, diagnostics);
+        }
+
+        public override void Leave(BoundNode node) => _scopes.Pop();
+
+        public override IEnumerable<BoundExpr> Bound(BoundLet let, IReadOnlyList<BoundExpr> facts) =>
+            HoldsValue(let, facts, byName);
     }
 
     private static IEnumerable<(BoundNode Root, BoundExpr? ClaimFilter, bool DefaultReadsByName)> HirRoots(BoundModule hir)
@@ -212,12 +235,12 @@ internal static class OptionPresence
 
     private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-        foreach (var input in row.Inputs)
+        var skipFromState = wholeRecord && row.HasFromState;
+        for (var i = 0; i < row.Inputs.Length; i++)
         {
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+            if (skipFromState && i == 1)
                 continue;
-            yield return input.Value;
+            yield return row.Inputs[i].Value;
         }
 
         var expected = row.Expectation;
@@ -250,137 +273,6 @@ internal static class OptionPresence
                 yield return arg.Value;
     }
 
-    private static void WalkBound(
-        BoundNode node,
-        IReadOnlyList<BoundExpr> facts,
-        BoundScope? scope,
-        BoundModule hir,
-        ISet<BoundExpr>? byName,
-        bool readsByName,
-        List<Diagnostic> diagnostics)
-    {
-        if (node is BoundConversion conv)
-        {
-            WalkBound(conv.Operand, facts, scope, hir, byName, readsByName, diagnostics);
-            return;
-        }
-        if (node is BoundLanding landing)
-        {
-            WalkBound(landing.Operand, facts, scope, hir, byName, readsByName, diagnostics);
-            return;
-        }
-        if (node is BoundPresentRead present)
-        {
-            WalkBound(present.Operand, facts, scope, hir, byName, readsByName, diagnostics);
-            return;
-        }
-
-        var currentScope = hir.ScopeAt(node) ?? scope;
-        CheckValueRead(node, facts, currentScope, hir, byName, readsByName, diagnostics);
-
-        switch (node)
-        {
-            case BoundBlock block:
-                WalkBoundBlock(block, facts, currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundConditional ife:
-                WalkBound(ife.Condition, facts, currentScope, hir, byName, readsByName, diagnostics);
-                WalkBound(ife.Then, ConcatBound(facts, FactsOf(ife.Condition)), currentScope, hir, byName, readsByName, diagnostics);
-                WalkBound(ife.Else, ConcatBound(facts, FactsOfNegated(ife.Condition)), currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundMatch match:
-                WalkBound(match.Subject, facts, currentScope, hir, byName, readsByName, diagnostics);
-                foreach (var arm in match.Arms)
-                {
-                    var inside = DropShadowed(facts, arm.Pattern.Binders.Select(b => b.Name));
-                    if (arm.Guard is { } guard)
-                    {
-                        WalkBound(guard, inside, currentScope, hir, byName, readsByName, diagnostics);
-                        WalkBound(arm.Body, ConcatBound(inside, FactsOf(guard)), currentScope, hir, byName, readsByName, diagnostics);
-                    }
-                    else
-                    {
-                        WalkBound(arm.Body, inside, currentScope, hir, byName, readsByName, diagnostics);
-                    }
-                }
-                return;
-            case BoundTable table:
-                foreach (var input in table.Inputs)
-                    WalkBound(input, facts, currentScope, hir, byName, readsByName, diagnostics);
-                foreach (var row in table.Rows)
-                {
-                    var bound = row.Patterns.SelectMany(p => p.Binders.Select(b => b.Name));
-                    WalkBound(row.Result, DropShadowed(facts, bound), currentScope, hir, byName, readsByName, diagnostics);
-                }
-                return;
-            case BoundLambda lambda:
-                WalkBound(lambda.Body, DropShadowed(facts, [lambda.Parameter]), currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundBinary { Operator: "&&" } conj:
-                WalkBound(conj.Left, facts, currentScope, hir, byName, readsByName, diagnostics);
-                WalkBound(conj.Right, ConcatBound(facts, FactsOf(conj.Left)), currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundBinary { Operator: "||" } disj:
-                WalkBound(disj.Left, facts, currentScope, hir, byName, readsByName, diagnostics);
-                WalkBound(disj.Right, ConcatBound(facts, FactsOfNegated(disj.Left)), currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundLet let:
-                WalkBound(let.Value, facts, currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundReturn ret:
-                WalkBound(ret.Value, facts, currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundReject rej:
-                WalkBound(rej.Error, facts, currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundEmit emit:
-                WalkBound(emit.Event, facts, currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundExpressionStatement es:
-                WalkBound(es.Expression, facts, currentScope, hir, byName, readsByName, diagnostics);
-                return;
-            case BoundIf ifs:
-                WalkBound(ifs.Condition, facts, currentScope, hir, byName, readsByName, diagnostics);
-                WalkBoundBlock(ifs.Then, ConcatBound(facts, FactsOf(ifs.Condition)), currentScope, hir, byName, readsByName, diagnostics);
-                if (ifs.Else is { } elseBlock)
-                    WalkBoundBlock(elseBlock, ConcatBound(facts, FactsOfNegated(ifs.Condition)), currentScope, hir, byName, readsByName, diagnostics);
-                return;
-        }
-
-        foreach (var child in HirWalk.EvaluatedChildren(node))
-            WalkBound(child, facts, currentScope, hir, byName, readsByName, diagnostics);
-    }
-
-    private static void WalkBoundBlock(
-        BoundBlock block,
-        IReadOnlyList<BoundExpr> facts,
-        BoundScope? scope,
-        BoundModule hir,
-        ISet<BoundExpr>? byName,
-        bool readsByName,
-        List<Diagnostic> diagnostics)
-    {
-        var current = new List<BoundExpr>(facts);
-        foreach (var stmt in block.Statements)
-        {
-            WalkBound(stmt, current, scope, hir, byName, readsByName, diagnostics);
-
-            if (stmt is BoundIf { Else: null } guard && Diverges(guard.Then))
-                current.AddRange(FactsOfNegated(guard.Condition));
-
-            if (stmt is BoundLet let)
-            {
-                var bound = HoldsValueBound(let, current, byName);
-                current = new List<BoundExpr>(DropShadowed(current, [let.Name]));
-                if (bound is not null)
-                    current.Add(bound);
-            }
-        }
-
-        if (block.Result is { } result)
-            WalkBound(result, current, scope, hir, byName, readsByName, diagnostics);
-    }
-
     private static void CheckValueRead(
         BoundNode node,
         IReadOnlyList<BoundExpr> facts,
@@ -396,7 +288,7 @@ internal static class OptionPresence
             && node is BoundReference { Name: "Value" } selfCandidate
             && (selfCandidate is BoundFieldReference { WrittenWithSelf: true }
                 || selfCandidate.SelfObject is not null
-                || selfCandidate.Syntax is QualifiedIdentifierExpr { Parts: ["self", "Value"] });
+                || selfCandidate.WrittenPath is ["self", "Value"]);
 
         if (!isMemberValue && !isPathValue && !isSelfValue)
             return;
@@ -404,16 +296,15 @@ internal static class OptionPresence
         if (readsByName && ReadsThroughSelfBound(node))
             return;
 
-        if (MemberSpellings.ReadsAfterASpellingReport(
-                node.Syntax, called => QualifiedCallReadsAValue(called, hir, scope)))
+        if (ReadsAfterASpellingReport(node, hir, scope))
             return;
 
         var analysis = hir.Analysis;
         switch (node)
         {
             case BoundMemberAccess { Member: "Value" } member:
-                if (member.Syntax is QualifiedIdentifierExpr dotted
-                    && ColorColorCalls.VariantAndWrapperMember(dotted.Parts, HeadType(scope, dotted.Parts[0]), analysis))
+                if (member.WrittenPath is { Count: > 0 } dotted
+                    && ColorColorCalls.VariantAndWrapperMember(dotted, HeadType(scope, dotted[0]), analysis))
                     return;
                 if (WrapperOf(ReceiverTypeOf(member.Object, hir, scope), analysis) is { } wrapper
                     && (wrapper != "Option" || !ProvesBound(member.Object, facts, byName)))
@@ -445,22 +336,52 @@ internal static class OptionPresence
                     && WrapperOf(NamedType(scope, "self", analysis), analysis) is { } selfWrapper
                     && (selfWrapper != "Option" || !ProvesPath(["self"], facts, byName)))
                 {
-                    var at = selfVal.Syntax switch
-                    {
-                        MemberAccessExpr m => MemberSpellings.NameLocation(m),
-                        QualifiedIdentifierExpr q => MemberSpellings.NameLocation(q, 1),
-                        _ => selfVal.Location,
-                    };
-                    diagnostics.Add(UnwrapRefusedText(selfWrapper, "self", isPath: true, at));
+                    diagnostics.Add(UnwrapRefusedText(selfWrapper, "self", isPath: true, SelfValueLocation(selfVal)));
                 }
                 break;
         }
     }
 
-    private static bool QualifiedCallReadsAValue(
-        QualifiedIdentifierExpr called, BoundModule hir, BoundScope? scope)
+    private static bool ReadsAfterASpellingReport(BoundNode node, BoundModule hir, BoundScope? scope)
     {
-        var head = called.Parts[0];
+        for (var current = node; ;)
+        {
+            if (current is BoundExpr expr)
+                current = HirBinder.Unwrap(expr);
+            switch (current)
+            {
+                case BoundMemberAccess member when member.WrittenPath is { } dotted:
+                    return dotted.Take(dotted.Count - 1).Skip(1).Any(part => MemberSpellings.CurrentOf(part) is not null);
+                case BoundMemberAccess member:
+                    current = member.Object;
+                    break;
+                case BoundCall call when call.WrittenCallPath is { Count: >= 2 } path:
+                    return (Reported(path[^1]) && QualifiedCallReadsAValue(call, path, hir, scope))
+                        || path.Take(path.Count - 1).Skip(1).Any(part => MemberSpellings.CurrentOf(part) is not null);
+                case BoundCall call when HirBinder.Unwrap(call.Callee) is BoundMemberAccess target:
+                    if (Reported(target.Member)) return true;
+                    current = target.Object;
+                    break;
+                case BoundPath path:
+                    return path.Parts.Take(path.Parts.Length - 1).Skip(1).Any(part => MemberSpellings.CurrentOf(part) is not null);
+                case BoundReference { SelfObject: { } selfObject }:
+                    current = selfObject;
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        static bool Reported(string member) =>
+            MemberSpellings.CurrentOf(member) is not null
+            || IntrinsicMemberCalls.ZeroArgument(member)
+            || TemporalMembers.All.Any(row => row.Arity == 0 && row.Rejects is null && row.Name == member);
+    }
+
+    private static bool QualifiedCallReadsAValue(
+        BoundCall call, IReadOnlyList<string> path, BoundModule hir, BoundScope? scope)
+    {
+        var head = path[0];
         if (scope is not null
             && (scope.Types.ContainsKey(head)
                 || scope.BoundTypes.ContainsKey(head)
@@ -468,10 +389,11 @@ internal static class OptionPresence
         {
             return true;
         }
-        if (called.Parts.Count < 3)
+        if (path.Count < 3)
             return false;
-        return hir.PathPrefixTypeOf(called, called.Parts.Count - 1) is not null
-            || hir.PathValueRootOf(called) is not null;
+        return call.ReceiverType is not null
+            || hir.PathPrefixTypeAt(call.Callee, path.Count - 1) is not null
+            || (HirBinder.Unwrap(call.Callee) is BoundPath boundPath && hir.PathValueRootOf(boundPath) is not null);
     }
 
     private static ScopeType? HeadType(BoundScope? scope, string head) =>
@@ -525,30 +447,39 @@ internal static class OptionPresence
             ? builtIn.Name
             : null;
 
-    private static SourceLocation MemberLocation(BoundMemberAccess member) => member.Syntax switch
+    private static SourceLocation MemberLocation(BoundMemberAccess member)
     {
-        MemberAccessExpr written => MemberSpellings.NameLocation(written),
-        QualifiedIdentifierExpr path => MemberSpellings.NameLocation(path, path.Parts.Count - 1),
-        _ => member.Location,
-    };
+        if (member.WrittenPath is { Count: > 0 } dotted)
+            return member.WrittenPartSpan(dotted.Count - 1)?.Start
+                ?? new(member.Location.Line,
+                    member.Location.Column + dotted.Take(dotted.Count - 1).Sum(part => part.Length + 1));
+        if (member.End is { } end && end.Column > member.Member.Length)
+            return new(end.Line, end.Column - member.Member.Length);
+        return member.Location;
+    }
+
+    private static SourceLocation SelfValueLocation(BoundReference selfVal)
+    {
+        if (selfVal.WrittenPath is { Count: >= 2 } dotted)
+            return selfVal.WrittenPartSpan(1)?.Start
+                ?? new(selfVal.Location.Line, selfVal.Location.Column + dotted[0].Length + 1);
+        if (selfVal.End is { } end && end.Column > selfVal.Name.Length)
+            return new(end.Line, end.Column - selfVal.Name.Length);
+        return selfVal.Location;
+    }
 
     private static SourceLocation PathMemberLocation(BoundPath path, int index) =>
-        path.Syntax is QualifiedIdentifierExpr written
-            ? MemberSpellings.NameLocation(written, index)
-            : new(path.Location.Line,
-                path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
+        path.WrittenPartSpan(index)?.Start
+        ?? new(path.Location.Line,
+            path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
 
     private static Diagnostic UnwrapRefusedBound(string wrapper, BoundExpr receiver, SourceLocation location)
     {
         var unwrapped = HirBinder.Unwrap(receiver);
-        var spelled = Formatter.FormatExpression(AstFragmentText.Expression(unwrapped.Syntax));
+        var spelled = unwrapped is BoundConditional or BoundMatch or BoundTable or BoundBlock
+            ? Formatter.FormatExpression(AstFragmentText.Expression(unwrapped.Syntax))
+            : Formatter.FormatExpression(Mutation.AstShape.Format(unwrapped));
         return UnwrapRefusedText(wrapper, spelled, BoundParts(unwrapped) is not null, location);
-    }
-
-    internal static Diagnostic UnwrapRefused(string wrapper, AstNode receiver, SourceLocation location)
-    {
-        var spelled = Formatter.FormatExpression(AstFragmentText.Expression(receiver));
-        return UnwrapRefusedText(wrapper, spelled, Parts(receiver) is not null, location);
     }
 
     private static Diagnostic UnwrapRefusedText(string wrapper, string spelled, bool isPath, SourceLocation location)
@@ -564,7 +495,7 @@ internal static class OptionPresence
         return new(DiagnosticCodes.UnwrapRefused, message, DiagnosticSeverity.Error, location);
     }
 
-    private static bool ProvesBound(BoundExpr read, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName)
+    internal static bool ProvesBound(BoundExpr read, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName = null)
     {
         var unwrapped = HirBinder.Unwrap(read);
         if (unwrapped is BoundSome)
@@ -572,7 +503,7 @@ internal static class OptionPresence
         return BoundParts(unwrapped) is { } readParts && ProvesPath(readParts, facts, byName);
     }
 
-    private static bool ProvesPath(IReadOnlyList<string> readParts, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName) =>
+    internal static bool ProvesPath(IReadOnlyList<string> readParts, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName = null) =>
         facts.Any(fact => HirBinder.Unwrap(fact) is BoundBinary cmp
             && ProvesPathComparison(readParts, cmp, byName?.Contains(fact) == true));
 
@@ -598,7 +529,7 @@ internal static class OptionPresence
             byName ? [field] : ["self", field],
         BoundReference { SelfObject: not null, Name: var field } =>
             byName ? [field] : ["self", field],
-        BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", var field] } } =>
+        BoundReference selfRef when selfRef.WrittenPath is ["self", var field] =>
             byName ? [field] : ["self", field],
         BoundPath { Parts.Length: >= 2 } selfPath when byName && selfPath.Parts[0] == "self" =>
             [.. selfPath.Parts.Skip(1)],
@@ -612,14 +543,14 @@ internal static class OptionPresence
     {
         BoundFieldReference { WrittenWithSelf: true } => true,
         BoundReference { SelfObject: not null } => true,
-        BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", _] } } => true,
+        BoundReference when node.WrittenPath is ["self", _] => true,
         BoundPath { Parts.Length: >= 2 } path when path.Parts[0] == "self" => true,
         _ => HirWalk.Children(node).Any(ReadsThroughSelfBound),
     };
 
-    private static BoundBinary? HoldsValueBound(BoundLet let, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName) =>
+    internal static IEnumerable<BoundExpr> HoldsValue(BoundLet let, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName = null) =>
         ProvesBound(let.Value, facts, byName)
-            ? new BoundBinary(
+            ? [new BoundBinary(
                 Synthesis.NoSyntax, null,
                 new BoundLocalReference(Synthesis.NoSyntax, let.Type, let.Name, null)
                 {
@@ -635,143 +566,44 @@ internal static class OptionPresence
             {
                 Synthesized = true,
                 SynthesizedAt = let.Location,
-            }
-            : null;
-
-    private static IReadOnlyList<BoundExpr> FactsOf(BoundExpr cond) => HirBinder.Unwrap(cond) switch
-    {
-        BoundBinary { Operator: "&&" } bin => FactsOf(bin.Left).Concat(FactsOf(bin.Right)).ToList(),
-        BoundUnary { Operator: "!" } not => FactsOfNegated(not.Operand),
-        BoundBinary { Operator: "||" } => [],
-        var unwrapped => [unwrapped],
-    };
-
-    private static IReadOnlyList<BoundExpr> FactsOfNegated(BoundExpr cond) => HirBinder.Unwrap(cond) switch
-    {
-        BoundBinary cmp when Flip(cmp.Operator) is { } flipped => [cmp with { Operator = flipped }],
-        BoundUnary { Operator: "!" } not => FactsOf(not.Operand),
-        BoundBinary { Operator: "||" } bin => FactsOfNegated(bin.Left).Concat(FactsOfNegated(bin.Right)).ToList(),
-        _ => [],
-    };
-
-    private static string? Flip(string op) => op switch
-    {
-        ">=" => "<",
-        ">" => "<=",
-        "<" => ">=",
-        "<=" => ">",
-        "==" => "!=",
-        "!=" => "==",
-        _ => null,
-    };
-
-    private static bool Diverges(BoundBlock block)
-    {
-        if (block.Result is not null || block.Statements.Length == 0)
-            return false;
-        return block.Statements[^1] switch
-        {
-            BoundReturn or BoundReject => true,
-            BoundIf { Else: { } elseBlock } ifs => Diverges(ifs.Then) && Diverges(elseBlock),
-            _ => false,
-        };
-    }
-
-    private static IReadOnlyList<BoundExpr> DropShadowed(
-        IReadOnlyList<BoundExpr> facts, IEnumerable<string> bound)
-    {
-        var names = new List<string>(bound);
-        if (names.Count == 0 || facts.Count == 0) return facts;
-        var kept = new List<BoundExpr>(facts.Count);
-        foreach (var fact in facts)
-        {
-            var shadowed = false;
-            foreach (var name in names)
-                if (ReferencesName(fact, name)) { shadowed = true; break; }
-            if (!shadowed) kept.Add(fact);
-        }
-        return kept;
-    }
-
-    private static bool ReferencesName(BoundNode node, string name)
-    {
-        foreach (var current in HirWalk.DescendantsAndSelf(node))
-        {
-            switch (current)
-            {
-                case BoundFieldReference { WrittenWithSelf: true }:
-                case BoundReference { SelfObject: not null }:
-                case BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", _] } }:
-                    if (string.Equals("self", name, StringComparison.Ordinal))
-                        return true;
-                    break;
-                case BoundReference reference:
-                    if (string.Equals(reference.Name, name, StringComparison.Ordinal))
-                        return true;
-                    break;
-                case BoundPath { Parts.Length: > 0 } path:
-                    if (string.Equals(path.Parts[0], name, StringComparison.Ordinal))
-                        return true;
-                    break;
-            }
-        }
-        return false;
-    }
-
-    private static IReadOnlyList<BoundExpr> ConcatBound(IReadOnlyList<BoundExpr> a, IReadOnlyList<BoundExpr> b)
-    {
-        if (b.Count == 0) return a;
-        var list = new List<BoundExpr>(a);
-        list.AddRange(b);
-        return list;
-    }
-
-    /// <summary>Whether one of <paramref name="facts"/> proves that <paramref name="read"/> holds a value. A fact in
-    /// <paramref name="byName"/> reads <c>self.Field</c> as the field <c>Field</c>.</summary>
-    internal static bool Proves(AstNode read, IReadOnlyList<AstNode> facts, ISet<AstNode>? byName = null) =>
-        read is SomeExpr
-        || facts.Any(fact => fact is BinaryExpr comparison && Proves(read, comparison, byName?.Contains(fact) == true));
-
-    private static bool Proves(AstNode read, BinaryExpr comparison, bool byName) => comparison.Operator switch
-    {
-        "!=" => SameRead(comparison.Left, read, byName) && IsNone(comparison.Right)
-             || SameRead(comparison.Right, read, byName) && IsNone(comparison.Left),
-        "==" => SameRead(comparison.Left, read, byName) && comparison.Right is SomeExpr
-             || SameRead(comparison.Right, read, byName) && comparison.Left is SomeExpr,
-        _ => false,
-    };
-
-    private static bool IsNone(AstNode node) => node is NoneExpr or LiteralExpr { Kind: LiteralKind.None };
-
-    private static bool SameRead(AstNode fact, AstNode read, bool byName) =>
-        Parts(fact, byName) is { } left && Parts(read) is { } right && left.SequenceEqual(right);
-
-    private static IReadOnlyList<string>? Parts(AstNode node, bool byName = false) => node switch
-    {
-        _ when byName && SelfFieldReads.PathOf(node) is { } field => field,
-        IdentifierExpr id => [id.Name],
-        QualifiedIdentifierExpr path => path.Parts,
-        MemberAccessExpr member when Parts(member.Object, byName) is { } head => [.. head, member.MemberName],
-        _ => null,
-    };
+            }]
+            : [];
 
     /// <summary>Each expression root of <paramref name="module"/> with the facts that hold on entry to it, and those
     /// of them that read <c>self.Field</c> as the field <c>Field</c>.</summary>
-    internal static IEnumerable<(ExpressionRoot Root, IReadOnlyList<AstNode> Facts, ISet<AstNode>? ByName)> Roots(
+    internal static IEnumerable<(BoundNode Root, IReadOnlyList<BoundExpr> Facts, ISet<BoundExpr>? ByName)> Roots(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
+        var unbound = new UnboundHir(null);
         var codeRoots = CodeRootEnumerator.Enumerate(module, modules, boundaryParser: true).ToList();
         var filters = ClaimFilters(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, modules))
         {
-            var facts = GuardFlow.EntryGuards(root, codeRoots);
-            var byName = GuardFlow.EntryGuardsReadSelfFieldsByName(root) && facts.Count > 0
-                ? new HashSet<AstNode>(facts, ByIdentity.Instance)
+            IReadOnlyList<BoundExpr> facts = EntryGuards(root, codeRoots, unbound);
+            var byName = !root.Scope.ContainsKey("self") && facts.Count > 0
+                ? new HashSet<BoundExpr>(facts, ByBoundIdentity.Instance)
                 : null;
             if (filters.TryGetValue(root.Node, out var where))
-                facts = GuardFlow.Concat(facts, GuardFlow.FactsOf(where));
-            yield return (root, facts, byName);
+                facts = GuardFlow.Concat(facts, GuardFlow.FactsOf(unbound.Expression(where)));
+            yield return (unbound.Expression(root.Node), facts, byName);
         }
+    }
+
+    private static List<BoundExpr> EntryGuards(
+        ExpressionRoot expressionRoot, IReadOnlyList<CodeRoot> codeRoots, UnboundHir unbound)
+    {
+        foreach (var root in codeRoots)
+        {
+            if (!ReferenceEquals(root.Node, expressionRoot.Node)) continue;
+            var facts = new List<BoundExpr>();
+            foreach (var guard in root.InitialGuards)
+            {
+                var boundGuard = unbound.Expression(guard.Node);
+                facts.AddRange(guard.Negated ? GuardFlow.FactsOfNegated(boundGuard) : GuardFlow.FactsOf(boundGuard));
+            }
+            return facts;
+        }
+        return [];
     }
 
     private static Dictionary<AstNode, AstNode> ClaimFilters(ModuleDecl module)
@@ -795,24 +627,18 @@ internal static class OptionPresence
         return filters;
     }
 
-    private sealed class Collector(ISet<AstNode> present, ISet<AstNode>? byName) : GuardFlow.Visitor
+    private sealed class Collector(ISet<AstNode> present, ISet<BoundExpr>? byName) : GuardFlow.Visitor
     {
-        public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
+        public override void Node(BoundNode node, IReadOnlyList<BoundExpr> facts)
         {
-            if (node is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr
-                && facts.Count > 0 && Proves(node, facts, byName))
-                present.Add(node);
+            if (node is BoundReference or BoundPath or BoundMemberAccess
+                && facts.Count > 0 && ProvesBound((BoundExpr)node, facts, byName))
+                present.Add(node.Syntax);
         }
 
-        public override IEnumerable<AstNode> Bound(LetStatement let, IReadOnlyList<AstNode> facts) =>
+        public override IEnumerable<BoundExpr> Bound(BoundLet let, IReadOnlyList<BoundExpr> facts) =>
             HoldsValue(let, facts, byName);
     }
-
-    internal static IEnumerable<AstNode> HoldsValue(
-        LetStatement let, IReadOnlyList<AstNode> facts, ISet<AstNode>? byName = null) =>
-        Proves(let.Value, facts, byName)
-            ? [new BinaryExpr(new IdentifierExpr(let.Name, let.Location), "!=", new NoneExpr(let.Location), let.Location)]
-            : [];
 
     private sealed class ByIdentity : IEqualityComparer<AstNode>
     {

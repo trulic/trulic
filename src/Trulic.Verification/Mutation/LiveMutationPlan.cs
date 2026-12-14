@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
@@ -92,6 +93,7 @@ internal static class LiveMutationPlanner
             .Select(VerificationPipeline.ResolveSourcePath)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        var boundModules = HirBinder.Bind(modules);
         for (var i = 0; i < modules.Count; i++)
         {
             var scope = MutationScope.Of(modules, modulePaths, absolutePaths, configDirectory, i, hostNames);
@@ -101,7 +103,7 @@ internal static class LiveMutationPlanner
 
             if (!scopeTouchesHost) continue;
 
-            foreach (var decl in modules[i].Declarations)
+            foreach (var decl in boundModules[i].Declarations)
             {
                 if (LogicHasher.DeclName(decl) is { } name)
                     affected.Add(modules[i].Name + "." + name);

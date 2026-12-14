@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
@@ -429,8 +430,9 @@ public static class VerifyRunner
             var module = modules[file];
             var target = result.TargetFunction;
             var row = new SourceLocation(result.Line, result.Column);
-            if (module.Declarations.OfType<TypeAliasDecl>()
-                .Any(a => string.Equals($"{module.Name}.{a.Name}", target, StringComparison.Ordinal)))
+            var hir = HirBinder.Bind(module, modules);
+            if (hir.DeclarationsOf<BoundTypeAliasDecl>()
+                .Any(a => string.Equals($"{hir.Name}.{a.Name}", target, StringComparison.Ordinal)))
             {
                 // An alias's own row: its input is the value that lands.
                 yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
@@ -440,11 +442,11 @@ public static class VerifyRunner
                     DiagnosticSeverity.Error, row));
                 continue;
             }
-            if (RowInputAt(module, modules, target, row, alias) is { } input)
+            if (RowInputAt(hir, target, row, alias) is { } input)
             {
                 yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                     DiagnosticCodes.SureLandingFailure,
-                    $"`{result.EntryName}` passes `{LandingProofGenerator.Describe(input.Value)}` as `{input.Parameter}`, "
+                    $"`{result.EntryName}` passes `{AstShape.Format(input.Value)}` as `{input.Parameter}`, "
                     + $"which is not a valid {alias}: {result.Message}. The row's own input fails on every run, "
                     + "before the function does anything.",
                     DiagnosticSeverity.Error, input.Value.Location)
@@ -513,46 +515,45 @@ public static class VerifyRunner
         var said = thrown[prefix.Length..].TrimEnd('.');
         if (said.StartsWith(": ", StringComparison.Ordinal) && said.Length > 2)
             return said[2..];
-        var named = new[] { module }.Concat(modules)
-            .SelectMany(m => m.Declarations)
-            .Select(d => d switch
-            {
-                ShapeDecl shape when shape.Name == type => shape.Checks,
-                EntityDecl entity when entity.Name == type => entity.Checks,
-                _ => null,
-            })
-            .Where(found => found is not null)
+        var bound = HirBinder.Bind([module, .. modules.Where(other => !ReferenceEquals(other, module))]);
+        var named = bound
+            .SelectMany(m => m.DeclarationsOf<BoundRecordDecl>())
+            .Where(record => record.Name == type)
+            .Select(record => record.Checks)
             .Distinct()
             .ToList();
-        var checks = named.Count == 1 ? named[0] : null;
-        if (checks is not { Count: 1 })
+        if (named.Count != 1 || named[0].Length != 1)
             return $"it fails one of {type}'s checks";
-        var rejection = RejectionForms.Spelling(checks[0], type);
-        return $"it fails `{Trulic.Verification.Smt.LandingProofGenerator.Describe(checks[0].Condition)}`"
+        var check = named[0][0];
+        var rejection = RejectionForms.Spelling(check.Written, type);
+        return $"it fails `{AstShape.Format(check.Condition)}`"
             + (rejection is null ? "" : $" ({rejection})");
     }
 
-    private static (AstNode Value, string Parameter)? RowInputAt(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, string target, SourceLocation row, string alias)
+    private static (BoundExpr Value, string Parameter)? RowInputAt(
+        BoundModule hir, string target, SourceLocation row, string alias)
     {
-        var function = module.Declarations.OfType<FunctionDecl>()
-            .FirstOrDefault(f => string.Equals($"{module.Name}.{f.Name}", target, StringComparison.Ordinal));
-        var assertion = function?.VerifyBlocks
-            .SelectMany(block => block.Assertions)
+        var function = hir.DeclarationsOf<BoundFunctionDecl>()
+            .FirstOrDefault(f => string.Equals($"{hir.Name}.{f.Name}", target, StringComparison.Ordinal));
+        var bound = function?.Verify
+            .SelectMany(block => block.Rows)
             .FirstOrDefault(a => a.Location.Line == row.Line && a.Location.Column == row.Column);
-        if (function is null || assertion is null)
-            return null;
-        var hir = HirBinder.Bind(module, modules);
-        if (hir.Row(assertion) is not { } bound)
+        if (bound is null)
             return null;
         var judge = Trulic.Compiler.CoreIr.Evaluation.CoreJudge.For(hir.Analysis);
         foreach (var input in bound.Inputs.OrderBy(input => input.Slot is null ? int.MaxValue : bound.Slots.IndexOf(input.Slot)))
         {
-            if (input.Slot is not { Kind: BoundRowSlotKind.Parameter, Declared: { } declared } slot
-                || !string.Equals(declared.Name.Split('.')[^1], alias, StringComparison.Ordinal)
-                || judge.TryConstant(input.Written, module, out _))
+            if (input.Slot is not { Kind: BoundRowSlotKind.Parameter } slot)
                 continue;
-            return (input.Written, slot.Name);
+            var slotName = slot.Type?.Name.Head.Split('.')[^1] ?? slot.Declared?.Name.Split('.')[^1];
+            if (!string.Equals(slotName, alias, StringComparison.Ordinal))
+                continue;
+            var value = HirBinder.Unwrap(input.Value) is BoundFieldInit { IsMapEntry: false } named
+                ? named.Value
+                : input.Value;
+            if (judge.TryConstant(value, hir, out _))
+                continue;
+            return (value, slot.Name);
         }
         return null;
     }

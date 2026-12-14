@@ -189,8 +189,9 @@ public static class DeadOutcomeRule
     public static ulong Fingerprint(CheckOwner owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
+        var unbound = new UnboundHir(null);
         if (owner.Function is { } function)
-            return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(function));
+            return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(unbound.Function(function)));
         var hash = LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(owner.Name));
         hash = LogicHasher.Combine(hash, (ulong)owner.Visibility);
         hash = LogicHasher.Combine(hash, (ulong)owner.Location.Line);
@@ -199,19 +200,19 @@ public static class DeadOutcomeRule
         {
             hash = LogicHasher.Combine(hash, LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(input.Name)));
             hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(input.Type));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(input.Type));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(unbound.TypeRef(input.Type)));
             hash = LogicHasher.Combine(hash, (ulong)input.Location.Line);
             hash = LogicHasher.Combine(hash, (ulong)input.Location.Column);
         }
         foreach (var check in owner.Checks)
         {
             hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(check));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(check));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(unbound.Check(check)));
         }
         foreach (var verify in owner.VerifyBlocks)
         {
             hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(verify));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(verify));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(unbound.Verify(verify)));
         }
         return hash;
     }
@@ -219,7 +220,7 @@ public static class DeadOutcomeRule
     internal static ulong Fingerprint(BoundFunctionDecl function)
     {
         if (!function.Synthesized)
-            return LogicHasher.Combine(LogicHasher.NodeHash(function.Written), EvidenceLocationFingerprint.Of(function.Written));
+            return LogicHasher.Combine(LogicHasher.NodeHash(function.Written), EvidenceLocationFingerprint.Of(function));
         var hash = LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(function.Name));
         hash = LogicHasher.Combine(hash, (ulong)function.Visibility);
         hash = LogicHasher.Combine(hash, (ulong)function.Location.Line);
@@ -228,19 +229,19 @@ public static class DeadOutcomeRule
         {
             hash = LogicHasher.Combine(hash, LogicHasher.XxHash64(System.Text.Encoding.UTF8.GetBytes(parameter.Name)));
             hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(parameter.Type.Syntax));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(parameter.Type.Syntax));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(parameter.Type));
             hash = LogicHasher.Combine(hash, (ulong)parameter.Location.Line);
             hash = LogicHasher.Combine(hash, (ulong)parameter.Location.Column);
         }
         foreach (var check in function.Checks)
         {
             hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(check.Syntax));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(check.Syntax));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(check));
         }
         foreach (var verify in function.Verify)
         {
             hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(verify.Syntax));
-            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(verify.Syntax));
+            hash = LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(verify));
         }
         return hash;
     }
@@ -269,7 +270,7 @@ public static class DeadOutcomeRule
                 if (ifNode is BoundIf { Else: null } statement && key.OutcomeId == 0)
                 {
                     var (owner, following) = sites.After(statement, block => Exits(block, emitted, hir));
-                    var canDrop = DeadOutcomeRemoval.CannotFail(statement.Condition.Syntax);
+                    var canDrop = DeadOutcomeRemoval.CannotFail(statement.Condition);
                     if (following is null)
                     {
                         var action = canDrop ? "Make this `if` unconditional."

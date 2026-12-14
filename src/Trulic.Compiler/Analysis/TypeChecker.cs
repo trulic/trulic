@@ -1391,11 +1391,11 @@ public sealed partial class TypeChecker
                             && RejectionHeads.OwnedRejectionAt(head.Syntax,
                                 new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames),
                                 active.RejectionScope) is { } owned && !active.RejectionDomains.IsForeignPrivate(owned.Group))
-                            ReportMessageAsPayload(head.Syntax, index, channels);
+                            ReportMessageAsPayload(head, index, channels);
             foreach (var block in blocks)
                 foreach (var row in block.Rows)
                     if (row.Expectation.Rejects is { } value)
-                        ReportMessageAsPayload(HirBinder.Unwrap(value).Syntax, index, channels);
+                        ReportMessageAsPayload(HirBinder.Unwrap(value), index, channels);
             if (decl is BoundFunctionDecl { Body: { } body } bodyFunction)
             {
                 if (_activeAnalysis is { } active && channels is { HasProblem: false })
@@ -1405,12 +1405,12 @@ public sealed partial class TypeChecker
                     {
                         foreach (var head in ResultFlowLeaves(reject.Error))
                         {
-                            if (head is not BoundCall { Arguments.Length: > 0, Syntax: CallExpr call }
-                                || RejectionForms.Resolve(call) is not { } form
+                            if (head is not BoundCall { Arguments.Length: > 0 } call
+                                || RejectionForms.Resolve(call.Syntax) is not { } form
                                 || channels.IsEmpty && form.Owner is null
-                                || RejectionHeads.ReadsValue(call, active)
-                                || RejectionHeads.BareCallClash(call, bodyFunction.Written, active) is not null
-                                || RejectionHeads.OwnedRejectionAt(call, site, active.RejectionScope) is not { } owned
+                                || RejectionHeads.ReadsValue(call.Syntax, active)
+                                || RejectionHeads.BareCallClash(call.Syntax, bodyFunction.Written, active) is not null
+                                || RejectionHeads.OwnedRejectionAt(call.Syntax, site, active.RejectionScope) is not { } owned
                                 || active.RejectionDomains.IsForeignPrivate(owned.Group)
                                 || _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Location == call.Location))
                                 continue;
@@ -1424,7 +1424,7 @@ public sealed partial class TypeChecker
                         continue;
                     ReportUnhandledAliasMatch(match);
                     foreach (var arm in match.Arms)
-                        ReportMessageAsPayload(arm.Pattern.Syntax, index);
+                        ReportMessageAsPayload(arm.Pattern, index);
                 }
             }
         }
@@ -1455,52 +1455,64 @@ public sealed partial class TypeChecker
         }
     }
 
-    private void ReportMessageAsPayload(AstNode written, VariantDomainIndex index, ChannelSet? channels = null)
+    private void ReportMessageAsPayload(BoundNode node, VariantDomainIndex index, ChannelSet? channels = null)
     {
-        if (written is not CallExpr { Arguments.Count: > 0 } call)
-            return;
+        IReadOnlyList<string>? targetParts;
+        string? targetName;
+        switch (node)
+        {
+            case BoundCall { Arguments.Length: > 0 } call:
+                targetParts = call.WrittenCallPath;
+                targetName = HirBinder.Unwrap(call.Callee).WrittenName;
+                break;
+            case BoundVariantPattern { Payload.Length: > 0, Head: { } head }:
+                targetParts = head.WrittenPath;
+                targetName = head.WrittenName;
+                break;
+            default:
+                return;
+        }
         if (channels is not null && _activeAnalysis is { } rowAnalysis
             && RejectionHeads.RefusesForeignOwnedRow(
-                RejectionForms.ResolveTarget(written, channels, rowAnalysis.RejectionScope), true))
+                RejectionForms.ResolveTarget(node.Syntax, channels, rowAnalysis.RejectionScope), true))
             return;
         VariantDomain? owner = null;
         string? variant = null;
         if (channels is { IsEmpty: false } && _activeAnalysis is { } analysis
-            && RejectionHeads.OwnedRejectionAt(call, new RejectionHeadSite(Channels: channels), analysis.RejectionScope) is { } carried)
+            && RejectionHeads.OwnedRejectionAt(node.Syntax, new RejectionHeadSite(Channels: channels), analysis.RejectionScope) is { } carried)
         {
             owner = carried.Group;
             variant = carried.Variant.Name;
         }
-        else switch (call.Target)
+        else if (targetParts is { Count: >= 2 }
+                 && OwnerSegment(targetParts) is { } ownerName
+                 && index.AliasRejectionsOf(ownerName) is { } alias && alias.Declares(targetParts[^1])
+                 && RejectionForms.DeclaredErrorDomainFor(ownerName, index) is null)
         {
-            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
-                when OwnerSegment(path) is { } ownerName
-                     && index.AliasRejectionsOf(ownerName) is { } alias && alias.Declares(path.Parts[^1])
-                     && RejectionForms.DeclaredErrorDomainFor(ownerName, index) is null:
-                owner = alias;
-                variant = path.Parts[^1];
-                break;
-            case IdentifierExpr id
-                when index.CaseCandidates(id.Name) is { Domains.Count: 0, AliasRejections: [var bare, ..] }:
-                owner = bare;
-                variant = id.Name;
-                break;
+            owner = alias;
+            variant = targetParts[^1];
+        }
+        else if (targetName is not null
+                 && index.CaseCandidates(targetName) is { Domains.Count: 0, AliasRejections: [var bare, ..] })
+        {
+            owner = bare;
+            variant = targetName;
         }
         if (owner is not null && variant is not null)
-            ReportMessageAsPayload(call, owner.Name, variant);
+            ReportMessageAsPayload(node, owner.Name, variant);
 
-        static string? OwnerSegment(QualifiedIdentifierExpr path)
+        static string? OwnerSegment(IReadOnlyList<string> parts)
         {
-            if (!string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal))
-                return path.Parts[^2];
-            if (path.Parts.Count < 3)
+            if (!string.Equals(parts[^2], "Variants", StringComparison.Ordinal))
+                return parts[^2];
+            if (parts.Count < 3)
                 return null;
-            var emitted = path.Parts[^3];
+            var emitted = parts[^3];
             return emitted[(emitted.LastIndexOf('.') + 1)..];
         }
     }
 
-    private void ReportMessageAsPayload(CallExpr call, string owner, string variant, string? bodySpelling = null)
+    private void ReportMessageAsPayload(BoundNode call, string owner, string variant, string? bodySpelling = null)
     {
         var member = $"{owner}.{variant}";
         var message = bodySpelling is null
@@ -1516,7 +1528,7 @@ public sealed partial class TypeChecker
         };
         _diagnostics.Add(diagnostic);
         if (bodySpelling is not null)
-            DeferredRejectionDiagnostics[diagnostic] = call;
+            DeferredRejectionDiagnostics[diagnostic] = call.Syntax;
     }
 
     private void CheckInlineRejectionNames(BoundTypeAliasDecl alias) =>
@@ -2263,11 +2275,11 @@ public sealed partial class TypeChecker
 
     private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord, bool includeTaggedWith)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-        foreach (var input in row.Inputs)
+        var skipFromState = wholeRecord && row.HasFromState;
+        for (var i = 0; i < row.Inputs.Length; i++)
         {
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState)) continue;
-            yield return input.Value;
+            if (skipFromState && i == 1) continue;
+            yield return row.Inputs[i].Value;
         }
         var expected = row.Expectation;
         if (expected.Equality is { } eq) yield return eq;

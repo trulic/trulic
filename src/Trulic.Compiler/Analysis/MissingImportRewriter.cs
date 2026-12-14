@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -30,10 +31,11 @@ public static class MissingImportRewriter
     public static IReadOnlyList<TextChange> Plan(string source, IEnumerable<MissingImport> missing)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
-        var (module, parseDiagnostics, tree) = TrulicParser.TryParseWithTree(source);
-        if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+        if (missing is null) throw new ArgumentNullException(nameof(missing));
+        var tree = SyntaxTree.Parse(source);
+        if (tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return [];
-        return Plan(tree, module, missing);
+        return Plan(tree, missing);
     }
 
     /// <summary>The insertions that import <paramref name="missing"/>, planned on <paramref name="tree"/>, the
@@ -41,14 +43,24 @@ public static class MissingImportRewriter
     /// source parses it once and gives each plan the same tree.</summary>
     public static IReadOnlyList<TextChange> Plan(SyntaxTree tree, ModuleDecl module, IEnumerable<MissingImport> missing)
     {
-        if (tree is null) throw new ArgumentNullException(nameof(tree));
         if (module is null) throw new ArgumentNullException(nameof(module));
+        return Plan(tree, missing);
+    }
+
+    /// <summary>The insertions that import <paramref name="missing"/>, planned directly on <paramref name="tree"/>.</summary>
+    public static IReadOnlyList<TextChange> Plan(SyntaxTree tree, IEnumerable<MissingImport> missing)
+    {
+        if (tree is null) throw new ArgumentNullException(nameof(tree));
         if (missing is null) throw new ArgumentNullException(nameof(missing));
+        if (ModuleSyntax.Of(tree) is not { } syntaxModule)
+            return [];
+
+        var moduleImports = syntaxModule.Imports;
         var insertions = new List<TextChange>();
         var lines = new List<string>();
         foreach (var target in missing.GroupBy(m => m.Module, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            var imports = module.Imports.Where(import => import.ModulePath == target.Key).ToList();
+            var imports = moduleImports.Where(import => import.ModulePath == target.Key).ToList();
             var names = target.Select(m => m.Name)
                 .Where(name => !imports.Any(import => import.TypeList.Contains(name)))
                 .Distinct(StringComparer.Ordinal)
@@ -57,21 +69,21 @@ public static class MissingImportRewriter
             if (names.Count == 0)
                 continue;
             if (imports.FirstOrDefault(import => import.TypeList.Count > 0) is { } listed
-                && ImportNode(tree, listed)?.ChildNode(SyntaxKind.ImportList)?.DescendantTokens()
+                && listed.Node.ChildNode(SyntaxKind.ImportList)?.DescendantTokens()
                     .LastOrDefault(t => t.Kind is TokenKind.TypeIdentifier or TokenKind.Identifier) is { } last)
                 insertions.Add(TextChange.Insert(last.Span.End, ", " + string.Join(", ", names)));
             else
                 lines.Add($"import {target.Key} {{ {string.Join(", ", names)} }}");
         }
-        var after = module.Imports.Count > 0
-            ? ImportNode(tree, module.Imports[^1])
-            : tree.Root.DescendantNodes().FirstOrDefault(n => n.Kind == SyntaxKind.ModuleHeader);
+        var after = moduleImports.Count > 0
+            ? moduleImports[moduleImports.Count - 1].Node
+            : syntaxModule.Node.ChildNode(SyntaxKind.ModuleHeader);
         if (lines.Count > 0 && after is not null)
         {
             // The new lines go after the comments on the line of the header or the last import. When code
             // follows on this line, the last new line ends before it.
             var newline = tree.Lines.LineBreak;
-            var text = newline + (module.Imports.Count > 0 ? "" : newline) + string.Join(newline, lines);
+            var text = newline + (moduleImports.Count > 0 ? "" : newline) + string.Join(newline, lines);
             var end = SyntaxEdits.LineEnd(after);
             insertions.Add(after.LastToken()?.NextToken() is { Kind: not (TokenKind.Newline or TokenKind.Eof) } code
                     && string.IsNullOrWhiteSpace(tree.Text.Substring(end, code.Span.Start - end))
@@ -80,9 +92,6 @@ public static class MissingImportRewriter
         }
         return insertions;
     }
-
-    private static SyntaxNode? ImportNode(SyntaxTree tree, ImportDecl import) =>
-        tree.FindNode(import.Location, kind: SyntaxKind.Import);
 
     private static List<(string Output, int Applied)> Pass(
         IReadOnlyList<string> sources,
@@ -95,6 +104,7 @@ public static class MissingImportRewriter
             return sources.Select(s => (s, 0)).ToList();
 
         var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
+        var boundModules = analysis.Hir;
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
         // Across projects, an import reaches only the importer's own project and the projects it references.
         var projectOf = projects?.ByModule(analysis.Modules, paths);
@@ -104,8 +114,8 @@ public static class MissingImportRewriter
             || !projectOf.TryGetValue(import.Module, out var other)
             || ReferenceEquals(own, other)
             || (own.References(other)
-                && analysis.Modules.FirstOrDefault(m => m.Name == import.Module) is { } declaring
-                && VisibilityAnalyzer.Exports(declaring, import.Name));
+                && boundModules.FirstOrDefault(m => m.Name == import.Module) is { } declaring
+                && VisibilityAnalyzer.Exports(declaring.Syntax, import.Name));
 
         var missing = sources.Select(_ => new List<MissingImport>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
@@ -118,15 +128,15 @@ public static class MissingImportRewriter
             missing[index].Add(import);
         }
 
-        var edges = analysis.Modules
+        var edges = boundModules
             .GroupBy(module => module.Name, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
-                group => new HashSet<string>(group.SelectMany(module => module.Imports).Select(import => import.ModulePath), StringComparer.Ordinal),
+                group => new HashSet<string>(group.SelectMany(module => module.Imports).Select(import => import.Module), StringComparer.Ordinal),
                 StringComparer.Ordinal);
         for (var i = 0; i < missing.Count; i++)
         {
-            var from = analysis.Modules[i].Name;
+            var from = boundModules[i].Name;
             missing[i] = missing[i]
                 .OrderBy(import => import.Module, StringComparer.Ordinal)
                 .Where(import =>

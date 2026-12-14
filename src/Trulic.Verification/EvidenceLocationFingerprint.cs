@@ -1,59 +1,76 @@
-using System.Collections;
-using System.Collections.Concurrent;
-using System.Reflection;
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification;
 
 internal static class EvidenceLocationFingerprint
 {
-    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> PropertyCache = new();
+    public static ulong Compute(IReadOnlyList<ModuleDecl> modules) =>
+        Compute(HirBinder.Bind(modules));
 
-    public static ulong Compute(IReadOnlyList<ModuleDecl> modules)
+    public static ulong Compute(IReadOnlyList<BoundModule> modules)
     {
         var text = new StringBuilder();
-        Append(modules, text);
-        return LogicHasher.XxHash64(Encoding.UTF8.GetBytes(text.ToString()));
-    }
-
-    public static ulong Of(AstNode node)
-    {
-        var text = new StringBuilder();
-        Append(node, text);
-        return LogicHasher.XxHash64(Encoding.UTF8.GetBytes(text.ToString()));
-    }
-
-    private static void Append(object? value, StringBuilder text)
-    {
-        switch (value)
+        foreach (var module in modules)
         {
-            case null:
-                return;
-            case SourceLocation location:
-                text.Append(location.Line).Append(':').Append(location.Column).Append(';');
-                return;
-            case AstNode node:
-                text.Append(node.GetType().Name).Append('{');
-                foreach (var property in Properties(node.GetType()))
-                    Append(property.GetValue(node), text);
-                text.Append('}');
-                return;
-            case string:
-                return;
-            case IEnumerable sequence:
-                foreach (var item in sequence)
-                    Append(item, text);
-                return;
+            text.Append(module.Name).Append('{');
+            var spans = new SortedSet<(int Line, int Column, int EndLine, int EndColumn)>();
+            Add(module.Syntax.Location, null, spans);
+            foreach (var import in module.Imports)
+                Collect(import, spans);
+            foreach (var declaration in module.Declarations)
+                Collect(declaration, spans);
+            Write(spans, text);
+            text.Append('}');
+        }
+        return LogicHasher.XxHash64(Encoding.UTF8.GetBytes(text.ToString()));
+    }
+
+    public static ulong Of(BoundNode node)
+    {
+        var spans = new SortedSet<(int Line, int Column, int EndLine, int EndColumn)>();
+        Collect(node, spans);
+        var text = new StringBuilder();
+        Write(spans, text);
+        return LogicHasher.XxHash64(Encoding.UTF8.GetBytes(text.ToString()));
+    }
+
+    private static void Collect(BoundNode root, SortedSet<(int Line, int Column, int EndLine, int EndColumn)> spans)
+    {
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (!node.Synthesized && node is not (BoundConversion or BoundLanding or BoundPresentRead))
+                Add(node.Location, node.End, spans);
+            if (node is BoundTransitions transitions)
+                Add(transitions.InitSite, null, spans);
+            scratch.Clear();
+            HirWalk.AppendChildren(node, scratch);
+            if (node is BoundCall { Receiver: { } receiver })
+                scratch.Add(receiver);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
         }
     }
 
-    private static PropertyInfo[] Properties(Type type) =>
-        PropertyCache.GetOrAdd(type, static candidate =>
-            candidate.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(property => property.CanRead && property.GetIndexParameters().Length == 0)
-                .OrderBy(property => property.Name, StringComparer.Ordinal)
-                .ToArray());
+    private static void Add(
+        SourceLocation start, SourceLocation? end,
+        SortedSet<(int Line, int Column, int EndLine, int EndColumn)> spans)
+    {
+        if (start.Line <= 0 && start.Column <= 0)
+            return;
+        spans.Add((start.Line, start.Column, end?.Line ?? 0, end?.Column ?? 0));
+    }
+
+    private static void Write(SortedSet<(int Line, int Column, int EndLine, int EndColumn)> spans, StringBuilder text)
+    {
+        foreach (var (line, col, endLine, endCol) in spans)
+            text.Append(line).Append(':').Append(col).Append('-').Append(endLine).Append(':').Append(endCol).Append(';');
+    }
 }

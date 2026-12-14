@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 
@@ -20,11 +20,18 @@ public static class DocTrustEntries
 
         var byTarget = results.ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
         var entries = new List<ModuleTrustEntry>();
-        foreach (var module in modules)
+        foreach (var module in HirBinder.Bind(modules))
         {
-            var owners = module.Declarations.OfType<FunctionDecl>()
-                .Select(f => (Owner: f.Name, Blocks: f.ForallBlocks))
-                .Concat(TransitionClaims.Blocks(module).Select(t => (Owner: t.Host, Blocks: t.Transitions.ForallBlocks)));
+            var owners = module.DeclarationsOf<BoundFunctionDecl>()
+                .Select(f => (Owner: f.Name, Blocks: f.Forall))
+                .Concat(module.Declarations
+                    .Select(decl => decl switch
+                    {
+                        BoundRecordDecl { Transitions: { } transitions } => (Owner: decl.Name, Blocks: transitions.Forall),
+                        BoundUnionDecl { Transitions: { } transitions } => (Owner: decl.Name, Blocks: transitions.Forall),
+                        _ => default,
+                    })
+                    .Where(item => item.Owner is not null));
             foreach (var (owner, blocks) in owners)
             {
                 var rows = byTarget[module.Name + "." + owner].ToList();

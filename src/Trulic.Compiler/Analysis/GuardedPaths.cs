@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -10,21 +9,7 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class GuardedPaths
 {
-    internal sealed record Expansion(int PartCount, IReadOnlyList<int> At)
-    {
-        internal QualifiedIdentifierExpr? Apply(QualifiedIdentifierExpr path)
-        {
-            if (path.Parts.Count != PartCount) return null;
-            var parts = path.Parts.ToList();
-            var spans = path.PartSpans?.ToList();
-            foreach (var index in At)
-            {
-                parts.Insert(index, "Value");
-                spans?.Insert(index, spans[index]);
-            }
-            return path with { Parts = parts, PartSpans = spans };
-        }
-    }
+    internal sealed record Expansion(int PartCount, IReadOnlyList<int> At);
 
     internal static readonly IReadOnlyDictionary<SourceLocation, Expansion> None =
         new Dictionary<SourceLocation, Expansion>();
@@ -33,38 +18,45 @@ internal static class GuardedPaths
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
         var found = new Dictionary<SourceLocation, (int, List<int>)>();
-        var roots = ExpressionRootEnumerator.Enumerate(module, modules).ToList();
-        if (!roots.Any(root => ComparesWithAnOption(root.Node))) return found;
         foreach (var (root, facts, byName) in OptionPresence.Roots(module, modules))
-            GuardFlow.Walk(root.Node, facts, new Collector(found, byName));
+        {
+            if (facts.Count == 0 && !ComparesWithAnOption(root)) continue;
+            GuardFlow.Walk(root, facts, new Collector(found, byName));
+        }
         return found;
     }
 
-    private static bool ComparesWithAnOption(AstNode node) =>
-        node is BinaryExpr { Operator: "==" or "!=" } comparison
-        && (comparison.Left is NoneExpr or SomeExpr or LiteralExpr { Kind: LiteralKind.None }
-            || comparison.Right is NoneExpr or SomeExpr or LiteralExpr { Kind: LiteralKind.None })
-        || AstWalk.Children(node).Any(ComparesWithAnOption);
+    private static bool ComparesWithAnOption(BoundNode root)
+    {
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+        {
+            if (node is BoundBinary { Operator: "==" or "!=" } comparison
+                && (IsOptionLiteral(comparison.Left) || IsOptionLiteral(comparison.Right)))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsOptionLiteral(BoundExpr expr) =>
+        HirBinder.Unwrap(expr) is BoundNone or BoundSome or BoundLiteral { Kind: LiteralKind.None };
 
     private sealed class Collector(
-        Dictionary<SourceLocation, (int, List<int>)> found, ISet<AstNode>? byName) : GuardFlow.Visitor
+        Dictionary<SourceLocation, (int, List<int>)> found, ISet<BoundExpr>? byName) : GuardFlow.Visitor
     {
-        public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
+        public override void Node(BoundNode node, IReadOnlyList<BoundExpr> facts)
         {
-            if (facts.Count == 0 || PathOf(node) is not { Parts.Count: >= 2 } path) return;
+            if (facts.Count == 0 || DottedPartsOf(node) is not { Parts.Count: >= 2 } dotted) return;
             var segments = new List<int>();
-            for (var index = 1; index < path.Parts.Count; index++)
+            for (var index = 1; index < dotted.Parts.Count; index++)
             {
-                if (path.Parts[index] is "Value" or "Text") continue;
-                var prefix = index == 1
-                    ? (AstNode)new IdentifierExpr(path.Parts[0], path.Location)
-                    : path.Prefix(index);
-                if (OptionPresence.Proves(prefix, facts, byName)) segments.Add(index);
+                if (dotted.Parts[index] is "Value" or "Text") continue;
+                var prefix = dotted.Parts.Take(index).ToArray();
+                if (OptionPresence.ProvesPath(prefix, facts, byName)) segments.Add(index);
             }
-            if (segments.Count > 0) found[path.Location] = (path.Parts.Count, segments);
+            if (segments.Count > 0) found[dotted.Location] = (dotted.Parts.Count, segments);
         }
 
-        public override IEnumerable<AstNode> Bound(LetStatement let, IReadOnlyList<AstNode> facts) =>
+        public override IEnumerable<BoundExpr> Bound(BoundLet let, IReadOnlyList<BoundExpr> facts) =>
             OptionPresence.HoldsValue(let, facts, byName);
     }
 
@@ -73,24 +65,26 @@ internal static class GuardedPaths
         Dictionary<SourceLocation, (int PartCount, List<int> Segments)> candidates)
     {
         var expansions = new Dictionary<SourceLocation, Expansion>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        foreach (var site in HirReader.After.Collect(root, analysis, node =>
-                     PathOf(node) is { } path
-                     && candidates.TryGetValue(path.Location, out var candidate)
-                     && candidate.PartCount == path.Parts.Count))
+        if (candidates.Count == 0) return expansions;
+
+        var hir = HirBinder.BindOver(module, analysis);
+        foreach (var node in hir.AllNodes())
         {
-            var path = PathOf(site.Node)!;
-            if (expansions.ContainsKey(path.Location)) continue;
-            var parts = path.Parts.ToList();
+            if (DottedPartsOf(node) is not { Parts.Count: >= 2 } dotted
+                || !candidates.TryGetValue(dotted.Location, out var candidate)
+                || candidate.PartCount != dotted.Parts.Count
+                || expansions.ContainsKey(dotted.Location))
+                continue;
+
+            var parts = dotted.Parts.ToList();
             var at = new List<int>();
-            foreach (var segment in candidates[path.Location].Segments)
+            var scope = hir.ScopeAt(node);
+            var targetNode = node is BoundCall call ? (BoundNode)HirBinder.Unwrap(call.Callee) : node;
+            foreach (var segment in candidate.Segments)
             {
                 var index = segment + at.Count;
-                var prefix = index == 1
-                    ? (AstNode)new IdentifierExpr(parts[0], path.Location)
-                    : new QualifiedIdentifierExpr([.. parts.Take(index)], path.Location);
-                if (HirReader.After.Read(prefix, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
-                        is not { } type
+                var type = PrefixType(targetNode, parts, index, segment, at.Count == 0, hir, scope, analysis);
+                if (type is null
                     || analysis.ResolveBaseType(type) is not
                         { AliasHops: 0, Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } }
                     || !Answers(payload, parts[index], analysis))
@@ -98,20 +92,80 @@ internal static class GuardedPaths
                 parts.Insert(index, "Value");
                 at.Add(index);
             }
-            if (at.Count > 0) expansions[path.Location] = new Expansion(path.Parts.Count, at);
+            if (at.Count > 0) expansions[dotted.Location] = new Expansion(dotted.Parts.Count, at);
         }
         return expansions;
     }
 
-    private static QualifiedIdentifierExpr? PathOf(AstNode node) => node switch
+    private static BoundType? PrefixType(
+        BoundNode node,
+        List<string> parts,
+        int index,
+        int originalSegment,
+        bool noInsertionsYet,
+        BoundModule hir,
+        BoundScope? scope,
+        ModuleAnalysis analysis)
     {
-        QualifiedIdentifierExpr path => path,
-        CallExpr { Target: QualifiedIdentifierExpr target } => target,
+        if (noInsertionsYet && hir.PathPrefixTypeAt(node, originalSegment) is { } known)
+            return known;
+
+        BoundType? current = null;
+        var start = 0;
+        if (scope is not null && NamedType(scope, parts[0], analysis) is { } head)
+        {
+            current = head;
+            start = 1;
+        }
+        else if (parts[0] == "self" && index >= 2 && scope is not null && NamedType(scope, parts[1], analysis) is { } selfField)
+        {
+            current = selfField;
+            start = 2;
+        }
+        else if (node is BoundPath boundPath && hir.PathValueRootOf(boundPath) is { } root && root.Parts <= index)
+        {
+            current = root.Type;
+            start = root.Parts;
+        }
+        else if (hir.PathPrefixTypeAt(node, 1) is { } first)
+        {
+            current = first;
+            start = 1;
+        }
+
+        for (var i = start; i < index && current is not null; i++)
+        {
+            if (parts[i] == "Value"
+                && analysis.ResolveBaseType(current) is
+                    { AliasHops: 0, Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } })
+            {
+                current = payload;
+            }
+            else
+            {
+                current = hir.MemberTypeOf(current, parts[i]);
+            }
+        }
+        return current;
+    }
+
+    private static BoundType? NamedType(BoundScope scope, string name, ModuleAnalysis analysis) =>
+        scope.BoundTypes.TryGetValue(name, out var bound) ? bound
+        : scope.Types.TryGetValue(name, out var written) ? analysis.BindType(written)
+        : null;
+
+    private static (IReadOnlyList<string> Parts, SourceLocation Location)? DottedPartsOf(BoundNode node) => node switch
+    {
+        BoundPath path => (path.Parts, path.Location),
+        BoundFieldReference { WrittenPath: { Count: >= 2 } parts } field => (parts, field.Location),
+        BoundMemberAccess { WrittenPath: { Count: >= 2 } parts } member => (parts, member.Location),
+        BoundCall { WrittenCallPath: { Count: >= 2 } parts } call =>
+            (parts, call.DottedTarget?.Location ?? call.Callee.Location),
         _ => null,
     };
 
     private static bool Answers(BoundType payload, string member, ModuleAnalysis analysis) =>
         analysis.MemberTypeOf(payload, member) is not null
-        || HirReader.BuiltInBaseName(payload, analysis) is { } builtIn
-           && IntrinsicReceivers.MembersOf(builtIn).Contains(member, StringComparer.Ordinal);
+        || (analysis.ResolveBaseType(payload)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+            && IntrinsicReceivers.MembersOf(builtIn.Name).Contains(member, StringComparer.Ordinal));
 }

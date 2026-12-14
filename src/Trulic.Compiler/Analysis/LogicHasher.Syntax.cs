@@ -17,22 +17,15 @@ public static partial class LogicHasher
         private readonly LogicText _out;
         private readonly bool _specification;
         private readonly Func<AstNode, StringBuilder, bool>? _intercepted;
-        private readonly Action<AstNode>? _visit;
-        private readonly ClaimRows? _claim;
 
         /// <param name="intercepted">Writes a node in place of the form when it returns true.</param>
-        /// <param name="visit">Called once for each node the form writes, the root included.</param>
-        /// <param name="claim">Writes each application of <c>it</c> it holds as a call of the function under test.</param>
         internal SyntaxForm(
             StringBuilder text, bool specification,
-            Func<AstNode, StringBuilder, bool>? intercepted = null, Action<AstNode>? visit = null,
-            ClaimRows? claim = null)
+            Func<AstNode, StringBuilder, bool>? intercepted = null)
         {
             _out = new LogicText(text);
             _specification = specification;
             _intercepted = intercepted;
-            _visit = visit;
-            _claim = claim;
         }
 
         internal void Node(AstNode? node)
@@ -44,7 +37,6 @@ public static partial class LogicHasher
             }
             if (_intercepted is not null && _intercepted(node, _out.Builder))
                 return;
-            _visit?.Invoke(node);
             switch (node)
             {
                 case ModuleDecl module:
@@ -321,13 +313,6 @@ public static partial class LogicHasher
                     _out.Open("path");
                     _out.Texts(path.Parts);
                     Nodes(path.HeadTypeArguments);
-                    break;
-                case ItExpr or CallExpr when _claim is not null && _claim.Applies(node):
-                    _out.Open("call");
-                    _out.Open("id");
-                    _out.Text(_claim.Subject);
-                    _out.Close();
-                    Nodes(node is CallExpr application ? application.Arguments : Array.Empty<AstNode>());
                     break;
                 case ItExpr:
                     _out.Open("it");

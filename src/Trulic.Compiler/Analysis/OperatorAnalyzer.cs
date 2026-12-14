@@ -1131,12 +1131,12 @@ internal static class OperatorAnalyzer
 
     private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord, bool includeTags)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-        foreach (var input in row.Inputs)
+        var skipFromState = wholeRecord && row.HasFromState;
+        for (var i = 0; i < row.Inputs.Length; i++)
         {
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+            if (skipFromState && i == 1)
                 continue;
-            yield return input.Value;
+            yield return row.Inputs[i].Value;
         }
 
         var expected = row.Expectation;

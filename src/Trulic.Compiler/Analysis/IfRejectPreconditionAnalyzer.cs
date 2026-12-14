@@ -183,8 +183,10 @@ public static class IfRejectPreconditionAnalyzer
             return null;
         if (lets.Count > 0)
         {
+            var unbound = new UnboundHir(null);
             var remaining = new HashSet<string>(
-                CollectSyntaxIdentifiers(inlinedCondition).Concat(CollectSyntaxIdentifiers(inlinedError)),
+                CollectIdentifiers(unbound.Expression(inlinedCondition))
+                    .Concat(CollectIdentifiers(unbound.Expression(inlinedError))),
                 System.StringComparer.Ordinal);
             if (lets.Any(l => remaining.Contains(l.Name)))
                 return null;
@@ -416,16 +418,6 @@ public static class IfRejectPreconditionAnalyzer
     {
         foreach (var current in HirWalk.DescendantsAndSelf(node))
             if (current.WrittenName is { } name)
-                yield return name;
-    }
-
-    private static IEnumerable<string> CollectSyntaxIdentifiers(AstNode node)
-    {
-        if (node is IdentifierExpr id)
-            yield return id.Name;
-
-        foreach (var child in AstWalk.Children(node))
-            foreach (var name in CollectSyntaxIdentifiers(child))
                 yield return name;
     }
 }

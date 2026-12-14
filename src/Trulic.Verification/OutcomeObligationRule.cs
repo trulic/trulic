@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
@@ -36,12 +38,13 @@ public static class OutcomeObligationRule
         foreach (var fn in coverage)
             byTarget.TryAdd(fn.Target, fn);
 
-        var rejections = PrivateRejectionObligations(modules, coverage, config);
+        var boundModules = HirBinder.Bind(modules);
+        var rejections = PrivateRejectionObligations(modules, coverage, config, boundModules);
         var findings = new List<Finding>();
-        for (var i = 0; i < modules.Count; i++)
+        for (var i = 0; i < boundModules.Count; i++)
         {
-            var module = modules[i];
-            var functions = CheckOwners.Of(module)
+            var module = boundModules[i];
+            var functions = BoundCheckOwner.Of(module)
                 .GroupBy(owner => owner.Target, StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single())
@@ -123,29 +126,31 @@ public static class OutcomeObligationRule
 
     internal static IReadOnlyDictionary<string, FunctionObligations> PrivateRejectionObligations(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<FunctionCoverage> coverage,
-        Trulic.Compiler.Config.TrulicProjectConfig? config = null)
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null,
+        IReadOnlyList<BoundModule>? boundModules = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(coverage);
         var byTarget = coverage.GroupBy(f => f.Target, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var measured = new Dictionary<string, FunctionObligations>(StringComparer.Ordinal);
-        foreach (var module in modules)
+        var hirModules = boundModules ?? HirBinder.Bind(modules);
+        foreach (var hir in hirModules)
         {
-            var functions = module.Declarations.OfType<FunctionDecl>()
-                .GroupBy(f => module.Name + "." + f.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
-                .Where(f => f.Body is not null && f.Visibility == Visibility.Private && f.Rejects is not null
-                    && byTarget.ContainsKey($"{module.Name}.{f.Name}")).ToList();
+            var functions = hir.DeclarationsOf<BoundFunctionDecl>()
+                .GroupBy(f => hir.Name + "." + f.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
+                .Where(f => f.Body is not null && f.Visibility == Visibility.Private && f.Rejects.Length > 0
+                    && byTarget.ContainsKey($"{hir.Name}.{f.Name}")).ToList();
             if (functions.Count == 0) continue;
-            var analysis = ModuleAnalysis.Build(module, modules);
-            var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
-            var own = ContractValidator.ObligationsOf(module, analysis, conversions)
+            var analysis = hir.Analysis;
+            var conversions = TemporalRejectionSites.Collect(hir.Syntax, analysis).ByNode;
+            var own = ContractValidator.ObligationsOf(hir, conversions)
                 .GroupBy(o => o.Function, StringComparer.Ordinal).Where(g => g.Count() == 1)
                 .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
             foreach (var function in functions)
             {
-                var covered = byTarget[$"{module.Name}.{function.Name}"];
-                var required = ContractValidator.RejectionsRequiringEvidence(function, analysis, conversions)
+                var covered = byTarget[$"{hir.Name}.{function.Name}"];
+                var required = ContractValidator.RejectionsRequiringEvidence(function.Written, analysis, conversions)
                     .OrderBy(kind => kind.Spelling, StringComparer.Ordinal).ToList();
                 var missing = new List<string>();
                 foreach (var kind in required)
@@ -158,7 +163,7 @@ public static class OutcomeObligationRule
                 {
                     Rejections = required.Select(kind => kind.Spelling).ToList(), Missing = missing,
                     MissingHelp = missing
-                        .Select(kind => (Kind: kind, Help: ContractValidator.MissingRejectionHelp(function, kind, analysis, conversions)))
+                        .Select(kind => (Kind: kind, Help: ContractValidator.MissingRejectionHelp(function.Written, kind, analysis, conversions)))
                         .Where(entry => entry.Help is not null)
                         .ToDictionary(entry => entry.Kind, entry => entry.Help!, StringComparer.Ordinal),
                 };
@@ -188,7 +193,7 @@ public static class OutcomeObligationRule
         return false;
     }
 
-    private static CompilerDiagnostic Untaken(CheckOwner fn, string what, SourceLocation at) =>
+    private static CompilerDiagnostic Untaken(BoundCheckOwner fn, string what, SourceLocation at) =>
         new(DiagnosticCodes.UntakenOutcome,
             $"{fn.Name}: {what} is reached by no verify row",
             DiagnosticSeverity.Error,
@@ -200,9 +205,9 @@ public static class OutcomeObligationRule
 
     private sealed class Decisions
     {
-        private readonly Dictionary<(SourceLocation, BranchSiteKind), AstNode> _at = new();
+        private readonly Dictionary<(SourceLocation, BranchSiteKind), BoundNode> _at = new();
 
-        public static Decisions Of(CheckOwner fn)
+        public static Decisions Of(BoundCheckOwner fn)
         {
             var decisions = new Decisions();
             foreach (var check in fn.Checks)
@@ -214,27 +219,32 @@ public static class OutcomeObligationRule
             return decisions;
         }
 
-        private void Visit(AstNode node)
+        private void Visit(BoundNode node)
         {
-            switch (node)
+            var current = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
+            switch (current)
             {
-                case IfStatement or IfExpr:
-                    _at.TryAdd((node.Location, BranchSiteKind.If), node);
-                    var condition = node is IfStatement s ? s.Condition : ((IfExpr)node).Condition;
-                    if (condition is BinaryExpr { Operator: "&&" or "||" })
-                        _at.TryAdd((condition.Location, BranchSiteKind.Condition), condition);
+                case BoundIf statement:
+                    _at.TryAdd((statement.Location, BranchSiteKind.If), statement);
+                    if (HirBinder.Unwrap(statement.Condition) is BoundBinary { Operator: "&&" or "||" })
+                        _at.TryAdd((statement.Condition.Location, BranchSiteKind.Condition), statement.Condition);
                     break;
-                case MatchExpr match:
+                case BoundConditional conditional:
+                    _at.TryAdd((conditional.Location, BranchSiteKind.If), conditional);
+                    if (HirBinder.Unwrap(conditional.Condition) is BoundBinary { Operator: "&&" or "||" })
+                        _at.TryAdd((conditional.Condition.Location, BranchSiteKind.Condition), conditional.Condition);
+                    break;
+                case BoundMatch match:
                     _at.TryAdd((match.Location, BranchSiteKind.Match), match);
                     foreach (var arm in match.Arms)
                         if (arm.Guard is { } guard)
                             _at.TryAdd((guard.Location, BranchSiteKind.Guard), guard);
                     break;
-                case TableExpr table:
+                case BoundTable table:
                     _at.TryAdd((table.Location, BranchSiteKind.Table), table);
                     break;
             }
-            foreach (var child in AstWalk.EvaluatedChildren(node))
+            foreach (var child in HirWalk.EvaluatedChildren(current))
                 Visit(child);
         }
 
@@ -244,26 +254,26 @@ public static class OutcomeObligationRule
                 return null;
             switch (node)
             {
-                case IfStatement s when key.Kind == BranchSiteKind.If:
+                case BoundIf s when key.Kind == BranchSiteKind.If:
                     var condition = Condition(s.Condition);
                     return key.OutcomeId switch
                     {
-                        1 => ($"then branch of {condition}", s.ThenBlock.Location),
-                        _ when s.ElseBlock is { } e => ($"else branch of {condition}", e.Location),
+                        1 => ($"then branch of {condition}", s.Then.Location),
+                        _ when s.Else is { } e => ($"else branch of {condition}", e.Location),
                         _ => ($"the false side of {condition}", s.Location),
                     };
-                case IfExpr e when key.Kind == BranchSiteKind.If:
+                case BoundConditional e when key.Kind == BranchSiteKind.If:
                     var expression = Condition(e.Condition);
                     return key.OutcomeId == 1
-                        ? ($"then branch of {expression}", e.ThenBranch.Location)
-                        : ($"else branch of {expression}", e.ElseBranch.Location);
-                case MatchExpr match when key.Kind == BranchSiteKind.Match && key.OutcomeId >= 0 && key.OutcomeId < match.Arms.Count:
+                        ? ($"then branch of {expression}", e.Then.Location)
+                        : ($"else branch of {expression}", e.Else.Location);
+                case BoundMatch match when key.Kind == BranchSiteKind.Match && key.OutcomeId >= 0 && key.OutcomeId < match.Arms.Length:
                     var arm = match.Arms[key.OutcomeId];
-                    return ($"arm `{Formatter.FormatMatchArm(AstFragmentText.MatchArm(arm))}`", arm.Location);
-                case TableExpr table when key.Kind == BranchSiteKind.Table && key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Count:
+                    return ($"arm `{Formatter.FormatMatchArm(AstFragmentText.MatchArm((MatchArm)arm.Syntax))}`", arm.Location);
+                case BoundTable table when key.Kind == BranchSiteKind.Table && key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Length:
                     var row = table.Rows[key.OutcomeId];
-                    return ($"table row `{Formatter.FormatTableRow(AstFragmentText.TableRow(row))}`", row.Location);
-                case AstNode guard when key.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check:
+                    return ($"table row `{Formatter.FormatTableRow(AstFragmentText.TableRow((TableRow)row.Syntax))}`", row.Location);
+                case BoundExpr guard when key.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check:
                     var leaves = GuardLeaves.Of(guard);
                     if (key.OutcomeId / 2 >= leaves.Count) return null;
                     var leaf = leaves[key.OutcomeId / 2];
@@ -274,27 +284,27 @@ public static class OutcomeObligationRule
             }
         }
 
-        private static string Condition(AstNode condition) => $"`if ({FormatExpr(condition)})`";
+        private static string Condition(BoundExpr condition) => $"`if ({FormatExpr(condition)})`";
 
-        private static string FormatExpr(AstNode node)
+        private static string FormatExpr(BoundExpr node)
         {
             if (IsSimpleScalarExpr(node))
             {
-                var spelled = TrulicExpressionFormatter.Format(node);
+                var spelled = AstShape.Format(node);
                 if (spelled.Length <= 80)
                     return spelled;
             }
-            return Formatter.FormatExpression(AstFragmentText.Expression(node));
+            return Formatter.FormatExpression(AstFragmentText.Expression(node.Syntax));
         }
 
-        private static bool IsSimpleScalarExpr(AstNode node) => node switch
+        private static bool IsSimpleScalarExpr(BoundExpr node) => HirBinder.Unwrap(node) switch
         {
-            IdentifierExpr or ItExpr => true,
-            LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.Boolean } => true,
-            UnaryExpr { Operator: "!" or "-" } unary => IsSimpleScalarExpr(unary.Operand)
-                && unary.Operand is not (BinaryExpr or UnaryExpr),
-            BinaryExpr binary => IsSimpleScalarExpr(binary.Left) && IsSimpleScalarExpr(binary.Right)
-                && (binary.Right is not BinaryExpr right || BinaryPrec(right.Operator) > BinaryPrec(binary.Operator)),
+            BoundReference { SelfObject: null } and not BoundFieldReference { WrittenWithSelf: true } or BoundIt => true,
+            BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.Boolean } => true,
+            BoundUnary { Operator: "!" or "-" } unary => IsSimpleScalarExpr(unary.Operand)
+                && HirBinder.Unwrap(unary.Operand) is not (BoundBinary or BoundUnary),
+            BoundBinary binary => IsSimpleScalarExpr(binary.Left) && IsSimpleScalarExpr(binary.Right)
+                && (HirBinder.Unwrap(binary.Right) is not BoundBinary right || BinaryPrec(right.Operator) > BinaryPrec(binary.Operator)),
             _ => false,
         };
 

@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Verification.Mutation;
 
@@ -70,34 +71,24 @@ internal static class MutationEvidence
     internal static string[] Owners(ModuleDecl module, MutationVariant variant)
     {
         if (variant.SubjectKind is MutationSubjectKind.Function or MutationSubjectKind.Unknown) return [variant.TargetFqn];
+        var hir = HirBinder.Bind(module, [module]);
         var targets = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var owner in CheckOwners.Of(module).Where(owner => owner.IsCheckedType
+        foreach (var owner in BoundCheckOwner.Of(hir).Where(owner => owner.IsCheckedType
             && CheckOwners.DeclarationTarget(owner.Target) == variant.TargetFqn))
-            if (owner.Checks.SelectMany(check => new[] { check.Condition, check.RejectsExpr })
-                .Any(root => Walk(root).Any(node => node.Location == variant.Location)))
+            if (owner.Checks.SelectMany(check => new BoundNode[] { check.Condition, check.Rejects })
+                .Any(root => HirWalk.DescendantsAndSelf(root).Any(node => node.Location == variant.Location)))
                 targets.Add(owner.Target);
-        foreach (var owner in TransitionOwners.Of(module).Where(owner => owner.Host == variant.TargetFqn))
+        foreach (var owner in BoundTransitionOwner.Of(hir).Where(owner => owner.Host == variant.TargetFqn))
         {
-            var declaration = TransitionClaims.Blocks(module).Single(block => ReferenceEquals(block.Transitions, owner.Block)).Declaration;
-            var fields = declaration switch { ShapeDecl shape => shape.Fields, EntityDecl entity => entity.Fields, _ => [] };
-            var block = owner.Block with
-            {
-                Entries = owner.Command is { } command ? [command] : [],
-                Handles = owner.Facts is { } facts ? [facts] : [],
-                InitRecord = owner.Command?.Arrows.Any(arrow => arrow.FromInit) == true ? owner.Block.InitRecord : null,
-            };
-            var roots = CodeRootEnumerator.TransitionRoots(module, LogicHasher.DeclName(declaration)!, fields, block);
             if (owner.Command?.Location == variant.Location || owner.Facts?.Location == variant.Location
                 || owner.Arrows.Any(arrow => arrow.Location == variant.Location)
-                || roots.Any(root => Walk(root.Node).Any(node => node.Location == variant.Location))) targets.Add(owner.Target);
+                || (owner.Command is { } command && HirWalk.DescendantsAndSelf(command).Any(node => node.Location == variant.Location))
+                || (owner.Facts is { } facts && HirWalk.DescendantsAndSelf(facts).Any(node => node.Location == variant.Location))
+                || (owner.Command?.Arrows.Any(arrow => arrow.FromInit) == true
+                    && owner.Block.InitRecord is { } initRecord
+                    && initRecord.Any(init => HirWalk.DescendantsAndSelf(init).Any(node => node.Location == variant.Location))))
+                targets.Add(owner.Target);
         }
         return targets.Count == 0 ? [variant.TargetFqn] : targets.OrderBy(target => target, StringComparer.Ordinal).ToArray();
-    }
-
-    private static IEnumerable<AstNode> Walk(AstNode node)
-    {
-        yield return node;
-        foreach (var child in AstWalk.Children(node))
-        foreach (var nested in Walk(child)) yield return nested;
     }
 }

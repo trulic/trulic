@@ -6,11 +6,14 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class IfRejectRewriter
 {
+    private static readonly Dictionary<string, string> EmptyBindings = new(0, StringComparer.Ordinal);
+
     public sealed record RewriteResult(string? Output, int Applied, IReadOnlyList<Diagnostic> Diagnostics)
     {
         public bool Changed => Output is not null && Applied > 0;
@@ -50,11 +53,11 @@ public static class IfRejectRewriter
         if (source == null) throw new ArgumentNullException(nameof(source));
         options ??= FormattingOptions.Default;
 
-        var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(source);
-        if (module is null)
+        var (parsed, diagnostics, tree) = SourceModule.TryParseWithTree(source);
+        if (parsed is null)
             return new EditResult(null, 0, diagnostics, false);
 
-        var rewrites = IfRejectPreconditionAnalyzer.Collect(module, scopeModules)
+        var rewrites = IfRejectPreconditionAnalyzer.Collect(parsed.Module, scopeModules)
             .Where(f => f.Rewrite is not null)
             .Select(f => f.Rewrite!)
             .Where(r => onlyGuardLine is null || r.Guard.Location.Line == onlyGuardLine)
@@ -90,25 +93,34 @@ public static class IfRejectRewriter
         foreach (var group in GroupByFunction(rewrites))
         {
             SyntaxNode? function = null;
-            foreach (var removed in group.Rewrites.SelectMany(r => r.StatementsToRemove).Distinct())
+            var removedLocations = new HashSet<SourceLocation>();
+            var renderedChecks = new List<string>(group.Rewrites.Count);
+            foreach (var rw in group.Rewrites)
             {
-                if (StatementNode(tree, removed) is not { } statement)
+                var statements = ResolveStatements(tree, rw);
+                if (statements is null || TryRenderCheckLine(statements, options) is not { } checkLine)
                     return new EditResult(null, 0, Array.Empty<Diagnostic>(), false);
-                if (CommentInside(statement) is { } comment)
-                    return new EditResult(null, 0, new[]
-                    {
-                        new Diagnostic(
-                            DiagnosticCodes.FormatterWouldDropComment,
-                            $"Rewrite would drop a comment ('{comment.Text.Trim()}'); refusing to write lossy output.",
-                            DiagnosticSeverity.Error,
-                            tree.GetLocation(comment.Position)),
-                    }, false);
-                textEdits.Add(new TextChange(statement.Span, string.Empty));
-                function ??= statement.FirstAncestor(SyntaxKind.FunctionDeclaration);
+                renderedChecks.Add(checkLine);
+                foreach (var statement in statements)
+                {
+                    if (!removedLocations.Add(statement.Location))
+                        continue;
+                    if (CommentInside(statement) is { } comment)
+                        return new EditResult(null, 0, new[]
+                        {
+                            new Diagnostic(
+                                DiagnosticCodes.FormatterWouldDropComment,
+                                $"Rewrite would drop a comment ('{comment.Text.Trim()}'); refusing to write lossy output.",
+                                DiagnosticSeverity.Error,
+                                tree.GetLocation(comment.Position)),
+                        }, false);
+                    textEdits.Add(new TextChange(statement.Span, string.Empty));
+                    function ??= statement.FirstAncestor(SyntaxKind.FunctionDeclaration);
+                }
             }
             if (function is null || CheckAnchor(function) is not { } anchor)
                 return new EditResult(null, 0, Array.Empty<Diagnostic>(), false);
-            var checks = string.Concat(group.Rewrites.Select(r => newline + RenderCheckLine(r.NewCheck, options)));
+            var checks = string.Concat(renderedChecks.Select(line => newline + line));
             // A clause after the anchor on the same line goes to the next line.
             if (!SyntaxEdits.EndsLine(anchor))
                 checks += newline;
@@ -123,9 +135,21 @@ public static class IfRejectRewriter
         return new EditResult(new[] { whole }, rewrites.Count, formatted.Diagnostics, true);
     }
 
-    /// <summary>The statement node of a block that <paramref name="removed"/> was parsed from.</summary>
-    private static SyntaxNode? StatementNode(SyntaxTree tree, AstNode removed) =>
-        tree.FindNode(removed.Location) is { Parent.Kind: SyntaxKind.Block } statement ? statement : null;
+    private static List<SyntaxNode>? ResolveStatements(SyntaxTree tree, PreconditionRewrite rewrite)
+    {
+        var statements = new List<SyntaxNode>(rewrite.StatementsToRemove.Count);
+        foreach (var removed in rewrite.StatementsToRemove)
+        {
+            if (StatementNode(tree, removed.Location) is not { } statement)
+                return null;
+            statements.Add(statement);
+        }
+        return statements;
+    }
+
+    /// <summary>The statement node of a block at <paramref name="location"/>.</summary>
+    private static SyntaxNode? StatementNode(SyntaxTree tree, SourceLocation location) =>
+        tree.FindNode(location) is { Parent.Kind: SyntaxKind.Block } statement ? statement : null;
 
     /// <summary>A comment between the first and the last token of <paramref name="node"/>, or null.</summary>
     private static SyntaxTrivia? CommentInside(SyntaxNode node)
@@ -168,19 +192,21 @@ public static class IfRejectRewriter
         foreach (var group in GroupByFunction(rewrites))
         {
             var statements = new List<SyntaxNode>();
-            foreach (var removed in group.Rewrites.SelectMany(r => r.StatementsToRemove))
+            var rendered = new List<string>(group.Rewrites.Count);
+            foreach (var rw in group.Rewrites)
             {
-                if (StatementNode(tree, removed) is not { } statement)
+                var rwStatements = ResolveStatements(tree, rw);
+                if (rwStatements is null || TryRenderCheckLine(rwStatements, options) is not { } line)
                     return false;
-                statements.Add(statement);
+                statements.AddRange(rwStatements);
+                rendered.Add(line);
             }
             if (statements.Count == 0
                 || SyntaxEdits.RemoveLines(statements) is not { } removal
                 || statements[0].FirstAncestor(SyntaxKind.FunctionDeclaration) is not { } function)
                 return false;
 
-            var rendered = group.Rewrites.Select(r => RenderCheckLine(r.NewCheck, options)).ToList();
-            if (rendered.Any(c => c.Contains('\n')))
+            if (rendered.Any(c => c.IndexOf('\n') >= 0))
                 return false;
             var indent = SyntaxEdits.Indentation(statements.OrderBy(s => s.Span.Start).First());
             var newline = tree.Lines.LineBreak;
@@ -210,20 +236,113 @@ public static class IfRejectRewriter
             : null;
     }
 
-    private static string RenderCheckLine(CheckClause check, FormattingOptions options) =>
-        $"check {Formatter.FormatExpression(AstFragmentText.Expression(check.Condition), options)} rejects {Formatter.FormatExpression(AstFragmentText.Expression(check.RejectsExpr), options)}";
+    private static string? TryRenderCheckLine(List<SyntaxNode> statements, FormattingOptions options)
+    {
+        var bindingViews = new Dictionary<string, SyntaxView>(StringComparer.Ordinal);
+        var bindingTexts = new Dictionary<string, string>(StringComparer.Ordinal);
+        IfStatementSyntax? guard = null;
+        foreach (var statement in statements)
+        {
+            switch (SyntaxView.Of(statement))
+            {
+                case LetStatementSyntax { Name: { } name, Value: { } value }:
+                    bindingViews[name] = value;
+                    bindingTexts[name] = RawText(value.Node);
+                    break;
+                case IfStatementSyntax ifs:
+                    guard = ifs;
+                    break;
+            }
+        }
+        if (guard?.Condition is not { } rawCondition
+            || guard.ThenBlock?.WrittenStatements is not [RejectStatementSyntax { Error: { } errorView }])
+            return null;
 
-    private sealed record FunctionGroup(FunctionDecl Function, List<PreconditionRewrite> Rewrites);
+        var condition = UnwrapParens(rawCondition);
+        var condBindings = bindingTexts;
+        if (condition is NameExpressionSyntax { Name: { } condName }
+            && bindingViews.TryGetValue(condName, out var boundCondition))
+        {
+            condition = UnwrapParens(boundCondition);
+            condBindings = EmptyBindings;
+        }
+
+        string conditionText;
+        if (condition is BinaryExpressionSyntax { Left: { } left, Right: { } right, Operator: { } op }
+            && Flip(op) is { } flipped)
+        {
+            conditionText = $"({SubstituteText(left, condBindings)}) {flipped} ({SubstituteText(right, condBindings)})";
+        }
+        else if (condition is UnaryExpressionSyntax { Operator: "!", Operand: { } operand })
+        {
+            conditionText = SubstituteText(operand, condBindings);
+        }
+        else
+        {
+            conditionText = $"!({SubstituteText(condition, condBindings)})";
+        }
+
+        var errorText = SubstituteText(errorView, bindingTexts);
+        return $"check {Formatter.FormatExpression(conditionText, options)} rejects {Formatter.FormatExpression(errorText, options)}";
+    }
+
+    private static SyntaxView UnwrapParens(SyntaxView view)
+    {
+        while (view is ParenthesizedExpressionSyntax { Expression: { } inner })
+            view = inner;
+        return view;
+    }
+
+    private static string RawText(SyntaxNode node) =>
+        node.Tree.Text.Substring(node.Span.Start, node.Span.Length);
+
+    private static string SubstituteText(SyntaxView expr, Dictionary<string, string> bindings)
+    {
+        var baseSpan = expr.Node.Span;
+        var text = expr.Node.Tree.Text.Substring(baseSpan.Start, baseSpan.Length);
+        if (bindings.Count == 0)
+            return text;
+        var changes = new List<TextChange>();
+        CollectSubstitutions(expr, baseSpan.Start, bindings, changes);
+        return changes.Count == 0 ? text : TextChange.Apply(text, changes);
+    }
+
+    private static void CollectSubstitutions(
+        SyntaxView view, int baseOffset, Dictionary<string, string> bindings, List<TextChange> changes)
+    {
+        if (view is NameExpressionSyntax { Name: { } name } && bindings.TryGetValue(name, out var replacement))
+        {
+            var span = view.Node.Span;
+            changes.Add(new TextChange(new SourceSpan(span.Start - baseOffset, span.Length), "(" + replacement + ")"));
+            return;
+        }
+        foreach (var child in SyntaxWalk.Children(view))
+            CollectSubstitutions(child, baseOffset, bindings, changes);
+    }
+
+    private static string? Flip(string op) => op switch
+    {
+        ">=" => "<",
+        ">" => "<=",
+        "<" => ">=",
+        "<=" => ">",
+        "==" => "!=",
+        "!=" => "==",
+        _ => null,
+    };
+
+    private sealed record FunctionGroup(SourceLocation FunctionLocation, List<PreconditionRewrite> Rewrites);
 
     private static List<FunctionGroup> GroupByFunction(IReadOnlyList<PreconditionRewrite> rewrites)
     {
         var groups = new List<FunctionGroup>();
         foreach (var rw in rewrites)
         {
-            var idx = groups.FindIndex(g => ReferenceEquals(g.Function, rw.Function));
+            var loc = rw.Function.Location;
+            var idx = groups.FindIndex(g => g.FunctionLocation == loc);
             if (idx < 0)
             {
-                groups.Add(new FunctionGroup(rw.Function, new List<PreconditionRewrite> { rw }));
+                groups.Add(new FunctionGroup(loc, new List<PreconditionRewrite> { rw }));
             }
             else
             {

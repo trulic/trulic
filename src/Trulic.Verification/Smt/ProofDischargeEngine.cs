@@ -44,10 +44,6 @@ public static class ProofDischargeEngine
     internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false, VerificationFailureReason? Reason = null);
 
     internal static DomainInput FindDomainInput(
-        ForallBlock proof, FunctionDecl enclosingFunction, BoundModule hir) =>
-        FindDomainInput(hir.BindForall(proof), hir.BindFunction(enclosingFunction), hir);
-
-    internal static DomainInput FindDomainInput(
         BoundForall proof, BoundFunctionDecl enclosingFunction, BoundModule hir)
     {
         // The input is run, so a record input is read field by field.
@@ -96,15 +92,19 @@ public static class ProofDischargeEngine
         bool collectProofEvidence = false,
         Action<string>? captureVerifiedQuery = null,
         bool resolveRecordWitnesses = false,
-        bool compareCalleeRejections = false)
+        bool compareCalleeRejections = false,
+        IReadOnlyList<BoundFunctionDecl>? extraFunctions = null)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(hir);
         var analysis = hir.Analysis;
 
+        var checkedRows = extraFunctions is { Count: > 0 }
+            ? StripExtraCallRows(proof.Rows, extraFunctions)
+            : proof.Rows;
         var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Rows, enclosingFunction, hir, externTaint);
+            proof.Where, checkedRows, enclosingFunction, hir, externTaint);
         if (refusal is not null)
         {
             var outcome = VerificationDischargePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
@@ -114,14 +114,14 @@ public static class ProofDischargeEngine
                 Reason: refusal.RefusalKind.ReasonFor());
         }
 
-        var returnType = enclosingFunction.ReturnType.Synthesized && enclosingFunction.ReturnType.Type is { } boundReturn
+        var returnType = enclosingFunction.ReturnType.Type is { } boundReturn
             ? ScopeType.Of(boundReturn)
             : ScopeType.Of(enclosingFunction.ReturnType.Written);
         var fractional = ConjectureSampler.UsesFractional(returnType, analysis)
             || proof.Bindings.Any(binding => hir.RangeOf(binding) is { } type
                 && ConjectureSampler.UsesFractional(type, analysis));
 
-        using var encoder = new SmtEncoder(enclosingFunction, hir)
+        using var encoder = new SmtEncoder(enclosingFunction, hir, extraFunctions)
         {
             ResolveRecordWitnesses = resolveRecordWitnesses || fractional,
             CompareCalleeRejections = compareCalleeRejections,
@@ -165,4 +165,19 @@ public static class ProofDischargeEngine
     private static bool MeetsDefect(CrossCheck check, DefectKind kind) =>
         check.Kind == CrossCheckKind.Confirmed
         && check.Detail.StartsWith($"Z3's counterexample fails when run: defect ({kind.Label()}):", StringComparison.Ordinal);
+
+    private static System.Collections.Immutable.ImmutableArray<BoundVerifyRow> StripExtraCallRows(
+        System.Collections.Immutable.ImmutableArray<BoundVerifyRow> rows,
+        IReadOnlyList<BoundFunctionDecl> extraFunctions)
+    {
+        var extraNames = new HashSet<string>(extraFunctions.Select(fn => fn.Name), StringComparer.Ordinal);
+        return
+        [
+            .. rows.Select(row => row.Expectation.Equality is BoundCall call
+                && HirBinder.Unwrap(call.Callee).WrittenName is { } name
+                && extraNames.Contains(name)
+                    ? row with { Expectation = row.Expectation with { Equality = null } }
+                    : row),
+        ];
+    }
 }

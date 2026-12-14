@@ -147,7 +147,7 @@ public static class GenericCheckVisibilityAnalyzer
     private static void Report(
         string kind, string declName, BoundNode at, string operation, string typeParam, List<Diagnostic> diagnostics)
     {
-        var rendered = Formatter.FormatExpression(AstFragmentText.Expression(at.Syntax));
+        var rendered = Formatter.FormatExpression(Mutation.AstShape.Format(at));
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TypeParamCheckOperation,
             $"{kind} '{declName}' applies {operation} to a value of type parameter "

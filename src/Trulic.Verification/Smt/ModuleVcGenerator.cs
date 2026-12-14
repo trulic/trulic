@@ -67,23 +67,22 @@ public static class ModuleVcGenerator
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
             var hir = EngineModules.Bind(modules[i], modules);
-            var module = hir.Syntax;
             var sourceFile = modulePaths[i];
 
             if (Wants(ModuleVcClaim.CheckSatisfiability))
                 subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(sourceFile, hir));
             if (Wants(ModuleVcClaim.RejectionCompleteness))
-                subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, hir));
+                subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(sourceFile, hir));
             if (Wants(ModuleVcClaim.MatchExhaustivenessUnderGuards))
                 subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(sourceFile, hir));
             if (Wants(ModuleVcClaim.InvariantPreservation))
-                subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, hir, proveOnly, rootFilter));
+                subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(sourceFile, hir, proveOnly, rootFilter));
             if (Wants(ModuleVcClaim.DecisionTableCoverage) || Wants(ModuleVcClaim.DecisionTableReachability))
-                subjects.AddRange(DecisionTableGenerator.CollectSubjects(module, sourceFile, hir));
+                subjects.AddRange(DecisionTableGenerator.CollectSubjects(sourceFile, hir));
             if (Wants(ModuleVcClaim.TransitionArrowReachability) || Wants(ModuleVcClaim.TransitionFallthrough))
-                subjects.AddRange(TransitionChainGenerator.CollectSubjects(module, sourceFile, hir));
+                subjects.AddRange(TransitionChainGenerator.CollectSubjects(sourceFile, hir));
             if (Wants(ModuleVcClaim.AliasLanding))
-                subjects.AddRange(LandingProofGenerator.CollectSubjects(module, sourceFile, hir, landingCache, proveOnly, rootFilter, unstrippedModule: modules[i]));
+                subjects.AddRange(LandingProofGenerator.CollectSubjects(sourceFile, hir, landingCache, proveOnly, rootFilter, unstrippedModule: modules[i]));
         }
         return subjects;
     }

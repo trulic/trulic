@@ -1,7 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -11,43 +12,33 @@ namespace Trulic.Verification.Smt;
 internal static class InvariantPreservationGenerator
 {
     public static void Run(
-        ModuleDecl module, string sourceFile, BoundModule hir,
+        string sourceFile, BoundModule hir,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
         List<VerificationResult> results, List<Diagnostic> diagnostics) =>
-        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, hir), verifiedProofs, results, diagnostics);
+        ModuleVcSubject.RunAll(CollectSubjects(sourceFile, hir), verifiedProofs, results, diagnostics);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        ModuleDecl module,
         string sourceFile,
         BoundModule hir,
         bool proveOnly = false,
         Func<string, bool>? rootFilter = null)
     {
-        var recursiveEnvelopes = RecursiveEnvelopeDetector.Collect(module);
+        var recursiveEnvelopes = RecursiveEnvelopeDetector.Collect(hir);
 
         var subjects = new List<ModuleVcSubject>();
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
-            switch (decl)
-            {
-                case ShapeDecl shape when shape.Checks.Count > 0 && shape.Transitions is not null:
-                    if (rootFilter is not null && !rootFilter($"{module.Name}.{shape.Name}"))
-                        break;
-                    CollectShape(module, sourceFile, hir, shape, shape.Name, shape.Checks, shape.Transitions,
-                        recursiveEnvelopes.Contains(shape.Name), subjects, proveOnly);
-                    break;
-                case EntityDecl entity when entity.Checks.Count > 0 && entity.Transitions is not null:
-                    if (rootFilter is not null && !rootFilter($"{module.Name}.{entity.Name}"))
-                        break;
-                    CollectShape(module, sourceFile, hir, entity, entity.Name, entity.Checks, entity.Transitions,
-                        recursiveEnvelopes.Contains(entity.Name), subjects, proveOnly);
-                    break;
-            }
+            if (decl is not BoundRecordDecl { Checks.Length: > 0, Transitions: { } transitions } record)
+                continue;
+            if (rootFilter is not null && !rootFilter($"{hir.Name}.{record.Name}"))
+                continue;
+            CollectShape(sourceFile, hir, record, transitions,
+                recursiveEnvelopes.Contains(record.Name), subjects, proveOnly);
         }
         return subjects;
     }
 
-    private static ArrowError Named(VariantDomain error, BoundModule hir, TransitionsBlock? block = null)
+    private static ArrowError Named(VariantDomain error, BoundModule hir, BoundTransitions? block = null)
     {
         if (TransitionRejections.HiddenOf(error, hir.Analysis) is not { } hidden)
             return new(TransitionRejections.Spelling(error, hir.Analysis), null, null, null);
@@ -57,83 +48,95 @@ internal static class InvariantPreservationGenerator
             ? $"renames the '{error.Name}' it declares"
             : $"imports only the names it uses from '{holder}', leaving out '{error.Name}',";
         return new(error.Name, hidden.Import, free,
-            block is null ? null : TransitionRejections.FieldValueOf(block, error, hir.Analysis));
+            block is null ? null : TransitionRejections.FieldValueOf(block.Folded, error, hir.Analysis));
+    }
+
+    private static string? FactChannelWrittenUnion(BoundHandlesGroup group, BoundModule hir)
+    {
+        foreach (var fact in group.Facts)
+            foreach (var arrow in fact.Arrows)
+                foreach (var check in arrow.Checks)
+                {
+                    if (TransitionRejections.ReadsAValue(check.Rejects.Syntax, hir.Facts))
+                        return null;
+                    if (check.RejectionForm is { Owner: not null })
+                        return check.WrittenErrorOwner;
+                }
+        return null;
     }
 
     private sealed record ArrowError(string Name, string? Import, string? FreeName, string? Value);
 
     private static void CollectShape(
-        ModuleDecl module,
         string sourceFile,
         BoundModule hir,
-        AstNode host,
-        string shapeName,
-        IReadOnlyList<CheckClause> checks,
-        TransitionsBlock transitions,
+        BoundRecordDecl record,
+        BoundTransitions transitions,
         bool isRecursiveEnvelope,
         List<ModuleVcSubject> subjects,
         bool proveOnly)
     {
+        var shapeName = record.Name;
+        var checks = record.Checks;
         var targetField = transitions.TargetField;
-        var record = CheckedType.OfRecord(host)!;
-        var blockError = TransitionRejections.BlockError(transitions, hir.Analysis) is { } error
+        var blockError = transitions.ErrorIn(hir.Analysis) is { } error
             ? Named(error, hir, transitions)
             : null;
 
-        var arrowsBefore = new Dictionary<string, int>(System.StringComparer.Ordinal);
+        var arrowsBefore = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)
         {
             var firstIndex = arrowsBefore.GetValueOrDefault(entry.Name);
-            arrowsBefore[entry.Name] = firstIndex + entry.Arrows.Count;
-            for (int at = 0; at < entry.Arrows.Count; at++)
+            arrowsBefore[entry.Name] = firstIndex + entry.Arrows.Length;
+            for (int at = 0; at < entry.Arrows.Length; at++)
             {
                 var arrow = entry.Arrows[at];
-                Add(entry.Name, entry.Name, firstIndex + at, arrow, TransitionDecoration.SiteOf(transitions, entry, arrow),
+                Add(entry.Name, entry.Name, firstIndex + at, arrow, transitions.SiteOf(entry, arrow),
                     isFact: false, blockError);
             }
         }
 
         foreach (var group in transitions.Handles)
         {
-            var factArrowsBefore = new Dictionary<string, int>(System.StringComparer.Ordinal);
-            var groupError = TransitionRejections.FactError(group, hir.Analysis) is { } factError
+            var factArrowsBefore = new Dictionary<string, int>(StringComparer.Ordinal);
+            var groupError = group.ErrorIn(hir.Analysis) is { } factError
                 ? Named(factError, hir)
-                : TransitionRejections.FactChannelWrittenUnion(group, hir.Analysis) is { } written
+                : FactChannelWrittenUnion(group, hir) is { } written
                     ? new ArrowError(written, null, null, null)
                     : null;
             foreach (var fact in group.Facts)
             {
                 var firstIndex = factArrowsBefore.GetValueOrDefault(fact.Name);
-                factArrowsBefore[fact.Name] = firstIndex + fact.Arrows.Count;
-                for (int at = 0; at < fact.Arrows.Count; at++)
-                    Add($"{group.Union.Name}.{fact.Name}", fact.Name, firstIndex + at, fact.Arrows[at], fact.Arrows[at].Location,
+                factArrowsBefore[fact.Name] = firstIndex + fact.Arrows.Length;
+                for (int at = 0; at < fact.Arrows.Length; at++)
+                    Add($"{group.Union.Head}.{fact.Name}", fact.Name, firstIndex + at, fact.Arrows[at], fact.Arrows[at].Location,
                         isFact: true, groupError);
             }
         }
 
-        void Add(string transformer, string shownName, int arrowIndex, TransitionArrow arrow, SourceLocation site,
+        void Add(string transformer, string shownName, int arrowIndex, BoundTransitionArrow arrow, SourceLocation site,
             bool isFact, ArrowError? errorUnion)
         {
             var assigned = CollectAssignedFields(
-                arrow.IsUnchanged ? null : targetField, arrow.WithUpdates);
+                arrow.IsUnchanged ? null : targetField, arrow.Updates);
 
-            var disjointAt = new bool[checks.Count];
-            for (int i = 0; i < checks.Count; i++)
+            var disjointAt = new bool[checks.Length];
+            for (int i = 0; i < checks.Length; i++)
             {
                 var (referenced, hasCall) = CollectReferencedFields(checks[i].Condition);
                 disjointAt[i] = !hasCall && !assigned.Overlaps(referenced);
             }
 
-            var owed = Enumerable.Range(0, checks.Count).Where(i => !disjointAt[i]).ToList();
-            var proved = new System.Lazy<LandingProofGenerator.ArrowAnswer>(
+            var owed = Enumerable.Range(0, checks.Length).Where(i => !disjointAt[i]).ToList();
+            var proved = new Lazy<LandingProofGenerator.ArrowAnswer>(
                 () => LandingProofGenerator.ProveArrow(
                     new LandingProofGenerator.ArrowObligation(
-                        module, record, arrow, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
+                        record, arrow, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
                         errorUnion?.FreeName, errorUnion?.Value),
                     owed, hir, proveOnly),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
 
-            for (int i = 0; i < checks.Count; i++)
+            for (int i = 0; i < checks.Length; i++)
             {
                 var checkIndex = i;
                 var disjoint = disjointAt[i];
@@ -143,7 +146,7 @@ internal static class InvariantPreservationGenerator
                     SourceFile: sourceFile,
                     Line: site.Line,
                     Column: site.Column,
-                    TargetFunction: $"{module.Name}.{shapeName}.{transformer}",
+                    TargetFunction: $"{hir.Name}.{shapeName}.{transformer}",
                     Claim: ModuleVcClaim.InvariantPreservation,
                     Tier: isRecursiveEnvelope || disjoint ? VcTier.Instant : VcTier.Background,
                     Discharge: (s, ctx) => BuildResult(s, shapeName, checkIndex, disjoint, isRecursiveEnvelope, proved, ctx)));
@@ -157,7 +160,7 @@ internal static class InvariantPreservationGenerator
         int checkIndex,
         bool disjoint,
         bool isRecursiveEnvelope,
-        System.Lazy<LandingProofGenerator.ArrowAnswer> proved,
+        Lazy<LandingProofGenerator.ArrowAnswer> proved,
         ModuleVcDischargeContext ctx)
     {
         if (isRecursiveEnvelope)
@@ -213,39 +216,53 @@ internal static class InvariantPreservationGenerator
     }
 
     private static HashSet<string> CollectAssignedFields(
-        string? targetField, IReadOnlyList<FieldAssignment> withUpdates)
+        string? targetField, ImmutableArray<BoundFieldInit> withUpdates)
     {
-        var set = new HashSet<string>(System.StringComparer.Ordinal);
+        var set = new HashSet<string>(StringComparer.Ordinal);
         if (targetField is not null)
             set.Add(targetField);
         foreach (var assign in withUpdates)
         {
-            if (assign.Path.Count > 0)
-            {
+            if (assign.Path.Length > 0)
                 set.Add(assign.Path[0]);
-            }
         }
         return set;
     }
 
-    private static (HashSet<string> Fields, bool HasCall) CollectReferencedFields(AstNode condition)
+    private static (HashSet<string> Fields, bool HasCall) CollectReferencedFields(BoundExpr condition)
     {
-        var set = new HashSet<string>(System.StringComparer.Ordinal);
+        var set = new HashSet<string>(StringComparer.Ordinal);
         var hasCall = false;
-        Walk(condition, set, ref hasCall);
-        return (set, hasCall);
-
-        static void Walk(AstNode? node, HashSet<string> sink, ref bool hasCall)
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(condition);
+        while (pending.Count > 0)
         {
-            if (node is null) return;
-            switch (node)
+            var current = pending.Pop();
+            if (current is BoundExpr expr)
+                current = HirBinder.Unwrap(expr);
+            switch (current)
             {
-                case IdentifierExpr id: sink.Add(id.Name); break;
-                case QualifiedIdentifierExpr { Parts.Count: > 0 } q: sink.Add(q.Parts[0]); break;
-                case CallExpr: hasCall = true; break;
+                case BoundFieldReference field:
+                    set.Add(field.Name);
+                    break;
+                case BoundReference reference:
+                    set.Add(reference.Name);
+                    break;
+                case BoundPath { Parts.Length: > 0 } path:
+                    set.Add(path.Parts[0]);
+                    if (path.Parts.Length >= 2 && path.Parts[0] == "self")
+                        set.Add(path.Parts[1]);
+                    break;
+                case BoundCall:
+                    hasCall = true;
+                    break;
             }
-            foreach (var child in AstWalk.Children(node))
-                Walk(child, sink, ref hasCall);
+            scratch.Clear();
+            HirWalk.AppendChildren(current, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
         }
+        return (set, hasCall);
     }
 }

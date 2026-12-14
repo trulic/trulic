@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Verification.Smt.Ir;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
@@ -261,13 +261,10 @@ internal sealed partial class SmtEncoder
         if (type is null || _analysis.ResolveBaseType(type) is not { Base: var record })
             throw new EncoderUnknownException("a record input's type does not bind");
         if (_analysis.DeclarationOf(record) is not { } declared) return;
-        var (name, fields, checks) = declared.Declaration switch
-        {
-            ShapeDecl shape => (shape.Name, shape.Fields, shape.Checks),
-            EntityDecl entity => (entity.Name, entity.Fields, entity.Checks),
-            _ => (null, null, null),
-        };
-        if (name is null || fields is null || checks is null) return;
+        if (_hir.Declaring(declared.Module).Declaration<BoundRecordDecl>(declared.Name) is not { } recordDecl) return;
+        var name = recordDecl.Name;
+        var fields = recordDecl.Fields;
+        var checks = recordDecl.Checks;
         if (depth > 2)
             throw new EncoderUnknownException($"`{name}` is nested deeper than this domain reads");
         if (!ReferenceEquals(declared.Module, _analysis.Module)
@@ -284,7 +281,7 @@ internal sealed partial class SmtEncoder
                     env, aliases, depth + 1, includeNested: true,
                     tolerateUnknownChecks: tolerateUnknownChecks,
                     preserveCheckObligations: preserveCheckObligations);
-            if (checks.Count == 0) continue;
+            if (checks.Length == 0) continue;
             var fieldMark = _exprEncoder.OverflowObligations.Count;
             try
             {
@@ -298,8 +295,8 @@ internal sealed partial class SmtEncoder
                 _exprEncoder.DropObligationsSince(fieldMark);
             }
         }
-        if (checks.Count == 0) return;
-        foreach (var check in _hir.Checks(checks))
+        if (checks.Length == 0) return;
+        foreach (var check in checks)
         {
             var mark = _exprEncoder.OverflowObligations.Count;
             try
@@ -342,8 +339,33 @@ internal sealed partial class SmtEncoder
         }
     }
 
-    private static bool ReadsBeyond(AstNode condition, IReadOnlyList<FieldDecl> fields) =>
-        ModuleAnalysis.ReadsBeyond(condition, [.. fields.Select(f => f.Name)]);
+    private static bool ReadsBeyond(BoundExpr condition, ImmutableArray<BoundField> fields)
+    {
+        var names = new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal);
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(condition);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
+            switch (node)
+            {
+                case BoundCall:
+                case BoundPath:
+                case BoundFieldReference { WrittenWithSelf: true }:
+                    return true;
+                case BoundReference reference when !names.Contains(reference.Name):
+                    return true;
+            }
+            scratch.Clear();
+            HirWalk.AppendChildren(node, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
+        }
+        return false;
+    }
 
     internal BoolExpr Recognises(Expr subject, string union, string variant) =>
         (BoolExpr)_ctx.MkApp(_exprEncoder.RecogniserFor(subject, union, variant), subject);

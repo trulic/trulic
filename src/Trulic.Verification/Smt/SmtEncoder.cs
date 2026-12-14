@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using Trulic.Verification.Smt.Ir;
@@ -25,7 +26,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private readonly HashSet<string> _inlining = new(StringComparer.Ordinal);
 
-    private readonly Dictionary<string, FunctionDecl> _functionsByName;
+    private readonly Dictionary<string, BoundFunctionDecl> _functionsByName;
     private readonly Dictionary<string, BoundFunctionDecl> _extraFunctions = new(StringComparer.Ordinal);
     private readonly ModuleAnalysis _analysis;
     private readonly BoundModule _hir;
@@ -41,7 +42,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private readonly List<(ChannelSet Channels, RejectionScope Scope)> _channelFrames = new();
 
     // The rejection scope of each function's declaring module.
-    private readonly Dictionary<FunctionDecl, RejectionScope> _scopes = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BoundFunctionDecl, RejectionScope> _scopes = new(SameSyntax.Instance);
 
     private readonly HashSet<object> _modelledLandings = new(ReferenceEqualityComparer.Instance);
     private readonly SmtExprEncoder _exprEncoder;
@@ -85,7 +86,7 @@ internal sealed partial class SmtEncoder : IDisposable
         _ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         _ownsContext = true;
         var analysis = hir.Analysis;
-        _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
+        _functionsByName = FunctionsByName(hir);
         if (extraFunctions is not null)
             foreach (var extra in extraFunctions)
                 _extraFunctions[extra.Name] = extra;
@@ -94,13 +95,21 @@ internal sealed partial class SmtEncoder : IDisposable
 
         _exprEncoder = new SmtExprEncoder(
             _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis))
+            (owner, member) => hir.Checks(analysis.MemberAliasChecks(owner, member)), new MatchVariantModel(hir))
         {
             MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
             Hir = hir,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
+    }
+
+    private static Dictionary<string, BoundFunctionDecl> FunctionsByName(BoundModule hir)
+    {
+        var byName = new Dictionary<string, BoundFunctionDecl>(StringComparer.Ordinal);
+        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
+            byName.TryAdd(fn.Name, fn);
+        return byName;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
@@ -112,9 +121,8 @@ internal sealed partial class SmtEncoder : IDisposable
         Context ctx,
         BoundModule hir,
         Func<string, string, string?>? memberType = null,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks = null,
-        bool withMemberChecks = true,
-        ModuleDecl? roundingIn = null)
+        Func<string, string, IReadOnlyList<BoundCheck>>? memberChecks = null,
+        bool withMemberChecks = true)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(hir);
@@ -122,27 +130,27 @@ internal sealed partial class SmtEncoder : IDisposable
             ctx,
             hir,
             memberType ?? hir.Analysis.MemberBaseTypeName,
-            withMemberChecks ? memberChecks ?? hir.Analysis.MemberAliasChecks : null,
-            roundingIn)._exprEncoder;
+            withMemberChecks
+                ? memberChecks ?? ((owner, member) => hir.Checks(hir.Analysis.MemberAliasChecks(owner, member)))
+                : null)._exprEncoder;
     }
 
     private SmtEncoder(
         Context ctx,
         BoundModule hir,
         Func<string, string, string?> memberType,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
-        ModuleDecl? roundingIn)
+        Func<string, string, IReadOnlyList<BoundCheck>>? memberChecks)
     {
         _function = null;
         _ctx = ctx;
         _ownsContext = false;
         var analysis = hir.Analysis;
-        _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
+        _functionsByName = FunctionsByName(hir);
         _analysis = analysis;
         _hir = hir;
         _exprEncoder = new SmtExprEncoder(
             _ctx, EncodeProofOnlyNode, memberType, new DeclaredEqualityModel(analysis),
-            memberChecks, new MatchVariantModel(analysis))
+            memberChecks, new MatchVariantModel(hir))
         {
             MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
@@ -938,7 +946,7 @@ internal sealed partial class SmtEncoder : IDisposable
         aliasEnv.Bind("value", input);
         var aliasChecks = _analysis.AliasDeclarationsOf(bound)
             .Reverse()
-            .SelectMany(declaration => _hir.Checks(((TypeAliasDecl)declaration.Declaration).Checks));
+            .SelectMany(declaration => _hir.Declaring(declaration.Module).Declaration<BoundTypeAliasDecl>(declaration.Name)?.Checks ?? ImmutableArray<BoundCheck>.Empty);
         foreach (var check in aliasChecks)
         {
             var mark = _exprEncoder.OverflowObligations.Count;
@@ -1435,7 +1443,7 @@ internal sealed partial class SmtEncoder : IDisposable
         return Disjoin(faults);
     }
 
-    private (string Key, RejectionKind? Kind, IReadOnlyList<AstNode> Payload) CalleeRejection(
+    private (string Key, RejectionKind? Kind, IReadOnlyList<BoundExpr> Payload) CalleeRejection(
         BoundCheck check, string owner, int position)
     {
         if (check.RejectionForm is not { } form)
@@ -1444,15 +1452,19 @@ internal sealed partial class SmtEncoder : IDisposable
             ? KindIn(ChannelsOf(callee), form, ScopeOf(callee))
             : null;
         if (kind is null)
-            return ($"#{position}", null, form.PositionalPayload ?? form.NamedPayload?.Select(a => a.Value).ToList() ?? []);
-        return (kind.Identity, kind, RejectionForms.PayloadOf(form, kind)
-            ?? throw new EncoderUnknownException("a callee's rejection does not write one payload value per field"));
+        {
+            var rawPayload = form.PositionalPayload ?? form.NamedPayload?.Select(a => a.Value).ToList() ?? [];
+            return ($"#{position}", null, [.. rawPayload.Select(p => _hir.Owning(p).Bind(p))]);
+        }
+        var payload = RejectionForms.PayloadOf(form, kind)
+            ?? throw new EncoderUnknownException("a callee's rejection does not write one payload value per field");
+        return (kind.Identity, kind, [.. payload.Select(p => _hir.Owning(p).Bind(p))]);
     }
 
     private BoolExpr? SamePayload(
         RejectionKind? kind,
-        IReadOnlyList<(BoolExpr First, IReadOnlyList<AstNode> Payload, Environment Frame)> left,
-        IReadOnlyList<(BoolExpr First, IReadOnlyList<AstNode> Payload, Environment Frame)> right)
+        IReadOnlyList<(BoolExpr First, IReadOnlyList<BoundExpr> Payload, Environment Frame)> left,
+        IReadOnlyList<(BoolExpr First, IReadOnlyList<BoundExpr> Payload, Environment Frame)> right)
     {
         var fieldCount = left[0].Payload.Count;
         if (fieldCount == 0) return null;
@@ -1481,7 +1493,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private Expr FirstFailurePayload(
-        IReadOnlyList<(BoolExpr First, IReadOnlyList<AstNode> Payload, Environment Frame)> failures,
+        IReadOnlyList<(BoolExpr First, IReadOnlyList<BoundExpr> Payload, Environment Frame)> failures,
         List<List<Expr>> values, int field, Func<Expr, Expr> widened)
     {
         var selected = widened(values[^1][field]);
@@ -1601,11 +1613,9 @@ internal sealed partial class SmtEncoder : IDisposable
         return EncodeBlock(block, env.Fork(), resultBaseType, startIndex: 0);
     }
 
-    private string? KindIdentity(BoundExpr written) => written.Synthesized ? null : KindIdentity(written.Syntax);
-
-    private string? KindIdentity(AstNode written)
+    private string? KindIdentity(BoundExpr written)
     {
-        if (_channelFrames.Count == 0 || RejectionForms.Resolve(written) is not { } form)
+        if (written.Synthesized || _channelFrames.Count == 0 || RejectionForms.Resolve(written.Syntax) is not { } form)
             return null;
         var (channels, scope) = _channelFrames[^1];
         return KindIn(channels, form, scope)?.Identity;
@@ -1620,15 +1630,14 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         if (bound.Synthesized)
             return _analysis.RejectionScope;
-        var function = bound.Written;
-        if (_scopes.TryGetValue(function, out var cached))
+        if (_scopes.TryGetValue(bound, out var cached))
             return cached;
         var declaring = _analysis.VisibleModules.FirstOrDefault(module =>
-            module.Declarations.Any(declaration => ReferenceEquals(declaration, function))) ?? _analysis.Module;
+            module.Declarations.Any(declaration => ReferenceEquals(declaration, bound.Syntax))) ?? _analysis.Module;
         var scope = ReferenceEquals(declaring, _analysis.Module)
             ? _analysis.RejectionScope
             : RejectionScope.For(declaring, _analysis.VisibleModules.ToList());
-        _scopes[function] = scope;
+        _scopes[bound] = scope;
         return scope;
     }
 
@@ -1661,11 +1670,15 @@ internal sealed partial class SmtEncoder : IDisposable
                 checkEnv.Bind("value", encoded);
             BoolExpr passed = _ctx.MkTrue();
             var scope = RejectionScope.For(declaring, _analysis.VisibleModules.ToList());
-            foreach (var check in type.Checks)
+            var declaringHir = _hir.Declaring(declaring);
+            ImmutableArray<BoundCheck> boundChecks = type.IsRecord
+                ? declaringHir.Declaration<BoundRecordDecl>(type.Name)?.Checks ?? []
+                : declaringHir.Declaration<BoundTypeAliasDecl>(type.Name)?.Checks ?? [];
+            foreach (var check in boundChecks)
             {
                 if (Encode(check.Condition, checkEnv) is not BoolExpr holds)
                     throw new EncoderUnknownException("a check at a landing did not encode as Boolean");
-                var kind = AliasRejectionKinds.KindOf(check, declaring.Name, type, scope);
+                var kind = AliasRejectionKinds.KindOf(check.Written, declaring.Name, type, scope);
                 var carried = kind is null ? null : accepted.FirstOrDefault(k => k.SameAs(kind));
                 if (carried is not null)
                 {
@@ -1749,11 +1762,6 @@ internal sealed partial class SmtEncoder : IDisposable
             throw new EncoderUnknownException("block has no trailing expression and no return");
         }
         return Encode(block.Result, localEnv, resultBaseType);
-    }
-
-    private Expr Encode(AstNode node, Environment env, string? expectedBaseType = null)
-    {
-        return _exprEncoder.Encode(node, env.Table, expectedBaseType);
     }
 
     private Expr Encode(BoundExpr node, Environment env, string? expectedBaseType = null)
@@ -1935,22 +1943,19 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         if (_extraFunctions.TryGetValue(name, out callee!))
             return true;
-        if (_functionsByName.TryGetValue(name, out var decl))
-        {
-            callee = _hir.BindFunction(decl);
+        if (_functionsByName.TryGetValue(name, out callee!))
             return true;
-        }
         callee = null!;
         return false;
     }
 
     /// <summary>The rejection channels <paramref name="function"/> declares.</summary>
     private ChannelSet ChannelsOf(BoundFunctionDecl function) =>
-        function.Synthesized ? ChannelSet.Empty : RejectionChannels.Of(function.Written, _analysis.RejectionDomains);
+        function.Synthesized ? ChannelSet.Empty : function.ChannelsIn(_analysis.RejectionDomains);
 
     /// <summary>Whether <paramref name="function"/> rejects, through a clause of its own or an extern's host.</summary>
     private static bool Rejecting(BoundFunctionDecl function) =>
-        function.Synthesized ? function.Rejects.Length > 0 : ExternContracts.GetEffectiveRejects(function.Written) is not null;
+        function.Synthesized ? function.Rejects.Length > 0 : function.EffectiveRejects is not null;
 
     private string BaseTypeNameOf(BoundTypeRef type) =>
         type.Synthesized
@@ -1969,7 +1974,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     /// <summary>The value a row input holds, without the label of a named input.</summary>
     private static BoundExpr WrittenValue(BoundRowInput input) =>
-        input.Syntax is FieldAssignment && HirBinder.Unwrap(input.Value) is BoundFieldInit named ? named.Value : input.Value;
+        HirBinder.Unwrap(input.Value) is BoundFieldInit { IsMapEntry: false } named ? named.Value : input.Value;
 
     /// <summary>A read of the input <paramref name="name"/> the engine makes itself, standing at <paramref name="at"/>.</summary>
     private static BoundUnresolvedReference SynthesizedName(string name, SourceLocation at) =>

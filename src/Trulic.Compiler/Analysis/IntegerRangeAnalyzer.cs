@@ -14,46 +14,28 @@ namespace Trulic.Compiler.Analysis;
 
 public static class IntegerRangeAnalyzer
 {
-    internal static IReadOnlyList<Diagnostic> CheckSlotLiterals(
-        AstNode value,
-        TypeRef requiredType,
-        ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, string> scope)
-    {
-        if (analysis.BindType(requiredType) is not { } target)
-            return [];
-        var diagnostics = new List<Diagnostic>();
-        CheckSlotLiterals(value, target, analysis, scope, diagnostics);
-        return diagnostics;
-    }
-
     internal static void CheckSlotLiterals(
-        AstNode value,
+        BoundExpr value,
         BoundType target,
         ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, string> scope,
         List<Diagnostic> diagnostics)
     {
-        if (value is ExprStatement statement)
+        var unwrapped = HirBinder.Unwrap(value);
+        if (unwrapped is BoundBlock { Result: { } trailing })
         {
-            CheckSlotLiterals(statement.Expression, target, analysis, scope, diagnostics);
-            return;
-        }
-        if (value is Block block && block.TrailingExpr is { } trailing)
-        {
-            CheckSlotLiterals(trailing, target, analysis, scope, diagnostics);
+            CheckSlotLiterals(trailing, target, analysis, diagnostics);
             return;
         }
         if (analysis.ResolveBaseType(target)?.Base is not { } slot)
             return;
-        if (value is SomeExpr some
+        if (unwrapped is BoundSome some
             && slot is
             {
                 Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                 TypeArguments: [var payload],
             })
         {
-            CheckSlotLiterals(some.Value, payload, analysis, scope, diagnostics);
+            CheckSlotLiterals(some.Value, payload, analysis, diagnostics);
             return;
         }
         if (slot is
@@ -62,51 +44,50 @@ public static class IntegerRangeAnalyzer
                 TypeArguments: [var element],
             })
         {
-            if (value is ListExpr list)
+            if (unwrapped is BoundList list)
             {
                 foreach (var item in list.Elements)
-                    CheckSlotLiterals(item, element, analysis, scope, diagnostics);
+                    CheckSlotLiterals(item, element, analysis, diagnostics);
                 return;
             }
-            if (value is CallExpr
+            if (unwrapped is BoundCall
                 {
-                    Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] },
+                    WrittenCallPath: ["List", "Repeat"],
                     Arguments: [var repeated, _],
                 })
             {
-                CheckSlotLiterals(repeated, element, analysis, scope, diagnostics);
+                CheckSlotLiterals(repeated, element, analysis, diagnostics);
                 return;
             }
-            if (value is CallExpr { Arguments: [var added] } addCall
-                && BytesMembers.AsMemberPath(addCall.Target, scope) is
-                    { MemberName: "add", Object: var receiver }
+            if (unwrapped is BoundCall { Arguments: [var added] } addCall
+                && AddReceiverOf(addCall) is { } receiver
                 && IntrinsicCallSignatures.CollectionOperation("add") is not null)
             {
-                CheckSlotLiterals(receiver, target, analysis, scope, diagnostics);
-                CheckSlotLiterals(added, element, analysis, scope, diagnostics);
+                CheckSlotLiterals(receiver, target, analysis, diagnostics);
+                CheckSlotLiterals(added, element, analysis, diagnostics);
                 return;
             }
         }
-        if (value is IfExpr conditional)
+        if (unwrapped is BoundConditional conditional)
         {
-            CheckSlotLiterals(conditional.ThenBranch, target, analysis, scope, diagnostics);
-            CheckSlotLiterals(conditional.ElseBranch, target, analysis, scope, diagnostics);
+            CheckSlotLiterals(conditional.Then, target, analysis, diagnostics);
+            CheckSlotLiterals(conditional.Else, target, analysis, diagnostics);
             return;
         }
-        if (value is MatchExpr match)
+        if (unwrapped is BoundMatch match)
         {
             foreach (var arm in match.Arms)
-                CheckSlotLiterals(arm.Body, target, analysis, scope, diagnostics);
+                CheckSlotLiterals(arm.Body, target, analysis, diagnostics);
             return;
         }
-        if (value is TableExpr table)
+        if (unwrapped is BoundTable table)
         {
             foreach (var row in table.Rows)
-                CheckSlotLiterals(row.Result, target, analysis, scope, diagnostics);
+                CheckSlotLiterals(row.Result, target, analysis, diagnostics);
             return;
         }
         if (slot.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" }
-            || !TryIntegerLiteral(value, out var literal, out var location))
+            || !TryIntegerLiteral(unwrapped, out var literal, out var location))
         {
             return;
         }
@@ -121,6 +102,17 @@ public static class IntegerRangeAnalyzer
             + $"of the `{target.Name.Format()}` slot required here",
             DiagnosticSeverity.Error,
             location));
+    }
+
+    private static BoundExpr? AddReceiverOf(BoundCall call)
+    {
+        if (HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Member: "add", Object: var obj })
+            return obj;
+        if (call.Receiver is { } receiver
+            && call.WrittenCallPath is { Count: >= 2 } parts
+            && parts[^1] == "add")
+            return receiver;
+        return null;
     }
 
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
@@ -354,12 +346,12 @@ public static class IntegerRangeAnalyzer
     private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> RowRoots(
         BoundVerifyRow row, bool wholeRecord, bool includeTags)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-        foreach (var input in row.Inputs)
+        var skipFromState = wholeRecord && row.HasFromState;
+        for (var i = 0; i < row.Inputs.Length; i++)
         {
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+            if (skipFromState && i == 1)
                 continue;
-            yield return (input.Value, null, false);
+            yield return (row.Inputs[i].Value, null, false);
         }
 
         var expected = row.Expectation;
@@ -484,13 +476,6 @@ public static class IntegerRangeAnalyzer
         for (var i = 1; i < path.Count && current is not null; i++)
             current = hir.MemberTypeOf(current, path[i]);
         return current;
-    }
-
-    private static bool TryIntegerLiteral(
-        AstNode node, out BigInteger value, out SourceLocation location)
-    {
-        location = node.Location;
-        return WholeNumberConstants.TryLiteral(node, out value);
     }
 
     private static bool TryIntegerLiteral(

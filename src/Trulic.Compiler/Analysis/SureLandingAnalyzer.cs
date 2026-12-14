@@ -260,12 +260,12 @@ internal static class SureLandingAnalyzer
             foreach (var row in block.Rows)
             {
                 var aliases = row.Expectation.Rejects is null;
-                var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-                foreach (var input in row.Inputs)
+                var skipFromState = wholeRecord && row.HasFromState;
+                for (var i = 0; i < row.Inputs.Length; i++)
                 {
-                    if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                    if (skipFromState && i == 1)
                         continue;
-                    yield return (input.Value, aliases);
+                    yield return (row.Inputs[i].Value, aliases);
                 }
             }
         }
@@ -431,14 +431,15 @@ internal static class SureLandingAnalyzer
 
         void Gather(AstNode node)
         {
-            if (node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } number)
-                numbers.Add(number.RawValue.Replace("_", ""));
-            else if (node is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
-                numbers.Add("-" + negated.RawValue.Replace("_", ""));
-            else if (node is LiteralExpr { Kind: LiteralKind.String } text)
-                texts.Add(text.RawValue);
-            foreach (var child in AstWalk.Children(node))
-                Gather(child);
+            foreach (var current in HirWalk.DescendantsAndSelf(new UnboundHir(null).Expression(node)))
+            {
+                if (current is BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } number)
+                    numbers.Add(number.Value.Replace("_", ""));
+                else if (current is BoundUnary { Operator: "-", Operand: BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
+                    numbers.Add("-" + negated.Value.Replace("_", ""));
+                else if (current is BoundLiteral { Kind: LiteralKind.String } text)
+                    texts.Add(text.Value);
+            }
         }
     }
 
@@ -454,7 +455,7 @@ internal static class SureLandingAnalyzer
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{TrulicExpressionFormatter.Format(failed.Check.Written.Condition)}`{named}. "
+            $"{Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
             + "The value fails on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             value.Location)
@@ -470,7 +471,7 @@ internal static class SureLandingAnalyzer
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{what} is not a valid {failed.Owner}: it fails `{TrulicExpressionFormatter.Format(failed.Check.Written.Condition)}`{named}. "
+            $"{what} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
             + "The fields it sets fail on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             at)
@@ -498,7 +499,7 @@ internal static class SureLandingAnalyzer
         if (CheckedType.OfRecord(owner) is { Checks.Count: > 0 }
             && (analysis is null || CoreJudge.For(analysis).Record(CoreJudge.TypeOf(owner, module), fields, module) is null))
             return true;
-        return fields.Any(field => BuildsCheckedRecord(field.Value, analysis));
+        return fields.Any(field => BuildsCheckedRecord(new UnboundHir(null).Expression(field.Value), analysis));
     }
 
     internal static bool NeedsRunJudgement(
@@ -515,26 +516,17 @@ internal static class SureLandingAnalyzer
         return fields.Any(field => BuildsCheckedRecord(field.Value, analysis));
     }
 
-    private static bool BuildsCheckedRecord(BoundNode node, ModuleAnalysis analysis)
+    private static bool BuildsCheckedRecord(BoundNode node, ModuleAnalysis? analysis)
     {
         var inner = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
         return inner switch
         {
-            BoundRecord construct when (construct.Written.Type ?? analysis.ConstructType(construct.Written.Written)) is { } bound
-                && analysis.RecordOf(bound) is not null => true,
+            BoundRecord construct when (construct.Written.Type ?? analysis?.ConstructType(construct.Written.Written)) is { } bound
+                && analysis?.RecordOf(bound) is not null => true,
             BoundWith => true,
             _ => HirWalk.Children(inner).Any(child => BuildsCheckedRecord(child, analysis)),
         };
     }
-
-    private static bool BuildsCheckedRecord(AstNode node, ModuleAnalysis? analysis) =>
-        node switch
-        {
-            ConstructExpr construct when analysis?.ConstructType(construct.Type) is { } bound
-                && analysis.RecordOf(bound) is not null => true,
-            WithExpr => true,
-            _ => AstWalk.Children(node).Any(child => BuildsCheckedRecord(child, analysis)),
-        };
 
     /// <summary>A constant as a diagnostic writes it, or null for a value it writes as its source.</summary>
     private static string? Render(object? value) => value switch

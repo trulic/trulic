@@ -62,23 +62,20 @@ internal sealed class SampleProgram
         return built;
     }
 
-    /// <summary>The program a claim of <paramref name="hir"/> runs over: the modules its typed IR was built over, with
-    /// <paramref name="function"/> in its module when no function of that name is there.</summary>
-    public static SampleProgram For(BoundModule hir, FunctionDecl? function = null) => Of(ModulesFor(hir, function));
-
     /// <summary>The program a claim of <paramref name="hir"/> runs over, lowering <paramref name="function"/> directly
     /// as an extra function of <paramref name="hir"/> when it is synthesized or absent from its declarations.</summary>
-    public static SampleProgram For(BoundModule hir, BoundFunctionDecl function)
+    public static SampleProgram For(BoundModule hir, BoundFunctionDecl? function = null)
     {
-        if (!function.Synthesized
-            && hir.DeclarationsOf<BoundFunctionDecl>().Any(each => string.Equals(each.Name, function.Name, StringComparison.Ordinal)))
-            return Of(ModulesFor(hir, (FunctionDecl?)null));
+        if (function is null
+            || (!function.Synthesized
+                && hir.DeclarationsOf<BoundFunctionDecl>().Any(each => ReferenceEquals(each, function))))
+            return Of(ModulesFor(hir));
         return OfExtra(hir, function);
     }
 
     private static SampleProgram OfExtra(BoundModule hir, BoundFunctionDecl function)
     {
-        var syntaxKey = ModulesFor(hir, (FunctionDecl?)null).ToArray();
+        var syntaxKey = ModulesFor(hir).ToArray();
         lock (Gate)
         {
             for (var node = RecentExtra.First; node is not null; node = node.Next)
@@ -123,18 +120,12 @@ internal sealed class SampleProgram
         return result;
     }
 
-    internal static IReadOnlyList<ModuleDecl> ModulesFor(BoundModule hir, FunctionDecl? function = null)
+    internal static IReadOnlyList<ModuleDecl> ModulesFor(BoundModule hir)
     {
         var modules = hir.Analysis.BuiltOver.Count > 0 ? hir.Analysis.BuiltOver.ToList() : [hir.Syntax];
         var at = modules.FindIndex(module => string.Equals(module.Name, hir.Name, StringComparison.Ordinal));
         if (at < 0)
-        {
             modules.Add(hir.Syntax);
-            at = modules.Count - 1;
-        }
-        if (function is not null
-            && !modules[at].Declarations.OfType<FunctionDecl>().Any(each => string.Equals(each.Name, function.Name, StringComparison.Ordinal)))
-            modules[at] = modules[at] with { Declarations = [.. modules[at].Declarations, function] };
         return modules;
     }
 
@@ -339,7 +330,7 @@ internal sealed class SampleCheckRejectedException : Exception
 
     public int Clause { get; }
 
-    public CheckClause Check => Function.Declared.Checks[Clause].Written;
+    public BoundCheck Check => Function.Declared.Checks[Clause];
 
     /// <summary>Evaluates the value the failed clause rejects with.</summary>
     public Func<object?> Rejection { get; }
@@ -442,8 +433,7 @@ internal static class SampleValues
             return null;
         var module = record.Declaration[..dot];
         var name = record.Declaration[(dot + 1)..];
-        var declaration = program.Syntax.FirstOrDefault(each => string.Equals(each.Name, module, StringComparison.Ordinal))?
-            .Declarations.FirstOrDefault(each => each is ShapeDecl shape ? shape.Name == name : each is EntityDecl entity && entity.Name == name);
+        var declaration = program.Module(module)?.Core.Source.Declaration<BoundRecordDecl>(name);
         return declaration is null ? null : ConjectureSampler.EqualityFieldsOf(declaration);
     }
 

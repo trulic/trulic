@@ -281,16 +281,6 @@ public static class VariantConstructionAnalyzer
         + $"'{string.Join(".", path)}'. A payload expectation names one declared "
         + "field of the member, not a path through it.";
 
-    /// <summary>Every verify assertion one function
-    /// carries, in declaration order. Shared with
-    /// <see cref="RejectionRowAnalyzer"/> so the set this analyzer WITHHOLDS a
-    /// rejection head from and the set that rule answers for cannot drift.</summary>
-    internal static IEnumerable<VerifyAssertion> AssertionsOf(FunctionDecl fn)
-    {
-        foreach (var a in fn.VerifyBlocks.SelectMany(b => b.Assertions)) yield return a;
-        foreach (var a in fn.ForallBlocks.SelectMany(b => b.Assertions)) yield return a;
-    }
-
     /// <summary>
     /// The case one payload construction names, as the binder resolved it: the
     /// union or error that declares it, by its declaring module, the member,

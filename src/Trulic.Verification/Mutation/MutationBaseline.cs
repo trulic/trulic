@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Runtime;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
@@ -190,7 +191,7 @@ internal sealed class MutationBaseline
         return targets;
     }
 
-    public (ModuleDecl Module, string Path, FunctionDecl? Function)? Locate(string targetFqn)
+    public (ModuleDecl Module, string Path, BoundFunctionDecl? Function)? Locate(string targetFqn)
     {
         var split = targetFqn.LastIndexOf('.');
         if (split <= 0) return null;
@@ -199,8 +200,7 @@ internal sealed class MutationBaseline
         for (var i = 0; i < Modules.Count && i < ModulePaths.Count; i++)
         {
             if (!string.Equals(Modules[i].Name, moduleName, StringComparison.Ordinal)) continue;
-            var function = Modules[i].Declarations.OfType<FunctionDecl>()
-                .FirstOrDefault(fn => string.Equals(fn.Name, declName, StringComparison.Ordinal));
+            var function = HirBinder.Bind(Modules[i], Modules).Declaration<BoundFunctionDecl>(declName);
             return (Modules[i], ModulePaths[i], function);
         }
         return null;

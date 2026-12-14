@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
+using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
@@ -17,41 +15,32 @@ public sealed partial class ConjectureSampler
     // parameter domain checks and function preconditions yet throws an unhandled owed landing in this body,
     // the landing VC cannot verify.
     internal static bool TryPreFalsifyLanding(
-        FunctionDecl function,
-        FunctionDecl verifySource,
+        BoundFunctionDecl function,
+        BoundFunctionDecl verifySource,
         BoundModule hir,
-        IReadOnlyList<(CheckedType Type, AstNode Node)> owedLandings)
+        IReadOnlyList<(CheckedType Type, BoundNode Node)> owedLandings)
     {
         if (function.Body is null
             || function.Kind == FunctionKind.Extern
-            || function.Capabilities.Count > 0
-            || verifySource.VerifyBlocks.Count == 0
+            || function.Capabilities.Length > 0
+            || verifySource.Verify.Length == 0
             || owedLandings.Count == 0)
         {
             return false;
         }
 
-        var modules = SampleProgram.ModulesFor(hir, function).ToList();
-        var at = modules.FindIndex(module => string.Equals(module.Name, hir.Name, StringComparison.Ordinal));
-        var declared = modules[at].Declarations.OfType<FunctionDecl>()
-            .FirstOrDefault(each => string.Equals(each.Name, function.Name, StringComparison.Ordinal));
-        if (declared is null || !ReferenceEquals(declared.VerifyBlocks, verifySource.VerifyBlocks))
-        {
-            var rowed = function with { VerifyBlocks = verifySource.VerifyBlocks };
-            modules[at] = modules[at] with
-            {
-                Declarations = [.. modules[at].Declarations.Select(each => ReferenceEquals(each, declared) ? rowed : each)],
-            };
-        }
-        var program = SampleProgram.Of(modules);
+        var target = ReferenceEquals(function, verifySource) || function.Verify == verifySource.Verify
+            ? function
+            : function with { Verify = verifySource.Verify };
+        var program = SampleProgram.For(hir, target);
         if (program.Program.Function(hir.Name, function.Name) is not { } core)
             return false;
 
-        foreach (var block in verifySource.VerifyBlocks)
+        foreach (var block in verifySource.Verify)
         {
-            foreach (var assertion in block.Assertions)
+            foreach (var assertion in block.Rows)
             {
-                if (assertion.Inputs.Count != function.Params.Count)
+                if (assertion.Inputs.Length != function.Parameters.Length)
                     continue;
                 var run = new SampleRun(program, core.Target);
                 if (run.Evaluator.VerifyRowAt(hir.Name, assertion.Location, assertion.End) is not { } row)

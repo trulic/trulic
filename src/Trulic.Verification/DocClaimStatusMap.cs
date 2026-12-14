@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 using Trulic.Verification.VerificationPolicy;
@@ -108,76 +110,68 @@ public static class DocClaimStatusMap
             .Where(r => r.Claim == ModuleVcClaim.None)
             .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
 
-        foreach (var module in modules)
+        foreach (var module in HirBinder.Bind(modules))
         {
             foreach (var decl in module.Declarations)
             {
                 switch (decl)
                 {
-                    case FunctionDecl f:
-                        foreach (var claim in FunctionClaims(module, byTarget, f))
+                    case BoundFunctionDecl f:
+                        foreach (var claim in FunctionClaims(module.Name, byTarget, f))
                             yield return claim;
                         break;
 
-                    case TypeAliasDecl alias:
+                    case BoundTypeAliasDecl alias:
                         var aliasTarget = Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, alias.Name);
                         foreach (var claim in VerifyClaimsFrom(
-                            module, byTarget[aliasTarget].ToList(), aliasTarget, alias.VerifyBlocks))
+                            module.Name, byTarget[aliasTarget].ToList(), aliasTarget, alias.Verify))
                             yield return claim;
                         break;
 
-                    case ShapeDecl s when s.Transitions is { } st:
-                        foreach (var claim in VerifyClaims(module, byTarget, s.Name, st.VerifyBlocks))
+                    case BoundRecordDecl r when r.Transitions is { } rt:
+                        foreach (var claim in VerifyClaims(module.Name, byTarget, r.Name, rt.Verify))
                             yield return claim;
-                        foreach (var claim in ForallClaims(module, byTarget, s.Name, st.ForallBlocks))
-                            yield return claim;
-                        break;
-
-                    case EntityDecl e when e.Transitions is { } et:
-                        foreach (var claim in VerifyClaims(module, byTarget, e.Name, et.VerifyBlocks))
-                            yield return claim;
-                        foreach (var claim in ForallClaims(module, byTarget, e.Name, et.ForallBlocks))
+                        foreach (var claim in ForallClaims(module.Name, byTarget, r.Name, rt.Forall))
                             yield return claim;
                         break;
 
-                    case UnionDecl u when u.Transitions is { } ut:
-                        foreach (var claim in VerifyClaims(module, byTarget, u.Name, ut.VerifyBlocks))
+                    case BoundUnionDecl u when u.Transitions is { } ut:
+                        foreach (var claim in VerifyClaims(module.Name, byTarget, u.Name, ut.Verify))
                             yield return claim;
-                        foreach (var claim in ForallClaims(module, byTarget, u.Name, ut.ForallBlocks))
+                        foreach (var claim in ForallClaims(module.Name, byTarget, u.Name, ut.Forall))
                             yield return claim;
                         break;
-
                 }
             }
         }
     }
 
     private static IEnumerable<Claim> FunctionClaims(
-        ModuleDecl module, ILookup<string, VerificationResult> byTarget, FunctionDecl f)
+        string moduleName, ILookup<string, VerificationResult> byTarget, BoundFunctionDecl f)
     {
-        var target = module.Name + "." + f.Name;
+        var target = moduleName + "." + f.Name;
         var rows = byTarget[target].ToList();
 
-        foreach (var claim in ForallClaimsFrom(module, rows, target, f.ForallBlocks))
+        foreach (var claim in ForallClaimsFrom(moduleName, rows, target, f.Forall))
             yield return claim;
 
-        foreach (var claim in VerifyClaimsFrom(module, rows, target, f.VerifyBlocks))
+        foreach (var claim in VerifyClaimsFrom(moduleName, rows, target, f.Verify))
             yield return claim;
     }
 
     private static IEnumerable<Claim> ForallClaims(
-        ModuleDecl module, ILookup<string, VerificationResult> byTarget,
-        string declName, IReadOnlyList<ForallBlock> blocks)
+        string moduleName, ILookup<string, VerificationResult> byTarget,
+        string declName, ImmutableArray<BoundForall> blocks)
     {
-        if (blocks.Count == 0) yield break;
+        if (blocks.IsEmpty) yield break;
 
-        var target = module.Name + "." + declName;
-        foreach (var claim in ForallClaimsFrom(module, byTarget[target].ToList(), target, blocks))
+        var target = moduleName + "." + declName;
+        foreach (var claim in ForallClaimsFrom(moduleName, byTarget[target].ToList(), target, blocks))
             yield return claim;
     }
 
     private static IEnumerable<Claim> ForallClaimsFrom(
-        ModuleDecl module, List<VerificationResult> rows, string target, IReadOnlyList<ForallBlock> blocks)
+        string moduleName, List<VerificationResult> rows, string target, ImmutableArray<BoundForall> blocks)
     {
         foreach (var b in blocks)
         {
@@ -186,30 +180,30 @@ public static class DocClaimStatusMap
             var sampled = state == VerificationState.Verified
                 ? matches.Select(r => r.SampledCases).FirstOrDefault(n => n is not null)
                 : null;
-            yield return new Claim(module.Name, target, DocVerificationStatus.Forall, b.Location.Line, b.Location.Column,
+            yield return new Claim(moduleName, target, DocVerificationStatus.Forall, b.Location.Line, b.Location.Column,
                 state, sampled);
         }
     }
 
     private static IEnumerable<Claim> VerifyClaims(
-        ModuleDecl module, ILookup<string, VerificationResult> byTarget,
-        string declName, IReadOnlyList<VerifyBlock> blocks)
+        string moduleName, ILookup<string, VerificationResult> byTarget,
+        string declName, ImmutableArray<BoundVerify> blocks)
     {
-        if (blocks.Count == 0) yield break;
+        if (blocks.IsEmpty) yield break;
 
-        var target = module.Name + "." + declName;
-        foreach (var claim in VerifyClaimsFrom(module, byTarget[target].ToList(), target, blocks))
+        var target = moduleName + "." + declName;
+        foreach (var claim in VerifyClaimsFrom(moduleName, byTarget[target].ToList(), target, blocks))
             yield return claim;
     }
 
     private static IEnumerable<Claim> VerifyClaimsFrom(
-        ModuleDecl module, List<VerificationResult> rows, string target,
-        IReadOnlyList<VerifyBlock> blocks)
+        string moduleName, List<VerificationResult> rows, string target,
+        ImmutableArray<BoundVerify> blocks)
     {
         foreach (var v in blocks)
         {
-            var lines = v.Assertions.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet();
-            yield return new Claim(module.Name, target, DocVerificationStatus.Verify, v.Location.Line, v.Location.Column,
+            var lines = v.Rows.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet();
+            yield return new Claim(moduleName, target, DocVerificationStatus.Verify, v.Location.Line, v.Location.Column,
                 Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Verify) && lines.Contains((r.Line, r.Column)))));
         }
     }

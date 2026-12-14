@@ -441,13 +441,14 @@ internal sealed class SmtExprEncoder
                 var axioms = new List<BoolExpr>();
                 try
                 {
+                    var boundCheck = Hir is { } hir ? hir.CheckOf(check) : new UnboundHir(null).Check(check);
                     var read = new HashSet<string>(StringComparer.Ordinal);
-                    Trulic.Compiler.Analysis.Binding.FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
+                    CollectEvaluatedHeads(boundCheck.Condition, read);
                     var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
                     foreach (var field in type.Fields)
                         if (read.Contains(field.Name))
                             env[field.Name] = EncodeProjection(record, field.Name);
-                    if (Encode(Bind(check.Condition), env) is not BoolExpr holds)
+                    if (Encode(boundCheck.Condition, env) is not BoolExpr holds)
                         continue;
                     axioms.Add(holds);
                     for (int i = mark; i < _overflowObligations.Count; i++)
@@ -474,7 +475,36 @@ internal sealed class SmtExprEncoder
         }
     }
 
-    private readonly Func<string, string, IReadOnlyList<CheckClause>>? _memberChecks;
+    private static void CollectEvaluatedHeads(BoundNode root, HashSet<string> into)
+    {
+        var pending = new Stack<BoundNode>();
+        var scratch = new List<BoundNode>(8);
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is BoundExpr expr)
+                node = HirBinder.Unwrap(expr);
+            switch (node)
+            {
+                case BoundFieldReference { WrittenWithSelf: true }:
+                    into.Add("self");
+                    continue;
+                case BoundReference reference:
+                    into.Add(reference.Name);
+                    continue;
+                case BoundPath { Parts.Length: > 0 } path:
+                    into.Add(path.Parts[0]);
+                    continue;
+            }
+            scratch.Clear();
+            HirWalk.AppendEvaluatedChildren(node, scratch);
+            for (var i = scratch.Count - 1; i >= 0; i--)
+                pending.Push(scratch[i]);
+        }
+    }
+
+    private readonly Func<string, string, IReadOnlyList<BoundCheck>>? _memberChecks;
 
     private readonly DeclaredEqualityModel? _equality;
 
@@ -499,7 +529,24 @@ internal sealed class SmtExprEncoder
         Func<BoundExpr, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality)
-        : this(ctx, fallback, memberType, equality, memberChecks: null, variants: null) { }
+        : this(ctx, fallback, memberType, equality, (Func<string, string, IReadOnlyList<BoundCheck>>?)null, variants: null) { }
+
+    internal SmtExprEncoder(
+        Context ctx,
+        Func<BoundExpr, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
+        Func<string, string, string?>? memberType,
+        DeclaredEqualityModel? equality,
+        Func<string, string, IReadOnlyList<BoundCheck>>? memberChecks,
+        MatchVariantModel? variants)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        _ctx = ctx;
+        _fallback = fallback;
+        _memberType = memberType;
+        _equality = equality;
+        _memberChecks = memberChecks;
+        _variants = variants;
+    }
 
     public SmtExprEncoder(
         Context ctx,
@@ -514,7 +561,16 @@ internal sealed class SmtExprEncoder
         _fallback = fallback;
         _memberType = memberType;
         _equality = equality;
-        _memberChecks = memberChecks;
+        _memberChecks = memberChecks is null
+            ? null
+            : (owner, member) =>
+            {
+                var raw = memberChecks(owner, member);
+                if (raw.Count == 0) return Array.Empty<BoundCheck>();
+                return Hir is { } hir
+                    ? hir.Checks(raw)
+                    : [.. raw.Select(c => new UnboundHir(null).Check(c))];
+            };
         _variants = variants;
     }
 
@@ -1089,14 +1145,6 @@ internal sealed class SmtExprEncoder
         };
     }
 
-    /// <summary>As <see cref="EncodeCondition(BoundExpr, IReadOnlyDictionary{string, Expr}, BranchSiteKind)"/>, for
-    /// a construct that is not yet read as typed IR.</summary>
-    internal Expr EncodeCondition(AstNode condition, IReadOnlyDictionary<string, Expr> env, BranchSiteKind kind = BranchSiteKind.Condition)
-    {
-        ArgumentNullException.ThrowIfNull(condition);
-        return EncodeCondition(Bind(condition), env, kind);
-    }
-
     internal Expr EncodeCondition(BoundExpr condition, IReadOnlyDictionary<string, Expr> env, BranchSiteKind kind = BranchSiteKind.Condition)
     {
         if (kind != BranchSiteKind.Check && HirBinder.Unwrap(condition) is not BoundBinary { Operator: "&&" or "||" })
@@ -1372,7 +1420,7 @@ internal sealed class SmtExprEncoder
         _inputFieldReads.Add((obj.Id, receiverBase, memberName, app));
         var projected = RecordProjectionDomain(
             app, memberName, baseTypeName, width, nonNegative,
-            _memberChecks is null ? Array.Empty<CheckClause>() : _memberChecks(receiverBase, memberName));
+            _memberChecks is null ? Array.Empty<BoundCheck>() : _memberChecks(receiverBase, memberName));
         if (nonNegative) RecordHostSizeDomain(projected, receiverBase, memberName);
         // A field that holds a record holds a valid one (#751).
         AssumeRecordChecks(projected, MemberRecordOf?.Invoke(receiverBase, memberName));
@@ -1385,7 +1433,7 @@ internal sealed class SmtExprEncoder
         string? baseTypeName,
         IntWidth width,
         bool nonNegative,
-        IReadOnlyList<CheckClause> aliasChecks)
+        IReadOnlyList<BoundCheck> aliasChecks)
     {
         SeedIntWidth(app, width);
         SeedBaseType(app, baseTypeName);
@@ -1436,7 +1484,7 @@ internal sealed class SmtExprEncoder
                 {
                     foreach (var check in checks)
                     {
-                        if (Encode(Bind(check.Condition), valueEnv) is not BoolExpr axiom)
+                        if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
                         {
                             throw new EncoderUnknownException(
                                 $"`check` on the type of `{describedMember}` did not encode as Boolean");
@@ -1763,8 +1811,6 @@ internal sealed class SmtExprEncoder
         return child;
     }
 
-    internal void RefuseHandlingForm(MatchExpr match) => RefuseHandlingForm((BoundMatch)HirBinder.Unwrap(Bind(match)));
-
     internal void RefuseHandlingForm(BoundMatch match)
     {
         if (Hir?.Owning(match).HandlingOf(match) is { } handling)
@@ -1856,14 +1902,8 @@ internal sealed class SmtExprEncoder
         return true;
     }
 
-    internal BoolExpr SubjectMatches(AstNode pattern, Expr subject) =>
-        PatternPredicate(BindPattern(pattern), subject, new Dictionary<string, Expr>(StringComparer.Ordinal));
-
     internal BoolExpr SubjectMatches(BoundPattern pattern, Expr subject) =>
         PatternPredicate(pattern, subject, new Dictionary<string, Expr>(StringComparer.Ordinal));
-
-    internal BoolExpr PatternPredicate(AstNode pattern, Expr subject, Dictionary<string, Expr> bindings) =>
-        PatternPredicate(BindPattern(pattern), subject, bindings);
 
     /// <summary>A name a pattern binds: lowercase, and not <c>_</c>.</summary>
     private static bool IsBinderName(string? name) =>
@@ -1928,18 +1968,6 @@ internal sealed class SmtExprEncoder
 
         throw new EncoderUnknownException(
             $"match arm pattern `{pattern.FormName}` is not encoded by the SMT expression encoder");
-    }
-
-    /// <summary>As <see cref="BindCase(Expr, string, string?, string?, IReadOnlyList{BoundNode}, Dictionary{string, Expr})"/>,
-    /// for payload positions that are not yet read as typed IR.</summary>
-    internal void BindCase(
-        Expr subject, string union, string? caseName, string? whole,
-        IReadOnlyList<AstNode> payload, Dictionary<string, Expr> bindings)
-    {
-        ArgumentNullException.ThrowIfNull(payload);
-        BindCase(subject, union, caseName, whole,
-            [.. payload.Select(item => Hir is { } hir ? hir.Owning(item).BindPayloadItem(item) : new UnboundHir(null).PayloadItem(item))],
-            bindings);
     }
 
     internal void BindCase(
@@ -2099,7 +2127,7 @@ internal sealed class SmtExprEncoder
             baseType,
             WidthForBaseType(baseType),
             nonNegative: false,
-            _variants.PayloadAliasChecks(union, variant, field)
+            _variants.PayloadAliasChecks(union, variant, field, Hir)
                 ?? throw new EncoderUnknownException(
                     $"the alias checks of `{union}.{variant}.{field}` do not read in this module"));
     }
@@ -2124,8 +2152,8 @@ internal sealed class SmtExprEncoder
             // A held value is a declared type's value, never a size.
             nonNegative: false,
             _variants is null
-                ? Array.Empty<CheckClause>()
-                : _variants.TypeCaseAliasChecks(union, caseName)
+                ? Array.Empty<BoundCheck>()
+                : _variants.TypeCaseAliasChecks(union, caseName, Hir)
                     ?? throw new EncoderUnknownException(
                         $"the alias checks of the case `{union}.{caseName}` do not read in this module"));
     }

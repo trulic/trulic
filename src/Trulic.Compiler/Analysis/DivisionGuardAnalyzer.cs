@@ -67,7 +67,7 @@ public static class DivisionGuardAnalyzer
                 foreach (var check in hir.Analysis.AliasChecksOf(input.Value))
                 {
                     var boundCondition = hir.CheckOf(check).Condition;
-                    foreach (var fact in FactsOf(boundCondition))
+                    foreach (var fact in GuardFlow.FactsOf(boundCondition))
                         if (AsInput(fact, input.Key) is { } stated)
                             facts.Add(stated);
                 }
@@ -76,7 +76,7 @@ public static class DivisionGuardAnalyzer
         foreach (var guard in codeRoot.InitialGuards)
         {
             var boundGuard = hir.Bind(guard.Node);
-            facts.AddRange(guard.Negated ? FactsOfNegated(boundGuard) : FactsOf(boundGuard));
+            facts.AddRange(guard.Negated ? GuardFlow.FactsOfNegated(boundGuard) : GuardFlow.FactsOf(boundGuard));
         }
         return facts;
     }
@@ -245,12 +245,12 @@ public static class DivisionGuardAnalyzer
 
     private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
-        foreach (var input in row.Inputs)
+        var skipFromState = wholeRecord && row.HasFromState;
+        for (var i = 0; i < row.Inputs.Length; i++)
         {
-            if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+            if (skipFromState && i == 1)
                 continue;
-            yield return input.Value;
+            yield return row.Inputs[i].Value;
         }
 
         var expected = row.Expectation;
@@ -317,8 +317,8 @@ public static class DivisionGuardAnalyzer
                 return;
             case BoundConditional ife:
                 WalkBound(ife.Condition, facts, currentScope, hir, rootScope, byName, diagnostics);
-                WalkBound(ife.Then, ConcatBound(facts, FactsOf(ife.Condition)), currentScope, hir, rootScope, byName, diagnostics);
-                WalkBound(ife.Else, ConcatBound(facts, FactsOfNegated(ife.Condition)), currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(ife.Then, GuardFlow.Concat(facts, GuardFlow.FactsOf(ife.Condition)), currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(ife.Else, GuardFlow.Concat(facts, GuardFlow.FactsOfNegated(ife.Condition)), currentScope, hir, rootScope, byName, diagnostics);
                 return;
             case BoundMatch match:
                 WalkBound(match.Subject, facts, currentScope, hir, rootScope, byName, diagnostics);
@@ -329,7 +329,7 @@ public static class DivisionGuardAnalyzer
                     if (arm.Guard is { } guard)
                     {
                         WalkBound(guard, inside, currentScope, hir, rootScope, byName, diagnostics);
-                        WalkBound(arm.Body, ConcatBound(inside, FactsOf(guard)), currentScope, hir, rootScope, byName, diagnostics);
+                        WalkBound(arm.Body, GuardFlow.Concat(inside, GuardFlow.FactsOf(guard)), currentScope, hir, rootScope, byName, diagnostics);
                     }
                     else
                     {
@@ -353,11 +353,11 @@ public static class DivisionGuardAnalyzer
                 return;
             case BoundBinary { Operator: "&&" } conj:
                 WalkBound(conj.Left, facts, currentScope, hir, rootScope, byName, diagnostics);
-                WalkBound(conj.Right, ConcatBound(facts, FactsOf(conj.Left)), currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(conj.Right, GuardFlow.Concat(facts, GuardFlow.FactsOf(conj.Left)), currentScope, hir, rootScope, byName, diagnostics);
                 return;
             case BoundBinary { Operator: "||" } disj:
                 WalkBound(disj.Left, facts, currentScope, hir, rootScope, byName, diagnostics);
-                WalkBound(disj.Right, ConcatBound(facts, FactsOfNegated(disj.Left)), currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(disj.Right, GuardFlow.Concat(facts, GuardFlow.FactsOfNegated(disj.Left)), currentScope, hir, rootScope, byName, diagnostics);
                 return;
             case BoundLet let:
                 WalkBound(let.Value, facts, currentScope, hir, rootScope, byName, diagnostics);
@@ -376,9 +376,9 @@ public static class DivisionGuardAnalyzer
                 return;
             case BoundIf ifs:
                 WalkBound(ifs.Condition, facts, currentScope, hir, rootScope, byName, diagnostics);
-                WalkBoundBlock(ifs.Then, ConcatBound(facts, FactsOf(ifs.Condition)), currentScope, hir, rootScope, byName, diagnostics);
+                WalkBoundBlock(ifs.Then, GuardFlow.Concat(facts, GuardFlow.FactsOf(ifs.Condition)), currentScope, hir, rootScope, byName, diagnostics);
                 if (ifs.Else is { } elseBlock)
-                    WalkBoundBlock(elseBlock, ConcatBound(facts, FactsOfNegated(ifs.Condition)), currentScope, hir, rootScope, byName, diagnostics);
+                    WalkBoundBlock(elseBlock, GuardFlow.Concat(facts, GuardFlow.FactsOfNegated(ifs.Condition)), currentScope, hir, rootScope, byName, diagnostics);
                 return;
             default:
                 foreach (var child in HirWalk.EvaluatedChildren(node))
@@ -405,7 +405,7 @@ public static class DivisionGuardAnalyzer
             WalkBound(stmt, current, scope, hir, rootScope, byName, diagnostics);
 
             if (stmt is BoundIf { Else: null } guard && Diverges(guard.Then))
-                current.AddRange(FactsOfNegated(guard.Condition));
+                current.AddRange(GuardFlow.FactsOfNegated(guard.Condition));
 
             if (stmt is BoundLet let)
                 current = new List<BoundExpr>(DropShadowed(current, [let.Name], byName));
@@ -430,8 +430,8 @@ public static class DivisionGuardAnalyzer
             if (!TryGetDivisorBound(node, out var divisor, out var isRemainder, selfFieldsByName: false))
                 continue;
             if (isRemainder && node is BoundCall call
-                && call.Syntax is CallExpr { Target: QualifiedIdentifierExpr path }
-                && !rootScope.ContainsKey(path.Parts[0]))
+                && call.WrittenCallPath is { Count: > 0 } path
+                && !rootScope.ContainsKey(path[0]))
                 continue;
             if (RootNameIsKnownNonNumeric(divisor, rootScope))
                 continue;
@@ -440,36 +440,6 @@ public static class DivisionGuardAnalyzer
             Report(divisor, byName: false, diagnostics);
         }
     }
-
-    /// <summary>Whether <paramref name="node"/> divides, and by what. Where <paramref name="selfFieldsByName"/> holds,
-    /// <c>self.mod(…)</c> calls the field <c>mod</c> and takes no remainder.</summary>
-    internal static bool TryGetDivisor(
-        AstNode node, out AstNode divisor, out bool isRemainder, bool selfFieldsByName = false)
-    {
-        if (node is BinaryExpr { Operator: "/" } div)
-        {
-            divisor = div.Right;
-            isRemainder = false;
-            return true;
-        }
-        if (node is CallExpr { Arguments.Count: 1 } call && RemainderCalleeName(call.Target) is not null
-            && !(selfFieldsByName && SelfFieldReads.PathOf(call.Target) is [_]))
-        {
-            divisor = call.Arguments[0];
-            isRemainder = true;
-            return true;
-        }
-        divisor = null!;
-        isRemainder = false;
-        return false;
-    }
-
-    private static string? RemainderCalleeName(AstNode target) => target switch
-    {
-        MemberAccessExpr { MemberName: "mod" or "rem" } member => member.MemberName,
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } path when path.Parts[^1] is "mod" or "rem" => path.Parts[^1],
-        _ => null,
-    };
 
     private static bool TryGetDivisorBound(
         BoundNode node, out BoundExpr divisor, out bool isRemainder, bool selfFieldsByName)
@@ -499,7 +469,7 @@ public static class DivisionGuardAnalyzer
             BoundPath { Parts.Length: >= 2 } path when path.Parts[^1] is "mod" or "rem" => path.Parts[^1],
             BoundFieldReference { WrittenWithSelf: true, Name: "mod" or "rem" } selfField when !selfFieldsByName => selfField.Name,
             BoundReference { SelfObject: not null, Name: "mod" or "rem" } selfRef when !selfFieldsByName => selfRef.Name,
-            BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", var m] } } when !selfFieldsByName && m is "mod" or "rem" => m,
+            BoundReference selfPath when !selfFieldsByName && selfPath.WrittenPath is ["self", var m] && m is "mod" or "rem" => m,
             _ => null,
         };
 
@@ -550,7 +520,7 @@ public static class DivisionGuardAnalyzer
                 break;
             case BoundFieldReference { WrittenWithSelf: true }
                 or BoundReference { SelfObject: not null }
-                or BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", _] } }:
+                or BoundReference { WrittenPath: ["self", _] }:
                 if (scope is null || !HasInScope(scope, "self"))
                     return true;
                 receiver = call.ReceiverType ?? NamedType(scope, "self", analysis);
@@ -678,7 +648,7 @@ public static class DivisionGuardAnalyzer
 
         var isSelfRead = unwrapped is BoundFieldReference { WrittenWithSelf: true }
             || reference.SelfObject is not null
-            || reference.Syntax is QualifiedIdentifierExpr { Parts: ["self", _] };
+            || reference.WrittenPath is ["self", _];
         if (isSelfRead && !byName)
             return false;
 
@@ -697,22 +667,35 @@ public static class DivisionGuardAnalyzer
         if (unwrapped is not BoundReference reference
             || unwrapped is BoundFieldReference { WrittenWithSelf: true }
             || reference.SelfObject is not null
-            || reference.Syntax is QualifiedIdentifierExpr { Parts: ["self", _] })
+            || reference.WrittenPath is ["self", _])
             return false;
         return rootScope.TryGetValue(reference.Name, out var declared) && IsGovernedNonNumericName(declared);
     }
 
     private static bool IsGovernedNonNumericType(BoundType type, bool rebound, ModuleAnalysis analysis)
     {
-        if (rebound && HirReader.IsAggregateBuiltIn(type, analysis))
+        if (rebound && IsAggregateBuiltIn(type, analysis))
             return true;
         if (type.Identity is not BoundTypeIdentity.BuiltIn { Name: var name })
             return false;
         return IsGovernedNonNumericName(name);
     }
 
+    private static bool IsAggregateBuiltIn(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+        && (SymbolTable.BuiltInGenericArities.ContainsKey(builtIn.Name) || builtIn.Name == MapEntry.TypeName);
+
+    private static bool IsAggregateName(string? name)
+    {
+        if (name is null) return false;
+        var open = name.IndexOf('<');
+        var head = open < 0 ? name : name.Substring(0, open);
+        return SymbolTable.BuiltInGenericArities.ContainsKey(head)
+            || open > 0 && head == MapEntry.AggregateHead;
+    }
+
     private static bool IsGovernedNonNumericName(string? name) =>
-        HirReader.IsAggregateName(name)
+        IsAggregateName(name)
         || name is not null
            && ConversionLattice.Governs(name, name)
            && !ConversionLattice.IsNumeric(name);
@@ -818,10 +801,10 @@ public static class DivisionGuardAnalyzer
 
     private static string? IdentifierName(BoundExpr expr, bool byName) => expr switch
     {
-        BoundFieldReference { WrittenWithSelf: true, Syntax: IdentifierExpr, Name: var name } => name,
+        BoundFieldReference { WrittenWithSelf: true, WrittenName: not null, Name: var name } => name,
         BoundFieldReference { WrittenWithSelf: true, Name: var field } => byName ? field : null,
         BoundReference { SelfObject: not null, Name: var field } => byName ? field : null,
-        BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", var field] } } => byName ? field : null,
+        BoundReference selfPath when selfPath.WrittenPath is ["self", var field] => byName ? field : null,
         BoundReference reference => reference.Name,
         _ => null,
     };
@@ -840,33 +823,6 @@ public static class DivisionGuardAnalyzer
             if (!SameExpr(a[i], b[i], aByName, bByName)) return false;
         return true;
     }
-
-    private static IReadOnlyList<BoundExpr> FactsOf(BoundExpr cond) => HirBinder.Unwrap(cond) switch
-    {
-        BoundBinary { Operator: "&&" } bin => FactsOf(bin.Left).Concat(FactsOf(bin.Right)).ToList(),
-        BoundUnary { Operator: "!" } not => FactsOfNegated(not.Operand),
-        BoundBinary { Operator: "||" } => [],
-        var unwrapped => [unwrapped],
-    };
-
-    private static IReadOnlyList<BoundExpr> FactsOfNegated(BoundExpr cond) => HirBinder.Unwrap(cond) switch
-    {
-        BoundBinary cmp when Flip(cmp.Operator) is { } flipped => [cmp with { Operator = flipped }],
-        BoundUnary { Operator: "!" } not => FactsOf(not.Operand),
-        BoundBinary { Operator: "||" } bin => FactsOfNegated(bin.Left).Concat(FactsOfNegated(bin.Right)).ToList(),
-        _ => [],
-    };
-
-    private static string? Flip(string op) => op switch
-    {
-        ">=" => "<",
-        ">" => "<=",
-        "<" => ">=",
-        "<=" => ">",
-        "==" => "!=",
-        "!=" => "==",
-        _ => null,
-    };
 
     private static bool Diverges(BoundBlock block)
     {
@@ -912,7 +868,7 @@ public static class DivisionGuardAnalyzer
                         || byName && string.Equals(selfRef.Name, name, StringComparison.Ordinal))
                         return true;
                     break;
-                case BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", var field] } }:
+                case BoundReference selfPath when selfPath.WrittenPath is ["self", var field]:
                     if (string.Equals("self", name, StringComparison.Ordinal)
                         || byName && string.Equals(field, name, StringComparison.Ordinal))
                         return true;
@@ -930,14 +886,6 @@ public static class DivisionGuardAnalyzer
             }
         }
         return false;
-    }
-
-    private static IReadOnlyList<BoundExpr> ConcatBound(IReadOnlyList<BoundExpr> a, IReadOnlyList<BoundExpr> b)
-    {
-        if (b.Count == 0) return a;
-        var list = new List<BoundExpr>(a);
-        list.AddRange(b);
-        return list;
     }
 
     private sealed class ByIdentity : IEqualityComparer<AstNode>

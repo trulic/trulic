@@ -635,7 +635,7 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static bool NamesAVariantOfTheSlot(BoundExpr value, ScopeType slot, ModuleAnalysis analysis) =>
-        TypeChecker.BareVariantSpelling(UnwrapExpr(value).Syntax) is { } name
+        TypeChecker.BareVariantSpelling(value) is { } name
         && slot.Bind(analysis) is { } slotType
         && analysis.VariantDomainOf(slotType, analysis.VariantInjectionScope())?.Declares(name) == true;
 
@@ -932,8 +932,7 @@ public static class NumericNarrowingAnalyzer
     {
         var literalRange = new List<Diagnostic>();
         if (requiredType.Bind(ctx.Analysis) is { } target)
-            IntegerRangeAnalyzer.CheckSlotLiterals(
-                unwrapped.Syntax, target, ctx.Analysis, Scopes.At(unwrapped, ctx).Scope, literalRange);
+            IntegerRangeAnalyzer.CheckSlotLiterals(unwrapped, target, ctx.Analysis, literalRange);
         ctx.Diagnostics.AddRange(literalRange);
         if (literalRange.Count == 0)
             ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
@@ -1205,9 +1204,6 @@ public static class NumericNarrowingAnalyzer
         requiredType.Bind(ctx.Analysis) is { } bound
             ? ctx.Analysis.ResolveBaseType(bound)?.Base ?? bound
             : null;
-
-    private static AstNode Unwrap(AstNode node) =>
-        node is ExprStatement es ? Unwrap(es.Expression) : node;
 
     private static BoundExpr UnwrapExpr(BoundExpr expr)
     {
@@ -1649,35 +1645,14 @@ public static class NumericNarrowingAnalyzer
     }
 
     internal static bool SeedTakesTheSlot(AstNode seed) =>
-        ListBuilders.Leaves(seed).Any() || IntrinsicSeed(seed);
+        SeedTakesTheSlot(new UnboundHir(null).Expression(seed));
 
     private static bool SeedTakesTheSlot(BoundExpr seed) =>
         BranchLeaves(seed).Any(BuildsList) || IntrinsicSeed(seed);
 
-    private static bool IntrinsicSeed(AstNode seed) =>
-        ResultFlow.Leaves(seed).Any(leaf =>
-            Unwrap(leaf) is CallExpr call && (ElementCallbackBodyOf(call) is not null || FoldSeedOf(call) is not null));
-
     private static bool IntrinsicSeed(BoundExpr seed) =>
         BranchLeaves(seed).Any(leaf =>
             UnwrapExpr(leaf) is BoundCall call && (ElementCallbackBodyOf(call) is not null || FoldSeedOf(call) is not null));
-
-    private static AstNode? FoldSeedOf(CallExpr call)
-    {
-        var member = call.Target switch
-        {
-            MemberAccessExpr access => access.MemberName,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
-            _ => null,
-        };
-        return member is not null
-            && IntrinsicMemberCalls.IsReserved(member)
-            && IntrinsicCallSignatures.CollectionOperation(member) is
-                { ResultKind: CollectionResultKind.FoldSeed, ResultArgumentIndex: var index }
-            && index >= 0 && index < call.Arguments.Count
-                ? call.Arguments[index]
-                : null;
-    }
 
     private static BoundExpr? FoldSeedOf(BoundCall call)
     {
@@ -1703,15 +1678,6 @@ public static class NumericNarrowingAnalyzer
         return leaves.Count > 0 && leaves.All(IsConstant);
     }
 
-    public static bool IsTargetTypedBody(AstNode body)
-    {
-        if (ResultFlow.Branches(body))
-            return true;
-        var leaves = ResultFlow.Leaves(body).ToList();
-        return leaves.Count > 0 && leaves.All(leaf =>
-            IsConstant(leaf) || Unwrap(leaf) is SomeExpr || IsNone(leaf) || ListBuilders.Builds(Unwrap(leaf)));
-    }
-
     private static bool IsTargetTypedBody(BoundExpr body)
     {
         var unwrapped = UnwrapExpr(body);
@@ -1721,9 +1687,6 @@ public static class NumericNarrowingAnalyzer
         return leaves.Count > 0 && leaves.All(leaf =>
             IsConstant(leaf) || UnwrapExpr(leaf) is BoundSome || IsNone(leaf) || BuildsList(UnwrapExpr(leaf)));
     }
-
-    private static bool IsNone(AstNode node) =>
-        Unwrap(node) is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
 
     private static bool IsNone(BoundExpr node) => UnwrapExpr(node) switch
     {
@@ -1735,26 +1698,6 @@ public static class NumericNarrowingAnalyzer
 
     private static bool IsOptionSlot(ScopeType slot, Context ctx) =>
         ListSlotOf(slot, ctx) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 };
-
-    private static AstNode? ElementCallbackBodyOf(CallExpr call)
-    {
-        var member = call.Target switch
-        {
-            MemberAccessExpr access => access.MemberName,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
-            _ => null,
-        };
-        if (member is null
-            || !IntrinsicMemberCalls.IsReserved(member)
-            || IntrinsicCallSignatures.CollectionOperation(member) is not
-                { ResultKind: CollectionResultKind.LambdaList, ResultArgumentIndex: var index }
-            || index < 0 || index >= call.Arguments.Count
-            || call.Arguments[index] is not LambdaExpr { Body: var body })
-        {
-            return null;
-        }
-        return body;
-    }
 
     private static BoundExpr? ElementCallbackBodyOf(BoundExpr expr)
     {
@@ -2179,8 +2122,7 @@ public static class NumericNarrowingAnalyzer
         var unwrapped = UnwrapExpr(value);
         if (ctx.Surface == Surface.Executable && ctx.Lowered
             && ctx.Analysis.Facts.SlotAt(unwrapped.Syntax) is { } slot)
-            IntegerRangeAnalyzer.CheckSlotLiterals(
-                unwrapped.Syntax, slot, ctx.Analysis, Scopes.At(unwrapped, ctx).Scope, ctx.AfterTyping);
+            IntegerRangeAnalyzer.CheckSlotLiterals(unwrapped, slot, ctx.Analysis, ctx.AfterTyping);
     }
 
     private static IReadOnlyList<string> CaseTypeParams(BoundCall construction, Context ctx) =>
@@ -2260,44 +2202,20 @@ public static class NumericNarrowingAnalyzer
     }
 
     public static bool ConstantSpellsSlot(AstNode value, string slotBase) =>
+        TargetTypesToItsSlot(new UnboundHir(null).Expression(value), slotBase);
+
+    internal static bool ConstantSpellsSlot(BoundExpr value, string slotBase) =>
         TargetTypesToItsSlot(value, slotBase);
 
     public static bool IsConstant(AstNode value) =>
-        Unwrap(value) switch
-        {
-            LiteralExpr => true,
-            UnaryExpr { Operator: "-" } neg => IsConstant(neg.Operand),
-            BinaryExpr { Operator: "+" or "-" or "*" } b => IsConstant(b.Left) && IsConstant(b.Right),
-            _ => false,
-        };
+        IsConstant(new UnboundHir(null).Expression(value));
 
-    private static bool IsConstant(BoundExpr value) =>
+    internal static bool IsConstant(BoundExpr value) =>
         UnwrapExpr(value) switch
         {
             BoundLiteral => true,
             BoundUnary { Operator: "-" } neg => IsConstant(neg.Operand),
             BoundBinary { Operator: "+" or "-" or "*" } b => IsConstant(b.Left) && IsConstant(b.Right),
-            _ => false,
-        };
-
-    private static bool TargetTypesToItsSlot(AstNode value, string slotBase) =>
-        TargetTypesToItsSlot(value, slotBase, bare: true);
-
-    private static bool TargetTypesToItsSlot(AstNode value, string slotBase, bool bare) =>
-        Unwrap(value) switch
-        {
-            LiteralExpr { Kind: LiteralKind.String } =>
-                string.Equals(slotBase, "String", StringComparison.Ordinal)
-                || (bare && StringLiteralScalars.Contains(slotBase)),
-            LiteralExpr { Kind: LiteralKind.Integer } => ConversionLattice.IsNumeric(slotBase),
-            LiteralExpr { Kind: LiteralKind.Decimal } =>
-                slotBase is "Decimal" or "Rational",
-            LiteralExpr { Kind: LiteralKind.Boolean } =>
-                string.Equals(slotBase, "Boolean", StringComparison.Ordinal),
-            UnaryExpr { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase, bare: false),
-            BinaryExpr { Operator: "+" or "-" or "*" } b =>
-                TargetTypesToItsSlot(b.Left, slotBase, bare: false)
-                && TargetTypesToItsSlot(b.Right, slotBase, bare: false),
             _ => false,
         };
 

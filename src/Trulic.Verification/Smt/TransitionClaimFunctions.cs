@@ -56,12 +56,7 @@ internal static class TransitionClaimFunctions
             var hostTypeRef = SynthTypeRef(hostBoundType, declaration.Location);
             foreach (var block in transitions.Forall)
             {
-                var writtenEntry = block.Syntax is ForallBlock writtenBlock
-                    ? TransitionClaims.EntryOf(writtenBlock, transitions.Written)
-                    : null;
-                var entry = writtenEntry is null
-                    ? null
-                    : transitions.Entries.FirstOrDefault(candidate => ReferenceEquals(candidate.Syntax, writtenEntry));
+                var entry = EntryOf(block, transitions);
                 var name = block.Rows.Select(RowEntryName).FirstOrDefault(n => n is not null);
                 claims.Add(entry is not null
                     ? Build(hir, declaration, host, hostTypeRef, hostBoundType, transitions, entry, block)
@@ -71,6 +66,45 @@ internal static class TransitionClaimFunctions
             }
         }
         return claims;
+    }
+
+    private static BoundTransitionEntry? EntryOf(BoundForall block, BoundTransitions transitions)
+    {
+        BoundTransitionEntry? found = null;
+        foreach (var row in block.Rows)
+        {
+            if (row.Inputs is not [{ Value: var input }]
+                || HirBinder.Unwrap(input) is not BoundCall call
+                || HirBinder.Unwrap(call.Callee).WrittenName is not { } targetName)
+                continue;
+            var entry = EntryCalledBy(transitions, targetName, call);
+            if (entry is null || (found is not null && !ReferenceEquals(found, entry)))
+                return null;
+            found = entry;
+        }
+        return found;
+    }
+
+    private static BoundTransitionEntry? EntryCalledBy(BoundTransitions transitions, string targetName, BoundCall call)
+    {
+        var named = new List<BoundTransitionEntry>();
+        foreach (var entry in transitions.Entries)
+            if (string.Equals(entry.Name, targetName, StringComparison.Ordinal))
+                named.Add(entry);
+        if (named.Count <= 1)
+            return named.Count == 1 ? named[0] : null;
+
+        var positional = 0;
+        foreach (var argument in call.Arguments)
+            if (HirBinder.Unwrap(argument) is not BoundFieldInit)
+                positional++;
+        static int Least(BoundTransitionEntry entry) => (entry.IsCreation ? 0 : 1) + entry.Parameters.Length;
+        var exact = named.FindAll(entry => Least(entry) == positional);
+        if (exact.Count > 0)
+            return exact.Count == 1 ? exact[0] : null;
+        var withCapabilities = named.FindAll(entry =>
+            positional > Least(entry) && positional <= Least(entry) + transitions.Capabilities.Length);
+        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
     }
 
     private static string? RowEntryName(BoundVerifyRow row) =>
@@ -280,13 +314,26 @@ internal static class TransitionClaimFunctions
             .Select(p => new BoundRowSlot(p.Name, BoundRowSlotKind.Parameter, p.Type.Synthesized ? null : p.Type.Written, p.Type.Type))
             .ToImmutableArray();
 
-        var hostSimpleType = TypeRef.Simple(host, declaration.Location);
         var bindings = block.Bindings
             .Select(b =>
             {
-                var inferred = TransitionClaims.BindingType(b.Written, (TransitionEntry)entry.Syntax, hostSimpleType);
-                var boundType = inferred is not null ? analysis.BindType(inferred) ?? b.Type : b.Type;
-                var declared = inferred is not null ? ScopeType.Of(inferred) : b.Declared;
+                ScopeType? declared = b.Declared;
+                BoundType? boundType = b.Type;
+                if (b.TypeSpelling is null)
+                {
+                    if (entry.Parameters.FirstOrDefault(p => string.Equals(p.Name, b.Name, StringComparison.Ordinal)) is { } param)
+                    {
+                        boundType = param.Type.Type ?? (param.Type.Synthesized ? null : analysis.BindType(param.Type.Written)) ?? b.Type;
+                        declared = param.Type.Synthesized
+                            ? (boundType is not null ? ScopeType.Of(boundType) : b.Declared)
+                            : ScopeType.Of(param.Type.Written);
+                    }
+                    else if (string.Equals(b.Name, TransitionClaims.StateBinding, StringComparison.Ordinal))
+                    {
+                        boundType = hostBoundType;
+                        declared = ScopeType.Of(hostBoundType);
+                    }
+                }
                 return new BoundForallBinding(b.Syntax, b.Name, declared, boundType, b.UsedAtTwoTypes)
                 {
                     Synthesized = true,
@@ -333,10 +380,9 @@ internal static class TransitionClaimFunctions
                             if (item.Field is { Path.Length: 1 } f
                                 && analysis.MemberBaseTypeName(host, f.Path[0]) is { } fieldType)
                             {
-                                var fieldBound = analysis.BindTypeNamed(fieldType, f.Location);
-                                var slotRef = fieldBound is not null
-                                    ? SynthTypeRef(fieldBound, f.Location)
-                                    : new BoundTypeRef(TypeRef.Simple(fieldType, f.Location), null);
+                                var fieldBound = analysis.BindTypeNamed(fieldType, f.Location)
+                                    ?? BoundType.Made(fieldType, new BoundTypeIdentity.BuiltIn(fieldType), [], f.Location);
+                                var slotRef = SynthTypeRef(fieldBound, f.Location);
                                 var qualifiedValue = Qualify(f.Value, slotRef, bound, hir);
                                 return ReferenceEquals(qualifiedValue, f.Value)
                                     ? item
@@ -557,7 +603,7 @@ internal static class TransitionClaimFunctions
             switch (node)
             {
                 case BoundFieldReference field:
-                    if (field.WrittenWithSelf && field.Syntax is QualifiedIdentifierExpr { Parts.Count: 2 })
+                    if (field.WrittenWithSelf && field.WrittenPath is { Count: 2 })
                         return new BoundPath(field.Syntax, field.Type, [Self, field.Name], new BoundParameterSymbol(Self), field.Symbol);
                     return new BoundMemberAccess(Synthesis.NoSyntax, field.Type, SelfRef(field.Location), field.Name, null)
                     {

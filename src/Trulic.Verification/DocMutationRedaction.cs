@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using Policy = Trulic.Verification.MutationDisclosurePolicy;
@@ -15,7 +16,7 @@ internal sealed class DocMutationRedaction
     private readonly HashSet<string> _redacting;
     private readonly DocTaggedFields _fields;
     private readonly HashSet<string> _secretSubjects = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, FunctionDecl> _functions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, BoundFunctionDecl> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), bool>> _edits =
         new(StringComparer.Ordinal);
 
@@ -24,13 +25,13 @@ internal sealed class DocMutationRedaction
         _modules = modules;
         _redacting = DocRedaction.CollectRedactingTagNames(modules);
         _fields = DocTaggedFields.Of(modules, _redacting);
-        foreach (var module in modules)
-            foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        foreach (var module in HirBinder.Bind(modules))
+            foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
             {
                 var subject = module.Name + "." + function.Name;
                 _functions.TryAdd(subject, function);
                 if (DocRowDisclosure.RedactsResult(function, _redacting)
-                    || function.Params.Any(parameter => DocRedaction.ShouldRedact(parameter.Tags, _redacting)))
+                    || function.Parameters.Any(parameter => DocRedaction.ShouldRedact(parameter.Tags, _redacting)))
                     _secretSubjects.Add(subject);
             }
     }
@@ -87,7 +88,7 @@ internal sealed class DocMutationRedaction
             _functions.TryGetValue(variant.TargetFqn, out var function);
             var (position, node) = function is null ? (Policy.EditPosition.Value, null) : Locate(function, variant.Location, variant.End);
             // A rounding step edits a `by` increment's literal or a precision.
-            var byIncrement = node is not RoundedExpr rounded || rounded.Increment is not null;
+            var byIncrement = node is not BoundRounded rounded || rounded.Increment is not null;
             var text = Policy.MutationDisclosurePolicyFunctions.TextOf(OperatorOf(variant.Op), byIncrement);
             edits[(variant.TargetFqn, op, edit, occurrence)] = Policy.MutationDisclosurePolicyFunctions.ShowsEdit(
                 text, position, DocRowDisclosure.RedactsResult(function, _redacting));
@@ -96,36 +97,36 @@ internal sealed class DocMutationRedaction
         return edits;
     }
 
-    private static (Policy.EditPosition Position, AstNode? Node) Locate(FunctionDecl function, SourceLocation at, SourceLocation? end)
+    private static (Policy.EditPosition Position, BoundNode? Node) Locate(BoundFunctionDecl function, SourceLocation at, SourceLocation? end)
     {
         foreach (var check in function.Checks)
         {
             if (Find(check.Condition, Policy.EditPosition.Condition) is { } condition) return condition;
-            if (Find(check.RejectsExpr, Policy.EditPosition.Rejection) is { } rejection) return rejection;
+            if (Find(check.Rejects, Policy.EditPosition.Rejection) is { } rejection) return rejection;
         }
         if (function.Body is { } body && Find(body, Policy.EditPosition.Value) is { } found) return found;
         return (Policy.EditPosition.Value, null);
 
-        (Policy.EditPosition, AstNode)? Find(AstNode node, Policy.EditPosition position)
+        (Policy.EditPosition, BoundNode)? Find(BoundNode node, Policy.EditPosition position)
         {
-            foreach (var child in AstWalk.Children(node))
+            foreach (var child in HirWalk.Children(node))
                 if (Find(child, PositionOf(node, child, position)) is { } deeper)
                     return deeper;
             return node.Location == at && node.End == end ? (position, node) : null;
         }
     }
 
-    private static Policy.EditPosition PositionOf(AstNode parent, AstNode child, Policy.EditPosition position)
+    private static Policy.EditPosition PositionOf(BoundNode parent, BoundNode child, Policy.EditPosition position)
     {
         if (position != Policy.EditPosition.Value) return position;
         return parent switch
         {
-            RejectStatement => Policy.EditPosition.Rejection,
-            IfStatement statement when ReferenceEquals(child, statement.Condition) => Policy.EditPosition.Condition,
-            IfExpr expression when ReferenceEquals(child, expression.Condition) => Policy.EditPosition.Condition,
-            MatchExpr match when match.Arms.Any(arm => ReferenceEquals(child, arm.Pattern) || ReferenceEquals(child, arm.Guard)) =>
+            BoundReject => Policy.EditPosition.Rejection,
+            BoundIf statement when ReferenceEquals(child, statement.Condition) => Policy.EditPosition.Condition,
+            BoundConditional expression when ReferenceEquals(child, expression.Condition) => Policy.EditPosition.Condition,
+            BoundMatchArm arm when ReferenceEquals(child, arm.Pattern) || ReferenceEquals(child, arm.Guard) =>
                 Policy.EditPosition.Condition,
-            TableExpr table when table.Rows.Any(row => row.Patterns.Any(pattern => ReferenceEquals(child, pattern))) =>
+            BoundTableRow row when row.Patterns.Any(pattern => ReferenceEquals(child, pattern)) =>
                 Policy.EditPosition.Condition,
             _ => position,
         };

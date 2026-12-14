@@ -188,21 +188,16 @@ internal static class TransitionOutcomeFunctions
         BoundFunctionDecl? delegated = null;
         if (lent is not null)
         {
-            var writtenFields = declaration switch
-            {
-                BoundShapeDecl shape => shape.Written.Fields,
-                BoundEntityDecl entity => entity.Written.Fields,
-                _ => (IReadOnlyList<FieldDecl>)[],
-            };
-            if (TransitionOwnership.GovernedUnion(module, writtenFields, block.Written, modules) is not { } governed
-                || governed.Union.TypeParams.Count != 0
-                || lent.LentFrom < 0
-                || governed.Union.Transitions is not { } unionBlock
-                || lent.LentFrom >= unionBlock.Entries.Count) return null;
-            var unionEntry = unionBlock.Entries[lent.LentFrom];
+            if (declaration is not BoundRecordDecl recordDecl
+                || TransitionSurface.GovernedUnion(recordDecl, module, modules) is not { Arity: 0 } governed
+                || lent.LentFrom < 0) return null;
             var sourceHir = hir.Declaring(governed.Module);
+            var sourceUnion = sourceHir.Declaration<BoundUnionDecl>(governed.Name);
+            if (sourceUnion?.Transitions is not { } unionBlock
+                || lent.LentFrom >= unionBlock.Entries.Length) return null;
+            var unionEntry = unionBlock.Entries[lent.LentFrom];
             var sourceOwner = BoundTransitionOwner.Of(sourceHir)
-                .FirstOrDefault(candidate => candidate.Command is { } candidateCommand && ReferenceEquals(candidateCommand.Syntax, unionEntry));
+                .FirstOrDefault(candidate => candidate.Command is { } candidateCommand && ReferenceEquals(candidateCommand.Syntax, unionEntry.Syntax));
             if (sourceOwner?.Command is null) return null;
             if (governed.Module.Name != module.Name && !Portable(sourceOwner.Command, sourceHir)) return null;
             if (Build(sourceHir, modules, sourceOwner) is not { } source) return null;
@@ -295,7 +290,7 @@ internal static class TransitionOutcomeFunctions
                 var patterns = arrow.FromAny
                     ? new[] { WildcardPattern(stateBoundType) }
                     : arrow.Sources.Select((source, index) =>
-                        index < arrow.SourcePatterns.Length && arrow.SourcePatterns[index].Syntax is not IdentifierExpr
+                        index < arrow.SourcePatterns.Length && arrow.SourcePatterns[index].WrittenName is null
                             ? arrow.SourcePatterns[index]
                             : source == "_"
                                 ? WildcardPattern(stateBoundType)
@@ -318,7 +313,7 @@ internal static class TransitionOutcomeFunctions
                 BoundPattern pattern;
                 if (entry!.HeadPattern is { } head)
                 {
-                    pattern = head is BoundVariantPattern { Payload.Length: 0 } bare && head.Syntax is IdentifierExpr
+                    pattern = head is BoundVariantPattern { Payload.Length: 0 } bare && head.WrittenName is not null
                         ? VariantPattern(factUnion!, bare.Variant, factBoundType)
                         : head;
                 }
@@ -419,8 +414,8 @@ internal static class TransitionOutcomeFunctions
                 .Concat(arrow.SourcePatterns.SelectMany(pattern => pattern.Binders).Select(binder => binder.Name))
                 .Append("self").ToArray();
             if (arrow.Updates.Length != 0
-                || arrow.Guard is { } guard && !PortableCondition(guard.Syntax, names)
-                || arrow.Checks.Any(check => !PortableCondition(check.Condition.Syntax, names) || !VariantValue(check.Rejects))
+                || arrow.Guard is { } guard && !PortableCondition(guard, names)
+                || arrow.Checks.Any(check => !PortableCondition(check.Condition, names) || !VariantValue(check.Rejects))
                 || arrow.Target is { } target && !VariantValue(target)
                     && !(HirBinder.Unwrap(target).WrittenName is { } idName && names.Contains(idName, StringComparer.Ordinal))) return false;
         }
@@ -430,10 +425,27 @@ internal static class TransitionOutcomeFunctions
             && hir.SymbolAt(HirBinder.Unwrap(node)) is BoundVariantSymbol;
     }
 
-    private static bool PortableCondition(AstNode node, IReadOnlyCollection<string> names)
+    private static bool PortableCondition(BoundExpr node, IReadOnlyCollection<string> names)
     {
-        if (node is not (LiteralExpr or IdentifierExpr or BinaryExpr or UnaryExpr or IfExpr)
-            || ModuleAnalysis.ReadsBeyond(node, names)) return false;
-        return AstWalk.Children(node).All(child => PortableCondition(child, names));
+        var unwrapped = HirBinder.Unwrap(node);
+        switch (unwrapped)
+        {
+            case BoundLiteral:
+                return true;
+            case BoundFieldReference { WrittenWithSelf: true }:
+                return false;
+            case BoundReference reference:
+                return names.Contains(reference.Name, StringComparer.Ordinal);
+            case BoundBinary binary:
+                return PortableCondition(binary.Left, names) && PortableCondition(binary.Right, names);
+            case BoundUnary unary:
+                return PortableCondition(unary.Operand, names);
+            case BoundConditional conditional:
+                return PortableCondition(conditional.Condition, names)
+                    && PortableCondition(conditional.Then, names)
+                    && PortableCondition(conditional.Else, names);
+            default:
+                return false;
+        }
     }
 }
